@@ -386,7 +386,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 6,
       'action-override': 12,
       assignment: 19,
-      attribute: 172,
+      // 45 are a page that a Visualforce page includes or takes as its template (decision record 0208).
+      attribute: 217,
       call: 35_613,
       'controlling-field': 5,
       declaration: 407,
@@ -398,9 +399,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 1672,
       'listed-field': 2241,
       lookup: 77,
-      // Two name a static resource in an expression of an Aura component (decision record 0195), and 52 a static
-      // resource and two a page in an expression of a Visualforce page or component (decision record 0205).
-      'merge-field': 304,
+      // Two name a static resource in an expression of an Aura component (decision record 0195), 52 a static resource
+      // and two a page in an expression of a Visualforce page or component (decision record 0205), and 844 a label in
+      // such an expression (decision record 0208).
+      'merge-field': 1148,
       new: 9043,
       object: 16,
       'record-of': 193,
@@ -472,7 +474,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 10,
       'action-override': 2,
       assignment: 2,
-      attribute: 25,
+      // Three are a page that a Visualforce page includes (decision record 0208).
+      attribute: 28,
       call: 1239,
       declaration: 9,
       'display-field': 7,
@@ -485,8 +488,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       logo: 1,
       lookup: 10,
       // 51 name a static resource and nine a page in an expression of a Visualforce page or component (decision record
-      // 0205).
-      'merge-field': 464,
+      // 0205), and 170 a label in such an expression (decision record 0208).
+      'merge-field': 634,
       new: 396,
       object: 4,
       soql: 1219,
@@ -591,7 +594,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 401,
       'listed-field': 32,
       lookup: 69,
-      'merge-field': 187,
+      // One is a label in an expression of a Visualforce page (decision record 0208).
+      'merge-field': 188,
       new: 4088,
       'record-of': 2,
       soql: 5692,
@@ -996,14 +1000,17 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
  * What the Visualforce pages of the package folders name in their first element, read on 1 December 2026 (decision
  * record 0096): the class of `controller`, each class of `extensions` and the object of `standardController`. Every
  * page starts with `apex:page`, every file is read to its end, and no name is of a form that is not known. Every class
- * is one the codebase defines. Since 15 December 2026 the rest of a page is read for the Visualforce components it holds
- * and the static resources and pages of its expressions (decision record 0205): each is one the codebase defines, and a
- * script found the same at the place of each. None of them stands in a comment or a string. An `external` object is one every org has (`Account`, `Contact`, `Opportunity`,
- * `Campaign` and `Lead`, 14 references of NPSP) or one of a package that NPSP builds on
- * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two
- * of NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three
- * attributes found the same names as the references of the analysis, in each of the 103 files. Apex Recipes, PMM and
- * Outbound Funds hold no page.
+ * is one the codebase defines. Since 15 December 2026 the rest of a page is read for the Visualforce components it
+ * holds and the static resources and pages of its expressions (decision record 0205), and since 16 December 2026 for
+ * the labels of its expressions and the pages it includes (decision record 0208): each is one the codebase defines, but
+ * the labels of the packages NPSP builds on, `external`, and one label in a comment of a page of Volunteers for
+ * Salesforce, which the codebase does not define, and a script found the same at the place of each. None of them stands
+ * in a string, and none but that label in a comment. An `external` object is one every org has (`Account`, `Contact`,
+ * `Opportunity`, `Campaign` and `Lead`, 14 references of NPSP) or one of a package that NPSP builds on
+ * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two of
+ * NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three attributes
+ * found the same names as the references of the analysis, in each of the 103 files. Apex Recipes, PMM and Outbound
+ * Funds hold no page.
  */
 interface ExpectedPages {
   readonly pages: number;
@@ -1017,7 +1024,8 @@ const NO_PAGES: ExpectedPages = { pages: 0, references: {} };
  * with `apex:component` after its comments, and every class is one the codebase defines. A script that searched the
  * first tag of each file for the two attributes found 10 controllers in the 19 components of NPSP and 4 in the 6 of
  * Volunteers for Salesforce, the same as the references of the analysis. No other codebase holds a component. The
- * components they hold and the static resources of their expressions are read as of a page (decision record 0205).
+ * components they hold and the static resources and the labels of their expressions are read as of a page (decision
+ * records 0205 and 0208).
  */
 const COMPONENTS: Readonly<Record<string, ExpectedPages>> = {
   npsp: {
@@ -1025,6 +1033,7 @@ const COMPONENTS: Readonly<Record<string, ExpectedPages>> = {
     references: {
       'parser:markup references ApexClass resolved confirmed': 10,
       'parser:markup references ApexComponent resolved confirmed': 22,
+      'parser:markup references CustomLabel resolved confirmed': 63,
       'parser:markup references StaticResource resolved confirmed': 12,
     },
   },
@@ -1032,13 +1041,20 @@ const COMPONENTS: Readonly<Record<string, ExpectedPages>> = {
     pages: 6,
     references: {
       'parser:markup references ApexClass resolved confirmed': 4,
+      'parser:markup references CustomLabel resolved confirmed': 12,
       'parser:markup references StaticResource resolved confirmed': 5,
     },
   },
 };
 const PAGES: Readonly<Record<string, ExpectedPages>> = {
   'coral-cloud': { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
-  eda: { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
+  eda: {
+    pages: 1,
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 1,
+      'parser:markup references CustomLabel resolved confirmed': 1,
+    },
+  },
   'nebula-logger': {
     pages: 1,
     references: {
@@ -1051,7 +1067,9 @@ const PAGES: Readonly<Record<string, ExpectedPages>> = {
     references: {
       'parser:markup references ApexClass resolved confirmed': 76,
       'parser:markup references ApexComponent resolved confirmed': 294,
-      'parser:markup references ApexPage resolved confirmed': 2,
+      'parser:markup references ApexPage resolved confirmed': 47,
+      'parser:markup references CustomLabel external confirmed': 15,
+      'parser:markup references CustomLabel resolved confirmed': 766,
       'parser:markup references CustomObject external confirmed': 17,
       'parser:markup references CustomObject resolved confirmed': 8,
       'parser:markup references StaticResource resolved confirmed': 40,
@@ -1062,7 +1080,9 @@ const PAGES: Readonly<Record<string, ExpectedPages>> = {
     references: {
       'parser:markup references ApexClass resolved confirmed': 20,
       'parser:markup references ApexComponent resolved confirmed': 14,
-      'parser:markup references ApexPage resolved confirmed': 9,
+      'parser:markup references ApexPage resolved confirmed': 12,
+      'parser:markup references CustomLabel resolved confirmed': 157,
+      'parser:markup references CustomLabel unresolved confirmed': 1,
       'parser:markup references CustomObject resolved confirmed': 1,
       'parser:markup references StaticResource resolved confirmed': 46,
     },

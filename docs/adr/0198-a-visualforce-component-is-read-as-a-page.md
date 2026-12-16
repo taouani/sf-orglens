@@ -11,6 +11,9 @@
   [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md), its point 4: `ApexComponent` is read in part
 - Changed by: [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md), point 1: the rest of the file
   of a component is read for the Visualforce components it holds and the static resources and pages of its expressions
+- Changed by: [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md), point 3: a pair from a page
+  or a Visualforce component is counted through the components it holds and the pages it includes, as one from a
+  template, and the steps go on past the first component
 
 ## Context
 

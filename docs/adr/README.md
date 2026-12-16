@@ -220,6 +220,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md)         | A Visualforce page names the components it holds and the static resources and pages of its expressions                   | Accepted                                                               |            |
 | [0206](0206-a-list-of-objects-of-process-builder-names-no-object.md)                | A list of objects that Process Builder writes in a flow names no object                                                  | Accepted                                                               |            |
 | [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md)                     | A snapshot of an org describes the objects its flows read that it holds no file of                                       | Accepted                                                               |            |
+| [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md)       | A Visualforce page names the labels of its expressions and the pages it includes                                         | Accepted                                                               |            |
 
 ## Writing a record
 
