@@ -825,14 +825,14 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.throughComponent,
       throughComponent === 1
-        ? 'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each of these references, and it is no error:'
-        : 'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each of these references, and they are no error:',
+        ? 'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each step on the way, and it is no error:'
+        : 'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each step on the way, and they are no error:',
     ),
     ...pairLines(
       comparison.throughBundle,
       throughBundle === 1
-        ? 'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each of these references, and it is no error:'
-        : 'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each of these references, and they are no error:',
+        ? 'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each step on the way, and it is no error:'
+        : 'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each step on the way, and they are no error:',
     ),
     ...pairLines(
       comparison.noMetadata,

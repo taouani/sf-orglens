@@ -1,8 +1,8 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names,
- * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205). A
- * Visualforce component is read the same way (decision record 0198). The reader of markup is held by
- * `extraction-markup.test.ts`.
+ * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205),
+ * with its labels and the pages it includes (decision record 0208). A Visualforce component is read the same way
+ * (decision record 0198). The reader of markup is held by `extraction-markup.test.ts`.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small pages
  * that are written here, for what the fixture does not have.
@@ -548,6 +548,7 @@ describe('the analysis of a Visualforce page', () => {
         '    <apex:composition template="{!$Site.Template}"/> <apex:composition template="/apex/Taper"/>',
         '    <apex:include pageName="kiln.Glow"/> <c:panel pageName="Taper"/> <apex:outputLink template="Taper"/>',
         '    <!-- <apex:include pageName="Taper"/> -->',
+        '    <apex:include pageName="Taper" rendered="{!$Page.Wick}"/> <apex:outputLink value="{!$Page.Taper}"/>',
         '</apex:page>',
         '',
       ].join('\n'),
@@ -556,17 +557,20 @@ describe('the analysis of a Visualforce page', () => {
     source.page('kiln__Beacon', '<apex:page>\n    <apex:include pageName="Glow"/>\n</apex:page>\n');
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expectNamesAtTheirPlaces(source, analysis);
-    // Only `pageName` of `apex:include` and `template` of `apex:composition` name a page, and an expression there is
-    // read as any other.
+    // Only `pageName` of `apex:include` and `template` of `apex:composition` name a page. An expression there is read
+    // as any other, and a page it names is included, also by `$Page`.
     expect(said(analysis)).toEqual([
       'kiln__Beacon.page:2:29 references ApexPage:kiln__glow [Glow] confirmed resolved attribute',
       'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
       'One.page:7:45 references null [panel] confirmed unresolved tag',
-      'One.page:4:41 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:9:54 references null [Wick] confirmed unresolved merge-field',
+      'One.page:9:95 references ApexPage:taper [Taper] confirmed resolved merge-field',
       'One.page:2:33 references ApexPage:taper [Taper] confirmed resolved attribute',
       'One.page:3:34 references ApexPage:taper [Taper] confirmed resolved attribute',
       'One.page:3:68 references ApexPage:kiln__glow [kiln__Glow] confirmed resolved attribute',
       'One.page:3:106 references null [Beacon] confirmed unresolved attribute',
+      'One.page:9:29 references ApexPage:taper [Taper] confirmed resolved attribute',
+      'One.page:4:41 references ApexPage:taper [Taper] confirmed resolved attribute',
     ]);
     expect(warned(analysis)).toEqual([
       'NAME_NOT_READ One.page:6:82 "/apex/Taper" names no page in a form that is known here.',

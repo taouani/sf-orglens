@@ -1654,6 +1654,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       const HINT = key('CustomLabel', 'Lantern_Hint');
       const NOTE = key('CustomLabel', 'Glow_Note');
       const CANDLE = key('StaticResource', 'Candle');
+      const TEMPLATE = key('EmailTemplate', 'Billing/Overdue');
       const listed: ListedId[] = [
         ...LISTED,
         { type: 'ApexComponent', fullName: 'Lamp', id: '099xx0000000001AAA' },
@@ -1664,6 +1665,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         { type: 'CustomLabel', fullName: 'Lantern_Hint', id: '101xx0000000001AAA' },
         { type: 'CustomLabel', fullName: 'Glow_Note', id: '101xx0000000002AAA' },
         { type: 'StaticResource', fullName: 'Candle', id: '081xx0000000001AAA' },
+        { type: 'EmailTemplate', fullName: 'Billing/Overdue', id: '00Xxx0000000001AAA' },
       ];
       const ends = new Map(listed.map((one) => [`${one.type}:${one.fullName}`, one.id]));
       const at = (type: string, name: string): DependencyEnd =>
@@ -1683,12 +1685,28 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
             row(at('ApexComponent', 'Lamp'), at('StaticResource', 'Candle')),
             // A page that only holds what the snapshot does not hold.
             row(at('ApexPage', 'Beacon'), at('CustomLabel', 'Lantern_Hint')),
+            // Two components that hold each other and two pages that include each other: the steps end, and what is
+            // found on the way back counts.
+            row(at('ApexComponent', 'Wick'), at('ApexClass', 'InvoiceService')),
+            row(at('ApexPage', 'Taper'), at('ApexPage', 'Glow')),
+            // A template reaches a label and a resource through the components it holds.
+            row(at('EmailTemplate', 'Billing/Overdue'), at('CustomLabel', 'Lantern_Hint')),
+            row(at('EmailTemplate', 'Billing/Overdue'), at('StaticResource', 'Candle')),
           ],
           [
             component(PAGE, {}, [markup(PAGE, TAPER, 'attribute'), markup(PAGE, GLOW, 'merge-field')]),
-            component(TAPER, {}, [markup(TAPER, HINT, 'merge-field'), markup(TAPER, LAMP, 'tag')]),
-            component(LAMP, {}, [markup(LAMP, SERVICE, 'attribute'), markup(LAMP, WICK, 'tag')]),
-            component(WICK, {}, [markup(WICK, CANDLE, 'merge-field')]),
+            component(TAPER, {}, [
+              markup(TAPER, HINT, 'merge-field'),
+              markup(TAPER, LAMP, 'tag'),
+              markup(TAPER, PAGE, 'attribute'),
+            ]),
+            component(LAMP, {}, [
+              markup(LAMP, SERVICE, 'attribute'),
+              markup(LAMP, WICK, 'tag'),
+              markup(LAMP, HINT, 'merge-field'),
+            ]),
+            component(WICK, {}, [markup(WICK, CANDLE, 'merge-field'), markup(WICK, LAMP, 'tag')]),
+            component(TEMPLATE, {}, [markup(TEMPLATE, LAMP, 'tag')]),
             component(GLOW, {}, [markup(GLOW, NOTE, 'merge-field')]),
             component(BEACON, {}, [markup(BEACON, key('ApexPage', 'Snuff'), 'attribute')]),
             component(SERVICE, {}),
@@ -1698,16 +1716,20 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           ],
         ),
         listed,
-        analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'ApexPage'],
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'ApexPage', 'EmailTemplate'],
       });
       expect(result).toMatchObject({
-        rowsCompared: 7,
+        rowsCompared: 11,
         agreed: 1,
         throughComponent: [
           { from: LAMP, to: CANDLE },
+          { from: WICK, to: SERVICE },
           { from: PAGE, to: SERVICE },
           { from: PAGE, to: HINT },
           { from: PAGE, to: CANDLE },
+          { from: TAPER, to: GLOW },
+          { from: TEMPLATE, to: HINT },
+          { from: TEMPLATE, to: CANDLE },
         ],
         missed: [
           { from: BEACON, to: HINT },
@@ -1715,7 +1737,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
       });
       expect(
-        crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity, details }) => [
+        crossCheckIssues(result, [...TYPES, 'ApexClass', 'EmailTemplate']).map(({ severity, details }) => [
           severity,
           details?.['from'],
           details?.['to'],

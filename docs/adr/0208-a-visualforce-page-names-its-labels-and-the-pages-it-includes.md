@@ -51,29 +51,35 @@ template.**
    expression stands but in a string, where nothing of a name stands right before the `$` and no point, bracket or name
    character after the name. `$Label.ns__Name` is the label of a package with its prefix, as NPSP writes the labels of
    the packages it builds on. `$Label.ns.Name` is the label `ns__Name`, as Apex reads `Label.ns.Name`, and
-   `$Label.c.Name` the label `Name`, as an Aura component writes it (record
-   [0095](0095-aura-components.md)). A label of a namespace of Salesforce, of the list of record
+   `$Label.c.Name` the label `Name`, as an Aura component writes it (record [0095](0095-aura-components.md)): whether
+   Visualforce takes these two forms was not checked, and no public codebase writes them `[my reading]`. A label of a
+   namespace of Salesforce, of the list of record
    [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md), as `$Label.site.site_login` of the pages
    Salesforce gives a site, gives nothing: it is no custom label of the org. `$Label` in another form, alone, with a
    bracket, with three names or with a point or a bracket after the name, is the warning `NAME_NOT_READ`. A page of a
    package names a label of its package without the prefix, as record 0205 has it for the other names.
 2. **Included pages.** `pageName` of `apex:include` and `template` of `apex:composition`, the names of the element and
    of the attribute in any case of letters, refer to the page whose name they hold, as `controller` refers to its class.
-   A value that holds an expression, as `{!$Site.Template}` or `{!$Page.Name}`, is read as an expression, so `$Page`
-   there names the page. An empty value names nothing. A value of another form, as `/apex/Name` or `ns.Name`, is the
-   warning `NAME_NOT_READ`. An element in a comment, a script or a style is not read, as a tag is not.
+   A value that holds an expression, as `{!$Site.Template}` or `{!$Page.Name}`, is read as an expression, and each
+   `$Page.Name` in it refers to a page the page includes, with the `via` `attribute`, also in a condition such as
+   `{!IF(a, $Page.One, $Page.Two)}`, where it includes one of them. An empty value names nothing. A value of another
+   form, as `/apex/Name` or `ns.Name`, is the warning `NAME_NOT_READ`. An element in a comment, a script or a style is
+   not read, as a tag is not.
 3. **An expression in an expression.** A `{!` outside a string in an expression opens an expression in it, which ends at
    its own `}`, and the expression around it ends at the `}` after that. What the inner expression names is read as a
    part of the outer one. A `{` that opens no expression still ends the expression around it as not closed, as before.
+   An expression that is not closed, followed before any such `{` by a closed one and a `}` outside a string, is read
+   with them as one expression: the reader cannot tell it from an expression in an expression, so no warning says that
+   it is not closed.
 4. **The cross-check** (`throughComponent`). A pair Salesforce reports and the analysis lacks, from a page or a
    Visualforce component, is counted so where the analysis reaches the target from it through the Visualforce components
    of the snapshot it holds as a tag (`via` `tag`) and the pages of the snapshot it includes (`via` `attribute` to a
    page), in one step or more, as for an email template (record 0198, point 3): one of them refers to the target, or a
-   class one of them names does. The steps go on for a template too. A page that a page names with `$Page`, such as the
-   target of a link, is not included, and what it names is not counted so. The analysis has every step, so an answer
-   about the target holds the page or the component behind them. Whether the pages and the components that the pages of
-   the org include and hold name each such target was not checked: the next analysis of the org counts each pair the
-   analysis reaches so, and a pair it does not reach stays missed.
+   class one of them names does. The steps go on for a template too. A page that a page names with `$Page` outside
+   `pageName` and `template`, such as the target of a link, is not included, and what it names is not counted so. The
+   analysis has every step, so an answer about the target holds the page or the component behind them. Whether the pages
+   and the components that the pages of the org include and hold name each such target was not checked: the next
+   analysis of the org counts each pair the analysis reaches so, and a pair it does not reach stays missed.
 5. **Choices of the author, which the maintainer can strike.**
    - **The namespaces of Salesforce for labels** are those of its tags, of which only `site` is known to the author to
      hold labels `[my reading]`.
@@ -83,6 +89,9 @@ template.**
    - **More than one step.** The pairs of the org go one step: to what a page it includes or a component it holds names.
      That Salesforce reports a pair through more steps was not measured. The analysis has each step, so such a pair
      says nothing that an answer misses.
+   - **`$Label.ns.Name` and `$Label.c.Name`** are read as Apex and Aura write a label, though no public codebase writes
+     them in a page and whether Visualforce takes them was not checked.
+   - **A page of a condition** in `pageName` or `template` is included, though the page includes only one of them.
    - **`confirmed`**, also where nothing of the snapshot defines the label or the page, as for the other names of a
      page.
    - **No line of the rules of `--change delete`.** The delete of a label or of an included page gives the page that
@@ -98,8 +107,9 @@ template.**
   that searched the package folders with a regular expression found as many of each, and every reference stands at its
   place. No codebase writes an expression in an expression. The sample of Phase 3 counts them as a form added since the
   draw.
-- The test of the template of record 0198 counts two pairs more through a component: one through a component the
-  component holds, and one from a page that holds the component. The text of the cross-check of `orglens snapshot` and
+- The test of the template of record 0198 counts three pairs more through a component: one from the template to a class
+  that a component of the component it holds names, one from that component to the same class, and one from a page that
+  holds the component to the controller of the component. The text of the cross-check of `orglens snapshot` and
   `orglens analyse`, and of the step "read" of "Live org", says that the count is of templates, pages and components.
 - The lines of `ApexPage` and `ApexComponent` in `engines/can-name.ts` say what is read now. Their types stay:
   `$Label` and `$Page` of another form are not read.

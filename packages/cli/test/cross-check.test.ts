@@ -245,13 +245,13 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c',
       '',
       // An email template holds a Visualforce component, which refers to the class (decision record 0198).
-      'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each of these references, and they are no error:',
+      'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each step on the way, and they are no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
       'EmailTemplate:billing/invoice_lines_summary  CustomField:invoice__c.amount__c',
       '',
       // An Aura component holds a component, which refers to another (decision record 0199).
-      'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each of these references, and it is no error:',
+      'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each step on the way, and it is no error:',
       'FROM                               TO',
       'AuraDefinitionBundle:invoicepanel  LightningComponentBundle:invoicesummary',
       '',
@@ -484,7 +484,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     expect((await crossCheckLines(dir)).slice(4, 9)).toEqual([
       '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 1 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes.',
       '',
-      'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each of these references, and it is no error:',
+      'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each step on the way, and it is no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
     ]);
@@ -505,7 +505,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     expect((await crossCheckLines(dir)).slice(4, 10)).toEqual([
       '3 rows were compared. They are 3 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 2 from an Aura component through the components it holds, extends or names.',
       '',
-      'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each of these references, and they are no error:',
+      'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each step on the way, and they are no error:',
       'FROM                               TO',
       'AuraDefinitionBundle:invoicenudge  LightningComponentBundle:invoicesummary',
       'AuraDefinitionBundle:invoicepanel  LightningComponentBundle:invoicesummary',

@@ -44,11 +44,14 @@ export interface PageFileReading extends BundleFileReading {
     readonly components: readonly NameAt[];
     /** The static resources its expressions name, `$Resource.Name`. */
     readonly resources: readonly NameAt[];
-    /** The pages its expressions name, `$Page.Name`. */
+    /** The pages its expressions name, `$Page.Name`, but in the pages it includes. */
     readonly pages: readonly NameAt[];
     /** The labels its expressions name, as written: `Name`, or `ns.Name` of a namespace that is not of Salesforce. */
     readonly labels: readonly NameAt[];
-    /** The pages that `pageName` of `apex:include` and `template` of `apex:composition` name, as written. */
+    /**
+     * The pages that `pageName` of `apex:include` and `template` of `apex:composition` name, as written or as
+     * `$Page.Name` in an expression.
+     */
     readonly included: readonly NameAt[];
   };
 }
@@ -103,7 +106,8 @@ const FIRST = {
  *   `$Resource[name]`, is not read, with a warning, and so is an expression that is not closed. An expression in an
  *   expression is a part of it.
  * - `pageName` of `apex:include` and `template` of `apex:composition` refer to the page they name, where they name one
- *   by a name. An expression there is read as any other, and a value of another form is not read, with a warning.
+ *   by a name. An expression there is read as any other, and the page of each `$Page.Name` in it is included. A value
+ *   of another form is not read, with a warning.
  * - A file whose markup the reader cannot read to its end, in a comment or a tag that is not closed, is read up to that
  *   place, and a warning says so.
  */
@@ -179,16 +183,23 @@ function readVisualforce(
   const pages: NameAt[] = [];
   const labels: NameAt[] = [];
   const included: NameAt[] = [];
+  /** Where the values of `pageName` and `template` that hold an expression stand: a `$Page.Name` there is included. */
+  const including: (readonly [number, number])[] = [];
   let stop = reading.stop;
   if (page !== null && stop === null) {
     const markup = readMarkup(document.text);
     stop = markup.stop;
     for (const element of markup.elements) {
-      const including = INCLUDING.get(element.name.toLowerCase());
-      for (const { name, value, valueStart } of including === undefined ? [] : element.attributes) {
+      const includes = INCLUDING.get(element.name.toLowerCase());
+      for (const { name, value, valueStart } of includes === undefined ? [] : element.attributes) {
         const written = value?.trim() ?? '';
-        // An empty value names nothing, and an expression is read with the others.
-        if (value === null || name.toLowerCase() !== including || written === '' || written.includes('{!')) continue;
+        // An empty value names nothing.
+        if (value === null || name.toLowerCase() !== includes || written === '') continue;
+        // An expression is read with the others, and a page it names is included.
+        if (written.includes('{!')) {
+          including.push([valueStart, valueStart + value.length]);
+          continue;
+        }
         const start = valueStart + value.indexOf(written);
         if (ONE_NAME.test(written)) included.push(nameAt(written, start));
         else unread(written, start, 'page');
@@ -239,7 +250,14 @@ function readVisualforce(
           ),
         );
       } else {
-        const into = found.global === 'resource' ? resources : found.global === 'page' ? pages : labels;
+        const into =
+          found.global === 'resource'
+            ? resources
+            : found.global === 'label'
+              ? labels
+              : including.some(([from, to]) => from <= found.at && found.at < to)
+                ? included
+                : pages;
         into.push(nameAt(found.name, found.nameStart));
       }
     }

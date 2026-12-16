@@ -103,11 +103,11 @@ export interface CrossCheck {
   /**
    * Pairs Salesforce reports and the analysis lacks, from an email template, a page or a Visualforce component to what
    * a Visualforce component it holds or a page it includes refers to, also further, or what the controller of such a
-   * component or page refers to, sorted: Salesforce reports for a template what its components name, and for a page or
-   * a component what the components it holds and the pages it includes name. The analysis has the reference to the
-   * component (`via` `tag`) or the page (`via` `attribute`), and from it on, so an answer about what refers to the
-   * target holds the template, the page or the component behind it. They are no issue of the analysis (decision records
-   * 0198 and 0208).
+   * component or page refers to, sorted: Salesforce reports for a template what its components name, and as far as is
+   * known for a page or a component what the components it holds and the pages it includes name. The analysis has the
+   * reference to the component (`via` `tag`) or the page (`via` `attribute`), and from it on, so an answer about what
+   * refers to the target holds the template, the page or the component behind it. They are no issue of the analysis
+   * (decision records 0198 and 0208).
    */
   readonly throughComponent: readonly CrossCheckPair[];
   /**
