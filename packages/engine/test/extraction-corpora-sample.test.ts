@@ -335,6 +335,16 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'volunteers-for-salesforce CustomLabel confirmed unresolved': 1,
     },
   },
+  {
+    record: '0209',
+    form: 'an Aura application or a Lightning component that a page or a component starts with Lightning Out',
+    is: (one) => one.origin === 'parser:markup' && isVisualforce(one) && one.via === 'text',
+    counts: {
+      'eda AuraDefinitionBundle probable resolved': 2,
+      'npsp AuraDefinitionBundle probable resolved': 15,
+      'npsp LightningComponentBundle probable resolved': 8,
+    },
+  },
 ];
 
 /**

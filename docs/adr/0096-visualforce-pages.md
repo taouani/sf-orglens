@@ -9,6 +9,7 @@
 - Changed by: [0198](0198-a-visualforce-component-is-read-as-a-page.md), in point 10, as a choice of its author: a Visualforce component is read from its first element as a page is (`readComponent`), its controller and extensions are references, and a template that holds it is counted through it in the cross-check
 - Changed by: [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md), in points 1, 8 and 10, on the maintainer's answer: the rest of the file is read for the Visualforce components it holds as `<c:Name>` and the static resources and pages of `$Resource.Name` and `$Page.Name` in its expressions, and a file the reader of markup cannot read to its end after the first start tag is `FILE_NOT_READ`
 - Changed by: [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md), in point 10, on the maintainer's answer: the labels of `$Label` in the expressions of a page and the page of `apex:include` and of `apex:composition` are read
+- Changed by: [0209](0209-a-visualforce-page-names-what-it-starts-with-lightning-out.md), in point 10: the scripts of a page are read for the Aura application of `$Lightning.use` and the component of `$Lightning.createComponent`
 
 ## Context
 

@@ -15,6 +15,7 @@ import { foldName, type ComponentKey } from '../core/keys.ts';
 import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import type { ApexTypes } from './apex.ts';
+import { OF_SALESFORCE as AURA_NAMESPACES } from './aura.ts';
 import { OF_SALESFORCE as SALESFORCE_NAMESPACES } from './email-templates.ts';
 import {
   listed,
@@ -53,7 +54,21 @@ export interface PageFileReading extends BundleFileReading {
      * `$Page.Name` in an expression.
      */
     readonly included: readonly NameAt[];
+    /**
+     * The Aura applications that `$Lightning.use` starts and the Lightning components that `$Lightning.createComponent`
+     * creates, by the name after the namespace, and whether the code builds the namespace (decision record 0209).
+     */
+    readonly started: readonly StartedAt[];
   };
+}
+
+/** A Lightning component that a call of Lightning Out names in a script (decision record 0209). */
+interface StartedAt {
+  /** `use` starts an Aura application, and `createComponent` creates an Aura or a Lightning web component. */
+  readonly call: 'use' | 'createComponent';
+  readonly at: NameAt;
+  /** Whether the code builds the namespace, as `namespace + ':Name'`, so that the name is of the page's own. */
+  readonly built: boolean;
 }
 
 /**
@@ -78,6 +93,15 @@ const INCLUDING: ReadonlyMap<string, string> = new Map([
   ['apex:include', 'pagename'],
   ['apex:composition', 'template'],
 ]);
+/** A call of Lightning Out, `$Lightning.use(` or `$Lightning.createComponent(` (decision record 0209). */
+const LIGHTNING_OUT = /\$Lightning\s*\.\s*(use|createComponent)\s*\(/g;
+
+/**
+ * The text of a string that names a component of a namespace: `ns:Name`, or `{!...}:Name`, whose namespace is built. A
+ * name and a namespace are of the form of Aura: a letter, then letters, digits and single underscores, not at the end.
+ */
+const OF_NAMESPACE = /^(?:([A-Za-z](?:_?[A-Za-z0-9])*)|(\{![^{}]*\}))?:([A-Za-z](?:_?[A-Za-z0-9])*)$/;
+
 const isNamePart = (code: number): boolean =>
   (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39) || code === 0x5f;
 
@@ -108,6 +132,11 @@ const FIRST = {
  * - `pageName` of `apex:include` and `template` of `apex:composition` refer to the page they name, where they name one
  *   by a name. An expression there is read as any other, and the page of each `$Page.Name` in it is included. A value
  *   of another form is not read, with a warning.
+ * - The first argument of `$Lightning.use` and of `$Lightning.createComponent`, wherever the call stands, names the
+ *   Aura application the page starts and the component it creates (`startedIn`): a string `c:Name` refers to it, and
+ *   one whose namespace the code builds, as `namespace + ':Name'` or `'{!namespace}:Name'`, to the component of that
+ *   name of the page's own namespace, `probable`. A namespace of Aura's own, as `lightning:`, gives nothing, and one of
+ *   another namespace or an argument of another form is not read, with a warning.
  * - A file whose markup the reader cannot read to its end, in a comment or a tag that is not closed, is read up to that
  *   place, and a warning says so.
  */
@@ -183,6 +212,7 @@ function readVisualforce(
   const pages: NameAt[] = [];
   const labels: NameAt[] = [];
   const included: NameAt[] = [];
+  const started: StartedAt[] = [];
   /** Where the values of `pageName` and `template` that hold an expression stand: a `$Page.Name` there is included. */
   const including: (readonly [number, number])[] = [];
   let stop = reading.stop;
@@ -261,6 +291,25 @@ function readVisualforce(
         into.push(nameAt(found.name, found.nameStart));
       }
     }
+    for (const found of startedIn(text)) {
+      const what = found.call === 'use' ? 'application' : 'component';
+      const unknown = `so the ${what} it ${found.call === 'use' ? 'starts' : 'creates'} is not known.`;
+      const call = `\`$Lightning.${found.call}\``;
+      const shown = `"${cut(/^[^\r\n]*/.exec(found.written)?.[0] ?? '', LONGEST_TEXT_SHOWN)}"`;
+      const say = (message: string): void => {
+        issues.push(notRead(key, file, nameAt('', found.at), message));
+      };
+      if (found.end === null) say(`the end of the first argument of ${call} is not found, ${unknown}`);
+      else if (found.written === '') say(`${call} is given no argument, ${unknown}`);
+      else if (found.name === null)
+        say(`${call} is given ${shown}, which names no ${what} in a form that is known here.`);
+      else if (found.namespace === null || foldName(found.namespace) === 'c') {
+        started.push({ call: found.call, at: nameAt(found.name, found.nameStart), built: found.namespace === null });
+      } else if (!AURA_NAMESPACES.has(foldName(found.namespace))) {
+        const an = found.call === 'use' ? 'an' : 'a';
+        say(`${call} is given ${shown}, which names ${an} ${what} of a namespace that is not known here.`);
+      }
+    }
   }
   if (stop !== null) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
   return {
@@ -268,8 +317,126 @@ function readVisualforce(
     apex: [],
     issues,
     whole: stop === null,
-    page: { classes, objects, components, resources, pages, labels, included },
+    page: { classes, objects, components, resources, pages, labels, included, started },
   };
+}
+
+/** A call of Lightning Out and what its first argument names. */
+interface CallAt {
+  readonly call: 'use' | 'createComponent';
+  /** The index of its `$`. */
+  readonly at: number;
+  /** Its first argument as written, without its comments and the white space around it. */
+  readonly written: string;
+  /** The index where its first argument ends, or `null` where that is not found. */
+  readonly end: number | null;
+  /** The namespace as written, or `null` where the code builds it. */
+  readonly namespace: string | null;
+  /** The name after the namespace, or `null` where the argument is of another form. */
+  readonly name: string | null;
+  /** The index of the name. */
+  readonly nameStart: number;
+}
+
+/**
+ * The calls of Lightning Out of a text, `$Lightning.use(...)` and `$Lightning.createComponent(...)`, wherever they stand,
+ * with what their first argument names (decision record 0209). The argument ends at a `,` or a `)` outside strings,
+ * comments and brackets, and is read as parts joined by `+`. A string `ns:Name` names `Name` of `ns`, and a string
+ * `{!...}:Name`, or `:Name` after other parts, names `Name` of a namespace the code builds. Any other argument names
+ * nothing that is known, and so does one whose end is not found: the text ends first, or a bracket closes that the
+ * argument did not open.
+ */
+function startedIn(text: string): CallAt[] {
+  const calls: CallAt[] = [];
+  for (const match of text.matchAll(LIGHTNING_OUT)) {
+    const at = match.index;
+    const before = text.charCodeAt(at - 1);
+    if (isNamePart(before) || before === 0x24) continue;
+    const call: CallAt['call'] = match[1] === 'use' ? 'use' : 'createComponent';
+    const from = at + match[0].length;
+    const parts: { readonly start: number; readonly end: number }[] = [];
+    const comments: (readonly [number, number])[] = [];
+    let start = from;
+    let depth = 0;
+    let quote = 0;
+    let end: number | null = null;
+    for (let index = from; index < text.length; index += 1) {
+      const code = text.charCodeAt(index);
+      const next = text.charCodeAt(index + 1);
+      if (quote !== 0) {
+        if (code === 0x5c) index += 1;
+        else if (code === quote) quote = 0;
+      } else if (code === 0x2f && (next === 0x2f || next === 0x2a)) {
+        // A comment, `// ...` up to the end of its line or `/* ... */`, is no part of the argument.
+        const close = next === 0x2f ? text.slice(index).search(/[\r\n]/) : text.indexOf('*/', index + 2) - index;
+        const after = close < 0 ? text.length : index + close + (next === 0x2f ? 0 : 2);
+        comments.push([index, after]);
+        index = after - 1;
+      } else if (code === 0x27 || code === 0x22 || code === 0x60) quote = code;
+      else if (code === 0x28 || code === 0x5b || code === 0x7b) depth += 1;
+      else if (code === 0x29 || code === 0x5d || code === 0x7d) {
+        if (depth === 0) {
+          if (code === 0x29) end = index;
+          break;
+        }
+        depth -= 1;
+      } else if (depth === 0 && code === 0x2c) {
+        end = index;
+        break;
+      } else if (depth === 0 && code === 0x2b) {
+        parts.push({ start, end: index });
+        start = index + 1;
+      }
+    }
+    /** The text from an index to another, with a space for each character of a comment. */
+    const uncommented = (first: number, last: number): string =>
+      comments.reduce(
+        (shown, [opens, closes]) =>
+          opens >= last || closes <= first
+            ? shown
+            : shown.slice(0, Math.max(opens, first) - first) +
+              ' '.repeat(Math.min(closes, last) - Math.max(opens, first)) +
+              shown.slice(Math.min(closes, last) - first),
+        text.slice(first, last),
+      );
+    const written = uncommented(from, end ?? text.length).trim();
+    const nothing: CallAt = { call, at, written, end, namespace: null, name: null, nameStart: at };
+    if (end === null) {
+      calls.push(nothing);
+      continue;
+    }
+    parts.push({ start, end });
+    const last = parts.at(-1) ?? { start, end };
+    const string = stringIn(uncommented(last.start, last.end), last.start);
+    const [, namespace, expression, name] = string === null ? [] : (OF_NAMESPACE.exec(string.text) ?? []);
+    const alone = parts.length === 1;
+    // `ns:Name` alone, `{!...}:Name` alone, or `:Name` after other parts.
+    const known =
+      string !== null &&
+      name !== undefined &&
+      (alone
+        ? namespace !== undefined || expression !== undefined
+        : namespace === undefined && expression === undefined);
+    calls.push(
+      known
+        ? { ...nothing, namespace: namespace ?? null, name, nameStart: string.start + string.text.length - name.length }
+        : nothing,
+    );
+  }
+  return calls;
+}
+
+/**
+ * The text of a part that is one string in quotes and holds no escape, with the index of its text. The part is given as
+ * written from the index `start` on, with a space for each character of a comment.
+ */
+function stringIn(written: string, start: number): { text: string; start: number } | null {
+  const trimmed = written.trim();
+  const quote = trimmed.charAt(0);
+  if (trimmed.length < 2 || (quote !== "'" && quote !== '"') || !trimmed.endsWith(quote)) return null;
+  const inner = trimmed.slice(1, -1);
+  if (inner.includes(quote) || inner.includes('\\')) return null;
+  return { text: inner, start: start + written.indexOf(trimmed) + 1 };
 }
 
 /** A static resource, a page or a label in an expression. */
@@ -383,7 +550,7 @@ export function resolvePage(
     return types.find(packaged, owner.key) ?? model.component('ApexClass', packaged);
   };
   const objectOf = (name: string): Target => model.object(own(name, !isCustomName(name) || namespaceOf(name) !== null));
-  const reference = (named: NameAt, target: Target, via = 'attribute'): Reference =>
+  const reference = (named: NameAt, target: Target, via = 'attribute', probable = false): Reference =>
     validateReference({
       from: owner.key,
       to: target.to,
@@ -391,7 +558,7 @@ export function resolvePage(
       toNameRaw: named.name,
       kind: 'references',
       origin: 'parser:markup',
-      confidence: 'confirmed',
+      confidence: probable ? 'probable' : 'confirmed',
       resolution: target.resolution,
       location: { file: owner.file, line: named.line, column: named.column },
       attrs: { via },
@@ -399,6 +566,13 @@ export function resolvePage(
   /** A component, a static resource or a page of the snapshot, by a name the page writes with or without a prefix. */
   const componentOf = (type: string, name: string): Target =>
     model.component(type, own(name, plainNamespaceOf(name) !== null));
+  /** An Aura component, or a Lightning web component where the snapshot defines only that. */
+  const lightningOf = (name: string): Target => {
+    const aura = componentOf('AuraDefinitionBundle', name);
+    if (aura.resolution === 'resolved') return aura;
+    const web = componentOf('LightningComponentBundle', name);
+    return web.resolution === 'resolved' ? web : aura;
+  };
   /** A label, by `Name` or by `ns.Name`. */
   const labelOf = (name: string): Target => {
     const [first = '', second] = name.split('.');
@@ -415,5 +589,13 @@ export function resolvePage(
     ...page.pages.map((named) => reference(named, componentOf('ApexPage', named.name), 'merge-field')),
     ...page.included.map((named) => reference(named, componentOf('ApexPage', named.name))),
     ...page.labels.map((named) => reference(named, labelOf(named.name), 'merge-field')),
+    ...page.started.map(({ call, at, built }) =>
+      reference(
+        at,
+        call === 'use' ? componentOf('AuraDefinitionBundle', at.name) : lightningOf(at.name),
+        'text',
+        built,
+      ),
+    ),
   ];
 }

@@ -60,12 +60,12 @@ const lineOf = (one: { identity: string; resolution: string; kinds: readonly str
  * The references of the sample whose tier the model of the standard objects moved, by their number, with their tier
  * with the model (decision record 0188). Each is a standard field of a standard object that the model holds, read in
  * Apex outside a text, or named by a token, and was `probable` because no file of the codebase defines it. Of the 30 the
- * second reader reads, these are numbers 5, 19, 151, 154 and 250.
+ * second reader reads, these are numbers 5, 19, 150, 153 and 250.
  */
 const TIERS_WITH_THE_MODEL: Readonly<Record<number, ConfidenceTier>> = Object.fromEntries(
   [
-    5, 19, 21, 28, 29, 32, 33, 35, 63, 91, 98, 113, 114, 125, 130, 133, 142, 151, 154, 157, 164, 166, 170, 173, 177,
-    178, 214, 215, 216, 222, 223, 238, 239, 240, 241, 250, 261, 268, 269,
+    5, 19, 21, 28, 29, 32, 33, 35, 63, 91, 98, 113, 114, 125, 130, 133, 141, 150, 153, 156, 163, 165, 169, 172, 176,
+    177, 214, 215, 216, 222, 223, 238, 239, 240, 241, 250, 261, 268, 269,
   ].map((n) => [n, 'confirmed']),
 );
 

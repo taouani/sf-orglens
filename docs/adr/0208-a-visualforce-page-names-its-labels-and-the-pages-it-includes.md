@@ -12,6 +12,8 @@
   counted through the components it holds and the pages it includes, as one from an email template, and the steps go
   on; [0100](0100-the-cross-check-compares-apex-components-and-pages.md), point 1: such a pair is counted in
   `throughComponent`; [0096](0096-visualforce-pages.md), point 10: labels and included pages are read
+- Changed by: [0209](0209-a-visualforce-page-names-what-it-starts-with-lightning-out.md), in its list of what is not
+  done: `$Lightning.use` and `$Lightning.createComponent` are read
 
 ## Context
 

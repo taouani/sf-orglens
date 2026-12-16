@@ -28,7 +28,9 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
 - **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
 - **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
   300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
-  reader, numbers 5, 19, 151, 154 and 250 do.
+  reader, numbers 5, 19, 151, 154 and 250 do. Record 0209 later moved one reference of the gate's sample, and its
+  numbers 140 to 213 are one lower since, so these are 5, 19, 150, 153 and 250 now
+  ([reference-sample.md](reference-sample.md), section "Record 0209").
 - **The model lacks some standard fields** that orgs have, such as `Account.AccountNumber`, so a reference to one stays
   `probable`. Why the scratch org did not describe them is `[unverified]`.
 

@@ -1,8 +1,9 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names,
  * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205),
- * with its labels and the pages it includes (decision record 0208). A Visualforce component is read the same way
- * (decision record 0198). The reader of markup is held by `extraction-markup.test.ts`.
+ * with its labels and the pages it includes (decision record 0208) and the Lightning components it starts (decision
+ * record 0209). A Visualforce component is read the same way (decision record 0198). The reader of markup is held by
+ * `extraction-markup.test.ts`.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small pages
  * that are written here, for what the fixture does not have.
@@ -575,6 +576,119 @@ describe('the analysis of a Visualforce page', () => {
     expect(warned(analysis)).toEqual([
       'NAME_NOT_READ One.page:6:82 "/apex/Taper" names no page in a form that is known here.',
       'NAME_NOT_READ One.page:7:29 "kiln.Glow" names no page in a form that is known here.',
+    ]);
+  });
+
+  it('refers to the application that $Lightning.use starts and the component $Lightning.createComponent creates (decision record 0209)', () => {
+    const source = project();
+    source.aura('Lantern_App', { 'Lantern_App.app': '<aura:application extends="ltng:outApp"/>\n' });
+    source.aura('glowCard', { 'glowCard.cmp': '<aura:component/>\n' });
+    source.bundle('lampCard', {
+      'lampCard.js':
+        "import { LightningElement } from 'lwc';\nexport default class LampCard extends LightningElement {}\n",
+      'lampCard.html': '<template></template>\n',
+    });
+    source.page(
+      'One',
+      [
+        '<apex:page>',
+        '    <apex:includeLightning/>',
+        '    <script>',
+        '        $Lightning.use("c:Lantern_App", function() {',
+        "            $Lightning.createComponent('c:glowCard', {}, 'here');",
+        '            $Lightning.createComponent("C:lampCard", {}, "there");',
+        "            $Lightning.createComponent(\"lightning:button\", { label: 'Go' }, 'there');",
+        '        });',
+        '        $Lightning.use(namespace + ":Lantern_App", function() {});',
+        "        $Lightning.use(\"{!namespace}\" + ':Lantern_App', go); window.$Lightning.use('c:Wick_App', go);",
+        "        $Lightning . createComponent ( '{!namespace}:Ignite' , {}, 'x');",
+        '        $Lightning.createComponent(compName, {}, \'x\'); $Lightning.use("kiln:Wick_App", go);',
+        '        $Lightning.use("c:" + app, go); my$Lightning.use("c:Wick_App"); $Lightning.use();',
+        '    </script>',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    // A page of a package starts an application of its package, and a call the text does not close names nothing.
+    source.page(
+      'kiln__Beacon',
+      [
+        '<apex:page>',
+        '    <script>$Lightning.use("c:Lantern_App", go); $Lightning.createComponent(ns + ":glowCard", {}, go);</script>',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    source.page('Two', "<apex:page>\n    <script>$Lightning.use('c:Lantern_App'</script>\n</apex:page>\n");
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'kiln__Beacon.page:2:31 references AuraDefinitionBundle:kiln__lantern_app [Lantern_App] confirmed external text',
+      'kiln__Beacon.page:2:84 references AuraDefinitionBundle:kiln__glowcard [glowCard] probable external text',
+      'One.page:4:27 references AuraDefinitionBundle:lantern_app [Lantern_App] confirmed resolved text',
+      // A component is of Aura, or a Lightning web component where the snapshot defines only that.
+      'One.page:5:43 references AuraDefinitionBundle:glowcard [glowCard] confirmed resolved text',
+      'One.page:6:43 references LightningComponentBundle:lampcard [lampCard] confirmed resolved text',
+      // A namespace that the code builds is the page's own, and the name is `probable`.
+      'One.page:9:38 references AuraDefinitionBundle:lantern_app [Lantern_App] probable resolved text',
+      'One.page:10:43 references AuraDefinitionBundle:lantern_app [Lantern_App] probable resolved text',
+      'One.page:10:87 references null [Wick_App] confirmed unresolved text',
+      'One.page:11:54 references null [Ignite] probable unresolved text',
+    ]);
+    // A component of Aura's own namespace, as `lightning:button`, gives nothing, and `my$Lightning` is no call.
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ One.page:12:9 `$Lightning.createComponent` is given "compName", which names no component in a form that is known here.',
+      'NAME_NOT_READ One.page:12:56 `$Lightning.use` is given ""kiln:Wick_App"", which names an application of a namespace that is not known here.',
+      'NAME_NOT_READ One.page:13:9 `$Lightning.use` is given ""c:" + app", which names no application in a form that is known here.',
+      'NAME_NOT_READ One.page:13:73 `$Lightning.use` is given no argument, so the application it starts is not known.',
+      'NAME_NOT_READ Two.page:2:13 the end of the first argument of `$Lightning.use` is not found, so the application it starts is not known.',
+    ]);
+  });
+
+  it('reads a call of Lightning Out of a Visualforce component, in a comment, in a string and past a comment (decision record 0209)', () => {
+    const source = project();
+    source.aura('Lantern_App', { 'Lantern_App.app': '<aura:application extends="ltng:outApp"/>\n' });
+    source.aura('glowCard', { 'glowCard.cmp': '<aura:component/>\n' });
+    source.component(
+      'Glowing',
+      [
+        '<apex:component>',
+        '    <script>',
+        '        // $Lightning.use("c:Lantern_App", go);',
+        '        var later = \'$Lightning.createComponent("c:glowCard", {}, here)\';',
+        '        $Lightning.use(',
+        "            // the app's name",
+        '            "c:Lantern_App", /* when it is ready */ go);',
+        "        $Lightning.use(ns /* built */ + ':Lantern_App', go);",
+        '        $Lightning.use(`c:Lantern_App`, go); $Lightning.use("c:Lantern\\u005fApp", go);',
+        '        $Lightning.use(x + \'{!ns}:Lantern_App\', go); $$Lightning.use("c:Lantern_App", go);',
+        '        $Lightning.createComponent(',
+        '            "c:" +',
+        '            name, {}, here);',
+        '        $Lightning.use("c:Lantern__App", go); $Lightning.use("c:Lantern_App"]);',
+        '    </script>',
+        '</apex:component>',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis, isComponent);
+    // A call in a comment or in a string is read, and a comment in an argument is no part of it.
+    expect(said(analysis, isComponent)).toEqual([
+      'Glowing.component:3:30 references AuraDefinitionBundle:lantern_app [Lantern_App] confirmed resolved text',
+      'Glowing.component:4:52 references AuraDefinitionBundle:glowcard [glowCard] confirmed resolved text',
+      'Glowing.component:7:16 references AuraDefinitionBundle:lantern_app [Lantern_App] confirmed resolved text',
+      'Glowing.component:8:43 references AuraDefinitionBundle:lantern_app [Lantern_App] probable resolved text',
+    ]);
+    // A template string, an escape, a built namespace before another part, a name of another form and a bracket the
+    // argument did not open are not read, and `$$Lightning` is no call. A warning shows the first line of the argument.
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ Glowing.component:9:9 `$Lightning.use` is given "`c:Lantern_App`", which names no application in a form that is known here.',
+      'NAME_NOT_READ Glowing.component:9:46 `$Lightning.use` is given ""c:Lantern\\u005fApp"", which names no application in a form that is known here.',
+      'NAME_NOT_READ Glowing.component:10:9 `$Lightning.use` is given "x + \'{!ns}:Lantern_App\'", which names no application in a form that is known here.',
+      'NAME_NOT_READ Glowing.component:11:9 `$Lightning.createComponent` is given ""c:" +", which names no component in a form that is known here.',
+      'NAME_NOT_READ Glowing.component:14:9 `$Lightning.use` is given ""c:Lantern__App"", which names no application in a form that is known here.',
+      'NAME_NOT_READ Glowing.component:14:47 the end of the first argument of `$Lightning.use` is not found, so the application it starts is not known.',
     ]);
   });
 
