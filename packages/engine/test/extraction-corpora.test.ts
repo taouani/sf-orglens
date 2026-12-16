@@ -417,13 +417,16 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // One is an object of the design of an Aura component (decision record 0195).
       target: 6,
       template: 2,
-      text: 1958,
+      // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
+      // 0209).
+      text: 1981,
       token: 6368,
       type: 26_265,
       value: 318,
       'value-set': 2,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1865, RELATIONSHIP_GUESSED: 290 },
+    // One `NAME_NOT_READ` is a component that a page creates with Lightning Out by a variable (decision record 0209).
+    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1865, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -601,7 +604,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 5692,
       tab: 6,
       tag: 145,
-      text: 667,
+      // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
+      text: 669,
       token: 1757,
       type: 12_949,
     },
@@ -1005,7 +1009,12 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
  * the labels of its expressions and the pages it includes (decision record 0208): each is one the codebase defines, but
  * the labels of the packages NPSP builds on, `external`, and one label in a comment of a page of Volunteers for
  * Salesforce, which the codebase does not define, and a script found the same at the place of each. None of them stands
- * in a string, and none but that label in a comment. An `external` object is one every org has (`Account`, `Contact`,
+ * in a string, and none but that label in a comment. Since 16 December 2026 the scripts of a page are read for the Aura
+ * application that `$Lightning.use` starts and the component that `$Lightning.createComponent` creates (decision record
+ * 0209): 26 calls of NPSP and EDA. Each builds the namespace, so that each reference is `probable`, and names an
+ * application or a component the codebase defines, but one call of NPSP, which names its component by a variable and
+ * is the warning `NAME_NOT_READ`. A regular expression over the package folders found the same calls and names, and a
+ * script found each name at its place. An `external` object is one every org has (`Account`, `Contact`,
  * `Opportunity`, `Campaign` and `Lead`, 14 references of NPSP) or one of a package that NPSP builds on
  * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two of
  * NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three attributes
@@ -1015,6 +1024,7 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
 interface ExpectedPages {
   readonly pages: number;
   readonly references: Readonly<Record<string, number>>;
+  readonly issues?: Readonly<Record<string, number>>;
 }
 const NO_PAGES: ExpectedPages = { pages: 0, references: {} };
 
@@ -1052,6 +1062,7 @@ const PAGES: Readonly<Record<string, ExpectedPages>> = {
     pages: 1,
     references: {
       'parser:markup references ApexClass resolved confirmed': 1,
+      'parser:markup references AuraDefinitionBundle resolved probable': 2,
       'parser:markup references CustomLabel resolved confirmed': 1,
     },
   },
@@ -1068,12 +1079,15 @@ const PAGES: Readonly<Record<string, ExpectedPages>> = {
       'parser:markup references ApexClass resolved confirmed': 76,
       'parser:markup references ApexComponent resolved confirmed': 294,
       'parser:markup references ApexPage resolved confirmed': 47,
+      'parser:markup references AuraDefinitionBundle resolved probable': 15,
       'parser:markup references CustomLabel external confirmed': 15,
       'parser:markup references CustomLabel resolved confirmed': 766,
       'parser:markup references CustomObject external confirmed': 17,
       'parser:markup references CustomObject resolved confirmed': 8,
+      'parser:markup references LightningComponentBundle resolved probable': 8,
       'parser:markup references StaticResource resolved confirmed': 40,
     },
+    issues: { NAME_NOT_READ: 1 },
   },
   'volunteers-for-salesforce': {
     pages: 21,
@@ -1652,7 +1666,11 @@ describe('the analysis of the public codebases', () => {
           references: aura.references,
           issues: aura.issues,
         });
-        expect(said('ApexPage')).toEqual({ bundles: pages.pages, references: pages.references, issues: {} });
+        expect(said('ApexPage')).toEqual({
+          bundles: pages.pages,
+          references: pages.references,
+          issues: pages.issues ?? {},
+        });
         expect(said('ApexComponent')).toEqual({
           bundles: components.pages,
           references: components.references,

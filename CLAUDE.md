@@ -328,20 +328,24 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and the class `Outer__Inner` of a package otherwise, and the class `Outer` where no `Inner` is known in it. A page of
   a package (`ns__Page`) names what is of its package without the prefix (`resolvePage`). A value that is not built like
   a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The first start tag is read on its own
-  (`readMarkup` with `first-element`), and the rest of the file for these forms (decision records 0205 and 0208): a tag
-  `<c:Name>` refers to the Visualforce component (`tag`), `$Resource.Name`, `$Page.Name` and `$Label.Name` in an
+  (`readMarkup` with `first-element`), and the rest of the file for these forms (decision records 0205, 0208 and 0209):
+  a tag `<c:Name>` refers to the Visualforce component (`tag`), `$Resource.Name`, `$Page.Name` and `$Label.Name` in an
   expression, also in a script or a comment and not in a string, to the static resource, the page and the label
   (`merge-field`), in any case of letters, `$Label.ns.Name` to the label `ns__Name`, and `$Label.c.Name` to `Name`, but
   a label of a namespace of Salesforce, as `$Label.site.Name`, gives nothing, and `pageName` of `apex:include` and
   `template` of `apex:composition` to the page they name (`attribute`), also as `$Page.Name` in an expression there. An
-  expression in an expression is a part of it. A tag of a namespace of Salesforce gives nothing, one of another
-  namespace or with a name of another form, `$Resource`, `$Page` or `$Label` of another form and a page to include of
-  another form are `NAME_NOT_READ`, an expression that is not closed is `MERGE_FIELD_NOT_CLOSED`, and a stop of the
-  reader of markup after the first start tag is `FILE_NOT_READ`. Nothing else of a page is read: no other expression and
-  no other element. A Visualforce component (`ApexComponent`) is read the same way from its first element,
-  `apex:component`, which names a controller and extensions and no standard controller (`readComponent`, decision record
-  0198). `ApexPage` and `ApexComponent` are of the logic tier, are in `analysis.readInPart`, and their rows are
-  compared.
+  expression in an expression is a part of it. The first argument of `$Lightning.use` and `$Lightning.createComponent`,
+  wherever the call stands, names the Aura application the page starts and the Aura component, or the Lightning web
+  component where the snapshot defines only that, it creates (`text`, decision record 0209): a string `c:Name`
+  `confirmed`, one whose namespace the code builds, as `namespace + ':Name'`, `probable` in the page's own namespace, a
+  namespace of Aura's own nothing, and any other form `NAME_NOT_READ`. A tag of a namespace of Salesforce gives nothing,
+  one of another namespace or with a name of another form, `$Resource`, `$Page` or `$Label` of another form and a page
+  to include of another form are `NAME_NOT_READ`, an expression that is not closed is `MERGE_FIELD_NOT_CLOSED`, and a
+  stop of the reader of markup after the first start tag is `FILE_NOT_READ`. Nothing else of a page is read: no other
+  expression, no other element and nothing else of a script. A Visualforce component (`ApexComponent`) is read the same
+  way from its first element, `apex:component`, which names a controller and extensions and no standard controller
+  (`readComponent`, decision record 0198). `ApexPage` and `ApexComponent` are of the logic tier, are in
+  `analysis.readInPart`, and their rows are compared.
 - The types a reader reads in part, `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`,
   are the list `analysis.readInPart`, stored as `snapshot_analysis.read_in_part` (decision record 0101). The cross-check
   compares the types of `types` and `readInPart`, and a pair it misses from one read in part is a warning. An impact

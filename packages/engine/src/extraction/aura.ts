@@ -72,7 +72,7 @@ export interface AuraFileReading extends BundleFileReading {
  * The namespaces of Salesforce whose components, interfaces and events name nothing of the project: a tag, an
  * interface or an event of them gives nothing. By folded name.
  */
-const OF_SALESFORCE: ReadonlySet<string> = new Set([
+export const OF_SALESFORCE: ReadonlySet<string> = new Set([
   'aura',
   'aurastorage',
   'chatter',
