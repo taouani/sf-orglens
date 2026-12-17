@@ -222,6 +222,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md)                     | A snapshot of an org describes the objects its flows read that it holds no file of                                       | Accepted                                                               |            |
 | [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md)       | A Visualforce page names the labels of its expressions and the pages it includes                                         | Accepted                                                               |            |
 | [0209](0209-a-visualforce-page-names-what-it-starts-with-lightning-out.md)          | A Visualforce page names what it starts with Lightning Out                                                               | Accepted                                                               |            |
+| [0210](0210-a-page-of-a-package-names-its-own-package-in-lightning-out.md)          | A page of a package names a component of its package by the namespace of the package in Lightning Out                    | Accepted                                                               |            |
 
 ## Writing a record
 

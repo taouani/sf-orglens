@@ -4,14 +4,16 @@
  * read the same way, from its first element, `apex:component`, which names a controller and extensions and no standard
  * controller (decision record 0198). Of the rest of the file, the Visualforce components it holds as `<c:Name>` and the
  * static resources and the pages its expressions name, `$Resource.Name` and `$Page.Name`, are read (decision record
- * 0205), and the labels its expressions name, `$Label.Name`, and the page that `apex:include` includes and the template
- * of `apex:composition` (decision record 0208), and nothing else: no other element and nothing else of an expression.
+ * 0205), the labels its expressions name, `$Label.Name`, the page that `apex:include` includes and the template of
+ * `apex:composition` (decision record 0208), and the Lightning components that `$Lightning.use` and
+ * `$Lightning.createComponent` start (decision records 0209 and 0210), and nothing else: no other element, nothing else
+ * of an expression and nothing else of a script.
  *
  * The reader takes the names with their places out of the file. They are resolved once the classes of the snapshot
  * are read (`resolvePage`): the name of a class as Apex reads the name of a type, and each name in the namespace of
  * the page, where the page is one of a package.
  */
-import { foldName, type ComponentKey } from '../core/keys.ts';
+import { foldName, parseKey, type ComponentKey } from '../core/keys.ts';
 import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import type { ApexTypes } from './apex.ts';
@@ -135,8 +137,9 @@ const FIRST = {
  * - The first argument of `$Lightning.use` and of `$Lightning.createComponent`, wherever the call stands, names the
  *   Aura application the page starts and the component it creates (`startedIn`): a string `c:Name` refers to it, and
  *   one whose namespace the code builds, as `namespace + ':Name'` or `'{!namespace}:Name'`, to the component of that
- *   name of the page's own namespace, `probable`. A namespace of Aura's own, as `lightning:`, gives nothing, and one of
- *   another namespace or an argument of another form is not read, with a warning.
+ *   name of the page's own namespace, `probable`. A page of a package (`ns__Page`) names a component of its package by
+ *   `ns:Name` too (decision record 0210). A namespace of Aura's own, as `lightning:`, gives nothing, and one of another
+ *   namespace or an argument of another form is not read, with a warning.
  * - A file whose markup the reader cannot read to its end, in a comment or a tag that is not closed, is read up to that
  *   place, and a warning says so.
  */
@@ -291,6 +294,8 @@ function readVisualforce(
         into.push(nameAt(found.name, found.nameStart));
       }
     }
+    // A page of a package (`ns__Page`) names a component of its package by `c` or by the namespace of the package.
+    const ownNamespace = plainNamespaceOf(parseKey(key).name);
     for (const found of startedIn(text)) {
       const what = found.call === 'use' ? 'application' : 'component';
       const unknown = `so the ${what} it ${found.call === 'use' ? 'starts' : 'creates'} is not known.`;
@@ -303,7 +308,7 @@ function readVisualforce(
       else if (found.written === '') say(`${call} is given no argument, ${unknown}`);
       else if (found.name === null)
         say(`${call} is given ${shown}, which names no ${what} in a form that is known here.`);
-      else if (found.namespace === null || foldName(found.namespace) === 'c') {
+      else if (found.namespace === null || ['c', ownNamespace].includes(foldName(found.namespace))) {
         started.push({ call: found.call, at: nameAt(found.name, found.nameStart), built: found.namespace === null });
       } else if (!AURA_NAMESPACES.has(foldName(found.namespace))) {
         const an = found.call === 'use' ? 'an' : 'a';
