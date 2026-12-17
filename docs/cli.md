@@ -1117,8 +1117,10 @@ includes, with the `via` `attribute`. The first argument of `$Lightning.use` and
 the call stands, names the Aura application that the page starts and the Lightning component it creates (decision record
 [0209](adr/0209-a-visualforce-page-names-what-it-starts-with-lightning-out.md)), with the `via` `text`: a string
 `c:Name` refers to it, `confirmed`, and one whose namespace the code builds, as `namespace + ':Name'` or
-`'{!namespace}:Name'`, to the component of that name of the page's own namespace, `probable`. A component it creates is
-an Aura component, or a Lightning web component where the snapshot defines only that. A namespace of Aura's own, as
+`'{!namespace}:Name'`, to the component of that name of the page's own namespace, `probable`. A page of a package,
+`ns__Page`, names a component of its package by `ns:Name` as by `c:Name` (decision record
+[0210](adr/0210-a-page-of-a-package-names-its-own-package-in-lightning-out.md)). A component it creates is an Aura
+component, or a Lightning web component where the snapshot defines only that. A namespace of Aura's own, as
 `lightning:`, gives nothing. A tag of a namespace of Salesforce, as `apex:`, gives nothing, a tag of another namespace
 or with a name of another form, `$Resource`, `$Page` or `$Label` of another form, as `$Resource['Name']`, a page to
 include named in another form, as `/apex/Name`, and a call of Lightning Out whose first argument is of another form, as

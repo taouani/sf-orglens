@@ -8,6 +8,8 @@
 - Changes: [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md), in its list of what is not
   done: `$Lightning.use` and `$Lightning.createComponent` are read; [0096](0096-visualforce-pages.md), point 10: the
   scripts of a page are read for these two calls
+- Changed by: [0210](0210-a-page-of-a-package-names-its-own-package-in-lightning-out.md), in points 3 and 5 and in
+  its list of what is not done: a page of a package names a component of its package by the namespace of the package
 
 ## Context
 

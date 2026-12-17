@@ -337,15 +337,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   expression in an expression is a part of it. The first argument of `$Lightning.use` and `$Lightning.createComponent`,
   wherever the call stands, names the Aura application the page starts and the Aura component, or the Lightning web
   component where the snapshot defines only that, it creates (`text`, decision record 0209): a string `c:Name`
-  `confirmed`, one whose namespace the code builds, as `namespace + ':Name'`, `probable` in the page's own namespace, a
-  namespace of Aura's own nothing, and any other form `NAME_NOT_READ`. A tag of a namespace of Salesforce gives nothing,
-  one of another namespace or with a name of another form, `$Resource`, `$Page` or `$Label` of another form and a page
-  to include of another form are `NAME_NOT_READ`, an expression that is not closed is `MERGE_FIELD_NOT_CLOSED`, and a
-  stop of the reader of markup after the first start tag is `FILE_NOT_READ`. Nothing else of a page is read: no other
-  expression, no other element and nothing else of a script. A Visualforce component (`ApexComponent`) is read the same
-  way from its first element, `apex:component`, which names a controller and extensions and no standard controller
-  (`readComponent`, decision record 0198). `ApexPage` and `ApexComponent` are of the logic tier, are in
-  `analysis.readInPart`, and their rows are compared.
+  `confirmed`, one whose namespace the code builds, as `namespace + ':Name'`, `probable` in the page's own namespace, in
+  a page of a package (`ns__Page`) `ns:Name` as `c:Name` (decision record 0210), a namespace of Aura's own nothing, and
+  any other form `NAME_NOT_READ`. A tag of a namespace of Salesforce gives nothing, one of another namespace or with a
+  name of another form, `$Resource`, `$Page` or `$Label` of another form and a page to include of another form are
+  `NAME_NOT_READ`, an expression that is not closed is `MERGE_FIELD_NOT_CLOSED`, and a stop of the reader of markup
+  after the first start tag is `FILE_NOT_READ`. Nothing else of a page is read: no other expression, no other element
+  and nothing else of a script. A Visualforce component (`ApexComponent`) is read the same way from its first element,
+  `apex:component`, which names a controller and extensions and no standard controller (`readComponent`, decision record
+  0198). `ApexPage` and `ApexComponent` are of the logic tier, are in `analysis.readInPart`, and their rows are
+  compared.
 - The types a reader reads in part, `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`,
   are the list `analysis.readInPart`, stored as `snapshot_analysis.read_in_part` (decision record 0101). The cross-check
   compares the types of `types` and `readInPart`, and a pair it misses from one read in part is a warning. An impact
