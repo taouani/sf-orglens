@@ -1912,7 +1912,12 @@ describe('reading the Dependency API', () => {
       disagreed: 1,
       failed: 1,
       code: 'REQUESTS_USED_UP',
+      // Requests that are used up are so for a reading after the descriptions as well.
+      stopped: { why: 'other', code: 'REQUESTS_USED_UP', query: query({ from: 'ApexTrigger' }) },
     });
+    // The types it asks for by name from the one it stopped at, in their order (decision record 0212).
+    expect(stopped.stopped?.notAsked.slice(0, 3)).toEqual(['ApexTrigger', 'AuraDefinitionBundle', 'CustomField']);
+    expect(stopped.stopped?.notAsked).not.toContain('ApexClass');
     // The query it stopped at comes first: the answers are held against each other when the reading has ended.
     expect(stopped.cuts).toEqual([
       {
@@ -1940,7 +1945,11 @@ describe('reading the Dependency API', () => {
       return undefined;
     };
     const reading = await read({ limits: { rowsPerQuery: LIMIT } });
-    expect(reading).toMatchObject({ state: 'partial', code: 'INVALID_SESSION_ID' });
+    expect(reading).toMatchObject({
+      state: 'partial',
+      code: 'INVALID_SESSION_ID',
+      stopped: { why: 'other', code: 'INVALID_SESSION_ID' },
+    });
     expect(reading.failed).toBeGreaterThan(0);
     // No query after the one that was refused for the session.
     expect(mock.dependencies.queries).toHaveLength(2);
@@ -1972,6 +1981,31 @@ describe('reading the Dependency API', () => {
         { why: 'stopped', query: query({ from: 'ApexComponent' }), rows: 0, total: 0, lacking: 0, code: 'TIMEOUT' },
       ],
       notAsWritten: [],
+      // A snapshot reads it again after the descriptions (decision record 0212). The classes were asked for to the
+      // end, as far as they could be.
+      stopped: {
+        why: 'unreachable',
+        code: 'TIMEOUT',
+        query: query({ from: 'ApexComponent' }),
+        notAsked: [
+          'ApexComponent',
+          'ApexPage',
+          'ApexTrigger',
+          'AuraDefinitionBundle',
+          'CustomField',
+          'CustomObject',
+          'EmailTemplate',
+          'FlexiPage',
+          'Flow',
+          'Layout',
+          'LightningComponentBundle',
+          'QuickAction',
+          'ValidationRule',
+          'WebLink',
+          'WorkflowFieldUpdate',
+          'WorkflowRule',
+        ],
+      },
     });
   });
 

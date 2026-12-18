@@ -8,6 +8,7 @@
 - Changed by: [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md), in one point: an end of a row matched by the id of a listed component that came back under another name is the component the snapshot holds under that name
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in one point: the rows of classes, triggers, Lightning web components, Aura components and pages are compared too, at the level of the class or the component, before the analysis lists them as read, and a pair from a page to a field or an object, or from an Aura component to a field, that the analysis lacks is counted apart as one that is not read, and is no error
 - Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), in one point: a refresh keeps the rows of the components it took over whose rows the snapshot it refreshes read whole, and asks the org for the rows of the others of their types by their ids
+- Changed by: [0212](0212-a-stopped-cross-check-is-read-again.md), in one point: a reading that stops because the org could not be reached is read once more after the descriptions, and the warning of a reading that stopped says why, at which query, and which types it did not ask for to the end
 
 ## Context
 

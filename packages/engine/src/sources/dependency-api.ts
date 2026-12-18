@@ -124,6 +124,31 @@ export interface DependencyReading {
    * row has none.
    */
   readonly notAsWritten: readonly NotAsWritten[];
+  /**
+   * Where and why the reading stopped before it asked every query, where it did (decision record 0212). Absent where it
+   * did not stop. It is not stored with a snapshot: its query is among `cuts`, as a `stopped` one.
+   */
+  readonly stopped?: DependencyStop;
+}
+
+/** Where and why a reading of the Dependency API stopped (decision record 0212). */
+export interface DependencyStop {
+  /**
+   * - `unreachable`: the org could not be reached, or did not answer in time to several queries in a row.
+   * - `other`: a failure that holds for every query: a session the org does not accept, the requests used up, or
+   *   refusals from the start.
+   */
+  readonly why: 'unreachable' | 'other';
+  /** The code of the failure, as in `DependencyCut.code`. */
+  readonly code: string;
+  /** The query the reading stopped at. */
+  readonly query: DependencyQuery;
+  /**
+   * The types of the components that refer whose rows the reading was to ask for by name and did not ask for to the
+   * end, in the order it asks for them, the one it stopped at first where it stopped in one. The rows of the types it
+   * would only have learnt of from the rest of the types were not asked for either, as the rest never is after a stop.
+   */
+  readonly notAsked: readonly string[];
 }
 
 /**
@@ -495,6 +520,14 @@ export async function readDependencies(
   let failed = 0;
   let unproven = 0;
   let code: string | null = null;
+  let stopped: DependencyStop | null = null;
+  /**
+   * The types the reading asks for by name in the round it is in, so that a stop can name those it did not finish.
+   * Before the first round, those it would ask for whatever the first answer shows.
+   */
+  let planned: readonly string[] = [
+    ...new Set([...REFERRING_TYPES, ...[...(options.keep?.types.keys() ?? [])].filter((type) => TYPE_NAME.test(type))]),
+  ].sort();
   // What the counts above leave in doubt, so that a refresh knows which rows it can keep (decision record 0179).
   /** The types whose rows were asked for to the end. */
   const finished = new Set<string>();
@@ -1086,6 +1119,7 @@ export async function readDependencies(
       const keptTypes = [...(keep?.types.keys() ?? [])].filter((type) => TYPE_NAME.test(type));
       let types = [...new Set([...REFERRING_TYPES, ...seen((row) => row.from.type), ...keptTypes])].sort();
       for (let round = 0; ; round += 1) {
+        planned = types;
         for (const type of types) {
           done.add(type);
           const ofKept = keep?.types.get(type);
@@ -1122,7 +1156,14 @@ export async function readDependencies(
       if (!(error instanceof Stopped)) throw error;
       // What stopped the reading left the rows of every query that was not asked out.
       failed += 1;
-      cut('stopped', error.where, { code: error.failure.code ?? 'NO_CODE' });
+      const code = error.failure.code ?? 'NO_CODE';
+      cut('stopped', error.where, { code });
+      stopped = {
+        why: error.failure.kind === 'unreachable' ? 'unreachable' : 'other',
+        code,
+        query: queryOf(error.where),
+        notAsked: planned.filter((type) => !finished.has(type)),
+      };
     }
     holdAgainstTheReading();
   } finally {
@@ -1157,6 +1198,7 @@ export async function readDependencies(
     kept: options.keep === undefined ? 0 : answered === 0 ? null : keptRows.length,
     cuts,
     notAsWritten: [...countsOf(notAsWritten)].sort(([a], [b]) => compare(a, b)).map(([type, n]) => ({ type, rows: n })),
+    ...(stopped === null ? {} : { stopped }),
   };
 }
 

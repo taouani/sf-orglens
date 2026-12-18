@@ -550,7 +550,9 @@ A line about the rows so far, and one about the objects described so far, comes 
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
 A snapshot that holds no object asks for no description and has no line about them. Where the org gave the list of its
 objects only when it was asked again after the descriptions, a line says so and how many objects its flows read are
-described too, and the count goes on (decision record 0211). An org that lists no profile, permission set, group, muting
+described too, and the count goes on (decision record 0211). Where the reading of the Dependency API stopped because
+the org could not be reached, a line after the descriptions says that it is asked again, and the lines about the rows
+count from the start (decision record 0212). An org that lists no profile, permission set, group, muting
 permission set or translation has no line about retrieving them again, and one that lists translations says how many
 (decision record 0161). One that lists profiles and settings of profiles says how many settings are retrieved again with
 the profiles, also where nothing else is (decision record 0178).
@@ -700,7 +702,13 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   reading is then `partial` too, and the warning and the report say that rows may be missing.
 - The reading stops with what it has after 2,000 requests, which count against the daily limit of the org,
   after three queries in a row that got no answer in 180 seconds, and when the login or the network goes
-  away. The report then gives the code of the first failure, such as `REQUESTS_USED_UP` or `TIMEOUT`.
+  away. The report then gives the code of the first failure, such as `REQUESTS_USED_UP` or `TIMEOUT`, and the
+  warning `CROSS_CHECK_PARTIAL` says why the reading stopped, at which query, and the types whose rows it did not ask
+  for to the end. A reading that stopped because the network went away or the org did not answer in time is read
+  once more after the descriptions, with the requests the first left, and the snapshot keeps the second reading
+  unless it stopped as well and holds fewer rows than the first. The note `CROSS_CHECK_READ_AGAIN` says so, and which
+  reading the snapshot holds (decision record
+  [0212](adr/0212-a-stopped-cross-check-is-read-again.md)).
 - An org that answers no query, because it does not have the API or not for this user, leaves the warning
   `CROSS_CHECK_NOT_READ`. Neither warning makes a snapshot partial, and nothing about the API stops a snapshot.
 - A refresh keeps the rows of a component it took over where the reading of the snapshot it refreshes read the rows of
@@ -1401,7 +1409,7 @@ The issue codes of the reading (`stage` is `read`):
 | --------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                                                                                   |
 | `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `PROFILE_SETTINGS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL`, `OBJECT_LIST_NOT_READ` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`, `CROSS_CHECK_KEPT`                                                                                                                               |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`, `CROSS_CHECK_KEPT`, `CROSS_CHECK_READ_AGAIN`                                                                                                     |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -1424,7 +1432,17 @@ answer in `details.state` (`whole`, `partial` or `none`), how many flows the org
 of the flows it listed it named no version of in `details.notNamed`, the code of the failure of `Flow` in
 `details.versionsCode`, or `null`, the state of its answer in `details.versionsState` (`none` too where the org
 named no flow and was not asked), and the number of requests of both in `details.requests`.
-`CROSS_CHECK_PARTIAL` carries `details.cutOff`, `details.failed`, `details.unproven`, `details.code` and `details.rows`.
+`CROSS_CHECK_PARTIAL` carries `details.cutOff`, `details.failed`, `details.unproven`, `details.code` and `details.rows`,
+and where the reading stopped, `details.stopped`: why in `why` (`unreachable` where the network went away or the org
+did not answer in time, `other` for a login the org does not accept, the requests used up or refusals from the start),
+the code of the failure it stopped at in `code`, that query in `query`, by the types its condition names as `from` and
+`to`, or `null`, the numbers of types it leaves out by name as `notFrom` and `notTo`, and the numbers of components it
+names and leaves out by id as `components` and `notComponents`, and in `notAsked` the types of the components that
+refer whose rows it was to ask for by name and did not ask for to the end, in the order it asks for them. The rows of
+the types that no such query names were not asked for to the end either. `CROSS_CHECK_READ_AGAIN` carries the code the
+first reading stopped at in `details.code`, the reading the snapshot holds in `details.kept`, `first` or `second`, the
+requests and rows of each in `details.first` and `details.second`, and of the second also `stopped` and `code`: why
+it stopped and the code, or `null` where it did not. The requests of the reading the snapshot holds count both.
 `CROSS_CHECK_KEPT` is written by a refresh that asks the Dependency API. It carries the snapshot it refreshes in
 `details.keptFrom`, the rows it kept in `details.rows`, the components whose rows it kept in `details.components`, and
 those per type in `details.types`, an object sorted by type. Where it kept none, the three are `0`, `0` and `{}`, and

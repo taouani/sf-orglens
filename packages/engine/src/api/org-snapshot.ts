@@ -39,7 +39,9 @@ import {
   readDependencies,
   readFlowVersions,
   type DependencyLimits,
+  type DependencyQuery,
   type DependencyReading,
+  type FlowVersionReading,
 } from '../sources/dependency-api.ts';
 import { takeInventory, type NotExcluded } from '../sources/inventory.ts';
 import {
@@ -58,7 +60,7 @@ import { describeObjects, listObjects, type DescribeLimits, type DescriptionRead
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
 import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit } from '../sources/tree.ts';
-import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
+import { readListedIds, writeDependencies, writeFlowVersions, type ListedId } from '../store/dependencies.ts';
 import { objectsWithFiles, readObjectList, writeDescriptions, writeObjectList } from '../store/descriptions.ts';
 import {
   addChunk,
@@ -195,7 +197,17 @@ export type SnapshotProgress =
     }
   /** Every chunk is stored, and the active versions of `flows` flows are asked for by their numbers. */
   | { readonly step: 'flow-versions'; readonly snapshot: number; readonly flows: number }
-  | { readonly step: 'cross-checking'; readonly snapshot: number; readonly requests: number; readonly rows: number }
+  /**
+   * The Dependency API is asked, with the requests and rows so far. `again`: it is asked once more, after the
+   * descriptions, since the first reading stopped where the org could not be reached (decision record 0212).
+   */
+  | {
+      readonly step: 'cross-checking';
+      readonly snapshot: number;
+      readonly requests: number;
+      readonly rows: number;
+      readonly again?: boolean;
+    }
   | { readonly step: 'describing'; readonly snapshot: number; readonly done: number; readonly total: number }
   | { readonly step: 'analysing'; readonly snapshot: number };
 
@@ -1001,13 +1013,23 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     await retrieveChunks(store, snapshotId, api, source.name, workDir, tuning, progress);
     await retrieveAccess(store, snapshotId, api, source.name, workDir, tuning, progress);
     await fetchActiveFlows(store, snapshotId, api, source.name, workDir, tuning, progress);
+    let crossCheck: CrossCheck | null = null;
     if (job.crossCheck !== false) {
       // Before the snapshot ends, so that a snapshot that is interrupted here is continued here.
       const snapshot = snapshotId;
       progress({ step: 'cross-checking', snapshot, requests: 0, rows: 0 });
-      await readCrossCheck(store, snapshot, source.name, session, api.apiVersion, tuning, (requests, rows) => {
-        progress({ step: 'cross-checking', snapshot, requests, rows });
-      });
+      crossCheck = await readCrossCheck(
+        store,
+        snapshot,
+        source.name,
+        session,
+        api.apiVersion,
+        tuning,
+        (requests, rows) => {
+          progress({ step: 'cross-checking', snapshot, requests, rows });
+        },
+      );
+      keepCrossCheck(store, snapshot, crossCheck, null);
     }
     // The list first: the objects the flows read are asked for where the org lists them (decision record 0207).
     await askForObjectList(store, snapshotId, session, api.apiVersion, tuning);
@@ -1020,6 +1042,32 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       if (readObjectList(store, snapshotId)?.state === 'whole') {
         await describeWhatFlowsRead(store, snapshotId, session, api.apiVersion, tuning, progress, described);
       }
+    }
+    // A reading of the Dependency API that stopped because the org could not be reached is read once more after the
+    // descriptions, and the snapshot keeps the second unless it stopped as well and holds fewer rows (decision record
+    // 0212).
+    if (crossCheck?.reading.stopped?.why === 'unreachable') {
+      const first = crossCheck;
+      const snapshot = snapshotId;
+      progress({ step: 'cross-checking', snapshot, requests: 0, rows: 0, again: true });
+      const second = await readCrossCheck(
+        store,
+        snapshot,
+        source.name,
+        session,
+        api.apiVersion,
+        tuning,
+        (requests, rows) => {
+          progress({ step: 'cross-checking', snapshot, requests, rows, again: true });
+        },
+        first.requests,
+      );
+      const keepFirst = second.reading.stopped !== undefined && second.reading.rows.length < first.reading.rows.length;
+      keepCrossCheck(store, snapshot, keepFirst ? first : second, {
+        first,
+        second,
+        kept: keepFirst ? 'first' : 'second',
+      });
     }
     finish(store, snapshotId);
     finished = true;
@@ -2456,7 +2504,8 @@ async function readCrossCheck(
   apiVersion: string,
   tuning: OrgSnapshotTuning,
   onProgress: (requests: number, rows: number) => void,
-): Promise<void> {
+  spent = 0,
+): Promise<CrossCheck> {
   const listed = readListedIds(store, snapshotId);
   // A refresh keeps the rows of the components it took over, where the reading before read them whole, and asks the
   // org for the others (decision record 0179).
@@ -2483,16 +2532,26 @@ async function readCrossCheck(
   const before = versions?.requests ?? 0;
   const reading = await readDependencies(session, {
     apiVersion,
-    limits: { ...limits, requestsInAll: limits.requestsInAll - before },
+    limits: { ...limits, requestsInAll: limits.requestsInAll - spent - before },
     idsOfType: (type) => ids.get(type) ?? [],
     onProgress: (requests, rows) => {
       onProgress(before + requests, rows);
     },
     keep: kept?.keep ?? undefined,
   });
-  const requests = before + reading.requests;
+  return { reading, versions, kept, listed, requests: before + reading.requests, readAt: now() };
+}
+
+/**
+ * Stores a reading of the Dependency API and its warnings. `again` is the reading before it and the one after it,
+ * where the first stopped because the org could not be reached and was read again (decision record 0212): the
+ * requests of both count, and a note says which is kept.
+ */
+function keepCrossCheck(store: Store, snapshotId: number, read: CrossCheck, again: ReadAgain | null): void {
+  const { reading, versions, kept, listed } = read;
+  const requests = again === null ? read.requests : again.first.requests + again.second.requests;
   store.write(() => {
-    writeDependencies(store, snapshotId, { ...reading, requests }, now());
+    writeDependencies(store, snapshotId, { ...reading, requests }, read.readAt);
     writeFlowVersions(store, snapshotId, versions?.flows ?? []);
     // A snapshot that was interrupted after an earlier reading has the warning of that reading.
     removeIssues(store, snapshotId, [
@@ -2500,7 +2559,9 @@ async function readCrossCheck(
       'CROSS_CHECK_PARTIAL',
       'FLOW_VERSIONS_NOT_READ',
       'CROSS_CHECK_KEPT',
+      'CROSS_CHECK_READ_AGAIN',
     ]);
+    if (again !== null) noteReadAgain(store, snapshotId, again);
     if (kept !== undefined) noteKept(store, snapshotId, kept, reading);
     if (reading.state === 'none') {
       issue(
@@ -2552,6 +2613,13 @@ async function readCrossCheck(
           `${plural(left, 'query', 'queries')} of the Dependency API ${left === 1 ? 'was' : 'were'} cut off or failed. Rows are missing, or may be.`,
         );
       }
+      const stop = reading.stopped;
+      if (stop !== undefined) {
+        const { notAsked } = stop;
+        said.push(
+          `The reading stopped ${stop.why === 'unreachable' ? whereUnreachable(stop.code) : 'at a failure that holds for every query'} (${stop.code}), at ${queryInWords(stop.query)}, and did not ask the queries after it: ${notAsked.length === 0 ? 'the rows' : `the rows of ${plural(notAsked.length, 'type', 'types')} it asks for by name (${notAsked.join(', ')}) and those`} of the other types were not asked for to the end.`,
+        );
+      }
       if (reading.unproven > 0) {
         said.push(
           `${plural(reading.unproven, 'query', 'queries')} near the limit of rows, or that failed, ${reading.unproven === 1 ? 'was' : 'were'} asked again component by component. The rows of a component the org did not list may be missing.`,
@@ -2569,10 +2637,70 @@ async function readCrossCheck(
           unproven: reading.unproven,
           code: reading.code,
           rows: reading.rows.length,
+          ...(stop === undefined
+            ? {}
+            : { stopped: { why: stop.why, code: stop.code, query: { ...stop.query }, notAsked: [...stop.notAsked] } }),
         },
       );
     }
   });
+}
+
+/** What a reading of the Dependency API asked and got, before it is stored. */
+interface CrossCheck {
+  readonly reading: DependencyReading;
+  readonly versions: FlowVersionReading | null;
+  readonly kept: KeptRows | undefined;
+  readonly listed: readonly ListedId[];
+  /** The requests of the reading, with those for the versions of flows. */
+  readonly requests: number;
+  /** When it ended. */
+  readonly readAt: string;
+}
+
+/** A reading of the Dependency API that stopped because the org could not be reached, and the reading after it. */
+interface ReadAgain {
+  readonly first: CrossCheck;
+  readonly second: CrossCheck;
+  /** The reading the snapshot keeps. */
+  readonly kept: 'first' | 'second';
+}
+
+/** Where a reading stopped because of the failure `code` of the kind `unreachable`, in words. */
+const whereUnreachable = (code: string): string =>
+  code === 'TIMEOUT' ? 'where the org did not answer in time' : 'where the org could not be reached';
+
+/** A query of the Dependency API in words, by the types its condition names. */
+function queryInWords(query: DependencyQuery): string {
+  const from = query.from !== null ? ` from ${query.from}` : query.notFrom > 0 ? ' from the other types' : '';
+  const to = query.to !== null ? ` to ${query.to}` : query.notTo > 0 ? ' to the types it does not name' : '';
+  return from === '' && to === '' ? 'the first query, of every row' : `the query of the rows${from}${to}`;
+}
+
+/** The note that the reading of the Dependency API was read again, and which reading the snapshot keeps. */
+function noteReadAgain(store: Store, snapshotId: number, again: ReadAgain): void {
+  const { first, second } = again;
+  const kept = again.kept === 'first' ? first : second;
+  const code = first.reading.stopped?.code ?? 'NO_CODE';
+  const twice = second.reading.stopped;
+  issue(
+    store,
+    snapshotId,
+    'info',
+    'CROSS_CHECK_READ_AGAIN',
+    `The reading of the Dependency API stopped ${whereUnreachable(code)} (${code}), and was read again after the descriptions${twice === undefined ? '' : `, and stopped again (${twice.code})`}. The snapshot holds the ${again.kept} reading, of ${plural(kept.reading.rows.length, 'row', 'rows')}${again.kept === 'first' ? ', which holds more rows' : ''}.`,
+    {
+      code,
+      kept: again.kept,
+      first: { requests: first.requests, rows: first.reading.rows.length },
+      second: {
+        requests: second.requests,
+        rows: second.reading.rows.length,
+        stopped: twice?.why ?? null,
+        code: twice?.code ?? null,
+      },
+    },
+  );
 }
 
 /**

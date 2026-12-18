@@ -1341,10 +1341,20 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         tuning: { dependencies: { requestMs: 150, repeats: 1, repeatAfterMs: 5 } },
       });
       expect(stalled.snapshot.status).toBe('complete');
-      expect(ofReading(stalled)).toEqual(['warning CROSS_CHECK_NOT_READ']);
+      expect(ofReading(stalled).sort()).toEqual(['info CROSS_CHECK_READ_AGAIN', 'warning CROSS_CHECK_NOT_READ']);
       // The query for the versions of the flows and three queries for rows in a row got no answer in time, each
-      // asked once.
-      expect(stalled.crossCheck).toMatchObject({ state: 'none', code: 'TIMEOUT', requests: 4, comparison: null });
+      // asked once, and again after the descriptions (decision record 0212).
+      expect(stalled.crossCheck).toMatchObject({ state: 'none', code: 'TIMEOUT', requests: 8, comparison: null });
+      expect(stalled.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN')).toMatchObject({
+        message:
+          'The reading of the Dependency API stopped where the org did not answer in time (TIMEOUT), and was read again after the descriptions, and stopped again (TIMEOUT). The snapshot holds the second reading, of 0 rows.',
+        details: {
+          code: 'TIMEOUT',
+          kept: 'second',
+          first: { requests: 4, rows: 0 },
+          second: { requests: 4, rows: 0, stopped: 'unreachable', code: 'TIMEOUT' },
+        },
+      });
 
       // The session ends between the retrieve and the query, and nothing renews it.
       mock.intercept = (request) =>
@@ -1357,6 +1367,130 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const expired = await snap(workspaceDir());
       expect(expired.snapshot.status).toBe('complete');
       expect(expired.crossCheck).toMatchObject({ state: 'none', code: 'INVALID_SESSION_ID', comparison: null });
+      // A session the org does not accept holds for a reading after the descriptions as well: it is not read again.
+      expect(ofReading(expired)).toEqual(['warning CROSS_CHECK_NOT_READ']);
+    });
+
+    it('reads the Dependency API again after the descriptions where the org could not be reached, and keeps the second reading', async () => {
+      // As a snapshot of a large org showed: the network failed for a minute while the rows were read, and the
+      // reading stopped at the query it was asking (decision record 0212).
+      const plain = await snap(workspaceDir());
+      mock.requests.length = 0;
+      const DESCRIBE = /\/sobjects\/[^/]+\/describe$/;
+      const ofRows = (request: { path: string; query: URLSearchParams }): string | null => {
+        const soql = request.query.get('q') ?? '';
+        return request.path.endsWith('/tooling/query') && soql.includes(` FROM ${DEPENDENCY_OBJECT}`) ? soql : null;
+      };
+      let describing = false;
+      let cutAt: string | null = null;
+      mock.intercept = (request) => {
+        if (DESCRIBE.test(request.path)) describing = true;
+        const soql = ofRows(request);
+        // The first query for the rows of one type, and every repetition of it, before the descriptions.
+        if (describing || !soql?.includes(' WHERE ')) return undefined;
+        cutAt ??= soql;
+        return soql === cutAt ? { status: 200, body: '{"records": [', halfway: 'cut' } : undefined;
+      };
+      const events: SnapshotProgress[] = [];
+      const report = await snap(workspaceDir(), {
+        tuning: { dependencies: { repeatAfterMs: 1 } },
+        onProgress: (event) => events.push(event),
+      });
+
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.analysis?.complete).toBe(true);
+      // The first reading: the versions of the flows, the query for every row and the cut query three times. The
+      // second: every query.
+      const first = QUERIES_FOR_VERSIONS + 1 + 3;
+      const second = QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS;
+      expect(report.crossCheck).toEqual({
+        ...plain.crossCheck,
+        readAt: expect.stringMatching(UTC) as string,
+        requests: first + second,
+      });
+      expect(ofReading(report)).toEqual(ofReading(plain).concat('info CROSS_CHECK_READ_AGAIN').sort());
+      const note = report.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN');
+      const code = note?.details['code'] as string;
+      expect(code).toMatch(/^[A-Z_]+$/);
+      expect(note).toMatchObject({
+        stage: 'read',
+        severity: 'info',
+        message: `The reading of the Dependency API stopped where the org could not be reached (${code}), and was read again after the descriptions. The snapshot holds the second reading, of ${String(plain.crossCheck?.rows)} rows.`,
+        details: {
+          kept: 'second',
+          first: { requests: first },
+          second: { requests: second, rows: plain.crossCheck?.rows, stopped: null, code: null },
+        },
+      });
+      // The descriptions come between the two readings.
+      const order = mock.requests.flatMap((request) =>
+        DESCRIBE.test(request.path) ? ['describe'] : ofRows(request) === null ? [] : ['rows'],
+      );
+      const firstDescribe = order.indexOf('describe');
+      expect(order.slice(0, firstDescribe)).toEqual(Array.from({ length: 1 + 3 }, () => 'rows'));
+      expect(order.slice(order.lastIndexOf('describe') + 1)).toEqual(
+        Array.from({ length: QUERIES_FOR_ROWS }, () => 'rows'),
+      );
+      // The progress says that the reading starts again.
+      const again = events.flatMap((event) => (event.step === 'cross-checking' && event.again === true ? [event] : []));
+      expect(again[0]).toMatchObject({ requests: 0, rows: 0 });
+      expect(again.length).toBeGreaterThan(1);
+    });
+
+    it('keeps the first reading of the Dependency API where the second stops as well and holds fewer rows', async () => {
+      const DESCRIBE = /\/sobjects\/[^/]+\/describe$/;
+      let describing = false;
+      let cutAt: string | null = null;
+      mock.intercept = (request) => {
+        if (DESCRIBE.test(request.path)) describing = true;
+        const soql = request.query.get('q') ?? '';
+        if (!request.path.endsWith('/tooling/query') || !soql.includes(` FROM ${DEPENDENCY_OBJECT}`)) return undefined;
+        // Before the descriptions the first query for the rows of one type is cut, after them the query for every row.
+        if (describing) {
+          return soql.includes(' WHERE ') ? undefined : { status: 200, body: '{"records": [', halfway: 'cut' };
+        }
+        if (!soql.includes(' WHERE ')) return undefined;
+        cutAt ??= soql;
+        return soql === cutAt ? { status: 200, body: '{"records": [', halfway: 'cut' } : undefined;
+      };
+      const report = await snap(workspaceDir(), { tuning: { dependencies: { repeatAfterMs: 1 } } });
+
+      expect(report.snapshot.status).toBe('complete');
+      const first = QUERIES_FOR_VERSIONS + 1 + 3;
+      const second = QUERIES_FOR_VERSIONS + 3;
+      expect(report.crossCheck).toMatchObject({
+        state: 'partial',
+        requests: first + second,
+        queriesFailed: 1,
+      });
+      const rows = report.crossCheck?.rows ?? 0;
+      expect(rows).toBeGreaterThan(0);
+      const partial = report.issues.find((issue) => issue.code === 'CROSS_CHECK_PARTIAL');
+      const stop = partial?.details['stopped'] as { code?: unknown; notAsked?: unknown } | undefined;
+      const code = String(stop?.code);
+      expect(code).toMatch(/^[A-Z_]+$/);
+      // It stopped at the first type it asks for by name, so it asked for none to the end.
+      const notAsked = stop?.notAsked as string[];
+      expect(notAsked.slice(0, 2)).toEqual(['ApexClass', 'ApexComponent']);
+      expect(partial).toMatchObject({
+        message: `1 query of the Dependency API was cut off or failed. Rows are missing, or may be. The reading stopped where the org could not be reached (${code}), at the query of the rows from ApexClass, and did not ask the queries after it: the rows of ${String(notAsked.length)} types it asks for by name (${notAsked.join(', ')}) and those of the other types were not asked for to the end. A reference that Salesforce knows and the analysis missed may go unseen.`,
+        details: {
+          failed: 1,
+          rows,
+          stopped: { why: 'unreachable', code, query: { from: 'ApexClass', to: null, components: 0 } },
+        },
+      });
+      const note = report.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN');
+      expect(note?.message).toMatch(
+        new RegExp(
+          `^The reading of the Dependency API stopped where the org could not be reached \\(${code}\\), and was read again after the descriptions, and stopped again \\([A-Z_]+\\)\\. The snapshot holds the first reading, of ${String(rows)} rows, which holds more rows\\.$`,
+        ),
+      );
+      expect(note?.details).toMatchObject({
+        kept: 'first',
+        first: { requests: first, rows },
+        second: { requests: second, rows: 0, stopped: 'unreachable' },
+      });
     });
 
     it('asks in parts where a query is at the limit, with the ids the org listed its components with', async () => {
