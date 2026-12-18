@@ -1834,9 +1834,12 @@
           "description": "`whole`: no answer shows that a row is missing. `partial`: rows are missing, or may be, because a query was cut off or failed, or because rows were asked for component by component and nothing shows that the org listed every component. A reference that Salesforce knows and the analysis missed can then go unseen. `none`: the org answered no query, and nothing was compared.",
           "enum": ["whole", "partial", "none"]
         },
-        "readAt": { "description": "UTC, as in 2026-01-31T09:30:00.000Z.", "type": "string" },
+        "readAt": {
+          "description": "When the reading the snapshot holds ended, UTC, as in 2026-01-31T09:30:00.000Z.",
+          "type": "string"
+        },
         "requests": {
-          "description": "The requests that were sent to the org for it, with those that asked for the versions of the flows.",
+          "description": "The requests that were sent to the org for it, with those that asked for the versions of the flows, and of both readings where a reading that stopped because the org could not be reached was read again after the descriptions (decision record 0212).",
           "type": "integer",
           "minimum": 0
         },

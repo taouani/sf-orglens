@@ -1,6 +1,7 @@
 /**
  * What `snapshot` and `coverage` say about the descriptions of the objects of a snapshot of an org, and about the list
- * of its objects (decision records 0085 and 0168).
+ * of its objects (decision records 0085 and 0168), and that the Dependency API is read again after them (decision record
+ * 0212).
  *
  * The mock org of the tests of the command line holds Apex classes and no object, so a snapshot of it asks for no
  * description. A test of the command line reaches the database only through the engine. So the engine is wrapped
@@ -25,6 +26,9 @@ const engineState = vi.hoisted(() => ({
   later: 0,
   /** The status the report gives the snapshot, where it is not the one the snapshot has. */
   status: undefined as Engine.CoverageReport['snapshot']['status'] | undefined,
+  /** Steps of the progress the snapshot tells before the descriptions and after them. */
+  before: [] as Engine.SnapshotProgress[],
+  after: [] as Engine.SnapshotProgress[],
 }));
 
 vi.mock('@sf-orglens/engine', async (original) => {
@@ -42,10 +46,12 @@ vi.mock('@sf-orglens/engine', async (original) => {
       return {
         ...workspace,
         snapshot: async (source, options) => {
+          for (const step of engineState.before) options?.onProgress?.(step);
           for (const [done, total, after] of engineState.progress) {
             engineState.later += after;
             options?.onProgress?.({ step: 'describing', snapshot: 1, done, total });
           }
+          for (const step of engineState.after) options?.onProgress?.(step);
           return asOrg(await workspace.snapshot(source, options));
         },
         coverage: async (source, options) => asOrg(await workspace.coverage(source, options)),
@@ -61,6 +67,8 @@ afterEach(() => {
   engineState.progress = [];
   engineState.later = 0;
   engineState.status = undefined;
+  engineState.before = [];
+  engineState.after = [];
   vi.restoreAllMocks();
   dirs.cleanUp();
 });
@@ -253,5 +261,25 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     engineState.progress = [[0, 0, 0]];
     const none = await orglens(project(), ['snapshot', 'work']);
     expect(none.stderr).not.toMatch(/describ/);
+  });
+
+  it('says on the standard error stream when it reads the Dependency API again after the descriptions', async () => {
+    engineState.descriptions = WHOLE;
+    engineState.progress = [
+      [0, 12, 0],
+      [12, 12, 0],
+    ];
+    engineState.before = [{ step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 }];
+    // The reading stopped where the org could not be reached, and is read again (decision record 0212).
+    engineState.after = [{ step: 'cross-checking', snapshot: 1, requests: 0, rows: 0, again: true }];
+    const run = await orglens(project(), ['snapshot', 'work']);
+    expect(run.code).toBe(0);
+    expect(
+      run.stderr.split('\n').filter((line) => line.includes('Dependency API') || line.includes('describe the')),
+    ).toEqual([
+      'Snapshot #1: every chunk is done. Asking the Dependency API of Salesforce which references it knows.',
+      'Snapshot #1: asking the org to describe the 12 objects the snapshot holds a file of or its flows read.',
+      'Snapshot #1: the reading of the Dependency API stopped where the org could not be reached or did not answer in time. Asking it again.',
+    ]);
   });
 });
