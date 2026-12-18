@@ -993,6 +993,28 @@ describe('a component that is an element of the file of its parent', () => {
     return { source, file };
   };
 
+  it('notes once an "&" that starts no reference in the file that all of them are read from', () => {
+    const content = xml(
+      'CustomLabels',
+      '<labels><fullName>Greeting</fullName><value>Wick & Taper</value></labels>',
+      '<labels><fullName>Farewell</fullName><value>Glow &nbsp;</value></labels>',
+    );
+    const { source, file } = build(content);
+    const analysis = source.analyse();
+    expect(analysis.components.map((one) => one.key)).toEqual([
+      'CustomLabel:farewell',
+      'CustomLabel:greeting',
+      'CustomLabels:customlabels',
+    ]);
+    expect(analysis.issues.map(({ code, details }) => `${code} ${JSON.stringify(details)}`)).toEqual([
+      // The first "&", after "Wick " in the third line, and the one of "&nbsp;".
+      `XML_BARE_AMPERSAND ${JSON.stringify({ path: file, line: 3, column: 54, count: 2 })}`,
+    ]);
+    // A file that is refused for another reason is only refused.
+    const broken = build(`${content.slice(0, -'</CustomLabels>\n'.length)}<labels>`);
+    expect(broken.source.analyse().issues.map(({ code }) => code)).toEqual(['XML_MALFORMED']);
+  });
+
   it('is defined by its element', () => {
     const { source, file } = build(labels('Greeting', 'Farewell'));
     const analysis = source.analyse();
@@ -1227,6 +1249,36 @@ describe('what goes wrong in one component', () => {
       NO_APEX,
       ...NO_LIGHTNING,
     ]);
+  });
+
+  // The Salesforce CLI writes such an "&" as "&amp;" in the file of the object it puts together (record 0213).
+  it('reads a file whose "&" starts no reference as the Salesforce CLI does, and notes it', () => {
+    const source = build();
+    const content = [
+      HEAD,
+      `<CustomField xmlns="${XMLNS}">`,
+      '    <fullName>Shade__c</fullName>',
+      '    <description>Wick & Taper &nbsp; Glow</description>',
+      '    <formula>TEXT(Amount__c) & " lamps"</formula>',
+      '    <type>Text</type>',
+      '</CustomField>',
+      '',
+    ].join('\n');
+    const file = source.fieldFile('Invoice__c', 'Shade__c', content);
+    const analysis = source.analyse();
+
+    // The formula is read whole: the name after the "TEXT(" of line 5.
+    expect(told(analysis)).toEqual(['5:19 reads CustomField:invoice__c.amount__c [Amount__c] resolved formula']);
+    expect(analysis.issues).toEqual([
+      {
+        severity: 'info',
+        code: 'XML_BARE_AMPERSAND',
+        message: `${file}, line 4: an "&" that starts no reference of XML is read as the character "&". The file holds 3 such "&".`,
+        componentKey: null,
+        details: { path: file, line: 4, column: 23, count: 3 },
+      },
+    ]);
+    expect(analysis.work[0]).toEqual({ origin: 'parser:xml', components: 3, failedFiles: 0 });
   });
 
   it('reports bytes that are no text without a place', () => {

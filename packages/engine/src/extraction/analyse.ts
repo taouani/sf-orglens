@@ -437,9 +437,26 @@ export function analyseSource(
     });
   };
 
+  /** The files whose "&" that start no reference of XML were noted. */
+  const bareNoted = new Set<string>();
+
   const parse = (path: string, bytes: Uint8Array): XmlDocument | null => {
     const { document, issue } = readXml(bytes);
     if (issue !== null) refuse(path, issue);
+    const [first] = document?.bareAmpersands ?? [];
+    if (document !== null && first !== undefined && !bareNoted.has(path)) {
+      // The Salesforce CLI reads such an "&" as the character, and so does the reader (decision record 0213).
+      bareNoted.add(path);
+      const count = document.bareAmpersands.length;
+      const { line, column } = document.place(first);
+      issues.push({
+        severity: 'info',
+        code: 'XML_BARE_AMPERSAND',
+        message: `${path}, line ${String(line)}: an "&" that starts no reference of XML is read as the character "&".${count > 1 ? ` The file holds ${String(count)} such "&".` : ''}`,
+        componentKey: null,
+        details: { path, line, column, count },
+      });
+    }
     return document;
   };
 

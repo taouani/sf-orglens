@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-15
 - Decisions: none (the answer of the maintainer to the eighth question of the Phase 1 plan)
+- Changed by: [0213](0213-a-bare-ampersand-is-read-as-the-character.md), in one point: an "&" that starts no reference XML knows is read as the character "&", as the Salesforce CLI reads it, and the document says where each one stands
 
 ## Context
 

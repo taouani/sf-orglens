@@ -164,6 +164,45 @@ describe('reading the XML of a metadata file', () => {
     expect(textOf(read('<a>&amp;lt; &#38;amp; &amp;#65;</a>').root).value).toBe('&lt; &amp; &#65;');
   });
 
+  // The Salesforce CLI writes such an "&" as "&amp;" in the files it puts together for a deploy (record 0213).
+  it.each([
+    ['an "&" alone', '<a>Wick & Taper</a>', 'Wick & Taper', [8]],
+    ['an "&" at the end of a text', '<a>Lamp &</a>', 'Lamp &', [8]],
+    ['an entity XML does not have', '<a>Glow&nbsp;Glimmer</a>', 'Glow&nbsp;Glimmer', [7]],
+    ['an entity in upper case', '<a>&AMP;</a>', '&AMP;', [3]],
+    ['a reference without a semicolon', '<a>&amp Taper</a>', '&amp Taper', [3]],
+    ['a reference without digits', '<a>&#;</a>', '&#;', [3]],
+    ['a reference with a wrong digit', '<a>&#x1G;</a>', '&#x1G;', [3]],
+    ['a reference with a capital X', '<a>&#X41;</a>', '&#X41;', [3]],
+    ['an entity named like a part of every object', '<a>&constructor;</a>', '&constructor;', [3]],
+    ['an entity named like a function of every object', '<a>&toString;</a>', '&toString;', [3]],
+    ['an entity named like the prototype of an object', '<a>&__proto__;</a>', '&__proto__;', [3]],
+    ['two of them beside references', '<a>&lt;& &&amp;</a>', '<& &&', [7, 9]],
+  ])('reads %s as the character "&", and says where it stands', (_what, file, value, bare) => {
+    const document = read(file);
+    const text = textOf(document.root);
+    expect(text.value).toBe(value);
+    expect(document.bareAmpersands).toEqual(bare);
+    // Each such "&" is a character of the text that stands where it is written.
+    const places = Array.from(value, (_, index) => sourceOf(text, index));
+    for (const index of bare) {
+      expect(document.text[index]).toBe('&');
+      expect(places).toContainEqual({ start: index, end: index + 1 });
+    }
+  });
+
+  it('reads an "&" that starts no reference in the value of an attribute, and gives a file of XML none', () => {
+    const document = read('<a k="Wick &amp; Taper & Shade" l="&#x9;&x"/>');
+    expect(document.root.attributes.map(({ value }) => value.value)).toEqual(['Wick & Taper & Shade', '\t&x']);
+    expect(document.bareAmpersands).toEqual([23, 40]);
+    expect(read('<a k="&valueOf;"/>').root.attributes[0]?.value.value).toBe('&valueOf;');
+    expect(read('<a k="&amp;">&lt;</a>').bareAmpersands).toEqual([]);
+    // An "&" in a CDATA section is a character in any case, and none that starts no reference.
+    const section = read('<a><![CDATA[&]]>&</a>');
+    expect(textOf(section.root).value).toBe('&&');
+    expect(section.bareAmpersands).toEqual([16]);
+  });
+
   it('skips a comment, also inside a text, and one with two hyphens', () => {
     const document = read('<!-- before --><a><!-- x -->one<!-- -- > -->two<!----></a><!-- after -->\n');
     const text = textOf(document.root);
@@ -526,20 +565,9 @@ describe('what the reader refuses', () => {
     ['two attributes without a space', '<a k="1"l="2"/>', 'XML_MALFORMED', 1, 9],
     ['something else in a tag', '<a "k"/>', 'XML_MALFORMED', 1, 4],
     ['a "/" in a tag that does not close it', '<a / >', 'XML_MALFORMED', 1, 4],
-    ['an "&" alone', '<a>Q & A</a>', 'XML_MALFORMED', 1, 6],
-    ['an entity XML does not have', '<a>&nbsp;</a>', 'XML_MALFORMED', 1, 4],
-    ['an entity in upper case', '<a>&AMP;</a>', 'XML_MALFORMED', 1, 4],
-    ['a reference without a semicolon', '<a>&amp</a>', 'XML_MALFORMED', 1, 4],
-    ['a reference without digits', '<a>&#;</a>', 'XML_MALFORMED', 1, 4],
-    ['a reference with a wrong digit', '<a>&#x1G;</a>', 'XML_MALFORMED', 1, 4],
     ['a reference to a character XML does not allow', '<a>&#0;</a>', 'XML_MALFORMED', 1, 4],
     ['a reference to half a character', '<a>&#xD800;</a>', 'XML_MALFORMED', 1, 4],
     ['a reference beyond the last character', '<a>&#x110000;</a>', 'XML_MALFORMED', 1, 4],
-    ['a reference in an attribute that is none', '<a k="&x"/>', 'XML_MALFORMED', 1, 7],
-    ['an entity named like a part of every object', '<a>&constructor;</a>', 'XML_MALFORMED', 1, 4],
-    ['an entity named like a function of every object', '<a>&toString;</a>', 'XML_MALFORMED', 1, 4],
-    ['an entity named like the prototype of an object', '<a>&__proto__;</a>', 'XML_MALFORMED', 1, 4],
-    ['such an entity in an attribute', '<a k="&valueOf;"/>', 'XML_MALFORMED', 1, 7],
     ['a reference to the first character XML does not allow', '<a>&#x1;</a>', 'XML_MALFORMED', 1, 4],
     ['a reference to U+FFFE', '<a>&#xFFFE;</a>', 'XML_MALFORMED', 1, 4],
     ['a reference to U+FFFF', '<a>&#65535;</a>', 'XML_MALFORMED', 1, 4],
@@ -626,8 +654,8 @@ describe('what the reader refuses', () => {
 
   it('names the element in the message, and nothing else of the file', () => {
     expect(readXml(bytesOf('<a><b>secret</a>')).issue?.message).toBe('The end tag of "a" stands where "b" is open.');
-    expect(readXml(bytesOf('<a>secret &nbsp;</a>')).issue?.message).toBe(
-      'The entity "nbsp" is not known. Without a document type, XML has five: lt, gt, amp, apos and quot.',
+    expect(readXml(bytesOf('<a>secret &#0;</a>')).issue?.message).toBe(
+      'A character reference names a character that XML does not allow.',
     );
     expect(readXml(bytesOf('<a>secret<b/></a>')).issue?.message).toBe(
       'The element "a" holds both text and elements, which is not read.',
@@ -742,8 +770,8 @@ describe('what the reader refuses', () => {
     expect(readXml(bytesOf(`<${long} "`)).issue?.message).toBe(
       `The tag of "${'n'.repeat(60)}..." holds something that is not an attribute.`,
     );
-    expect(readXml(bytesOf(`<a>&${long};</a>`)).issue?.message).toMatch(
-      new RegExp(`^The entity "n{60}\\.\\.\\." is not`),
+    expect(readXml(bytesOf(`<a></${long}>`)).issue?.message).toBe(
+      `The end tag of "${'n'.repeat(60)}..." stands where "a" is open.`,
     );
     // A name of 60 characters is shown whole, and a cut never leaves half a character.
     expect(readXml(bytesOf(`<${'n'.repeat(60)} "`)).issue?.message).toContain(`"${'n'.repeat(60)}"`);

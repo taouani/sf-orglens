@@ -16,7 +16,10 @@
  * encoding other than UTF-8, a version other than 1.0, an element that holds both text and elements, and
  * elements that are nested more than 256 deep.
  *
- * One thing that XML forbids is read: a comment may hold two hyphens, because people write that.
+ * Two things that XML forbids are read. A comment may hold two hyphens, because people write that. An "&" that
+ * starts no reference XML knows, such as one alone or one before `&nbsp;`, is the character itself, as the
+ * Salesforce CLI reads it, and the document says where each such "&" stands (`bareAmpersands`, decision record
+ * 0213).
  *
  * Two things are not kept: comments, and the white space between the child elements of an element.
  *
@@ -113,6 +116,13 @@ export interface XmlDocument {
   readonly byteOrderMark: boolean;
   /** The file as text, without the byte order mark. Every index of the tree counts in it. */
   readonly text: string;
+  /**
+   * The index in `text` of each "&" that starts no reference XML knows, in order: an "&" alone, or one before an
+   * entity XML does not have, such as `&nbsp;`, or before a reference that is not finished. Such an "&" is read as
+   * the character itself, as the Salesforce CLI reads it, and a file that holds one is no well-formed XML. Empty for
+   * a file that is.
+   */
+  readonly bareAmpersands: readonly number[];
   /** The place of an index of `text`, from 0 to its length. Throws a `RangeError` for anything else. */
   place(index: number): XmlPlace;
 }
@@ -130,9 +140,8 @@ interface XmlIssue {
   readonly code: XmlIssueCode;
   /**
    * One sentence or two, in plain words. Of the text of the file it holds names only: of an element, an
-   * attribute, a prefix or an entity, each cut after `LONGEST_NAME_SHOWN` characters. In a file that is not
-   * well-formed, a name is what stands where a name is expected, which can be a word of a text after a "<" or
-   * an "&".
+   * attribute or a prefix, each cut after `LONGEST_NAME_SHOWN` characters. In a file that is not well-formed, a
+   * name is what stands where a name is expected, which can be a word of a text after a "<".
    */
   readonly message: string;
   /** Where the reader stopped. `null` when the bytes are not text, because a line needs text. */
@@ -317,7 +326,11 @@ function splitName(name: string, index: number): { prefix: string; local: string
   return { prefix, local };
 }
 
-function parse(text: string): { declaration: XmlDeclaration | null; root: XmlElement } {
+function parse(text: string): {
+  declaration: XmlDeclaration | null;
+  root: XmlElement;
+  bareAmpersands: readonly number[];
+} {
   const forbidden = FORBIDDEN_CHARACTER.exec(text);
   if (forbidden !== null) malformed('The file holds a character that XML does not allow.', forbidden.index);
 
@@ -334,21 +347,23 @@ function parse(text: string): { declaration: XmlDeclaration | null; root: XmlEle
     return NAME.exec(text)?.[0] ?? null;
   };
 
-  /** Reads the reference that starts with the `&` at `index`. */
-  const reference = (index: number): { decoded: string; end: number } => {
+  /** The index of each "&" that starts no reference XML knows, which is read as the character itself. */
+  const bareAmpersands: number[] = [];
+
+  /**
+   * Reads the reference that starts with the `&` at `index`. An "&" that starts no reference XML knows is not
+   * refused: it is the character itself, as the Salesforce CLI reads it, which writes it as "&amp;" in the files
+   * it puts together for a deploy (decision record 0213). `null` for such an "&", whose index is kept.
+   */
+  const reference = (index: number): { decoded: string; end: number } | null => {
     CHARACTER_REFERENCE.lastIndex = index;
     const digits = CHARACTER_REFERENCE.exec(text);
     if (digits === null) {
       const name = nameAt(index + 1);
-      if (name === null || at(index + 1 + name.length) !== SEMICOLON) {
-        return malformed('An "&" that starts no reference. In text, an "&" is written as "&amp;".', index);
-      }
-      const entity = ENTITIES.get(name);
-      if (entity === undefined) {
-        return malformed(
-          `The entity ${shown(name)} is not known. Without a document type, XML has five: lt, gt, amp, apos and quot.`,
-          index,
-        );
+      const entity = name === null || at(index + 1 + name.length) !== SEMICOLON ? undefined : ENTITIES.get(name);
+      if (name === null || entity === undefined) {
+        bareAmpersands.push(index);
+        return null;
       }
       return { decoded: entity, end: index + name.length + 2 };
     }
@@ -380,11 +395,16 @@ function parse(text: string): { declaration: XmlDeclaration | null; root: XmlEle
         index = end;
         run = end;
       } else if (code === AMPERSAND && !plain) {
+        const read = reference(index);
+        if (read === null) {
+          // The "&" is a character of the text, as any other.
+          index += 1;
+          continue;
+        }
         if (index > run) addLiteral(builder, text, run, index);
-        const { decoded, end } = reference(index);
-        addDecoded(builder, decoded, index, end);
-        index = end;
-        run = end;
+        addDecoded(builder, read.decoded, index, read.end);
+        index = read.end;
+        run = read.end;
       } else if (code === GREATER && !plain && index - 2 >= from && starts(index - 2, ']]')) {
         malformed('The text holds "]]>", which XML allows only at the end of a CDATA section.', index - 2);
       } else {
@@ -524,9 +544,12 @@ function parse(text: string): { declaration: XmlDeclaration | null; root: XmlEle
           const code = at(end);
           if (code === mark) break;
           if (code === LESS) malformed(`The value of the attribute ${shown(attribute)} holds a "<".`, end);
-          if (code === AMPERSAND || code === CR || code === LF || code === TAB) {
+          const decoded = code === AMPERSAND ? reference(end) : null;
+          if (code === AMPERSAND && decoded === null) {
+            // The "&" is a character of the value, as any other.
+            end += 1;
+          } else if (code === AMPERSAND || code === CR || code === LF || code === TAB) {
             if (end > run) addLiteral(value, text, run, end);
-            const decoded = code === AMPERSAND ? reference(end) : null;
             const after = decoded?.end ?? (code === CR && at(end + 1) === LF ? end + 2 : end + 1);
             addDecoded(value, decoded?.decoded ?? ' ', end, after);
             end = after;
@@ -696,7 +719,7 @@ function parse(text: string): { declaration: XmlDeclaration | null; root: XmlEle
     if (at(position + 1) === SLASH) malformed('An end tag stands where no element is open.', position);
     malformed('The file has more than one element at the top.', position);
   }
-  return { declaration, root };
+  return { declaration, root, bareAmpersands };
 }
 
 /** Makes the function that turns an index of the text into a place. Its tables are made when they are first needed. */
@@ -823,8 +846,8 @@ export function readXml(bytes: Uint8Array): XmlReading {
   const { text, byteOrderMark } = decoded;
   const place = placer(text, byteOrderMark ? 3 : 0, bytes.length);
   try {
-    const { declaration, root } = parse(text);
-    return { document: { root, declaration, byteOrderMark, text, place }, issue: null };
+    const { declaration, root, bareAmpersands } = parse(text);
+    return { document: { root, declaration, byteOrderMark, text, bareAmpersands, place }, issue: null };
   } catch (thrown) {
     if (!(thrown instanceof Refusal)) throw thrown;
     return { document: null, issue: { code: thrown.code, message: thrown.message, place: place(thrown.index) } };
