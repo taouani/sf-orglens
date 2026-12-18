@@ -109,6 +109,20 @@ describe('what a file of XML means', () => {
     ).toEqual([]);
   });
 
+  it('means by an "&" that starts no reference what "&amp;" means in its place (decision record 0213)', () => {
+    const path = 'objects/X__c/fields/A__c.field-meta.xml';
+    expect(
+      compare(
+        path,
+        field('    <label>Wick & Taper &nbsp;</label>\n'),
+        field('    <label>Wick &amp; Taper &amp;nbsp;</label>\n'),
+      ),
+    ).toEqual([]);
+    expect(
+      briefly(compare(path, field('    <label>Wick & Taper</label>\n'), field('    <label>Wick Taper</label>\n'))),
+    ).toEqual(['CustomField label changed']);
+  });
+
   it('leaves out the namespace and the order of elements of different names', () => {
     expect(compare('a-meta.xml', `<a ${META}><b>1</b><c>2</c></a>`, '<a><c>2</c><b>1</b></a>')).toEqual([]);
   });

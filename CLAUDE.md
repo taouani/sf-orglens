@@ -136,7 +136,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that returns the bytes of one. Nothing after `sources/` asks where a file came from. Reading a source never
   changes it.
 - XML is read with the reader of the engine, `extraction/xml.ts` (decision record 0039). It gives the place of
-  every element and of every character of a text, and refuses a file it does not know with an issue. No code
+  every element and of every character of a text, and refuses a file it does not know with an issue. An "&" that
+  starts no reference XML knows is the character itself, as the Salesforce CLI reads it, with the note
+  `XML_BARE_AMPERSAND` (decision record 0213). No code
   of the engine imports `fast-xml-parser`: it is the second opinion in the tests of the reader, and the tools of
   the layer rules refuse it elsewhere.
 - An analysis is `analyseSource` (`extraction/analyse.ts`): from a `SourceTree` and the list of its components to
