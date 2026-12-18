@@ -223,6 +223,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md)       | A Visualforce page names the labels of its expressions and the pages it includes                                         | Accepted                                                               |            |
 | [0209](0209-a-visualforce-page-names-what-it-starts-with-lightning-out.md)          | A Visualforce page names what it starts with Lightning Out                                                               | Accepted                                                               |            |
 | [0210](0210-a-page-of-a-package-names-its-own-package-in-lightning-out.md)          | A page of a package names a component of its package by the namespace of the package in Lightning Out                    | Accepted                                                               |            |
+| [0211](0211-a-snapshot-asks-again-for-the-object-list.md)                           | A snapshot of an org asks once more for the list of its objects after the descriptions                                   | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -87,8 +87,9 @@ These rules come from the maintainer and apply to every phase.
   decision records 0067 and 0078). A test holds every query against them. Through the REST API the engine asks for the
   description of each object a snapshot holds a file of (`sources/describe.ts`, decision record 0085), and of each
   object its flows read that the list of the org names and the snapshot holds no file of (decision record 0207), which
-  says what the object holds and no value of a record, and once for the list of the objects of the org (decision
-  record 0168), which names them and holds no record. A test holds every address the engine asks for. A tool of the
+  says what the object holds and no value of a record, and once for the list of the objects of the org, and once more
+  after the descriptions where it gave none (decision records 0168 and 0211), which names them and holds no record.
+  A test holds every address the engine asks for. A tool of the
   tests asks the test org for more of the same kind (`packages/engine/test/live/probe-org.ts`). The objects it reads
   describe metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its
   versions, and keeps no file. Another tool retrieves the profiles, permission sets, their groups and the muting
@@ -743,7 +744,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   by the name the org listed them with, or the one they came back with where the org did not list them, and each object
   that a file of a flow names in an element `object` or `objectType`, that the list of the objects of the org names and
   that the snapshot holds no file of, such as `ProcessInstance`, by the name the list gives it, and none of them where
-  the org gave no list (`objectsFlowsRead` of `api/flow-objects.ts`, decision record 0207). A refusal that
+  the org gave no list before or after the descriptions (`objectsFlowsRead` of `api/flow-objects.ts`, decision
+  records 0207 and 0211). A refusal that
   holds for every request, such as a used-up limit of requests, stops the reading. Of each description only the fields,
   their types, the objects a lookup points at and the child relationships are kept, as one JSON object beside the
   snapshot (`store/descriptions.ts`), so that an analysis can check a name against the org without the org. An object
@@ -759,8 +761,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   which hold no metadata (`NO_METADATA_OBJECTS`, decision record 0172). Salesforce has classes of some names an org
   lists, such as `Site`, so in Apex a name without a suffix that only the list knows is `probable`, and a call of a
   method on it gives nothing (`listedOnly`), also where the org described it (decision record 0207). A name the list
-  lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
-  `OBJECT_LIST_NOT_READ`.
+  lacks is as it was, and the list names no relationship. Where the org gives no list, it is asked once more after the
+  descriptions, and the objects the flows read are described then (decision record 0211). An org that gives no list
+  leaves the warning `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it

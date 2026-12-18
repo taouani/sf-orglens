@@ -19,7 +19,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OrgSource, SandboxSource } from '../core/config/config.ts';
 import { EngineError, isEngineError, type JsonValue } from '../core/errors.ts';
-import { buildKey } from '../core/keys.ts';
+import { buildKey, foldName } from '../core/keys.ts';
 import { tierOf, tierOfAny, type Tier } from '../core/tiers.ts';
 import { engineVersion } from '../core/version.ts';
 import { flowsNotNamed } from '../engines/cross-check.ts';
@@ -54,7 +54,7 @@ import {
 } from '../sources/metadata-api.ts';
 import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
-import { describeObjects, listObjects, type DescribeLimits } from '../sources/describe.ts';
+import { describeObjects, listObjects, type DescribeLimits, type DescriptionReading } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
 import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit } from '../sources/tree.ts';
@@ -1011,7 +1011,16 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     }
     // The list first: the objects the flows read are asked for where the org lists them (decision record 0207).
     await askForObjectList(store, snapshotId, session, api.apiVersion, tuning);
-    await readObjectDescriptions(store, snapshotId, session, api.apiVersion, tuning, progress);
+    const described = await readObjectDescriptions(store, snapshotId, session, api.apiVersion, tuning, progress);
+    // A list the org did not give is asked for once more after the descriptions, which take minutes, and the objects
+    // the flows read are described then (decision record 0211).
+    const first = readObjectList(store, snapshotId);
+    if (first?.state !== 'whole') {
+      await askForObjectList(store, snapshotId, session, api.apiVersion, tuning, first?.requests ?? 0);
+      if (readObjectList(store, snapshotId)?.state === 'whole') {
+        await describeWhatFlowsRead(store, snapshotId, session, api.apiVersion, tuning, progress, described);
+      }
+    }
     finish(store, snapshotId);
     finished = true;
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
@@ -2213,6 +2222,13 @@ function notActiveSaid(
   ].join(' ');
 }
 
+/** What a snapshot asked the org to describe, in the order it asked, what the org said, and when it was asked. */
+interface Described {
+  readonly objects: readonly string[];
+  readonly reading: DescriptionReading;
+  readonly startedAt: string;
+}
+
 /**
  * Asks the org to describe every object of which the snapshot holds a file, and every object its flows read that the
  * list of the objects of the org names and the snapshot holds no file of (decision record 0207), and stores the
@@ -2228,7 +2244,7 @@ async function readObjectDescriptions(
   apiVersion: string,
   tuning: OrgSnapshotTuning,
   progress: (event: SnapshotProgress) => void,
-): Promise<void> {
+): Promise<Described> {
   const withFiles = objectsWithFiles(store, snapshot);
   const objects = [...withFiles, ...flowObjectsOf(store, snapshot, withFiles)];
   progress({ step: 'describing', snapshot, done: 0, total: objects.length });
@@ -2240,8 +2256,60 @@ async function readObjectDescriptions(
       progress({ step: 'describing', snapshot, done, total });
     },
   });
+  keepDescriptions(store, snapshot, objects, reading, { startedAt, readAt: now() });
+  return { objects, reading, startedAt };
+}
+
+/**
+ * Describes the objects the flows read that the list of the objects of the org names, where the list came only after
+ * the descriptions, and keeps them with those (decision record 0211). One reading of the descriptions, as if they had
+ * been asked for at once.
+ */
+async function describeWhatFlowsRead(
+  store: Store,
+  snapshot: number,
+  session: OrgSession,
+  apiVersion: string,
+  tuning: OrgSnapshotTuning,
+  progress: (event: SnapshotProgress) => void,
+  before: Described,
+): Promise<void> {
+  const asked = new Set(before.objects.map((object) => foldName(object)));
+  const more = flowObjectsOf(store, snapshot, objectsWithFiles(store, snapshot)).filter(
+    (object) => !asked.has(foldName(object)),
+  );
+  if (more.length === 0) return;
+  const objects = [...before.objects, ...more];
+  progress({ step: 'describing', snapshot, done: before.objects.length, total: objects.length });
+  const reading = await describeObjects(session, more, {
+    apiVersion,
+    limits: tuning.descriptions,
+    onProgress: (done) => {
+      progress({ step: 'describing', snapshot, done: before.objects.length + done, total: objects.length });
+    },
+  });
+  const descriptions = [...before.reading.descriptions, ...reading.descriptions];
+  const together: DescriptionReading = {
+    descriptions,
+    state: descriptions.length === objects.length ? 'whole' : descriptions.length === 0 ? 'none' : 'partial',
+    requests: before.reading.requests + reading.requests,
+    unknown: [...before.reading.unknown, ...reading.unknown],
+    failed: [...before.reading.failed, ...reading.failed],
+    code: before.reading.code ?? reading.code,
+  };
+  keepDescriptions(store, snapshot, objects, together, { startedAt: before.startedAt, readAt: now() });
+}
+
+/** Stores a reading of the descriptions of `objects`, and the warning of one that is not whole. */
+function keepDescriptions(
+  store: Store,
+  snapshot: number,
+  objects: readonly string[],
+  reading: DescriptionReading,
+  times: { readonly startedAt: string; readonly readAt: string },
+): void {
   store.write(() => {
-    writeDescriptions(store, snapshot, reading, { startedAt, readAt: now() });
+    writeDescriptions(store, snapshot, reading, times);
     // A snapshot that was interrupted after an earlier reading has the warning of that reading.
     removeIssues(store, snapshot, ['DESCRIPTIONS_PARTIAL']);
     if (reading.state === 'whole') return;
@@ -2289,12 +2357,13 @@ function flowObjectsOf(store: Store, snapshot: number, withFiles: readonly strin
 }
 
 /**
- * Asks the org once for the list of its objects, and stores their names with the snapshot (decision records 0168 and
+ * Asks the org for the list of its objects, and stores their names with the snapshot (decision records 0168 and
  * 0169), so that every analysis of the snapshot knows an object of Salesforce of which the snapshot holds no file,
  * without the org. The snapshot does not depend on it: an org that gives no list leaves a warning, and the snapshot
  * goes on. It comes after the cross-check and before the descriptions, which ask for the objects the flows read that
- * it names (decision record 0207), and before the snapshot ends, so that a snapshot that is interrupted here asks
- * again.
+ * it names (decision record 0207), and where the org gave none, once more after them (decision record 0211), before
+ * the snapshot ends, so that a snapshot that is interrupted here asks again. `earlier` is the number of requests a
+ * reading before it sent, which the one stored counts with its own.
  */
 async function askForObjectList(
   store: Store,
@@ -2302,9 +2371,11 @@ async function askForObjectList(
   session: OrgSession,
   apiVersion: string,
   tuning: OrgSnapshotTuning,
+  earlier = 0,
 ): Promise<void> {
   const startedAt = now();
-  const reading = await listObjects(session, { apiVersion, limits: tuning.descriptions });
+  const answer = await listObjects(session, { apiVersion, limits: tuning.descriptions });
+  const reading = { ...answer, requests: answer.requests + earlier };
   store.write(() => {
     writeObjectList(store, snapshot, reading, { startedAt, readAt: now() });
     // A snapshot that was interrupted after an earlier reading has the warning of that reading.

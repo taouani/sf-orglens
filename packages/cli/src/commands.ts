@@ -921,6 +921,7 @@ function progressLines(source: string, write: (line: string) => void): (event: S
   let listingSaid = 0;
   let crossCheckSaid = 0;
   let describeSaid = 0;
+  let describeTotal = 0;
   return (event) => {
     if (event.step === 'connected') {
       write(`Logged in to the org of "${source}". It is read with API version ${event.apiVersion}.`);
@@ -987,7 +988,16 @@ function progressLines(source: string, write: (line: string) => void): (event: S
         );
       }
     } else if (event.step === 'describing') {
-      if (event.done === 0) {
+      const more = event.total - describeTotal;
+      describeTotal = event.total;
+      if (event.done > 0 && more > 0) {
+        // The org gave the list of its objects only when it was asked again, after the descriptions (decision record
+        // 0211).
+        write(
+          `Snapshot #${String(event.snapshot)}: the org gave the list of its objects when asked again. Asking it to describe ${more === 1 ? 'the object' : `the ${String(more)} objects`} its flows read too.`,
+        );
+        describeSaid = Date.now();
+      } else if (event.done === 0) {
         // A snapshot that holds no object asks nothing.
         if (event.total > 0) {
           write(

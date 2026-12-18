@@ -512,9 +512,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   (`/services/data/v<version>/sobjects/<object>/describe`, decision records 0085 and 0207): its fields, their types, the
   objects a lookup points at and the child relationships. A description says what an object holds and no value of a
   record. It also asks once for the list of the objects of the org (`/services/data/v<version>/sobjects`, decision
-  record 0168), which names them and holds no record. One thing is not in its hands: when the session of a Salesforce
-  CLI login expires while a snapshot is taken, the Salesforce library renews it and asks the org about the org itself
-  (decision record 0031 names the requests).
+  record 0168), and once more after the descriptions where the org gave none (decision record 0211), which names them
+  and holds no record. One thing is not in its hands: when the session of a Salesforce CLI login expires while a
+  snapshot is taken, the Salesforce library renews it and asks the org about the org itself (decision record 0031 names
+  the requests).
 - What stops the command, with the snapshot left to be continued: `LOGIN_FAILED` with the reason
   `SESSION_EXPIRED` or `ORG_UNREACHABLE`, `WORKSPACE_IO` when the work folder cannot be written, and
   `SOURCE_READ_FAILED` with the reason `REQUEST_REFUSED` (the org said no for a reason that holds whatever is
@@ -547,10 +548,12 @@ Snapshot #4: its files are stored. Analysing them.
 
 A line about the rows so far, and one about the objects described so far, comes at most every five seconds, so an
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
-A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
-permission set, group, muting permission set or translation has no line about retrieving them again, and one that lists
-translations says how many (decision record 0161). One that lists profiles and settings of profiles says how many
-settings are retrieved again with the profiles, also where nothing else is (decision record 0178).
+A snapshot that holds no object asks for no description and has no line about them. Where the org gave the list of its
+objects only when it was asked again after the descriptions, a line says so and how many objects its flows read are
+described too, and the count goes on (decision record 0211). An org that lists no profile, permission set, group, muting
+permission set or translation has no line about retrieving them again, and one that lists translations says how many
+(decision record 0161). One that lists profiles and settings of profiles says how many settings are retrieved again with
+the profiles, also where nothing else is (decision record 0178).
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -861,8 +864,9 @@ description or the model names.
   file of a flow names as the object of an element that reads or writes records, of its start or of a variable (an
   element `object` or `objectType`), that the list of the objects of the org names and that the snapshot holds no file
   of, such as `ProcessInstance` or `ContentDocumentLink`, is asked for too, by the name the list gives it (decision
-  record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). Where the org gives no list, no such
-  object is asked for.
+  record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). Where the org gives no list, also when
+  it is asked again after the descriptions, no such object is asked for (decision record
+  [0211](adr/0211-a-snapshot-asks-again-for-the-object-list.md)).
 - There is one request for each object, `GET /services/data/v<version>/sobjects/<object>/describe`, with the API
   version of the snapshot. Four are under way at once, each gives up after 60 seconds, and one that got no answer
   is made twice more. They count against the requests a day the org allows, and not against the 2,000 requests of
@@ -904,13 +908,15 @@ Salesforce has classes of some such names, such as `Site` and `Location`, and a 
 reads it (decision record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). A name the list lacks is
 as it was, since the list follows the permissions of the user who logs in and says what is, not what is not. An org that
 gives no list leaves the warning `OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an
-incomplete analysis. A snapshot that is continued asks again. A snapshot of a repository, and one that an earlier
-version took, holds no list, and its analysis reads as before, but that the objects of the model of the standard objects
-that the engine ships count as listed ones, `AggregateResult` and `Name` excepted (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of them, and a
-snapshot of an org those it was not asked to describe, or was asked to describe only because a flow reads them and did
-not describe, and, where it gave its list, lists. The test org answered the request in run 58 of "Live org": 1,752
-objects in one request, in 0.6 seconds. Not verified: how large the answer of a large org is.
+incomplete analysis. Where the org gave no list before the descriptions, it is asked once more after them, and where it
+then gives one, the objects the flows read are described in a second part of the reading (decision record
+[0211](adr/0211-a-snapshot-asks-again-for-the-object-list.md)). A snapshot that is continued asks again. A snapshot of a
+repository, and one that an earlier version took, holds no list, and its analysis reads as before, but that the objects
+of the model of the standard objects that the engine ships count as listed ones, `AggregateResult` and `Name` excepted
+(decision record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of
+them, and a snapshot of an org those it was not asked to describe, or was asked to describe only because a flow reads
+them and did not describe, and, where it gave its list, lists. The test org answered the request in run 58 of "Live
+org": 1,752 objects in one request, in 0.6 seconds. Not verified: how large the answer of a large org is.
 
 #### The report of a snapshot
 
@@ -1384,8 +1390,10 @@ In `--json`, `descriptions` is `null` for a snapshot the org was not asked for. 
 | `list`                | How the org listed its objects, below, or `null` where it was not asked: a version before the list took it, or the snapshot has not got so far. |
 
 `list` holds `state`, `whole` where the org gave its list and `none` where it gave none, `startedAt` and `readAt` of the
-request, `requests`, with the repetitions, `objects`, how many objects the org listed, and `code`, the code of the
-failure, such as `TIMEOUT` or `NOT_AN_OBJECT_LIST` for an answer that is no list, or `null`.
+request, of the second where the list was asked for again, `requests`, with the repetitions, of both, `objects`, how
+many objects the org listed, and `code`, the code of the failure, such as `TIMEOUT` or `NOT_AN_OBJECT_LIST` for an
+answer that is no list, or `null`, of the second where both failed (decision record
+[0211](adr/0211-a-snapshot-asks-again-for-the-object-list.md)).
 
 The issue codes of the reading (`stage` is `read`):
 
@@ -1428,7 +1436,8 @@ then) or `not-answered` (the org answered no query). Where it kept some, `detail
 `details.unknown` and of those it gave no description of in `details.failed`, the code of the first failure in
 `details.code`, or `null`, and the number of requests in `details.requests`. `details.unknownObjects` and
 `details.failedObjects` name the first 50 of each, in the order they were asked for. `OBJECT_LIST_NOT_READ` carries the
-code of the failure in `details.code` and the number of requests in `details.requests`.
+code of the failure in `details.code` and the number of requests in `details.requests`, of both readings where the
+list was asked for again.
 
 `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED` and `RESOLVE_FAILED` of an org carry `details.tier`: `logic`
 for an error, `other` for a warning. A warning `NOT_RETRIEVED` with `details.holdsNothing` or `details.ofPackages`

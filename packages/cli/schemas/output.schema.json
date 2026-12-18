@@ -1941,7 +1941,7 @@
           "enum": ["whole", "none"]
         },
         "startedAt": {
-          "description": "When the request was sent. UTC, as in 2026-01-31T09:31:10.500Z.",
+          "description": "When the request was sent, the second where the list was asked for again after the descriptions. UTC, as in 2026-01-31T09:31:10.500Z.",
           "type": "string"
         },
         "readAt": {
@@ -1949,7 +1949,7 @@
           "type": "string"
         },
         "requests": {
-          "description": "The requests that were sent to the org for it, with those sent again.",
+          "description": "The requests that were sent to the org for it, with those sent again and those of a reading after the descriptions.",
           "type": "integer",
           "minimum": 0
         },
