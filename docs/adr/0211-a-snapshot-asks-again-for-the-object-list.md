@@ -34,29 +34,36 @@ The statements below are choices of the author of this record. The maintainer ca
    after the other, would only wait longer. A list that fails both times leaves the warning `OBJECT_LIST_NOT_READ`,
    and the snapshot goes on, as before.
 2. **After any failure**: a request that got no answer after its repetitions, a refusal, a session the org does not
-   accept and an answer that is no list. One more request costs one of the requests a day the org allows.
+   accept and an answer that is no list. One more request, with its repetitions where no answer comes, costs as many
+   of the requests a day the org allows.
 3. **One reading of the descriptions.** The second part asks only for the objects the flows read that the first did
    not ask for, with the same limits. The reading keeps the time the first part started and the time the second ended,
    counts the objects and the requests of both, and the warning `DESCRIPTIONS_PARTIAL` names the objects of both in
-   the order they were asked for. The step `describing` counts on from the first part, with the new total. The JSON
-   keeps its shape.
+   the order they were asked for. The step `describing` counts on from the first part, with the new total, and the
+   text of `orglens snapshot` says in a line of its own that the org gave the list when it was asked again and how
+   many objects its flows read are described too. The JSON keeps its shape.
 4. **The list counts the requests of both readings**, in `requests` and in `details.requests` of its warning, and
-   keeps the times of the second.
+   keeps the times of the second and, where both failed, the code of the second. The time of the list is that of the
+   reading that gave it or failed last.
 5. **A snapshot that is interrupted after the first part is continued as before**: it asks for the list and the
-   descriptions again from the start, since it had not ended.
+   descriptions again from the start, since it had not ended, and the reading of the list that is continued counts
+   only its own requests, as record 0168 says of a reading that replaces an earlier one.
 
 ## Consequences
 
 - A snapshot whose org fails for a moment to give the list before the descriptions holds the list, the descriptions of
   the objects its flows read and an analysis that reads them, as one where nothing failed.
-- Where the org gives no list, a snapshot sends one more request, also where it fails again, such as for a user who
-  may not ask for it.
-- The step "read" of "Live org" prints the requests of the list only where the org gave none, and the test org gives
-  one, so nothing of it moves `[my reading]`.
+- Where the org gives no list, a snapshot sends one more request, with its repetitions, also where it fails again,
+  such as for a user who may not ask for it.
+- The step "read" of "Live org" prints the requests of the list, which are as they were where the org gives it at the
+  first request, as the test org has done so far. Where it does not, the count holds both readings.
 - `org-descriptions.test.ts` holds a snapshot of the mock org that cannot be reached for the list three times and
   gives it the fourth, with a flow that reads three objects without a file: the order of the requests, the counts of
-  the reading, of the list and of the warning, and the steps of the progress. It holds one where the flows read no
-  such object, which describes nothing more, and one where the org refuses both requests.
+  the reading, of the list and of the warning, where each part leaves an object out, and the steps of the progress.
+  It holds one where the flows read no such object, which describes nothing more, and one where the org refuses both
+  requests. A snapshot interrupted after the first part is held by the test that continues a snapshot whose reading
+  and list an earlier run left, since the second part writes nothing before it ends. `descriptions.test.ts` of the
+  command line holds the line of the progress.
 
 ## Not done
 

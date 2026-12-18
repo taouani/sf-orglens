@@ -224,6 +224,31 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
       'Snapshot #1: 3 of 12 objects are described.',
     ]);
 
+    // Where the org gave the list of its objects only when it was asked again after the descriptions, a line says that
+    // the objects the flows read are described too, and the count goes on from there (decision record 0211).
+    engineState.progress = [
+      [0, 12, 0],
+      [12, 12, 0],
+      [12, 14, 0],
+      [13, 14, 2_000],
+      [14, 14, 6_000],
+    ];
+    const again = await orglens(project(), ['snapshot', 'work']);
+    expect(again.stderr.split('\n').filter((line) => line.includes('describ'))).toEqual([
+      'Snapshot #1: asking the org to describe the 12 objects the snapshot holds a file of or its flows read.',
+      'Snapshot #1: the org gave the list of its objects when asked again. Asking it to describe the 2 objects its flows read too.',
+      'Snapshot #1: 14 of 14 objects are described.',
+    ]);
+    // Where the snapshot holds no file of an object, the objects the flows read are asked for as the first.
+    engineState.progress = [
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 1, 0],
+    ];
+    expect(
+      (await orglens(project(), ['snapshot', 'work'])).stderr.split('\n').filter((line) => line.includes('describ')),
+    ).toEqual(['Snapshot #1: asking the org to describe the object the snapshot holds a file of or its flows read.']);
+
     // A snapshot of an org that holds no object says nothing of it.
     engineState.progress = [[0, 0, 0]];
     const none = await orglens(project(), ['snapshot', 'work']);

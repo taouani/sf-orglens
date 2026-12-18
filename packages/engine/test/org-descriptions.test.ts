@@ -475,9 +475,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.listedObjects.add('ContentDocumentLink');
       mock.metadata = metadata;
       mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      // The org refuses the description of the account, so that both parts of the reading leave something out.
       let lists = 0;
       mock.intercept = (request) => {
-        if (!LIST.test(`${request.method} ${request.path}`)) return undefined;
+        const asked = `${request.method} ${request.path}`;
+        if (DESCRIBE.exec(asked)?.[1] === 'Account') {
+          return {
+            status: 500,
+            body: JSON.stringify([{ errorCode: 'UNKNOWN_EXCEPTION', message: 'Something broke.' }]),
+          };
+        }
+        if (!LIST.test(asked)) return undefined;
         lists += 1;
         return lists <= 3 ? { status: 200, body: JSON.stringify({ sobjects: [] }), halfway: 'cut' } : undefined;
       };
@@ -489,28 +497,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
 
       expect(report.snapshot.status).toBe('complete');
+      // The reading counts both parts: what the first did not get and what the second did not.
       expect(report.descriptions).toMatchObject({
         state: 'partial',
         requests: 10,
         asked: 10,
-        described: 9,
+        described: 8,
         unknown: 1,
-        failed: 0,
+        failed: 1,
+        code: 'UNKNOWN_EXCEPTION',
         list: { state: 'whole', requests: 4, objects: LISTED.length + 2, code: null },
       });
       expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([]);
       expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([
         expect.objectContaining({
           message:
-            'The org did not describe 1 of the 10 objects the snapshot holds a file of or its flows read: it does not know 1.',
+            'The org did not describe 2 of the 10 objects the snapshot holds a file of or its flows read: it does not know 1, and gave no description of 1 (UNKNOWN_EXCEPTION).',
           details: {
             asked: 10,
             unknown: 1,
-            failed: 0,
-            code: null,
+            failed: 1,
+            code: 'UNKNOWN_EXCEPTION',
             requests: 10,
             unknownObjects: ['ContentDocumentLink'],
-            failedObjects: [],
+            failedObjects: ['Account'],
           },
         }),
       ]);
@@ -535,13 +545,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(new Set(describing.map((event) => event.total))).toEqual(new Set([8, 10]));
       expect(describing.at(-1)).toMatchObject({ done: 10, total: 10 });
       reading(dir, (store) => {
-        expect(readDescriptions(store, 1).map((one) => one.name)).toEqual([...OBJECTS, 'ProcessInstance'].sort());
+        expect(readDescriptions(store, 1).map((one) => one.name)).toEqual(
+          [...OBJECTS.filter((object) => object !== 'Account'), 'ProcessInstance'].sort(),
+        );
         expect(readObjectList(store, 1)).toMatchObject({ state: 'whole', requests: 4 });
       });
 
       // Where the flows read no object of the list besides those of the files, nothing more is described.
       mock.requests.length = 0;
       lists = 0;
+      const cutting = mock.intercept;
+      mock.intercept = (request) => (DESCRIBE.test(`${request.method} ${request.path}`) ? undefined : cutting(request));
       metadata = await metadataFromSource(WHOLE);
       mock.metadata = metadata;
       mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));

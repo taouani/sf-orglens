@@ -12,8 +12,8 @@
 - Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in point 3, as a choice of its author:
   the org is asked for the list of its objects before the descriptions, which the list chooses some of
 - Changed by: [0211](0211-a-snapshot-asks-again-for-the-object-list.md), in points 1, 3 and
-  4, as a choice of its author: where the org gave no list, it is asked once more after the descriptions, and the
-  number of requests counts both
+  4, as a choice of its author: where the org gave no list, it is asked once more after the descriptions, so it is
+  one request, with its repetitions, or two, and the number of requests counts both
 
 ## Context
 

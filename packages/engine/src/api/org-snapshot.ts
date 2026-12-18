@@ -1017,7 +1017,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     const first = readObjectList(store, snapshotId);
     if (first?.state !== 'whole') {
       await askForObjectList(store, snapshotId, session, api.apiVersion, tuning, first?.requests ?? 0);
-      await describeWhatFlowsRead(store, snapshotId, session, api.apiVersion, tuning, progress, described);
+      if (readObjectList(store, snapshotId)?.state === 'whole') {
+        await describeWhatFlowsRead(store, snapshotId, session, api.apiVersion, tuning, progress, described);
+      }
     }
     finish(store, snapshotId);
     finished = true;
@@ -2220,6 +2222,13 @@ function notActiveSaid(
   ].join(' ');
 }
 
+/** What a snapshot asked the org to describe, in the order it asked, what the org said, and when it was asked. */
+interface Described {
+  readonly objects: readonly string[];
+  readonly reading: DescriptionReading;
+  readonly startedAt: string;
+}
+
 /**
  * Asks the org to describe every object of which the snapshot holds a file, and every object its flows read that the
  * list of the objects of the org names and the snapshot holds no file of (decision record 0207), and stores the
@@ -2228,13 +2237,6 @@ function notActiveSaid(
  * warning, and the snapshot goes on. It comes after the list of the objects and before the snapshot ends, so that a
  * snapshot that is interrupted here asks again.
  */
-/** What a snapshot asked the org to describe, in the order it asked, what the org said, and when it was asked. */
-interface Described {
-  readonly objects: readonly string[];
-  readonly reading: DescriptionReading;
-  readonly startedAt: string;
-}
-
 async function readObjectDescriptions(
   store: Store,
   snapshot: number,
@@ -2278,6 +2280,7 @@ async function describeWhatFlowsRead(
   );
   if (more.length === 0) return;
   const objects = [...before.objects, ...more];
+  progress({ step: 'describing', snapshot, done: before.objects.length, total: objects.length });
   const reading = await describeObjects(session, more, {
     apiVersion,
     limits: tuning.descriptions,
