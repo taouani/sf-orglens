@@ -1,12 +1,13 @@
 /**
- * The rows of the issues of a reading, as `snapshot` and `coverage` print them: which issues share a row.
+ * The rows of the issues of a reading, as `snapshot` and `coverage` print them: which issues share a row, and the
+ * section that lists the components defined in more than one place.
  *
  * The issues here are written by hand. Some of them no version of the engine writes: they hold the parts of the
  * rule that only a snapshot of an earlier form, or of a later one, would reach.
  */
 import { describe, expect, it } from 'vitest';
 import type { CoverageReport } from '@sf-orglens/engine';
-import { readIssueRows } from '../src/commands.ts';
+import { duplicateLines, readIssueRows } from '../src/commands.ts';
 
 type Issue = CoverageReport['issues'][number];
 
@@ -181,5 +182,70 @@ describe('the rows of the issues of a reading', () => {
       ['warning', 'NOT_RETRIEVED', 'classes/A.cls did not come back.'],
       ['warning', 'NOT_RETRIEVED', 'classes/A.cls did not come back.'],
     ]);
+  });
+});
+
+describe('the components defined in more than one place', () => {
+  const twice = (details: Issue['details']): Issue =>
+    issue('COMPONENT_DEFINED_TWICE', 'Components are defined in more than one place.', details);
+
+  it('lists every definition of each, and marks the one that is read (record 0214)', () => {
+    const lines = duplicateLines([
+      issue('FILES_IGNORED', '2 files are left out by .forceignore.', { count: 2 }, 'info'),
+      twice({
+        count: 2,
+        components: [
+          {
+            type: 'ApexClass',
+            fullName: 'Lantern',
+            read: 'lamps/classes/Lantern.cls-meta.xml',
+            paths: ['lamps/classes/Lantern.cls-meta.xml', 'kiln/classes/Lantern.cls-meta.xml'],
+          },
+          {
+            type: 'Flow',
+            fullName: 'Tell_The_Beacon',
+            read: 'lamps/flows/Tell_The_Beacon.flow-meta.xml',
+            paths: [
+              'lamps/flows/Tell_The_Beacon.flow-meta.xml',
+              'kiln/flows/Tell_The_Beacon.flow-meta.xml',
+              'wick/flows/Tell_The_Beacon.flow-meta.xml',
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(lines).toEqual([
+      '',
+      '2 components are defined in more than one place. OrgLens reads the definition whose path sorts first, marked "yes":',
+      'TYPE       NAME             READ  PATH',
+      'ApexClass  Lantern          yes   lamps/classes/Lantern.cls-meta.xml',
+      '                            no    kiln/classes/Lantern.cls-meta.xml',
+      'Flow       Tell_The_Beacon  yes   lamps/flows/Tell_The_Beacon.flow-meta.xml',
+      '                            no    kiln/flows/Tell_The_Beacon.flow-meta.xml',
+      '                            no    wick/flows/Tell_The_Beacon.flow-meta.xml',
+    ]);
+  });
+
+  it('says where an earlier version did not say which definition is read and kept only the first 50', () => {
+    const components = Array.from({ length: 50 }, (_, index) => ({
+      type: 'ApexClass',
+      fullName: `Wick${String(index).padStart(2, '0')}`,
+      paths: [`lamps/classes/Wick${String(index).padStart(2, '0')}.cls-meta.xml`, 'kiln/classes/Wick.cls-meta.xml'],
+    }));
+    const lines = duplicateLines([twice({ count: 51, components })]);
+    expect(lines.slice(0, 4)).toEqual([
+      '',
+      '51 components are defined in more than one place. An earlier version of OrgLens took this snapshot and did not say which definition it read:',
+      'TYPE       NAME    PATH',
+      'ApexClass  Wick00  lamps/classes/Wick00.cls-meta.xml',
+    ]);
+    expect(lines).toHaveLength(2 + 1 + 100 + 1);
+    expect(lines.at(-1)).toBe('Only the first 50 were kept with the snapshot. A new snapshot lists all of them.');
+  });
+
+  it('gives no lines where no component is defined twice, or the details hold none it can read', () => {
+    expect(duplicateLines([issue('FILES_IGNORED', '2 files are left out.', { count: 2 }, 'info')])).toEqual([]);
+    expect(duplicateLines([twice({ count: 1, components: [{ type: 'ApexClass', paths: 'a' }] })])).toEqual([]);
+    expect(duplicateLines([twice({ count: 1 })])).toEqual([]);
   });
 });

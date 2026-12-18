@@ -37,9 +37,10 @@ const RESOLUTION: Resolution = {
     { at: 'flows/Quill.flow-meta.xml', message: 'Not a flow.', type: 'Flow' },
   ],
   duplicates: [{ type: 'ApexClass', fullName: 'Ledger', paths: ['a/Ledger.cls', 'b/Ledger.cls'] }],
+  notRead: ['b/Ledger.cls'],
 };
 
-const OTHER: Resolution = { components: [LEDGER], unresolved: [], problems: [], duplicates: [] };
+const OTHER: Resolution = { components: [LEDGER], unresolved: [], problems: [], duplicates: [], notRead: [] };
 
 describe.each(DRIVERS)('what an analysis resolved the files of a snapshot into, with $name', (driver) => {
   const temp = tempDirs();
@@ -131,16 +132,21 @@ describe.each(DRIVERS)('what an analysis resolved the files of a snapshot into, 
       '{"components":[],"unresolved":[],"problems":[{"at":"x","message":"y","type":2}],"duplicates":[]}',
       '{"components":[],"unresolved":[],"problems":[],"duplicates":[{"type":"ApexClass","fullName":"A"}]}',
       '{"components":[{"type":"A","fullName":"B","files":[],"within":{"file":"f"}}],"unresolved":[],"problems":[],"duplicates":[]}',
+      '{"components":[],"unresolved":[],"problems":[],"duplicates":[],"notRead":[1]}',
+      // Kept before decision record 0214: a component defined twice held the files of every definition.
+      '{"components":[],"unresolved":[],"problems":[],"duplicates":[{"type":"ApexClass","fullName":"A","paths":["a","b"]}]}',
     ]) {
       set(text);
       expect(readResolution(store, id, VERSION)).toBeUndefined();
     }
+    // One kept before decision record 0214 without a component defined twice is read, with no file that is not read.
     set('{"components":[],"unresolved":[],"problems":[],"duplicates":[]}');
     expect(readResolution(store, id, VERSION)).toEqual({
       components: [],
       unresolved: [],
       problems: [],
       duplicates: [],
+      notRead: [],
     });
     expect(
       codeOf(() =>

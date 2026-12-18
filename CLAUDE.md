@@ -540,6 +540,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the snapshot keeps. The project of the folder a command runs in plays no part. A Git source is read at another
   commit with `orglens snapshot <source> --ref <commit>`, as a snapshot like any other (decision record 0118), and a
   test holds each commit of `fixtures/history` against `changes` of key v5 (`compare-history.test.ts`).
+  A component without parts that two folders of a source define is read from the definition whose path sorts first,
+  the files of the others stay in the snapshot unread, and the warning `COMPONENT_DEFINED_TWICE` lists each with every
+  path and the one that is read, as the text does (`notRead` of `sources/resolve.ts`, decision record 0214).
   An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per

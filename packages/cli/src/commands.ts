@@ -224,6 +224,7 @@ export async function sourceCheck(context: Context, name: string): Promise<Outco
           ['SEVERITY', 'CODE', 'WHAT'],
           check.issues.map((issue) => [issue.severity, issue.code, issue.message]),
         ),
+        ...duplicateLines(check.issues),
       );
     }
     return { data: check, lines, exitCode: check.complete ? EXIT.ok : EXIT.partial };
@@ -524,7 +525,12 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
     lines.push('', `${count(types.length - shown.length, 'more type has', 'more types have')} no components.`);
   }
   if (issues.length > 0) lines.push('', ...table(['SEVERITY', 'CODE', 'WHAT'], readIssueRows(issues)));
-  lines.push(...analysisLines(report), ...crossCheckLines(report), ...descriptionLines(report));
+  lines.push(
+    ...duplicateLines(issues),
+    ...analysisLines(report),
+    ...crossCheckLines(report),
+    ...descriptionLines(report),
+  );
   return lines;
 }
 
@@ -586,6 +592,65 @@ export function readIssueRows(issues: readonly ReadIssue[]): string[][] {
     }
   }
   return rows;
+}
+
+/** A component of the issue `COMPONENT_DEFINED_TWICE`, as its details hold it. */
+interface Duplicate {
+  readonly type: string;
+  readonly fullName: string;
+  /** The path of the definition that is read, or undefined in the details an earlier version wrote. */
+  readonly read: string | undefined;
+  readonly paths: readonly string[];
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+function duplicateOf(value: unknown): Duplicate | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { type, fullName, read, paths } = value as Record<string, unknown>;
+  if (!isText(type) || !isText(fullName) || !Array.isArray(paths) || !paths.every(isText)) return undefined;
+  return { type, fullName, read: isText(read) ? read : undefined, paths };
+}
+
+/**
+ * The components that are defined in more than one place, as lines: a sentence, and a table with a row for each
+ * definition that says whether it is the one that is read (decision record 0214). `--json` has the same in the
+ * details of the issue `COMPONENT_DEFINED_TWICE`. Details that an earlier version wrote do not say which definition
+ * is read and hold at most 50 components, and the lines say so. It is exported for its tests.
+ */
+export function duplicateLines(
+  issues: readonly { readonly code: string; readonly details?: Readonly<Record<string, unknown>> }[],
+): string[] {
+  const details = issues.find((issue) => issue.code === 'COMPONENT_DEFINED_TWICE')?.details;
+  const listed = Array.isArray(details?.['components'])
+    ? details['components'].flatMap((value) => duplicateOf(value) ?? [])
+    : [];
+  if (listed.length === 0) return [];
+  const total = typeof details?.['count'] === 'number' ? details['count'] : listed.length;
+  const marked = listed.every((duplicate) => duplicate.read !== undefined);
+  const lines = [
+    '',
+    marked
+      ? `${count(total, 'component is', 'components are')} defined in more than one place. OrgLens reads the definition whose path sorts first, marked "yes":`
+      : `${count(total, 'component is', 'components are')} defined in more than one place. An earlier version of OrgLens took this snapshot and did not say which definition it read:`,
+    ...table(
+      marked ? ['TYPE', 'NAME', 'READ', 'PATH'] : ['TYPE', 'NAME', 'PATH'],
+      listed.flatMap(({ type, fullName, read, paths }) =>
+        paths.map((path, index) => [
+          index === 0 ? type : '',
+          index === 0 ? fullName : '',
+          ...(marked ? [path === read ? 'yes' : 'no'] : []),
+          path,
+        ]),
+      ),
+    ),
+  ];
+  if (listed.length < total) {
+    lines.push(
+      `Only the first ${String(listed.length)} were kept with the snapshot. A new snapshot lists all of them.`,
+    );
+  }
+  return lines;
 }
 
 /** At most this many pairs of a list of the cross-check are shown as text. `--json` has all of them. */

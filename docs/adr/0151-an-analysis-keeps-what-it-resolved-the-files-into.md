@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (the first point of work package 1 of the plan of the correctness gate, with the choices the author
   made in it, which the maintainer can strike)
+- Changed by: [0214](0214-a-component-in-two-folders-is-read-from-one.md), in its first point: what is kept also names the files that are not read, and a kept resolution of an earlier version that holds a component defined twice is not used
 
 ## Context
 

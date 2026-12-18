@@ -192,9 +192,11 @@ workspace. A slash at the end of a folder is ignored.
 - **One file that cannot be placed costs one file.** The Salesforce library stops at a `-meta.xml` file without
   its content, such as the file of a class that was deleted. OrgLens reports that file and reads everything
   beside it.
-- **A component in two places is reported.** If two package directories of one source define a class or a field
-  of the same name, the files of both are stored and a warning names them. OrgLens does not decide which one
-  counts.
+- **A component in two places is read once, and listed.** If two package directories of one source define a class,
+  a flow or another component without parts of the same name, the files of both are stored, the analysis reads the
+  definition whose path sorts first, and a warning lists each such component with every path that defines it and the
+  one that is read. A deploy of the folders may hold another definition: the Salesforce CLI ships the one of the
+  folder that comes last in its list.
 - **Paths in a snapshot** are relative to `repo`, with forward slashes.
 
 The source that is read can be a plain folder that is in no repository. Its snapshots then name no commit.

@@ -43,6 +43,7 @@ export function writeResolution(store: Store, snapshotId: number, resolution: Re
       fullName: duplicate.fullName,
       paths: duplicate.paths,
     })),
+    notRead: resolution.notRead,
   };
   // As a blob, as the files are: compressed, and once for snapshots whose files resolve alike, such as two snapshots
   // of a source in which no file was added or removed.
@@ -81,10 +82,13 @@ function resolutionOf(json: string): Resolution | undefined {
     return undefined;
   }
   if (!isRecord(stored)) return undefined;
-  const { components, unresolved, problems, duplicates } = stored;
+  const { components, unresolved, problems, duplicates, notRead } = stored;
   if (!Array.isArray(components) || !isTexts(unresolved) || !Array.isArray(problems) || !Array.isArray(duplicates)) {
     return undefined;
   }
+  // A resolution kept before decision record 0214 has no files that are not read: where it holds a component defined
+  // in more than one place, that component holds the files of every definition, so it is resolved again.
+  if (notRead === undefined ? duplicates.length > 0 : !isTexts(notRead)) return undefined;
   const resolved: ResolvedComponent[] = [];
   for (const one of components) {
     const component = componentOf(one);
@@ -103,7 +107,13 @@ function resolutionOf(json: string): Resolution | undefined {
     if (!isRecord(one) || !isText(one['type']) || !isText(one['fullName']) || !isTexts(one['paths'])) return undefined;
     duplicatesRead.push({ type: one['type'], fullName: one['fullName'], paths: one['paths'] });
   }
-  return { components: resolved, unresolved, problems: problemsRead, duplicates: duplicatesRead };
+  return {
+    components: resolved,
+    unresolved,
+    problems: problemsRead,
+    duplicates: duplicatesRead,
+    notRead: isTexts(notRead) ? notRead : [],
+  };
 }
 
 /**

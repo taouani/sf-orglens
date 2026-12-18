@@ -46,9 +46,6 @@ export interface LocalReading {
 
 const APEX_FILE = /\.(?:cls|trigger)$/;
 
-/** At most this many components are listed in the details of the issue about components that are defined twice. */
-const COMPONENTS_PER_ISSUE = 50;
-
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 
 /** Why a snapshot of the folders names no commit, for each answer Git can give. */
@@ -250,18 +247,23 @@ export async function readLocalSource(workspaceRoot: string, source: GitSource):
   }
   if (resolution.duplicates.length > 0) {
     const count = resolution.duplicates.length;
+    const [read = '', ...others] = resolution.duplicates[0]?.paths ?? [];
     const first = resolution.duplicates[0];
     // A warning, not an error: nothing is missing from the snapshot. Repositories that hold several packages
-    // have such components on purpose.
+    // have such components on purpose. Each one is listed, with every path that defines it and the one that is read
+    // (decision record 0214).
     issues.push({
       severity: 'warning',
       code: 'COMPONENT_DEFINED_TWICE',
-      message: `${plural(count, 'component is', 'components are')} defined in more than one place. The files of every definition are in the snapshot, and which definition counts is not known. The first: ${first?.type ?? ''} ${first?.fullName ?? ''} in ${(first?.paths ?? []).join(' and ')}.`,
+      message: `${plural(count, 'component is', 'components are')} defined in more than one place. The files of every definition are in the snapshot, and OrgLens reads the definition whose path sorts first. A deploy of the folders may hold another. The first: ${first?.type ?? ''} ${first?.fullName ?? ''}, read in ${read}, not read in ${others.join(' and ')}.`,
       details: {
         count,
-        components: resolution.duplicates
-          .slice(0, COMPONENTS_PER_ISSUE)
-          .map(({ type, fullName, paths }) => ({ type, fullName, paths: [...paths] })),
+        components: resolution.duplicates.map(({ type, fullName, paths }) => ({
+          type,
+          fullName,
+          read: paths[0] ?? null,
+          paths: [...paths],
+        })),
       },
     });
   }
@@ -330,7 +332,8 @@ export async function readLocalSource(workspaceRoot: string, source: GitSource):
     }
   }
 
-  const owned = new Set(resolution.components.flatMap((component) => component.files));
+  // The files of a definition that is not read stay in the snapshot, as they are (decision record 0214).
+  const owned = new Set([...resolution.components.flatMap((component) => component.files), ...resolution.notRead]);
   return {
     dirs,
     commit,

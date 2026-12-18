@@ -226,6 +226,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0211](0211-a-snapshot-asks-again-for-the-object-list.md)                           | A snapshot of an org asks once more for the list of its objects after the descriptions                                   | Accepted                                                               |            |
 | [0212](0212-a-stopped-cross-check-is-read-again.md)                                 | A reading of the Dependency API that the network stops is read again after the descriptions                              | Accepted                                                               |            |
 | [0213](0213-a-bare-ampersand-is-read-as-the-character.md)                           | An "&" that starts no reference of XML is read as the character, as the Salesforce CLI reads it                          | Accepted                                                               |            |
+| [0214](0214-a-component-in-two-folders-is-read-from-one.md)                         | A component that two folders define is read from one definition, and every such component is listed                      | Accepted                                                               |            |
 
 ## Writing a record
 
