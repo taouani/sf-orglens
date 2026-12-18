@@ -389,6 +389,22 @@ describe('resolving components', () => {
     ]);
   });
 
+  it('reads the definition whose path sorts first, not the one of the folder listed first (record 0214)', async () => {
+    const root = project({ ...projectFiles('extension/main'), ...projectFiles('core/main') });
+    // The folder that sorts last is listed first, and is visited first.
+    const dirs = ['extension', 'core'];
+    const resolution = await resolveComponents(readFolders(root, dirs).tree, dirs);
+    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toEqual([
+      'core/main/classes/Greeter.cls',
+      'core/main/classes/Greeter.cls-meta.xml',
+    ]);
+    expect(resolution.notRead).toEqual([
+      'extension/main/classes/Greeter.cls',
+      'extension/main/classes/Greeter.cls-meta.xml',
+      'extension/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
+    ]);
+  });
+
   it('says so when a component without parts is defined in two places', async () => {
     const root = project({
       ...projectFiles('core/main'),

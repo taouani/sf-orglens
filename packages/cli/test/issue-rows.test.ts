@@ -198,16 +198,16 @@ describe('the components defined in more than one place', () => {
           {
             type: 'ApexClass',
             fullName: 'Lantern',
-            read: 'lamps/classes/Lantern.cls-meta.xml',
-            paths: ['lamps/classes/Lantern.cls-meta.xml', 'kiln/classes/Lantern.cls-meta.xml'],
+            read: 'kiln/classes/Lantern.cls-meta.xml',
+            paths: ['kiln/classes/Lantern.cls-meta.xml', 'lamps/classes/Lantern.cls-meta.xml'],
           },
           {
             type: 'Flow',
             fullName: 'Tell_The_Beacon',
-            read: 'lamps/flows/Tell_The_Beacon.flow-meta.xml',
+            read: 'kiln/flows/Tell_The_Beacon.flow-meta.xml',
             paths: [
-              'lamps/flows/Tell_The_Beacon.flow-meta.xml',
               'kiln/flows/Tell_The_Beacon.flow-meta.xml',
+              'lamps/flows/Tell_The_Beacon.flow-meta.xml',
               'wick/flows/Tell_The_Beacon.flow-meta.xml',
             ],
           },
@@ -218,10 +218,10 @@ describe('the components defined in more than one place', () => {
       '',
       '2 components are defined in more than one place. OrgLens reads the definition whose path sorts first, marked "yes":',
       'TYPE       NAME             READ  PATH',
-      'ApexClass  Lantern          yes   lamps/classes/Lantern.cls-meta.xml',
-      '                            no    kiln/classes/Lantern.cls-meta.xml',
-      'Flow       Tell_The_Beacon  yes   lamps/flows/Tell_The_Beacon.flow-meta.xml',
-      '                            no    kiln/flows/Tell_The_Beacon.flow-meta.xml',
+      'ApexClass  Lantern          yes   kiln/classes/Lantern.cls-meta.xml',
+      '                            no    lamps/classes/Lantern.cls-meta.xml',
+      'Flow       Tell_The_Beacon  yes   kiln/flows/Tell_The_Beacon.flow-meta.xml',
+      '                            no    lamps/flows/Tell_The_Beacon.flow-meta.xml',
       '                            no    wick/flows/Tell_The_Beacon.flow-meta.xml',
     ]);
   });
@@ -230,14 +230,14 @@ describe('the components defined in more than one place', () => {
     const components = Array.from({ length: 50 }, (_, index) => ({
       type: 'ApexClass',
       fullName: `Wick${String(index).padStart(2, '0')}`,
-      paths: [`lamps/classes/Wick${String(index).padStart(2, '0')}.cls-meta.xml`, 'kiln/classes/Wick.cls-meta.xml'],
+      paths: [`kiln/classes/Wick${String(index).padStart(2, '0')}.cls-meta.xml`, 'lamps/classes/Wick.cls-meta.xml'],
     }));
     const lines = duplicateLines([twice({ count: 51, components })]);
     expect(lines.slice(0, 4)).toEqual([
       '',
-      '51 components are defined in more than one place. An earlier version of OrgLens took this snapshot and did not say which definition it read:',
+      '51 components are defined in more than one place. An earlier version of OrgLens took this snapshot and did not mark the definition that is read. An analysis of this version reads the first of each:',
       'TYPE       NAME    PATH',
-      'ApexClass  Wick00  lamps/classes/Wick00.cls-meta.xml',
+      'ApexClass  Wick00  kiln/classes/Wick00.cls-meta.xml',
     ]);
     expect(lines).toHaveLength(2 + 1 + 100 + 1);
     expect(lines.at(-1)).toBe('Only the first 50 were kept with the snapshot. A new snapshot lists all of them.');

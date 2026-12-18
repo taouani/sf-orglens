@@ -632,7 +632,7 @@ export function duplicateLines(
     '',
     marked
       ? `${count(total, 'component is', 'components are')} defined in more than one place. OrgLens reads the definition whose path sorts first, marked "yes":`
-      : `${count(total, 'component is', 'components are')} defined in more than one place. An earlier version of OrgLens took this snapshot and did not say which definition it read:`,
+      : `${count(total, 'component is', 'components are')} defined in more than one place. An earlier version of OrgLens took this snapshot and did not mark the definition that is read. An analysis of this version reads the first of each:`,
     ...table(
       marked ? ['TYPE', 'NAME', 'READ', 'PATH'] : ['TYPE', 'NAME', 'PATH'],
       listed.flatMap(({ type, fullName, read, paths }) =>

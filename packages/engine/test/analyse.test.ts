@@ -440,6 +440,23 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         store.all("SELECT path FROM snapshot_file WHERE path LIKE 'kiln/%'").map((row) => row['path']),
       );
       expect(held).toEqual([`kiln/${flow}`]);
+
+      // A change of the copy alone changes no component of a comparison: the copy is not read. A change of the first
+      // definition does.
+      writeFileSync(project(`kiln/${flow}`), copy.replaceAll('Tell_The_Beacon', 'Tell_The_Keeper'));
+      const second = await workspace.snapshot('fixture');
+      const compare = (first: number, then: number): Promise<{ key: string; change: string }[]> =>
+        workspace
+          .compare({ source: 'fixture', snapshot: first }, { source: 'fixture', snapshot: then })
+          .then((compared) => compared.components.map(({ key, change }) => ({ key, change })));
+      expect(await compare(report.snapshot.id, second.snapshot.id)).toEqual([]);
+      const read = readFileSync(project(`force-app/${flow}`), 'utf8');
+      writeFileSync(project(`force-app/${flow}`), read.replaceAll('Tell_The_Ledger', 'Tell_The_Keeper'));
+      const third = await workspace.snapshot('fixture');
+      expect(await compare(second.snapshot.id, third.snapshot.id)).toContainEqual({
+        key: 'Flow:invoice_ledger_notice',
+        change: 'changed',
+      });
     });
 
     it('says that a file of the snapshot belongs to no component, and calls the analysis incomplete', async () => {

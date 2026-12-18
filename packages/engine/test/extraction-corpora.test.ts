@@ -716,7 +716,8 @@ const RECORD_FOLDERS: Readonly<Record<string, readonly string[]>> = {
  * What the analysis gave for the records on 23 November 2026, and for those of EDA on 25 November 2026.
  *
  * - `files`: the files of records, 335 in the four codebases of Phase 1 and 4 in EDA. `records`: the components.
- *   Seven records of Nebula Logger stand in two folders of its tests, as the same file, and both files are read.
+ *   Seven records of Nebula Logger stand in two folders of its tests, as the same file, and the file whose path
+ *   sorts first is read (decision record 0214: until then both were, and their references counted twice).
  * - `references`: the references of the records, by how the record names the target and whether it was found. A
  *   field that a record gives no value is no reference: Nebula Logger has 136 such values and NPSP 139, all nil.
  * - `issues`: the issues about a record, by their code.
@@ -746,7 +747,7 @@ const EXPECTED_RECORDS: Readonly<Record<string, ExpectedRecords>> = {
   'nebula-logger': {
     files: 100,
     records: 93,
-    references: { 'listed-field resolved': 306, 'record-of resolved': 100, 'value resolved': 40 },
+    references: { 'listed-field resolved': 283, 'record-of resolved': 93, 'value resolved': 38 },
     issues: {},
   },
   npsp: {

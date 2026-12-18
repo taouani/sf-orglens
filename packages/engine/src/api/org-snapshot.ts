@@ -1200,7 +1200,9 @@ async function retrieveChunk(
     // in the way: it is handled like a retrieve that Salesforce failed.
     return { kind: 'failed', said: `What Salesforce handed out could not be read. ${saidBy(error)}`, code: null };
   }
-  const owned = new Set(unpacked.components.flatMap((component) => component.files));
+  // The files of a definition that is not read stay with the snapshot, as those of a Git source do (decision record
+  // 0214).
+  const owned = new Set([...unpacked.components.flatMap((component) => component.files), ...unpacked.notRead]);
   const messages = state.problems.map((problem) => saidBy(problem));
   const notFound = notFoundIn(state.problems);
   const parentOf = notFound.length > 0 ? await partsWithOwnFiles() : new Map<string, string>();

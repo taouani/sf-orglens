@@ -46,7 +46,8 @@ and the text of `snapshot`, `coverage` and `source check` shows the same list.**
 2. **The other definitions stay in the snapshot, unread.** Their files are stored as before, and the resolution names
    them in `notRead`. They belong to no component, and they are not counted as files that belong to none either, since
    the warning says what they are. The comparison of two snapshots compares the definition that is read, as the
-   analysis does.
+   analysis does. A retrieve of an org is one folder and is not known to hold such a component, but where one does,
+   its files are kept too, as they were before.
 3. **Every component is listed.** `details.components` holds each component, without the limit of 50, with its
    `type`, its `fullName`, the sorted `paths` and, new, `read`: the path of the definition that is read. The message
    says that OrgLens reads the definition whose path sorts first, and that a deploy of the folders may hold another.
@@ -55,22 +56,35 @@ and the text of `snapshot`, `coverage` and `source check` shows the same list.**
    maintainer asked for every component in the text. Details that an earlier version wrote have no `read` and hold
    at most 50 components: the text then lists the paths without saying which is read, and says that only the first
    50 were kept.
-5. **What an analysis keeps of the resolution** (record 0151) names `notRead`. A kept resolution of an earlier
-   version that holds a component defined twice is not used: the files are resolved again, since that resolution
-   gave such a component the files of every definition. One that holds none is used as before.
+5. **What an analysis keeps of the resolution** (record 0151) names `notRead`. A kept resolution is used only by the
+   version of the engine that kept it, so this version resolves the files of an earlier one again in any case. Two
+   builds of one version can differ, as builds of a pre-release do: a kept resolution without `notRead` that holds a
+   component defined twice is not used either, since it gave such a component the files of every definition. One that
+   holds none is used as before.
 
 Not done: the definition of the folder that comes last, as the Salesforce CLI deploys it, which the maintainer did
 not choose; a mark in an impact answer on a result that is defined twice; components made of parts, such as an
-object whose own file is in two folders, which record 0030 leaves to Salesforce.
+object whose own file is in two folders, which record 0030 leaves to Salesforce; two definitions whose names differ
+only in case, such as a flow `Notice` in one folder and `notice` in another, which stay two components, as before, and
+give `KEY_COLLISION` where their parts share keys, since the names of a Git source are taken as written.
 
 ## Consequences
 
 - The five `KEY_COLLISION` of the repository of work package 5 are gone, and a flow, a profile or any other
-  component of XML in two folders gives the references of one definition `[my reading, until the maintainer takes a
-snapshot again]`.
+  component of XML in two folders gives the references of one definition
+  `[my reading, until the maintainer takes a snapshot again]`.
 - Where the deploy of a repository ships another definition than the one whose path sorts first, the analysis reads
   a definition the org does not hold. The message says so, and the list names both paths.
-- A change of a definition that is not read changes no component of a comparison.
-- A test of the analysis holds a flow in two folders against the elements and the references of the first, and that
-  the second stays in the snapshot. The tests of the resolution, of its store and of the source hold `notRead`,
-  `read` and the list, and a test of the text holds the list of this version and of an earlier one.
+- A change of a definition that is not read changes no component of a comparison. One exception is known: a file of a
+  parent that holds parts, such as a second file of labels, whose parts are all definitions that are not read, has no
+  entry the comparison takes out as a part, so it is compared whole with its parent, and a change of such a label
+  changes the custom labels. Before this record the same held for the file of the definitions that were not taken.
+- The test of the public codebases reads seven records of custom metadata that Nebula Logger holds in two folders of
+  its tests once: their references, counted twice so far, are counted once.
+- A test of the analysis holds a flow in two folders against the elements and the references of the first, that the
+  second stays in the snapshot, and that a change of the second changes no component of a comparison and one of the
+  first does. A test of the resolution lists the folder that sorts last first, and holds that the one that sorts first
+  is read. The tests of the store and of the source hold `notRead`, `read` and the list, a test of the commands holds
+  the list in the text of `snapshot`, `coverage` and `source check` and in the JSON, and a test of the text holds the
+  list of this version and of an earlier one. The tool `corpora:history` counts a file of a definition that is not read
+  apart (`notReadDefinition`).
