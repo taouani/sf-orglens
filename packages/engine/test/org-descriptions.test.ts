@@ -434,9 +434,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir);
       expect(report.snapshot.status).toBe('complete');
       expect(report.analysis?.complete).toBe(true);
+      // The list is asked for before the descriptions and once more after them, and each object is described once
+      // (decision record 0211).
       expect(report.descriptions).toMatchObject({
         state: 'whole',
-        list: { state: 'none', requests: 1, objects: 0, code: 'UNKNOWN_EXCEPTION' },
+        asked: 8,
+        list: { state: 'none', requests: 2, objects: 0, code: 'UNKNOWN_EXCEPTION' },
       });
       expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([
         {
@@ -446,10 +449,110 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           message:
             'The org gave no list of its objects (UNKNOWN_EXCEPTION). An object of Salesforce that the snapshot holds no file of is known to the analysis only where the short lists of OrgLens name it.',
           component: null,
-          details: { code: 'UNKNOWN_EXCEPTION', requests: 1 },
+          details: { code: 'UNKNOWN_EXCEPTION', requests: 2 },
         },
       ]);
       expect(reading(dir, (store) => readObjectList(store, 1))).toMatchObject({ state: 'none', objects: [] });
+      const asked = mock.asked().filter((request) => LIST.test(request) || DESCRIBE.test(request));
+      expect(asked.map((request) => (LIST.test(request) ? 'list' : 'describe'))).toEqual([
+        'list',
+        ...OBJECTS.map(() => 'describe'),
+        'list',
+      ]);
+    });
+
+    it('asks for the list once more after the descriptions where the org could not be reached for it, and then describes the objects the flows read', async () => {
+      // As a snapshot of a large org showed: the org could not be reached for the list three times in a row, and
+      // answered every description after it (decision record 0211).
+      const copy = join(dirs.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      writeFileSync(
+        join(copy, 'main', 'default', 'flows', 'Lantern_Approval.flow-meta.xml'),
+        flowThatReads(['ProcessInstance', 'ContentDocumentLink', 'Glimmer__c']),
+      );
+      metadata = await metadataFromSource(copy);
+      metadata.descriptions.set('ProcessInstance', { ...PROCESS_INSTANCE });
+      metadata.listedObjects.add('ContentDocumentLink');
+      mock.metadata = metadata;
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      let lists = 0;
+      mock.intercept = (request) => {
+        if (!LIST.test(`${request.method} ${request.path}`)) return undefined;
+        lists += 1;
+        return lists <= 3 ? { status: 200, body: JSON.stringify({ sobjects: [] }), halfway: 'cut' } : undefined;
+      };
+      const events: SnapshotProgress[] = [];
+      const dir = workspaceDir();
+      const report = await snap(dir, {
+        tuning: { descriptions: { repeatAfterMs: 1 } },
+        onProgress: (event) => events.push(event),
+      });
+
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.descriptions).toMatchObject({
+        state: 'partial',
+        requests: 10,
+        asked: 10,
+        described: 9,
+        unknown: 1,
+        failed: 0,
+        list: { state: 'whole', requests: 4, objects: LISTED.length + 2, code: null },
+      });
+      expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([]);
+      expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([
+        expect.objectContaining({
+          message:
+            'The org did not describe 1 of the 10 objects the snapshot holds a file of or its flows read: it does not know 1.',
+          details: {
+            asked: 10,
+            unknown: 1,
+            failed: 0,
+            code: null,
+            requests: 10,
+            unknownObjects: ['ContentDocumentLink'],
+            failedObjects: [],
+          },
+        }),
+      ]);
+      // Three requests for the list, the objects of the files, the list again, and the objects the flows read.
+      const asked = mock.asked().filter((request) => LIST.test(request) || DESCRIBE.test(request));
+      expect(asked.slice(0, 3).every((request) => LIST.test(request))).toBe(true);
+      expect(
+        asked
+          .slice(3, 3 + OBJECTS.length)
+          .map((request) => DESCRIBE.exec(request)?.[1])
+          .sort(),
+      ).toEqual(OBJECTS);
+      expect(LIST.test(asked[3 + OBJECTS.length] ?? '')).toBe(true);
+      expect(
+        asked
+          .slice(4 + OBJECTS.length)
+          .map((request) => DESCRIBE.exec(request)?.[1])
+          .sort(),
+      ).toEqual(['ContentDocumentLink', 'ProcessInstance']);
+      // The progress counts the objects of the files, and then all of them.
+      const describing = events.flatMap((event) => (event.step === 'describing' ? [event] : []));
+      expect(new Set(describing.map((event) => event.total))).toEqual(new Set([8, 10]));
+      expect(describing.at(-1)).toMatchObject({ done: 10, total: 10 });
+      reading(dir, (store) => {
+        expect(readDescriptions(store, 1).map((one) => one.name)).toEqual([...OBJECTS, 'ProcessInstance'].sort());
+        expect(readObjectList(store, 1)).toMatchObject({ state: 'whole', requests: 4 });
+      });
+
+      // Where the flows read no object of the list besides those of the files, nothing more is described.
+      mock.requests.length = 0;
+      lists = 0;
+      metadata = await metadataFromSource(WHOLE);
+      mock.metadata = metadata;
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const plain = await snap(workspaceDir(), { tuning: { descriptions: { repeatAfterMs: 1 } } });
+      expect(plain.descriptions).toMatchObject({
+        state: 'whole',
+        requests: 8,
+        asked: 8,
+        list: { state: 'whole', requests: 4, objects: LISTED.length },
+      });
+      expect(described().sort()).toEqual(OBJECTS);
     });
 
     it('gives the analysis the objects the org lists, also again without the org', async () => {

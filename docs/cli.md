@@ -904,13 +904,15 @@ Salesforce has classes of some such names, such as `Site` and `Location`, and a 
 reads it (decision record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). A name the list lacks is
 as it was, since the list follows the permissions of the user who logs in and says what is, not what is not. An org that
 gives no list leaves the warning `OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an
-incomplete analysis. A snapshot that is continued asks again. A snapshot of a repository, and one that an earlier
-version took, holds no list, and its analysis reads as before, but that the objects of the model of the standard objects
-that the engine ships count as listed ones, `AggregateResult` and `Name` excepted (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of them, and a
-snapshot of an org those it was not asked to describe, or was asked to describe only because a flow reads them and did
-not describe, and, where it gave its list, lists. The test org answered the request in run 58 of "Live org": 1,752
-objects in one request, in 0.6 seconds. Not verified: how large the answer of a large org is.
+incomplete analysis. Where the org gave no list before the descriptions, it is asked once more after them, and where it
+then gives one, the objects the flows read are described in a second part of the reading (decision record
+[0211](adr/0211-a-snapshot-asks-again-for-the-object-list.md)). A snapshot that is continued asks again. A snapshot of a
+repository, and one that an earlier version took, holds no list, and its analysis reads as before, but that the objects
+of the model of the standard objects that the engine ships count as listed ones, `AggregateResult` and `Name` excepted
+(decision record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of
+them, and a snapshot of an org those it was not asked to describe, or was asked to describe only because a flow reads
+them and did not describe, and, where it gave its list, lists. The test org answered the request in run 58 of "Live
+org": 1,752 objects in one request, in 0.6 seconds. Not verified: how large the answer of a large org is.
 
 #### The report of a snapshot
 
@@ -1428,7 +1430,8 @@ then) or `not-answered` (the org answered no query). Where it kept some, `detail
 `details.unknown` and of those it gave no description of in `details.failed`, the code of the first failure in
 `details.code`, or `null`, and the number of requests in `details.requests`. `details.unknownObjects` and
 `details.failedObjects` name the first 50 of each, in the order they were asked for. `OBJECT_LIST_NOT_READ` carries the
-code of the failure in `details.code` and the number of requests in `details.requests`.
+code of the failure in `details.code` and the number of requests in `details.requests`, of both readings where the
+list was asked for again.
 
 `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED` and `RESOLVE_FAILED` of an org carry `details.tier`: `logic`
 for an error, `other` for a warning. A warning `NOT_RETRIEVED` with `details.holdsNothing` or `details.ofPackages`

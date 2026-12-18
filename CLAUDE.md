@@ -759,8 +759,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   which hold no metadata (`NO_METADATA_OBJECTS`, decision record 0172). Salesforce has classes of some names an org
   lists, such as `Site`, so in Apex a name without a suffix that only the list knows is `probable`, and a call of a
   method on it gives nothing (`listedOnly`), also where the org described it (decision record 0207). A name the list
-  lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
-  `OBJECT_LIST_NOT_READ`.
+  lacks is as it was, and the list names no relationship. Where the org gives no list, it is asked once more after the
+  descriptions, and the objects the flows read are described then (decision record 0211). An org that gives no list
+  leaves the warning `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it

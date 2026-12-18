@@ -13,6 +13,9 @@
   in point 3: the org is asked for the list before the descriptions;
   [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in point 2, as a choice of the author: an object
   asked for only because a flow reads it, which the org lists and did not describe, gets the model
+- Changed by: [0211](0211-a-snapshot-asks-again-for-the-object-list.md), in points 2 and 5,
+  as a choice of its author: where the list comes only after the descriptions, the objects the flows read are
+  described then, in a second part of the same reading
 
 ## Context
 
