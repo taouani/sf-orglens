@@ -31,13 +31,18 @@ why, at which query, and the types it did not ask for to the end, and the note `
 reading was read again and which one the snapshot holds.**
 
 1. **Once more, after the descriptions** and after the second request for the list of record 0211. The descriptions of
-   a large org take minutes, so the second reading starts long after a network or a proxy failed for a moment `[my
-reading]`. A reading that stops for another reason, a login the org does not accept, the requests used up or
-   refusals from the start, is not read again: the second would stop the same way.
+   a large org take minutes, so the second reading starts long after a network or a proxy failed for a moment
+   `[my reading]`. The failures that stop a reading this way are those that count as not reaching the org: no
+   connection or no answer, a status 420, 429 or 5xx of a gateway or of the org, or `SERVER_UNAVAILABLE`, and three
+   queries in a row that got no answer in time. A reading that stops for another reason, a login the org does not
+   accept, the requests used up or refusals from the start, is not read again: the second would stop the same way.
 2. **The second reading is a whole reading**, as the first: the versions of the flows, every type, and for a refresh
-   the rows of what it took over, as record [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)
-   says. It may send as many requests as the first left of the 2,000 of record 0045, so the two together send no more
-   than one reading may.
+   the rows of what it took over, as record
+   [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md) says. It, and its query for the
+   versions of the flows too, may send as many requests as the first left of the 2,000 of record 0045, so the two
+   together send no more than one reading may, and where the first left none, it is not read again. A whole reading of
+   the org of work package 5 sent less than a fifth of them in each of its last three snapshots, so a reading of it
+   that stops still leaves the second enough.
 3. **One reading is kept, never the two joined.** The rows, the cuts and what was read whole of two readings at two
    times do not add up to one reading `[my reading]`. The second is kept, since it was read later and asked every query
    where it did not stop. Where it stopped as well, the one with more rows is kept, the second where both hold as many.
@@ -56,8 +61,8 @@ reading]`. A reading that stops for another reason, a login the org does not acc
    rows. Its details hold the code the first stopped at, the reading kept, and the requests and rows of each, with why
    and at which code the second stopped, or `null`.
 6. **The progress says so.** The step `cross-checking` of the second reading has `again`, and `orglens snapshot` writes
-   a line that says that the reading stopped where the org could not be reached and is asked again. The lines about the
-   rows count from the start of the second reading.
+   a line that says that the reading stopped where the org could not be reached or did not answer in time and is asked
+   again. The lines about the rows count from the start of the second reading.
 7. **A snapshot that is interrupted before it ends is continued as before**: it reads the Dependency API, the list and
    the descriptions again from the start, and reads the Dependency API once more only where that reading stops too.
 
@@ -71,16 +76,24 @@ reading]`. A reading that stops for another reason, a login the org does not acc
 - `org-cross-check.test.ts` holds a snapshot of the mock org whose first query for a type is cut before the
   descriptions, which reads the Dependency API again and holds what a snapshot without the failure holds, with the
   requests of both, the order of the requests and the steps of the progress. It holds one whose second reading stops
-  at its first query and holds no row, which keeps the first, with the sentence of the warning and the note, one
-  whose org answers no query, which reads it again and keeps the second, and one whose session ends, which does not.
-  `sources-dependency-api.test.ts` holds `stopped` of the readings that stop for the network, the requests and the
-  session, and `descriptions.test.ts` of the command line holds the line of the progress.
+  at its first query and holds no row, which keeps the first, with the sentence of the warning, the types it names, the
+  note and no warning of the second, one that stops at the rest of the types both times, which keeps the second and
+  names no type, one whose org answers no query, which reads it again and keeps the second, and one whose session
+  ends, which does not. `org-snapshot-refresh.test.ts` holds a refresh that reads it again, with one note of what it
+  kept and the rows it kept. `sources-dependency-api.test.ts` holds `stopped` of the readings that stop for the
+  network, at the first query, at the rest of the types, at the requests and at the session, and
+  `descriptions.test.ts` of the command line holds the line of the progress.
 
 ## Not done
 
 - Whether the second reading is whole on the org of work package 5 is not known until a snapshot of it runs into such a
   failure again.
 - A reading that stops a second time is not read a third time.
+- An org whose whole reading sends nearly 2,000 requests leaves too few to a second reading where the first stopped
+  late: the second then stops at the limit, and the snapshot keeps the first where it holds more rows.
+- Of two readings, the one kept is chosen by whether it stopped and by its rows alone. A second reading that did not
+  stop is kept also where its query for the versions of the flows failed and that of the first did not, so that rows
+  of flows are compared by their versions less than they could be.
 - `orglens analyse` does not ask the org: a snapshot that ended with a reading that stopped keeps it. A new snapshot
   reads it again.
 

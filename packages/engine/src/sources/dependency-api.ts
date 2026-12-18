@@ -134,7 +134,8 @@ export interface DependencyReading {
 /** Where and why a reading of the Dependency API stopped (decision record 0212). */
 export interface DependencyStop {
   /**
-   * - `unreachable`: the org could not be reached, or did not answer in time to several queries in a row.
+   * - `unreachable`: the org could not be reached, was not there for the moment (a status 420, 429 or 5xx of a gateway
+   *   or of the org, or `SERVER_UNAVAILABLE`), or did not answer in time to several queries in a row.
    * - `other`: a failure that holds for every query: a session the org does not accept, the requests used up, or
    *   refusals from the start.
    */

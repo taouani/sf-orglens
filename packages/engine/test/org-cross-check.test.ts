@@ -1411,7 +1411,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(ofReading(report)).toEqual(ofReading(plain).concat('info CROSS_CHECK_READ_AGAIN').sort());
       const note = report.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN');
       const code = note?.details['code'] as string;
-      expect(code).toMatch(/^[A-Z_]+$/);
+      // A connection that is cut.
+      expect(code).toBe('UND_ERR_SOCKET');
       expect(note).toMatchObject({
         stage: 'read',
         severity: 'info',
@@ -1468,10 +1469,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const partial = report.issues.find((issue) => issue.code === 'CROSS_CHECK_PARTIAL');
       const stop = partial?.details['stopped'] as { code?: unknown; notAsked?: unknown } | undefined;
       const code = String(stop?.code);
-      expect(code).toMatch(/^[A-Z_]+$/);
-      // It stopped at the first type it asks for by name, so it asked for none to the end.
+      expect(code).toBe('UND_ERR_SOCKET');
+      // It stopped at the first type it asks for by name, so it asked for none to the end: those it always asks for and
+      // those the first answer showed.
       const notAsked = stop?.notAsked as string[];
-      expect(notAsked.slice(0, 2)).toEqual(['ApexClass', 'ApexComponent']);
+      expect(notAsked).toEqual([
+        'ApexClass',
+        'ApexComponent',
+        'ApexPage',
+        'ApexTrigger',
+        'AuraDefinitionBundle',
+        'Billing_Rule__mdt',
+        'CustomField',
+        'CustomObject',
+        'EmailTemplate',
+        'FieldSet',
+        'FlexiPage',
+        'Flow',
+        'Layout',
+        'LightningComponentBundle',
+        'QuickAction',
+        'ValidationRule',
+        'WebLink',
+        'WorkflowFieldUpdate',
+        'WorkflowRule',
+      ]);
       expect(partial).toMatchObject({
         message: `1 query of the Dependency API was cut off or failed. Rows are missing, or may be. The reading stopped where the org could not be reached (${code}), at the query of the rows from ApexClass, and did not ask the queries after it: the rows of ${String(notAsked.length)} types it asks for by name (${notAsked.join(', ')}) and those of the other types were not asked for to the end. A reference that Salesforce knows and the analysis missed may go unseen.`,
         details: {
@@ -1481,15 +1503,44 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         },
       });
       const note = report.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN');
-      expect(note?.message).toMatch(
-        new RegExp(
-          `^The reading of the Dependency API stopped where the org could not be reached \\(${code}\\), and was read again after the descriptions, and stopped again \\([A-Z_]+\\)\\. The snapshot holds the first reading, of ${String(rows)} rows, which holds more rows\\.$`,
-        ),
+      expect(note?.message).toBe(
+        `The reading of the Dependency API stopped where the org could not be reached (${code}), and was read again after the descriptions, and stopped again (${code}). The snapshot holds the first reading, of ${String(rows)} rows, which holds more rows.`,
       );
-      expect(note?.details).toMatchObject({
+      expect(note?.details).toEqual({
+        code,
         kept: 'first',
         first: { requests: first, rows },
-        second: { requests: second, rows: 0, stopped: 'unreachable' },
+        second: { requests: second, rows: 0, stopped: 'unreachable', code },
+      });
+      // The warnings are those of the first reading: none of the second, which read no row, is left.
+      expect(ofReading(report).sort()).toEqual(['info CROSS_CHECK_READ_AGAIN', 'warning CROSS_CHECK_PARTIAL']);
+    });
+
+    it('says where the reading stopped where it stopped at the rest of the types, also when it is read again', async () => {
+      // Every query for the types no query names fails: the types asked for by name were asked for to the end.
+      mock.intercept = (request) => {
+        const soql = request.query.get('q') ?? '';
+        return request.path.endsWith('/tooling/query') &&
+          soql.includes(` FROM ${DEPENDENCY_OBJECT}`) &&
+          soql.includes(' NOT IN (')
+          ? { status: 200, body: '{"records": [', halfway: 'cut' }
+          : undefined;
+      };
+      const report = await snap(workspaceDir(), { tuning: { dependencies: { repeatAfterMs: 1 } } });
+
+      expect(report.snapshot.status).toBe('complete');
+      const rows = report.crossCheck?.rows ?? 0;
+      expect(rows).toBe(rowsOf(metadata).length);
+      // Both stopped with as many rows: the second is kept.
+      expect(ofReading(report).sort()).toEqual(['info CROSS_CHECK_READ_AGAIN', 'warning CROSS_CHECK_PARTIAL']);
+      const partial = report.issues.find((issue) => issue.code === 'CROSS_CHECK_PARTIAL');
+      expect(partial?.message).toBe(
+        '1 query of the Dependency API was cut off or failed. Rows are missing, or may be. The reading stopped where the org could not be reached (UND_ERR_SOCKET), at the query of the rows from the other types, and did not ask the queries after it: the rows of the other types were not asked for to the end. A reference that Salesforce knows and the analysis missed may go unseen.',
+      );
+      expect(partial?.details['stopped']).toMatchObject({ why: 'unreachable', code: 'UND_ERR_SOCKET', notAsked: [] });
+      expect(report.issues.find((issue) => issue.code === 'CROSS_CHECK_READ_AGAIN')).toMatchObject({
+        message: `The reading of the Dependency API stopped where the org could not be reached (UND_ERR_SOCKET), and was read again after the descriptions, and stopped again (UND_ERR_SOCKET). The snapshot holds the second reading, of ${String(rows)} rows.`,
+        details: { kept: 'second' },
       });
     });
 

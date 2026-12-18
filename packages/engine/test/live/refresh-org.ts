@@ -186,8 +186,9 @@ interface Taken {
  * each step is kept, but of the listing the last, after which the snapshot plans the chunks, stores the listing and
  * takes over the files of the snapshot before. A part holds whatever the snapshot does between its two events: the
  * part of the access components also reads the flows the snapshot holds, and the part of the descriptions asks for the
- * list of the objects of the org and ends the snapshot. A snapshot of the step starts in a folder of its own, so none
- * is continued (`resumed`).
+ * list of the objects of the org, reads the Dependency API again where the network stopped the first reading (decision
+ * record 0212) and ends the snapshot. A snapshot of the step starts in a folder of its own, so none is continued
+ * (`resumed`).
  */
 const PARTS: Readonly<Record<string, string>> = {
   connected: 'to list the org',

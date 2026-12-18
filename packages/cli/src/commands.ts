@@ -978,7 +978,7 @@ function progressLines(source: string, write: (line: string) => void): (event: S
       if (event.requests === 0) {
         write(
           event.again === true
-            ? `Snapshot #${String(event.snapshot)}: the reading of the Dependency API stopped where the org could not be reached. Asking it again.`
+            ? `Snapshot #${String(event.snapshot)}: the reading of the Dependency API stopped where the org could not be reached or did not answer in time. Asking it again.`
             : `Snapshot #${String(event.snapshot)}: every chunk is done. Asking the Dependency API of Salesforce which references it knows.`,
         );
         // A small org is done with one request. The first line about how far it is comes after a while.

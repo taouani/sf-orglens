@@ -739,8 +739,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   keeps against the answers as one more answer, and keeps nothing where the org answers no query, with an empty scope.
   The note `CROSS_CHECK_KEPT` says what it kept, or why nothing (decision record 0179). The reading never fails a
   snapshot and never makes it partial: an org that does not answer leaves a warning. A reading that stops because the
-  org could not be reached, or did not answer in time, is read once more after the descriptions, and the snapshot keeps
-  the second unless it stopped as well and holds fewer rows. `CROSS_CHECK_PARTIAL` of a reading that stopped says why,
+  org could not be reached, also for a status 420, 429 or 5xx, or did not answer in time, is read once more after the
+  descriptions with the requests the first left, and the snapshot keeps the second unless it stopped as well and holds
+  fewer rows. `CROSS_CHECK_PARTIAL` of a reading that stopped says why,
   at which query, and the types it did not ask for to the end, and the note `CROSS_CHECK_READ_AGAIN` says which reading
   the snapshot holds (`stopped` of the reading, decision record 0212).
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without

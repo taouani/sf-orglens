@@ -279,7 +279,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     ).toEqual([
       'Snapshot #1: every chunk is done. Asking the Dependency API of Salesforce which references it knows.',
       'Snapshot #1: asking the org to describe the 12 objects the snapshot holds a file of or its flows read.',
-      'Snapshot #1: the reading of the Dependency API stopped where the org could not be reached. Asking it again.',
+      'Snapshot #1: the reading of the Dependency API stopped where the org could not be reached or did not answer in time. Asking it again.',
     ]);
   });
 });

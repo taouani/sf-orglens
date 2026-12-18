@@ -1004,6 +1004,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(again.crossCheck?.comparison).toEqual(whole.crossCheck?.comparison);
     });
 
+    it('reads the Dependency API of a refresh again where the org could not be reached, with the rows it keeps (decision record 0212)', async () => {
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const dir = workspaceDir();
+      const before = await snap(dir, { crossCheck: true });
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      // The first query for the rows of one type, and its repetition, are cut before the descriptions.
+      let describing = false;
+      let cutAt: string | null = null;
+      mock.intercept = (request) => {
+        if (/\/sobjects\/[^/]+\/describe$/.test(request.path)) describing = true;
+        const soql = request.query.get('q') ?? '';
+        if (describing || !soql.includes(' FROM MetadataComponentDependency WHERE ')) return undefined;
+        cutAt ??= soql;
+        return soql === cutAt ? { status: 200, body: '{"records": [', halfway: 'cut' } : undefined;
+      };
+      const refresh = await snap(dir, { crossCheck: true, tuning: { dependencies: { repeatAfterMs: 1 } } });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
+      expect(issueOf(refresh, 'CROSS_CHECK_READ_AGAIN')).toMatchObject({ details: { kept: 'second' } });
+      // One note of what it kept, of the reading it holds, as a refresh writes it where nothing fails.
+      expect(refresh.issues.filter((issue) => issue.code === 'CROSS_CHECK_KEPT')).toHaveLength(1);
+      expect(issueOf(refresh, 'CROSS_CHECK_KEPT')).toMatchObject({
+        details: { keptFrom: 1, rows: 204, components: 49, why: null },
+      });
+      expect(refresh.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, queriesFailed: 0 });
+      expect(refresh.crossCheck?.rows).toBe(before.crossCheck?.rows);
+      expect(refresh.crossCheck?.comparison?.missed).toEqual([]);
+    });
+
     it('keeps no row of the Dependency API where the snapshot before did not read them whole, and says why (decision record 0179)', async () => {
       mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
       const dir = workspaceDir();

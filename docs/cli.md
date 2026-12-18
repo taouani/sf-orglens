@@ -551,8 +551,8 @@ org that is done with one request has none. With `--no-cross-check` the lines ab
 A snapshot that holds no object asks for no description and has no line about them. Where the org gave the list of its
 objects only when it was asked again after the descriptions, a line says so and how many objects its flows read are
 described too, and the count goes on (decision record 0211). Where the reading of the Dependency API stopped because
-the org could not be reached, a line after the descriptions says that it is asked again, and the lines about the rows
-count from the start (decision record 0212). An org that lists no profile, permission set, group, muting
+the org could not be reached or did not answer in time, a line after the descriptions says that it is asked again,
+and the lines about the rows count from the start (decision record 0212). An org that lists no profile, permission set, group, muting
 permission set or translation has no line about retrieving them again, and one that lists translations says how many
 (decision record 0161). One that lists profiles and settings of profiles says how many settings are retrieved again with
 the profiles, also where nothing else is (decision record 0178).
@@ -704,9 +704,10 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   after three queries in a row that got no answer in 180 seconds, and when the login or the network goes
   away. The report then gives the code of the first failure, such as `REQUESTS_USED_UP` or `TIMEOUT`, and the
   warning `CROSS_CHECK_PARTIAL` says why the reading stopped, at which query, and the types whose rows it did not ask
-  for to the end. A reading that stopped because the network went away or the org did not answer in time is read
-  once more after the descriptions, with the requests the first left, and the snapshot keeps the second reading
-  unless it stopped as well and holds fewer rows than the first. The note `CROSS_CHECK_READ_AGAIN` says so, and which
+  for to the end. A reading that stopped because the org could not be reached, was not there for the moment (a status
+  420, 429 or 5xx, or `SERVER_UNAVAILABLE`) or did not answer in time is read once more after the descriptions, where
+  the first left requests, with those it left, and the snapshot keeps the second reading unless it stopped as well and
+  holds fewer rows than the first. The note `CROSS_CHECK_READ_AGAIN` says so, and which
   reading the snapshot holds (decision record
   [0212](adr/0212-a-stopped-cross-check-is-read-again.md)).
 - An org that answers no query, because it does not have the API or not for this user, leaves the warning
@@ -1307,14 +1308,14 @@ missing or not compared.
 
 In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it holds:
 
-| Field                            | Meaning                                                                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `state`                          | `whole`: no answer shows that a row is missing. `partial`: rows are missing, or may be. `none`: the org answered no query, and nothing was compared.                            |
-| `readAt`, `requests`, `rows`     | When the API was read, with how many requests, those for the versions of flows among them, and how many different rows the snapshot holds.                                      |
-| `queriesCutOff`, `queriesFailed` | Queries near the limit with no smaller part to ask for or shown to be cut off by the others, and queries that failed and whose rows no other query gave.                        |
-| `queriesNotProven`               | Queries near the limit, or that failed, that were asked again per component, for more components than one query names. Rows of a component the org did not list may be missing. |
-| `code`                           | The code of the first failure, such as `INVALID_TYPE`, `TIMEOUT` or `REQUESTS_USED_UP`, or `null`. The last is a code of OrgLens.                                               |
-| `comparison`                     | What the comparison found, or `null` if nothing was compared: the API gave nothing, or the snapshot has no analysis with a comparison.                                          |
+| Field                            | Meaning                                                                                                                                                                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`                          | `whole`: no answer shows that a row is missing. `partial`: rows are missing, or may be. `none`: the org answered no query, and nothing was compared.                                                                                |
+| `readAt`, `requests`, `rows`     | When the reading the snapshot holds ended, with how many requests, those for the versions of flows and those of a reading before it that stopped (decision record 0212) among them, and how many different rows the snapshot holds. |
+| `queriesCutOff`, `queriesFailed` | Queries near the limit with no smaller part to ask for or shown to be cut off by the others, and queries that failed and whose rows no other query gave.                                                                            |
+| `queriesNotProven`               | Queries near the limit, or that failed, that were asked again per component, for more components than one query names. Rows of a component the org did not list may be missing.                                                     |
+| `code`                           | The code of the first failure, such as `INVALID_TYPE`, `TIMEOUT` or `REQUESTS_USED_UP`, or `null`. The last is a code of OrgLens.                                                                                                   |
+| `comparison`                     | What the comparison found, or `null` if nothing was compared: the API gave nothing, or the snapshot has no analysis with a comparison.                                                                                              |
 
 `comparison` holds:
 
@@ -1433,8 +1434,9 @@ of the flows it listed it named no version of in `details.notNamed`, the code of
 `details.versionsCode`, or `null`, the state of its answer in `details.versionsState` (`none` too where the org
 named no flow and was not asked), and the number of requests of both in `details.requests`.
 `CROSS_CHECK_PARTIAL` carries `details.cutOff`, `details.failed`, `details.unproven`, `details.code` and `details.rows`,
-and where the reading stopped, `details.stopped`: why in `why` (`unreachable` where the network went away or the org
-did not answer in time, `other` for a login the org does not accept, the requests used up or refusals from the start),
+and where the reading stopped, `details.stopped`: why in `why` (`unreachable` where the org could not be reached, was
+not there for the moment or did not answer in time, `other` for a login the org does not accept, the requests used up
+or refusals from the start),
 the code of the failure it stopped at in `code`, that query in `query`, by the types its condition names as `from` and
 `to`, or `null`, the numbers of types it leaves out by name as `notFrom` and `notTo`, and the numbers of components it
 names and leaves out by id as `components` and `notComponents`, and in `notAsked` the types of the components that

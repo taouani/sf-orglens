@@ -2009,6 +2009,54 @@ describe('reading the Dependency API', () => {
     });
   });
 
+  it('names the types it did not ask for where it stops at the first query or at the rest of the types', async () => {
+    mock.dependencies = mockDependencies(rowsOf('ApexClass', 'CustomField', 4));
+    const cut = { status: 200, body: '{"records": [', halfway: 'cut' } as const;
+    // A connection that is cut stops the reading at once, after its repetition (decision record 0212). Before the first
+    // answer, the types it would ask for by name are those it always asks for and those of the rows it keeps.
+    mock.intercept = (request) => (request.path.endsWith('/tooling/query') ? cut : undefined);
+    const keep: KeptDependencies = {
+      rows: [],
+      components: [],
+      types: new Map([['StaticResource', { ask: [], keep: [] }]]),
+    };
+    const first = await read({ keep });
+    expect(first).toMatchObject({ state: 'none', requests: 2, failed: 1 });
+    expect(first.stopped).toEqual({
+      why: 'unreachable',
+      code: 'UND_ERR_SOCKET',
+      query: query(),
+      notAsked: [
+        'ApexClass',
+        'ApexComponent',
+        'ApexPage',
+        'ApexTrigger',
+        'AuraDefinitionBundle',
+        'CustomField',
+        'CustomObject',
+        'EmailTemplate',
+        'FlexiPage',
+        'Flow',
+        'Layout',
+        'LightningComponentBundle',
+        'QuickAction',
+        'StaticResource',
+        'ValidationRule',
+        'WebLink',
+        'WorkflowFieldUpdate',
+        'WorkflowRule',
+      ],
+    });
+
+    // At the rest of the types, every type it asks for by name was asked for to the end.
+    mock.intercept = (request) => ((request.query.get('q') ?? '').includes(' NOT IN (') ? cut : undefined);
+    const rest = await read();
+    expect(rest).toMatchObject({ state: 'partial', failed: 1, stopped: { why: 'unreachable', notAsked: [] } });
+    expect(rest.stopped?.query).toMatchObject({ from: null, to: null });
+    expect(rest.stopped?.query.notFrom).toBeGreaterThan(0);
+    expect(pairs(rest)).toEqual(pairsOf(rowsOf('ApexClass', 'CustomField', 4)));
+  });
+
   it('goes on with the parts when the query for everything takes too long', async () => {
     const rows = [...rowsOf('ApexClass', 'CustomField', 4), ...rowsOf('CustomField', 'CustomField', 3)];
     const dependencies = mockDependencies(rows);
