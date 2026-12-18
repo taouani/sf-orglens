@@ -377,7 +377,32 @@ describe('resolving components', () => {
       'CustomField',
       'CustomObject',
     ]);
-    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toHaveLength(4);
+    // The class is in both folders: it is the one of the first, and the files of the second are not read.
+    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toEqual([
+      'one/main/classes/Greeter.cls',
+      'one/main/classes/Greeter.cls-meta.xml',
+    ]);
+    expect(resolution.notRead).toEqual([
+      'two/main/classes/Greeter.cls',
+      'two/main/classes/Greeter.cls-meta.xml',
+      'two/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
+    ]);
+  });
+
+  it('reads the definition whose path sorts first, not the one of the folder listed first (record 0214)', async () => {
+    const root = project({ ...projectFiles('extension/main'), ...projectFiles('core/main') });
+    // The folder that sorts last is listed first, and is visited first.
+    const dirs = ['extension', 'core'];
+    const resolution = await resolveComponents(readFolders(root, dirs).tree, dirs);
+    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toEqual([
+      'core/main/classes/Greeter.cls',
+      'core/main/classes/Greeter.cls-meta.xml',
+    ]);
+    expect(resolution.notRead).toEqual([
+      'extension/main/classes/Greeter.cls',
+      'extension/main/classes/Greeter.cls-meta.xml',
+      'extension/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
+    ]);
   });
 
   it('says so when a component without parts is defined in two places', async () => {
@@ -408,8 +433,22 @@ describe('resolving components', () => {
         ],
       },
     ]);
-    // It is still one component by name, and it owns the files of every definition, so none is lost from view.
-    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toHaveLength(6);
+    // It is one component by name, of the definition whose path sorts first, as the analysis reads it (decision
+    // record 0214). The files of the others are not read, and are not unresolved either.
+    expect(resolution.components.find((component) => component.type === 'ApexClass')?.files).toEqual([
+      'core/main/classes/Greeter.cls',
+      'core/main/classes/Greeter.cls-meta.xml',
+    ]);
+    expect(resolution.components.find((component) => component.type === 'CustomField')?.files).toEqual([
+      'core/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
+    ]);
+    expect(resolution.notRead).toEqual([
+      'core/test/classes/Greeter.cls',
+      'core/test/classes/Greeter.cls-meta.xml',
+      'extension/main/classes/Greeter.cls',
+      'extension/main/classes/Greeter.cls-meta.xml',
+      'extension/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
+    ]);
     expect(resolution.unresolved).toEqual([]);
   });
 
@@ -434,13 +473,19 @@ describe('resolving components', () => {
       'core/labels/CustomLabels.labels-meta.xml': LABELS,
       'extension/labels/CustomLabels.labels-meta.xml': other.replaceAll('Thanks', 'Farewell'),
     });
-    expect((await resolveComponents(readFolders(twice, dirs).tree, dirs)).duplicates).toEqual([
+    const both = await resolveComponents(readFolders(twice, dirs).tree, dirs);
+    expect(both.duplicates).toEqual([
       {
         type: 'CustomLabel',
         fullName: 'Farewell',
         paths: ['core/labels/CustomLabels.labels-meta.xml', 'extension/labels/CustomLabels.labels-meta.xml'],
       },
     ]);
+    // The label is the element of the first file, and nothing of the second file is left out: it holds other labels.
+    expect(both.components.find((component) => component.fullName === 'Farewell')?.within?.file).toBe(
+      'core/labels/CustomLabels.labels-meta.xml',
+    );
+    expect(both.notRead).toEqual([]);
   });
 
   it('skips a folder that the tree does not have', async () => {

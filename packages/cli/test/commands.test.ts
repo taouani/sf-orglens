@@ -593,6 +593,56 @@ describe('orglens snapshot and coverage', () => {
     expect(shown.data).toEqual(taken.data);
   });
 
+  it('lists each component that two folders define, with every path and the one that is read (record 0214)', async () => {
+    const dir = projectWorkspace({
+      'sfdx-project.json': '{ "packageDirectories": [{ "path": "force-app" }, { "path": "kiln" }] }\n',
+      'kiln/main/default/classes/Greeter.cls': 'public class Greeter { /* the copy */ }\n',
+      'kiln/main/default/classes/Greeter.cls-meta.xml':
+        PROJECT['force-app/main/default/classes/Greeter.cls-meta.xml'] ?? '',
+    });
+    const block = [
+      '',
+      '1 component is defined in more than one place. OrgLens reads the definition whose path sorts first, marked "yes":',
+      'TYPE       NAME     READ  PATH',
+      'ApexClass  Greeter  yes   force-app/main/default/classes/Greeter.cls-meta.xml',
+      '                    no    kiln/main/default/classes/Greeter.cls-meta.xml',
+    ];
+    const blockIn = (stdout: string): string[] => {
+      const lines = stdout.split('\n');
+      const at = lines.indexOf(block[1] ?? '');
+      return lines.slice(at - 1, at + block.length - 1);
+    };
+    const taken = await orglens(dir, ['snapshot', 'work']);
+    expect(taken).toMatchObject({ code: 0, stderr: '' });
+    expect(blockIn(taken.stdout)).toEqual(block);
+    // After the table of the issues, before the analysis.
+    const lines = taken.stdout.split('\n');
+    expect(lines.findIndex((line) => line.startsWith('SEVERITY'))).toBeLessThan(lines.indexOf(block[1] ?? ''));
+    expect(lines.findIndex((line) => line.startsWith('Analysed by'))).toBeGreaterThan(lines.indexOf(block[1] ?? ''));
+
+    expect(blockIn((await orglens(dir, ['coverage', 'work'])).stdout)).toEqual(block);
+    expect(blockIn((await orglens(dir, ['source', 'check', 'work'])).stdout)).toEqual(block);
+    const json = await orglensJson(dir, ['coverage', 'work']);
+    expect(
+      (json.data as { issues: { code: string; details: unknown }[] }).issues.find(
+        (issue) => issue.code === 'COMPONENT_DEFINED_TWICE',
+      )?.details,
+    ).toEqual({
+      count: 1,
+      components: [
+        {
+          type: 'ApexClass',
+          fullName: 'Greeter',
+          read: 'force-app/main/default/classes/Greeter.cls-meta.xml',
+          paths: [
+            'force-app/main/default/classes/Greeter.cls-meta.xml',
+            'kiln/main/default/classes/Greeter.cls-meta.xml',
+          ],
+        },
+      ],
+    });
+  });
+
   it('ends with 5 for a snapshot that is partial, keeps it, and shows it with 0', async () => {
     const dir = projectWorkspace({
       'sfdx-project.json': '{ "packageDirectories": [{ "path": "force-app" }, { "path": "gone" }] }\n',

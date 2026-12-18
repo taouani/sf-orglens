@@ -11,17 +11,18 @@
  *              depth of the codebase less one
  *   --out      also writes the JSON it prints into that file
  *
- * Every file Git names is put in one of six groups. `listed`: a component of the comparison of the two snapshots that
+ * Every file Git names is put in one of seven groups. `listed`: a component of the comparison of the two snapshots that
  * is changed lists it, or one that is added or removed is resolved from it on the side that defines it. `explained`: a
  * component that is the same lists it with differences that the table of defaults explains. `sameMeaning`: both
  * snapshots hold it, no component lists it, and the component it is a file of was compared on both sides, because the
  * two mean the same, such as a file whose spaces changed. `ignored`: neither snapshot holds it, and the `.forceignore`
  * of the codebase leaves it out at the commit that has it, as a Git source applies it. `moved`: one snapshot holds it,
  * the component it is a file of is defined and compared on both sides, and no component lists it, because the
- * component means the same in another folder. Any other is `unlisted`, which is a change the comparison misses: also a
- * file that neither snapshot holds because the Salesforce library makes no component of it. A file that a component
- * lists and Git does not name is `extra`, which is a change the comparison makes up. `listed` and `sameMeaning` are
- * counted, and the others named by their paths.
+ * component means the same in another folder. `notReadDefinition`: a snapshot that holds it holds it as a file of a
+ * definition of a component that another definition comes before, which is not read (decision record 0214). Any other
+ * is `unlisted`, which is a change the comparison misses: also a file that neither snapshot holds because the
+ * Salesforce library makes no component of it. A file that a component lists and Git does not name is `extra`, which is
+ * a change the comparison makes up. `listed` and `sameMeaning` are counted, and the others named by their paths.
  *
  * The commits are those of the folder of the codebase, which must be at the commit the manifest pins.
  *
@@ -95,6 +96,7 @@ interface CommitResult {
   readonly sameMeaning: number;
   readonly ignored: readonly string[];
   readonly moved: readonly string[];
+  readonly notReadDefinition: readonly string[];
   readonly unlisted: readonly string[];
   readonly extra: readonly string[];
   /**
@@ -221,7 +223,9 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
       let sameMeaning = 0;
       const ignored: string[] = [];
       const moved: string[] = [];
+      const notReadDefinition: string[] = [];
       const unlisted: string[] = [];
+      const unread = new Set([...(resolved.first?.notRead ?? []), ...(resolved.second?.notRead ?? [])]);
       // The component each file is of, on the side that holds it.
       const ownerOf = (side: 'first' | 'second'): Map<string, string> => {
         const owners = new Map<string, string>();
@@ -233,6 +237,7 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
         counts[status] = (counts[status] ?? 0) + 1;
         if (listed.has(path)) inListed += 1;
         else if (explained.has(path)) inExplained.push(path);
+        else if (unread.has(path)) notReadDefinition.push(path);
         else if (!held.first.has(path) && !held.second.has(path)) {
           // A file Git adds is only at the second commit, one it deletes only at the first.
           const ignoredThere =
@@ -268,6 +273,7 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
         sameMeaning,
         ignored: ignored.sort(byText),
         moved: moved.sort(byText),
+        notReadDefinition: notReadDefinition.sort(byText),
         unlisted: unlisted.sort(byText),
         extra,
         changedWithoutFiles,

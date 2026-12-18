@@ -399,6 +399,66 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.issues.map((issue) => issue.stage).join(' ')).toMatch(/^(?:read )*(?:analysis ?)+$/);
     });
 
+    it('reads a component that two folders define from the one whose path sorts first, and lists it (record 0214)', async () => {
+      const { root, workspace } = await setUp();
+      const flow = 'main/default/flows/Invoice_Ledger_Notice.flow-meta.xml';
+      const project = (path: string): string => join(root, 'project', ...path.split('/'));
+      writeFileSync(
+        project('sfdx-project.json'),
+        JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }, { path: 'kiln' }] }),
+      );
+      // A second folder holds the flow once more, with its element under another name.
+      mkdirSync(project('kiln/main/default/flows'), { recursive: true });
+      const copy = readFileSync(project(`force-app/${flow}`), 'utf8').replaceAll('Tell_The_Ledger', 'Tell_The_Beacon');
+      writeFileSync(project(`kiln/${flow}`), copy);
+      const report = await workspace.snapshot('fixture');
+
+      // The flow is read from the first folder alone: no element of the copy, and no two elements of one key.
+      expect(report.analysis).toMatchObject({ components: 411, references: 1035, complete: true });
+      const codes = report.issues.map((issue) => issue.code);
+      expect(codes.filter((code) => code === 'COMPONENT_DEFINED_TWICE' || code === 'KEY_COLLISION')).toEqual([
+        'COMPONENT_DEFINED_TWICE',
+      ]);
+      expect(report.issues.find((issue) => issue.code === 'COMPONENT_DEFINED_TWICE')?.details).toEqual({
+        count: 1,
+        components: [
+          {
+            type: 'Flow',
+            fullName: 'Invoice_Ledger_Notice',
+            read: `force-app/${flow}`,
+            paths: [`force-app/${flow}`, `kiln/${flow}`],
+          },
+        ],
+      });
+      const keys = inStore(join(root, '.orglens', 'orglens.db'), (store) =>
+        store.all("SELECT key FROM component WHERE key LIKE 'Flow:invoice_ledger_notice#%'").map((row) => row['key']),
+      );
+      expect(keys).toContain('Flow:invoice_ledger_notice#element:tell_the_ledger');
+      expect(keys).not.toContain('Flow:invoice_ledger_notice#element:tell_the_beacon');
+      // The copy stays in the snapshot.
+      const held = inStore(join(root, '.orglens', 'orglens.db'), (store) =>
+        store.all("SELECT path FROM snapshot_file WHERE path LIKE 'kiln/%'").map((row) => row['path']),
+      );
+      expect(held).toEqual([`kiln/${flow}`]);
+
+      // A change of the copy alone changes no component of a comparison: the copy is not read. A change of the first
+      // definition does.
+      writeFileSync(project(`kiln/${flow}`), copy.replaceAll('Tell_The_Beacon', 'Tell_The_Keeper'));
+      const second = await workspace.snapshot('fixture');
+      const compare = (first: number, then: number): Promise<{ key: string; change: string }[]> =>
+        workspace
+          .compare({ source: 'fixture', snapshot: first }, { source: 'fixture', snapshot: then })
+          .then((compared) => compared.components.map(({ key, change }) => ({ key, change })));
+      expect(await compare(report.snapshot.id, second.snapshot.id)).toEqual([]);
+      const read = readFileSync(project(`force-app/${flow}`), 'utf8');
+      writeFileSync(project(`force-app/${flow}`), read.replaceAll('Tell_The_Ledger', 'Tell_The_Keeper'));
+      const third = await workspace.snapshot('fixture');
+      expect(await compare(second.snapshot.id, third.snapshot.id)).toContainEqual({
+        key: 'Flow:invoice_ledger_notice',
+        change: 'changed',
+      });
+    });
+
     it('says that a file of the snapshot belongs to no component, and calls the analysis incomplete', async () => {
       const { database, workspace } = await setUp();
       const taken = await workspace.snapshot('fixture');

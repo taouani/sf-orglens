@@ -1529,9 +1529,15 @@ type in `details.of`, a part of it, is of the logic tier). No type of Salesforce
 such a name, so no snapshot of this pre-release has it.
 
 An issue about several files carries their number in `details.count` and at most the first 50 paths in
-`details.paths`. `COMPONENT_DEFINED_TWICE` carries at most the first 50 components in `details.components`, each
-with its `type`, its `fullName` and the `paths` of its definitions. Only components without parts are looked at:
-a class or a field in two package directories is reported, an object whose file is in two of them is not.
+`details.paths`. `COMPONENT_DEFINED_TWICE` carries every component in `details.components`, each with its `type`, its
+`fullName`, the `paths` of its definitions, sorted, and in `read` the path of the definition that is read, the first of
+them (decision record [0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)). The analysis reads the files of
+that definition alone, and the files of the others stay in the snapshot as they are. A deploy of the folders may hold
+another: the Salesforce CLI ships the definition of the folder that comes last in its list. The text of `snapshot`,
+`coverage` and `source check` lists every component after the table of the issues, with a line for each definition,
+and marks the one that is read. Details that an earlier version wrote have no `read` and hold at most the first 50
+components, and the text says so. Only components without parts are looked at: a class or a field in two package
+directories is reported, an object whose file is in two of them is not.
 
 The issue codes of the analysis (`stage` is `analysis`), for every kind of source:
 

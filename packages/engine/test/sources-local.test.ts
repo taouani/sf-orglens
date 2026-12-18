@@ -413,13 +413,18 @@ describe('reading a Git source', () => {
       {
         type: 'CustomField',
         fullName: 'Parcel__c.Weight__c',
+        read: 'one/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
         paths: [
           'one/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
           'two/main/objects/Parcel__c/fields/Weight__c.field-meta.xml',
         ],
       },
     ]);
-    expect(reading.issues[1]?.message).toContain('CustomField Parcel__c.Weight__c');
+    expect(reading.issues[1]?.message).toContain(
+      'The first: CustomField Parcel__c.Weight__c, read in one/main/objects/Parcel__c/fields/Weight__c.field-meta.xml, not read in two/main/objects/Parcel__c/fields/Weight__c.field-meta.xml.',
+    );
+    // The file that is not read stays in the snapshot.
+    expect(reading.tree.files).toContain('two/main/objects/Parcel__c/fields/Weight__c.field-meta.xml');
   });
 
   it('does not look for a .forceignore above the folder that "repo" names', async () => {

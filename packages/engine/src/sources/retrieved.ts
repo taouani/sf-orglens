@@ -48,6 +48,11 @@ export interface Unpacked {
   readonly problems: readonly Problem[];
   /** Files that were converted and belong to no component, sorted. */
   readonly unresolved: readonly string[];
+  /**
+   * The files of a definition of a component that another definition of it comes before, sorted (`notRead` of
+   * `resolveComponents`, decision record 0214). A retrieve is one folder, and none is known to hold such a file.
+   */
+  readonly notRead: readonly string[];
 }
 
 interface Problem {
@@ -275,6 +280,7 @@ export async function unpackRetrieve(zip: Uint8Array, workDir: string): Promise<
       })),
     ],
     unresolved: resolution.unresolved,
+    notRead: resolution.notRead,
   };
 }
 

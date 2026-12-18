@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0214](0214-a-component-in-two-folders-is-read-from-one.md), in one point: a component that is defined twice is its first definition, the one whose path sorts first, and the files of the others are not read
 
 ## Context
 
