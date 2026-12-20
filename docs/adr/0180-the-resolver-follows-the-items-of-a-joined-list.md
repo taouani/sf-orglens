@@ -10,6 +10,8 @@
   list; and [0035](0035-gate-where-salesforce-confirms-nothing.md), in rule 1, as a choice of the author: an entry that
   the key gives as what an analyser reports that does not follow a list need not be found where the analysis finds the
   names of that list
+- Changed by: [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md), in point 8: a map of texts to lists of
+  texts is followed where that record says so
 
 ## Context
 

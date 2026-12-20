@@ -5315,6 +5315,348 @@ describe('the resolver of Apex', () => {
     expect(warned(analysis.issues)).toEqual([]);
   });
 
+  it('follows the lists of a map of texts that the code fills by key from records of custom metadata (decision record 0217)', () => {
+    const analysis = analysed((source) => {
+      source.object('Pick__mdt', '<label>Pick</label>');
+      source.field('Pick__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Pick__mdt', 'Field__c', '<type>Text</type>');
+      source.metadataRecord('Pick', 'Due', { Target__c: 'Invoice__c', Field__c: 'Amount__c' });
+      source.metadataRecord('Pick', 'Firm', { Target__c: 'Account', Field__c: 'Name' });
+      source.metadataRecord('Pick', 'State', { Target__c: 'Invoice__c', Field__c: 'Status__c' });
+      source.apexClass(
+        'Bins',
+        code(
+          'public class Bins {',
+          '    void written() {',
+          "        Map<String, String[]> fields = new Map<String, String[]>{ 'Invoice__c' => new String[]{}, 'Account' => new String[]{} };",
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt])',
+          '            fields.get(p.Target__c).add(p.Field__c);',
+          "        List<SObject> a = Database.query('SELECT ' + String.join(fields.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          "        List<SObject> b = Database.query('SELECT ' + String.join(fields.get('Account'), ', ') + ' FROM Account');",
+          "        List<SObject> c = Database.query('SELECT ' + String.join(fields.get('Contact'), ', ') + ' FROM Contact');",
+          '    }',
+          '    void put() {',
+          '        Map<String, List<String>> byObject = new Map<String, List<String>>();',
+          '        List<Pick__mdt> picks = [SELECT Target__c, Field__c FROM Pick__mdt];',
+          '        for (Pick__mdt p : picks) {',
+          '            if (!byObject.containsKey(p.Target__c)) byObject.put(p.Target__c, new List<String>());',
+          '            byObject.get(p.Target__c).add(p.Field__c);',
+          '        }',
+          "        List<SObject> b = Database.query('SELECT ' + String.join(byObject.get('Account'), ', ') + ' FROM Account');",
+          '    }',
+          '    void literal(Boolean flag) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        if (flag) m.get('Invoice__c').add('Status__c');",
+          "        List<SObject> c = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void lost(String key) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        m.get(key).add('Status__c');",
+          "        List<SObject> d = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void handed() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        keep(m);',
+          "        List<SObject> e = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void aliased() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        List<String> l = m.get('Invoice__c');",
+          "        l.add('Status__c');",
+          "        List<SObject> f = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void keep(Map<String, List<String>> m) {}',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A list the code hands on, or that another name holds, can change unseen, and is not followed.
+      'bins#method:aliased() 38:68 reads CustomObject:invoice__c possible',
+      'bins#method:aliased() 38:102 reads CustomObject:invoice__c probable',
+      'bins#method:handed() 32:68 reads CustomObject:invoice__c possible',
+      'bins#method:handed() 32:102 reads CustomObject:invoice__c probable',
+      // A list the code writes out, which a branch adds to: each item where the code writes it.
+      'bins#method:literal(boolean) 20:105 reads CustomField:invoice__c.amount__c probable',
+      'bins#method:literal(boolean) 21:44 reads CustomField:invoice__c.status__c probable',
+      'bins#method:literal(boolean) 22:102 reads CustomObject:invoice__c probable',
+      // A key that is not known can be any, so no list of the map is known after it.
+      'bins#method:lost(string) 27:68 reads CustomObject:invoice__c possible',
+      'bins#method:lost(string) 27:102 reads CustomObject:invoice__c probable',
+      // A key that `put` gives a list, as a record names it.
+      'bins#method:put() 17:75 reads CustomField:account.name probable',
+      'bins#method:put() 17:106 reads CustomObject:account probable',
+      // The list of each key holds the field of each record that names that key, where the joined text enters the
+      // query, and a key the map does not hold gives no list that is known.
+      'bins#method:written() 6:73 reads CustomField:invoice__c.amount__c probable',
+      'bins#method:written() 6:73 reads CustomField:invoice__c.status__c probable',
+      'bins#method:written() 6:107 reads CustomObject:invoice__c probable',
+      'bins#method:written() 7:73 reads CustomField:account.name probable',
+      'bins#method:written() 7:104 reads CustomObject:account probable',
+      'bins#method:written() 8:73 reads CustomObject:contact possible',
+      'bins#method:written() 8:104 reads CustomObject:contact probable',
+    ]);
+  });
+
+  it('follows a map of lists of fields into a query with a subquery and a part a loop builds (decision record 0217)', () => {
+    // A made-up copy of the form of a class of the maintainer's org.
+    const analysis = analysed((source) => {
+      source.field('Contact', 'Glow__c', '<type>Text</type>');
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Lit__c', '<type>Checkbox</type>');
+      source.metadataRecord('Beacon', 'Lamp', { Target__c: 'Account', Field__c: 'Glow__pc' });
+      source.metadataRecord('Beacon', 'Taper', { Target__c: 'Invoices__r', Field__c: 'Amount__c' });
+      source.apexClass(
+        'Relay',
+        code(
+          'public class Relay {',
+          "    static List<String> extra() { return new List<String>{ 'Name' }; }",
+          '    static Account send(Id id, String kind) {',
+          "        Map<String, String[]> fields = new Map<String, String[]>{ 'Account' => new String[]{}, 'Invoices__r' => new String[]{} };",
+          '        List<Beacon__mdt> rows = [SELECT Target__c, Field__c FROM Beacon__mdt WHERE Lit__c = true];',
+          '        for (Beacon__mdt row : rows)',
+          '            fields.get(row.Target__c).add(row.Field__c);',
+          "        String query = 'SELECT (SELECT ' + String.join(fields.get('Invoices__r'), ',') + ' FROM Invoices__r WHERE Status__c = \\'' + kind + '\\'),';",
+          '        for (String field : extra())',
+          "            query += 'Owner.' + field + ',';",
+          "        return Database.query(query + String.join(fields.get('Account'), ',') + ' FROM Account WHERE Id = :id');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The list of the child relationship holds the field of the record that names it, in the subquery.
+      'relay#method:send(id,string) 8:63 reads CustomField:invoice__c.amount__c probable',
+      'relay#method:send(id,string) 8:97 reads CustomObject:invoice__c probable',
+      'relay#method:send(id,string) 8:97 references CustomField:invoice__c.account__c probable',
+      'relay#method:send(id,string) 8:115 reads CustomField:invoice__c.status__c probable',
+      // What the list a method gives holds is not followed: the part that the loop builds is not known.
+      'relay#method:send(id,string) 10:23 reads CustomField:account.ownerid probable',
+      'relay#method:send(id,string) 10:33 reads CustomObject:user possible',
+      // The list of the account holds the field of the contact as an account shows it, where the joined text enters
+      // the query.
+      'relay#method:send(id,string) 11:58 reads CustomField:contact.glow__c probable',
+      'relay#method:send(id,string) 11:88 reads CustomObject:account probable',
+    ]);
+  });
+
+  it('lets a map of texts to lists go where the code can change a list of it unseen (decision record 0217)', () => {
+    const analysis = analysed((source) => {
+      source.object('Pick__mdt', '<label>Pick</label>');
+      source.field('Pick__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Pick__mdt', 'Field__c', '<type>Text</type>');
+      source.metadataRecord('Pick', 'Due', { Target__c: 'Invoice__c', Field__c: 'Amount__c' });
+      source.metadataRecord('Pick', 'Firm', { Target__c: 'Account', Field__c: 'Name' });
+      source.apexClass(
+        'Kiln',
+        code(
+          'public class Kiln {',
+          "    static final String Q = ' FROM Invoice__c';",
+          '    static Boolean isEmpty(Map<String, List<String>> m) { return m.isEmpty(); }',
+          '    static List<String> get(Map<String, List<String>> m) { return m.values()[0]; }',
+          '    Map<String, List<String>> fresh() {',
+          "        return new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '    }',
+          '    void byClass() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        Kiln.isEmpty(m);',
+          "        Kiln.get(m).add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void cast() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        List<String> l = ((Map<String, List<String>>) m).get('Invoice__c');",
+          "        l.add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void either(Boolean flag) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        Map<String, List<String>> other = fresh();',
+          "        List<String> l = (flag ? m : other).get('Invoice__c');",
+          "        l.add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void orPut(Boolean flag) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        Boolean b = flag || m.put('Invoice__c', new List<String>()) == null;",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void putItems() {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          "        m.put('Invoice__c', new List<String>{ 'Status__c' });",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void replaced() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        m.get('Invoice__c').add('Status__c');",
+          "        m.put('Invoice__c', new List<String>());",
+          "        m.get('Invoice__c').add('Account__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void anyKey(String key) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        m.put(key, new List<String>());',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void cased() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' }, 'INVOICE__C' => new List<String>() };",
+          "        m.get('INVOICE__C').add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          "        Database.query('SELECT ' + String.join(m.get('INVOICE__C'), ', ') + Q);",
+          '    }',
+          '    void values() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        for (List<String> l : m.values()) l.add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void removed() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        m.remove('Invoice__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void putAll() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        m.putAll(fresh());',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void reassigned() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        m = fresh();',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void twoLoops() {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          '        List<Pick__mdt> picks = [SELECT Target__c, Field__c FROM Pick__mdt];',
+          '        for (Pick__mdt p : picks) m.put(p.Target__c, new List<String>());',
+          '        for (Pick__mdt q : picks) m.get(q.Target__c).add(q.Field__c);',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void keyBefore() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>(), 'Account' => new List<String>() };",
+          '        String key;',
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          '            key = p.Target__c;',
+          '            m.get(key).add(p.Field__c);',
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void addFirst() {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          '            if (m.containsKey(p.Target__c)) m.get(p.Target__c).add(p.Field__c);',
+          "            else m.put(p.Target__c, new List<String>{ 'Id' });",
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void addFirstKnown(Integer n) {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          '        Integer i = 0;',
+          '        while (i < n) {',
+          "            if (i > 0) m.get('Invoice__c').add('Status__c');",
+          "            else m.put('Invoice__c', new List<String>{ 'Amount__c' });",
+          '            i++;',
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void shadowed() {',
+          '        if (true) {',
+          '            Map<String, List<String>> kiln = new Map<String, List<String>>();',
+          '            kiln.size();',
+          '        }',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        Kiln.get(m).add('Status__c');",
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void inCondition() {',
+          '        Map<String, Set<String>> m = new Map<String, Set<String>>();',
+          "        while (!m.containsKey('Invoice__c') || m.get('Invoice__c').add('Status__c')) {",
+          "            m.put('Invoice__c', new Set<String>{ 'Amount__c' });",
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void addedOnce() {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          '            if (m.containsKey(p.Target__c)) m.get(p.Target__c).add(p.Field__c);',
+          '            else m.put(p.Target__c, new List<String>());',
+          '        }',
+          "        m.put('Invoice__c', new List<String>{ 'Status__c' });",
+          '        for (Pick__mdt q : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          "            if (m.containsKey('Contact')) m.get('Contact').add(q.Field__c);",
+          "            else m.put('Contact', new List<String>());",
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // What an `add` in a loop that finds no list puts in a later list is added once: not again by a later loop,
+      // after `put` replaced the list.
+      'kiln#method:addedonce() 131:48 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:addedonce() 136:77 reads CustomObject:invoice__c probable',
+      // An `add` in a loop that finds no list of its key: a later round finds the list that the `put` after it gives.
+      'kiln#method:addfirst() 97:50 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:addfirst() 97:77 reads CustomObject:invoice__c probable',
+      'kiln#method:addfirstknown(integer) 103:49 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:addfirstknown(integer) 104:57 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:addfirstknown(integer) 107:77 reads CustomObject:invoice__c probable',
+      // A key that is not known can be any key.
+      'kiln#method:anykey(string) 47:50 reads CustomObject:invoice__c possible',
+      'kiln#method:anykey(string) 47:77 reads CustomObject:invoice__c probable',
+      // A map handed to a method, also by the name of the class, and a list that a `get` of it gives where a cast or a
+      // condition stands around it, can change unseen: the map is let go.
+      'kiln#method:byclass() 12:50 reads CustomObject:invoice__c possible',
+      'kiln#method:byclass() 12:77 reads CustomObject:invoice__c probable',
+      // A key counts the case of its letters.
+      'kiln#method:cased() 50:105 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:cased() 51:34 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:cased() 52:77 reads CustomObject:invoice__c probable',
+      'kiln#method:cased() 53:77 reads CustomObject:invoice__c probable',
+      'kiln#method:cast() 18:50 reads CustomObject:invoice__c possible',
+      'kiln#method:cast() 18:77 reads CustomObject:invoice__c probable',
+      'kiln#method:either(boolean) 25:50 reads CustomObject:invoice__c possible',
+      'kiln#method:either(boolean) 25:77 reads CustomObject:invoice__c probable',
+      // The condition of a `while` runs before each round.
+      'kiln#method:incondition() 120:73 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:incondition() 121:51 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:incondition() 123:77 reads CustomObject:invoice__c probable',
+      // A key that a variable declared before the loop holds is no longer bound to the record of the round: the field
+      // of each record goes in the list of each key, which is too much, never too little.
+      'kiln#method:keybefore() 89:50 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:keybefore() 89:50 reads CustomField:invoice__c.name probable',
+      'kiln#method:keybefore() 89:77 reads CustomObject:invoice__c probable',
+      // A `put` that is no statement of its own may not run, and what it gives can be kept.
+      'kiln#method:orput(boolean) 30:50 reads CustomObject:invoice__c possible',
+      'kiln#method:orput(boolean) 30:77 reads CustomObject:invoice__c probable',
+      // `putAll`, `remove`, `values()` and an assignment to the name let the map go.
+      'kiln#method:putall() 68:50 reads CustomObject:invoice__c possible',
+      'kiln#method:putall() 68:77 reads CustomObject:invoice__c probable',
+      // A list the code writes out, with its items, which `put` gives the key.
+      'kiln#method:putitems() 34:48 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:putitems() 35:77 reads CustomObject:invoice__c probable',
+      'kiln#method:reassigned() 73:50 reads CustomObject:invoice__c possible',
+      'kiln#method:reassigned() 73:77 reads CustomObject:invoice__c probable',
+      'kiln#method:removed() 63:50 reads CustomObject:invoice__c possible',
+      'kiln#method:removed() 63:77 reads CustomObject:invoice__c probable',
+      // `put` of a key the code knows replaces its list.
+      'kiln#method:replaced() 41:34 reads CustomField:invoice__c.account__c probable',
+      'kiln#method:replaced() 42:77 reads CustomObject:invoice__c probable',
+      // The name of the class is no map that a block the code left declares.
+      'kiln#method:shadowed() 116:50 reads CustomObject:invoice__c possible',
+      'kiln#method:shadowed() 116:77 reads CustomObject:invoice__c probable',
+      // A key that one loop gives a list and another fills, each from the record of its round.
+      'kiln#method:twoloops() 80:50 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:twoloops() 80:77 reads CustomObject:invoice__c probable',
+      'kiln#method:values() 58:50 reads CustomObject:invoice__c possible',
+      'kiln#method:values() 58:77 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
   it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {
     const analysis = analysed((source) => {
       rules(source);
