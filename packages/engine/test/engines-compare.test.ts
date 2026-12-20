@@ -775,7 +775,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const workspace = await openWorkspace({ root, env });
       await workspace.snapshot('fixture');
       change(join(project, 'force-app', 'main', 'default'));
-      await workspace.snapshot('fixture');
+      // A change can leave the project as it was: only `full` takes a second snapshot of it then (decision record 0215).
+      await workspace.snapshot('fixture', { full: true });
       const store = openStore({ path: join(root, '.orglens', 'orglens.db'), driver });
       const reads: string[] = [];
       const asked: number[] = [];

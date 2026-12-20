@@ -38,6 +38,7 @@ export type {
   SnapshotInfo,
   SnapshotIssue,
   SnapshotList,
+  SnapshotReport,
   TypeCoverage,
 } from './snapshot.ts';
 export type { AnalysisReport, CrossCheckReport, OriginReport, TextsReport } from './analysis.ts';

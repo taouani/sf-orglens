@@ -226,7 +226,11 @@ describe('orglens snapshot of an org', () => {
         issues: [],
       },
     });
-    expect((await orglensJson(dir, ['coverage', 'prod'])).data).toEqual(json.data);
+    // `coverage` shows the same report. Only `snapshot` says whether it took a snapshot, and of an org it always does.
+    expect((await orglensJson(dir, ['coverage', 'prod'])).data).toEqual({
+      ...(json.data as object),
+      unchanged: undefined,
+    });
     expect(await orglensJson(dir, ['status'])).toMatchObject({
       data: {
         sources: [

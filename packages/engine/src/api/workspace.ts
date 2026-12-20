@@ -52,6 +52,7 @@ import {
   takeSnapshot,
   type CoverageReport,
   type SnapshotList,
+  type SnapshotReport,
 } from './snapshot.ts';
 import {
   DATABASE_FILE,
@@ -207,9 +208,10 @@ export interface Workspace {
    * itself is never changed.
    *
    * A snapshot of an org or a sandbox takes minutes. If one was interrupted, this call continues it and takes no
-   * new one.
+   * new one. A Git source that holds what its latest snapshot holds gets no new one either: that snapshot is analysed
+   * again, and the report says so (`unchanged`, decision record 0215), unless `full` is set.
    */
-  snapshot(source: string, options?: SnapshotOptions): Promise<CoverageReport>;
+  snapshot(source: string, options?: SnapshotOptions): Promise<SnapshotReport>;
   readonly snapshots: {
     /**
      * Every snapshot the database holds, or every snapshot of the source with the given name, in the order of their
@@ -274,8 +276,9 @@ export interface SnapshotOptions {
    * True to retrieve every component of an org. By default a snapshot of an org refreshes the latest snapshot of the
    * source where that is of the same org, version of OrgLens and version of the Metadata API: it takes over the files
    * of each component whose date of change OrgLens trusts and that the org lists with the id and the date it had then,
-   * and retrieves the rest (decision record 0133). A snapshot of a Git source always reads everything, so this changes
-   * nothing for one.
+   * and retrieves the rest (decision record 0133). A Git source is always read whole: there it takes a new snapshot
+   * also where the source holds what its latest snapshot holds, which otherwise is analysed again and is the answer
+   * (decision record 0215).
    */
   readonly full?: boolean | undefined;
   /**
@@ -587,7 +590,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
     };
 
     /** Takes a snapshot of a source, as `snapshot` does. */
-    const takeOne = async (name: string, options: SnapshotOptions): Promise<CoverageReport> => {
+    const takeOne = async (name: string, options: SnapshotOptions): Promise<SnapshotReport> => {
       const source = declared(name);
       const { ref } = options;
       if (ref !== undefined && source.kind !== 'git') {
@@ -606,31 +609,45 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         return openStore({ path: paths.databaseFile, driver });
       };
       try {
-        const taken =
+        // A Git source that holds what its latest snapshot holds takes none (decision record 0215). An org always
+        // takes one, or continues the one that was interrupted.
+        const taken: SnapshotReport =
           source.kind === 'git'
-            ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open)
-            : await takeOrgSnapshot({
-                paths,
-                source,
-                linked: config.logins[name],
-                env,
-                openStore: open,
-                restart: options.restart,
+            ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open, {
                 full: options.full,
-                crossCheck: options.crossCheck,
-                onProgress: options.onProgress,
-                // A step on the lock that Windows refused, and a lock that could not be given back, go to the log.
-                lock: {
-                  refused: (refusals) => {
-                    workspaceLogger(paths).warn('snapshot.lock.refused', { source: name, ...refusals });
+              })
+            : {
+                unchanged: false,
+                ...(await takeOrgSnapshot({
+                  paths,
+                  source,
+                  linked: config.logins[name],
+                  env,
+                  openStore: open,
+                  restart: options.restart,
+                  full: options.full,
+                  crossCheck: options.crossCheck,
+                  onProgress: options.onProgress,
+                  // A step on the lock that Windows refused, and a lock that could not be given back, go to the log.
+                  lock: {
+                    refused: (refusals) => {
+                      workspaceLogger(paths).warn('snapshot.lock.refused', { source: name, ...refusals });
+                    },
+                    left: (code) => {
+                      workspaceLogger(paths).warn('snapshot.lock.left', { source: name, code });
+                    },
                   },
-                  left: (code) => {
-                    workspaceLogger(paths).warn('snapshot.lock.left', { source: name, code });
-                  },
-                },
-              });
+                })),
+              };
         const { id, status, files, commit } = taken.snapshot;
-        workspaceLogger(paths).info('snapshot.taken', { source: name, snapshot: id, status, files, commit });
+        workspaceLogger(paths).info('snapshot.taken', {
+          source: name,
+          snapshot: id,
+          status,
+          files,
+          commit,
+          unchanged: taken.unchanged,
+        });
         return taken;
       } catch (error) {
         // Only what OrgLens itself says about the failure goes into the log: its code and its reason. A run

@@ -372,6 +372,10 @@ describe('orglens impact --base --head', () => {
 
   it('says so where the second commit changes nothing', async () => {
     const shown = await orglens(dir, ['impact', '--source', 'project', '--base', head, '--head', head]);
+    // The two commits are one, and so are their snapshots (decision record 0215).
+    expect(named(shown.stdout).split('\n')[0]).toMatch(
+      /^What refers to the changes of "project" from commit <head> to commit <head>, in snapshot #\d+\.$/,
+    );
     expect(named(shown.stdout).split('\n').slice(1)).toEqual([
       'The second commit adds, removes and changes no component.',
       '',

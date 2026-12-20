@@ -33,7 +33,7 @@ const engineState = vi.hoisted(() => ({
 
 vi.mock('@sf-orglens/engine', async (original) => {
   const engine = await original<typeof Engine>();
-  const asOrg = (report: Engine.CoverageReport): Engine.CoverageReport => {
+  const asOrg = <Report extends Engine.CoverageReport>(report: Report): Report => {
     const { descriptions } = engineState;
     if (descriptions === undefined) return report;
     const status = engineState.status ?? report.snapshot.status;
@@ -52,7 +52,8 @@ vi.mock('@sf-orglens/engine', async (original) => {
             options?.onProgress?.({ step: 'describing', snapshot: 1, done, total });
           }
           for (const step of engineState.after) options?.onProgress?.(step);
-          return asOrg(await workspace.snapshot(source, options));
+          // A snapshot of an org always takes one (decision record 0215).
+          return { ...asOrg(await workspace.snapshot(source, options)), unchanged: false };
         },
         coverage: async (source, options) => asOrg(await workspace.coverage(source, options)),
       };

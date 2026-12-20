@@ -1148,9 +1148,17 @@ export async function snapshot(
         cause: error,
       });
     });
+  const headline = `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`;
   return {
     data: report,
-    lines: coverageLines(report, `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`),
+    lines: report.unchanged
+      ? [
+          // No snapshot was taken: the latest one holds what the source holds, and was analysed again (decision
+          // record 0215).
+          `Nothing changed since snapshot #${String(report.snapshot.id)}: the source holds the same commit, files and issues, so no new snapshot was taken. Snapshot #${String(report.snapshot.id)} was analysed again. --full takes a new one.`,
+          ...coverageLines(report, headline),
+        ]
+      : coverageLines(report, headline),
     exitCode: exitOf(report),
   };
 }
@@ -2001,7 +2009,8 @@ function changesLines(
   const commit = (snapshot: ComparedSnapshot): string =>
     snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
   const lines = [
-    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, in snapshots #${String(base.id)} and #${String(head.id)}.`,
+    // Two commits that are one are one snapshot (decision record 0215).
+    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, ${base.id === head.id ? `in snapshot #${String(head.id)}` : `in snapshots #${String(base.id)} and #${String(head.id)}`}.`,
   ];
   if (report.in !== null) {
     lines.push(

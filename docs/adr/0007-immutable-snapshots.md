@@ -4,6 +4,7 @@
 - Date: 2026-11-11
 - Decisions: A3
 - Followed by: [0103](0103-a-comparison-compares-what-a-file-means.md), which says what a comparison compares: what a file means, without the defaults an org writes, element by element
+- Changed by: [0215](0215-a-repository-that-did-not-change-takes-no-new-snapshot.md), in one point: a read of a Git source that holds what the latest snapshot of the source holds produces no snapshot, and that snapshot, analysed again, is its result
 
 ## Context
 

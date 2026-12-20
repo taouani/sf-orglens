@@ -4,6 +4,7 @@
 - Date: 2026-12-02
 - Decisions: none (builds the third part of work package 4 of the Phase 4 plan, with the choices the author made in it,
   which the maintainer can strike)
+- Changed by: [0215](0215-a-repository-that-did-not-change-takes-no-new-snapshot.md), in point 2: a commit that the latest snapshot of the source holds as it is takes no new snapshot, and where the two commits are one, both sides are one snapshot
 
 ## Context
 

@@ -131,7 +131,7 @@
       "properties": {
         "ok": { "const": true },
         "command": { "const": "snapshot" },
-        "data": { "$ref": "#/$defs/coverage" },
+        "data": { "$ref": "#/$defs/snapshotReport" },
         "error": { "type": "null" }
       }
     },
@@ -541,11 +541,23 @@
         }
       }
     },
-    "coverage": {
+    "coverage": { "$ref": "#/$defs/coverageFields", "unevaluatedProperties": false },
+    "snapshotReport": {
+      "description": "The report of `snapshot`: that of the snapshot it took, or of the latest one where a source of the kind git held what that one holds.",
+      "$ref": "#/$defs/coverageFields",
+      "required": ["unchanged"],
+      "properties": {
+        "unchanged": {
+          "description": "True where the source, of the kind git, held what its latest snapshot holds: the same commit, files of the same paths and contents, the same issues of the reading and the same components of each type. No snapshot was taken, and the report is of that one, which was analysed again (decision record 0215). `--full` takes a new one. Always false for an org or a sandbox.",
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "coverageFields": {
       "description": "What a snapshot holds, per metadata type, what its analysis found, and everything that was observed while it was taken and analysed.",
       "type": "object",
       "required": ["snapshot", "types", "analysis", "crossCheck", "descriptions", "issues"],
-      "additionalProperties": false,
       "properties": {
         "snapshot": {
           "type": "object",
