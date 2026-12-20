@@ -230,13 +230,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   set of texts that the code writes out at the call, of a constant of a class that no code of the snapshot changes or
   hands on, and of one that a member declares with a value and only fills in with `add` and `addAll` or gives another
   with `=` (`listsLetGo`); the names of an item that the member does not write as a literal stand where the joined text
-  enters another (`loosened` and `placed`, decision record 0180). It reads the same of the lists of a map of texts that
-  a member declares with a value and fills by key with `get` and `add` or with `put`: each key is a text the code shows
-  it can be, under its conditions, so an item goes in the list of the key its own record of custom metadata names
-  (`mapsLetGo`, decision record 0217). A part that is not known is a `possible`
-  reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does
-  with a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the
-  call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot reach,
+  enters another (`loosened` and `placed`, decision record 0180). It reads the same of the lists of a map of texts to
+  lists of texts that a member declares with a value and fills by key with `get` and `add` or with `put`: each key is a
+  text the code shows it can be, under its conditions, so an item goes in the list of the key its own record of custom
+  metadata names, where the key is read from that record (`mapsLetGo`, decision record 0217). A part that is not known
+  is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
+  snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
+  and the call reports the names its own characters make (decision record 0091). A method that only calls of the
+  snapshot reach,
   and no call on a value of no known class can reach, says nothing of such a parameter, but still of what it does not
   know itself; a method that calls itself, also through others, keeps what it says. A call on a value reaches no static
   method, a call of no known class reaches a private one only from code of the same outermost class, unless it is

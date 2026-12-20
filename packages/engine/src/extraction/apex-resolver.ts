@@ -355,7 +355,10 @@ interface Value {
    * way the list can be, with its items one after the other (`appended` of `apex-texts.ts`).
    */
   readonly list?: Texts;
-  /** Of a map of texts to lists of texts that the code writes out: the items of the list of each key (decision record 0217). */
+  /**
+   * Of a map of texts to lists of texts that the code writes out, or makes with `new` and nothing: the items of the
+   * list of each key (decision record 0217).
+   */
   readonly pairs?: ReadonlyMap<string, Texts>;
   /** A map whose lists the member follows (decision record 0217). */
   readonly map?: FollowedMap;
@@ -703,22 +706,28 @@ const isNewList = (expr: Expr | undefined): boolean =>
  */
 function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean, maps = false): Set<string> {
   const names = new Set<string>();
-  /** The lists, sets and arrays the body that is walked declares (`listsDeclared`). */
+  /** The lists, sets and arrays the body that is walked declares (`declaredAs`). */
   let lists = new Set<string>();
+  /** The maps the body that is walked declares, where `maps` is set. */
+  let declaredMaps = new Set<string>();
+  /** The folded name of a map the body declares that `expr` is alone, or `undefined`. */
+  const mapNamed = (expr: Expr | undefined): string | undefined => {
+    if (expr?.kind !== 'name') return undefined;
+    const folded = foldName(expr.name.text);
+    return declaredMaps.has(folded) ? folded : undefined;
+  };
   /**
-   * Where `maps` is set, the uses of a map of texts to lists that change no list unseen (decision record 0217): `get`
-   * of a key whose list is only read, or is the target of `add` or `addAll` with one argument, `put` of a key with a
-   * new list where what it gives is not used, and a method that only reads the keys. Says whether it read the call.
+   * Where `maps` is set, the uses of a map of texts to lists that change no list unseen (decision record 0217), of a
+   * map the body declares, by its name alone: `get` of a key whose list is only read, or is the target of `add` or
+   * `addAll` with one argument, and a method that only reads the keys. `put` is read as a statement of its own
+   * (`statement`). The list that `get` gives of anything else can be kept, so what it is called on is used as the list
+   * is. Says whether it read the call.
    */
-  const mapUse = (
-    expr: Extract<Expr, { kind: 'call' }>,
-    method: string,
-    named: string | undefined,
-    how: 'read' | 'kept',
-  ): boolean => {
+  const mapUse = (expr: Extract<Expr, { kind: 'call' }>, method: string, how: 'read' | 'kept'): boolean => {
     const inner = expr.target?.kind === 'call' ? expr.target : undefined;
     if (
-      inner?.target?.kind === 'name' &&
+      inner !== undefined &&
+      mapNamed(inner.target) !== undefined &&
       foldName(inner.name.text) === 'get' &&
       inner.args.length === 1 &&
       (method === 'add' || method === 'addall') &&
@@ -728,18 +737,20 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
       use(expr.args[0], 'kept');
       return true;
     }
-    if (named === undefined) return false;
+    const named = mapNamed(expr.target);
     if (method === 'get' && expr.args.length === 1) {
+      if (named === undefined) {
+        // `(flag ? fields : other).get(key)`, `((Map<String, List<String>>) fields).get(key)`, or a `get` of anything
+        // else, which can keep its argument.
+        use(expr.target, how);
+        use(expr.args[0], 'kept');
+        return true;
+      }
       if (how === 'kept') names.add(named);
       use(expr.args[0], 'read');
       return true;
     }
-    if (method === 'put' && expr.args.length === 2 && how === 'read' && isNewList(expr.args[1])) {
-      use(expr.args[0], 'read');
-      use(expr.args[1], 'read');
-      return true;
-    }
-    if (!READS_A_MAP.has(method)) return false;
+    if (named === undefined || !READS_A_MAP.has(method)) return false;
     for (const arg of expr.args) use(arg, 'read');
     return true;
   };
@@ -759,7 +770,7 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
         const method = foldName(expr.name.text);
         const named = expr.target?.kind === 'name' ? foldName(expr.target.name.text) : undefined;
         const onString = named === 'string';
-        if (maps && mapUse(expr, method, named, how)) return;
+        if (maps && mapUse(expr, method, how)) return;
         // `names.add(item)` on a name alone: a cast or a condition around the list hides which list it adds to.
         const follows =
           adds && named !== undefined && (method === 'add' || method === 'addall') && expr.args.length === 1;
@@ -844,9 +855,25 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
       case 'local':
         for (const one of stmt.vars) use(one.init, 'kept');
         return;
-      case 'expr':
-        use(stmt.expr, 'read');
+      case 'expr': {
+        const { expr } = stmt;
+        // `fields.put('Account', new List<String>())` as a statement of its own: what it gives is not used, and the new
+        // list is the map's alone (decision record 0217).
+        if (
+          maps &&
+          expr.kind === 'call' &&
+          mapNamed(expr.target) !== undefined &&
+          foldName(expr.name.text) === 'put' &&
+          expr.args.length === 2 &&
+          isNewList(expr.args[1])
+        ) {
+          use(expr.args[0], 'read');
+          use(expr.args[1], 'read');
+          return;
+        }
+        use(expr, 'read');
         return;
+      }
       case 'if':
         use(stmt.cond, 'read');
         statement(stmt.then);
@@ -895,21 +922,28 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
   };
   for (const body of bodies) {
     if (body === undefined) continue;
-    lists = isExpr(body) ? new Set() : listsDeclared(body);
+    lists = isExpr(body) ? new Set() : declaredAs(body, isList);
+    declaredMaps = !maps || isExpr(body) ? new Set() : declaredAs(body, isMap);
     if (isExpr(body)) use(body, 'kept');
     else statement(body);
   }
   return names;
 }
 
-/** The local variables a body declares as a list, a set or an array, by folded name. */
-function listsDeclared(body: Stmt): Set<string> {
+/** Whether a type, as the code writes it, is of a list, a set or an array. */
+const isList = (type: TypeRef): boolean => type.array > 0 || /^(?:list|set)$/i.test(type.name);
+
+/** Whether a type, as the code writes it, is of a map. */
+const isMap = (type: TypeRef): boolean => type.array === 0 && /^map$/i.test(type.name);
+
+/** The local variables a body declares with a type that `which` takes, by folded name. */
+function declaredAs(body: Stmt, which: (type: TypeRef) => boolean): Set<string> {
   const names = new Set<string>();
   const walk = (stmt: Stmt | undefined): void => {
     if (stmt === undefined) return;
     switch (stmt.kind) {
       case 'local':
-        if (stmt.type.array > 0 || /^(?:list|set)$/i.test(stmt.type.name)) {
+        if (which(stmt.type)) {
           for (const one of stmt.vars) names.add(foldName(one.name.text));
         }
         return;
@@ -4353,11 +4387,13 @@ class Resolver implements ApexResolver {
       return;
     }
     const alone = ways.length === 1 && ways[0]?.under.length === 0;
+    const from = this.context.loops?.[map.depth ?? 0];
     for (const { key: one, under: conditions } of ways) {
       const local = Resolver.listOf(map, one);
       const before = texts.get(local);
-      const list = under(value.list, conditions);
-      texts.set(local, alone || before === undefined ? list : eitherText([before, list]));
+      const list = under(value.list, conditions).filter((text) => canHold(conditionsOf(text)));
+      const put = alone || before === undefined ? list : eitherText([before, list]);
+      texts.set(local, from === undefined ? put : ofEveryRound(put, from));
     }
   }
 
