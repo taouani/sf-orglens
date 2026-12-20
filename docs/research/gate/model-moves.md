@@ -66,14 +66,14 @@ model.
 | Codebase                  |   Tier | Target |   New | Warnings      |
 | ------------------------- | -----: | -----: | ----: | ------------- |
 | apex-recipes              |    579 |      0 |   148 | 49 to 41      |
-| nebula-logger             |    806 |      6 |   399 | 156 to 115    |
-| npsp                      | 12,108 |      8 |   527 | 1,942 to 1,869 |
+| nebula-logger             |    806 |      6 |   399 | 159 to 118    |
+| npsp                      | 12,108 |      8 |   527 | 1,944 to 1,871 |
 | pmm                       |    225 |      0 |    32 | 80 to 73      |
 | volunteers-for-salesforce |    784 |      0 |   113 | 207 to 205    |
 | outbound-funds            |     83 |      0 |   142 | 13 to 9       |
 | coral-cloud               |     69 |      0 |    28 | 0 to 0        |
 | eda                       |  4,675 |      0 |   119 | 466 to 444    |
-| **All**                   | 19,329 |     14 | 1,508 | 2,913 to 2,756 |
+| **All**                   | 19,329 |     14 | 1,508 | 2,918 to 2,761 |
 
 The tiers that move are of standard fields of standard objects that no file of a codebase defines and the model holds.
 The added references are of three sorts `[run]`: an object only the model knows, by a name without a suffix, such as

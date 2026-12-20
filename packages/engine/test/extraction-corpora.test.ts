@@ -376,7 +376,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 115 },
+    issues: { PATH_NOT_FOLLOWED: 118 },
   },
   npsp: {
     components: 29_761,
@@ -426,7 +426,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'value-set': 2,
     },
     // One `NAME_NOT_READ` is a component that a page creates with Lightning Out by a variable (decision record 0209).
-    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1869, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1871, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -501,7 +501,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 204,
+      text: 205,
       token: 322,
       type: 1022,
     },
@@ -1151,11 +1151,11 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 183, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 423 },
-  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 87 },
-  npsp: { written: 507, metadata: 74, built: 1101, possible: 257, pathsNotFollowed: 1464 },
+  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
+  npsp: { written: 507, metadata: 74, built: 1101, possible: 257, pathsNotFollowed: 1466 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 49, pathsNotFollowed: 196 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 196 },
 };
 
 /**

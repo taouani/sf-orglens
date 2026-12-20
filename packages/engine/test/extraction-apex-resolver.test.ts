@@ -5685,6 +5685,114 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reports at the call a list the caller does not follow, and a list a later round changes (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Ash',
+        code(
+          'public class Ash {',
+          '    List<String> fields;',
+          '    Ash(List<String> fields) { for (String f : fields) System.debug(new Invoice__c().get(f)); }',
+          '    static Boolean changed(Invoice__c rec, List<String> fields) {',
+          '        for (String f : fields) if (rec.get(f) != null) return true;',
+          '        return false;',
+          '    }',
+          '    static void described(Invoice__c rec) {',
+          '        List<String> fs = new List<String>(Schema.SObjectType.Invoice__c.fields.getMap().keySet());',
+          '        changed(rec, fs);',
+          '    }',
+          '    static void printed(Invoice__c rec) {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        System.debug(fs);',
+          '        changed(rec, fs);',
+          '    }',
+          '    static void made() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        new Ash(fs);',
+          '    }',
+          '    static void rounds(Invoice__c rec) {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          '            changed(rec, fs);',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void copied() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        while (fs.size() < 3) {',
+          '            for (String f : new List<String>(fs)) System.debug(new Invoice__c().get(f));',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void none(Invoice__c rec) {',
+          '        changed(rec, null);',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Lintel',
+        code(
+          'public virtual class Lintel {',
+          "    public virtual void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Porch',
+        code(
+          'global virtual class Porch extends Lintel {',
+          "    global override void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '    void call() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        look(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+      // Whether a call only reads a list is the same whichever class is read first.
+      source.apexClass(
+        'Xeno',
+        code(
+          'public class Xeno {',
+          "    static void a(List<String> f) { b(f); Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c'); }",
+          '    static void b(List<String> f) { System.debug(f.size()); }',
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; a(fs); }",
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Yarrow',
+        code(
+          'public class Yarrow {',
+          '    static void b(List<String> f) { a(new List<String>()); System.debug(f.size()); }',
+          '    static void a(List<String> f) { System.debug(f.size()); }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
+      'ash#ctor:(list<string>) 3:90 reads CustomObject:invoice__c possible',
+      // A copy of a list that a loop around the loop adds to: a later round goes through more items.
+      'ash#method:copied() 29:46 reads CustomField:invoice__c.amount__c probable',
+      'ash#method:copied() 31:85 reads CustomObject:invoice__c possible',
+      // A list the caller does not follow, or lets go before the call, is a part that is not known where the call
+      // gives it, which the caller reports. A list the call gives as `null` holds no item: `none` reports nothing.
+      'ash#method:described(invoice__c) 10:22 reads CustomObject:invoice__c possible',
+      'ash#method:printed(invoice__c) 15:22 reads CustomObject:invoice__c possible',
+      // A call in a loop that adds to the list after it hands on the items of the first round and more.
+      'ash#method:rounds(invoice__c) 22:46 reads CustomField:invoice__c.amount__c probable',
+      'ash#method:rounds(invoice__c) 24:26 reads CustomObject:invoice__c possible',
+      // Code outside the snapshot can override an overriding method of a global class too.
+      'porch#method:call() 6:48 reads CustomObject:invoice__c possible',
+      'porch#method:call() 6:65 reads CustomObject:invoice__c probable',
+      'xeno#method:a(list<string>) 2:99 reads CustomObject:invoice__c probable',
+      'xeno#method:run() 4:62 reads CustomField:invoice__c.amount__c probable',
+    ]);
+  });
+
   it('lets a map of texts to lists go where the code can change a list of it unseen (decision record 0217)', () => {
     const analysis = analysed((source) => {
       source.object('Pick__mdt', '<label>Pick</label>');

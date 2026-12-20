@@ -638,6 +638,31 @@ function unsystem(name: string): string {
 
 const pathOf = (subs: ApexPart['subs']): string => subs.map((sub) => `${sub.kind}:${foldName(sub.name)}`).join('/');
 
+/**
+ * The names of the lists an expression of a list can be (decision record 0219): `fields`, `this.fields`, a copy of one
+ * (`new List<String>(fields)`, `fields.clone()`), a cast of one, and each way of a condition.
+ */
+function listNames(expr: Expr | undefined): string[] {
+  if (expr === undefined) return [];
+  switch (expr.kind) {
+    case 'name':
+    case 'dot':
+      return [foldName(expr.name.text)];
+    case 'cast':
+      return listNames(expr.expr);
+    case 'new':
+      return /^(?:list|set)$/i.test(expr.type.name.replace(/\s+/g, '')) && expr.args.length === 1
+        ? listNames(expr.args[0])
+        : [];
+    case 'call':
+      return foldName(expr.name.text) === 'clone' && expr.args.length === 0 ? listNames(expr.target) : [];
+    case 'ternary':
+      return [...listNames(expr.then), ...listNames(expr.else)];
+    default:
+      return [];
+  }
+}
+
 /** The word that stands for an expression, if one does: the last name of `InvoiceConstants.EXTERNAL_ID`. */
 function anchor(expr: Expr | undefined): Name | undefined {
   if (expr === undefined) return undefined;
@@ -1127,6 +1152,8 @@ interface Context {
   readonly assigned: ReadonlyMap<string, number>;
   /** The variables whose record the body changes (`recordsChanged`). */
   readonly changed?: ReadonlySet<string>;
+  /** Whether a call of the body only reads a list it is handed (decision record 0219). */
+  readonly handed?: HandedOn;
   /** The names the body uses as a list in a way that can change its items unseen (`listsLetGo`). */
   readonly letGo?: ReadonlySet<string>;
   /** The names the body uses as a map in a way that can change one of its lists unseen (decision record 0217). */
@@ -1343,6 +1370,10 @@ class Resolver implements ApexResolver {
    * place, by `name/arity/index` (`allRead`, decision record 0219).
    */
   private readonly readLists = new Map<string, boolean>();
+  /** The questions of `allRead` that are being worked out. */
+  private readonly readingLists = new Set<string>();
+  /** The questions of `allRead` being worked out that the work under way asked again. */
+  private listsInCycle = new Set<string>();
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
   /**
@@ -1532,6 +1563,7 @@ class Resolver implements ApexResolver {
         cls: holder,
         assigned: assignments(bodies),
         changed: recordsChanged(bodies),
+        handed,
         letGo: listsLetGo(bodies, true, false, handed),
         mapsLetGo: listsLetGo(bodies, false, true, handed),
         quiet: work !== undefined,
@@ -1754,11 +1786,28 @@ class Resolver implements ApexResolver {
     const key = `${name}/${String(arity)}/${String(index)}`;
     const known = this.readLists.get(key);
     if (known !== undefined) return known;
-    this.readLists.set(key, false);
-    const methods = this.all.flatMap((cls) => cls.methods.get(name) ?? []).filter((one) => one.params.length === arity);
-    const reads = methods.length > 0 && methods.every((one) => this.readsOnly(one, index));
-    this.readLists.set(key, reads);
-    return reads;
+    if (this.readingLists.has(key)) {
+      this.listsInCycle.add(key);
+      return false;
+    }
+    // What is worked out while another such question is open, which it asks again, depends on where the work started:
+    // it is kept only where it asked none.
+    const around = this.listsInCycle;
+    this.listsInCycle = new Set();
+    this.readingLists.add(key);
+    try {
+      const methods = this.all
+        .flatMap((cls) => cls.methods.get(name) ?? [])
+        .filter((one) => one.params.length === arity);
+      const reads = methods.length > 0 && methods.every((one) => this.readsOnly(one, index));
+      this.listsInCycle.delete(key);
+      if (this.listsInCycle.size === 0) this.readLists.set(key, reads);
+      for (const open of this.listsInCycle) around.add(open);
+      return reads;
+    } finally {
+      this.readingLists.delete(key);
+      this.listsInCycle = around;
+    }
   }
 
   /**
@@ -1768,8 +1817,9 @@ class Resolver implements ApexResolver {
    */
   private readsOnly(method: MethodInfo, index: number): boolean {
     if (method.builtin === true) return false;
-    // Code outside the snapshot can override a virtual method of a global class, and the override can keep the list.
-    if (method.modifiers.includes('virtual') && Resolver.globalAround(method.owner)) return false;
+    // A constructor is not read so. Code outside the snapshot can override a virtual or an overriding method of a global
+    // class, and the override can keep the list.
+    if (method.name === '<init>' || (method.open && Resolver.globalAround(method.owner))) return false;
     const member = this.members.get(method.key);
     const syntax = member?.part.syntax;
     if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return false;
@@ -3004,9 +3054,15 @@ class Resolver implements ApexResolver {
    * The list a call gives a parameter that is a list of texts, where the caller follows its items (decision record
    * 0219). What of an item has no place stands where the list is given, as where `String.join` is given it.
    */
-  private listGiven(value: Value, arg: Expr): Texts | undefined {
-    if (value.list === undefined) return undefined;
-    const texts = placed(value.list, Resolver.placeOf(arg));
+  private listGiven(value: Value, arg: Expr): Texts {
+    const at = Resolver.placeOf(arg);
+    // A list the caller does not follow is a part that is not known where the call gives it, which the caller reports,
+    // as a text the call does not know, and a list the call gives as `null` holds no item. A loop around the call that
+    // can change the list hands it on again with more items.
+    const unknown = holeText(at, 'text');
+    const list = value.list ?? (isNull(value.type) ? [[]] : undefined);
+    const known = list === undefined ? [unknown] : placed(list, at);
+    const texts = value.list !== undefined && this.laterRound(arg) ? distinct([...known, unknown]) : known;
     const { args, blocked } = this.context;
     if (args !== undefined && blocked !== undefined) {
       const places = holePlaces(texts);
@@ -3014,6 +3070,15 @@ class Resolver implements ApexResolver {
       for (const place of places.others) blocked.add(placeKey(place));
     }
     return texts;
+  }
+
+  /**
+   * Whether a loop around the place that is read can change a list that an expression can be, so that a later round
+   * finds more items in it (`rounds`, decision record 0219).
+   */
+  private laterRound(expr: Expr): boolean {
+    const names = listNames(expr);
+    return names.length > 0 && (this.context.rounds ?? []).some((changed) => names.some((name) => changed.has(name)));
   }
 
   /** The texts of a value that `+` puts together with another: a value that is `null` adds nothing. */
@@ -3140,7 +3205,7 @@ class Resolver implements ApexResolver {
     const later = new Set<FollowedMap>();
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
-    ctx.rounds = [...(aroundRounds ?? []), listsLetGo(bodies, false)];
+    ctx.rounds = [...(aroundRounds ?? []), listsLetGo(bodies, false, false, ctx.handed)];
     try {
       run();
       for (const map of later) this.addedLater(map);
@@ -3450,9 +3515,7 @@ class Resolver implements ApexResolver {
         const items = iterable.type;
         const declared = this.resolveType(stmt.type, this.context.cls);
         // A loop around this one that can change the list goes through it again with more items (decision record 0219).
-        const named = anchor(stmt.iterable);
-        const later =
-          named !== undefined && (this.context.rounds ?? []).some((names) => names.has(foldName(named.text)));
+        const later = this.laterRound(stmt.iterable);
         this.loop([stmt.body], () => {
           this.inScope(() => {
             // The variable of a loop is given each item, and keeps the type of the items where the loop does not
