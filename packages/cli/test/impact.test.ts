@@ -241,7 +241,8 @@ describe('orglens impact', () => {
       );
     });
     const field = 'CustomField:contact.glow__c';
-    const said = `Account.Glow__pc is a field of the contact as an account shows it: the answer is about ${field}.`;
+    const said =
+      'Account.Glow__pc is a field of the contact as an account shows it: the answer is about Contact.Glow__c.';
     const impact = (await orglens(dir, ['impact', ' Account.Glow__pc'])).stdout.split('\n');
     expect(impact.slice(0, 2)).toEqual([
       `What refers to ${field} (Contact.Glow__c), in snapshot #1 of "fixture".`,

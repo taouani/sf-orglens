@@ -2804,10 +2804,13 @@ export function accessLines(report: AccessReport): string[] {
  * Where a field as an account shows it, `Account.Level__pc`, found the field of the contact (decision record 0218), a
  * line that says so: the answer is about a component of another name.
  */
-function shownOnAccount(asked: string, component: { readonly key: string }): string[] {
+function shownOnAccount(asked: string, component: { readonly key: string; readonly name: string | null }): string[] {
   const named = asked.trim();
-  return /__pc$/i.test(named) && component.key.toLowerCase().startsWith('customfield:contact.')
-    ? [`${named} is a field of the contact as an account shows it: the answer is about ${component.key}.`]
+  return /^(?:customfield:)?(?:account|personaccount|businessaccount)\.\w+__pc$/i.test(named) &&
+    component.key.toLowerCase().startsWith('customfield:contact.')
+    ? [
+        `${named} is a field of the contact as an account shows it: the answer is about ${component.name ?? component.key}.`,
+      ]
     : [];
 }
 

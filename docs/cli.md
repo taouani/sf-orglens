@@ -2269,7 +2269,9 @@ What is not done, and what a user should know:
 [0131](adr/0131-the-answer-about-access.md)): the profiles and the permission sets that grant it, the permission set
 groups that hold such a set, and what the muting permission sets of a group take away. For an object or a field, it also
 names what can give access without a grant, and each read and write of it in Apex, with the keyword of sharing of the
-class, the version of the API of its file and how the statement runs where the code says so. It reads only.
+class, the version of the API of its file and how the statement runs where the code says so. It reads only. A custom
+field of the contact can be asked as an account shows it, `Account.Level__pc`, as for `impact`, and the line below the
+first one then says so (decision record [0218](adr/0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)).
 
 ```
 $ orglens access Invoice__c.Amount__c
