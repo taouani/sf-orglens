@@ -335,8 +335,9 @@ orglens source add project --kind git --repo project
 | F4  | `orglens snapshot project --ref HEAD~1`                                           | A snapshot of the first commit, like any other: `is complete: 157 components in 188 files (157 KiB), commit <the first ten characters of the first commit>.`                                                                                                                                                                                                                                                                                                                                                                                                     |
 | F5  | `orglens impact --base HEAD~1 --head HEAD --json`                                 | One line of JSON that starts with `{"schemaVersion":1,"command":"impact","ok":true,` and holds `"counts":{"added":0,"removed":2,"changed":1,"parts":1,"asked":3,"results":34,"verdicts":{"refused":12,"breaks":4,"unknown":0,"reached":13}}`.                                                                                                                                                                                                                                                                                                                    |
 
-Each run of the command takes two snapshots, so the numbers of the snapshots grow: only the first run of F1 names
-snapshots #1 and #2, as the golden file does. The check of F1, in bash:
+Each run of the command takes a snapshot of each commit, unless the latest snapshot of the source holds it as it is,
+as F5 finds the snapshot of F4 (decision record 0215). So the numbers of the snapshots grow: only the first run of F1
+names snapshots #1 and #2, as the golden file does. The check of F1, in bash:
 
 ```sh
 base=$(git -C project rev-parse HEAD~1); head=$(git -C project rev-parse HEAD)

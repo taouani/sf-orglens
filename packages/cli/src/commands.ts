@@ -2009,7 +2009,8 @@ function changesLines(
   const commit = (snapshot: ComparedSnapshot): string =>
     snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
   const lines = [
-    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, in snapshots #${String(base.id)} and #${String(head.id)}.`,
+    // Two commits that are one are one snapshot (decision record 0215).
+    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, ${base.id === head.id ? `in snapshot #${String(head.id)}` : `in snapshots #${String(base.id)} and #${String(head.id)}`}.`,
   ];
   if (report.in !== null) {
     lines.push(

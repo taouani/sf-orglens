@@ -63,7 +63,6 @@ function loggedEvents(root: string): { event: string; fields: Record<string, unk
     .map((fields) => ({ event: String(fields['event']), fields }));
 }
 
-/** A report without the moment of its analysis, which is the one thing a second analysis changes. */
 /**
  * A report without the time of its analysis, and without what only `snapshot` says (`unchanged`), so that the report of
  * `snapshot` can be held against that of `analyse` or `coverage`.
@@ -203,9 +202,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(analysed.snapshot).toMatchObject({ id: 1, status: 'complete', files: 216 });
       expect((await workspace.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });
 
-      // The source holds what snapshot 1 holds, so only `full` takes a new snapshot of it (decision record 0215).
-      const fresh = await workspace.snapshot('fixture', { full: true });
-      expect(fresh.snapshot).toMatchObject({ id: 2, status: 'complete', files: 216 });
+      // The source holds the files of snapshot 1, which another version of OrgLens read: a new snapshot is taken
+      // (decision record 0215).
+      const fresh = await workspace.snapshot('fixture');
+      expect(fresh).toMatchObject({ snapshot: { id: 2, status: 'complete', files: 216 }, unchanged: false });
       expect(analysisOf(database, 1)).toEqual(analysisOf(database, 2));
       expect(analysed.analysis).toEqual({ ...fresh.analysis, analysedAt: expect.stringMatching(UTC) as string });
       expect(analysed.types).toEqual(fresh.types);
@@ -323,6 +323,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The project no longer asks for it. The snapshot is analysed as it was read.
       writeFileSync(join(root, 'sfdx-project.json'), projectFile([]));
       expect(timeless(await workspace.analyse('work'))).toEqual(timeless(taken));
+      // A snapshot now reads the files with another layout, so it is a new one (decision record 0215).
+      const relaid = await workspace.snapshot('work');
+      expect(relaid).toMatchObject({ snapshot: { id: taken.snapshot.id + 1 }, unchanged: false });
+      expect(inStore(database, (store) => readSnapshot(store, 'work')?.layout)).toBeNull();
     });
 
     it('says what stands in the way: no such source, no database, no snapshot, a snapshot that did not end', async () => {
@@ -580,6 +584,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.types).toEqual(types);
       // A second analysis counts them once more, not twice.
       expect((await workspace.analyse('work')).types).toEqual(types);
+      // The rows the analysis added are not of the reading: the same files again take no new snapshot (record 0215).
+      expect(await workspace.snapshot('work')).toMatchObject({
+        snapshot: { id: report.snapshot.id },
+        unchanged: true,
+        types,
+      });
     });
 
     it('walks a relationship by the descriptions a snapshot holds, also where it holds no Apex (record 0141)', async () => {

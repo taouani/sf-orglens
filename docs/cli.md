@@ -18,24 +18,24 @@ Salesforce.
 
 ## Commands
 
-| Command                              | What it does                                                                                 | Changes                  |
-| ------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------ |
-| `orglens init [folder]`              | Makes a folder a workspace: writes `orglens.toml` and creates the data folder `.orglens`.    | The folder               |
-| `orglens source add <name>`          | Declares an org, a sandbox or a set of repository folders in `orglens.toml`.                 | `orglens.toml`           |
-| `orglens source list`                | Lists the declared sources.                                                                  | Nothing                  |
-| `orglens source remove <name>`       | Removes the declaration of a source. Snapshots already taken stay in the database.           | Both configuration files |
-| `orglens source link <name> <login>` | Chooses the Salesforce CLI login you use for an org or a sandbox.                            | `.orglens/local.toml`    |
-| `orglens source check <name>`        | Checks that a source can be read: logs in to an org, or reads the folders of a repository.   | No data                  |
-| `orglens status`                     | Shows the workspace, the state of its database and the latest snapshot of every source.      | No data                  |
-| `orglens snapshot <source>`          | Reads a source now, stores its metadata files as a new snapshot, and analyses them.          | The database             |
-| `orglens snapshots list [source]`    | Lists every snapshot, or those of one source, and marks the latest of each source.           | No data                  |
-| `orglens analyse <source>`           | Analyses a stored snapshot again, from the files it holds. The source is not read.           | The database             |
-| `orglens coverage <source>`          | Shows what a snapshot holds per metadata type, what its analysis found, and what went wrong. | No data                  |
-| `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.        | No data                  |
-| `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.      | The database             |
-| `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.              | No data                  |
-| `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.               | No data                  |
-| `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.  | No data                  |
+| Command                              | What it does                                                                                                                                                    | Changes                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `orglens init [folder]`              | Makes a folder a workspace: writes `orglens.toml` and creates the data folder `.orglens`.                                                                       | The folder               |
+| `orglens source add <name>`          | Declares an org, a sandbox or a set of repository folders in `orglens.toml`.                                                                                    | `orglens.toml`           |
+| `orglens source list`                | Lists the declared sources.                                                                                                                                     | Nothing                  |
+| `orglens source remove <name>`       | Removes the declaration of a source. Snapshots already taken stay in the database.                                                                              | Both configuration files |
+| `orglens source link <name> <login>` | Chooses the Salesforce CLI login you use for an org or a sandbox.                                                                                               | `.orglens/local.toml`    |
+| `orglens source check <name>`        | Checks that a source can be read: logs in to an org, or reads the folders of a repository.                                                                      | No data                  |
+| `orglens status`                     | Shows the workspace, the state of its database and the latest snapshot of every source.                                                                         | No data                  |
+| `orglens snapshot <source>`          | Reads a source now, stores its metadata files as a new snapshot, and analyses them. A repository that did not change shows its latest snapshot, analysed again. | The database             |
+| `orglens snapshots list [source]`    | Lists every snapshot, or those of one source, and marks the latest of each source.                                                                              | No data                  |
+| `orglens analyse <source>`           | Analyses a stored snapshot again, from the files it holds. The source is not read.                                                                              | The database             |
+| `orglens coverage <source>`          | Shows what a snapshot holds per metadata type, what its analysis found, and what went wrong.                                                                    | No data                  |
+| `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
+| `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
+| `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
+| `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
+| `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
 `status`, `snapshots list`, `coverage`, `impact`, `access`, `compare` and `doctor` change neither the configuration nor
 the content of the database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open

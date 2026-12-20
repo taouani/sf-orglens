@@ -16,6 +16,7 @@ import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
 import { readLocalSource, type LocalReading } from '../sources/local.ts';
 import { byCodeUnit, pathDetails, systemCode } from '../sources/tree.ts';
+import { PARTS_NOTE } from '../store/analysis.ts';
 import { readDescriptionReading, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { countPackaged } from '../store/packages.ts';
@@ -480,7 +481,10 @@ function sameAsLatest(store: Store, source: string, reading: LocalReading): numb
     JSON.stringify(issues.map(({ severity, code, message, details }) => [severity, code, message, details ?? null]));
   const issues = readIssues(store, latest.id).filter((issue) => issue.stage === 'read');
   if (said(issues) !== said(read.issues)) return undefined;
-  const types = readCoverage(store, latest.id).map(({ type, listed, retrieved }) => ({ type, listed, retrieved }));
+  // The rows that an analysis adds for the types it found inside the files of others are not of the reading.
+  const types = readCoverage(store, latest.id)
+    .filter(({ listed, retrieved, note }) => !(listed === 0 && retrieved === 0 && note === PARTS_NOTE))
+    .map(({ type, listed, retrieved }) => ({ type, listed, retrieved }));
   if (JSON.stringify(types) !== JSON.stringify(countsOf(reading, read.unreadable))) return undefined;
   return latest.id;
 }
