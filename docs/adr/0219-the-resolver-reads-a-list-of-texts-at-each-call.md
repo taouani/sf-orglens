@@ -42,10 +42,12 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
    the snapshot whose code is read and that declares one, where the name is no local variable, parameter or variable of
    the class. Besides, every method of the snapshot of that name and number of arguments, of any class, only reads its
    parameter at that place (point 1). A call on a value, also on a variable named like its class, runs a method that the
-   type of the value chooses, which can be one the snapshot does not hold, and lets the list go. A method that hands the
-   list on to a method of its own name and number of arguments, such as itself, lets it go: while a method is worked
-   out, a call of its name does not only read. What is worked out while such a question is open and asks it again is not
-   kept, so the answer does not depend on which class is read first.
+   type of the value chooses, which can be one the snapshot does not hold, and lets the list go. Only a call whose
+   argument names the parameter is asked about. Questions that ask each other, also through others, are answered
+   together: each is taken not to read until what the others answer shows that it does, so a method that hands the list
+   on to a method of its own name and number of arguments, such as itself, or to one that hands it back, lets it go. The
+   answers do not depend on which class is read first, and a question is worked out again only while an answer of its
+   group changes.
 3. **What a call gives.** The method is worked out once, as rule 1 of record 0091 says, with the parameter as the list
    that each call gives. At a call, each use of it is read again, as rule 2 of record 0091 says, with the list the
    caller follows for that argument, each way it can be: a list that record 0180 or 0217 follows, a list or a set the
@@ -64,8 +66,11 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
    15 and a text that is not known for the others. Where a loop around the loop can change the list, by a use that point
    2 of record 0180 lets a list go by, a later round can go through more items, so the variable is also a text that is
    not known. The list is the one the loop goes through, also through a copy (`new List<String>(fields)`, `clone()`), a
-   cast or either way of a condition. A loop is still read as if it ran once otherwise (record 0180): `String.join` of
-   such a list inside the loop around gives only the items of the first round.
+   cast or either way of a condition, and the list a map holds (`fields.get(key)`, record 0217), where the loop around
+   changes the map, by `put`, `putAll`, `remove`, `clear`, or `add` on one of its lists. A list, a set or a map that the
+   loop around declares with `new` is made anew in each round and is not changed so. A loop is still read as if it ran
+   once otherwise (record 0180): `String.join` of such a list inside the loop around gives only the items of the first
+   round.
 5. **Where the names stand and who reports them**, as rule 5 of record 0180 and rule 3 of record 0091 say: the
    characters of an item that is a literal of the caller stand where the caller writes them, and any other part of an
    item, as a text a record of custom metadata holds, stands where the call hands the list on. The caller reports the
@@ -74,11 +79,12 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
    references and warnings. Where the method runs the query in a mode that its code says, the reference of the caller
    keeps the mode, with the place of its mark in the file of the method (`attrs.mark.file`, record 0130).
 6. **What the coverage counts.** Each name counts by the step that found it, as record 0093 says.
-7. **Not built here.** A constant of a class handed to a method, which point 2 of record 0180 still lets go anywhere
-   in the snapshot; a call on a value; a call of a method that only a class the class extends declares; a list handed
-   to a method of which another method of the same name and number of arguments, in any class, lets the list go, even
-   where the types of the arguments rule that method out; a list handed on within methods that call each other; a list
-   that a method gives back; a map handed to a method (record 0217); and a parameter of a constructor are not followed.
+7. **Not built here.** A constant of a class handed to a method, which point 2 of record 0180 still lets go anywhere in
+   the snapshot; a call on a value; a call of a method that only a class the class extends declares; a list handed to a
+   method of which another method of the same name and number of arguments, in any class, lets the list go, even where
+   the types of the arguments rule that method out; a list handed on within methods that call each other; a list that a
+   method gives back; a map handed to a method (record 0217); a list that a condition chooses, also where one way is
+   `null`, which gives a part that is not known at the call; and a parameter of a constructor are not followed.
 
 ## Consequences
 
@@ -96,7 +102,9 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
   fourth test holds a list the caller does not follow and one it lets go before the call, reported at the call, and
   `null`, which reports nothing; a constructor, which says what it does not know itself; a call and a loop through a
   copy in a loop around them that adds to the list; an overriding method of a global class; and two classes whose
-  methods call each other by the same names, whatever class is read first.
+  methods call each other by the same names, whatever class is read first, as two more classes read the other way round
+  show. A fifth test holds twelve methods that each hand the list on to all the others, which a few questions answer,
+  and a sixth the list a map holds in a loop that adds to it, a list each round makes anew, and `null` cast to a list.
 - The test of the texts holds the items a loop gives, the list a parameter is at a call, also with items the method
   adds and with a call that gives a list of no item, and the parameter as the part a call may give where the method is
   reported.

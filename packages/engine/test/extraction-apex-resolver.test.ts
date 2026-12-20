@@ -5771,6 +5771,26 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      // The same two classes, of which the other is read first.
+      source.apexClass(
+        'Umber',
+        code(
+          'public class Umber {',
+          '    static void d(List<String> f) { c(new List<String>()); System.debug(f.size()); }',
+          '    static void c(List<String> f) { System.debug(f.size()); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Vetch',
+        code(
+          'public class Vetch {',
+          "    static void c(List<String> f) { d(f); Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c'); }",
+          '    static void d(List<String> f) { System.debug(f.size()); }',
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; c(fs); }",
+          '}',
+        ),
+      );
     });
     expect(byMember(analysis)).toEqual([
       // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
@@ -5788,8 +5808,88 @@ describe('the resolver of Apex', () => {
       // Code outside the snapshot can override an overriding method of a global class too.
       'porch#method:call() 6:48 reads CustomObject:invoice__c possible',
       'porch#method:call() 6:65 reads CustomObject:invoice__c probable',
+      'vetch#method:c(list<string>) 2:99 reads CustomObject:invoice__c probable',
+      'vetch#method:run() 4:62 reads CustomField:invoice__c.amount__c probable',
       'xeno#method:a(list<string>) 2:99 reads CustomObject:invoice__c probable',
       'xeno#method:run() 4:62 reads CustomField:invoice__c.amount__c probable',
+    ]);
+  });
+
+  it('answers together the methods that hand a list on to each other (decision record 0219)', () => {
+    // Each of twelve methods hands the list on to all the others. Asked one by one, without answering them together, the
+    // questions took about twenty minutes.
+    const names = Array.from({ length: 12 }, (_, at) => `m${String(at)}`);
+    const methods = names.map(
+      (name) =>
+        `    static void ${name}(List<String> f) { ${names
+          .filter((other) => other !== name)
+          .map((other) => `${other}(f);`)
+          .join(' ')} }`,
+    );
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Ladle',
+        code(
+          'public class Ladle {',
+          ...methods,
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; m0(fs); Database.query('SELECT ' + String.join(fs, ',') + ' FROM Invoice__c'); }",
+          '}',
+        ),
+      );
+    });
+    // They hand it on to each other, so they let it go.
+    expect(byMember(analysis)).toEqual([
+      'ladle#method:run() 14:123 reads CustomObject:invoice__c possible',
+      'ladle#method:run() 14:141 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('minds the lists of a map a later round changes, not a list each round makes anew (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kettle',
+        code(
+          'public class Kettle {',
+          '    static Boolean changed(Invoice__c rec, List<String> fields) {',
+          '        for (String f : fields) if (rec.get(f) != null) return true;',
+          '        return false;',
+          '    }',
+          '    static void byKey(Invoice__c rec) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          "            changed(rec, m.get('Invoice__c'));",
+          "            m.get('Invoice__c').add('Status__c');",
+          '        }',
+          '    }',
+          '    static void through(Invoice__c rec) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          "            for (String f : m.get('Invoice__c')) System.debug(rec.get(f));",
+          "            m.get('Invoice__c').add('Status__c');",
+          '        }',
+          '    }',
+          '    static void fresh(List<Invoice__c> recs) {',
+          '        for (Invoice__c rec : recs) {',
+          "            List<String> fs = new List<String>{ 'Amount__c' };",
+          '            changed(rec, fs);',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void cast(Invoice__c rec) {',
+          '        changed(rec, (List<String>) null);',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A list of a map that the loop adds to after the call, or after a loop through it: a later round has more items.
+      'kettle#method:bykey(invoice__c) 7:105 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:bykey(invoice__c) 9:28 reads CustomObject:invoice__c possible',
+      // A list the loop makes anew in each round has the items of the first, and `null`, also cast, holds none.
+      'kettle#method:fresh(list<invoice__c>) 22:50 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:through(invoice__c) 14:105 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:through(invoice__c) 16:71 reads CustomObject:invoice__c possible',
     ]);
   });
 

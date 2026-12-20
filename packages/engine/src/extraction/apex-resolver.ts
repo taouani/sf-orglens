@@ -654,13 +654,106 @@ function listNames(expr: Expr | undefined): string[] {
       return /^(?:list|set)$/i.test(expr.type.name.replace(/\s+/g, '')) && expr.args.length === 1
         ? listNames(expr.args[0])
         : [];
-    case 'call':
-      return foldName(expr.name.text) === 'clone' && expr.args.length === 0 ? listNames(expr.target) : [];
+    case 'call': {
+      const method = foldName(expr.name.text);
+      if (method === 'clone' && expr.args.length === 0) return listNames(expr.target);
+      // `fields.get(key)`: a list that a map holds, which changes with the map (decision record 0217).
+      const { target } = expr;
+      const ofMap = method === 'get' && expr.args.length === 1 && (target?.kind === 'name' || target?.kind === 'dot');
+      return ofMap ? [foldName(target.name.text)] : [];
+    }
     case 'ternary':
       return [...listNames(expr.then), ...listNames(expr.else)];
     default:
       return [];
   }
+}
+
+/** The methods of a map that change it. */
+const CHANGES_A_MAP: ReadonlySet<string> = new Set(['clear', 'put', 'putall', 'remove']);
+
+/**
+ * The lists and the maps that a later round of a loop around a body can find changed (decision record 0219): those the
+ * body lets go, and the maps it changes, also with `add` on one of their lists, but not one the body declares anew in
+ * each round.
+ */
+function changedInRounds(bodies: readonly (Stmt | Expr | undefined)[], handed: HandedOn | undefined): Set<string> {
+  const changed = listsLetGo(bodies, false, false, handed);
+  const holder = (expr: Expr | undefined): string | undefined =>
+    expr?.kind === 'name' || expr?.kind === 'dot' ? foldName(expr.name.text) : undefined;
+  for (const body of bodies) {
+    eachExpr(body, (expr) => {
+      if (expr.kind !== 'call') return;
+      const method = foldName(expr.name.text);
+      const map = holder(expr.target);
+      if (map !== undefined && CHANGES_A_MAP.has(method)) changed.add(map);
+      const { target } = expr;
+      if (target?.kind !== 'call' || foldName(target.name.text) !== 'get' || READS_A_LIST.has(method)) return;
+      const ofMap = holder(target.target);
+      if (ofMap !== undefined) changed.add(ofMap);
+    });
+  }
+  for (const fresh of declaredAnew(bodies)) changed.delete(fresh);
+  return changed;
+}
+
+/** The variables a body declares with a new list, set or map, which each round of a loop around it makes again. */
+function declaredAnew(bodies: readonly (Stmt | Expr | undefined)[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (stmt: Stmt | Expr | undefined): void => {
+    if (stmt === undefined || isExpr(stmt)) return;
+    switch (stmt.kind) {
+      case 'block':
+        stmt.stmts.forEach(visit);
+        return;
+      case 'local':
+        for (const one of stmt.vars) {
+          if (one.init?.kind === 'new' || one.init?.kind === 'collection') names.add(foldName(one.name.text));
+        }
+        return;
+      case 'if':
+        visit(stmt.then);
+        visit(stmt.else);
+        return;
+      case 'for':
+        stmt.init.forEach(visit);
+        visit(stmt.body);
+        return;
+      case 'foreach':
+      case 'while':
+        visit(stmt.body);
+        return;
+      case 'try':
+        visit(stmt.block);
+        for (const clause of stmt.catches) visit(clause.block);
+        visit(stmt.finally);
+        return;
+      case 'switch':
+        for (const when of stmt.whens) visit(when.block);
+        return;
+      case 'runas':
+        visit(stmt.block);
+        return;
+      default:
+    }
+  };
+  bodies.forEach(visit);
+  return names;
+}
+
+/** Whether an expression is `null`, also cast: `(List<String>) null`. */
+function isNullLiteral(expr: Expr): boolean {
+  if (expr.kind === 'cast') return isNullLiteral(expr.expr);
+  return expr.kind === 'literal' && foldName(expr.text) === 'null';
+}
+
+/** Whether an expression names a variable of a folded name anywhere in it. */
+function mentions(expr: Expr | undefined, name: string): boolean {
+  let found = false;
+  eachExpr(expr, (one) => {
+    if (one.kind === 'name' && foldName(one.name.text) === name) found = true;
+  });
+  return found;
 }
 
 /** The word that stands for an expression, if one does: the last name of `InvoiceConstants.EXTERNAL_ID`. */
@@ -1026,6 +1119,21 @@ function listsLetGo(
 }
 
 /**
+ * A question of `allRead` that is open (decision record 0219): the method, its number of arguments and the place of the
+ * list, the place of the question in the order they were asked, the first place of an open question it reaches, the
+ * answer so far, and whether it asked itself.
+ */
+interface OpenList {
+  readonly name: string;
+  readonly arity: number;
+  readonly index: number;
+  readonly at: number;
+  low: number;
+  reads: boolean;
+  self?: boolean;
+}
+
+/**
  * Whether a call only reads the list it is given as its argument `index`, which the method of the snapshot it calls says
  * (decision record 0219). `declared` says whether the body declares a variable of a folded name where the call stands.
  */
@@ -1370,10 +1478,17 @@ class Resolver implements ApexResolver {
    * place, by `name/arity/index` (`allRead`, decision record 0219).
    */
   private readonly readLists = new Map<string, boolean>();
-  /** The questions of `allRead` that are being worked out. */
-  private readonly readingLists = new Set<string>();
-  /** The questions of `allRead` being worked out that the work under way asked again. */
-  private listsInCycle = new Set<string>();
+  /**
+   * The questions of `allRead` that are open: the place of each in the order they were asked, the first place of an
+   * open question that it or a question it asked reaches, and the answer so far (Tarjan's algorithm).
+   */
+  private readonly openLists = new Map<string, OpenList>();
+  /** The open questions of `allRead`, in the order they were asked. */
+  private readonly openOrder: string[] = [];
+  /** The questions of `allRead` that are being worked out, the last asked last. */
+  private readonly asking: string[] = [];
+  /** How many questions of `allRead` were asked. */
+  private asked = 0;
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
   /**
@@ -1779,35 +1894,75 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether every method of the snapshot of a folded name and a number of arguments only reads the list it is given as
-   * its argument `index` (decision record 0219). While it is worked out it is not, so that a method that hands the list
-   * on to one of the same name and number lets it go.
+   * its argument `index` (decision record 0219). Questions that ask each other, also through others, are answered
+   * together: each is taken not to read until what the others answer shows that it does, so that methods that hand the
+   * list on to each other let it go, and the answers are the same whichever question was asked first.
    */
   private allRead(name: string, arity: number, index: number): boolean {
     const key = `${name}/${String(arity)}/${String(index)}`;
     const known = this.readLists.get(key);
     if (known !== undefined) return known;
-    if (this.readingLists.has(key)) {
-      this.listsInCycle.add(key);
-      return false;
+    const open = this.openLists.get(key);
+    if (open !== undefined) {
+      if (this.asking.at(-1) === key) open.self = true;
+      this.reaches(open.at);
+      return open.reads;
     }
-    // What is worked out while another such question is open, which it asks again, depends on where the work started:
-    // it is kept only where it asked none.
-    const around = this.listsInCycle;
-    this.listsInCycle = new Set();
-    this.readingLists.add(key);
+    const question: OpenList = { name, arity, index, at: this.asked, low: this.asked, reads: false };
+    this.asked += 1;
+    this.openLists.set(key, question);
+    this.openOrder.push(key);
+    this.asking.push(key);
     try {
-      const methods = this.all
-        .flatMap((cls) => cls.methods.get(name) ?? [])
-        .filter((one) => one.params.length === arity);
-      const reads = methods.length > 0 && methods.every((one) => this.readsOnly(one, index));
-      this.listsInCycle.delete(key);
-      if (this.listsInCycle.size === 0) this.readLists.set(key, reads);
-      for (const open of this.listsInCycle) around.add(open);
-      return reads;
+      question.reads = this.everyReads(question);
     } finally {
-      this.readingLists.delete(key);
-      this.listsInCycle = around;
+      this.asking.pop();
     }
+    this.reaches(question.low);
+    if (question.low < question.at) return question.reads;
+    // The first question of a group that asks each other: its answers rise until none changes.
+    const group = this.openOrder.splice(this.openOrder.indexOf(key)).map((one) => this.openLists.get(one));
+    for (let changed = group.length > 1 || question.self === true; changed;) {
+      changed = false;
+      for (const one of group) {
+        if (one === undefined) continue;
+        this.asking.push(`${one.name}/${String(one.arity)}/${String(one.index)}`);
+        let reads: boolean;
+        try {
+          reads = this.everyReads(one);
+        } finally {
+          this.asking.pop();
+        }
+        changed ||= reads !== one.reads;
+        one.reads = reads;
+      }
+    }
+    for (const one of group) {
+      if (one === undefined) continue;
+      const done = `${one.name}/${String(one.arity)}/${String(one.index)}`;
+      this.readLists.set(done, one.reads);
+      this.openLists.delete(done);
+    }
+    return question.reads;
+  }
+
+  /** Notes that the question of `allRead` being worked out reaches the open question at a place. */
+  private reaches(at: number): void {
+    const asking = this.asking.at(-1);
+    const open = asking === undefined ? undefined : this.openLists.get(asking);
+    if (open !== undefined) open.low = Math.min(open.low, at);
+  }
+
+  /**
+   * Whether every method of a question of `allRead` only reads the list. Each is asked, so that the questions a
+   * question asks do not hang on the answers.
+   */
+  private everyReads(question: OpenList): boolean {
+    const reads = this.all
+      .flatMap((cls) => cls.methods.get(question.name) ?? [])
+      .filter((one) => one.params.length === question.arity)
+      .map((one) => this.readsOnly(one, question.index));
+    return reads.length > 0 && reads.every(Boolean);
   }
 
   /**
@@ -1829,8 +1984,16 @@ class Resolver implements ApexResolver {
       return false;
     }
     const names = new Set(syntax.member.params.map((one) => foldName(one.name.text)));
-    const letGo = listsLetGo([syntax.member.body], false, false, this.handedOn(member.holder, names));
-    return !letGo.has(foldName(param.name.text));
+    const name = foldName(param.name.text);
+    const handed = this.handedOn(member.holder, names);
+    // Only a call that can be handed the list bears on it: the others are not asked about.
+    const letGo = listsLetGo(
+      [syntax.member.body],
+      false,
+      false,
+      (call, at, declared) => mentions(call.args[at], name) && handed(call, at, declared),
+    );
+    return !letGo.has(name);
   }
 
   /**
@@ -3057,10 +3220,10 @@ class Resolver implements ApexResolver {
   private listGiven(value: Value, arg: Expr): Texts {
     const at = Resolver.placeOf(arg);
     // A list the caller does not follow is a part that is not known where the call gives it, which the caller reports,
-    // as a text the call does not know, and a list the call gives as `null` holds no item. A loop around the call that
-    // can change the list hands it on again with more items.
+    // as a text the call does not know, and a list the call gives as `null`, also cast, holds no item. A loop around the
+    // call that can change the list hands it on again with more items.
     const unknown = holeText(at, 'text');
-    const list = value.list ?? (isNull(value.type) ? [[]] : undefined);
+    const list = value.list ?? (isNull(value.type) || isNullLiteral(arg) ? [[]] : undefined);
     const known = list === undefined ? [unknown] : placed(list, at);
     const texts = value.list !== undefined && this.laterRound(arg) ? distinct([...known, unknown]) : known;
     const { args, blocked } = this.context;
@@ -3205,7 +3368,7 @@ class Resolver implements ApexResolver {
     const later = new Set<FollowedMap>();
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
-    ctx.rounds = [...(aroundRounds ?? []), listsLetGo(bodies, false, false, ctx.handed)];
+    ctx.rounds = [...(aroundRounds ?? []), changedInRounds(bodies, ctx.handed)];
     try {
       run();
       for (const map of later) this.addedLater(map);
