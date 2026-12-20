@@ -228,6 +228,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0213](0213-a-bare-ampersand-is-read-as-the-character.md)                           | An "&" that starts no reference of XML is read as the character, as the Salesforce CLI reads it                          | Accepted                                                               |            |
 | [0214](0214-a-component-in-two-folders-is-read-from-one.md)                         | A component that two folders define is read from one definition, and every such component is listed                      | Accepted                                                               |            |
 | [0215](0215-a-repository-that-did-not-change-takes-no-new-snapshot.md)              | A repository that did not change takes no new snapshot                                                                   | Accepted                                                               |            |
+| [0216](0216-a-field-as-an-account-shows-it-names-the-field-of-the-contact.md)       | A text of a record of custom metadata that is a field as an account shows it names the field of the contact              | Accepted                                                               |            |
 
 ## Writing a record
 
