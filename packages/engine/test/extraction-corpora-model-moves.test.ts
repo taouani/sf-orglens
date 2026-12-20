@@ -57,7 +57,7 @@ const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'coral-cloud': { new: 28, tier: 69 },
   eda: { new: 119, tier: 4675 },
   'nebula-logger': { new: 399, target: 6, tier: 806 },
-  npsp: { new: 508, target: 8, tier: 12_108 },
+  npsp: { new: 527, target: 8, tier: 12_108 },
   'outbound-funds': { new: 142, tier: 83 },
   pmm: { new: 32, tier: 225 },
   'volunteers-for-salesforce': { new: 113, tier: 784 },

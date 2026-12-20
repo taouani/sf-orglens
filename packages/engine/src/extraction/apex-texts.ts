@@ -64,6 +64,12 @@ type Piece = (
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /**
+       * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
+       * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
+       * between two items.
+       */
+      readonly spread?: 'list' | 'each' | { readonly between: Texts };
       readonly of: HoleOf;
     }
 ) & {
@@ -147,6 +153,13 @@ export const isLiteral = (text: Text): boolean =>
 
 /** The text of a parameter of the member that is read, which its calls may give: a part not known yet. */
 export const argText = (of: HoleOf, arg: number): Text => [{ k: 'hole', at: undefined, of, arg }];
+
+/**
+ * The list of texts a parameter of a method is, which its calls give (decision record 0219): where the member is worked
+ * out for its calls (`param`), or where it is reported and its calls may give it (`arg`).
+ */
+export const paramList = (param: number): Text => [{ k: 'hole', at: undefined, of: 'text', param, spread: 'list' }];
+export const argList = (arg: number): Text => [{ k: 'hole', at: undefined, of: 'text', arg, spread: 'list' }];
 
 /** Whether a text holds a parameter of a method, which a call gives. */
 export const holdsParam = (texts: Texts): boolean =>
@@ -258,22 +271,60 @@ export function appendedAll(list: Texts, more: Texts): Texts {
   );
 }
 
+/**
+ * A way of a list of texts: what stands before its first item, which is nothing, a part that is not known for the whole
+ * list (`distinct`) or the list a parameter of the member is (`paramList`), and its items.
+ */
+function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[][] } {
+  const parts: Piece[][] = [[]];
+  for (const piece of text) {
+    if (isItem(piece)) parts.push([]);
+    else parts.at(-1)?.push(piece);
+  }
+  const [before = [], ...items] = parts;
+  return { before, items };
+}
+
+/**
+ * A piece that stands before the items of a list, as it stands for what `how` makes of the list (decision record 0219):
+ * the list a parameter is gives way to what a call makes of the list it gives, where the member is worked out for its
+ * calls, and to the parameter as a text its calls may give, where the member is reported.
+ */
+function spreadAs(piece: Piece, how: 'each' | { readonly between: Texts }): Piece {
+  if (piece.k !== 'hole') return piece;
+  const { spread, ...rest } = piece;
+  if (spread !== 'list') return piece;
+  return piece.param === undefined ? rest : { ...rest, spread: how };
+}
+
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
   for (const text of distinct(list)) {
-    // What stands before the first item is a part that is not known for the whole list (`distinct`), or nothing.
-    const parts: Piece[][] = [[]];
-    for (const piece of text) {
-      if (isItem(piece)) parts.push([]);
-      else parts.at(-1)?.push(piece);
-    }
-    const [before = [], ...items] = parts;
-    let made: Texts = [before];
+    const { before, items } = partsOf(text);
+    // The items a method adds to the list a parameter is follow the items the call gives, with `between` before the
+    // first of them too, also where the call gives none: that puts `between` before a text, and no name changes.
+    const ofParam = before.some((piece) => piece.k === 'hole' && piece.spread === 'list');
+    let made: Texts = [before.map((piece) => spreadAs(piece, { between }))];
     items.forEach((item, index) => {
-      made = joined(index > 0 ? joined(made, between) : made, [item]);
+      made = joined(index > 0 || ofParam ? joined(made, between) : made, [item]);
     });
     all.push(...made);
+  }
+  return distinct(all);
+}
+
+/**
+ * The texts the variable of a loop through a list of texts is given, one for each item of each way of the list
+ * (decision record 0219), and one that is not known for a list of which nothing is known. A list with no item gives
+ * none.
+ */
+export function itemsOf(list: Texts): Texts {
+  const all: Text[] = [];
+  for (const text of distinct(list)) {
+    const { before, items } = partsOf(text);
+    if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
+    all.push(...items);
   }
   return distinct(all);
 }
@@ -463,7 +514,16 @@ export function usedAt(
         // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
         const shown = stands === undefined || stands[piece.param] === true;
         const given = !shown ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
-        made = joined(made, given ?? [holeText(at, piece.of)]);
+        // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision
+        // record 0219).
+        const { spread } = piece;
+        const filled =
+          given === undefined || spread === undefined || spread === 'list'
+            ? given
+            : spread === 'each'
+              ? itemsOf(given)
+              : separated(given, spread.between);
+        made = joined(made, filled ?? [holeText(at, piece.of)]);
       } else {
         const moved: Piece =
           piece.k === 'chars'

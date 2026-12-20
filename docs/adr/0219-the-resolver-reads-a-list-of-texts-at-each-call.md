@@ -1,0 +1,107 @@
+# 0219. The resolver reads a list of texts that a method is handed at each call of it
+
+- Status: Accepted
+- Date: 2026-12-20
+- Decisions: none (a fault that work package 5 of the correctness gate (`docs/plans/correctness-gate.md`) found in an
+  answer about an org of the maintainer's, which the gate corrects because the analysis missed a reference, with the
+  maintainer's choice of 20 December 2026 to build it, and the choices the author made in building it, which the
+  maintainer can strike)
+- Changes: [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rules 2 and 5: a list, a set or an
+  array of texts that a method only reads is read again at each call, with the list the call gives; and
+  [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in points 2 and 8: a call of a method of the snapshot
+  that only reads a list does not let it go, and the variable of a loop through a list that is followed holds each item
+
+## Context
+
+Record 0180 follows a list of texts that a member declares with a value and only fills in, and record 0217 the lists
+of a map of texts. Both let a list go where the code hands it to a method, since the method can change or keep it, and
+rule 5 of record 0091 reads again at each call only a text handed as a `String`, not a list.
+
+In work package 5, the maintainer asked what refers to a custom field of the contact, for its delete, in a snapshot of
+an org. Record 0217 corrected one method of the class that the answer missed. A second method of the class reads the
+records of a custom metadata type with a query, adds the name of a field that each record holds to a list it declares,
+and hands the list to another method of the class. That method goes through the list in a loop and reads each field it
+names on two records with `get`, to tell whether a record changed. With the list handed on, the method that reads the
+fields did not know them, and the answer did not hold the class: a delete of the field breaks such a class when it
+runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
+
+## Decision
+
+1. **Which parameters are read at each call.** A parameter of a method of the snapshot, with a body, whose type is a
+   list, a set or an array of `String` or `Object`, where the method only reads it: its body uses the name of the
+   parameter only in the ways point 2 of record 0180 counts as reading a list, such as `String.join`, a loop through
+   it, `new List<String>(fields)`, `size` and `contains`, or hands it to a call that only reads it (point 2). `add` or
+   `addAll` on it, an assignment to it, a call of something the snapshot does not hold, such as `System.debug(fields)`,
+   a call on a value and any other use that point 2 of record 0180 lets a list go by make it a list of which nothing is
+   known, as before. A constructor and the code of a trigger outside its methods are not read so.
+2. **Which calls only read a list.** A call of a method by its name alone, where its class or a class around it
+   declares a method of that name and number of arguments; on `this`, where its class declares one; or on the name of a
+   class of the snapshot whose code is read and that declares one, where the name is no local variable, parameter or
+   variable of the class. Besides, every method of the snapshot of that name and number of arguments, of any class,
+   only reads its parameter at that place (point 1). A call on a value, also on a variable named like its class, runs
+   a method that the type of the value chooses, which can be one the snapshot does not hold, and lets the list go. A
+   method that hands the list on to a method of its own name and number of arguments, such as itself, lets it go: while
+   a method is worked out, a call of its name does not only read.
+3. **What a call gives.** The method is worked out once, as rule 1 of record 0091 says, with the parameter as the list
+   that each call gives. At a call, each use of it is read again, as rule 2 of record 0091 says, with the list the
+   caller follows for that argument, each way it can be: a list that record 0180 or 0217 follows, a list or a set the
+   code writes out at the call, or one the caller fills with `add` before the call. `String.join` of the parameter
+   gives the items of that list with what it is given between two of them, also before an item that the method adds
+   to a copy of the list. A loop through the parameter gives its variable each item, so what the method does with it,
+   such as `rec.get(f)`, is read with each item. A list the caller does not follow gives a part that is not known at
+   the call, as a text the call does not know.
+4. **The variable of a loop.** A loop through any list that record 0180 follows, also one that the code writes out in
+   the loop, gives its variable the text of each item, one way for each, where the loop does not assign it. Before, the
+   variable was a text that is not known. A list of which nothing is known still gives a text that is not known. A
+   variable holds at most 16 ways, as any text does (`MOST_TEXTS`): a loop through a list of more items gives the first
+   15 and a text that is not known for the others.
+5. **Where the names stand and who reports them**, as rule 5 of record 0180 and rule 3 of record 0091 say: the
+   characters of an item that is a literal of the caller stand where the caller writes them, and any other part of an
+   item, as a text a record of custom metadata holds, stands where the call hands the list on. The caller reports the
+   names its items make, and the method the names it writes itself. A method that only calls of the snapshot reach
+   says nothing of the parameter (rule 4 of record 0091); one that other code can reach keeps its `possible`
+   references and warnings. Where the method runs the query in a mode that its code says, the reference of the caller
+   keeps the mode, with the place of its mark in the file of the method (`attrs.mark.file`, record 0130).
+6. **What the coverage counts.** Each name counts by the step that found it, as record 0093 says.
+7. **Not built here.** A constant of a class handed to a method, which point 2 of record 0180 still lets go anywhere
+   in the snapshot; a call on a value; a call of a method that only a class the class extends declares; a list handed
+   to a method of which another method of the same name and number of arguments, in any class, lets the list go, even
+   where the types of the arguments rule that method out; a list handed on within methods that call each other; a list
+   that a method gives back; a map handed to a method (record 0217); and a parameter of a constructor are not followed.
+
+## Consequences
+
+- The test of the resolver holds a made-up copy of the form of the two methods of the class of the maintainer's org: a
+  list filled from the records of a custom metadata type and handed to a method that reads each field on two records.
+  It finds the field of the contact that a record names as an account shows it (`Name__pc`), where the list is handed
+  on. The same test holds a set handed to a method that joins it into a query, by the name of the class, a set the
+  caller fills before the call, a method that only hands the set on, a method that adds a name to a copy of it, and a
+  loop through a list the code writes out. A second test holds what lets a list go: a method that adds to it, keeps it
+  or assigns to its parameter, a call on a value, also on a variable named like the class, and a method that hands it
+  to `System.debug`, beside a method that only reads it.
+- The test of the texts holds the items a loop gives, the list a parameter is at a call, also with items the method
+  adds and with a call that gives a list of no item, and the parameter as the part a call may give where the method is
+  reported.
+- On the eight public codebases, the analysis reports 172 references of Apex more and 16 fewer; the counts of
+  `extraction-corpora.test.ts` move with them. Each group was read against the source, and each is right `[read]`.
+  Most come from point 4: the fields of a set of texts that a method of NPSP declares, fills in and goes through in a
+  loop to build a query, as in `RD_RecurringDonations.strQueryRDNoWhere`, `BDI_ContactService.getSoqlSelectForContact`,
+  `BDI_Donations` and `HH_Container_LCTRL.getAddresses`, read where the query runs, also at the calls of a method that
+  gives the query back, and the fields of the honoree that `OPP_OpportunityContactRoles_TDTM` goes through. The others
+  come from points 1 to 3: the lists that the tests of `DynamicSOQLRecipes` of Apex Recipes hand to
+  `simpleQueryBuilder`, a list that a test of Volunteers for Salesforce hands to `VOL_SharedCode.LookupContact`, and the sets of names of user
+  permissions that a test of NPSP hands to a method that puts each, after `Permissions`, on a permission set it builds.
+  The 16 fewer are `possible` references to an object, at a part that is not known in the method, whose call now
+  reports the names. The warnings move the same way, from a method to its calls where a call gives a list that is not
+  known.
+  In Nebula Logger, two methods go through a list of 17 names of fields the code writes out and read each on the
+  describe of an object that is not known: each method now warns for each of the first 15 names, which bears on fewer
+  answers than a name that is not known, and keeps its one warning for the others.
+- `docs/research/phase-3/since-the-draw.tsv` lists the 152 references of the sample of Phase 3 that the analysis
+  reports now and did not when the sample was drawn, and the 15 it no longer reports, and the test of the sample holds
+  the draw against them. None of the 400 references of the sample moves. The sample of the gate takes two new
+  references and loses two (`docs/research/gate/reference-sample.md`), and the draw of what the model of the standard
+  objects moves takes one and loses one (`docs/research/gate/model-moves.md`).
+- The fixture project holds no list that a method is handed and only reads: key v5 does not change.
+- Not verified on an org: the next analysis of the maintainer's snapshot shows it, and needs no new snapshot
+  (`orglens analyse`).

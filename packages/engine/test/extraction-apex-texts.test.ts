@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appended,
   appendedAll,
+  argList,
   argText,
   canHold,
   composed,
@@ -16,6 +17,7 @@ import {
   formatted,
   heldText,
   holeText,
+  itemsOf,
   joined,
   known,
   literalText,
@@ -23,6 +25,7 @@ import {
   MOST_TEXTS,
   nameIn,
   ofEveryRound,
+  paramList,
   placed as placedAt,
   reshaped,
   separated,
@@ -104,6 +107,32 @@ describe('a text of Apex', () => {
     expect(placedAt(separated(list, comma), at).map(placed)).toEqual([
       'A21 m22 o23 u24 n25 t26 _27 _28 c29 | ,31  32 | A10 m10 o10 u10 n10 t10 _10 _10 c10 | ,31  32 | ?3:10',
     ]);
+  });
+
+  it('is a list a parameter is, which a call fills with its items or with what `String.join` makes of it (decision record 0219)', () => {
+    const at = { line: 9, column: 4 };
+    const amount = literalText({ line: 9, column: 20 }, 'Amount__c');
+    const status = literalText({ line: 9, column: 40 }, 'Status__c');
+    const name = literalText({ line: 2, column: 30 }, 'Name');
+    const comma = [literalText({ line: 3, column: 30 }, ', ')];
+    const given = appended(appended([[]], [amount]), [status]);
+    const shown = (text: Text): string => text.map((piece) => (piece.k === 'hole' ? '?' : piece.text)).join('');
+    // A loop goes through each item of a list, and a list with no item gives the variable of the loop nothing.
+    expect(itemsOf(given).map(known)).toEqual(['Amount__c', 'Status__c']);
+    expect(itemsOf([[]])).toEqual([]);
+    // The list a parameter is gives, at a call, each item of the list the call gives, or what `String.join` makes of
+    // it, also with items the method adds.
+    expect(usedAt(itemsOf([paramList(0)]), at, [given]).map(known)).toEqual(['Amount__c', 'Status__c']);
+    expect(usedAt(separated([paramList(0)], comma), at, [given]).map(known)).toEqual(['Amount__c, Status__c']);
+    expect(usedAt(separated(appended([paramList(0)], [name]), comma), at, [given]).map(known)).toEqual([
+      'Amount__c, Status__c, Name',
+    ]);
+    expect(usedAt(separated(appended([paramList(0)], [name]), comma), at, [[[]]]).map(known)).toEqual([', Name']);
+    // A call that gives nothing for it leaves a part that is not known, at the call.
+    expect(usedAt(separated([paramList(0)], comma), at).map(placed)).toEqual(['?9:4']);
+    // Where the member is reported, the list is a parameter its calls may give, as a text of the parameter is.
+    expect(separated([argList(0)], comma).map(shown)).toEqual(['?']);
+    expect(itemsOf([argList(1)])).toEqual([argText('text', 1)]);
   });
 
   it('stands where a member uses it, when it is a constant or what a method gives, with what the call gives', () => {

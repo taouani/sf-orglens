@@ -231,6 +231,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0216](0216-a-field-as-an-account-shows-it-names-the-field-of-the-contact.md)       | A text of a record of custom metadata that is a field as an account shows it names the field of the contact              | Accepted                                                               |            |
 | [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md)                    | The resolver follows the lists of a map of texts that a member fills by key                                              | Accepted                                                               |            |
 | [0218](0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)       | A field as an account shows it finds the field of the contact                                                            | Accepted                                                               |            |
+| [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md)                     | The resolver reads a list of texts that a method is handed at each call of it                                            | Accepted                                                               |            |
 
 ## Writing a record
 
