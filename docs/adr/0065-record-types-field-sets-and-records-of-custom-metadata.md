@@ -4,7 +4,7 @@
 - Date: 2026-11-23
 - Decisions: none (the readers of work package 5 of the Phase 2 plan)
 - Changed by: [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md), in point 10, as a choice of its author: a value that can be a name, of a field that no file the snapshot read defines, is the warning `NAME_NOT_READ`, and a value the file gives a type that is no text names nothing
-- Changed by: [0216](0216-a-field-as-an-account-shows-it-names-its-object.md), in point 10: one name alone that ends in `__pc` is a field of the account too, whatever object the record names
+- Changed by: [0216](0216-a-field-as-an-account-shows-it-names-the-field-of-the-contact.md), in point 10: one name alone that ends in `__pc` is a field of the account too, whatever object the record names
 
 ## Context
 

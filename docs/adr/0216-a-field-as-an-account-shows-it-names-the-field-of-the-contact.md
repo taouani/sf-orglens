@@ -31,7 +31,9 @@ its object, where the record does not.
    the objects the record names in relationships to `EntityDefinition`, at the tier `probable`, with the way `text`,
    as any other text of point 10 of record 0065. The model of objects resolves it as it resolves `Account.Name__pc`:
    the field `Name__c` of the contact, or the field as the account shows it where a file of the snapshot defines it
-   so (record 0075). A field that no file defines gives nothing, as before.
+   so (record 0075). A field that no file defines gives nothing, as before. Where two objects the record names, or
+   the account beside one of them, show the same field, as an account and a person account do, the field is named
+   once.
 2. **A name alone that ends in `__c` stays as it was.** It is a field only of an object the record names, since it can
    be a field of any object.
 3. **The verdicts do not change.** No line of `RULES` covers a text of a record of custom metadata, so the answer to a
@@ -45,10 +47,12 @@ its object, where the record does not.
   account shows it, alone.
 - The Dependency API does not report what a text of a record names (record 0065), so the reference is a pair that
   only the analysis has, and no issue.
-- None of the eight public codebases of `fixtures/corpora.toml` holds such a value, so no count of the analysis of
-  them moves, and neither does the sample of the gate. The fixture project holds none either: key v5 does not change.
-- The test of the readers holds such a name alone, with the record naming no object and another object, in capital
-  letters, beside `Account.Name__pc`, a name alone that ends in `__c`, and a field the snapshot does not define
+- A search of the files of the eight public codebases of `fixtures/corpora.toml`, 580 of them records of custom
+  metadata, finds no value that ends in `__pc`, so no count of the analysis of them moves, and neither does the sample
+  of the gate. The fixture project holds none either: key v5 does not change.
+- The test of the readers holds such a name alone, with the record naming no object, another object, and a person
+  account beside an account, which name the field once, in capital letters, with the prefix of a package, beside
+  `Account.Name__pc`, a name alone that ends in `__c` or `__pr`, and a field the snapshot does not define
   (`extraction-configuration.test.ts`).
 - Not verified on an org: the next analysis of the maintainer's snapshot shows it, and needs no new snapshot
   (`orglens analyse`).

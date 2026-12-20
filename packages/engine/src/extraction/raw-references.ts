@@ -633,9 +633,13 @@ export function resolveReferences(
     // Only an account shows a field so: it is the custom field of the same name of the contact of a person account. So
     // the name says its object, whatever the record names (decision record 0216).
     if (PERSON_ACCOUNT_FIELD.test(first.name)) named.set('account', 'Account');
+    // Two objects can show one field, as an account and a person account do, and it is named once.
+    const fields = new Set<ComponentKey | null>();
     for (const object of named.values()) {
       const field = model.field(object, first.name);
-      if (field.resolution === 'resolved') add(first, field, 'references', text);
+      if (field.resolution !== 'resolved' || fields.has(field.to)) continue;
+      fields.add(field.to);
+      add(first, field, 'references', text);
     }
   };
 

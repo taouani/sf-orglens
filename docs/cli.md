@@ -602,7 +602,7 @@ metadata types: the type, each field a record gives a value, and what a value na
 the field is a relationship to the definition of one, and a record of another type where it is a relationship to that
 type. It is a field, at the tier `probable`, where a text field holds exactly `Object.Field`, exactly the name of a
 field of an object that the same record names in a relationship, or exactly a field as an account shows it, such as
-`Level__pc`, which is the field of the contact, and a file of the snapshot defines that field. A value
+`Level__pc`, which names the field `Level__c` of the contact, and a file of the snapshot defines that field. A value
 that can be a name, one name or two joined by a dot, of a field that no file the snapshot read defines is the warning
 `NAME_NOT_READ`, and a value the file gives a type that is no text names nothing. Of an object itself, it reads the name
 of the page or component that overrides one of its actions, such as the Lightning page of its records: the page itself

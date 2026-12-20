@@ -489,8 +489,18 @@ describe('small records of custom metadata types that are written here', () => {
   it('take a text that is a field as an account shows it, alone, for the field of the contact (decision record 0216)', () => {
     const source = project();
     source.field('Contact', 'Glow__c', '<type>Text</type>');
+    source.field('Contact', 'ns__Wick__c', '<type>Text</type>');
     record(source, 'Rule.Shown', ['Name_Text__c', 'Glow__pc'], ['Area__c', 'Account.Glow__pc'], ['Long__c', 'Glow__c']);
     record(source, 'Rule.Spark', ['Object__c', 'Invoice__c'], ['Name_Text__c', 'GLOW__PC'], ['Area__c', 'Shade__pc']);
+    record(
+      source,
+      'Rule.Person',
+      ['Object__c', 'PersonAccount'],
+      ['Other_Object__c', 'Account'],
+      ['Name_Text__c', 'Glow__pc'],
+      ['Area__c', 'ns__Wick__pc'],
+      ['Long__c', 'Glow__pr'],
+    );
     const analysis = source.analyse();
     // Only an account shows a field so, and as the account shows it, it is the field of the contact. A field alone
     // that ends in `__c` can be of any object, and stays unread where the record names none.
@@ -511,6 +521,20 @@ describe('small records of custom metadata types that are written here', () => {
       '10:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
       '11:38 references CustomField:contact.glow__c [GLOW__PC] text probable',
       '14:16 references CustomField:rule__mdt.area__c [Area__c] listed-field confirmed',
+    ]);
+    // A person account and an account show the same field, which is named once. A field of a package is named with
+    // its prefix, and the relationship of a field of a person account alone is not read.
+    expect(from(analysis, 'CustomMetadata:rule.person')).toEqual([
+      '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
+      '6:16 references CustomField:rule__mdt.object__c [Object__c] listed-field confirmed',
+      '7:38 references CustomObject:personaccount [PersonAccount] value confirmed',
+      '10:16 references CustomField:rule__mdt.other_object__c [Other_Object__c] listed-field confirmed',
+      '11:38 references CustomObject:account [Account] value confirmed',
+      '14:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
+      '15:38 references CustomField:contact.glow__c [Glow__pc] text probable',
+      '18:16 references CustomField:rule__mdt.area__c [Area__c] listed-field confirmed',
+      '19:38 references CustomField:contact.ns__wick__c [ns__Wick__pc] text probable',
+      '22:16 references CustomField:rule__mdt.long__c [Long__c] listed-field confirmed',
     ]);
     expect(issuesOf(analysis)).toEqual([]);
   });
