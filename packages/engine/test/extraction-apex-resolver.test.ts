@@ -5603,6 +5603,88 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads a list a method copies, keeps the rule of 0091 for a list it changes, and minds a later round (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Cinder',
+        code(
+          'public class Cinder {',
+          '    static List<Invoice__c> fetch(Set<String> extra) {',
+          "        Set<String> all = new Set<String>{ 'Id' };",
+          '        all.addAll(extra);',
+          "        return Database.query('SELECT ' + String.join(new List<String>(all), ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void scan(List<String> extra) {',
+          "        List<String> all = new List<String>{ 'Name' };",
+          '        all.addAll(extra);',
+          '        for (String f : all) System.debug(new Invoice__c().get(f));',
+          '    }',
+          '    static void more(List<String> fields) {',
+          "        fields.add('Id');",
+          "        Database.query('SELECT ' + String.valueOf(fields) + ' FROM Invoice__c');",
+          '    }',
+          "    static void sjoin(List<String> fields) { Database.query('SELECT ' + String.join(fields, ',') + ' FROM Invoice__c'); }",
+          '    void read(List<String> fields) { for (String f : fields) System.debug(new Invoice__c().get(f)); }',
+          '    static void run() {',
+          "        Set<String> f = new Set<String>{ 'Amount__c' };",
+          '        fetch(f);',
+          "        scan(new List<String>{ 'Status__c' });",
+          "        more(new List<String>{ 'Amount__c' });",
+          '    }',
+          '    void named() {',
+          "        List<String> a = new List<String>{ 'Amount__c' };",
+          "        List<String> b = new List<String>{ 'Status__c' };",
+          '        Cinder.sjoin(a);',
+          '        this.read(b);',
+          '    }',
+          '    static void nested() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          '            for (String f : fs) System.debug(new Invoice__c().get(f));',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Flare',
+        code(
+          'global virtual class Flare {',
+          "    global virtual void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '    void call() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        look(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A set the method declares, to which it adds what it is given, is joined: the call reads what it gives, where
+      // its characters stand, and the loop through such a list goes through the items the call gives too.
+      'cinder#method:fetch(set<string>) 5:92 reads CustomObject:invoice__c probable',
+      // A method that changes the list it is given says what it does with it, as before the record, and its calls
+      // read nothing of it.
+      'cinder#method:more(list<string>) 14:51 reads CustomObject:invoice__c possible',
+      'cinder#method:more(list<string>) 14:68 reads CustomObject:invoice__c probable',
+      // A call by the name of the class and one on `this` hand on a list the member follows.
+      'cinder#method:named() 25:45 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:named() 26:45 reads CustomField:invoice__c.status__c probable',
+      // A later round of the loop around goes through more items: the variable is also a text that is not known.
+      'cinder#method:nested() 31:46 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:nested() 33:67 reads CustomObject:invoice__c possible',
+      'cinder#method:run() 19:43 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:run() 21:33 reads CustomField:invoice__c.status__c probable',
+      'cinder#method:scan(list<string>) 8:47 reads CustomField:invoice__c.name probable',
+      'cinder#method:sjoin(list<string>) 16:107 reads CustomObject:invoice__c probable',
+      // Code outside the snapshot can override a virtual method of a global class and keep the list.
+      'flare#method:call() 6:48 reads CustomObject:invoice__c possible',
+      'flare#method:call() 6:65 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
   it('lets a map of texts to lists go where the code can change a list of it unseen (decision record 0217)', () => {
     const analysis = analysed((source) => {
       source.object('Pick__mdt', '<label>Pick</label>');

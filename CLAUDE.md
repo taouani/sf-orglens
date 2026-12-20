@@ -236,8 +236,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   metadata names, where the key is read from that record (`mapsLetGo`, decision record 0217). A list, a set or an array
   of texts that a method of the snapshot only reads is read again at each call of it, with the list the call gives: a
   call of such a method by its name alone, on `this` or on a class of the snapshot does not let the list go, where every
-  method of that name and number of arguments only reads it, and a loop through a list that is followed gives its
-  variable each item (`readsOnly`, `itemsOf`, decision record 0219). A part that is not known
+  method of that name and number of arguments only reads it, but a virtual method of a global class, and a loop through
+  a list that is followed gives its variable each item, and also a text that is not known where a loop around it can
+  change the list (`readsOnly`, `itemsOf`, decision record 0219). A part that is not known
   is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
   snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
   and the call reports the names its own characters make (decision record 0091). A method that only calls of the

@@ -33,7 +33,9 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
    it, `new List<String>(fields)`, `size` and `contains`, or hands it to a call that only reads it (point 2). `add` or
    `addAll` on it, an assignment to it, a call of something the snapshot does not hold, such as `System.debug(fields)`,
    a call on a value and any other use that point 2 of record 0180 lets a list go by make it a list of which nothing is
-   known, as before. A constructor and the code of a trigger outside its methods are not read so.
+   known, as before, and its calls do not read it again. A virtual method of a global class, or of a class inside one,
+   does not only read its parameters either: code outside the snapshot can override it. A constructor and the code of a
+   trigger outside its methods are not read so.
 2. **Which calls only read a list.** A call of a method by its name alone, where its class or a class around it
    declares a method of that name and number of arguments; on `this`, where its class declares one; or on the name of a
    class of the snapshot whose code is read and that declares one, where the name is no local variable, parameter or
@@ -47,14 +49,18 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
    caller follows for that argument, each way it can be: a list that record 0180 or 0217 follows, a list or a set the
    code writes out at the call, or one the caller fills with `add` before the call. `String.join` of the parameter
    gives the items of that list with what it is given between two of them, also before an item that the method adds
-   to a copy of the list. A loop through the parameter gives its variable each item, so what the method does with it,
+   to a copy of the list, and where `addAll` puts the parameter among the items of a list the method declares. A loop
+   through the parameter, or through such a list, gives its variable each item, so what the method does with it,
    such as `rec.get(f)`, is read with each item. A list the caller does not follow gives a part that is not known at
    the call, as a text the call does not know.
 4. **The variable of a loop.** A loop through any list that record 0180 follows, also one that the code writes out in
    the loop, gives its variable the text of each item, one way for each, where the loop does not assign it. Before, the
    variable was a text that is not known. A list of which nothing is known still gives a text that is not known. A
    variable holds at most 16 ways, as any text does (`MOST_TEXTS`): a loop through a list of more items gives the first
-   15 and a text that is not known for the others.
+   15 and a text that is not known for the others. Where a loop around the loop can change the list, by a use that
+   point 2 of record 0180 lets a list go by, a later round can go through more items, so the variable is also a text
+   that is not known. A loop is still read as if it ran once otherwise (record 0180): `String.join` of such a list
+   inside the loop around gives only the items of the first round.
 5. **Where the names stand and who reports them**, as rule 5 of record 0180 and rule 3 of record 0091 say: the
    characters of an item that is a literal of the caller stand where the caller writes them, and any other part of an
    item, as a text a record of custom metadata holds, stands where the call hands the list on. The caller reports the
@@ -72,31 +78,36 @@ runs, which an answer judges `breaks` (rule `Apex`, `text`, of `RULES`).
 ## Consequences
 
 - The test of the resolver holds a made-up copy of the form of the two methods of the class of the maintainer's org: a
-  list filled from the records of a custom metadata type and handed to a method that reads each field on two records.
-  It finds the field of the contact that a record names as an account shows it (`Name__pc`), where the list is handed
-  on. The same test holds a set handed to a method that joins it into a query, by the name of the class, a set the
-  caller fills before the call, a method that only hands the set on, a method that adds a name to a copy of it, and a
-  loop through a list the code writes out. A second test holds what lets a list go: a method that adds to it, keeps it
-  or assigns to its parameter, a call on a value, also on a variable named like the class, and a method that hands it
-  to `System.debug`, beside a method that only reads it.
+  list filled from the records of a custom metadata type and handed to a method that reads each field on two records. It
+  finds the field of the contact that a record names as an account shows it (`Glow__pc` in the test), where the list is
+  handed on. The same test holds a set handed to a method that joins it into a query, by the name of the class, a set
+  the caller fills before the call, a method that only hands the set on, a method that adds a name to a copy of it, and
+  a loop through a list the code writes out. A second test holds what lets a list go: a method that adds to it, keeps it
+  or assigns to its parameter, a call on a value, also on a variable named like the class, and a method that hands it to
+  `System.debug`, beside a method that only reads it. A third test holds a parameter that `addAll` puts among the items
+  of a set the method declares, joined and gone through in a loop; a method that adds to the list it is given, whose
+  calls read nothing of it; calls by the name of the class and on `this` that hand on a list the caller fills; a loop
+  inside a loop around it that adds to the list; and a virtual method of a global class, which lets the list go.
 - The test of the texts holds the items a loop gives, the list a parameter is at a call, also with items the method
   adds and with a call that gives a list of no item, and the parameter as the part a call may give where the method is
   reported.
 - On the eight public codebases, the analysis reports 172 references of Apex more and 16 fewer; the counts of
-  `extraction-corpora.test.ts` move with them. Each group was read against the source, and each is right `[read]`.
-  Most come from point 4: the fields of a set of texts that a method of NPSP declares, fills in and goes through in a
-  loop to build a query, as in `RD_RecurringDonations.strQueryRDNoWhere`, `BDI_ContactService.getSoqlSelectForContact`,
+  `extraction-corpora.test.ts` move with them. Each group was read against the source, and each is right `[read]`. Most
+  come from point 4: the fields of a set of texts that a method of NPSP declares, fills in and goes through in a loop to
+  build a query, as in `RD_RecurringDonations.strQueryRDNoWhere`, `BDI_ContactService.getSoqlSelectForContact`,
   `BDI_Donations` and `HH_Container_LCTRL.getAddresses`, read where the query runs, also at the calls of a method that
   gives the query back, and the fields of the honoree that `OPP_OpportunityContactRoles_TDTM` goes through. The others
   come from points 1 to 3: the lists that the tests of `DynamicSOQLRecipes` of Apex Recipes hand to
-  `simpleQueryBuilder`, a list that a test of Volunteers for Salesforce hands to `VOL_SharedCode.LookupContact`, and the sets of names of user
-  permissions that a test of NPSP hands to a method that puts each, after `Permissions`, on a permission set it builds.
-  The 16 fewer are `possible` references to an object, at a part that is not known in the method, whose call now
-  reports the names. The warnings move the same way, from a method to its calls where a call gives a list that is not
-  known.
-  In Nebula Logger, two methods go through a list of 17 names of fields the code writes out and read each on the
-  describe of an object that is not known: each method now warns for each of the first 15 names, which bears on fewer
-  answers than a name that is not known, and keeps its one warning for the others.
+  `simpleQueryBuilder`, a list that a test of Volunteers for Salesforce hands to `VOL_SharedCode.LookupContact`, and the
+  sets of names of user permissions that a test of NPSP hands to a method that puts each, after `Permissions`, on a
+  permission set it builds. The 16 fewer are `possible` references to an object, at a part that is not known in the
+  method, whose call now reports the names. Some of the 172 are `possible` references to an object at a call, where the
+  text the method builds holds a part that the call does not know either, such as four at calls of
+  `VOL_SharedCode.LookupContact` in Volunteers for Salesforce. The warnings move the same way, from a method to its
+  calls where a call gives a list that is not known. In Nebula Logger, two methods go through a list of 17 names of
+  fields the code writes out and read each on the describe of an object that is not known: each method now warns for
+  each of the first 15 names, which bears on fewer answers than a name that is not known, and keeps its one warning for
+  the others.
 - `docs/research/phase-3/since-the-draw.tsv` lists the 152 references of the sample of Phase 3 that the analysis
   reports now and did not when the sample was drawn, and the 15 it no longer reports, and the test of the sample holds
   the draw against them. None of the 400 references of the sample moves. The sample of the gate takes two new

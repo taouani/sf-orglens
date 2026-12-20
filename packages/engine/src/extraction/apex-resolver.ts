@@ -1141,6 +1141,11 @@ interface Context {
    * a later round can find (`FollowedMap.later`, decision record 0217).
    */
   later?: readonly Set<FollowedMap>[] | undefined;
+  /**
+   * For each loop of `loops`, the names its body uses as a list in a way that can change its items (`listsLetGo`): a
+   * later round can go through more of them (decision record 0219).
+   */
+  rounds?: readonly ReadonlySet<string>[] | undefined;
   /** Nothing is reported: the value of a constant is worked out for a use somewhere else. */
   readonly quiet: boolean;
   /** The type of what the body gives back: of a method, of the getter of a property, of a variable it sets. */
@@ -1763,6 +1768,8 @@ class Resolver implements ApexResolver {
    */
   private readsOnly(method: MethodInfo, index: number): boolean {
     if (method.builtin === true) return false;
+    // Code outside the snapshot can override a virtual method of a global class, and the override can keep the list.
+    if (method.modifiers.includes('virtual') && Resolver.globalAround(method.owner)) return false;
     const member = this.members.get(method.key);
     const syntax = member?.part.syntax;
     if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return false;
@@ -1811,6 +1818,12 @@ class Resolver implements ApexResolver {
       if (this.offers(at) || (at.global && Resolver.declares(at, method))) return true;
     }
     return this.offeredBelow(method, method.owner, new Set());
+  }
+
+  /** Whether a class, or a class around it, is global. */
+  private static globalAround(cls: ClassInfo): boolean {
+    for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) if (at.global) return true;
+    return false;
   }
 
   /** Whether a class extends or implements a type the snapshot does not hold, which code outside can hold it as. */
@@ -3119,19 +3132,22 @@ class Resolver implements ApexResolver {
    * before the loop gets in it drops the conditions on the records of the loop's variables (`assignText`, decision
    * record 0171).
    */
-  private loop(run: () => void): void {
+  private loop(bodies: readonly (Stmt | Expr | undefined)[], run: () => void): void {
     const ctx = this.context;
     const around = ctx.loops;
     const aroundLater = ctx.later;
+    const aroundRounds = ctx.rounds;
     const later = new Set<FollowedMap>();
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
+    ctx.rounds = [...(aroundRounds ?? []), listsLetGo(bodies, false)];
     try {
       run();
       for (const map of later) this.addedLater(map);
     } finally {
       ctx.loops = around;
       ctx.later = aroundLater;
+      ctx.rounds = aroundRounds;
     }
   }
 
@@ -3416,7 +3432,7 @@ class Resolver implements ApexResolver {
         this.inScope(() => {
           // A variable of the first part keeps its value from one round to the next, as one declared before the loop.
           for (const init of stmt.init) this.stmt(init);
-          this.loop(() => {
+          this.loop([stmt.cond, stmt.body, ...stmt.update], () => {
             if (stmt.cond !== undefined) this.ev(stmt.cond);
             // A loop runs its body any number of times. A text it changes is followed as if it ran it once or not.
             this.branches([
@@ -3433,13 +3449,19 @@ class Resolver implements ApexResolver {
         const iterable = this.asList(this.ev(stmt.iterable));
         const items = iterable.type;
         const declared = this.resolveType(stmt.type, this.context.cls);
-        this.loop(() => {
+        // A loop around this one that can change the list goes through it again with more items (decision record 0219).
+        const named = anchor(stmt.iterable);
+        const later =
+          named !== undefined && (this.context.rounds ?? []).some((names) => names.has(foldName(named.text)));
+        this.loop([stmt.body], () => {
           this.inScope(() => {
             // The variable of a loop is given each item, and keeps the type of the items where the loop does not
-            // assign it. Of a list of texts that is followed, it is each text of an item (decision record 0219).
+            // assign it. Of a list of texts that is followed, it is each text of an item, and a text that is not known
+            // where a later round of a loop around it can find more (decision record 0219).
             const again = assignments([stmt.body]).has(foldName(stmt.name.text));
-            const each =
+            const found =
               !again && iterable.list !== undefined && Resolver.holdsTexts(declared) ? itemsOf(iterable.list) : [];
+            const each = later && found.length > 0 ? distinct([...found, holeText(undefined, 'text')]) : found;
             const init =
               items.k === 'list' ? { type: items.of, ...(each.length > 0 ? { texts: each } : {}) } : undefined;
             this.bind(stmt.name, declared, init, !again);
@@ -3456,13 +3478,13 @@ class Resolver implements ApexResolver {
       case 'while':
         if (stmt.bodyFirst === true) {
           // `do { ... } while (cond)` runs its body once at least, and is followed as if it ran it once.
-          this.loop(() => {
+          this.loop([stmt.body, stmt.cond], () => {
             this.stmt(stmt.body);
             this.ev(stmt.cond);
           });
           return;
         }
-        this.loop(() => {
+        this.loop([stmt.cond, stmt.body], () => {
           // The condition runs before each round, as that of a `for` does.
           this.ev(stmt.cond);
           this.branches([
@@ -5837,8 +5859,9 @@ class Resolver implements ApexResolver {
       if (one.builtin === true) continue;
       const kinds = one.params.map((_, index) => {
         const type = this.paramType(one, index);
-        // A list of texts, whose items the method reads (decision record 0219).
-        if (type.k === 'list' && type.coll !== undefined && Resolver.holdsTexts(type.of)) return 'list';
+        // A list of texts that the method only reads, whose items it reads (decision record 0219). A list it can change
+        // is a part that is not known in the method, as it was before.
+        if (type.k === 'list') return this.readsOnly(one, index) ? 'list' : undefined;
         return type.k === 'prim' ? type.name : undefined;
       });
       const strings = kinds.map((kind) => kind === 'string' || kind === 'list');

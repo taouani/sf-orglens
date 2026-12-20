@@ -157,10 +157,11 @@ reference says, at that place, to that target, and the tier is one the decision 
   fields of `Opportunity`. The analysis does not follow `replace` and gives a `possible` read of `Opportunity`.
 
 The review of the pull request found number 151, which the author had read as right without a note, so other such
-references may stand among the 300 `[my reading]`. The file notes seven others: number 110 is at the call that gives the start of a name whose rest is a field of a custom
-setting (record 0091); numbers 117, 118, 174 and 175 are of `PerfLog__c`, which no file of NPSP defines, so they are
-`unresolved`, and the tests run their query only where the object exists; number 255 is a field of a lookup filter that
-is not active, which its file names all the same; number 266 is a property that the text of a query binds.
+references may stand among the 300 `[my reading]`. The file notes seven others: number 110 is at the call that gives the
+start of a name whose rest is a field of a custom setting (record 0091); numbers 117, 118, 174 and 175 are of
+`PerfLog__c`, which no file of NPSP defines, so they are `unresolved`, and the tests run their query only where the
+object exists; number 255 is a field of a lookup filter that is not active, which its file names all the same; number
+266 is a property that the text of a query binds.
 
 What the sample says and does not say:
 
@@ -183,9 +184,9 @@ a name that the file writes in its place is `confirmed`, also where no file of t
 the lookups to `Opportunity` and `Case` below are. Where the two readers differ, this note gives both readings, and the
 verdict is decided with the maintainer (record 0148).
 
-Of the 30, 16 are of XML and 14 of Apex; 20 are `confirmed`, 9 `probable` and one, number 157, `possible`, which is one of
-the less precise ones above. By kind: 10 roll-up summaries, 7 standard fields, 7 tokens of fields, 6 lookups and 4 names
-in texts, and none of a rule that is not active or of a lookup filter, which the seed did not draw.
+Of the 30, 16 are of XML and 14 of Apex; 20 are `confirmed`, 9 `probable` and one, number 157, `possible`, which is one
+of the less precise ones above. By kind: 10 roll-up summaries, 7 standard fields, 7 tokens of fields, 6 lookups and 4
+names in texts, and none of a rule that is not active or of a lookup filter, which the seed did not draw.
 
 | n | Where | From | Says | To | Tier | Way | Kinds | With the model |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -346,12 +347,12 @@ came into the sample and that one went out, as the draw says a reference that la
 ## Record 0219
 
 Record 0219 reads at each call a list of texts that a method only reads, and gives the variable of a loop through a list
-that is followed each item. It adds 152 references with the way `text` and takes 15 away, in Apex Recipes, NPSP and
-V4S, all of the kind `name-in-text`, and 42 of the added ones also of the kind `standard-field`. The 15 are `possible`
-references to an object in a method, 14 of them reads, whose calls now name the fields. The codebases hold 28,421 references of the seven kinds
-now, 3,176 of them names in texts `[run]`. Two of them rank before the last reference that the kind `name-in-text` took,
-so they came into the sample and the last two of that kind went out. `pnpm run corpora:gate draw` gives the sample of the
-file now, and `extraction-corpora-gate-sample.test.ts` holds it `[run]`.
+that is followed each item. It adds 152 references with the way `text` and takes 15 away, in Apex Recipes, NPSP and V4S,
+all of the kind `name-in-text`, and 42 of the added ones also of the kind `standard-field`. The 15 are `possible`
+references to an object in a method, 14 of them reads, whose calls now name the fields. The codebases hold 28,421
+references of the seven kinds now, 3,176 of them names in texts `[run]`. Two of them rank before the last reference that
+the kind `name-in-text` took, so they came into the sample and the last two of that kind went out. `pnpm run
+corpora:gate draw` gives the sample of the file now, and `extraction-corpora-gate-sample.test.ts` holds it `[run]`.
 
 - **In came number 144**, NPSP, `HH_Container_LCTRL.cls:813:63`, a read of `Address__c.MailingPostalCode__c`,
   `probable`. The method declares a set of names of fields with this one among them, goes through it in a loop that

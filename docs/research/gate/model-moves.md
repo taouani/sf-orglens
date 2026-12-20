@@ -127,9 +127,10 @@ moves, the tiers and the targets stay, and the warnings without and with the mod
 and 4 in NPSP, as the record says of its warnings.
 
 Drawn again from the 1,522, one of the 20 writes ranks among the 50 lowest of the seed, now number 35, and the one that
-ranked last before goes out, number 19 of the draw before, a token of `ApexTrigger` in Nebula Logger; the numbers 20 to 35 before are one lower. `[read]` The new one is right: the
-test hands the set to the method, which writes `PermissionsCreateDashboardFolders` where the describe of a permission
-set holds that field. The other 49 keep their verdicts.
+ranked last before goes out, number 19 of the draw before, a token of `ApexTrigger` in Nebula Logger; the numbers 20 to
+35 before are one lower. `[read]` The new one is right: the test hands the set to the method, which writes
+`PermissionsCreateDashboardFolders` where the describe of a permission set holds that field. The other 49 keep their
+verdicts.
 
 ## The samples with the model
 

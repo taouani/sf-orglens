@@ -297,17 +297,28 @@ function spreadAs(piece: Piece, how: 'each' | { readonly between: Texts }): Piec
   return piece.param === undefined ? rest : { ...rest, spread: how };
 }
 
+/**
+ * An item of a list that is the list a parameter is, as `addAll` of the parameter puts it among the items of another
+ * list (`appendedAll`, decision record 0219), as it stands for what `how` makes of the list: an item of its own
+ * otherwise.
+ */
+function spreadItem(item: Piece[], how: 'each' | { readonly between: Texts }): Piece[] {
+  const [only, more] = item;
+  return only?.k === 'hole' && only.spread === 'list' && more === undefined ? [spreadAs(only, how)] : item;
+}
+
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
   for (const text of distinct(list)) {
     const { before, items } = partsOf(text);
     // The items a method adds to the list a parameter is follow the items the call gives, with `between` before the
-    // first of them too, also where the call gives none: that puts `between` before a text, and no name changes.
+    // first of them too, also where the call gives none: that puts `between` before a text, and no name changes. The
+    // same holds of the items of a parameter that `addAll` put among the items of a list.
     const ofParam = before.some((piece) => piece.k === 'hole' && piece.spread === 'list');
     let made: Texts = [before.map((piece) => spreadAs(piece, { between }))];
     items.forEach((item, index) => {
-      made = joined(index > 0 || ofParam ? joined(made, between) : made, [item]);
+      made = joined(index > 0 || ofParam ? joined(made, between) : made, [spreadItem(item, { between })]);
     });
     all.push(...made);
   }
@@ -324,7 +335,7 @@ export function itemsOf(list: Texts): Texts {
   for (const text of distinct(list)) {
     const { before, items } = partsOf(text);
     if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
-    all.push(...items);
+    all.push(...items.map((item) => spreadItem(item, 'each')));
   }
   return distinct(all);
 }
