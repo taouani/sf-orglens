@@ -229,6 +229,35 @@ describe('orglens impact', () => {
     ).toHaveLength(2);
   });
 
+  it('says that a field as an account shows it is the field of the contact the answer is about', async () => {
+    // Decision record 0218. `access` takes the name the same way.
+    const dir = await fixtureWorkspace((at) => {
+      const fields = join(at, OBJECTS, 'Contact', 'fields');
+      mkdirSync(fields, { recursive: true });
+      writeFileSync(
+        join(fields, 'Glow__c.field-meta.xml'),
+        '<?xml version="1.0" encoding="UTF-8"?>\n<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">\n' +
+          '    <fullName>Glow__c</fullName>\n    <label>Glow</label>\n    <type>Text</type>\n</CustomField>\n',
+      );
+    });
+    const field = 'CustomField:contact.glow__c';
+    const said =
+      'Account.Glow__pc is a field of the contact as an account shows it: the answer is about Contact.Glow__c.';
+    const impact = (await orglens(dir, ['impact', ' Account.Glow__pc'])).stdout.split('\n');
+    expect(impact.slice(0, 2)).toEqual([
+      `What refers to ${field} (Contact.Glow__c), in snapshot #1 of "fixture".`,
+      said,
+    ]);
+    const access = (await orglens(dir, ['access', 'Account.Glow__pc'])).stdout.split('\n');
+    expect(access.slice(0, 2)).toEqual([
+      `Who is given access to ${field} (Contact.Glow__c), in snapshot #1 of "fixture".`,
+      said,
+    ]);
+    expect((await orglensJson(dir, ['impact', 'Account.Glow__pc'])).data).toMatchObject({ component: { key: field } });
+    // Asked by the name of the contact, the answer has no such line.
+    expect((await orglens(dir, ['impact', 'Contact.Glow__c'])).stdout).not.toContain('as an account shows it');
+  });
+
   it('says how an initialiser is followed, through the constructors of its class or the class', async () => {
     // Decision record 0098. The fixture project has no initialiser: four classes are written for it. A static
     // initialiser of a class with a constructor and an instance initialiser of a class without one read a variable.

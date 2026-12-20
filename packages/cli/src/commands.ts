@@ -2575,7 +2575,10 @@ export async function impact(
   const { failOn } = options;
   return {
     data: report,
-    lines: impactLines(report, options.calls !== false, failOn),
+    lines: afterFirst(
+      impactLines(report, options.calls !== false, failOn),
+      shownOnAccount(component, report.component),
+    ),
     // The answer is there. It may miss something of a type it covers, which a script must be able to tell. A gate that a
     // verdict breaches says no, whatever else the answer may miss (decision record 0123).
     exitCode:
@@ -2797,6 +2800,25 @@ export function accessLines(report: AccessReport): string[] {
   return lines;
 }
 
+/**
+ * Where a field as an account shows it, `Account.Level__pc`, found the field of the contact (decision record 0218), a
+ * line that says so: the answer is about a component of another name.
+ */
+function shownOnAccount(asked: string, component: { readonly key: string; readonly name: string | null }): string[] {
+  const named = asked.trim();
+  return /^(?:customfield:)?(?:account|personaccount|businessaccount)\.\w+__pc$/i.test(named) &&
+    component.key.toLowerCase().startsWith('customfield:contact.')
+    ? [
+        `${named} is a field of the contact as an account shows it: the answer is about ${component.name ?? component.key}.`,
+      ]
+    : [];
+}
+
+/** The lines, with more after the first. */
+function afterFirst(lines: readonly string[], more: readonly string[]): string[] {
+  return [...lines.slice(0, 1), ...more, ...lines.slice(1)];
+}
+
 /** Answers who is given access to a component, and for an object or a field the code that reads or writes it. */
 export async function access(context: Context, component: string, options: AccessCommandOptions): Promise<Outcome> {
   const snapshotId = snapshotNumber(options.snapshot);
@@ -2805,7 +2827,7 @@ export async function access(context: Context, component: string, options: Acces
   const report = await workspace.access(source, component, { snapshot: snapshotId });
   return {
     data: report,
-    lines: accessLines(report),
+    lines: afterFirst(accessLines(report), shownOnAccount(component, report.component)),
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
   };
 }

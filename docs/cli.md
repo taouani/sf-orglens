@@ -1665,10 +1665,17 @@ way and none of them is an object, the command ends with `COMPONENT_AMBIGUOUS` a
 each of them by its type and its name, such as `ApexClass:InvoiceList` and `LightningComponentBundle:invoiceList`, or by
 its key where its type and its name would fit more than one: a method and a variable of the same name, which Apex
 allows. Decision records [0064](adr/0064-a-name-alone-that-fits-an-object-means-the-object.md) and
-[0082](adr/0082-what-phase-2-left-open-about-flows-comes-first.md) say why. The snapshot also knows a component that it
-does not hold and that something in it refers to, such as a standard field: `orglens impact Account.Name` works in a
-repository that has no file for that field. A component of that kind whose type is neither in the snapshot nor known to
-OrgLens by name is not found by its name alone: name it with its type.
+[0082](adr/0082-what-phase-2-left-open-about-flows-comes-first.md) say why. On an org with person accounts, a custom
+field of the contact shows on the account as `Level__pc`, and Salesforce keeps it once, as `Contact.Level__c`. Where the
+snapshot knows no component of the name, `Account.Level__pc`, also with `PersonAccount.` or `BusinessAccount.` in
+front or after `CustomField:`, finds that field of the contact. The first line of the answer and `component` name it,
+and the line below the first one says that the name is of that field as an account shows it (decision record
+[0218](adr/0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)). `access` takes the name the same
+way.
+
+The snapshot also knows a component that it does not hold and that something in it refers to, such as a standard field:
+`orglens impact Account.Name` works in a repository that has no file for that field. A component of that kind whose
+type is neither in the snapshot nor known to OrgLens by name is not found by its name alone: name it with its type.
 
 **What the answer holds.**
 
@@ -2262,7 +2269,9 @@ What is not done, and what a user should know:
 [0131](adr/0131-the-answer-about-access.md)): the profiles and the permission sets that grant it, the permission set
 groups that hold such a set, and what the muting permission sets of a group take away. For an object or a field, it also
 names what can give access without a grant, and each read and write of it in Apex, with the keyword of sharing of the
-class, the version of the API of its file and how the statement runs where the code says so. It reads only.
+class, the version of the API of its file and how the statement runs where the code says so. It reads only. A custom
+field of the contact can be asked as an account shows it, `Account.Level__pc`, as for `impact`, and the line below the
+first one then says so (decision record [0218](adr/0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)).
 
 ```
 $ orglens access Invoice__c.Amount__c

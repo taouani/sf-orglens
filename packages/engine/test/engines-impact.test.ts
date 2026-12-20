@@ -1082,9 +1082,24 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       holds(rule(same)),
       holds(permission),
       holds(resource),
+      holds(field('Contact.Glow__c')),
+      holds(field('Contact.ns__Wick__c')),
+      holds(field('Contact.Shown__c')),
+      holds(field('PersonAccount.Shown__pc')),
     ]);
     const found = (named: string, types: readonly string[] = []): string =>
       findComponent(graph, named, types).component.key;
+    // A field of the contact, named as an account, a person account or a business account shows it (decision record
+    // 0218), in any case and with the prefix of a package, but not as another object shows it.
+    expect(found('Account.Glow__pc')).toBe(field('Contact.Glow__c'));
+    expect(found('customfield:PERSONACCOUNT.glow__PC')).toBe(field('Contact.Glow__c'));
+    expect(found('BusinessAccount.ns__Wick__pc')).toBe(field('Contact.ns__Wick__c'));
+    expect(codeOf(() => found('Lead.Glow__pc'))).toBe('COMPONENT_NOT_FOUND');
+    expect(codeOf(() => found('Account.Glow__c'))).toBe('COMPONENT_NOT_FOUND');
+    expect(codeOf(() => found('Account.Gone__pc'))).toBe('COMPONENT_NOT_FOUND');
+    // A component the snapshot holds under that name is the one the name finds.
+    expect(found('PersonAccount.Shown__pc')).toBe(field('PersonAccount.Shown__pc'));
+    expect(found('Account.Shown__pc')).toBe(field('Contact.Shown__c'));
     expect(found(A)).toBe(A);
     expect(found('CustomField:Thing__c.A__c')).toBe(A);
     expect(found('customfield:THING__C.a__C')).toBe(A);

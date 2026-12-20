@@ -44,6 +44,7 @@ import {
   type ConfidenceTier,
   type Reference,
 } from '../core/references.ts';
+import { PERSON_ACCOUNT_OBJECTS } from '../extraction/model.ts';
 import type { GraphComponent, GraphEdge, GraphLink, SnapshotGraph } from '../store/graph.ts';
 
 /** A component as an answer names it. */
@@ -886,6 +887,19 @@ function holdsKeys(type: string): boolean {
 }
 
 /**
+ * `Account.Level__pc`, also after `CustomField:`: a custom field of the contact as an account, a person account or a
+ * business account shows it, which the snapshot holds as the field of the contact, `Contact.Level__c` (decision records
+ * 0041, 0075 and 0218). The name of that field, or `null` for any other name.
+ */
+function contactFieldOf(text: string): string | null {
+  const match = /^(?:customfield:)?(\w+)\.(\w+)__pc$/i.exec(text);
+  const [, object, field] = match ?? [];
+  return object === undefined || field === undefined || !PERSON_ACCOUNT_OBJECTS.has(foldName(object))
+    ? null
+    : `Contact.${field}__c`;
+}
+
+/**
  * Every component a name fits, as `findComponent` reads the name, sorted by key. A name with a type is looked for
  * in that type only, and a key is the component it names.
  */
@@ -928,6 +942,9 @@ function candidatesOf(graph: SnapshotGraph, text: string, types: readonly string
  * `membersNamed` says. A method named without its parameters is all its overloads, and so is a constructor
  * (decision record 0098).
  *
+ * A custom field of the contact that an account shows as `Name__pc` is found by that name too, `Account.Name__pc`,
+ * where the snapshot knows no component of that name itself (decision record 0218).
+ *
  * A name alone is looked for in every type of `types` and in every type the engine knows by name. A name that
  * fits an object and other components means the object, and the others are named with it: the file of the
  * workflow rules of an object has the name of the object (decision record 0064). A name that fits a flow and its
@@ -944,7 +961,9 @@ export function findComponent(graph: SnapshotGraph, named: string, types: readon
     });
   if (text === '') throw notFound();
 
-  const candidates = candidatesOf(graph, text, types);
+  let candidates = candidatesOf(graph, text, types);
+  const contact = candidates.length === 0 ? contactFieldOf(text) : null;
+  if (contact !== null) candidates = candidatesOf(graph, `CustomField:${contact}`, types);
   const [first, second] = candidates;
   if (first === undefined) throw notFound();
   if (second === undefined) return { component: first.found, sameName: [], overloads: first.overloads };
