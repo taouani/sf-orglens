@@ -24,7 +24,8 @@ knew no component `Account.Level__pc`. The same question about `Contact.Level__c
 1. **A name of a field of an account, a person account or a business account that ends in `__pc`**, in any case of
    letters, alone or after `CustomField:`, finds the custom field of the contact of the same name with `__c`, as records
    0041 and 0075 read it, with the objects of `PERSON_ACCOUNT_OBJECTS` of the model: `Account.Level__pc` and
-   `PersonAccount.ns__Level__pc` find `Contact.Level__c` and `Contact.ns__Level__c`. `impact` and `access`, which find a component by `findComponent`, take it.
+   `PersonAccount.ns__Level__pc` find `Contact.Level__c` and `Contact.ns__Level__c`. `impact` and `access`, which find
+   a component by `findComponent`, take it.
 2. **Only where the name finds nothing as it is written.** A snapshot that knows a component of that name, as one in
    which a file defines the field on a person account (record 0075), or one that the resolver of Apex made of a name it
    could not take for the contact's, answers about that component, as before.
