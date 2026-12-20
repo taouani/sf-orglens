@@ -1796,6 +1796,47 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
   },
 );
 
+describe('a question about a field of the contact named as an account shows it', () => {
+  it('finds the field of the contact, for impact and access alike (decision record 0218)', async () => {
+    const root = temp.next();
+    const project = join(root, 'billing', 'force-app', 'main', 'default');
+    mkdirSync(join(project, 'objects', 'Contact', 'fields'), { recursive: true });
+    mkdirSync(join(project, 'classes'), { recursive: true });
+    const xml = (type: string, body: string): string =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<${type} xmlns="http://soap.sforce.com/2006/04/metadata">\n${body}</${type}>\n`;
+    writeFileSync(
+      join(project, 'objects', 'Contact', 'fields', 'Glow__c.field-meta.xml'),
+      xml('CustomField', '    <fullName>Glow__c</fullName>\n    <label>Glow</label>\n    <type>Text</type>\n'),
+    );
+    writeFileSync(
+      join(project, 'classes', 'Glower.cls'),
+      'public class Glower {\n    public static Object read(Account a) { return a.Glow__pc; }\n}\n',
+    );
+    writeFileSync(
+      join(project, 'classes', 'Glower.cls-meta.xml'),
+      xml('ApexClass', '    <apiVersion>62.0</apiVersion>\n    <status>Active</status>\n'),
+    );
+    writeFileSync(
+      join(root, 'billing', 'sfdx-project.json'),
+      '{"packageDirectories":[{"path":"force-app","default":true}],"sourceApiVersion":"62.0"}\n',
+    );
+    writeFileSync(
+      join(root, 'orglens.toml'),
+      'schema_version = 1\n[sources.billing]\nkind = "git"\nrepo = "billing"\n',
+    );
+    const workspace = await openWorkspace({ root, env: {} });
+    await workspace.snapshot('billing');
+    const glow = buildKey({ type: 'CustomField', fullName: 'Contact.Glow__c' });
+    const asked = await workspace.impact('billing', 'Contact.Glow__c');
+    expect(asked.component.key).toBe(glow);
+    expect(asked.results.map((result) => result.key)).toContain('ApexClass:glower#method:read(account)');
+    for (const named of ['Account.Glow__pc', 'CustomField:PersonAccount.GLOW__PC']) {
+      expect(timeless(await workspace.impact('billing', named))).toEqual(timeless(asked));
+      expect((await workspace.access('billing', named)).component.key).toBe(glow);
+    }
+  }, 60_000);
+});
+
 /** NPSP, a public codebase of `fixtures/corpora.toml`, where `pnpm run corpora:fetch` downloaded it. */
 const NPSP = join(import.meta.dirname, '../../../.corpora/npsp');
 

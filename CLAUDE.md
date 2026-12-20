@@ -537,6 +537,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   means the object in an impact question, and the answer names the others (`sameName`, decision record 0064). A
   name that fits a flow and the definition an org lists under its name, and nothing else, means the flow (decision
   record 0082). Any other name that fits several components and no object is the error `COMPONENT_AMBIGUOUS`.
+  `Account.Level__pc`, also of a person or a business account, finds the field `Level__c` of the contact where the
+  snapshot knows no component of that name, and the text says so (`contactFieldOf`, decision record 0218).
 - A snapshot is analysed from the files it holds (`api/analysis.ts`, decision record 0043): `snapshot` stores
   first and analyses what it stored, and `analyse` does the same for a snapshot that is already there. Whether
   a snapshot is `complete` or `partial` says what was read. Whether its analysis is complete is said by the

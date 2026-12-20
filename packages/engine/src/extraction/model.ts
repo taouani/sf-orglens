@@ -137,7 +137,7 @@ export const PERSON_ACCOUNT_FIELD = /__pc$/i;
  * The objects that show the fields of the contact of a person account, by folded name: the account, and the two
  * objects under which an org with person accounts hands out parts of the account (decision record 0075).
  */
-const PERSON_ACCOUNT_OBJECTS: ReadonlySet<string> = new Set(['account', 'personaccount', 'businessaccount']);
+export const PERSON_ACCOUNT_OBJECTS: ReadonlySet<string> = new Set(['account', 'personaccount', 'businessaccount']);
 
 /** The object of the record that holds a relationship. */
 const SELF = '';

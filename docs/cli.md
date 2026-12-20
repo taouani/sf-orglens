@@ -1665,10 +1665,17 @@ way and none of them is an object, the command ends with `COMPONENT_AMBIGUOUS` a
 each of them by its type and its name, such as `ApexClass:InvoiceList` and `LightningComponentBundle:invoiceList`, or by
 its key where its type and its name would fit more than one: a method and a variable of the same name, which Apex
 allows. Decision records [0064](adr/0064-a-name-alone-that-fits-an-object-means-the-object.md) and
-[0082](adr/0082-what-phase-2-left-open-about-flows-comes-first.md) say why. The snapshot also knows a component that it
-does not hold and that something in it refers to, such as a standard field: `orglens impact Account.Name` works in a
-repository that has no file for that field. A component of that kind whose type is neither in the snapshot nor known to
-OrgLens by name is not found by its name alone: name it with its type.
+[0082](adr/0082-what-phase-2-left-open-about-flows-comes-first.md) say why. On an org with person accounts, a custom
+field of the contact shows on the account as `Level__pc`, and Salesforce keeps it once, as `Contact.Level__c`. Where the
+snapshot knows no component of the name, `Account.Level__pc`, also with `PersonAccount.` or `BusinessAccount.` in
+front or after `CustomField:`, finds that field of the contact. The first line of the answer and `component` name it,
+and the line below the first one says that the name is of that field as an account shows it (decision record
+[0218](adr/0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)). `access` takes the name the same
+way.
+
+The snapshot also knows a component that it does not hold and that something in it refers to, such as a standard field:
+`orglens impact Account.Name` works in a repository that has no file for that field. A component of that kind whose
+type is neither in the snapshot nor known to OrgLens by name is not found by its name alone: name it with its type.
 
 **What the answer holds.**
 
