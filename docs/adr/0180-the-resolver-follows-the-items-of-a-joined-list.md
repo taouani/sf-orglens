@@ -11,7 +11,9 @@
   the key gives as what an analyser reports that does not follow a list need not be found where the analysis finds the
   names of that list
 - Changed by: [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md), in point 8: a map of texts to lists of
-  texts is followed where that record says so
+  texts is followed where that record says so; and [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in
+  points 2 and 8: a call of a method of the snapshot that only reads a list does not let it go, and the variable of a
+  loop through a list that is followed holds each item
 
 ## Context
 

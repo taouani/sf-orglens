@@ -331,7 +331,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       sosl: 16,
       tab: 1,
       tag: 7,
-      text: 55,
+      text: 60,
       token: 20,
       type: 1069,
       value: 12,
@@ -376,7 +376,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 86 },
+    issues: { PATH_NOT_FOLLOWED: 118 },
   },
   npsp: {
     components: 29_761,
@@ -419,14 +419,14 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 1981,
+      text: 2125,
       token: 6368,
       type: 26_265,
       value: 318,
       'value-set': 2,
     },
     // One `NAME_NOT_READ` is a component that a page creates with Lightning Out by a variable (decision record 0209).
-    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1865, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1871, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -501,7 +501,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 197,
+      text: 205,
       token: 322,
       type: 1022,
     },
@@ -1147,15 +1147,15 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
  * warnings fewer, Nebula Logger 2 and 2, NPSP 20 (one of them `possible`) and 19, and EDA 8 and 8.
  */
 const TEXTS: Readonly<Record<string, TextWork>> = {
-  'apex-recipes': { written: 12, metadata: 2, built: 40, possible: 1, pathsNotFollowed: 27 },
+  'apex-recipes': { written: 12, metadata: 2, built: 46, possible: 0, pathsNotFollowed: 27 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 183, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 423 },
-  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 58 },
-  npsp: { written: 507, metadata: 74, built: 944, possible: 270, pathsNotFollowed: 1460 },
+  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
+  npsp: { written: 507, metadata: 74, built: 1101, possible: 257, pathsNotFollowed: 1466 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 196 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 196 },
 };
 
 /**
@@ -1521,7 +1521,7 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
       'system system-mode': 40,
       // The texts of five queries that read fields of the document of a link run with `AccessLevel.USER_MODE`: the model
       // of the standard objects says where the relationship `ContentDocument` leads (decision record 0187).
-      'user access-level': 38,
+      'user access-level': 43,
       'user as-user': 10,
       'user strip-inaccessible': 1,
       'user user-mode': 93,
@@ -1915,10 +1915,14 @@ describe('the analysis of the public codebases', () => {
             file?.keywords.add(sharing);
           }
           for (const reference of one.references) {
-            const { runs, how } = reference.attrs ?? {};
+            const { runs, how, mark } = reference.attrs ?? {};
             if (typeof runs !== 'string' || typeof how !== 'string') continue;
             statements.push(`${runs} ${how}`);
-            if (file !== undefined && runs !== 'system') file.marked = true;
+            // The mark stands in the file of the method that runs a text or a list a call hands it, where that is
+            // another file (decision records 0130 and 0219).
+            const markedIn = typeof mark === 'object' && mark !== null && 'file' in mark ? mark['file'] : undefined;
+            const elsewhere = typeof markedIn === 'string' ? files.get(markedIn) : file;
+            if (elsewhere !== undefined && runs !== 'system') elsewhere.marked = true;
           }
         }
         const code = tree.files.filter((path) => path.endsWith('.cls'));

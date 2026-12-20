@@ -5443,6 +5443,456 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads at each call what a method does with a list of texts it is handed and only reads (decision record 0219)', () => {
+    // A made-up copy of the form of a class of the maintainer's org: a list of fields that the records of a custom
+    // metadata type hold, handed to a method that reads each field it names on two records.
+    const analysis = analysed((source) => {
+      source.field('Contact', 'Glow__c', '<type>Text</type>');
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Lit__c', '<type>Checkbox</type>');
+      source.metadataRecord('Beacon', 'Lamp', { Target__c: 'Account', Field__c: 'Glow__pc' });
+      source.metadataRecord('Beacon', 'Taper', { Target__c: 'Account', Field__c: 'Rating' });
+      source.apexClass(
+        'Lantern',
+        code(
+          'public class Lantern {',
+          '    public static void sync(List<Account> recs, Map<Id, Account> old) {',
+          '        List<String> fields = new List<String>();',
+          '        if (old != null)',
+          "            for (Beacon__mdt row : [SELECT Field__c FROM Beacon__mdt WHERE Target__c = 'Account' AND Lit__c = true])",
+          '                fields.add(row.Field__c);',
+          '        for (Account rec : recs)',
+          '            if (changed(rec, old, fields))',
+          '                System.debug(rec);',
+          '    }',
+          '    static Boolean changed(Account rec, Map<Id, Account> old, List<String> fields) {',
+          '        if (old == null) return true;',
+          '        Account prev = old.get(rec.Id);',
+          '        for (String f : fields)',
+          '            if (rec.get(f) != prev.get(f))',
+          '                return true;',
+          '        return false;',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Torch',
+        code(
+          'public class Torch {',
+          '    static List<Invoice__c> fetch(Set<String> fields) {',
+          "        return Database.query('SELECT ' + String.join(new List<String>(fields), ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static List<Invoice__c> passOn(Set<String> fields, String extra) {',
+          '        return fetch(fields);',
+          '    }',
+          '    static List<Invoice__c> fetchWith(Set<String> fields) {',
+          '        List<String> all = new List<String>(fields);',
+          "        all.add('Name');",
+          "        return Database.query('SELECT ' + String.join(all, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void run() {',
+          "        Torch.fetch(new Set<String>{ 'Amount__c' });",
+          "        Set<String> more = new Set<String>{ 'Status__c' };",
+          "        more.add('Name');",
+          "        passOn(more, 'x');",
+          "        fetchWith(new Set<String>{ 'Status__c' });",
+          "        for (String name : new List<String>{ 'Amount__c', 'Account__c' })",
+          '            System.debug(new Invoice__c().get(name));',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // Each field the records hold is read where the list is handed over, once for each record; the method that
+      // reads them says nothing of the list on its own, as only calls of the snapshot reach it.
+      'lantern#method:sync(list<account>,map<id,account>) 8:35 reads CustomField:account.rating probable',
+      'lantern#method:sync(list<account>,map<id,account>) 8:35 reads CustomField:contact.glow__c probable',
+      'torch#method:fetch(set<string>) 3:95 reads CustomObject:invoice__c probable',
+      // A method that adds a name to a copy of the list reads that name itself, and its calls the names they give.
+      'torch#method:fetchwith(set<string>) 10:18 reads CustomField:invoice__c.name probable',
+      'torch#method:fetchwith(set<string>) 11:74 reads CustomObject:invoice__c probable',
+      // A call by the name of the class, a set that is added to before the call, a list handed on by a method that
+      // only hands it on, a list a method adds to, and a loop through a list written in the code: each name where its
+      // characters stand.
+      'torch#method:run() 14:39 reads CustomField:invoice__c.amount__c probable',
+      'torch#method:run() 15:46 reads CustomField:invoice__c.status__c probable',
+      'torch#method:run() 16:19 reads CustomField:invoice__c.name probable',
+      'torch#method:run() 18:37 reads CustomField:invoice__c.status__c probable',
+      'torch#method:run() 19:47 reads CustomField:invoice__c.amount__c probable',
+      'torch#method:run() 19:60 reads CustomField:invoice__c.account__c probable',
+    ]);
+  });
+
+  it('lets a list go where a method it is handed to can change it or keep it (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kindle',
+        code(
+          'public class Kindle {',
+          '    static List<String> kept;',
+          "    static void more(List<String> fields) { fields.add('Status__c'); }",
+          '    static void keep(List<String> fields) { kept = fields; }',
+          '    static void swap(List<String> fields) { fields = new List<String>(); }',
+          "    void check(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '    static void read(List<String> fields) { System.debug(fields.size()); }',
+          '    static void print(List<String> fields) { System.debug(fields); }',
+          '    static void added() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        more(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void held() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        keep(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void swapped() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        swap(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void onValue() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        new Kindle().check(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void shadowed() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        Kindle kindle = new Kindle();',
+          '        kindle.check(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void outside() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        read(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void printed() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        print(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A method that adds to the list, keeps it or assigns to its parameter lets it go, and so does a call on a
+      // value, also on a variable named like the class: what the list holds is then not known, and the query reads
+      // its object `possible`.
+      'kindle#method:added() 12:48 reads CustomObject:invoice__c possible',
+      'kindle#method:added() 12:65 reads CustomObject:invoice__c probable',
+      'kindle#method:held() 17:48 reads CustomObject:invoice__c possible',
+      'kindle#method:held() 17:65 reads CustomObject:invoice__c probable',
+      'kindle#method:onvalue() 27:48 reads CustomObject:invoice__c possible',
+      'kindle#method:onvalue() 27:65 reads CustomObject:invoice__c probable',
+      // A method that only reads the list keeps it.
+      'kindle#method:outside() 36:45 reads CustomField:invoice__c.amount__c probable',
+      'kindle#method:outside() 38:65 reads CustomObject:invoice__c probable',
+      // A method that hands the list to something the snapshot does not hold, here System.debug, lets it go too.
+      'kindle#method:printed() 43:48 reads CustomObject:invoice__c possible',
+      'kindle#method:printed() 43:65 reads CustomObject:invoice__c probable',
+      'kindle#method:shadowed() 33:48 reads CustomObject:invoice__c possible',
+      'kindle#method:shadowed() 33:65 reads CustomObject:invoice__c probable',
+      'kindle#method:swapped() 22:48 reads CustomObject:invoice__c possible',
+      'kindle#method:swapped() 22:65 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('reads a list a method copies, keeps the rule of 0091 for a list it changes, and minds a later round (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Cinder',
+        code(
+          'public class Cinder {',
+          '    static List<Invoice__c> fetch(Set<String> extra) {',
+          "        Set<String> all = new Set<String>{ 'Id' };",
+          '        all.addAll(extra);',
+          "        return Database.query('SELECT ' + String.join(new List<String>(all), ',') + ' FROM Invoice__c');",
+          '    }',
+          '    static void scan(List<String> extra) {',
+          "        List<String> all = new List<String>{ 'Name' };",
+          '        all.addAll(extra);',
+          '        for (String f : all) System.debug(new Invoice__c().get(f));',
+          '    }',
+          '    static void more(List<String> fields) {',
+          "        fields.add('Id');",
+          "        Database.query('SELECT ' + String.valueOf(fields) + ' FROM Invoice__c');",
+          '    }',
+          "    static void sjoin(List<String> fields) { Database.query('SELECT ' + String.join(fields, ',') + ' FROM Invoice__c'); }",
+          '    void read(List<String> fields) { for (String f : fields) System.debug(new Invoice__c().get(f)); }',
+          '    static void run() {',
+          "        Set<String> f = new Set<String>{ 'Amount__c' };",
+          '        fetch(f);',
+          "        scan(new List<String>{ 'Status__c' });",
+          "        more(new List<String>{ 'Amount__c' });",
+          '    }',
+          '    void named() {',
+          "        List<String> a = new List<String>{ 'Amount__c' };",
+          "        List<String> b = new List<String>{ 'Status__c' };",
+          '        Cinder.sjoin(a);',
+          '        this.read(b);',
+          '    }',
+          '    static void nested() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          '            for (String f : fs) System.debug(new Invoice__c().get(f));',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Flare',
+        code(
+          'global virtual class Flare {',
+          "    global virtual void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '    void call() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        look(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A set the method declares, to which it adds what it is given, is joined: the call reads what it gives, where
+      // its characters stand, and the loop through such a list goes through the items the call gives too.
+      'cinder#method:fetch(set<string>) 5:92 reads CustomObject:invoice__c probable',
+      // A method that changes the list it is given says what it does with it, as before the record, and its calls
+      // read nothing of it.
+      'cinder#method:more(list<string>) 14:51 reads CustomObject:invoice__c possible',
+      'cinder#method:more(list<string>) 14:68 reads CustomObject:invoice__c probable',
+      // A call by the name of the class and one on `this` hand on a list the member follows.
+      'cinder#method:named() 25:45 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:named() 26:45 reads CustomField:invoice__c.status__c probable',
+      // A later round of the loop around goes through more items: the variable is also a text that is not known.
+      'cinder#method:nested() 31:46 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:nested() 33:67 reads CustomObject:invoice__c possible',
+      'cinder#method:run() 19:43 reads CustomField:invoice__c.amount__c probable',
+      'cinder#method:run() 21:33 reads CustomField:invoice__c.status__c probable',
+      'cinder#method:scan(list<string>) 8:47 reads CustomField:invoice__c.name probable',
+      'cinder#method:sjoin(list<string>) 16:107 reads CustomObject:invoice__c probable',
+      // Code outside the snapshot can override a virtual method of a global class and keep the list.
+      'flare#method:call() 6:48 reads CustomObject:invoice__c possible',
+      'flare#method:call() 6:65 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('reports at the call a list the caller does not follow, and a list a later round changes (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Ash',
+        code(
+          'public class Ash {',
+          '    List<String> fields;',
+          '    Ash(List<String> fields) { for (String f : fields) System.debug(new Invoice__c().get(f)); }',
+          '    static Boolean changed(Invoice__c rec, List<String> fields) {',
+          '        for (String f : fields) if (rec.get(f) != null) return true;',
+          '        return false;',
+          '    }',
+          '    static void described(Invoice__c rec) {',
+          '        List<String> fs = new List<String>(Schema.SObjectType.Invoice__c.fields.getMap().keySet());',
+          '        changed(rec, fs);',
+          '    }',
+          '    static void printed(Invoice__c rec) {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        System.debug(fs);',
+          '        changed(rec, fs);',
+          '    }',
+          '    static void made() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        new Ash(fs);',
+          '    }',
+          '    static void rounds(Invoice__c rec) {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          '            changed(rec, fs);',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void copied() {',
+          "        List<String> fs = new List<String>{ 'Amount__c' };",
+          '        while (fs.size() < 3) {',
+          '            for (String f : new List<String>(fs)) System.debug(new Invoice__c().get(f));',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void none(Invoice__c rec) {',
+          '        changed(rec, null);',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Lintel',
+        code(
+          'public virtual class Lintel {',
+          "    public virtual void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Porch',
+        code(
+          'global virtual class Porch extends Lintel {',
+          "    global override void look(List<String> fields) { System.debug(String.join(fields, ',')); }",
+          '    void call() {',
+          "        List<String> f = new List<String>{ 'Amount__c' };",
+          '        look(f);',
+          "        Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+      // Whether a call only reads a list is the same whichever class is read first.
+      source.apexClass(
+        'Xeno',
+        code(
+          'public class Xeno {',
+          "    static void a(List<String> f) { b(f); Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c'); }",
+          '    static void b(List<String> f) { System.debug(f.size()); }',
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; a(fs); }",
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Yarrow',
+        code(
+          'public class Yarrow {',
+          '    static void b(List<String> f) { a(new List<String>()); System.debug(f.size()); }',
+          '    static void a(List<String> f) { System.debug(f.size()); }',
+          '}',
+        ),
+      );
+      // The same two classes, of which the other is read first.
+      source.apexClass(
+        'Umber',
+        code(
+          'public class Umber {',
+          '    static void d(List<String> f) { c(new List<String>()); System.debug(f.size()); }',
+          '    static void c(List<String> f) { System.debug(f.size()); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Vetch',
+        code(
+          'public class Vetch {',
+          "    static void c(List<String> f) { d(f); Database.query('SELECT ' + String.join(f, ',') + ' FROM Invoice__c'); }",
+          '    static void d(List<String> f) { System.debug(f.size()); }',
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; c(fs); }",
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
+      'ash#ctor:(list<string>) 3:90 reads CustomObject:invoice__c possible',
+      // A copy of a list that a loop around the loop adds to: a later round goes through more items.
+      'ash#method:copied() 29:46 reads CustomField:invoice__c.amount__c probable',
+      'ash#method:copied() 31:85 reads CustomObject:invoice__c possible',
+      // A list the caller does not follow, or lets go before the call, is a part that is not known where the call
+      // gives it, which the caller reports. A list the call gives as `null` holds no item: `none` reports nothing.
+      'ash#method:described(invoice__c) 10:22 reads CustomObject:invoice__c possible',
+      'ash#method:printed(invoice__c) 15:22 reads CustomObject:invoice__c possible',
+      // A call in a loop that adds to the list after it hands on the items of the first round and more.
+      'ash#method:rounds(invoice__c) 22:46 reads CustomField:invoice__c.amount__c probable',
+      'ash#method:rounds(invoice__c) 24:26 reads CustomObject:invoice__c possible',
+      // Code outside the snapshot can override an overriding method of a global class too.
+      'porch#method:call() 6:48 reads CustomObject:invoice__c possible',
+      'porch#method:call() 6:65 reads CustomObject:invoice__c probable',
+      'vetch#method:c(list<string>) 2:99 reads CustomObject:invoice__c probable',
+      'vetch#method:run() 4:62 reads CustomField:invoice__c.amount__c probable',
+      'xeno#method:a(list<string>) 2:99 reads CustomObject:invoice__c probable',
+      'xeno#method:run() 4:62 reads CustomField:invoice__c.amount__c probable',
+    ]);
+  });
+
+  it('answers together the methods that hand a list on to each other (decision record 0219)', () => {
+    // Each of twelve methods hands the list on to all the others. Asked one by one, without answering them together, the
+    // questions took about twenty minutes.
+    const names = Array.from({ length: 12 }, (_, at) => `m${String(at)}`);
+    const methods = names.map(
+      (name) =>
+        `    static void ${name}(List<String> f) { ${names
+          .filter((other) => other !== name)
+          .map((other) => `${other}(f);`)
+          .join(' ')} }`,
+    );
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Ladle',
+        code(
+          'public class Ladle {',
+          ...methods,
+          "    static void run() { List<String> fs = new List<String>{ 'Amount__c' }; m0(fs); Database.query('SELECT ' + String.join(fs, ',') + ' FROM Invoice__c'); }",
+          '}',
+        ),
+      );
+    });
+    // They hand it on to each other, so they let it go.
+    expect(byMember(analysis)).toEqual([
+      'ladle#method:run() 14:123 reads CustomObject:invoice__c possible',
+      'ladle#method:run() 14:141 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('minds the lists of a map a later round changes, not a list each round makes anew (decision record 0219)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kettle',
+        code(
+          'public class Kettle {',
+          '    static Boolean changed(Invoice__c rec, List<String> fields) {',
+          '        for (String f : fields) if (rec.get(f) != null) return true;',
+          '        return false;',
+          '    }',
+          '    static void byKey(Invoice__c rec) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          "            changed(rec, m.get('Invoice__c'));",
+          "            m.get('Invoice__c').add('Status__c');",
+          '        }',
+          '    }',
+          '    static void through(Invoice__c rec) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        for (Integer i = 0; i < 2; i++) {',
+          "            for (String f : m.get('Invoice__c')) System.debug(rec.get(f));",
+          "            m.get('Invoice__c').add('Status__c');",
+          '        }',
+          '    }',
+          '    static void fresh(List<Invoice__c> recs) {',
+          '        for (Invoice__c rec : recs) {',
+          "            List<String> fs = new List<String>{ 'Amount__c' };",
+          '            changed(rec, fs);',
+          "            fs.add('Status__c');",
+          '        }',
+          '    }',
+          '    static void cast(Invoice__c rec) {',
+          '        changed(rec, (List<String>) null);',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A list of a map that the loop adds to after the call, or after a loop through it: a later round has more items.
+      'kettle#method:bykey(invoice__c) 7:105 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:bykey(invoice__c) 9:28 reads CustomObject:invoice__c possible',
+      // A list the loop makes anew in each round has the items of the first, and `null`, also cast, holds none.
+      'kettle#method:fresh(list<invoice__c>) 22:50 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:through(invoice__c) 14:105 reads CustomField:invoice__c.amount__c probable',
+      'kettle#method:through(invoice__c) 16:71 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
   it('lets a map of texts to lists go where the code can change a list of it unseen (decision record 0217)', () => {
     const analysis = analysed((source) => {
       source.object('Pick__mdt', '<label>Pick</label>');

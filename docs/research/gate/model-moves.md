@@ -17,20 +17,23 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
   `Contact.LastName`, `Event.WhatId`, `Task.OwnerId`, `Task.Subject` and `Task.WhatId` at 16 places `[run]`. All 16 were
   read and are right `[read]`. No target changes and nothing is added.
 - **In the codebases it moves only references of Apex** `[run]`: 19,329 tiers, all from `probable` to `confirmed`; 14
-  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,489
+  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,508
   references at places that had none; and no place is left without one. No reference of a formula, a flow or another
   reader moves, and the digests of the formulas and flows of the codebases stay.
-- **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Three added
-  references name such a field, all `probable`.
+- **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Four added
+  references name such a field, all `probable`, one of them since record 0219.
 - **All 14 changed targets were read, and are right with the fix of record 0188** `[read]`. One of them, and one added
   reference, were wrong before the fix: the short lists took `LastModifiedBy` of a flow definition view, a text, for the
   lookup of a user.
 - **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
 - **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
   300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
-  reader, numbers 5, 19, 151, 154 and 250 do. Record 0209 later moved one reference of the gate's sample, and its
-  numbers 140 to 213 are one lower since, so these are 5, 19, 150, 153 and 250 now
-  ([reference-sample.md](reference-sample.md), section "Record 0209").
+  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209 and 0219 later moved references of the gate's sample and
+  their numbers, so these are 5, 19, 149, 152 and 250 now ([reference-sample.md](reference-sample.md), sections
+  "Record 0209" and "Record 0219"), and the numbers of the gate below are those of 13 December.
+- **Record 0219 adds 20 references and takes one away, all in NPSP** `[run]`, and the draw keeps 49 of its 50: one
+  reference of Nebula Logger went out and one of NPSP came in, which was read and is right `[read]` (section "Record
+  0219").
 - **The model lacks some standard fields** that orgs have, such as `Account.AccountNumber`, so a reference to one stays
   `probable`. Why the scratch org did not describe them is `[unverified]`.
 
@@ -63,21 +66,21 @@ model.
 | Codebase                  |   Tier | Target |   New | Warnings      |
 | ------------------------- | -----: | -----: | ----: | ------------- |
 | apex-recipes              |    579 |      0 |   148 | 49 to 41      |
-| nebula-logger             |    806 |      6 |   399 | 127 to 86     |
-| npsp                      | 12,108 |      8 |   508 | 1,938 to 1,865 |
+| nebula-logger             |    806 |      6 |   399 | 159 to 118    |
+| npsp                      | 12,108 |      8 |   527 | 1,944 to 1,871 |
 | pmm                       |    225 |      0 |    32 | 80 to 73      |
 | volunteers-for-salesforce |    784 |      0 |   113 | 207 to 205    |
 | outbound-funds            |     83 |      0 |   142 | 13 to 9       |
 | coral-cloud               |     69 |      0 |    28 | 0 to 0        |
 | eda                       |  4,675 |      0 |   119 | 466 to 444    |
-| **All**                   | 19,329 |     14 | 1,489 | 2,880 to 2,723 |
+| **All**                   | 19,329 |     14 | 1,508 | 2,918 to 2,761 |
 
 The tiers that move are of standard fields of standard objects that no file of a codebase defines and the model holds.
 The added references are of three sorts `[run]`: an object only the model knows, by a name without a suffix, such as
 `AsyncApexJob`, `PermissionSet`, `CronTrigger` or `ContentVersion`, which is `probable` in Apex (record 0187, point 3;
 667 uses of a type, 81 tokens); a field of such an object, which the model checks; and a field behind a relationship the
-model says where it leads, such as `CreatedBy` of a job or `ContentDocument` of a link. Of the 1,489, 699 are
-`confirmed`, 789 `probable` and one `possible`. They name 57 objects, most of them objects of the setup, of jobs, of
+model says where it leads, such as `CreatedBy` of a job or `ContentDocument` of a link. Of the 1,508, 699 are
+`confirmed` and 809 `probable`. They name 57 objects, most of them objects of the setup, of jobs, of
 files and of Chatter.
 
 ## The changed targets
@@ -99,12 +102,12 @@ field permissions.
 
 ## The draw
 
-`[run]` `pnpm run corpora:model draw`: the 50 of the 1,503 moves of the kinds `target` and `new` whose SHA-256 of the
+`[run]` `pnpm run corpora:model draw`: the 50 of the 1,522 moves of the kinds `target` and `new` whose SHA-256 of the
 seed 6 and their identity is the lowest, as the sample of the gate is drawn, so that a later analysis keeps the draw but
 for what it adds or drops. The seed drew no `target`, as they are few, and all 14 were read above. By codebase: Nebula
-Logger 15, NPSP 12, EDA 7, Outbound Funds 6, Apex Recipes 4, V4S 3, PMM 2 and Coral Cloud 1. By sort: 18 reads of a
-field `confirmed`, 13 types and 5 `new` of an object only the model knows, `probable`, 4 tokens of such an object and
-one of a field, 4 names in texts, `probable`, 3 fields of queries and 2 writes. 13 of them stand behind a relationship
+Logger 14, NPSP 13, EDA 7, Outbound Funds 6, Apex Recipes 4, V4S 3, PMM 2 and Coral Cloud 1. By sort: 18 reads of a
+field `confirmed`, 13 types and 5 `new` of an object only the model knows, `probable`, 3 tokens of such an object and
+one of a field, 5 names in texts, `probable`, 3 fields of queries and 2 writes. 13 of them stand behind a relationship
 the model says where it leads.
 
 `[read]` `pnpm run corpora:model show`: each of the 50 was read against the code at its place. All 50 are right. A
@@ -112,6 +115,22 @@ reference is right where the code does there what the reference says, to the obj
 the records give it: a field the model holds keeps the tier of its syntax, an object only the model knows is
 `probable`, and a name in a text is `probable` at most. The verdicts and short notes are in
 [model-moves.tsv](model-moves.tsv). Nobody else has read them.
+
+## Record 0219
+
+`[run]` Record 0219 reads a list of texts that a method is handed again at each call of it. In NPSP a test class hands
+a set of names of user permissions to a method that puts each, after the constant `Permissions`, on a permission set it
+builds, so the analysis with the model has 20 more `writes` of fields of a permission set, `probable` with the way
+`text`, at the two calls, and the method itself no longer writes the object `possible` where a part of its text is not
+known. One of the 20, `PermissionsManageTranslation`, is a field the model lacks, and stays `probable`. No other codebase
+moves, the tiers and the targets stay, and the warnings without and with the model grow alike, by 29 in Nebula Logger
+and 4 in NPSP, as the record says of its warnings.
+
+Drawn again from the 1,522, one of the 20 writes ranks among the 50 lowest of the seed, now number 35, and the one that
+ranked last before goes out, number 19 of the draw before, a token of `ApexTrigger` in Nebula Logger; the numbers 20 to
+35 before are one lower. `[read]` The new one is right: the test hands the set to the method, which writes
+`PermissionsCreateDashboardFolders` where the describe of a permission set holds that field. The other 49 keep their
+verdicts.
 
 ## The samples with the model
 
@@ -146,14 +165,15 @@ describe of the scratch org did not give them. Why is `[unverified]`: the field-
 scratch org is the author's guess. Two more the tool of record 0186 left out on purpose, as each can lead to an object
 whose name holds `__`: `FirstPublishLocationId` of a content version and `LinkedEntityId` of a link of a content
 document. A reference to any of them stays as it was without the model, `probable`, and the three added references to
-the last two are `probable` `[run]`.
+the last two are `probable` `[run]`. Record 0219 added a fourth, to `PermissionsManageTranslation` of a permission set,
+which the model lacks too, `probable` `[run]`.
 
 ## Not done
 
 - The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,
   were not part of this note. Runs 75 and 76 of 14 December 2026 missed no pair, on the test org and on both codebases
   ([test-org.md](test-org.md), section 18, and [codebases.md](codebases.md), section 3).
-- Of the 1,489 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
+- Of the 1,508 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
   the fixture project and the 59 of the two samples: the tests of the readers and the key hold each case.
 - No second reader read the 50.
 - A snapshot of an org gets the model only for the objects the org was not asked to describe; how much it moves there

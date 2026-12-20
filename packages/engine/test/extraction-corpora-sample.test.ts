@@ -15,7 +15,9 @@
  * was found right, with its resolution, and none that was found wrong. When all of them were downloaded, it checks
  * that the file is the draw of the seed from what the analysis reports, less the references that later work added,
  * which `ADDED_SINCE_THE_DRAW` lists and which must each be reported, and those of a form that later work added, which
- * `FORMS_SINCE_THE_DRAW` names and of which some must be reported. When the analysis moves a reference of the
+ * `FORMS_SINCE_THE_DRAW` names and of which some must be reported. Where later work added or took away many references,
+ * `docs/research/phase-3/since-the-draw.tsv` lists them: an added one must be reported and is held apart from the draw,
+ * and one taken away must not be reported and is put back for the draw. When the analysis moves a reference of the
  * sample, check it by hand again, and change its line in the file and in the note. CI does not download the codebases.
  *
  * Since 13 December 2026 a repository is analysed with the model of the standard objects (decision record 0187). The
@@ -57,6 +59,39 @@ const counted = (values: readonly string[]): Record<string, number> => {
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
   return counts;
 };
+
+/**
+ * The references that work after the draw added or took away, by the decision record, where they are too many to list
+ * here, each read by hand: `docs/research/phase-3/since-the-draw.tsv`.
+ */
+const SINCE_THE_DRAW: readonly { record: string; change: string; one: Drawn }[] = readFileSync(
+  join(root, 'docs/research/phase-3/since-the-draw.tsv'),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line !== '' && !line.startsWith('#') && !line.startsWith('record\t'))
+  .map((line) => {
+    const [record = '', change = '', codebase = '', file = '', at = '', column = '', ...rest] = line.split('\t');
+    const [from = '', kind = '', to = '', toType = '', tier = '', origin = '', via = '', resolution = ''] = rest;
+    return {
+      record,
+      change,
+      one: {
+        codebase,
+        file,
+        line: Number(at),
+        column: Number(column),
+        from,
+        kind,
+        to,
+        toType,
+        tier,
+        origin,
+        via,
+        resolution,
+      },
+    };
+  });
 
 /** A reference that work after the draw added, by the decision record that added it, as `identityOf` writes it. */
 const added = (record: string, ...identity: readonly (string | number)[]): { record: string; identity: string } => ({
@@ -424,6 +459,13 @@ describe('the sample of references of Phase 3', () => {
       expect(new Set(population.map((one) => one.codebase)).size).toBe(manifest.corpus.length);
       const reported = new Set(population.map(identityOf));
       expect(ADDED_SINCE_THE_DRAW.filter((one) => !reported.has(one.identity))).toEqual([]);
+      expect(
+        SINCE_THE_DRAW.map((since) => since.change).filter((change) => change !== 'added' && change !== 'dropped'),
+      ).toEqual([]);
+      const addedLater = SINCE_THE_DRAW.filter((since) => since.change === 'added').map((since) => since.one);
+      const dropped = SINCE_THE_DRAW.filter((since) => since.change === 'dropped').map((since) => since.one);
+      expect(addedLater.map(identityOf).filter((identity) => !reported.has(identity))).toEqual([]);
+      expect(dropped.map(identityOf).filter((identity) => reported.has(identity))).toEqual([]);
       for (const form of FORMS_SINCE_THE_DRAW) {
         const found = population.filter(form.is);
         expect(
@@ -431,10 +473,12 @@ describe('the sample of references of Phase 3', () => {
           form.form,
         ).toEqual(form.counts);
       }
-      const later = new Set(ADDED_SINCE_THE_DRAW.map((one) => one.identity));
+      const later = new Set([...ADDED_SINCE_THE_DRAW.map((one) => one.identity), ...addedLater.map(identityOf)]);
       const isLater = (one: Drawn): boolean =>
         later.has(identityOf(one)) || FORMS_SINCE_THE_DRAW.some((form) => form.is(one));
-      expect(drawSample(population.filter((one) => !isLater(one))).map(lineOf)).toEqual(sample.map(lineOf));
+      expect(drawSample([...population.filter((one) => !isLater(one)), ...dropped]).map(lineOf)).toEqual(
+        sample.map(lineOf),
+      );
     },
     300_000,
   );

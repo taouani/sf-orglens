@@ -76,7 +76,9 @@ import {
   heldPlaces,
   heldText,
   isLiteral,
+  itemsOf,
   argBesideOther,
+  argList,
   argText,
   charsBeside,
   holdsParam,
@@ -94,6 +96,7 @@ import {
   trimmed,
   usedAt,
   ofEveryRound,
+  paramList,
   withoutEnd,
   withoutStart,
   wordText,
@@ -635,6 +638,124 @@ function unsystem(name: string): string {
 
 const pathOf = (subs: ApexPart['subs']): string => subs.map((sub) => `${sub.kind}:${foldName(sub.name)}`).join('/');
 
+/**
+ * The names of the lists an expression of a list can be (decision record 0219): `fields`, `this.fields`, a copy of one
+ * (`new List<String>(fields)`, `fields.clone()`), a cast of one, and each way of a condition.
+ */
+function listNames(expr: Expr | undefined): string[] {
+  if (expr === undefined) return [];
+  switch (expr.kind) {
+    case 'name':
+    case 'dot':
+      return [foldName(expr.name.text)];
+    case 'cast':
+      return listNames(expr.expr);
+    case 'new':
+      return /^(?:list|set)$/i.test(expr.type.name.replace(/\s+/g, '')) && expr.args.length === 1
+        ? listNames(expr.args[0])
+        : [];
+    case 'call': {
+      const method = foldName(expr.name.text);
+      if (method === 'clone' && expr.args.length === 0) return listNames(expr.target);
+      // `fields.get(key)`: a list that a map holds, which changes with the map (decision record 0217).
+      const { target } = expr;
+      const ofMap = method === 'get' && expr.args.length === 1 && (target?.kind === 'name' || target?.kind === 'dot');
+      return ofMap ? [foldName(target.name.text)] : [];
+    }
+    case 'ternary':
+      return [...listNames(expr.then), ...listNames(expr.else)];
+    default:
+      return [];
+  }
+}
+
+/** The methods of a map that change it. */
+const CHANGES_A_MAP: ReadonlySet<string> = new Set(['clear', 'put', 'putall', 'remove']);
+
+/**
+ * The lists and the maps that a later round of a loop around a body can find changed (decision record 0219): those the
+ * body lets go, and the maps it changes, also with `add` on one of their lists, but not one the body declares anew in
+ * each round.
+ */
+function changedInRounds(bodies: readonly (Stmt | Expr | undefined)[], handed: HandedOn | undefined): Set<string> {
+  const changed = listsLetGo(bodies, false, false, handed);
+  const holder = (expr: Expr | undefined): string | undefined =>
+    expr?.kind === 'name' || expr?.kind === 'dot' ? foldName(expr.name.text) : undefined;
+  for (const body of bodies) {
+    eachExpr(body, (expr) => {
+      if (expr.kind !== 'call') return;
+      const method = foldName(expr.name.text);
+      const map = holder(expr.target);
+      if (map !== undefined && CHANGES_A_MAP.has(method)) changed.add(map);
+      const { target } = expr;
+      if (target?.kind !== 'call' || foldName(target.name.text) !== 'get' || READS_A_LIST.has(method)) return;
+      const ofMap = holder(target.target);
+      if (ofMap !== undefined) changed.add(ofMap);
+    });
+  }
+  for (const fresh of declaredAnew(bodies)) changed.delete(fresh);
+  return changed;
+}
+
+/** The variables a body declares with a new list, set or map, which each round of a loop around it makes again. */
+function declaredAnew(bodies: readonly (Stmt | Expr | undefined)[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (stmt: Stmt | Expr | undefined): void => {
+    if (stmt === undefined || isExpr(stmt)) return;
+    switch (stmt.kind) {
+      case 'block':
+        stmt.stmts.forEach(visit);
+        return;
+      case 'local':
+        for (const one of stmt.vars) {
+          if (one.init?.kind === 'new' || one.init?.kind === 'collection') names.add(foldName(one.name.text));
+        }
+        return;
+      case 'if':
+        visit(stmt.then);
+        visit(stmt.else);
+        return;
+      case 'for':
+        stmt.init.forEach(visit);
+        visit(stmt.body);
+        return;
+      case 'foreach':
+      case 'while':
+        visit(stmt.body);
+        return;
+      case 'try':
+        visit(stmt.block);
+        for (const clause of stmt.catches) visit(clause.block);
+        visit(stmt.finally);
+        return;
+      case 'switch':
+        for (const when of stmt.whens) visit(when.block);
+        return;
+      case 'runas':
+        visit(stmt.block);
+        return;
+      default:
+    }
+  };
+  bodies.forEach(visit);
+  return names;
+}
+
+/** Whether an expression is `null`, also cast: `(List<String>) null`. */
+function isNullLiteral(expr: Expr): boolean {
+  if (expr.kind === 'cast') return isNullLiteral(expr.expr);
+  return expr.kind === 'literal' && foldName(expr.text) === 'null';
+}
+
+/** Whether an expression names a variable of a folded name anywhere in it. */
+function mentions(expr: Expr | undefined, name: string): boolean {
+  let found = false;
+  eachExpr(expr, (one) => {
+    if (one.kind === 'name' && foldName(one.name.text) === name) found = true;
+  });
+  return found;
+}
+
 /** The word that stands for an expression, if one does: the last name of `InvoiceConstants.EXTERNAL_ID`. */
 function anchor(expr: Expr | undefined): Name | undefined {
   if (expr === undefined) return undefined;
@@ -717,16 +838,21 @@ const isNewList = (expr: Expr | undefined): boolean =>
  * changed, or handed on and changed, where the resolver does not see it, so its items are not followed. The use of a
  * name that holds no list says nothing, so this is only ever too careful.
  */
-function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean, maps = false): Set<string> {
+function listsLetGo(
+  bodies: readonly (Stmt | Expr | undefined)[],
+  adds: boolean,
+  maps = false,
+  handed?: HandedOn,
+): Set<string> {
   const names = new Set<string>();
   /** The lists, sets and arrays the body that is walked declares (`declaredAs`). */
   let lists = new Set<string>();
   /**
-   * Where `maps` is set, the variables the body declares around the statement that is walked, by folded name, from the
-   * outermost block: whether each is a map. A name that no block declares is of a parameter, a variable of the class
-   * or a class.
+   * The variables the body declares around the statement that is walked, by folded name, from the outermost block:
+   * whether each is a map. A name that no block declares is of a parameter, a variable of the class or a class.
    */
   let scopes: Map<string, boolean>[] = [];
+  const declared = (folded: string): boolean => scopes.some((scope) => scope.has(folded));
   const declare = (name: Name, type: TypeRef): void => {
     scopes.at(-1)?.set(foldName(name.text), isMap(type));
   };
@@ -811,8 +937,10 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
         // `addAll` of a list or a set the body declares copies the items of the list it is given, and `String.join`
         // reads those of its first argument. `addAll` of anything else can keep what it is given.
         const copies = method === 'addall' && expr.args.length === 1 && named !== undefined && lists.has(named);
+        // A method of the snapshot that only reads a list it is handed (decision record 0219).
         expr.args.forEach((arg, index) => {
-          use(arg, copies || (onString && method === 'join' && index === 0) ? 'read' : 'kept');
+          const reads = copies || (onString && method === 'join' && index === 0) || handed?.(expr, index, declared);
+          use(arg, reads === true ? 'read' : 'kept');
         });
         return;
       }
@@ -983,12 +1111,37 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean,
   for (const body of bodies) {
     if (body === undefined) continue;
     lists = isExpr(body) ? new Set() : declaredAs(body, isList);
-    scopes = maps ? [new Map<string, boolean>()] : [];
+    scopes = [new Map<string, boolean>()];
     if (isExpr(body)) use(body, 'kept');
     else statement(body);
   }
   return names;
 }
+
+/**
+ * A question of `allRead` that is open (decision record 0219): the method, its number of arguments and the place of the
+ * list, the place of the question in the order they were asked, the first place of an open question it reaches, the
+ * answer so far, and whether it asked itself.
+ */
+interface OpenList {
+  readonly name: string;
+  readonly arity: number;
+  readonly index: number;
+  readonly at: number;
+  low: number;
+  reads: boolean;
+  self?: boolean;
+}
+
+/**
+ * Whether a call only reads the list it is given as its argument `index`, which the method of the snapshot it calls says
+ * (decision record 0219). `declared` says whether the body declares a variable of a folded name where the call stands.
+ */
+type HandedOn = (
+  call: Extract<Expr, { kind: 'call' }>,
+  index: number,
+  declared: (folded: string) => boolean,
+) => boolean;
 
 /** Whether a type, as the code writes it, is of a list, a set or an array. */
 const isList = (type: TypeRef): boolean => type.array > 0 || /^(?:list|set)$/i.test(type.name);
@@ -1107,6 +1260,8 @@ interface Context {
   readonly assigned: ReadonlyMap<string, number>;
   /** The variables whose record the body changes (`recordsChanged`). */
   readonly changed?: ReadonlySet<string>;
+  /** Whether a call of the body only reads a list it is handed (decision record 0219). */
+  readonly handed?: HandedOn;
   /** The names the body uses as a list in a way that can change its items unseen (`listsLetGo`). */
   readonly letGo?: ReadonlySet<string>;
   /** The names the body uses as a map in a way that can change one of its lists unseen (decision record 0217). */
@@ -1121,6 +1276,11 @@ interface Context {
    * a later round can find (`FollowedMap.later`, decision record 0217).
    */
   later?: readonly Set<FollowedMap>[] | undefined;
+  /**
+   * For each loop of `loops`, the names its body uses as a list in a way that can change its items (`listsLetGo`): a
+   * later round can go through more of them (decision record 0219).
+   */
+  rounds?: readonly ReadonlySet<string>[] | undefined;
   /** Nothing is reported: the value of a constant is worked out for a use somewhere else. */
   readonly quiet: boolean;
   /** The type of what the body gives back: of a method, of the getter of a property, of a variable it sets. */
@@ -1313,6 +1473,22 @@ class Resolver implements ApexResolver {
   private subjects = 0;
   /** While the fields a field set shows are read: they are names that metadata holds. */
   private ofMetadata = false;
+  /**
+   * Whether every method of the snapshot of a folded name and a number of arguments only reads a list it is given at a
+   * place, by `name/arity/index` (`allRead`, decision record 0219).
+   */
+  private readonly readLists = new Map<string, boolean>();
+  /**
+   * The questions of `allRead` that are open: the place of each in the order they were asked, the first place of an
+   * open question that it or a question it asked reaches, and the answer so far (Tarjan's algorithm).
+   */
+  private readonly openLists = new Map<string, OpenList>();
+  /** The open questions of `allRead`, in the order they were asked. */
+  private readonly openOrder: string[] = [];
+  /** The questions of `allRead` that are being worked out, the last asked last. */
+  private readonly asking: string[] = [];
+  /** How many questions of `allRead` were asked. */
+  private asked = 0;
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
   /**
@@ -1490,6 +1666,11 @@ class Resolver implements ApexResolver {
     const { syntax } = part;
     const method =
       syntax.kind === 'method' ? [...holder.methods.values()].flat().find((one) => one.key === key) : undefined;
+    const params =
+      syntax.kind === 'method'
+        ? new Set(syntax.member.params.map((one) => foldName(one.name.text)))
+        : new Set<string>();
+    const handed = this.handedOn(holder, params);
     const enter = (bodies: readonly (Stmt | Expr | undefined)[], returns?: TypeRef): void => {
       this.ctx = {
         from: key,
@@ -1497,8 +1678,9 @@ class Resolver implements ApexResolver {
         cls: holder,
         assigned: assignments(bodies),
         changed: recordsChanged(bodies),
-        letGo: listsLetGo(bodies, true),
-        mapsLetGo: listsLetGo(bodies, false, true),
+        handed,
+        letGo: listsLetGo(bodies, true, false, handed),
+        mapsLetGo: listsLetGo(bodies, false, true, handed),
         quiet: work !== undefined,
         returns: this.resolveType(returns, holder),
         scope: { vars: new Map(), parent: undefined },
@@ -1516,12 +1698,16 @@ class Resolver implements ApexResolver {
       case 'method': {
         const { member: declared } = syntax;
         enter([declared.body], declared.returns);
-        const params = new Map<Local, number>();
-        this.ctx = { ...this.context, params };
+        const indexes = new Map<Local, number>();
+        this.ctx = { ...this.context, params: indexes };
         declared.params.forEach((param, index) => {
           const type = this.resolveType(param.type, holder);
-          const local = this.bind(param.name, type);
-          params.set(local, index);
+          // A list of texts that the method only reads is the list each call gives (decision record 0219).
+          const list = method !== undefined && this.readsOnly(method, index);
+          const given = work === undefined ? argList(index) : paramList(index);
+          const local = this.bind(param.name, type, list ? { type, list: [given] } : undefined);
+          indexes.set(local, index);
+          if (list) return;
           if (work !== undefined) this.context.texts.set(local, [holeText(undefined, Resolver.holeOf(type), index)]);
           else if (type.k === 'prim' && type.name === 'string') this.context.texts.set(local, [argText('text', index)]);
         });
@@ -1678,6 +1864,139 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * Whether a call only reads a list it is given (decision record 0219): a call of a method by its name alone or on
+   * `this`, where the class, or for a name alone a class around it, declares a method of that name and number of
+   * arguments, or on a class of the snapshot that declares one, and every method of the snapshot of that name and number
+   * of arguments only reads a list it is given there (`readsOnly`). A call on anything else, such as a value, can run a
+   * method that the snapshot does not hold, and a name that a variable, a parameter or a variable of the class holds is
+   * no class. `params` are the folded names of the parameters of the member that makes the call.
+   */
+  private handedOn(holder: ClassInfo, params: ReadonlySet<string>): HandedOn {
+    return (call, index, declared) => {
+      const name = foldName(call.name.text);
+      const arity = call.args.length;
+      const declares = (cls: ClassInfo): boolean =>
+        (cls.methods.get(name) ?? []).some((one) => one.params.length === arity);
+      const { target } = call;
+      let near = false;
+      if (target === undefined) {
+        for (let at: ClassInfo | undefined = holder; at !== undefined && !near; at = at.outer) near = declares(at);
+      } else if (target.kind === 'this') near = declares(holder);
+      else if (target.kind === 'name') {
+        const folded = foldName(target.name.text);
+        if (declared(folded) || params.has(folded) || this.findVar(holder, folded) !== undefined) return false;
+        const found = this.findClass([target.name.text], holder);
+        near = found !== undefined && !isOpaque(found) && declares(found);
+      }
+      return near && this.allRead(name, arity, index);
+    };
+  }
+
+  /**
+   * Whether every method of the snapshot of a folded name and a number of arguments only reads the list it is given as
+   * its argument `index` (decision record 0219). Questions that ask each other, also through others, are answered
+   * together: each is taken not to read until what the others answer shows that it does, so that methods that hand the
+   * list on to each other let it go, and the answers are the same whichever question was asked first.
+   */
+  private allRead(name: string, arity: number, index: number): boolean {
+    const key = `${name}/${String(arity)}/${String(index)}`;
+    const known = this.readLists.get(key);
+    if (known !== undefined) return known;
+    const open = this.openLists.get(key);
+    if (open !== undefined) {
+      if (this.asking.at(-1) === key) open.self = true;
+      this.reaches(open.at);
+      return open.reads;
+    }
+    const question: OpenList = { name, arity, index, at: this.asked, low: this.asked, reads: false };
+    this.asked += 1;
+    this.openLists.set(key, question);
+    this.openOrder.push(key);
+    this.asking.push(key);
+    try {
+      question.reads = this.everyReads(question);
+    } finally {
+      this.asking.pop();
+    }
+    this.reaches(question.low);
+    if (question.low < question.at) return question.reads;
+    // The first question of a group that asks each other: its answers rise until none changes.
+    const group = this.openOrder.splice(this.openOrder.indexOf(key)).map((one) => this.openLists.get(one));
+    for (let changed = group.length > 1 || question.self === true; changed;) {
+      changed = false;
+      for (const one of group) {
+        if (one === undefined) continue;
+        this.asking.push(`${one.name}/${String(one.arity)}/${String(one.index)}`);
+        let reads: boolean;
+        try {
+          reads = this.everyReads(one);
+        } finally {
+          this.asking.pop();
+        }
+        changed ||= reads !== one.reads;
+        one.reads = reads;
+      }
+    }
+    for (const one of group) {
+      if (one === undefined) continue;
+      const done = `${one.name}/${String(one.arity)}/${String(one.index)}`;
+      this.readLists.set(done, one.reads);
+      this.openLists.delete(done);
+    }
+    return question.reads;
+  }
+
+  /** Notes that the question of `allRead` being worked out reaches the open question at a place. */
+  private reaches(at: number): void {
+    const asking = this.asking.at(-1);
+    const open = asking === undefined ? undefined : this.openLists.get(asking);
+    if (open !== undefined) open.low = Math.min(open.low, at);
+  }
+
+  /**
+   * Whether every method of a question of `allRead` only reads the list. Each is asked, so that the questions a
+   * question asks do not hang on the answers.
+   */
+  private everyReads(question: OpenList): boolean {
+    const reads = this.all
+      .flatMap((cls) => cls.methods.get(question.name) ?? [])
+      .filter((one) => one.params.length === question.arity)
+      .map((one) => this.readsOnly(one, question.index));
+    return reads.length > 0 && reads.every(Boolean);
+  }
+
+  /**
+   * Whether a method only reads the list of texts it is given as its parameter `index` (decision record 0219): its body
+   * uses the parameter only in ways that read a list, as `String.join`, a loop through it, a method that only reads a
+   * list or a call that only reads it, and not with `add`, `addAll` or `=` (`listsLetGo`).
+   */
+  private readsOnly(method: MethodInfo, index: number): boolean {
+    if (method.builtin === true) return false;
+    // A constructor is not read so. Code outside the snapshot can override a virtual or an overriding method of a global
+    // class, and the override can keep the list.
+    if (method.name === '<init>' || (method.open && Resolver.globalAround(method.owner))) return false;
+    const member = this.members.get(method.key);
+    const syntax = member?.part.syntax;
+    if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return false;
+    const param = syntax.member.params[index];
+    const type = this.paramType(method, index);
+    if (param === undefined || type.k !== 'list' || type.coll === undefined || !Resolver.holdsTexts(type.of)) {
+      return false;
+    }
+    const names = new Set(syntax.member.params.map((one) => foldName(one.name.text)));
+    const name = foldName(param.name.text);
+    const handed = this.handedOn(member.holder, names);
+    // Only a call that can be handed the list bears on it: the others are not asked about.
+    const letGo = listsLetGo(
+      [syntax.member.body],
+      false,
+      false,
+      (call, at, declared) => mentions(call.args[at], name) && handed(call, at, declared),
+    );
+    return !letGo.has(name);
+  }
+
+  /**
    * Whether every call of a method gives it what it is given where it uses a text: no code outside the snapshot can
    * call it, code of the snapshot does, and no call of its name and number of arguments that can reach it is made on
    * something of no class known here. Its calls then read what it does with a parameter of the type `String`, and it
@@ -1712,6 +2031,12 @@ class Resolver implements ApexResolver {
       if (this.offers(at) || (at.global && Resolver.declares(at, method))) return true;
     }
     return this.offeredBelow(method, method.owner, new Set());
+  }
+
+  /** Whether a class, or a class around it, is global. */
+  private static globalAround(cls: ClassInfo): boolean {
+    for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) if (at.global) return true;
+    return false;
   }
 
   /** Whether a class extends or implements a type the snapshot does not hold, which code outside can hold it as. */
@@ -2888,6 +3213,37 @@ class Resolver implements ApexResolver {
     return texts;
   }
 
+  /**
+   * The list a call gives a parameter that is a list of texts, where the caller follows its items (decision record
+   * 0219). What of an item has no place stands where the list is given, as where `String.join` is given it.
+   */
+  private listGiven(value: Value, arg: Expr): Texts {
+    const at = Resolver.placeOf(arg);
+    // A list the caller does not follow is a part that is not known where the call gives it, which the caller reports,
+    // as a text the call does not know, and a list the call gives as `null`, also cast, holds no item. A loop around the
+    // call that can change the list hands it on again with more items.
+    const unknown = holeText(at, 'text');
+    const list = value.list ?? (isNull(value.type) || isNullLiteral(arg) ? [[]] : undefined);
+    const known = list === undefined ? [unknown] : placed(list, at);
+    const texts = value.list !== undefined && this.laterRound(arg) ? distinct([...known, unknown]) : known;
+    const { args, blocked } = this.context;
+    if (args !== undefined && blocked !== undefined) {
+      const places = holePlaces(texts);
+      for (const place of places.args) args.add(placeKey(place));
+      for (const place of places.others) blocked.add(placeKey(place));
+    }
+    return texts;
+  }
+
+  /**
+   * Whether a loop around the place that is read can change a list that an expression can be, so that a later round
+   * finds more items in it (`rounds`, decision record 0219).
+   */
+  private laterRound(expr: Expr): boolean {
+    const names = listNames(expr);
+    return names.length > 0 && (this.context.rounds ?? []).some((changed) => names.some((name) => changed.has(name)));
+  }
+
   /** The texts of a value that `+` puts together with another: a value that is `null` adds nothing. */
   private joinable(value: Value, expr: Expr): Texts {
     const texts = this.textsOf(value, expr);
@@ -3004,19 +3360,22 @@ class Resolver implements ApexResolver {
    * before the loop gets in it drops the conditions on the records of the loop's variables (`assignText`, decision
    * record 0171).
    */
-  private loop(run: () => void): void {
+  private loop(bodies: readonly (Stmt | Expr | undefined)[], run: () => void): void {
     const ctx = this.context;
     const around = ctx.loops;
     const aroundLater = ctx.later;
+    const aroundRounds = ctx.rounds;
     const later = new Set<FollowedMap>();
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
+    ctx.rounds = [...(aroundRounds ?? []), changedInRounds(bodies, ctx.handed)];
     try {
       run();
       for (const map of later) this.addedLater(map);
     } finally {
       ctx.loops = around;
       ctx.later = aroundLater;
+      ctx.rounds = aroundRounds;
     }
   }
 
@@ -3301,7 +3660,7 @@ class Resolver implements ApexResolver {
         this.inScope(() => {
           // A variable of the first part keeps its value from one round to the next, as one declared before the loop.
           for (const init of stmt.init) this.stmt(init);
-          this.loop(() => {
+          this.loop([stmt.cond, stmt.body, ...stmt.update], () => {
             if (stmt.cond !== undefined) this.ev(stmt.cond);
             // A loop runs its body any number of times. A text it changes is followed as if it ran it once or not.
             this.branches([
@@ -3315,14 +3674,23 @@ class Resolver implements ApexResolver {
         });
         return;
       case 'foreach': {
-        const items = this.asList(this.ev(stmt.iterable)).type;
+        const iterable = this.asList(this.ev(stmt.iterable));
+        const items = iterable.type;
         const declared = this.resolveType(stmt.type, this.context.cls);
-        this.loop(() => {
+        // A loop around this one that can change the list goes through it again with more items (decision record 0219).
+        const later = this.laterRound(stmt.iterable);
+        this.loop([stmt.body], () => {
           this.inScope(() => {
             // The variable of a loop is given each item, and keeps the type of the items where the loop does not
-            // assign it.
+            // assign it. Of a list of texts that is followed, it is each text of an item, and a text that is not known
+            // where a later round of a loop around it can find more (decision record 0219).
             const again = assignments([stmt.body]).has(foldName(stmt.name.text));
-            this.bind(stmt.name, declared, items.k === 'list' ? { type: items.of } : undefined, !again);
+            const found =
+              !again && iterable.list !== undefined && Resolver.holdsTexts(declared) ? itemsOf(iterable.list) : [];
+            const each = later && found.length > 0 ? distinct([...found, holeText(undefined, 'text')]) : found;
+            const init =
+              items.k === 'list' ? { type: items.of, ...(each.length > 0 ? { texts: each } : {}) } : undefined;
+            this.bind(stmt.name, declared, init, !again);
             this.branches([
               () => {
                 this.stmt(stmt.body);
@@ -3336,13 +3704,13 @@ class Resolver implements ApexResolver {
       case 'while':
         if (stmt.bodyFirst === true) {
           // `do { ... } while (cond)` runs its body once at least, and is followed as if it ran it once.
-          this.loop(() => {
+          this.loop([stmt.body, stmt.cond], () => {
             this.stmt(stmt.body);
             this.ev(stmt.cond);
           });
           return;
         }
-        this.loop(() => {
+        this.loop([stmt.cond, stmt.body], () => {
           // The condition runs before each round, as that of a `for` does.
           this.ev(stmt.cond);
           this.branches([
@@ -5717,9 +6085,12 @@ class Resolver implements ApexResolver {
       if (one.builtin === true) continue;
       const kinds = one.params.map((_, index) => {
         const type = this.paramType(one, index);
+        // A list of texts that the method only reads, whose items it reads (decision record 0219). A list it can change
+        // is a part that is not known in the method, as it was before.
+        if (type.k === 'list') return this.readsOnly(one, index) ? 'list' : undefined;
         return type.k === 'prim' ? type.name : undefined;
       });
-      const strings = kinds.map((kind) => kind === 'string');
+      const strings = kinds.map((kind) => kind === 'string' || kind === 'list');
       if (!strings.includes(true)) continue;
       const worked = this.work(one.key);
       // What a method of a group that calls each other does is worked out without what the others do, and a method
@@ -5733,6 +6104,7 @@ class Resolver implements ApexResolver {
       const given = values.map((value, index) => {
         const arg = args[index];
         const kind = kinds[index];
+        if (arg !== undefined && kind === 'list') return this.listGiven(value, arg);
         return arg === undefined || (kind !== 'string' && kind !== 'boolean')
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
