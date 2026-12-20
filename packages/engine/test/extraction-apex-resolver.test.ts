@@ -5315,6 +5315,89 @@ describe('the resolver of Apex', () => {
     expect(warned(analysis.issues)).toEqual([]);
   });
 
+  it('follows the lists of a map of texts that the code fills by key from records of custom metadata (decision record 0217)', () => {
+    const analysis = analysed((source) => {
+      source.object('Pick__mdt', '<label>Pick</label>');
+      source.field('Pick__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Pick__mdt', 'Field__c', '<type>Text</type>');
+      source.metadataRecord('Pick', 'Due', { Target__c: 'Invoice__c', Field__c: 'Amount__c' });
+      source.metadataRecord('Pick', 'Firm', { Target__c: 'Account', Field__c: 'Name' });
+      source.metadataRecord('Pick', 'State', { Target__c: 'Invoice__c', Field__c: 'Status__c' });
+      source.apexClass(
+        'Bins',
+        code(
+          'public class Bins {',
+          '    void written() {',
+          "        Map<String, String[]> fields = new Map<String, String[]>{ 'Invoice__c' => new String[]{}, 'Account' => new String[]{} };",
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt])',
+          '            fields.get(p.Target__c).add(p.Field__c);',
+          "        List<SObject> a = Database.query('SELECT ' + String.join(fields.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          "        List<SObject> b = Database.query('SELECT ' + String.join(fields.get('Account'), ', ') + ' FROM Account');",
+          "        List<SObject> c = Database.query('SELECT ' + String.join(fields.get('Contact'), ', ') + ' FROM Contact');",
+          '    }',
+          '    void put() {',
+          '        Map<String, List<String>> byObject = new Map<String, List<String>>();',
+          '        List<Pick__mdt> picks = [SELECT Target__c, Field__c FROM Pick__mdt];',
+          '        for (Pick__mdt p : picks) {',
+          '            if (!byObject.containsKey(p.Target__c)) byObject.put(p.Target__c, new List<String>());',
+          '            byObject.get(p.Target__c).add(p.Field__c);',
+          '        }',
+          "        List<SObject> b = Database.query('SELECT ' + String.join(byObject.get('Account'), ', ') + ' FROM Account');",
+          '    }',
+          '    void literal(Boolean flag) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        if (flag) m.get('Invoice__c').add('Status__c');",
+          "        List<SObject> c = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void lost(String key) {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        m.get(key).add('Status__c');",
+          "        List<SObject> d = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void handed() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          '        keep(m);',
+          "        List<SObject> e = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void aliased() {',
+          "        Map<String, List<String>> m = new Map<String, List<String>>{ 'Invoice__c' => new List<String>{ 'Amount__c' } };",
+          "        List<String> l = m.get('Invoice__c');",
+          "        l.add('Status__c');",
+          "        List<SObject> f = Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + ' FROM Invoice__c');",
+          '    }',
+          '    void keep(Map<String, List<String>> m) {}',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A list the code hands on, or that another name holds, can change unseen, and is not followed.
+      'bins#method:aliased() 38:68 reads CustomObject:invoice__c possible',
+      'bins#method:aliased() 38:102 reads CustomObject:invoice__c probable',
+      'bins#method:handed() 32:68 reads CustomObject:invoice__c possible',
+      'bins#method:handed() 32:102 reads CustomObject:invoice__c probable',
+      // A list the code writes out, which a branch adds to: each item where the code writes it.
+      'bins#method:literal(boolean) 20:105 reads CustomField:invoice__c.amount__c probable',
+      'bins#method:literal(boolean) 21:44 reads CustomField:invoice__c.status__c probable',
+      'bins#method:literal(boolean) 22:102 reads CustomObject:invoice__c probable',
+      // A key that is not known can be any, so no list of the map is known after it.
+      'bins#method:lost(string) 27:68 reads CustomObject:invoice__c possible',
+      'bins#method:lost(string) 27:102 reads CustomObject:invoice__c probable',
+      // A key that `put` gives a list, as a record names it.
+      'bins#method:put() 17:75 reads CustomField:account.name probable',
+      'bins#method:put() 17:106 reads CustomObject:account probable',
+      // The list of each key holds the field of each record that names that key, where the joined text enters the
+      // query, and a key the map does not hold gives no list that is known.
+      'bins#method:written() 6:73 reads CustomField:invoice__c.amount__c probable',
+      'bins#method:written() 6:73 reads CustomField:invoice__c.status__c probable',
+      'bins#method:written() 6:107 reads CustomObject:invoice__c probable',
+      'bins#method:written() 7:73 reads CustomField:account.name probable',
+      'bins#method:written() 7:104 reads CustomObject:account probable',
+      'bins#method:written() 8:73 reads CustomObject:contact possible',
+      'bins#method:written() 8:104 reads CustomObject:contact probable',
+    ]);
+  });
+
   it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {
     const analysis = analysed((source) => {
       rules(source);
