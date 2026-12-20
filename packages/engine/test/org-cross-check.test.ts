@@ -393,7 +393,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(count(dir, 'SELECT count(*) AS n FROM reference')).toBeGreaterThan(0);
       expect(count(dir, `SELECT count(*) AS n FROM reference WHERE origin NOT IN (${parsers.join(', ')})`)).toBe(0);
       // The coverage of the snapshot says the same later.
-      expect(await workspace.coverage('prod')).toEqual(report);
+      // Only `snapshot` says whether it took a snapshot, and of an org it always does (decision record 0215).
+      const { unchanged, ...covered } = report;
+      expect(unchanged).toBe(false);
+      expect(await workspace.coverage('prod')).toEqual(covered);
     });
 
     it('answers an impact question the same with and without the rows of the API', async () => {

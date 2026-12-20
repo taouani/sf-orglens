@@ -1148,9 +1148,17 @@ export async function snapshot(
         cause: error,
       });
     });
+  const headline = `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`;
   return {
     data: report,
-    lines: coverageLines(report, `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`),
+    lines: report.unchanged
+      ? [
+          // No snapshot was taken: the latest one holds what the source holds, and was analysed again (decision
+          // record 0215).
+          `Nothing changed since snapshot #${String(report.snapshot.id)}: the source holds the same commit, files and issues, so no new snapshot was taken. Snapshot #${String(report.snapshot.id)} was analysed again. --full takes a new one.`,
+          ...coverageLines(report, headline),
+        ]
+      : coverageLines(report, headline),
     exitCode: exitOf(report),
   };
 }

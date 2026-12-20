@@ -196,6 +196,23 @@ export function takeOverFiles(store: Store, snapshotId: number, fromId: number, 
 }
 
 /**
+ * The SHA-256 of the content of each file of a snapshot, in hexadecimal, by path: what a snapshot of a Git source is
+ * held against before another is taken (decision record 0215).
+ */
+export function snapshotFileDigests(store: Store, snapshotId: number): Map<string, string> {
+  const digests = new Map<string, string>();
+  for (const row of store.all(
+    'SELECT f.path, b.sha256 FROM snapshot_file f JOIN blob b ON b.id = f.blob_id WHERE f.snapshot_id = ?',
+    snapshotId,
+  )) {
+    const digest = row['sha256'];
+    if (!(digest instanceof Uint8Array)) throw new EngineError('INTERNAL', 'A content of the store has no digest.');
+    digests.set(String(row['path']), Buffer.from(digest).toString('hex'));
+  }
+  return digests;
+}
+
+/**
  * Takes a file out of a snapshot that is still being taken. Its content stays in the store of contents, where
  * another file can share it. Returns true if the snapshot held a file at the path.
  */

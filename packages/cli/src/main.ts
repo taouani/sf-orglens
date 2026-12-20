@@ -242,6 +242,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'OrgLens asks for metadata only, never for records. ' +
         'A repository is read at another commit with --ref, which is a snapshot of the source like any other and ' +
         'becomes its latest. Nothing in the repository changes. ' +
+        'Where a repository holds what its latest snapshot holds, the same commit, files and issues, no snapshot is ' +
+        'taken: the latest one is analysed again and shown. --full takes a new one. ' +
         'The exit code is 5 if the snapshot is partial or its analysis is incomplete: something could not be ' +
         'read or analysed, and the output says what. ' +
         'It is 4 if the login is missing or does not work or the org cannot be reached.',
@@ -251,7 +253,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option(
       '--full',
       'org, sandbox: retrieve every component, also what the org lists as unchanged since the snapshot before, ' +
-        'and give up a refresh that was interrupted',
+        'and give up a refresh that was interrupted. git: take a new snapshot also where nothing changed',
     )
     .option('--no-cross-check', 'org, sandbox: do not ask the Dependency API what Salesforce knows about references')
     .option('--ref <ref>', 'git: the branch, tag or commit to read, in place of the ref of the source')

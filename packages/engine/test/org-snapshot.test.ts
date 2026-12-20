@@ -666,9 +666,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           unfinishedSnapshot: null,
         }),
       ]);
-      expect(await workspace.coverage('prod')).toEqual(report);
+      // Only `snapshot` says whether it took a snapshot, and of an org it always does (decision record 0215).
+      const { unchanged, ...covered } = report;
+      expect(unchanged).toBe(false);
+      expect(await workspace.coverage('prod')).toEqual(covered);
       // Analysed again, it gives the same, and keeps the lines of the types the org listed with nothing in them.
-      expect(timeless(await workspace.analyse('prod'))).toEqual(timeless(report));
+      expect(timeless(await workspace.analyse('prod'))).toEqual(timeless(covered));
     });
 
     it('is analysed to the components and the references that the folder of the project gives', async () => {

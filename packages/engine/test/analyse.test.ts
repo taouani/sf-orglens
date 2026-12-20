@@ -64,8 +64,12 @@ function loggedEvents(root: string): { event: string; fields: Record<string, unk
 }
 
 /** A report without the moment of its analysis, which is the one thing a second analysis changes. */
+/**
+ * A report without the time of its analysis, and without what only `snapshot` says (`unchanged`), so that the report of
+ * `snapshot` can be held against that of `analyse` or `coverage`.
+ */
 const timeless = (report: CoverageReport): unknown => ({
-  ...report,
+  ...Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'unchanged')),
   analysis: report.analysis === null ? null : { ...report.analysis, analysedAt: 'TIME' },
 });
 
@@ -199,7 +203,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(analysed.snapshot).toMatchObject({ id: 1, status: 'complete', files: 216 });
       expect((await workspace.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });
 
-      const fresh = await workspace.snapshot('fixture');
+      // The source holds what snapshot 1 holds, so only `full` takes a new snapshot of it (decision record 0215).
+      const fresh = await workspace.snapshot('fixture', { full: true });
       expect(fresh.snapshot).toMatchObject({ id: 2, status: 'complete', files: 216 });
       expect(analysisOf(database, 1)).toEqual(analysisOf(database, 2));
       expect(analysed.analysis).toEqual({ ...fresh.analysis, analysedAt: expect.stringMatching(UTC) as string });
@@ -219,7 +224,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
       direct.close();
 
-      const failed = await failure(() => workspace.snapshot('fixture'));
+      const failed = await failure(() => workspace.snapshot('fixture', { full: true }));
       expect(failed.message).toMatch(/^Snapshot #2 of the source "fixture" is stored, and its analysis failed\. /);
       expect(failed.hint).toMatch(/Analyse it with: orglens analyse fixture --snapshot 2$/);
       expect(failed).toMatchObject({ code: 'STORE_FAILED', details: { source: 'fixture', snapshot: 2 } });
@@ -246,7 +251,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // An analysis that fails as a whole leaves the one the snapshot had.
       const again = await failure(() => workspace.analyse('fixture', { snapshot: 1 }));
       expect(again.message).toMatch(/^Snapshot #1 of the source "fixture" is stored, and its analysis failed\. /);
-      expect(await workspace.coverage('fixture', { snapshot: 1 })).toEqual(first);
+      expect({ ...(await workspace.coverage('fixture', { snapshot: 1 })), unchanged: false }).toEqual(first);
       // The log says of both that the snapshot is stored and not analysed.
       expect(
         loggedEvents(root)

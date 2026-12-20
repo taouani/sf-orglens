@@ -543,7 +543,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A component without parts that two folders of a source define is read from the definition whose path sorts first,
   the files of the others stay in the snapshot unread, and the warning `COMPONENT_DEFINED_TWICE` lists each with every
   path and the one that is read, as the text does (`notRead` of `sources/resolve.ts`, decision record 0214).
-  An analysis that fails as a whole never loses the snapshot.
+  A Git source that holds what its latest snapshot holds, read by the same version with the same layout, commit,
+  files, issues of the reading and counts of components, takes no new snapshot: that one is analysed again and is the
+  report, with `unchanged: true`, and `--full` takes one all the same (`sameAsLatest` of `api/snapshot.ts`, decision
+  record 0215). An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per
   level. A component is found once, on a shortest chain, and holds the one reference it is found by. Which chain

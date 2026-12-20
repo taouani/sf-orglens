@@ -1015,7 +1015,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       message: 'There is no snapshot of the source "fixture" yet.',
     });
     await workspace.snapshot('fixture');
-    await workspace.snapshot('fixture');
+    // The project did not change: only `full` takes a second snapshot of it (decision record 0215).
+    await workspace.snapshot('fixture', { full: true });
     for (const [first, second] of [
       [undefined, undefined],
       [1, 2],

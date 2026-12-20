@@ -77,8 +77,9 @@ function fixtureWorkspace(more = ''): string {
   return dir;
 }
 
-async function snapshot(dir: string, source = 'fixture'): Promise<void> {
-  const taken = await orglens(dir, ['snapshot', source]);
+/** Takes a snapshot of a source. `--full` takes one also where the source did not change (decision record 0215). */
+async function snapshot(dir: string, source = 'fixture', ...options: string[]): Promise<void> {
+  const taken = await orglens(dir, ['snapshot', source, ...options]);
   expect(taken.stderr).toBe('');
 }
 
@@ -213,7 +214,7 @@ describe('orglens compare', () => {
   it('compares a source with itself as the same, and says so', async () => {
     const dir = fixtureWorkspace();
     await snapshot(dir);
-    await snapshot(dir);
+    await snapshot(dir, 'fixture', '--full');
     const shown = await orglens(dir, ['compare', 'fixture', 'fixture@1']);
     expect(shown).toMatchObject({ code: 0, stderr: '' });
     const lines = shown.stdout.split('\n');
@@ -238,7 +239,7 @@ describe('orglens compare', () => {
   it('says where two snapshots of one source are of two orgs, as those of a sandbox before and after its refresh', async () => {
     const dir = fixtureWorkspace();
     await snapshot(dir);
-    await snapshot(dir);
+    await snapshot(dir, 'fixture', '--full');
     // The engine takes such snapshots of a sandbox (decision record 0109); a repository stands in for it here.
     const orgs = ['00Dxx0000000001EAA', '00Dxx0000000002EAA'] as const;
     reports.change = (report) => ({

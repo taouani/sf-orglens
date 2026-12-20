@@ -91,6 +91,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
     }
   };
 
+  /** Runs one statement on the database, as an older build of OrgLens would have written it. */
+  const change = (database: string, statement: string): void => {
+    const store = openStore({ path: database, driver });
+    try {
+      store.run(statement);
+    } finally {
+      store.close();
+    }
+  };
+
   const onDisk = (repo: TestRepo): Record<string, string> =>
     Object.fromEntries(
       FILES.map((path) => [
@@ -186,6 +196,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
       crossCheck: null,
       descriptions: null,
       issues: [],
+      // A snapshot was taken: the database held none of the source.
+      unchanged: false,
     });
     // The snapshot had ended before it was analysed.
     expect(report.analysis !== null && report.analysis.analysedAt >= (report.snapshot.finishedAt ?? '')).toBe(true);
@@ -194,9 +206,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
     expect(stored(database, 1)).toEqual(onDisk(repo));
     expect(readFileSync(join(repo.dir, '.orglens', '.gitignore'), 'utf8')).toBe('*\n');
 
-    // The same report again from the database, and the source in the status.
-    expect(await workspace.coverage('work')).toEqual(report);
-    expect(await workspace.coverage('work', { snapshot: 1 })).toEqual(report);
+    // The same report again from the database, and the source in the status. Only `snapshot` says whether it took a
+    // snapshot.
+    const { unchanged, ...covered } = report;
+    expect(unchanged).toBe(false);
+    expect(await workspace.coverage('work')).toEqual(covered);
+    expect(await workspace.coverage('work', { snapshot: 1 })).toEqual(covered);
     const status = await workspace.status();
     expect(status.sources.find((source) => source.name === 'work')).toMatchObject({
       snapshots: 1,
@@ -244,6 +259,69 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
 
     expect((await workspace.coverage('work')).snapshot.id).toBe(2);
     expect((await workspace.coverage('work', { snapshot: 1 })).snapshot).toMatchObject({ id: 1, commit });
+  });
+
+  it('takes no new snapshot where the source holds what its latest one holds, and analyses that one again', async () => {
+    const { commit, workspace, database } = await setUp();
+    const first = await workspace.snapshot('main');
+    expect(first).toMatchObject({ snapshot: { id: 1, commit }, unchanged: false });
+    // An older build of OrgLens analysed it, under a version of its own.
+    change(database, "UPDATE snapshot_analysis SET engine_version = '0.0.0-older'");
+    expect((await workspace.coverage('main')).analysis?.engineVersion).toBe('0.0.0-older');
+
+    const again = await workspace.snapshot('main');
+    expect(again).toMatchObject({ snapshot: { id: 1, commit, files: 4 }, unchanged: true, issues: [] });
+    // The snapshot is analysed again by this build, and is the same as before.
+    expect(again.analysis?.engineVersion).toBe(first.analysis?.engineVersion);
+    expect(Date.parse(again.analysis?.analysedAt ?? '')).toBeGreaterThanOrEqual(
+      Date.parse(first.analysis?.analysedAt ?? ''),
+    );
+    expect({ ...again.analysis, analysedAt: null }).toEqual({ ...first.analysis, analysedAt: null });
+    expect(again.types).toEqual(first.types);
+    expect((await workspace.snapshots.list({ source: 'main' })).snapshots.map((one) => one.id)).toEqual([1]);
+    expect(count(database, 'snapshot')).toBe(1);
+
+    // `full` takes a new snapshot all the same.
+    const full = await workspace.snapshot('main', { full: true });
+    expect(full).toMatchObject({ snapshot: { id: 2, commit }, unchanged: false });
+    expect(stored(database, 2)).toEqual(stored(database, 1));
+  });
+
+  it('takes a new snapshot where the commit, a file or what the reading says differs from the latest one', async () => {
+    const { repo, commit, workspace, database } = await setUp();
+    expect((await workspace.snapshot('work')).snapshot).toMatchObject({ id: 1, commit });
+
+    // A file that changed on disk.
+    repo.write(CLASS, 'public class Greeter {}\n');
+    const changed = await workspace.snapshot('work');
+    expect(changed).toMatchObject({ snapshot: { id: 2, commit: null }, unchanged: false });
+    // The same change read again is the same snapshot, which names no commit either.
+    expect(await workspace.snapshot('work')).toMatchObject({ snapshot: { id: 2, commit: null }, unchanged: true });
+
+    // A file the snapshot does not hold, which only the issues of the reading show.
+    repo.write('force-app/main/default/classes/notes.txt', 'not metadata\n');
+    const noted = await workspace.snapshot('work');
+    expect(noted).toMatchObject({ snapshot: { id: 3, commit: null, files: 4 }, unchanged: false });
+    expect(noted.issues.map((issue) => issue.code)).toContain('FILES_NOT_METADATA');
+    expect(stored(database, 3)).toEqual(stored(database, 2));
+    rmSync(join(repo.dir, 'force-app', 'main', 'default', 'classes', 'notes.txt'));
+
+    // The folder holds the commit again: the files differ from the latest snapshot, and it names the commit.
+    repo.git('checkout', '--quiet', '--', CLASS);
+    expect(await workspace.snapshot('work')).toMatchObject({ snapshot: { id: 4, commit }, unchanged: false });
+    expect(stored(database, 4)).toEqual(stored(database, 1));
+
+    // A new commit of the same files: the snapshot names the commit it holds.
+    const next = repo.commit('the same files');
+    expect(next).not.toBe(commit);
+    expect(await workspace.snapshot('main')).toMatchObject({ snapshot: { id: 5, commit: next }, unchanged: false });
+    expect(await workspace.snapshot('main')).toMatchObject({ snapshot: { id: 5, commit: next }, unchanged: true });
+    expect(await workspace.snapshot('work')).toMatchObject({ snapshot: { id: 6, commit: next }, unchanged: false });
+
+    // A snapshot that another version of OrgLens read is not taken for one this version reads.
+    change(database, "UPDATE snapshot SET engine_version = '0.0.0-older' WHERE id = 6");
+    expect(await workspace.snapshot('work')).toMatchObject({ snapshot: { id: 7, commit: next }, unchanged: false });
+    expect(await workspace.snapshot('work')).toMatchObject({ snapshot: { id: 7, commit: next }, unchanged: true });
   });
 
   it('stores a reading with something missing as partial, and says what is missing', async () => {

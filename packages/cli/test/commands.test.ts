@@ -587,10 +587,14 @@ describe('orglens snapshot and coverage', () => {
           details: { reason: 'NOT_A_REPOSITORY' },
         },
       ],
+      // A snapshot was taken: the workspace held none of the source (decision record 0215).
+      unchanged: false,
     });
+    // `coverage` shows the same report. Only `snapshot` says whether it took a snapshot.
     const shown = await orglensJson(dir, ['coverage', 'work', '--snapshot', '1']);
     expect(shown).toMatchObject({ code: 0, command: 'coverage', ok: true });
-    expect(shown.data).toEqual(taken.data);
+    expect(shown.data).toEqual({ ...(taken.data as object), unchanged: undefined });
+    expect(shown.data).not.toHaveProperty('unchanged');
   });
 
   it('lists each component that two folders define, with every path and the one that is read (record 0214)', async () => {
@@ -665,9 +669,15 @@ describe('orglens snapshot and coverage', () => {
     ]);
     expect(taken).toMatchObject({ code: 5, stderr: '' });
 
-    // The result is there: `ok` is true, and the exit code says that it is incomplete.
+    // The same command again, as JSON. Nothing changed, so no snapshot is taken: snapshot 1 is analysed again and
+    // shown (decision record 0215). The result is there: `ok` is true, and the exit code says that it is incomplete.
     const again = await orglensJson(dir, ['snapshot', 'work']);
-    expect(again).toMatchObject({ code: 5, ok: true, error: null, data: { snapshot: { id: 2, status: 'partial' } } });
+    expect(again).toMatchObject({
+      code: 5,
+      ok: true,
+      error: null,
+      data: { snapshot: { id: 1, status: 'partial' }, unchanged: true },
+    });
     expect((again.data as { issues: unknown[] }).issues).toContainEqual({
       stage: 'read',
       severity: 'warning',
@@ -676,6 +686,17 @@ describe('orglens snapshot and coverage', () => {
       component: null,
       details: { count: 1, paths: ['force-app/main/default/classes/notes.txt'] },
     });
+    // In text, a line before the report says so.
+    const text = await orglens(dir, ['snapshot', 'work']);
+    expect(text).toMatchObject({ code: 5, stderr: '' });
+    expect(text.stdout.split('\n')).toEqual([
+      'Nothing changed since snapshot #1: the source holds the same commit, files and issues, so no new snapshot was taken. Snapshot #1 was analysed again. --full takes a new one.',
+      ...taken.stdout.split('\n'),
+    ]);
+
+    // `--full` takes a new snapshot all the same.
+    const full = await orglensJson(dir, ['snapshot', 'work', '--full']);
+    expect(full).toMatchObject({ code: 5, data: { snapshot: { id: 2, status: 'partial' }, unchanged: false } });
 
     // Reading a report is not a failure, whatever the report says.
     const shown = await orglensJson(dir, ['coverage', 'work']);

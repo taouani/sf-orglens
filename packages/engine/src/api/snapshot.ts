@@ -10,6 +10,7 @@
  * A snapshot that is stored is analysed (`analysis.ts`). The analysis is a
  * second step with a transaction of its own: if it fails, the snapshot stays.
  */
+import { createHash } from 'node:crypto';
 import type { GitSource } from '../core/config/config.ts';
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
@@ -29,6 +30,7 @@ import {
   readCoverage,
   readIssues,
   readSnapshot,
+  snapshotFileDigests,
   type SnapshotIssue as StoredIssue,
 } from '../store/snapshots.ts';
 import {
@@ -425,7 +427,68 @@ export function readEveryFile(reading: LocalReading, each: (path: string, conten
 }
 
 /**
- * Reads a Git source and stores what was read as a new snapshot.
+ * The report of `snapshot`: that of the snapshot it took, or of the latest one where a Git source held what that one
+ * holds and no snapshot was taken (decision record 0215).
+ */
+export interface SnapshotReport extends CoverageReport {
+  /**
+   * True where the source, of the kind `git`, held what its latest snapshot holds: the same commit, files of the same
+   * paths and contents, and the same issues of the reading. No snapshot was taken, and the report is of that one,
+   * which was analysed again. Always false for an org or a sandbox.
+   */
+  readonly unchanged: boolean;
+}
+
+/** How many components of each type a reading lists and holds with every file, sorted by type. */
+function countsOf(
+  reading: LocalReading,
+  unreadable: ReadonlySet<string>,
+): { type: string; listed: number; retrieved: number }[] {
+  const types = new Map<string, { listed: number; retrieved: number }>();
+  for (const component of reading.components) {
+    const count = types.get(component.type) ?? { listed: 0, retrieved: 0 };
+    types.set(component.type, count);
+    count.listed += 1;
+    if (!component.files.some((file) => unreadable.has(file))) count.retrieved += 1;
+  }
+  return [...types].map(([type, count]) => ({ type, ...count })).sort((a, b) => byCodeUnit(a.type, b.type));
+}
+
+/**
+ * The latest snapshot of a Git source, where what was read now is what it holds: read by this version of OrgLens, with
+ * the same layout, the same commit, files of the same paths and contents, the same issues of the reading and the same
+ * components of each type (decision record 0215). The files are read to tell, but only where the commit is the same.
+ */
+function sameAsLatest(store: Store, source: string, reading: LocalReading): number | undefined {
+  const latest = readSnapshot(store, source);
+  if (latest?.kind !== 'git' || latest.engineVersion !== engineVersion() || latest.gitCommit !== reading.commit) {
+    return undefined;
+  }
+  if (JSON.stringify(latest.layout) !== JSON.stringify(reading.layout)) return undefined;
+  const held = snapshotFileDigests(store, latest.id);
+  if (held.size !== reading.tree.files.length || reading.tree.files.some((path) => !held.has(path))) return undefined;
+  const differing = new Set<string>();
+  const read = readEveryFile(reading, (path, content) => {
+    if (differing.size === 0 && held.get(path) !== createHash('sha256').update(content).digest('hex')) {
+      differing.add(path);
+    }
+  });
+  if (differing.size > 0 || read.unreadable.size > 0 || (read.moved ? null : reading.commit) !== latest.gitCommit) {
+    return undefined;
+  }
+  const said = (issues: readonly StoredIssue[]): string =>
+    JSON.stringify(issues.map(({ severity, code, message, details }) => [severity, code, message, details ?? null]));
+  const issues = readIssues(store, latest.id).filter((issue) => issue.stage === 'read');
+  if (said(issues) !== said(read.issues)) return undefined;
+  const types = readCoverage(store, latest.id).map(({ type, listed, retrieved }) => ({ type, listed, retrieved }));
+  if (JSON.stringify(types) !== JSON.stringify(countsOf(reading, read.unreadable))) return undefined;
+  return latest.id;
+}
+
+/**
+ * Reads a Git source and stores what was read as a new snapshot. Where the source holds what its latest snapshot
+ * holds, no snapshot is taken: the latest one is analysed again, and its report says so (`unchanged`, decision record
+ * 0215). `full` takes a new snapshot all the same.
  *
  * `openStore` is called once the source has been read, so a source that
  * cannot be read leaves the database as it was.
@@ -434,12 +497,22 @@ export async function takeSnapshot(
   workspaceRoot: string,
   source: GitSource,
   openStore: () => Store,
-): Promise<CoverageReport> {
+  options: { readonly full?: boolean | undefined } = {},
+): Promise<SnapshotReport> {
   const startedAt = now();
   const reading = await readLocalSource(workspaceRoot, source);
 
   const store = openStore();
   try {
+    const same = options.full === true ? undefined : sameAsLatest(store, source.name, reading);
+    if (same !== undefined) {
+      // A build of OrgLens can analyse what the one before analysed otherwise, under the same version.
+      await analyseStored(store, source.name, { id: same, kind: 'git', layout: reading.layout });
+      store.checkpoint();
+      const report = snapshotReport(store, source.name, same);
+      if (report === undefined) throw new EngineError('INTERNAL', 'The latest snapshot cannot be found.');
+      return { ...report, unchanged: true };
+    }
     const id = store.write(() => {
       const sourceId = ensureSource(store, { name: source.name, kind: source.kind, createdAt: startedAt });
       const snapshotId = insertSnapshot(store, {
@@ -459,15 +532,8 @@ export async function takeSnapshot(
       });
       const { issues, unreadable, moved } = read;
 
-      const types = new Map<string, { listed: number; retrieved: number }>();
-      for (const component of reading.components) {
-        const count = types.get(component.type) ?? { listed: 0, retrieved: 0 };
-        types.set(component.type, count);
-        count.listed += 1;
-        if (!component.files.some((file) => unreadable.has(file))) count.retrieved += 1;
-      }
-      for (const [type, count] of types) {
-        addCoverage(store, snapshotId, { type, ...count, analysed: 0, listing: 'ok', note: null });
+      for (const count of countsOf(reading, unreadable)) {
+        addCoverage(store, snapshotId, { ...count, analysed: 0, listing: 'ok', note: null });
       }
       for (const issue of issues) addIssue(store, snapshotId, issue);
 
@@ -484,7 +550,7 @@ export async function takeSnapshot(
     store.checkpoint();
     const taken = snapshotReport(store, source.name, id);
     if (taken === undefined) throw new EngineError('INTERNAL', 'The snapshot was stored and cannot be found.');
-    return taken;
+    return { ...taken, unchanged: false };
   } finally {
     store.close();
   }
