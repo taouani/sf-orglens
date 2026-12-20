@@ -17,6 +17,7 @@ import type { InvocableAction, InvocableActions, InvocableVariable } from './inv
 import {
   CLASS_BY_ID,
   holdsText,
+  PERSON_ACCOUNT_FIELD,
   walkPath,
   type FieldFacts,
   type ObjectModel,
@@ -568,7 +569,8 @@ export function resolveReferences(
   /**
    * A value of a record of a custom metadata type. The value of a relationship is a name, at the tier
    * `confirmed`. A text is a name only where it is exactly the name of a field that a file of the snapshot
-   * defines, as `Object.Field` or as a field of an object the record names, and then `probable`.
+   * defines, as `Object.Field`, as a field of an object the record names, or alone as `Name__pc`, which only an
+   * account shows, of the contact (decision record 0216), and then `probable`.
    */
   const recordValue = (one: Extract<RawReference, { form: 'record-value' }>): void => {
     const facts = model.facts(one.start, one.field);
@@ -628,6 +630,9 @@ export function resolveReferences(
         named.set(foldName(value), value);
       }
     }
+    // Only an account shows a field so: it is the custom field of the same name of the contact of a person account. So
+    // the name says its object, whatever the record names (decision record 0216).
+    if (PERSON_ACCOUNT_FIELD.test(first.name)) named.set('account', 'Account');
     for (const object of named.values()) {
       const field = model.field(object, first.name);
       if (field.resolution === 'resolved') add(first, field, 'references', text);

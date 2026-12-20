@@ -486,6 +486,35 @@ describe('small records of custom metadata types that are written here', () => {
     ]);
   });
 
+  it('take a text that is a field as an account shows it, alone, for the field of the contact (decision record 0216)', () => {
+    const source = project();
+    source.field('Contact', 'Glow__c', '<type>Text</type>');
+    record(source, 'Rule.Shown', ['Name_Text__c', 'Glow__pc'], ['Area__c', 'Account.Glow__pc'], ['Long__c', 'Glow__c']);
+    record(source, 'Rule.Spark', ['Object__c', 'Invoice__c'], ['Name_Text__c', 'GLOW__PC'], ['Area__c', 'Shade__pc']);
+    const analysis = source.analyse();
+    // Only an account shows a field so, and as the account shows it, it is the field of the contact. A field alone
+    // that ends in `__c` can be of any object, and stays unread where the record names none.
+    expect(from(analysis, 'CustomMetadata:rule.shown')).toEqual([
+      '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
+      '6:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
+      '7:38 references CustomField:contact.glow__c [Glow__pc] text probable',
+      '10:16 references CustomField:rule__mdt.area__c [Area__c] listed-field confirmed',
+      '11:46 references CustomField:contact.glow__c [Glow__pc] text probable',
+      '14:16 references CustomField:rule__mdt.long__c [Long__c] listed-field confirmed',
+    ]);
+    // Whatever object the record names, and in any case. A field of the contact the source does not define gives
+    // nothing, as any other text.
+    expect(from(analysis, 'CustomMetadata:rule.spark')).toEqual([
+      '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
+      '6:16 references CustomField:rule__mdt.object__c [Object__c] listed-field confirmed',
+      '7:38 references CustomObject:invoice__c [Invoice__c] value confirmed',
+      '10:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
+      '11:38 references CustomField:contact.glow__c [GLOW__PC] text probable',
+      '14:16 references CustomField:rule__mdt.area__c [Area__c] listed-field confirmed',
+    ]);
+    expect(issuesOf(analysis)).toEqual([]);
+  });
+
   it('give nothing for the value of a relationship that is not one name, and no warning', () => {
     const source = project();
     record(

@@ -131,7 +131,7 @@ export interface ModelInput {
 export const CLASS_BY_ID = /^(01p[0-9A-Za-z]{12})NotFound$/;
 
 /** A custom field of a contact as a person account shows it: `Level__pc` of the account is `Level__c` of the contact. */
-const PERSON_ACCOUNT_FIELD = /__pc$/i;
+export const PERSON_ACCOUNT_FIELD = /__pc$/i;
 
 /**
  * The objects that show the fields of the contact of a person account, by folded name: the account, and the two
