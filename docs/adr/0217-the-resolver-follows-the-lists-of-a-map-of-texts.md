@@ -64,7 +64,12 @@ judges `breaks` (rule `Apex`, `text`, of `RULES`), so the answer missed what it 
    A loop is read once, as if it ran once or not. In a loop around which the map is declared, an `add` or `addAll` of a
    key that holds no list where it stands can find one in a later round, given by a statement after it, as
    `else fields.put(key, new List<String>{ 'Id' })` gives it. So at the end of such a loop, the list of each such key
-   that holds one is as it is, or also holds what each such `add` puts in it, without the conditions of a round.
+   that holds one is as it is, or also holds what each such `add` puts in it, without the conditions of a round. This
+   is done once for each such `add`, at the end of the first loop around it after which its key holds a list. The
+   condition of a `while` is read in the loop, as it runs before each round. A list that the code reads inside the
+   loop holds only what the rounds before the one that is read added where a statement before the read added it, as
+   for a list of record 0180: a `String.join` of it inside the loop, after the `put`, misses what an `add` after the
+   join puts in it in an earlier round.
 
 4. **What `String.join` gives, where the names stand and what the coverage counts** are as rules 4 to 6 of record 0180
    say: an item that is a literal of the member stands where the member writes it, and any other part of an item, as a
@@ -86,6 +91,7 @@ judges `breaks` (rule `Apex`, `text`, of `RULES`), so the answer missed what it 
   `remove`, `values()` and an assignment, and what is followed: a list written out with its items that `put` gives a
   key, `put` that replaces a list, keys that differ in case, a map given its keys in one loop and filled in another,
   an `add` in a loop before the `put` that gives its key a list, of a key a record holds and of one the code writes,
+  added once, an `add` in the condition of a `while`,
   the name of the class where a block the code left declared a map of that name, and a key that a variable declared
   before the loop holds, which puts each item in each list.
 - A third test is a made-up copy of the form of the class of the maintainer's org, with a subquery of a child

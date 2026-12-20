@@ -5570,11 +5570,35 @@ describe('the resolver of Apex', () => {
           "        Kiln.get(m).add('Status__c');",
           "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
           '    }',
+          '    void inCondition() {',
+          '        Map<String, Set<String>> m = new Map<String, Set<String>>();',
+          "        while (!m.containsKey('Invoice__c') || m.get('Invoice__c').add('Status__c')) {",
+          "            m.put('Invoice__c', new Set<String>{ 'Amount__c' });",
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
+          '    void addedOnce() {',
+          '        Map<String, List<String>> m = new Map<String, List<String>>();',
+          '        for (Pick__mdt p : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          '            if (m.containsKey(p.Target__c)) m.get(p.Target__c).add(p.Field__c);',
+          '            else m.put(p.Target__c, new List<String>());',
+          '        }',
+          "        m.put('Invoice__c', new List<String>{ 'Status__c' });",
+          '        for (Pick__mdt q : [SELECT Target__c, Field__c FROM Pick__mdt]) {',
+          "            if (m.containsKey('Contact')) m.get('Contact').add(q.Field__c);",
+          "            else m.put('Contact', new List<String>());",
+          '        }',
+          "        Database.query('SELECT ' + String.join(m.get('Invoice__c'), ', ') + Q);",
+          '    }',
           '}',
         ),
       );
     });
     expect(byMember(analysis)).toEqual([
+      // What an `add` in a loop that finds no list puts in a later list is added once: not again by a later loop,
+      // after `put` replaced the list.
+      'kiln#method:addedonce() 131:48 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:addedonce() 136:77 reads CustomObject:invoice__c probable',
       // An `add` in a loop that finds no list of its key: a later round finds the list that the `put` after it gives.
       'kiln#method:addfirst() 97:50 reads CustomField:invoice__c.amount__c probable',
       'kiln#method:addfirst() 97:77 reads CustomObject:invoice__c probable',
@@ -5597,6 +5621,10 @@ describe('the resolver of Apex', () => {
       'kiln#method:cast() 18:77 reads CustomObject:invoice__c probable',
       'kiln#method:either(boolean) 25:50 reads CustomObject:invoice__c possible',
       'kiln#method:either(boolean) 25:77 reads CustomObject:invoice__c probable',
+      // The condition of a `while` runs before each round.
+      'kiln#method:incondition() 120:73 reads CustomField:invoice__c.status__c probable',
+      'kiln#method:incondition() 121:51 reads CustomField:invoice__c.amount__c probable',
+      'kiln#method:incondition() 123:77 reads CustomObject:invoice__c probable',
       // A key that a variable declared before the loop holds is no longer bound to the record of the round: the field
       // of each record goes in the list of each key, which is too much, never too little.
       'kiln#method:keybefore() 89:50 reads CustomField:invoice__c.amount__c probable',

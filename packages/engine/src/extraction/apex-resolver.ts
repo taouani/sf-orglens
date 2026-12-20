@@ -3342,8 +3342,9 @@ class Resolver implements ApexResolver {
           });
           return;
         }
-        this.ev(stmt.cond);
         this.loop(() => {
+          // The condition runs before each round, as that of a `for` does.
+          this.ev(stmt.cond);
           this.branches([
             () => {
               this.stmt(stmt.body);
@@ -4486,6 +4487,8 @@ class Resolver implements ApexResolver {
       let list = from === undefined ? before : ofEveryRound(before, from);
       for (const add of adds) list = eitherText([list, add(list)]);
       texts.set(local, list);
+      // Done: a loop around this one, or a loop after it, adds them no more.
+      map.later.delete(key);
     }
   }
 
