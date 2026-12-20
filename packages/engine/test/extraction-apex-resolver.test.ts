@@ -5405,7 +5405,7 @@ describe('the resolver of Apex', () => {
       source.object('Beacon__mdt', '<label>Beacon</label>');
       source.field('Beacon__mdt', 'Target__c', '<type>Text</type>');
       source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
-      source.field('Beacon__mdt', 'Send__c', '<type>Checkbox</type>');
+      source.field('Beacon__mdt', 'Lit__c', '<type>Checkbox</type>');
       source.metadataRecord('Beacon', 'Lamp', { Target__c: 'Account', Field__c: 'Glow__pc' });
       source.metadataRecord('Beacon', 'Taper', { Target__c: 'Invoices__r', Field__c: 'Amount__c' });
       source.apexClass(
@@ -5415,7 +5415,7 @@ describe('the resolver of Apex', () => {
           "    static List<String> extra() { return new List<String>{ 'Name' }; }",
           '    static Account send(Id id, String kind) {',
           "        Map<String, String[]> fields = new Map<String, String[]>{ 'Account' => new String[]{}, 'Invoices__r' => new String[]{} };",
-          '        List<Beacon__mdt> rows = [SELECT Target__c, Field__c FROM Beacon__mdt WHERE Send__c = true];',
+          '        List<Beacon__mdt> rows = [SELECT Target__c, Field__c FROM Beacon__mdt WHERE Lit__c = true];',
           '        for (Beacon__mdt row : rows)',
           '            fields.get(row.Target__c).add(row.Field__c);',
           "        String query = 'SELECT (SELECT ' + String.join(fields.get('Invoices__r'), ',') + ' FROM Invoices__r WHERE Status__c = \\'' + kind + '\\'),';",
