@@ -3732,7 +3732,7 @@ class Resolver implements ApexResolver {
           const texts = Resolver.isText(value) ? this.textsOf(value, stmt.expr) : undefined;
           // A text is given back under the conditions the statement runs under (decision record 0170).
           if (texts === undefined) gives.unknown = true;
-          else gives.texts.push(...under(texts, this.context.under ?? []));
+          else for (const text of under(texts, this.context.under ?? [])) gives.texts.push(text);
         }
         this.context.ended = true;
         return;

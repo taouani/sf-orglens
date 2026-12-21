@@ -16,7 +16,9 @@
   holds them, and a variable declared before a loop drops those on the variables of the loop; and
   [0173](0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md), in rules 1 and 4: a condition can also be on a
   parameter of the type `Boolean`, `true`, `false`, `null` and a constant of one rule a way out at a call, and a call
-  into a method of a group that calls each other rules out no way, also of a text
+  into a method of a group that calls each other rules out no way, also of a text; and
+  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 5: a value of more than 16
+  texts keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form
 
 ## Context
 

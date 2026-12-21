@@ -13,6 +13,7 @@ import type { AnalysisIssue } from '../src/extraction/analysed.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { MOST_HELD } from '../src/extraction/apex-texts.ts';
 import type { ObjectDescription } from '../src/sources/describe.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
@@ -5890,6 +5891,306 @@ describe('the resolver of Apex', () => {
       'kettle#method:fresh(list<invoice__c>) 22:50 reads CustomField:invoice__c.amount__c probable',
       'kettle#method:through(invoice__c) 14:105 reads CustomField:invoice__c.amount__c probable',
       'kettle#method:through(invoice__c) 16:71 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
+  it('follows the text of every record of a custom metadata type, of more records than texts of a value (decision record 0220)', () => {
+    // A made-up copy of the form of a class of the maintainer's org, with a type that maps more fields than the texts
+    // a value was followed as: 40 fields of the contact as an account shows them, and 30 of the invoice.
+    const [glows, tallies] = [40, 30];
+    const numbered = (count: number): string[] => Array.from({ length: count }, (_, index) => String(index));
+    const analysis = analysed((source) => {
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Target__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Home__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Lit__c', '<type>Checkbox</type>');
+      for (const index of numbered(glows)) {
+        source.field('Contact', `Glow${index}__c`, '<type>Text</type>');
+        source.metadataRecord('Beacon', `Lamp${index.padStart(2, '0')}`, {
+          Target__c: 'Account',
+          Home__c: 'Account',
+          Field__c: `Glow${index}__pc`,
+        });
+      }
+      for (const index of numbered(tallies)) {
+        source.field('Invoice__c', `Tally${index}__c`, '<type>Number</type>');
+        source.metadataRecord('Beacon', `Taper${index.padStart(2, '0')}`, {
+          Target__c: 'Invoices__r',
+          Home__c: 'Invoice__c',
+          Field__c: `Tally${index}__c`,
+        });
+      }
+      source.apexClass(
+        'Mantel',
+        code(
+          'public class Mantel {',
+          '    static Account send(Id id) {',
+          "        Map<String, String[]> fields = new Map<String, String[]>{ 'Account' => new String[]{}, 'Invoices__r' => new String[]{} };",
+          '        for (Beacon__mdt row : [SELECT Target__c, Field__c FROM Beacon__mdt WHERE Lit__c = true])',
+          '            fields.get(row.Target__c).add(row.Field__c);',
+          "        String inner = String.join(fields.get('Invoices__r'), ',');",
+          "        return Database.query('SELECT (SELECT ' + inner + ' FROM Invoices__r), ' + String.join(fields.get('Account'), ',') + ' FROM Account WHERE Id = :id');",
+          '    }',
+          '    static void track(List<Account> news, Map<Id, Account> olds) {',
+          '        List<String> tracked = new List<String>();',
+          "        for (Beacon__mdt row : [SELECT Field__c FROM Beacon__mdt WHERE Home__c = 'Account']) tracked.add(row.Field__c);",
+          '        for (Account one : news) if (changed(one, olds.get(one.Id), tracked)) System.debug(one);',
+          '    }',
+          '    static Boolean changed(Account one, Account old, List<String> tracked) {',
+          '        for (String f : tracked) if (one.get(f) != old.get(f)) return true;',
+          '        return false;',
+          '    }',
+          '    static void each() {',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+          "            System.debug(Database.query('SELECT ' + row.Field__c + ' FROM ' + row.Home__c));",
+          '    }',
+          '    static void own() {',
+          '        List<String> common = new List<String>();',
+          '        for (Beacon__mdt row : [SELECT Field__c FROM Beacon__mdt]) common.add(row.Field__c);',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+          "            System.debug(Database.query('SELECT ' + row.Field__c + ',' + String.join(common, ',') + ' FROM ' + row.Home__c));",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const found = byMember(analysis);
+    const of = (member: string): string[] =>
+      found.filter((one) => one.startsWith(`mantel#method:${member}`)).map((one) => one.slice(one.indexOf(' ') + 1));
+    const glow = (at: string): string[] =>
+      numbered(glows).map((index) => `${at} reads CustomField:contact.glow${index}__c probable`);
+    const tally = (at: string): string[] =>
+      numbered(tallies).map((index) => `${at} reads CustomField:invoice__c.tally${index}__c probable`);
+    const sorted = (lines: string[]): string[] => [...lines].sort();
+    // The list of each key holds the field of each record that names the key, and of no other: the text of a record
+    // goes with the key the same record names. The two lists are in one query, which makes more pairs than are held
+    // each against each: each field is read in a text all the same, beside a part that is not known where the list of
+    // the other key enters the text, which is a `possible` reference to the object it is read of.
+    expect(sorted(of('send(id)'))).toEqual(
+      sorted([
+        ...tally('7:51'),
+        '7:51 reads CustomObject:invoice__c possible',
+        '7:66 reads CustomObject:invoice__c probable',
+        '7:66 references CustomField:invoice__c.account__c probable',
+        ...glow('7:103'),
+        '7:103 reads CustomObject:account possible',
+        '7:133 reads CustomObject:account probable',
+      ]),
+    );
+    // A list of the fields of every record, handed to a method that reads each on a record (decision record 0219): at
+    // the call. A field of the invoice is no field of the account, since the resolver does not read what the query
+    // asks of the records.
+    expect(sorted(of('track(list<account>,map<id,account>)'))).toEqual(
+      sorted([...glow('12:69'), ...numbered(tallies).map(() => '12:69 reads null probable')]),
+    );
+    expect(of('changed(account,account,list<string>)')).toEqual([]);
+    // Two fields of one record go together, by record (decision record 0171): no field is read on the object of
+    // another record.
+    expect(sorted(of('each()'))).toEqual(
+      sorted([
+        ...glow('20:57'),
+        ...tally('20:57'),
+        '20:83 reads CustomObject:account probable',
+        '20:83 reads CustomObject:invoice__c probable',
+      ]),
+    );
+    // A field of a record beside a long list that no record ties it to, in a query of the object the same record
+    // names: the field is read on the object of its record alone, and each field of the list on each of the objects,
+    // where a file defines it there. Where the field or the list enters the text, a part that is not known stands for
+    // the pairs that are not made.
+    expect(sorted(of('own()'))).toEqual(
+      sorted([
+        ...glow('26:57'),
+        ...tally('26:57'),
+        '26:57 reads CustomObject:account possible',
+        '26:57 reads CustomObject:invoice__c possible',
+        ...glow('26:86'),
+        ...tally('26:86'),
+        ...numbered(glows + tallies).map(() => '26:86 reads null probable'),
+        '26:86 reads CustomObject:account possible',
+        '26:86 reads CustomObject:invoice__c possible',
+        '26:116 reads CustomObject:account probable',
+        '26:116 reads CustomObject:invoice__c probable',
+      ]),
+    );
+    expect(found.filter((one) => !one.startsWith('mantel#method:'))).toEqual([]);
+  });
+
+  it('follows each text of two long lists in one query, and two fields of a record by record (decision record 0220)', () => {
+    // More records than make as many pairs as are held each against each, twice over: only the first and the last
+    // field of each kind have a file.
+    const records = 600;
+    const last = String(records - 1);
+    const analysis = analysed((source) => {
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Second__c', '<type>Text</type>');
+      for (let index = 0; index < records; index += 1) {
+        source.metadataRecord('Beacon', `Lamp${String(index).padStart(4, '0')}`, {
+          Field__c: `Glow${String(index)}__c`,
+          Second__c: `Tally${String(index)}__c`,
+        });
+      }
+      for (const name of ['Glow0__c', `Glow${last}__c`, 'Tally0__c', `Tally${last}__c`]) {
+        source.field('Invoice__c', name, '<type>Text</type>');
+      }
+      source.apexClass(
+        'Trivet',
+        code(
+          'public class Trivet {',
+          '    static void lists() {',
+          '        List<String> first = new List<String>();',
+          '        List<String> second = new List<String>();',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) {',
+          '            first.add(row.Field__c);',
+          '            second.add(row.Second__c);',
+          '        }',
+          "        System.debug(Database.query('SELECT ' + String.join(first, ',') + ',' + String.join(second, ',') + ' FROM Invoice__c'));",
+          '    }',
+          '    static void rows() {',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+          "            System.debug(Database.query('SELECT ' + row.Field__c + ',' + row.Second__c + ' FROM Invoice__c'));",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const found = byMember(analysis);
+    // Each field of both lists is read, the last as the first, beside a part that is not known where the other list
+    // enters the text, which is a `possible` reference to the object of the query.
+    expect(found.filter((one) => one.includes('#method:lists()') && !one.includes(' null '))).toEqual([
+      'trivet#method:lists() 9:61 reads CustomField:invoice__c.glow0__c probable',
+      `trivet#method:lists() 9:61 reads CustomField:invoice__c.glow${last}__c probable`,
+      'trivet#method:lists() 9:61 reads CustomObject:invoice__c possible',
+      'trivet#method:lists() 9:93 reads CustomField:invoice__c.tally0__c probable',
+      `trivet#method:lists() 9:93 reads CustomField:invoice__c.tally${last}__c probable`,
+      'trivet#method:lists() 9:93 reads CustomObject:invoice__c possible',
+      'trivet#method:lists() 9:115 reads CustomObject:invoice__c probable',
+    ]);
+    // Two fields of one record are more pairs than are held each against each too: they go together by record
+    // (decision record 0171), and nothing stands for a pair that is not made, since no record makes it.
+    expect(found.filter((one) => one.includes('#method:rows()') && !one.includes(' null '))).toEqual([
+      'trivet#method:rows() 13:57 reads CustomField:invoice__c.glow0__c probable',
+      `trivet#method:rows() 13:57 reads CustomField:invoice__c.glow${last}__c probable`,
+      'trivet#method:rows() 13:78 reads CustomField:invoice__c.tally0__c probable',
+      `trivet#method:rows() 13:78 reads CustomField:invoice__c.tally${last}__c probable`,
+      'trivet#method:rows() 13:97 reads CustomObject:invoice__c probable',
+    ]);
+    // A field no file defines is read as a name that is not resolved, once for each record and list.
+    expect(found.filter((one) => one.includes(' null ')).map((one) => one.slice(0, one.indexOf(' reads')))).toEqual([
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:lists() 9:61'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:lists() 9:93'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:rows() 13:57'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:rows() 13:78'),
+    ]);
+  });
+
+  it('puts what stands for the texts of a field beside a text of a record that holds nothing in the field (decision record 0220)', () => {
+    // A list of the texts of a field, and the field of each record again beside it, on the object the record names.
+    // The record `Odd` names an object of its own and holds nothing in the field.
+    const read = (records: number): string[] => {
+      const last = String(records - 1);
+      const analysis = analysed((source) => {
+        source.object('Beacon__mdt', '<label>Beacon</label>');
+        source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+        source.field('Beacon__mdt', 'Home__c', '<type>Text</type>');
+        for (let index = 0; index < records; index += 1) {
+          source.metadataRecord('Beacon', `Lamp${String(index).padStart(4, '0')}`, {
+            Field__c: `Glow${String(index)}__c`,
+            Home__c: 'Invoice__c',
+          });
+        }
+        source.metadataRecord('Beacon', 'Odd', { Home__c: 'Wick__c' });
+        source.field('Invoice__c', 'Glow0__c', '<type>Text</type>');
+        source.field('Invoice__c', `Glow${last}__c`, '<type>Text</type>');
+        source.field('Wick__c', 'Glow0__c', '<type>Text</type>');
+        source.apexClass(
+          'Sconce',
+          code(
+            'public class Sconce {',
+            '    static void each() {',
+            '        List<String> names = new List<String>();',
+            '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) names.add(row.Field__c);',
+            '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+            "            System.debug(Database.query('SELECT ' + String.join(names, ',') + ',' + row.Field__c + ' FROM ' + row.Home__c));",
+            '    }',
+            '}',
+          ),
+        );
+      });
+      return byMember(analysis).filter((one) => one.includes('#method:each()'));
+    };
+    const named = (lines: readonly string[]): string[] => lines.filter((one) => !one.includes(' null '));
+    const notResolved = (lines: readonly string[]): string[] =>
+      lines.filter((one) => one.includes(' null ')).map((one) => one.slice(0, one.indexOf(' reads')));
+    // Few records are held each against each: no text is made of the list, the field of one record and the object of
+    // another, so nothing is read on the object of the record that holds nothing in the field.
+    const few = read(5);
+    expect(named(few)).toEqual([
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+    ]);
+    expect(notResolved(few)).toEqual([
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:65'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:89'),
+    ]);
+    // More pairs than are held each against each: each text of the list goes beside what stands for the texts of the
+    // field, which is under no condition on the record, and so with the object of the record that holds nothing in
+    // the field too. The names of the list are read on that object, with a `possible` reference to it where the field
+    // stands. Each with each reads nothing there. The code makes that text when it runs, with `null` where the field
+    // stands.
+    const many = read(40);
+    expect(named(many)).toEqual([
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 6:65 reads CustomField:wick__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 6:89 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:89 reads CustomObject:wick__c possible',
+      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 6:115 reads CustomObject:wick__c probable',
+    ]);
+    // The fields no file defines: those of the list on either object, and those of the field on the first.
+    expect(notResolved(many)).toEqual([
+      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 6:65'),
+      ...Array.from({ length: 38 }, () => 'sconce#method:each() 6:89'),
+    ]);
+  });
+
+  it('follows the first texts of more records than are followed, as before (decision record 0220)', () => {
+    const analysis = analysed((source) => {
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      for (let index = 0; index < MOST_HELD + 1; index += 1) {
+        source.metadataRecord('Beacon', `Lamp${String(index).padStart(4, '0')}`, {
+          Field__c: `Glow${String(index)}__c`,
+        });
+      }
+      source.field('Invoice__c', 'Glow0__c', '<type>Text</type>');
+      source.field('Invoice__c', `Glow${String(MOST_HELD - 1)}__c`, '<type>Text</type>');
+      source.field('Invoice__c', `Glow${String(MOST_HELD)}__c`, '<type>Text</type>');
+      source.apexClass(
+        'Fender',
+        code(
+          'public class Fender {',
+          '    static void read(Invoice__c rec) {',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) System.debug(rec.get(row.Field__c));',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // The fields that a file defines, of those of the first records, and a part that is not known for the others.
+    expect(byMember(analysis).filter((one) => !one.includes(' null '))).toEqual([
+      'fender#method:read(invoice__c) 3:88 reads CustomField:invoice__c.glow0__c probable',
+      `fender#method:read(invoice__c) 3:88 reads CustomField:invoice__c.glow${String(MOST_HELD - 1)}__c probable`,
+      'fender#method:read(invoice__c) 3:88 reads CustomObject:invoice__c possible',
     ]);
   });
 

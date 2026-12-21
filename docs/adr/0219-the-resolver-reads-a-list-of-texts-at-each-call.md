@@ -10,6 +10,9 @@
   array of texts that a method only reads is read again at each call, with the list the call gives; and
   [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in points 2 and 8: a call of a method of the snapshot
   that only reads a list does not let it go, and the variable of a loop through a list that is followed holds each item
+- Changed by: [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in point 4: the variable of
+  a loop holds at most 16 forms of texts, and at most 1,024 texts of one form, so it holds each item that a record of
+  custom metadata gives a list, also of a list of more than 15 of them
 
 ## Context
 
