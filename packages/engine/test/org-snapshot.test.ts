@@ -1953,31 +1953,140 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ]);
     });
 
-    it('survives a connection that is cut in the middle of the zip file, and stops cleanly when every answer is cut', async () => {
+    // What OrgLens says of a zip file that was cut on its way. The code of the network failure differs between systems.
+    const NOT_RECEIVED =
+      /^ZIP_NOT_RECEIVED: The zip file of the retrieve did not arrive\. The org (?:could not be reached \([A-Z_]+\)|did not answer in time)\. Salesforce hands a zip file out once: asked again, it said that the result has been deleted\.$/;
+
+    /** What an issue of the reading holds as `details.said`. */
+    const saidIn = (one: { details?: Readonly<Record<string, unknown>> | null } | undefined): string => {
+      const said = one?.details?.['said'];
+      return typeof said === 'string' ? said : '';
+    };
+
+    it('tries the halves of a retrieve whose zip file is cut on its way, and does not start it again', async () => {
       const dir = workspaceDir();
       let zips = 0;
       const held = metadata;
-      let always = false;
       mock.intercept = async (request) => {
         if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
         zips += 1;
-        return zips === 1 || always ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
+        return zips === 1 ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
       };
       const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
-      // Once: the request is made again, and the snapshot is whole.
       const report = await snap(dir, { tuning: { requests } });
       expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
-      expect(ofReading(report)).toEqual([]);
-      expect(zips).toBe(2);
+      expect(stored(dir, 1)).toEqual(expectedFiles());
+      // The zip file was asked for again, and Salesforce, which hands a zip file out once, no longer held it. The
+      // retrieve was not started again as a whole, and its halves went through.
+      expect(metadata.retrieves.map((members) => members.length)).toEqual([16, 8, 8]);
+      expect(zips).toBe(4);
+      const [split, ...others] = ofReading(report);
+      expect(others).toEqual([]);
+      expect(split).toMatchObject({
+        severity: 'info',
+        code: 'CHUNK_SPLIT',
+        details: { members: 16, code: 'ZIP_NOT_RECEIVED' },
+      });
+      const said = saidIn(split);
+      expect(said).toMatch(NOT_RECEIVED);
+      expect(split?.message).toBe(`A retrieve of 16 components failed and was tried again in two halves. ${said}`);
+    });
 
-      // Every time: the snapshot stops, says that the org cannot be reached, and can be continued.
-      always = true;
-      const cut = await failure(() => snap(dir, { tuning: { requests } }));
-      expect(cut).toMatchObject({ code: 'LOGIN_FAILED', details: { reason: 'ORG_UNREACHABLE', snapshot: 2 } });
-      expect(chunks(dir, 2)).toEqual(['0 running job 1']);
+    it('does the same for a zip file that does not arrive in time', async () => {
+      const dir = workspaceDir();
+      let zips = 0;
+      const held = metadata;
+      mock.intercept = async (request) => {
+        if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        zips += 1;
+        return zips === 1 ? { ...(await held.answer(request.body)), halfway: 'stall' } : undefined;
+      };
+      const requests = { requestMs: 2_000, zipMs: 300, repeats: 1, repeatAfterMs: 5 };
+      const report = await snap(dir, { tuning: { requests } });
+      expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(stored(dir, 1)).toEqual(expectedFiles());
+      expect(metadata.retrieves.map((members) => members.length)).toEqual([16, 8, 8]);
+      const [split] = ofReading(report);
+      expect(saidIn(split)).toBe(
+        'ZIP_NOT_RECEIVED: The zip file of the retrieve did not arrive. The org did not answer in time. Salesforce hands a zip file out once: asked again, it said that the result has been deleted.',
+      );
+    }, 20_000);
+
+    it('names a component whose zip file never arrives, and stores everything else', async () => {
+      const dir = workspaceDir();
+      const held = metadata;
+      // Every zip file of a retrieve that asks for this class is cut on its way, the first time it is asked for.
+      const cut = new Set<number>();
+      mock.intercept = async (request) => {
+        if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        if (!(metadata.retrieves.at(-1) ?? []).includes('ApexClass:DynamicAccess')) return undefined;
+        if (cut.has(metadata.retrieves.length)) return undefined;
+        cut.add(metadata.retrieves.length);
+        return { ...(await held.answer(request.body)), halfway: 'cut' };
+      };
+      const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+      const report = await snap(dir, { tuning: { requests } });
+      expect(report.snapshot.status).toBe('partial');
+      expect(stored(dir, 1)).toEqual(expectedFiles().filter((path) => !path.startsWith('classes/DynamicAccess.')));
+      // Halved down to the class, each retrieve once.
+      expect(metadata.retrieves.map((members) => members.length).sort((a, b) => b - a)).toEqual([
+        16, 8, 8, 4, 4, 2, 2, 1, 1,
+      ]);
+      expect(ofReading(report).filter((one) => one.code === 'CHUNK_SPLIT')).toHaveLength(4);
+      const failed = ofReading(report).filter((one) => one.code === 'RETRIEVE_FAILED');
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toMatchObject({
+        severity: 'error',
+        details: {
+          count: 1,
+          components: ['ApexClass DynamicAccess'],
+          types: ['ApexClass'],
+          code: 'ZIP_NOT_RECEIVED',
+          tier: 'logic',
+        },
+      });
+      const said = saidIn(failed[0]);
+      expect(said).toMatch(NOT_RECEIVED);
+      expect(failed[0]?.message).toBe(`OrgLens did not receive the zip file of ApexClass DynamicAccess. ${said}`);
+    });
+
+    it('stops when the zip file of one retrieve after the other is cut, and asks again where no request reached the org', async () => {
+      const dir = workspaceDir();
+      const held = metadata;
+      let always = true;
+      let zips = 0;
+      mock.intercept = async (request) => {
+        if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        zips += 1;
+        // The request that is made again is the org's to answer: it no longer holds the zip file.
+        return always && zips % 2 === 1 ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
+      };
+      const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+      const failing = await failure(() => snap(dir, { tuning: { requests, failuresInARow: 3 } }));
+      expect(failing).toMatchObject({
+        code: 'SOURCE_READ_FAILED',
+        details: { reason: 'RETRIEVES_FAILING', snapshot: 1 },
+      });
+      expect(failing.message).toMatch(
+        /^3 retrieves in a row from the org of the source "prod" failed\. The last: ZIP_NOT_RECEIVED: /,
+      );
       always = false;
-      expect((await snap(dir)).snapshot).toMatchObject({ id: 2, status: 'complete' });
-      expect(metadata.retrieves).toHaveLength(2);
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(stored(dir, 1)).toEqual(expectedFiles());
+
+      // A request for the zip file that never reached the org is made again, and the org still holds the zip file.
+      const other = workspaceDir();
+      let first = true;
+      mock.intercept = (request) => {
+        if (!first || !request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        first = false;
+        return { status: 503, type: 'text/html', body: '<html>Service Unavailable</html>' };
+      };
+      const before = metadata.retrieves.length;
+      const report = await snap(other, { tuning: { requests } });
+      expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(ofReading(report)).toEqual([]);
+      expect(metadata.retrieves.slice(before).map((members) => members.length)).toEqual([16]);
     });
 
     it('goes on after the library has renewed a session that expired on the way', async () => {
@@ -2950,6 +3059,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           count: 2,
           givenUp: true,
           code: 'ANSWER_TOO_LARGE',
+        });
+      });
+
+      it('gives the retrieve up after as many zip files in a row that did not arrive as a retrieve is started', async () => {
+        const dir = await accessOrg();
+        const held = metadata;
+        let zips = 0;
+        // Every zip file of a retrieve of their own, after the three of the chunks, is cut on its way, the first time
+        // it is asked for. The org, which hands a zip file out once, answers the request that is made again.
+        mock.intercept = async (request) => {
+          if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+          zips += 1;
+          return zips > 3 && zips % 2 === 0 ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
+        };
+        const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+        const report = await snap(dir, { tuning: { ...CHUNKED, startsPerChunk: 2, requests } });
+        expect(report.snapshot.status).toBe('complete');
+        // The retrieve of both and that of the permission set, and not that of the profile.
+        expect(metadata.retrieves.slice(3)).toEqual([
+          ACCESS_MEMBERS,
+          ACCESS_MEMBERS.filter((member) => member !== 'Profile:Clerk'),
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE')?.details).toMatchObject({
+          count: 2,
+          givenUp: true,
+          code: 'ZIP_NOT_RECEIVED',
         });
       });
 

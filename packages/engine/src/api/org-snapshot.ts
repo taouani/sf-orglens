@@ -418,9 +418,16 @@ function saidAbout(state: RetrieveState): string {
 const isRefusal = (error: unknown): error is MetadataRequestError =>
   error instanceof MetadataRequestError && error.kind === 'refused' && !isAboutTheOrg(error);
 
-/** True for an answer of the org that is too long to be read as one text (decision record 0137). */
-const isTooLarge = (error: unknown): error is MetadataRequestError =>
-  error instanceof MetadataRequestError && error.code === 'ANSWER_TOO_LARGE';
+/**
+ * The codes of a zip file that OrgLens could not take: one too long to be read as one text (decision record 0137),
+ * and one that did not arrive and that Salesforce no longer holds, since it hands a zip file out once (decision
+ * record 0221). Asking for the same retrieve again would end the same way.
+ */
+const ZIP_NOT_TAKEN: ReadonlySet<string | null> = new Set(['ANSWER_TOO_LARGE', 'ZIP_NOT_RECEIVED']);
+
+/** True for an answer of the org that holds a zip file OrgLens could not take. */
+const isNotTaken = (error: unknown): error is MetadataRequestError =>
+  error instanceof MetadataRequestError && ZIP_NOT_TAKEN.has(error.code);
 
 /** What the org said when it refused, with its code. */
 const saidIn = (error: MetadataRequestError): string =>
@@ -1159,9 +1166,10 @@ async function retrieveChunk(
     state = await ended(api, jobId, source, tuning);
     if (state.succeeded) zip = (await api.retrieveState(jobId, true)).zip;
   } catch (error) {
-    // The zip file is too large to be read: the same retrieve would give the same, so its halves are tried, as for
-    // a retrieve that Salesforce fails for its size (decision record 0137).
-    if (isTooLarge(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
+    // The zip file is too large to be read, or did not arrive and is no longer to be had: the same retrieve would
+    // give the same, so its halves are tried, as for a retrieve that Salesforce fails for its size (decision
+    // records 0137 and 0221).
+    if (isNotTaken(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
     if (isRefusal(error)) {
       // The job ended long ago, or the org was refreshed since, or the org says something else about it. In
       // every case its result is not to be had.
@@ -1374,8 +1382,9 @@ async function retrieveChunks(
           'RETRIEVE_FAILED',
           missingIn(
             tier,
-            // Salesforce handed out a zip file that is too large, and OrgLens could not read it.
-            `${code === 'ANSWER_TOO_LARGE' ? 'OrgLens could not read the zip file of' : 'Salesforce did not hand out'} ${
+            // Salesforce handed out a zip file that is too large, and OrgLens could not read it, or one that did
+            // not arrive.
+            `${code === 'ANSWER_TOO_LARGE' ? 'OrgLens could not read the zip file of' : code === 'ZIP_NOT_RECEIVED' ? 'OrgLens did not receive the zip file of' : 'Salesforce did not hand out'} ${
               members.length === 1 && first !== undefined
                 ? `${first.type} ${first.fullName}`
                 : plural(members.length, 'component', 'components')
@@ -1486,7 +1495,7 @@ async function retrieveOnce(
     remarks = state.problems.map((problem) => saidBy(problem));
     zip = (await api.retrieveState(jobId, true)).zip;
   } catch (error) {
-    if (isTooLarge(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
+    if (isNotTaken(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
     if (isRefusal(error)) {
       return {
         kind: 'lost',
@@ -1734,7 +1743,7 @@ async function retrieveAccess(
     if (got.kind !== 'got') {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       pass.failures += 1;
-      pass.tooLarge = got.code === 'ANSWER_TOO_LARGE' ? pass.tooLarge + 1 : 0;
+      pass.tooLarge = ZIP_NOT_TAKEN.has(got.code) ? pass.tooLarge + 1 : 0;
       pass.failed = { said: got.said, code: got.code };
       if (got.kind === 'lost' || pass.failures >= tuning.failuresInARow || pass.tooLarge >= tuning.startsPerChunk) {
         pass.givenUp = true;

@@ -233,12 +233,35 @@ export async function metadataApi(
     },
 
     retrieveState: async (jobId, withZip) => {
-      const result = ((await call(
-        'checkRetrieveStatus',
-        { asyncProcessId: jobId, includeZip: withZip },
-        ApiSchemas.RetrieveResult,
-        withZip ? limits.zipMs : limits.requestMs,
-      )) ?? {}) as Record<string, unknown>;
+      // Salesforce hands the zip file of a retrieve out once and then deletes it, as its documentation of
+      // `checkRetrieveStatus` says. So where a request for the zip file got no answer, and the request that is made
+      // again is refused because the result has been deleted, the zip file was sent and did not arrive: asking for
+      // the same retrieve again would send the same zip file the same way (decision record 0221).
+      let unanswered: MetadataRequestError | null = null;
+      const once = async (): Promise<unknown> => {
+        try {
+          return await send(
+            'checkRetrieveStatus',
+            { asyncProcessId: jobId, includeZip: withZip },
+            ApiSchemas.RetrieveResult,
+            withZip ? limits.zipMs : limits.requestMs,
+          );
+        } catch (error) {
+          if (withZip && error instanceof MetadataRequestError) {
+            if (error.kind === 'unreachable') unanswered = error;
+            else if (unanswered !== null && error.kind === 'refused' && error.code === 'INVALID_LOCATOR') {
+              throw new MetadataRequestError(
+                'refused',
+                'ZIP_NOT_RECEIVED',
+                `The zip file of the retrieve did not arrive. ${unanswered.message} Salesforce hands a zip file out once: asked again, it said that the result has been deleted.`,
+                error,
+              );
+            }
+          }
+          throw error;
+        }
+      };
+      const result = ((await repeated(http, limits, once)) ?? {}) as Record<string, unknown>;
       const zip = text(result['zipFile']);
       const errorMessage = text(result['errorMessage']);
       return {

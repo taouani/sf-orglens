@@ -233,6 +233,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0218](0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md)       | A field as an account shows it finds the field of the contact                                                            | Accepted                                                               |            |
 | [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md)                     | The resolver reads a list of texts that a method is handed at each call of it                                            | Accepted                                                               |            |
 | [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md)        | The resolver follows every text that the records of a custom metadata type hold in a field                               | Accepted                                                               |            |
+| [0221](0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)                  | A zip file that did not arrive splits its retrieve                                                                       | Accepted                                                               |
 
 ## Writing a record
 

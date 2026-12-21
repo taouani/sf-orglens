@@ -413,6 +413,8 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
 
   let issued = 0;
   const jobs = new Map<string, RetrieveJob>();
+  /** The jobs whose zip file the org has handed out, and so no longer holds. */
+  const handedOut = new Set<string>();
   const deployJobs = new Map<
     string,
     { readonly sent: SentDeploy; polls: number; made: boolean; said?: readonly DeploySuccess[] }
@@ -759,6 +761,10 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         if (metadata.hold || job.polls <= metadata.pollsBeforeDone) {
           return result(`<done>false</done><id>${id}</id><status>InProgress</status><success>false</success>`);
         }
+        // Salesforce hands the zip file of a retrieve out once and deletes it then, as its documentation of
+        // `checkRetrieveStatus` says, and it says so when the zip file is asked for again, as a large org did
+        // (decision record 0221). What it answers then to a request without the zip file is not known, and stays here.
+        if (withZip && handedOut.has(id)) return soapFault('INVALID_LOCATOR', 'Retrieve result has been deleted.');
         const { zip, files, problems, found } = await zipOf(job);
         if (files > metadata.maxFiles) {
           return result(
@@ -766,6 +772,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
               `<errorStatusCode>LIMIT_EXCEEDED</errorStatusCode><id>${id}</id><status>Failed</status><success>false</success>`,
           );
         }
+        if (withZip) handedOut.add(id);
         return result(
           `<done>true</done>${found.map((item) => properties('fileProperties', item, listed.indexOf(item))).join('')}` +
             `<id>${id}</id>${problems.map((problem) => `<messages><fileName>unpackaged/package.xml</fileName><problem>${escapeXml(problem)}</problem></messages>`).join('')}` +

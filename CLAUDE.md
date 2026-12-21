@@ -829,7 +829,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and one that is longer is the refusal `ANSWER_TOO_LARGE` (`sources/org-http.ts`).
   A retrieve whose zip file it is, is tried in two halves as one that Salesforce fails: a chunk, the retrieve of the
   active versions of flows, and that of the four types that give access, which is given up after three such zip files
-  in a row (decision record 0137).
+  in a row (decision record 0137). So is one whose zip file did not arrive, in time or at all: Salesforce hands a zip
+  file out once, so the request that is made again is refused, and that is the refusal `ZIP_NOT_RECEIVED`
+  (`sources/metadata-api.ts`, decision record 0221).
   The file of custom labels is not missing when the org lists no label. Where the org hands out a version of a flow
   that is not active, the snapshot asks for the active version by the number its definition names, and keeps it
   under the path of the flow, with the note `FLOW_NEWER_VERSION` (`api/flow-versions.ts`, decision records 0060 and

@@ -176,6 +176,52 @@ describe('the requests to the Metadata API', () => {
     ).toBe('PK');
   });
 
+  it('says that a zip file did not arrive where the org no longer holds it when it is asked again', async () => {
+    mock.metadata = await metadataFromSource(FIXTURE);
+    const metadata = await api({ requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 });
+    const { metadata: held } = mock;
+    const ended = async (): Promise<string> => {
+      const id = await metadata.startRetrieve([{ type: 'ApexTrigger', fullName: 'InvoiceTrigger' }]);
+      while (!(await metadata.retrieveState(id, false)).done);
+      return id;
+    };
+
+    // The org hands a zip file out once: asked a second time, it says that the result has been deleted.
+    const twice = await ended();
+    expect((await metadata.retrieveState(twice, true)).zip).not.toBeNull();
+    expect(await failure(() => metadata.retrieveState(twice, true))).toMatchObject({
+      kind: 'refused',
+      code: 'INVALID_LOCATOR',
+      message: 'Retrieve result has been deleted.',
+    });
+
+    // The zip file is cut on its way. The request is made again, and the refusal then says why no zip file is there.
+    const cut = await ended();
+    let zips = 0;
+    mock.intercept = async (request) => {
+      if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+      zips += 1;
+      return zips === 1 ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
+    };
+    const error = await failure(() => metadata.retrieveState(cut, true));
+    expect(error).toMatchObject({ kind: 'refused', code: 'ZIP_NOT_RECEIVED' });
+    expect(error.message).toMatch(
+      /^The zip file of the retrieve did not arrive\. The org could not be reached \([A-Z_]+\)\. Salesforce hands a zip file out once: asked again, it said that the result has been deleted\.$/,
+    );
+    expect(zips).toBe(2);
+
+    // A request for the zip file that the org never took is made again, and answered.
+    const late = await ended();
+    zips = 0;
+    mock.intercept = (request) => {
+      if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+      zips += 1;
+      return zips === 1 ? { status: 503, type: 'text/html', body: '<html>Service Unavailable</html>' } : undefined;
+    };
+    expect((await metadata.retrieveState(late, true)).zip).not.toBeNull();
+    expect(zips).toBe(2);
+  });
+
   it('reports a retrieve that Salesforce failed, with its code', async () => {
     mock.metadata = await metadataFromSource(FIXTURE);
     mock.metadata.maxFiles = 1;

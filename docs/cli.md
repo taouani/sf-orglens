@@ -217,7 +217,9 @@ the REST API to describe the objects and for the list of the objects of the org
    which is how it says that a chunk is too large, is tried again in two halves, down to the one component that cannot
    be handed out. The same is done when Salesforce refuses three times to start the retrieve of a chunk, hands out
    something that is not a zip file, or hands out a zip file too large to be read as one text by Node.js, about 400 MB
-   (`ANSWER_TOO_LARGE`).
+   (`ANSWER_TOO_LARGE`), or one that does not arrive, in time or at all (`ZIP_NOT_RECEIVED`): Salesforce hands a zip
+   file out once, so the same one cannot be asked for again (decision record
+   [0221](adr/0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)).
 3. **The count.** What came back is counted against the inventory, type by type.
 
 The files are stored in the form a repository holds them in (an object with one file per field), under the paths
@@ -1437,8 +1439,8 @@ the components Salesforce cannot find, each as type and name, and carries the nu
 in `details.parts`. `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry what Salesforce said in `details.said`, and
 `RETRIEVE_MESSAGES` its remarks in `details.messages`. `LISTING_FAILED`, `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry
 the code Salesforce gave for its refusal in `details.code`, or `null` if it gave none, or `ANSWER_TOO_LARGE` where
-OrgLens could not read the answer as one text (decision record 0137). A program reads the code there and not out of
-the text. `CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and
+OrgLens could not read the answer as one text (decision record 0137), or `ZIP_NOT_RECEIVED` where the zip file of a
+retrieve did not arrive (decision record 0221). A program reads the code there and not out of the text. `CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and
 the number of requests in `details.requests`. `FLOW_VERSIONS_NOT_READ` is written where the answer of
 `FlowDefinition` is not whole, where it is whole and leaves out a flow the org listed, or where the answer of `Flow`
 is not whole. It carries the code of the failure of `FlowDefinition` in `details.code`, or `null`, the state of its
