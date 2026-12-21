@@ -235,8 +235,9 @@ export async function metadataApi(
     retrieveState: async (jobId, withZip) => {
       // Salesforce hands the zip file of a retrieve out once and then deletes it, as its documentation of
       // `checkRetrieveStatus` says. So where a request for the zip file got no answer, and the request that is made
-      // again is refused because the result has been deleted, the zip file was sent and did not arrive: asking for
-      // the same retrieve again would send the same zip file the same way (decision record 0221).
+      // again is refused with `INVALID_LOCATOR`, the zip file was sent and did not arrive (decision
+      // record 0221). The first request that got no answer is the one that lost it, and it is kept for this call
+      // alone: a refusal that follows no such request says nothing of a zip file.
       let unanswered: MetadataRequestError | null = null;
       const once = async (): Promise<unknown> => {
         try {
@@ -248,12 +249,12 @@ export async function metadataApi(
           );
         } catch (error) {
           if (withZip && error instanceof MetadataRequestError) {
-            if (error.kind === 'unreachable') unanswered = error;
+            if (error.kind === 'unreachable') unanswered ??= error;
             else if (unanswered !== null && error.kind === 'refused' && error.code === 'INVALID_LOCATOR') {
               throw new MetadataRequestError(
                 'refused',
                 'ZIP_NOT_RECEIVED',
-                `The zip file of the retrieve did not arrive. ${unanswered.message} Salesforce hands a zip file out once: asked again, it said that the result has been deleted.`,
+                `The request for the zip file of the retrieve got no answer (${unanswered.code ?? 'no code'}), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).`,
                 error,
               );
             }

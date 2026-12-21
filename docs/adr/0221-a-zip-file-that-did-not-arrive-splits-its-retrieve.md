@@ -3,11 +3,12 @@
 - Status: Accepted
 - Date: 2026-12-21
 - Decisions: none (a fault that work package 5 of the correctness gate (`docs/plans/correctness-gate.md`) showed on a
-  large org, corrected in the gate as its plan says, with the choices the author made in it, which the maintainer can
-  strike)
+  large org and that was reported to the maintainer with the others of that snapshot, corrected in the gate because a
+  retrieve that is given up loses its components, of any type, also of the logic tier, and with them every reference
+  of theirs, with the choices the author made in it, which the maintainer can strike)
 - Changes: [0137](0137-a-zip-file-too-large-to-read-splits-its-retrieve.md), in its point 3 and its consequences: a
-  zip file that did not arrive and that Salesforce no longer holds is taken as one too large to be read, and the mock
-  org of the tests hands a zip file out once
+  zip file that did not arrive and that Salesforce no longer holds is taken as one too large to be read where its
+  retrieve has halves, and the mock org of the tests hands a zip file out once
 
 ## Context
 
@@ -16,12 +17,11 @@ halves (`CHUNK_SPLIT`). One whose job gives no result is `lost`: it is started a
 components are recorded as not handed out. Record 0137 took a zip file too large to be read out of the second kind,
 since the same retrieve gives the same zip file again.
 
-In work package 5 of the correctness gate the maintainer took a snapshot of a second large org. Two of its chunks, of a
-type of files that do not compress and that is outside the logic tier, ended as `RETRIEVE_FAILED`: "The retrieve was
-started 3 times and gave no result. Salesforce did not say how far the retrieve is. INVALID_LOCATOR: Retrieve result has
-been deleted." None of their components came back.
+In work package 5 of the correctness gate the maintainer took a snapshot of a second large org. Chunks of it, of a type
+of files that do not compress and that is outside the logic tier, ended as `RETRIEVE_FAILED` after three starts, with
+the code `INVALID_LOCATOR` of the Metadata API in `details.code`. None of their components came back.
 
-The documentation of `checkRetrieveStatus` says where that answer comes from: "After the zip file is retrieved, it's
+The documentation of `checkRetrieveStatus` says where that code comes from: "After the zip file is retrieved, it's
 deleted from the server." A snapshot waits for the job of a retrieve without its zip file, and then asks for the zip
 file in a request of its own, with a limit of time of ten minutes (`zipMs`). A request that got no answer is made again
 (`repeated` of `sources/org-http.ts`). So where the zip file was sent and did not arrive, because the limit of time
@@ -33,46 +33,69 @@ The mock org of the tests answered the second request with the zip file again. T
 its way held what Salesforce does not do.
 
 Whether the limit of time ended or the connection broke on the machine of the maintainer is not known: a snapshot keeps
-no record of its requests.
+no record of its requests. Whether the halves of those chunks arrive is not known either.
 
 ## Decision
 
 1. **The request for the zip file says that the zip file did not arrive.** `retrieveState` of
-   `sources/metadata-api.ts` remembers a request for the zip file that got no answer. Where the request that is made
-   again is refused with `INVALID_LOCATOR`, the failure is a `MetadataRequestError` of the kind `refused` with the code
-   `ZIP_NOT_RECEIVED`, and its sentence says what the first request failed with.
+   `sources/metadata-api.ts` remembers the first request for the zip file that got no answer. Where a request that is
+   made again after it is refused with `INVALID_LOCATOR`, the failure is a `MetadataRequestError` of the kind `refused`
+   with the code `ZIP_NOT_RECEIVED`, and its sentence names what that first request failed with. It holds no sentence
+   of Salesforce. What is remembered is of one call: a later call that is refused with `INVALID_LOCATOR` says so.
 2. **The request is still made again.** One that never reached the org, as where a gateway answers in its place, is
    answered with the zip file the second time, since the org still holds it.
-3. **A retrieve whose zip file did not arrive is `failed`, not `lost`.** Asking for the same again would send the same
-   zip file the same way. A chunk is tried in two halves, with the note `CHUNK_SPLIT` and the code, down to the one
-   component, which `RETRIEVE_FAILED` names with "OrgLens did not receive the zip file of". The retrieves beside the
-   chunks, of the active versions of flows, of the four types that give access and of the translations, do the same.
-   The retrieve of the types that give access, whose halves each come with everything they can give access to, is given
-   up after as many zip files in a row that OrgLens could not take as a retrieve is started (`startsPerChunk`), whether
-   they were too large or did not arrive.
-4. **An `INVALID_LOCATOR` with no unanswered request before it stays what it was.** The job of an earlier run whose
+3. **A retrieve whose zip file did not arrive is tried in two halves.** Asking for the same again would send the same
+   zip file the same way. A chunk is split with the note `CHUNK_SPLIT` and the code, down to the one component. The
+   retrieves beside the chunks, of the active versions of flows, of the four types that give access and of the
+   translations, do the same.
+4. **A retrieve that has no halves is started again.** A retrieve of one component, of the active version of one flow
+   or of one component of the four types cannot be made smaller, and a connection that broke once may hold the next
+   time, as it did before this record, when such a retrieve was `lost`. It is started as often as a retrieve is
+   (`startsPerChunk`, three times) and then given up: `RETRIEVE_FAILED` names the component with "OrgLens did not
+   receive the zip file of" and "The retrieve was started 3 times and gave no result."
+5. **A retrieve of an earlier run is started again as a whole.** A snapshot that is continued asks for the zip file of
+   a job the run before started. Where that request ends as `ZIP_NOT_RECEIVED`, the run before may have been handed the
+   zip file, so the refusal says nothing of the size of this one: the chunk is started again, once more counted, and
+   only a retrieve this run started is tried in halves.
+6. **Each such retrieve counts as one that failed.** A chunk counts each start whose zip file did not arrive, so an
+   org of which no zip file arrives stops the snapshot after `failuresInARow` retrieves in a row
+   (`RETRIEVES_FAILING`), as one whose retrieves fail. The retrieve of the types that give access, whose halves each
+   come with everything they can give access to, is given up after as many retrieves in a row whose zip file OrgLens
+   could not take as a retrieve is started, whether the zip file was too large or did not arrive. There a retrieve that
+   is started again counts once.
+7. **An `INVALID_LOCATOR` with no unanswered request before it stays what it was.** The job of an earlier run whose
    result is gone is `lost`, and its chunk is started again.
-5. **The mock org hands a zip file out once** (`handedOut` of `test/helpers/mock-metadata.ts`), also where its answer
-   is cut or never ends. What Salesforce then answers to a request without the zip file is not known, and the mock org
-   answers such a request as before.
-6. **No limit changes.** A longer limit of time for the zip file would help only where the limit ended, and a chunk
+8. **The mock org hands a zip file out once** (`zipsGiven` of `test/helpers/mock-metadata.ts`), also where its answer
+   is cut or never ends, and refuses the next request for it with the code and a sentence of its own. What Salesforce
+   answers then to a request without the zip file is not known, and the mock org answers such a request as before.
+9. **No limit changes.** A longer limit of time for the zip file would help only where the limit ended, and a chunk
    that needs it holds more than a snapshot should wait for in one request.
 
 ## Consequences
 
 - A chunk whose zip file is lost on its way costs one start instead of three, and its components come back with the
   halves whose zip files arrive.
-- A connection that breaks once while a zip file arrives now halves the chunk, where the mock org let the tests expect
-  that the request is answered the second time. That costs one retrieve more and loses nothing.
+- A connection that breaks once while the zip file of a chunk arrives now halves the chunk, where the mock org let the
+  tests expect that the request is answered the second time. That costs one retrieve more, and loses nothing where the
+  zip files of the halves arrive. Where it breaks for one component, that component is asked for again, as before.
 - Where the zip file of every retrieve is lost, the snapshot stops after `failuresInARow` retrieves that failed in a
-  row, with `RETRIEVES_FAILING`, and can be continued. Before, each chunk was started three times and given up.
-- `details.code` of `CHUNK_SPLIT`, `RETRIEVE_FAILED` and `ACCESS_INCOMPLETE` can hold `ZIP_NOT_RECEIVED`, which
-  `docs/cli.md` says. No shape of the JSON changes.
-- The tests hold the request (`sources-metadata-api.test.ts`): a zip file asked for twice, one that is cut, and a
-  request the org never took. Those of a snapshot (`org-snapshot.test.ts`) hold a chunk whose zip file is cut or does
-  not arrive in time, a component whose zip file never arrives, a snapshot of which every zip file is cut, and the
-  retrieve of the types that give access.
+  row. By then it can have given up a component whose retrieve was started three times: `RETRIEVE_FAILED` names it, the
+  snapshot that is continued does not ask for it again and is partial where the component is of the logic tier, and
+  the next snapshot retrieves it. Before, every chunk was started three times and given up, and the snapshot did not
+  stop.
+- A chunk of a snapshot that is continued whose zip file is lost in the run that continues costs one start more than a
+  chunk of that run, since nothing tells the two cases of point 5 apart.
+- `details.code` of `CHUNK_SPLIT`, `RETRIEVE_FAILED` and `ACCESS_INCOMPLETE`, and of the error with the reason
+  `RETRIEVES_FAILING`, can hold `ZIP_NOT_RECEIVED`, which `docs/cli.md` says. No shape of the JSON changes.
+- The tests hold the request (`sources-metadata-api.test.ts`): a zip file asked for twice, one that is cut, the first of
+  two requests that got no answer, a request the org never took, another refusal after a request that got no answer,
+  and a call after the failure. Those of a snapshot (`org-snapshot.test.ts`, `org-snapshot-flow-versions.test.ts`) hold
+  a chunk whose zip file is cut or does not arrive in time, one component whose zip file is cut once or never arrives,
+  a snapshot of which every zip file is cut, one that is continued, the active version of one flow, and the retrieve
+  of the types that give access.
 - Not verified on an org: the next snapshot of the org of the maintainer shows whether the chunks come back in halves.
+- Not done: a zip file whose answer ends early in a way the request takes for a whole answer. It cannot be unpacked,
+  and its retrieve is still `lost` and started three times without its halves. No snapshot showed it.
 - Not done: asking for a zip file in pieces, which the Metadata API does not offer for a retrieve as far as is known
   `[unverified]`, and estimating the size of a chunk of files that do not compress before its first snapshot, which
   record [0165](0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md) leaves at a number per type.

@@ -668,6 +668,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
     });
 
+    it('starts the retrieve of one active version again where its zip file is cut on its way', async () => {
+      await orgOf(WITH_DRAFT, new Map([[1, ACTIVE]]));
+      const held = metadata;
+      let ofVersion = false;
+      let cuts = 0;
+      mock.intercept = async (request) => {
+        if (/<soapenv:Body[^>]*>\s*<retrieve\b/.test(request.body)) {
+          ofVersion = startsRetrieveOf(request.body, `${FLOW_WITH_DRAFT}-1`);
+          return undefined;
+        }
+        // The first answer that holds the zip file of the active version is cut. Asked again, the org, which hands a
+        // zip file out once, no longer holds it.
+        if (!ofVersion || cuts > 0 || !request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        cuts += 1;
+        return { ...(await held.answer(request.body)), halfway: 'cut' };
+      };
+      const dir = workspaceDir();
+      const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+      const report = await snap(dir, { tuning: { requests } });
+
+      // One flow cannot be tried in halves: its retrieve is started again, and the second zip file arrives.
+      expect(cuts).toBe(1);
+      const version = [`${FLOW_WITH_DRAFT}-1`];
+      expect(askedByNumber()).toEqual([version, version]);
+      expect(report.snapshot.status).toBe('complete');
+      expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION']);
+      expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
+    });
+
     it('gives up the active version after three starts of a retrieve that does not end, and ends the snapshot', async () => {
       await orgOf(WITH_DRAFT, new Map([[1, ACTIVE]]));
       // The chunk is done when it is first asked about, so that only a retrieve of the version can be too slow.

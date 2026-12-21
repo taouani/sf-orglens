@@ -1114,7 +1114,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
  *
  * - `stored`: its files are in the snapshot.
  * - `failed`: it gave no files, and asking for the same again would give none: Salesforce failed the job or
- *   refused to start it, or what it handed out cannot be read. The chunk is tried in two halves.
+ *   refused to start it, or what it handed out cannot be read. The chunk is tried in two halves. A zip file that
+ *   did not arrive is of this kind too, with the code `ZIP_NOT_RECEIVED`: the chunk is tried in two halves, and where
+ *   it has none, or its job is of an earlier run, it is started again as one that is `lost` (decision record 0221).
  * - `lost`: its job gave no result: Salesforce no longer knows it, cannot be asked about it, or never ended it.
  *   The chunk is started again, a few times.
  */
@@ -1166,9 +1168,9 @@ async function retrieveChunk(
     state = await ended(api, jobId, source, tuning);
     if (state.succeeded) zip = (await api.retrieveState(jobId, true)).zip;
   } catch (error) {
-    // The zip file is too large to be read, or did not arrive and is no longer to be had: the same retrieve would
-    // give the same, so its halves are tried, as for a retrieve that Salesforce fails for its size (decision
-    // records 0137 and 0221).
+    // The zip file is too large to be read, or did not arrive and is no longer to be had: its halves are tried, as
+    // for a retrieve that Salesforce fails for its size (decision records 0137 and 0221). Where one that did not
+    // arrive has no halves, `retrieveChunks` starts the retrieve again.
     if (isNotTaken(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
     if (isRefusal(error)) {
       // The job ended long ago, or the org was refreshed since, or the org says something else about it. In
@@ -1404,25 +1406,29 @@ async function retrieveChunks(
     const starts = chunk.attempts + (chunk.jobId === null ? 1 : 0);
 
     const outcome = await retrieveChunk(store, snapshotId, chunk, api, source, workDir, tuning);
-    if (outcome.kind === 'lost') {
-      if (starts >= tuning.startsPerChunk) {
-        fail(
-          `The retrieve was started ${plural(starts, 'time', 'times')} and gave no result. ${outcome.said}`,
-          outcome.code,
-        );
-      } else {
-        store.write(() => {
-          chunkForgotten(store, snapshotId, seq);
-        });
-        continue;
-      }
-    } else if (outcome.kind === 'stored') {
+    if (outcome.kind === 'stored') {
       failures = 0;
     } else {
-      failures += 1;
       const { said, code } = outcome;
       const [first, second] = splitMembers(members);
-      if (second.length === 0) {
+      // A zip file that did not arrive (decision record 0221) is asked for again by a new retrieve of the same where
+      // the retrieve has no halves, since a connection that broke once may hold the next time, and where its job is
+      // of an earlier run, which may have been handed the zip file then. Each such retrieve counts as one that
+      // failed, so that an org whose zip files do not arrive stops the snapshot as one whose retrieves fail.
+      const again =
+        outcome.kind === 'lost' || (code === 'ZIP_NOT_RECEIVED' && (second.length === 0 || chunk.jobId !== null));
+      if (outcome.kind === 'failed') failures += 1;
+      let forgotten = false;
+      if (again) {
+        if (starts >= tuning.startsPerChunk) {
+          fail(`The retrieve was started ${plural(starts, 'time', 'times')} and gave no result. ${said}`, code);
+        } else {
+          store.write(() => {
+            chunkForgotten(store, snapshotId, seq);
+          });
+          forgotten = true;
+        }
+      } else if (second.length === 0) {
         fail(said, code);
       } else {
         // Salesforce says how large a retrieve is only by failing it. Half of it is tried, down to the one
@@ -1446,6 +1452,7 @@ async function retrieveChunks(
           { details: { reason: 'RETRIEVES_FAILING', source, said, code } },
         );
       }
+      if (forgotten) continue;
     }
     const counts = countChunks(store, snapshotId);
     progress({ step: 'retrieved', snapshot: snapshotId, done: counts.done + counts.failed, chunks: counts.total });
@@ -1461,6 +1468,8 @@ async function retrieveChunks(
  *   be read. The members are tried in two halves.
  * - `lost`: the job gave no result, also when it was started again: Salesforce no longer knows it, cannot be
  *   asked about it, or did not end it in time.
+ *
+ * A zip file that did not arrive is `failed`, with the code `ZIP_NOT_RECEIVED` (decision record 0221).
  */
 type BesideOutcome =
   | { readonly kind: 'got'; readonly unpacked: Unpacked; readonly remarks: readonly string[] }
@@ -1526,9 +1535,11 @@ async function retrieveOnce(
 
 /**
  * Retrieves members that are not chunks of the snapshot, with the care a chunk gets: a start the org refuses is
- * asked for again, and a job that gives no result is started again, each up to `startsPerChunk` times. Throws
- * what stops the whole snapshot: an org that cannot be reached, a session that is not accepted, a refusal that
- * holds for the whole org, a failure of this machine.
+ * asked for again, and a job that gives no result is started again, each up to `startsPerChunk` times. So is a
+ * retrieve whose zip file did not arrive, where the caller has no `halves` of it to try: a connection that broke
+ * once may hold the next time. It stays `failed` after the last start, so that the caller goes on with its other
+ * retrieves (decision record 0221). Throws what stops the whole snapshot: an org that cannot be reached, a session
+ * that is not accepted, a refusal that holds for the whole org, a failure of this machine.
  */
 async function retrieveBeside(
   api: MetadataApi,
@@ -1536,13 +1547,16 @@ async function retrieveBeside(
   source: string,
   dir: string,
   tuning: OrgSnapshotTuning,
+  halves: boolean,
 ): Promise<BesideOutcome> {
   for (let starts = 1; ; starts += 1) {
     const outcome = await retrieveOnce(api, members, source, dir, tuning);
-    if (outcome.kind !== 'lost') return outcome;
+    if (outcome.kind === 'got') return outcome;
+    const again = outcome.kind === 'lost' || (outcome.code === 'ZIP_NOT_RECEIVED' && !halves);
+    if (!again) return outcome;
     if (starts >= tuning.startsPerChunk) {
       const said = `The retrieve was started ${plural(starts, 'time', 'times')} and gave no result. ${outcome.said}`;
-      return { kind: 'lost', said, code: outcome.code };
+      return { kind: outcome.kind, said, code: outcome.code };
     }
   }
 }
@@ -1604,9 +1618,10 @@ function keptLent(store: Store, snapshotId: number): number | null {
  * record 0129). A retrieve that fails is tried again with the components of the four types in two halves, each with
  * all the others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
  * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. The
- * same holds after `startsPerChunk` retrieves in a row whose zip file is too large to be read (decision record 0137):
- * what makes it large may be what goes with every retrieve, and each of them is downloaded as far as it can be read,
- * so that this costs no more downloads than a retrieve that gave no result. A
+ * same holds after `startsPerChunk` retrieves in a row whose zip file is too large to be read (decision record 0137)
+ * or did not arrive (decision record 0221): what makes it large may be what goes with every retrieve, and each of them
+ * is downloaded as far as it can be read. A retrieve of one of them whose zip file did not arrive is started again
+ * first, up to `startsPerChunk` times. A
  * component of the four types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE`
  * names it. One whose chunk failed and that came back here is in the snapshot, and the failure of its chunk is no
  * longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is written last, with
@@ -1693,7 +1708,7 @@ async function retrieveAccess(
     readonly split: (members: number, said: string) => string;
     retrieves: number;
     failures: number;
-    /** The retrieves in a row whose zip file was too large to be read. */
+    /** The retrieves in a row whose zip file was too large to be read, or did not arrive (`ZIP_NOT_TAKEN`). */
     tooLarge: number;
     /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
     failed: { said: string; code: string | null } | null;
@@ -1739,7 +1754,7 @@ async function retrieveAccess(
     seq += 1;
     pass.retrieves += 1;
     const dir = join(workDir, `access-${String(seq)}`);
-    const got = await retrieveBeside(api, [...part, ...pass.with], source, dir, tuning);
+    const got = await retrieveBeside(api, [...part, ...pass.with], source, dir, tuning, part.length > 1);
     if (got.kind !== 'got') {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       pass.failures += 1;
@@ -2194,7 +2209,7 @@ async function fetchActiveFlows(
     seq += 1;
     const dir = join(workDir, `flows-${String(seq)}`);
     const members = flows.map(({ flow, version }) => ({ type: 'Flow', fullName: versionName(flow, version) }));
-    const got = await retrieveBeside(api, members, source, dir, tuning);
+    const got = await retrieveBeside(api, members, source, dir, tuning, flows.length > 1);
     failures = got.kind === 'got' ? 0 : failures + 1;
     if (got.kind === 'failed' && flows.length > 1) {
       // One version that cannot be handed out fails the retrieve of all. Each half is tried, down to the one.

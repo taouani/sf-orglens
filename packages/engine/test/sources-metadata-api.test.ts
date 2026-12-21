@@ -185,14 +185,15 @@ describe('the requests to the Metadata API', () => {
       while (!(await metadata.retrieveState(id, false)).done);
       return id;
     };
+    const NOT_RECEIVED =
+      /^The request for the zip file of the retrieve got no answer \(([A-Z_0-9]+)\), and Salesforce hands a zip file out once: asked again, it no longer held the result \(INVALID_LOCATOR\)\.$/;
 
-    // The org hands a zip file out once: asked a second time, it says that the result has been deleted.
+    // The org hands a zip file out once: asked a second time, it refuses.
     const twice = await ended();
     expect((await metadata.retrieveState(twice, true)).zip).not.toBeNull();
     expect(await failure(() => metadata.retrieveState(twice, true))).toMatchObject({
       kind: 'refused',
       code: 'INVALID_LOCATOR',
-      message: 'Retrieve result has been deleted.',
     });
 
     // The zip file is cut on its way. The request is made again, and the refusal then says why no zip file is there.
@@ -205,10 +206,15 @@ describe('the requests to the Metadata API', () => {
     };
     const error = await failure(() => metadata.retrieveState(cut, true));
     expect(error).toMatchObject({ kind: 'refused', code: 'ZIP_NOT_RECEIVED' });
-    expect(error.message).toMatch(
-      /^The zip file of the retrieve did not arrive\. The org could not be reached \([A-Z_]+\)\. Salesforce hands a zip file out once: asked again, it said that the result has been deleted\.$/,
-    );
+    expect(error.message).toMatch(NOT_RECEIVED);
     expect(zips).toBe(2);
+    // The request that got no answer is of that call alone: the same refusal, asked for anew, says nothing of a zip
+    // file that did not arrive.
+    mock.intercept = null;
+    expect(await failure(() => metadata.retrieveState(cut, true))).toMatchObject({
+      kind: 'refused',
+      code: 'INVALID_LOCATOR',
+    });
 
     // A request for the zip file that the org never took is made again, and answered.
     const late = await ended();
@@ -220,7 +226,61 @@ describe('the requests to the Metadata API', () => {
     };
     expect((await metadata.retrieveState(late, true)).zip).not.toBeNull();
     expect(zips).toBe(2);
+
+    // Another refusal after a request that got no answer is that refusal.
+    const other = await ended();
+    zips = 0;
+    mock.intercept = async (request) => {
+      if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+      zips += 1;
+      return zips === 1
+        ? { ...(await held.answer(request.body)), halfway: 'cut' }
+        : soapFault('UNKNOWN_EXCEPTION', 'An unexpected error occurred.');
+    };
+    expect(await failure(() => metadata.retrieveState(other, true))).toMatchObject({
+      kind: 'refused',
+      code: 'UNKNOWN_EXCEPTION',
+    });
+
+    // A request without the zip file loses none: the refusal of the request that is made again stays as it is.
+    const plain = await ended();
+    let states = 0;
+    mock.intercept = async (request) => {
+      if (!request.body.includes('<includeZip>false</includeZip>')) return undefined;
+      states += 1;
+      return states === 1
+        ? { ...(await held.answer(request.body)), halfway: 'cut' }
+        : soapFault('INVALID_LOCATOR', 'The result is not held any more.');
+    };
+    expect(await failure(() => metadata.retrieveState(plain, false))).toMatchObject({
+      kind: 'refused',
+      code: 'INVALID_LOCATOR',
+    });
+    expect(states).toBe(2);
   });
+
+  it('names the first request for a zip file that got no answer, where more than one did', async () => {
+    mock.metadata = await metadataFromSource(FIXTURE);
+    const metadata = await api({ requestMs: 2_000, zipMs: 300, repeats: 2, repeatAfterMs: 5 });
+    const { metadata: held } = mock;
+    const id = await metadata.startRetrieve([{ type: 'ApexTrigger', fullName: 'InvoiceTrigger' }]);
+    while (!(await metadata.retrieveState(id, false)).done);
+    let zips = 0;
+    // The zip file does not arrive in time, the request that is made again is answered by something in front of the
+    // org, and the third reaches the org, which no longer holds the zip file.
+    mock.intercept = async (request) => {
+      if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+      zips += 1;
+      if (zips === 1) return { ...(await held.answer(request.body)), halfway: 'stall' };
+      return zips === 2 ? { status: 503, type: 'text/html', body: '<html>Service Unavailable</html>' } : undefined;
+    };
+    const error = await failure(() => metadata.retrieveState(id, true));
+    expect(error).toMatchObject({ kind: 'refused', code: 'ZIP_NOT_RECEIVED' });
+    expect(error.message).toBe(
+      'The request for the zip file of the retrieve got no answer (TIMEOUT), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).',
+    );
+    expect(zips).toBe(3);
+  }, 20_000);
 
   it('reports a retrieve that Salesforce failed, with its code', async () => {
     mock.metadata = await metadataFromSource(FIXTURE);
