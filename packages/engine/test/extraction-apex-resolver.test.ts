@@ -5945,6 +5945,12 @@ describe('the resolver of Apex', () => {
           '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
           "            System.debug(Database.query('SELECT ' + row.Field__c + ' FROM ' + row.Home__c));",
           '    }',
+          '    static void own() {',
+          '        List<String> common = new List<String>();',
+          '        for (Beacon__mdt row : [SELECT Field__c FROM Beacon__mdt]) common.add(row.Field__c);',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+          "            System.debug(Database.query('SELECT ' + row.Field__c + ',' + String.join(common, ',') + ' FROM ' + row.Home__c));",
+          '    }',
           '}',
         ),
       );
@@ -5959,8 +5965,8 @@ describe('the resolver of Apex', () => {
     const sorted = (lines: string[]): string[] => [...lines].sort();
     // The list of each key holds the field of each record that names the key, and of no other: the text of a record
     // goes with the key the same record names. The two lists are in one query, which makes more pairs than are held
-    // each against each: each field is read in a text all the same, and a part that is not known stands for the pairs
-    // left out, where the list of each key enters the text, which is a `possible` reference to the object it is read of.
+    // each against each: each field is read in a text all the same, beside a part that is not known where the list of
+    // the other key enters the text, which is a `possible` reference to the object it is read of.
     expect(sorted(of('send(id)'))).toEqual(
       sorted([
         ...tally('7:51'),
@@ -5989,7 +5995,95 @@ describe('the resolver of Apex', () => {
         '20:83 reads CustomObject:invoice__c probable',
       ]),
     );
+    // A field of a record beside a long list that no record ties it to, in a query of the object the same record
+    // names: the field is read on the object of its record alone, and each field of the list on each of the objects,
+    // where a file defines it there. Where the field or the list enters the text, a part that is not known stands for
+    // the pairs that are not made.
+    expect(sorted(of('own()'))).toEqual(
+      sorted([
+        ...glow('26:57'),
+        ...tally('26:57'),
+        '26:57 reads CustomObject:account possible',
+        '26:57 reads CustomObject:invoice__c possible',
+        ...glow('26:86'),
+        ...tally('26:86'),
+        ...numbered(glows + tallies).map(() => '26:86 reads null probable'),
+        '26:86 reads CustomObject:account possible',
+        '26:86 reads CustomObject:invoice__c possible',
+        '26:116 reads CustomObject:account probable',
+        '26:116 reads CustomObject:invoice__c probable',
+      ]),
+    );
     expect(found.filter((one) => !one.startsWith('mantel#method:'))).toEqual([]);
+  });
+
+  it('follows each text of two long lists in one query, and two fields of a record by record (decision record 0220)', () => {
+    // More records than make as many pairs as are held each against each, twice over: only the first and the last
+    // field of each kind have a file.
+    const records = 600;
+    const last = String(records - 1);
+    const analysis = analysed((source) => {
+      source.object('Beacon__mdt', '<label>Beacon</label>');
+      source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Beacon__mdt', 'Second__c', '<type>Text</type>');
+      for (let index = 0; index < records; index += 1) {
+        source.metadataRecord('Beacon', `Lamp${String(index).padStart(4, '0')}`, {
+          Field__c: `Glow${String(index)}__c`,
+          Second__c: `Tally${String(index)}__c`,
+        });
+      }
+      for (const name of ['Glow0__c', `Glow${last}__c`, 'Tally0__c', `Tally${last}__c`]) {
+        source.field('Invoice__c', name, '<type>Text</type>');
+      }
+      source.apexClass(
+        'Trivet',
+        code(
+          'public class Trivet {',
+          '    static void lists() {',
+          '        List<String> first = new List<String>();',
+          '        List<String> second = new List<String>();',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) {',
+          '            first.add(row.Field__c);',
+          '            second.add(row.Second__c);',
+          '        }',
+          "        System.debug(Database.query('SELECT ' + String.join(first, ',') + ',' + String.join(second, ',') + ' FROM Invoice__c'));",
+          '    }',
+          '    static void rows() {',
+          '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+          "            System.debug(Database.query('SELECT ' + row.Field__c + ',' + row.Second__c + ' FROM Invoice__c'));",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const found = byMember(analysis);
+    // Each field of both lists is read, the last as the first, beside a part that is not known where the other list
+    // enters the text, which is a `possible` reference to the object of the query.
+    expect(found.filter((one) => one.includes('#method:lists()') && !one.includes(' null '))).toEqual([
+      'trivet#method:lists() 9:61 reads CustomField:invoice__c.glow0__c probable',
+      `trivet#method:lists() 9:61 reads CustomField:invoice__c.glow${last}__c probable`,
+      'trivet#method:lists() 9:61 reads CustomObject:invoice__c possible',
+      'trivet#method:lists() 9:93 reads CustomField:invoice__c.tally0__c probable',
+      `trivet#method:lists() 9:93 reads CustomField:invoice__c.tally${last}__c probable`,
+      'trivet#method:lists() 9:93 reads CustomObject:invoice__c possible',
+      'trivet#method:lists() 9:115 reads CustomObject:invoice__c probable',
+    ]);
+    // Two fields of one record are more pairs than are held each against each too: they go together by record
+    // (decision record 0171), and nothing stands for a pair that is not made, since no record makes it.
+    expect(found.filter((one) => one.includes('#method:rows()') && !one.includes(' null '))).toEqual([
+      'trivet#method:rows() 13:57 reads CustomField:invoice__c.glow0__c probable',
+      `trivet#method:rows() 13:57 reads CustomField:invoice__c.glow${last}__c probable`,
+      'trivet#method:rows() 13:78 reads CustomField:invoice__c.tally0__c probable',
+      `trivet#method:rows() 13:78 reads CustomField:invoice__c.tally${last}__c probable`,
+      'trivet#method:rows() 13:97 reads CustomObject:invoice__c probable',
+    ]);
+    // A field no file defines is read as a name that is not resolved, once for each record and list.
+    expect(found.filter((one) => one.includes(' null ')).map((one) => one.slice(0, one.indexOf(' reads')))).toEqual([
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:lists() 9:61'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:lists() 9:93'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:rows() 13:57'),
+      ...Array.from({ length: records - 2 }, () => 'trivet#method:rows() 13:78'),
+    ]);
   });
 
   it('follows the first texts of more records than are followed, as before (decision record 0220)', () => {

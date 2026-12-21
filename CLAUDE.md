@@ -271,8 +271,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   one variable go together only as one record holds them. A call drops such a condition on a variable of the method it
   calls and keeps one on the caller's, and a variable declared before a loop drops those on the variables of the loop
   (decision record 0171). A value is followed as at most 16 forms of texts, and as at most 1,024 texts of one form,
-  which differ only in what metadata holds, as the texts the records of a type hold in one field: beyond 1,024 pairs,
-  the texts that metadata holds in two values are not put together each with each (`formOf` and `paired` of
+  which differ only in what metadata holds, as the texts the records of a type hold in one field. Beyond 1,024 pairs,
+  two texts of two values go together where one record makes both, and any other text goes beside a part that is not
+  known, which stands for the texts of the other value (`formOf`, `paired` and `standIn` of
   `extraction/apex-texts.ts`, decision record 0220). Each name in a text says in `attrs.step`
   which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
