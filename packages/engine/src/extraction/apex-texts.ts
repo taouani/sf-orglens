@@ -880,36 +880,40 @@ function tiedPairs(
  *
  * So each text of either value is followed under its own conditions, beside a part that is not known, and the texts
  * that metadata holds in one value are not held against those of the other, each with each. Once the texts made are
- * more than a value is followed as, or hold more pieces, the forms that are left are not put together, and the value
- * is cut short (`cutShort`).
+ * more than a value is followed as, or hold more pieces, no more are made, and the value is cut short (`cutShort`).
  */
 function paired(first: Texts, second: Texts): Texts {
   const [left, right] = [sideOf(first), sideOf(second)];
   const made = new Made();
-  /** Keeps a text whose conditions can hold at once. */
-  const put = (start: Text | undefined, end: Text | undefined): void => {
+  /**
+   * Keeps a text whose conditions can hold at once, and says whether the texts are now more than a value is followed
+   * with. That is asked after each text, not after the texts of two forms: one text can hold as many pieces as a
+   * value is followed with, and as many texts of that length as two forms make are not made first.
+   */
+  const put = (start: Text | undefined, end: Text | undefined): boolean => {
     const text: Text = [...(start ?? []), ...(end ?? [])];
     if (canBe(text)) made.add(text);
+    return made.full();
   };
   for (const mine of left.forms) {
     for (const theirs of right.forms) {
-      if (made.full()) return cutShort(made.texts);
       if (mine.texts.length * theirs.texts.length <= MOST_PAIRS) {
         for (const one of mine.texts) {
-          for (const other of theirs.texts) put(first[one], second[other]);
-          if (made.full()) return cutShort(made.texts);
+          for (const other of theirs.texts) if (put(first[one], second[other])) return cutShort(made.texts);
         }
         continue;
       }
       const tied = tiedPairs(left, mine, right, theirs);
-      for (const [one, other] of tied.pairs) put(first[one], second[other]);
-      if (made.full()) return cutShort(made.texts);
+      for (const [one, other] of tied.pairs) if (put(first[one], second[other])) return cutShort(made.texts);
       for (const one of mine.texts) {
-        if (!tied.whole || apart(theirs.onEach, left.records[one] ?? NO_RECORDS)) put(first[one], theirs.standIn);
+        if (!tied.whole || apart(theirs.onEach, left.records[one] ?? NO_RECORDS)) {
+          if (put(first[one], theirs.standIn)) return cutShort(made.texts);
+        }
       }
-      if (made.full()) return cutShort(made.texts);
       for (const other of theirs.texts) {
-        if (!tied.whole || apart(mine.onEach, right.records[other] ?? NO_RECORDS)) put(mine.standIn, second[other]);
+        if (!tied.whole || apart(mine.onEach, right.records[other] ?? NO_RECORDS)) {
+          if (put(mine.standIn, second[other])) return cutShort(made.texts);
+        }
       }
     }
   }
@@ -1047,10 +1051,14 @@ export function usedAt(
     return less;
   };
   for (const of of byForm.values()) {
-    // Once the texts made are more than a value is followed as, the value is cut short.
+    // Once the texts made are more than a value is followed as, or hold more pieces, the value is cut short. That is
+    // asked after each text of the method, as in `paired`: one text an argument gives can hold as many pieces.
     if (all.full()) return cutShort(all.texts);
     if (of.reduce((count, use) => count + use.makes, 0) <= MOST_PAIRS) {
-      for (const use of of) add(use, filled(use.text, use.fills, at));
+      for (const use of of) {
+        add(use, filled(use.text, use.fills, at));
+        if (all.full()) return cutShort(all.texts);
+      }
       continue;
     }
     let whole = true;
