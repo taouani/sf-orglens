@@ -6086,6 +6086,83 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('puts what stands for the texts of a field beside a text of a record that holds nothing in the field (decision record 0220)', () => {
+    // A list of the texts of a field, and the field of each record again beside it, on the object the record names.
+    // The record `Odd` names an object of its own and holds nothing in the field.
+    const read = (records: number): string[] => {
+      const last = String(records - 1);
+      const analysis = analysed((source) => {
+        source.object('Beacon__mdt', '<label>Beacon</label>');
+        source.field('Beacon__mdt', 'Field__c', '<type>Text</type>');
+        source.field('Beacon__mdt', 'Home__c', '<type>Text</type>');
+        for (let index = 0; index < records; index += 1) {
+          source.metadataRecord('Beacon', `Lamp${String(index).padStart(4, '0')}`, {
+            Field__c: `Glow${String(index)}__c`,
+            Home__c: 'Invoice__c',
+          });
+        }
+        source.metadataRecord('Beacon', 'Odd', { Home__c: 'Wick__c' });
+        source.field('Invoice__c', 'Glow0__c', '<type>Text</type>');
+        source.field('Invoice__c', `Glow${last}__c`, '<type>Text</type>');
+        source.field('Wick__c', 'Glow0__c', '<type>Text</type>');
+        source.apexClass(
+          'Sconce',
+          code(
+            'public class Sconce {',
+            '    static void each() {',
+            '        List<String> names = new List<String>();',
+            '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) names.add(row.Field__c);',
+            '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+            "            System.debug(Database.query('SELECT ' + String.join(names, ',') + ',' + row.Field__c + ' FROM ' + row.Home__c));",
+            '    }',
+            '}',
+          ),
+        );
+      });
+      return byMember(analysis).filter((one) => one.includes('#method:each()'));
+    };
+    const named = (lines: readonly string[]): string[] => lines.filter((one) => !one.includes(' null '));
+    const notResolved = (lines: readonly string[]): string[] =>
+      lines.filter((one) => one.includes(' null ')).map((one) => one.slice(0, one.indexOf(' reads')));
+    // Few records are held each against each: no text is made of the list, the field of one record and the object of
+    // another, so nothing is read on the object of the record that holds nothing in the field.
+    const few = read(5);
+    expect(named(few)).toEqual([
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+    ]);
+    expect(notResolved(few)).toEqual([
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:65'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:89'),
+    ]);
+    // More pairs than are held each against each: each text of the list goes beside what stands for the texts of the
+    // field, which is under no condition on the record, and so with the object of the record that holds nothing in
+    // the field too. The names of the list are read on that object, with a `possible` reference to it where the field
+    // stands. Each with each reads nothing there. The code makes that text when it runs, with `null` where the field
+    // stands.
+    const many = read(40);
+    expect(named(many)).toEqual([
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 6:65 reads CustomField:wick__c.glow0__c probable',
+      'sconce#method:each() 6:65 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 6:89 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:89 reads CustomObject:wick__c possible',
+      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 6:115 reads CustomObject:wick__c probable',
+    ]);
+    // The fields no file defines: those of the list on either object, and those of the field on the first.
+    expect(notResolved(many)).toEqual([
+      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 6:65'),
+      ...Array.from({ length: 38 }, () => 'sconce#method:each() 6:89'),
+    ]);
+  });
+
   it('follows the first texts of more records than are followed, as before (decision record 0220)', () => {
     const analysis = analysed((source) => {
       source.object('Beacon__mdt', '<label>Beacon</label>');

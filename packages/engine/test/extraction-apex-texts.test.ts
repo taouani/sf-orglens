@@ -24,6 +24,7 @@ import {
   literalText,
   loosened,
   MOST_HELD,
+  MOST_PIECES,
   MOST_TEXTS,
   nameIn,
   ofEveryRound,
@@ -284,8 +285,9 @@ describe('a text of Apex', () => {
     ]);
   });
 
-  it('counts once among the texts of a value with those that differ only in what metadata holds (decision record 0220)', () => {
+  describe('of the texts that metadata holds (decision record 0220)', () => {
     const at = { line: 9, column: 4 };
+    const call = { line: 2, column: 7 };
     const of = (variable: number, ...records: string[]): Condition => ({
       param: variable,
       record: true,
@@ -293,6 +295,7 @@ describe('a text of Apex', () => {
       values: records,
       folded: true,
     });
+    const when = (value: string, param = 0): Condition => ({ param, is: true, values: [value], folded: true });
     /** The texts that `count` records hold in a field, each made under the condition that `variable` holds its record. */
     const held = (count: number, name: string, variable?: number): Text[] =>
       Array.from({ length: count }, (_, index) =>
@@ -304,182 +307,295 @@ describe('a text of Apex', () => {
       );
     const literals = (count: number): Text[] =>
       Array.from({ length: count }, (_, index) => literalText({ line: 1, column: 1 }, `L${String(index)}`));
-    const fields = held(40, 'Glow', 3);
-    // The texts of 40 records are of one form: each is kept, with its condition.
-    expect(distinct(fields)).toEqual(fields);
-    // So are they with what the code writes around them.
-    const [select, from] = [
-      literalText({ line: 9, column: 20 }, 'SELECT '),
-      literalText({ line: 9, column: 40 }, ' FROM Account'),
-    ];
-    const query = joined(joined([select], fields), [from]);
-    expect(query).toEqual(fields.map((one) => [...select, ...one, ...from]));
-    expect(query).toHaveLength(40);
-    expect(known(query[39] ?? [])).toBe('SELECT Glow39__c FROM Account');
-    expect(conditionsOf(query[39] ?? [])).toEqual([of(3, 'Lamp39')]);
-    // A text that holds no such characters is alone of its form: 15 of them and the 40 are 16 forms, which are kept.
-    expect(distinct([...literals(MOST_TEXTS - 1), ...fields])).toHaveLength(MOST_TEXTS - 1 + 40);
-    // Of 17 forms the first 15 are kept, without their conditions, and a text that is not known stands for the others.
-    const cut = distinct([...fields, ...literals(MOST_TEXTS)]);
-    expect(cut).toHaveLength(40 + MOST_TEXTS - 2 + 1);
-    expect(cut.flatMap(conditionsOf)).toEqual([]);
-    expect(cut.slice(0, 40).map(known)).toEqual(fields.map(known));
-    expect(placed(cut.at(-1) ?? [])).toBe('?undefined:undefined');
-    // Of more texts of one form than are followed, the first are kept, in the same way.
-    const most = distinct(held(MOST_HELD + 5, 'Glow', 3));
-    expect(most).toHaveLength(MOST_HELD + 1);
-    expect(most.flatMap(conditionsOf)).toEqual([]);
-    expect(known(most[MOST_HELD - 1] ?? [])).toBe(`Glow${String(MOST_HELD - 1)}__c`);
-    expect(placed(most.at(-1) ?? [])).toBe('?undefined:undefined');
-    expect(distinct([...most])).toEqual(most);
-    // A value that was told apart is not read again, and one that every way of a branch leaves as it was is that value.
-    expect(distinct(most)).toBe(most);
-    expect(either([most, most])).toBe(most);
-    expect(either([most, [...most]])).toEqual(most);
-
+    /** `count` texts of each of `forms` forms: what the records hold, after a literal that the form has alone. */
+    const formsOf = (forms: number, count: number, name: string): Text[] =>
+      numbered(forms, String).flatMap((form) =>
+        held(count, name).map((one): Text => [...literalText({ line: 1, column: 1 }, form), ...one]),
+      );
     /** A text as it reads, with `?` where a part is not known. */
     const read = (text: Text): string => text.map((piece) => (piece.k === 'hole' ? '?' : piece.text)).join('');
     /** Each text of one value with each text of another, where the conditions of the two can hold at once. */
-    const eachWithEach = (first: Text[], second: Text[]): Text[] =>
+    const eachWithEach = (first: readonly Text[], second: readonly Text[]): Text[] =>
       first
         .flatMap((one) => second.map((other): Text => [...one, ...other]))
         .filter((text) => canHold(conditionsOf(text)));
     const numbered = (count: number, name: (index: number) => string): string[] =>
       Array.from({ length: count }, (_, index) => name(index));
+    const unknown = '?undefined:undefined';
 
-    // Two fields of one record, of more records than are held each against each: a text goes with the texts that the
-    // same record gives, as each with each gives them (decision record 0171), under the same conditions.
-    const homes = Array.from({ length: 20 }, (_, index) =>
-      heldText(`Hob${String(index)}__c`, at, [of(3, ...[0, 20, 40].map((start) => `lamp${String(start + index)}`))]),
-    );
-    const lamps = held(60, 'Glow', 3);
-    expect(lamps.length * homes.length).toBeGreaterThan(MOST_HELD);
-    expect(eachWithEach(lamps, homes)).toHaveLength(60);
-    expect(joined(lamps, homes)).toEqual(eachWithEach(lamps, homes));
-    expect(known(joined(lamps, homes)[45] ?? [])).toBe('Glow45__cHob5__c');
-    // Two texts that one record gives in one value go both with the text it gives in the other.
-    const twice = [...held(60, 'Tally', 3), ...held(60, 'Taper', 3)];
-    expect(eachWithEach(lamps, twice)).toHaveLength(120);
-    expect(joined(lamps, twice)).toEqual(eachWithEach(lamps, twice));
-    // A text that two conditions on the variable leave one record for goes with the texts of that record alone.
-    const narrowed = Array.from({ length: 60 }, (_, index): Text => [
-      ...heldText(`Glow${String(index)}__c`, at, [of(3, `Lamp${String(index)}`, `Lamp${String(index + 1)}`)]),
-      ...heldText(`Hob${String(index)}__c`, at, [of(3, `Lamp${String(index + 1)}`, `Lamp${String(index + 2)}`)]),
-    ]);
-    expect(eachWithEach(narrowed, twice)).toHaveLength(118);
-    expect(joined(narrowed, twice)).toEqual(eachWithEach(narrowed, twice));
-    expect(known(joined(narrowed, twice)[1] ?? [])).toBe('Glow0__cHob0__cTaper1__c');
-    // As many records as are followed give as many texts, and none stands for a pair left out: one record makes both.
-    const whole = joined(held(MOST_HELD, 'Glow', 3), held(MOST_HELD, 'Tally', 3));
-    expect(whole).toHaveLength(MOST_HELD);
-    expect(known(whole.at(-1) ?? [])).toBe(`Glow${String(MOST_HELD - 1)}__cTally${String(MOST_HELD - 1)}__c`);
+    it('counts the texts of one form once among the texts of a value', () => {
+      const fields = held(40, 'Glow', 3);
+      // The texts of 40 records are of one form: each is kept, with its condition.
+      expect(distinct(fields)).toEqual(fields);
+      // So are they with what the code writes around them.
+      const [select, from] = [
+        literalText({ line: 9, column: 20 }, 'SELECT '),
+        literalText({ line: 9, column: 40 }, ' FROM Account'),
+      ];
+      const query = joined(joined([select], fields), [from]);
+      expect(query).toEqual(fields.map((one) => [...select, ...one, ...from]));
+      expect(query).toHaveLength(40);
+      expect(known(query[39] ?? [])).toBe('SELECT Glow39__c FROM Account');
+      expect(conditionsOf(query[39] ?? [])).toEqual([of(3, 'Lamp39')]);
+      // A text that holds no such characters is alone of its form: 15 of them and the 40 are 16 forms, which are kept.
+      expect(distinct([...literals(MOST_TEXTS - 1), ...fields])).toHaveLength(MOST_TEXTS - 1 + 40);
+      // Of 17 forms the first 15 are kept, without their conditions, and a text that is not known stands for the others.
+      const cut = distinct([...fields, ...literals(MOST_TEXTS)]);
+      expect(cut).toHaveLength(40 + MOST_TEXTS - 2 + 1);
+      expect(cut.flatMap(conditionsOf)).toEqual([]);
+      expect(cut.slice(0, 40).map(known)).toEqual(fields.map(known));
+      expect(placed(cut.at(-1) ?? [])).toBe(unknown);
+      // Of more texts of one form than are followed, the first are kept, in the same way.
+      const most = distinct(held(MOST_HELD + 5, 'Glow', 3));
+      expect(most).toHaveLength(MOST_HELD + 1);
+      expect(most.flatMap(conditionsOf)).toEqual([]);
+      expect(known(most[MOST_HELD - 1] ?? [])).toBe(`Glow${String(MOST_HELD - 1)}__c`);
+      expect(placed(most.at(-1) ?? [])).toBe(unknown);
+      expect(distinct([...most])).toEqual(most);
+    });
 
-    // What metadata holds in one value is not held against what it holds in the other, each with each, beyond as many
-    // pairs: each text goes with what stands for the texts of the other value, a part that is not known where the
-    // characters are held. So each text of either value is followed, beside a part that is not known.
-    const comma = literalText({ line: 9, column: 30 }, ', ');
-    const [glows, tallies] = [held(40, 'Glow'), held(40, 'Tally')];
-    const both = joined(joined(glows, [comma]), tallies);
-    expect(both.map(read)).toEqual([
-      ...numbered(40, (index) => `Glow${String(index)}__c, ?`),
-      ...numbered(40, (index) => `?, Tally${String(index)}__c`),
-    ]);
-    expect(placed(both[0] ?? [])).toBe('G4 l4 o4 w4 04 _4 _4 c4 | ,31  32 | ?9:4');
-    expect(placed(both[40] ?? [])).toBe('?9:4 | ,31  32 | T4 a4 l4 l4 y4 04 _4 _4 c4');
-    // As many pairs or fewer are made each with each, as before.
-    expect(joined(held(30, 'Glow'), held(30, 'Tally'))).toHaveLength(900);
-    // A text that is alone of its form goes with each text of the other value: no pair is left out.
-    const variants = joined(held(300, 'Glow'), literals(5));
-    expect(variants).toHaveLength(1_500);
-    expect(variants.every((text) => known(text) !== undefined)).toBe(true);
-    // None of two values of many texts is cut for the pairs: each text of both is followed.
-    const wide = joined(held(600, 'Glow'), held(600, 'Tally'));
-    expect(wide.map(read)).toEqual([
-      ...numbered(600, (index) => `Glow${String(index)}__c?`),
-      ...numbered(600, (index) => `?Tally${String(index)}__c`),
-    ]);
-    // Texts made under conditions on two variables are tied by no record: each goes under its own condition with what
-    // stands for the others, which is under none on a variable that holds a record.
-    const untied = joined(held(40, 'Glow', 3), held(40, 'Tally', 4));
-    expect(untied).toHaveLength(80);
-    expect(read(untied[39] ?? [])).toBe('Glow39__c?');
-    expect(conditionsOf(untied[39] ?? [])).toEqual([of(3, 'Lamp39')]);
-    expect(read(untied[40] ?? [])).toBe('?Tally0__c');
-    expect(conditionsOf(untied[40] ?? [])).toEqual([of(4, 'Lamp0')]);
-    // Of a value that holds texts a record ties and texts none does, the first go with the texts of their record, and
-    // the others as texts that nothing ties.
-    const mixed = joined(held(40, 'Glow', 3), [...held(20, 'Tally', 3), ...held(40, 'Tally').slice(20)]);
-    expect(mixed.map(read)).toEqual([
-      ...numbered(20, (index) => `Glow${String(index)}__cTally${String(index)}__c`),
-      ...numbered(40, (index) => `Glow${String(index)}__c?`),
-      ...numbered(20, (index) => `?Tally${String(index + 20)}__c`),
-    ]);
-    // A condition on a parameter stays on what stands for the texts of a form: a text does not go with what its own
-    // condition rules out.
-    const when = (value: string): Condition => ({ param: 0, is: true, values: [value], folded: true });
-    const first = under(held(40, 'Glow'), [when('Invoice')]);
-    const chosen = joined(first, [
-      ...under(held(20, 'Tally'), [when('Invoice')]),
-      ...under(held(40, 'Tally').slice(20), [when('Order')]),
-    ]);
-    expect(chosen.map(read)).toEqual([
-      ...numbered(40, (index) => `Glow${String(index)}__c?`),
-      ...numbered(20, (index) => `?Tally${String(index)}__c`),
-    ]);
-    expect(chosen.map(conditionsOf)).toEqual(chosen.map(() => [when('Invoice')]));
-    expect(joined(first, under(held(40, 'Tally'), [when('Order')]))).toEqual([]);
-    // Texts that one record ties each to each, as two fields read beside a record that a variable holds throughout,
-    // are more pairs than are made: they go as texts that no record ties.
-    const beside = (name: string): Text[] =>
-      held(200, name).map((one): Text => [...heldText('Hob__c', at, [of(2, 'Main')]), ...one]);
-    const throughout = joined(beside('Glow'), beside('Tally'));
-    expect(throughout).toHaveLength(400);
-    expect(read(throughout[0] ?? [])).toBe('Hob__cGlow0__c??');
-    expect(conditionsOf(throughout[0] ?? [])).toEqual([of(2, 'Main')]);
-    expect(read(throughout.at(-1) ?? [])).toBe('??Hob__cTally199__c');
-    // The texts that two values of several forms make together are told apart as those of any value: of more forms
-    // than are followed, the first are kept, and a text that is not known stands for the others.
-    const formsOf = (name: string): Text[] =>
-      numbered(5, String).flatMap((form) =>
-        held(40, name).map((one): Text => [...literalText({ line: 1, column: 1 }, form), ...one]),
+    it('does not read again a value that was told apart', () => {
+      const most = distinct(held(40, 'Glow', 3));
+      expect(distinct(most)).toBe(most);
+      // A value that every way of a branch leaves as it was is that value.
+      expect(either([most, most])).toBe(most);
+      expect(either([most, [...most]])).toEqual(most);
+    });
+
+    it('puts two fields of one record together by record, beyond as many pairs as are held each against each', () => {
+      // A text goes with the texts that the same record gives, as each with each gives them (decision record 0171),
+      // under the same conditions.
+      const homes = Array.from({ length: 20 }, (_, index) =>
+        heldText(`Hob${String(index)}__c`, at, [of(3, ...[0, 20, 40].map((start) => `lamp${String(start + index)}`))]),
       );
-    const many = joined(formsOf('Glow'), formsOf('Tally'));
-    expect(many).toHaveLength((MOST_TEXTS - 1) * 40 + 1);
-    expect(many.flatMap(conditionsOf)).toEqual([]);
-    expect(read(many[0] ?? [])).toBe('0Glow0__c0?');
-    expect(placed(many.at(-1) ?? [])).toBe('?undefined:undefined');
+      const lamps = held(60, 'Glow', 3);
+      expect(lamps.length * homes.length).toBeGreaterThan(MOST_HELD);
+      expect(eachWithEach(lamps, homes)).toHaveLength(60);
+      expect(joined(lamps, homes)).toEqual(eachWithEach(lamps, homes));
+      expect(known(joined(lamps, homes)[45] ?? [])).toBe('Glow45__cHob5__c');
+      // Two texts that one record gives in one value go both with the text it gives in the other.
+      const twice = [...held(60, 'Tally', 3), ...held(60, 'Taper', 3)];
+      expect(eachWithEach(lamps, twice)).toHaveLength(120);
+      expect(joined(lamps, twice)).toEqual(eachWithEach(lamps, twice));
+      // A text that two conditions on the variable leave one record for goes with the texts of that record alone.
+      const narrowed = Array.from({ length: 60 }, (_, index): Text => [
+        ...heldText(`Glow${String(index)}__c`, at, [of(3, `Lamp${String(index)}`, `Lamp${String(index + 1)}`)]),
+        ...heldText(`Hob${String(index)}__c`, at, [of(3, `Lamp${String(index + 1)}`, `Lamp${String(index + 2)}`)]),
+      ]);
+      expect(eachWithEach(narrowed, twice)).toHaveLength(118);
+      expect(joined(narrowed, twice)).toEqual(eachWithEach(narrowed, twice));
+      expect(known(joined(narrowed, twice)[1] ?? [])).toBe('Glow0__cHob0__cTaper1__c');
+      // A variable that only one of the two values has a condition on ties nothing, and rules nothing out.
+      const beside = lamps.map((one): Text => [...one, ...heldText('Hob__c', at, [of(4, 'Main')])]);
+      expect(joined(beside, twice)).toEqual(eachWithEach(beside, twice));
+      expect(joined(beside, twice)).toHaveLength(120);
+      // As many records as are followed give as many texts, and none stands for a pair left out: one record makes both.
+      const whole = joined(held(MOST_HELD, 'Glow', 3), held(MOST_HELD, 'Tally', 3));
+      expect(whole).toHaveLength(MOST_HELD);
+      expect(known(whole.at(-1) ?? [])).toBe(`Glow${String(MOST_HELD - 1)}__cTally${String(MOST_HELD - 1)}__c`);
+      // Texts of a record that holds no text of the other value go with none, as each with each gives none.
+      expect(joined(held(40, 'Glow', 3), held(80, 'Tally', 3).slice(40))).toEqual([]);
+    });
 
-    // A call that gives many texts to a parameter of a method that gives back many texts of one form: each text of
-    // the method takes what stands for the texts of the argument, and what stands for the texts of the method takes
-    // each text of the argument, once.
-    const call = { line: 2, column: 7 };
-    const method = (count: number): Text[] =>
-      held(count, 'Glow', 3).map((one): Text => [...one, ...holeText(undefined, 'text', 0)]);
-    const called = usedAt(method(300), call, [held(300, 'Tally')]);
-    expect(called.map(read).sort()).toEqual(
-      [
+    it('puts a text beside what stands for the texts of the other value, where no record ties the two', () => {
+      // What metadata holds in one value is not held against what it holds in the other, each with each, beyond as
+      // many pairs: each text goes with what stands for the texts of the other value, a part that is not known where
+      // the characters are held. So each text of either value is followed, beside a part that is not known.
+      const comma = literalText({ line: 9, column: 30 }, ', ');
+      const [glows, tallies] = [held(40, 'Glow'), held(40, 'Tally')];
+      const both = joined(joined(glows, [comma]), tallies);
+      expect(both.map(read)).toEqual([
+        ...numbered(40, (index) => `Glow${String(index)}__c, ?`),
+        ...numbered(40, (index) => `?, Tally${String(index)}__c`),
+      ]);
+      expect(placed(both[0] ?? [])).toBe('G4 l4 o4 w4 04 _4 _4 c4 | ,31  32 | ?9:4');
+      expect(placed(both[40] ?? [])).toBe('?9:4 | ,31  32 | T4 a4 l4 l4 y4 04 _4 _4 c4');
+      // As many pairs or fewer are made each with each, as before.
+      expect(joined(held(30, 'Glow'), held(30, 'Tally'))).toHaveLength(900);
+      // A text that is alone of its form goes with each text of the other value: no pair is left out.
+      const variants = joined(held(300, 'Glow'), literals(5));
+      expect(variants).toHaveLength(1_500);
+      expect(variants.every((text) => known(text) !== undefined)).toBe(true);
+      // None of two values of many texts is cut for the pairs: each text of both is followed.
+      const wide = joined(held(600, 'Glow'), held(600, 'Tally'));
+      expect(wide.map(read)).toEqual([
+        ...numbered(600, (index) => `Glow${String(index)}__c?`),
+        ...numbered(600, (index) => `?Tally${String(index)}__c`),
+      ]);
+      // Texts made under conditions on two variables are tied by no record: each goes under its own condition with
+      // what stands for the others, which is under none on a variable that holds a record.
+      const untied = joined(held(40, 'Glow', 3), held(40, 'Tally', 4));
+      expect(untied).toHaveLength(80);
+      expect(read(untied[39] ?? [])).toBe('Glow39__c?');
+      expect(conditionsOf(untied[39] ?? [])).toEqual([of(3, 'Lamp39')]);
+      expect(read(untied[40] ?? [])).toBe('?Tally0__c');
+      expect(conditionsOf(untied[40] ?? [])).toEqual([of(4, 'Lamp0')]);
+      // Of a value that holds texts a record ties and texts none does, the first go with the texts of their record,
+      // and the others as texts that nothing ties.
+      const mixed = joined(held(40, 'Glow', 3), [...held(20, 'Tally', 3), ...held(40, 'Tally').slice(20)]);
+      expect(mixed.map(read)).toEqual([
+        ...numbered(20, (index) => `Glow${String(index)}__cTally${String(index)}__c`),
+        ...numbered(40, (index) => `Glow${String(index)}__c?`),
+        ...numbered(20, (index) => `?Tally${String(index + 20)}__c`),
+      ]);
+    });
+
+    it('keeps on what stands for the texts of a form the conditions on parameters that each of them has', () => {
+      // A text does not go with what its own condition rules out.
+      const first = under(held(40, 'Glow'), [when('Invoice')]);
+      expect(joined(first, under(held(40, 'Tally'), [when('Order')]))).toEqual([]);
+      // Nor where each text of the other value has a further condition of its own, on one of many parameters.
+      const further = held(40, 'Tally').flatMap((one, index) =>
+        under([one], [when('Order'), when('x', 1 + (index % 17))]),
+      );
+      expect(joined(first, further)).toEqual([]);
+      expect(joined(first, further)).toEqual(eachWithEach(first, further));
+      // A condition that only some texts of a form have is not on what stands for them: a text goes beside it once,
+      // and what stands for its own form goes with the texts whose condition its own allows.
+      const chosen = joined(first, [
+        ...under(held(20, 'Tally'), [when('Invoice')]),
+        ...under(held(40, 'Tally').slice(20), [when('Order')]),
+      ]);
+      expect(chosen.map(read)).toEqual([
+        ...numbered(40, (index) => `Glow${String(index)}__c?`),
+        ...numbered(20, (index) => `?Tally${String(index)}__c`),
+      ]);
+      expect(chosen.map(conditionsOf)).toEqual(chosen.map(() => [when('Invoice')]));
+      // Texts that a record ties to each text of the other value go with those alone, whatever further conditions the
+      // others have.
+      const tied = held(40, 'Tally', 3).flatMap((one, index) => under([one], [when('x', 1 + (index % 17))]));
+      expect(joined(held(40, 'Glow', 3), tied)).toEqual(eachWithEach(held(40, 'Glow', 3), tied));
+      expect(joined(held(40, 'Glow', 3), tied)).toHaveLength(40);
+    });
+
+    it('makes the first of more pairs than are made, and puts each text beside what stands for the others', () => {
+      // Texts that one record ties each to each, as two fields read beside a record that a variable holds throughout.
+      const beside = (name: string): Text[] =>
+        held(200, name).map((one): Text => [...heldText('Hob__c', at, [of(2, 'Main')]), ...one]);
+      const throughout = joined(beside('Glow'), beside('Tally'));
+      expect(throughout.map(read)).toEqual([
+        ...numbered(
+          MOST_HELD,
+          (index) => `Hob__cGlow${String(Math.floor(index / 200))}__cHob__cTally${String(index % 200)}__c`,
+        ),
+        ...numbered(200, (index) => `Hob__cGlow${String(index)}__c??`),
+        ...numbered(200, (index) => `??Hob__cTally${String(index)}__c`),
+      ]);
+      expect(conditionsOf(throughout[MOST_HELD] ?? [])).toEqual([of(2, 'Main')]);
+      // Texts made under conditions that name many records each take more steps to tie than are taken: none is tied.
+      const many = (name: string): Text[] =>
+        Array.from({ length: 40 }, (_, index) =>
+          heldText(`${name}${String(index)}__c`, at, [
+            of(3, ...numbered(500, (record) => `Lamp${String(index * 500 + record)}`)),
+          ]),
+        );
+      expect(joined(many('Glow'), many('Tally')).map(read)).toEqual([
+        ...numbered(40, (index) => `Glow${String(index)}__c?`),
+        ...numbered(40, (index) => `?Tally${String(index)}__c`),
+      ]);
+    });
+
+    it('cuts short what two values of many forms make together', () => {
+      // The texts that two values of several forms make together are told apart as those of any value: of more forms
+      // than are followed, the first are kept, and a text that is not known stands for the others.
+      const some = joined(formsOf(5, 40, 'Glow'), formsOf(5, 40, 'Tally'));
+      expect(some).toHaveLength((MOST_TEXTS - 1) * 40 + 1);
+      expect(some.flatMap(conditionsOf)).toEqual([]);
+      expect(read(some[0] ?? [])).toBe('0Glow0__c0?');
+      expect(placed(some.at(-1) ?? [])).toBe(unknown);
+      // Once more texts are made than a value is followed as, the forms that are left are not put together.
+      const more = joined(formsOf(8, 300, 'Glow'), formsOf(8, 300, 'Tally'));
+      expect(more).toHaveLength((MOST_TEXTS - 1) * 300 + 1);
+      expect(read(more[0] ?? [])).toBe('0Glow0__c0?');
+      expect(read(more.at(-2) ?? [])).toBe('0Glow299__c7?');
+      expect(placed(more.at(-1) ?? [])).toBe(unknown);
+    });
+
+    it('cuts short a value whose texts hold more pieces than a value is followed with', () => {
+      // A text is as long as the texts the code puts one after another. A long text after each of many makes texts
+      // that hold more pieces in all than are followed: the first that hold as many are kept, without their
+      // conditions, and a text that is not known stands for the others.
+      const long: Text = numbered(1100, () => 'x').flatMap((word) => literalText(at, word));
+      const kept = Math.floor(MOST_PIECES / (1 + long.length));
+      expect(kept).toBeLessThan(MOST_HELD);
+      const after = joined(held(MOST_HELD, 'Glow', 3), [long]);
+      expect(after).toHaveLength(kept + 1);
+      expect(after.flatMap(conditionsOf)).toEqual([]);
+      expect(read(after[0] ?? [])).toBe(`Glow0__c${'x'.repeat(long.length)}`);
+      expect(read(after.at(-2) ?? [])).toBe(`Glow${String(kept - 1)}__c${'x'.repeat(long.length)}`);
+      expect(placed(after.at(-1) ?? [])).toBe(unknown);
+      // The same of a long text before each of many, and of two long texts after each of fewer, each with each.
+      const before = joined([long], held(MOST_HELD, 'Glow', 3));
+      expect(before).toHaveLength(kept + 1);
+      expect(read(before.at(-2) ?? [])).toBe(`${'x'.repeat(long.length)}Glow${String(kept - 1)}__c`);
+      const other: Text = [...long.slice(1), ...literalText(at, 'y')];
+      const each = joined(held(500, 'Glow'), [long, other]);
+      expect(each).toHaveLength(kept + 1);
+      expect(read(each[1] ?? [])).toBe(`Glow0__c${'x'.repeat(long.length - 1)}y`);
+      expect(read(each.at(-2) ?? [])).toBe(
+        `Glow${String(Math.floor((kept - 1) / 2))}__c${'x'.repeat(long.length - 1)}${kept % 2 === 0 ? 'y' : 'x'}`,
+      );
+      expect(placed(each.at(-1) ?? [])).toBe(unknown);
+      // A value of fewer pieces is whole.
+      expect(joined(held(kept, 'Glow'), [long])).toHaveLength(kept);
+    });
+
+    it('reads a call that gives many texts to a method that gives back many', () => {
+      // What a method gives back is every text, where a member uses it.
+      const given = usedAt(held(MOST_HELD, 'Glow', 3), call);
+      expect(given).toHaveLength(MOST_HELD);
+      expect(given.flatMap(conditionsOf)).toEqual([]);
+      expect(placed(given[0] ?? [])).toMatch(/^G7 l7 /);
+      // Each text of the method takes what stands for the texts of the argument, and what stands for the texts of the
+      // method takes each text of the argument, once.
+      const method = (count: number): Text[] =>
+        held(count, 'Glow', 3).map((one): Text => [...one, ...holeText(undefined, 'text', 0)]);
+      const called = usedAt(method(300), call, [held(300, 'Tally')]);
+      expect(called.map(read)).toEqual([
         ...numbered(300, (index) => `Glow${String(index)}__c?`),
         ...numbered(300, (index) => `?Tally${String(index)}__c`),
-      ].sort(),
-    );
-    expect(called.flatMap(conditionsOf)).toEqual([]);
-    // Few texts for the parameter, or texts that are each alone of their form, go with each text of the method.
-    expect(usedAt(method(300), call, [literals(3)]).map(known)).toEqual(
-      numbered(900, (index) => `Glow${String(Math.floor(index / 3))}__cL${String(index % 3)}`),
-    );
-    const two = usedAt(method(600), call, [literals(2)]);
-    expect(two).toHaveLength(1_200);
-    expect(two.every((text) => known(text) !== undefined)).toBe(true);
+      ]);
+      expect(called.flatMap(conditionsOf)).toEqual([]);
+      // Few texts for the parameter, or texts that are each alone of their form, go with each text of the method.
+      expect(usedAt(method(300), call, [literals(3)]).map(known)).toEqual(
+        numbered(900, (index) => `Glow${String(Math.floor(index / 3))}__cL${String(index % 3)}`),
+      );
+      const two = usedAt(method(600), call, [literals(2)]);
+      expect(two).toHaveLength(1_200);
+      expect(two.every((text) => known(text) !== undefined)).toBe(true);
+      // A text of the method that is alone of its form takes each text of the argument, beside the others.
+      const alone: Text = [...literalText({ line: 1, column: 1 }, 'Id,'), ...holeText(undefined, 'text', 0)];
+      expect(usedAt([alone, ...method(300)], call, [held(300, 'Tally')]).map(read)).toEqual([
+        ...numbered(300, (index) => `Id,Tally${String(index)}__c`),
+        ...numbered(300, (index) => `Glow${String(index)}__c?`),
+        ...numbered(300, (index) => `?Tally${String(index)}__c`),
+      ]);
+      // A way of the method that the call rules out is not made, nor is what stands for the texts of its form.
+      const kinds = held(300, 'Glow', 3).map((one, index): readonly Text[] =>
+        under([[...one, ...holeText(undefined, 'text', 1)]], [when(index < 150 ? 'Invoice' : 'Order')]),
+      );
+      const kind = (value: string): Text[] => [literalText(at, value)];
+      const chosen = usedAt(kinds.flat(), call, [kind('Invoice'), held(300, 'Tally')], [true, false]);
+      expect(chosen.map(read)).toEqual([
+        ...numbered(150, (index) => `Glow${String(index)}__c?`),
+        ...numbered(300, (index) => `?Tally${String(index)}__c`),
+      ]);
+      expect(usedAt(kinds.flat(), call, [kind('Account'), held(300, 'Tally')], [true, false])).toEqual([]);
+      // Once more texts are made than a value is followed as, the value is cut short.
+      const forms = formsOf(8, 300, 'Glow').map((one): Text => [...one, ...holeText(undefined, 'text', 0)]);
+      const most = usedAt(forms, call, [formsOf(8, 300, 'Tally')]);
+      expect(most).toHaveLength((MOST_TEXTS - 1) * 300 + 1);
+      expect(read(most[0] ?? [])).toBe('0Glow0__c0?');
+      expect(placed(most.at(-1) ?? [])).toBe(unknown);
+    });
 
-    // What a method gives back is every text, where a member uses it.
-    const given = usedAt(held(MOST_HELD, 'Glow', 3), { line: 2, column: 7 });
-    expect(given).toHaveLength(MOST_HELD);
-    expect(given.flatMap(conditionsOf)).toEqual([]);
-    expect(placed(given[0] ?? [])).toMatch(/^G7 l7 /);
-    // An item of a list, and what `String.join` and a loop through the list make of it.
-    const list = appended([[]], loosened(held(40, 'Glow')));
-    expect(separated(list, [comma]).map(known)).toEqual(glows.map(known));
-    expect(itemsOf(list).map(known)).toEqual(glows.map(known));
+    it('keeps the texts of a list, and what `String.join` and a loop through the list make of them', () => {
+      const comma = literalText({ line: 9, column: 30 }, ', ');
+      const glows = held(40, 'Glow');
+      const list = appended([[]], loosened(glows));
+      expect(separated(list, [comma]).map(known)).toEqual(glows.map(known));
+      expect(itemsOf(list).map(known)).toEqual(glows.map(known));
+    });
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

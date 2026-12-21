@@ -42,11 +42,13 @@ more records than the limit.
    of the code, are of one form, and so are the texts the code makes of each of them in the same way, such as a query
    with one of them in its list of fields. A text that holds no characters of metadata is alone of its form
    (`formOf` of `extraction/apex-texts.ts`).
-2. **The limits.** A value is followed as at most 16 forms (`MOST_TEXTS`, as before for texts) and as at most 1,024
-   texts of one form (`MOST_HELD`). A value of code alone, in which every text is alone of its form, is followed as
-   before. Of a value of more forms, the first 15 forms are followed, and of a form of more texts the first 1,024, and
-   a part that is not known stands for the others where the code uses the value, as rule 2 of record 0090 says. No text
-   of such a value keeps a condition, as rule 5 of record 0170 says.
+2. **The limits.** A value is followed as at most 16 forms (`MOST_TEXTS`, as before for texts), as at most 1,024
+   texts of one form (`MOST_HELD`), and as texts that hold at most 1,048,576 pieces in all (`MOST_PIECES`: 64 for each
+   of 16 times 1,024 texts). A piece is characters the code knows at one place, or a part it does not know. A value of
+   code alone, in which every text is alone of its form, is followed as before, short of that many pieces. Of a value
+   of more forms, the first 15 forms are followed, of a form of more texts the first 1,024, and of a value of more
+   pieces the first texts that hold as many, and a part that is not known stands for the others where the code uses the
+   value, as rule 2 of record 0090 says. No text of such a value keeps a condition, as rule 5 of record 0170 says.
 3. **The conditions.** A value within the limits keeps the conditions of its texts, also where it is more than 16
    texts. So the texts that 40 records hold in two fields, read on one variable, still go together only as one record
    holds them (record 0171).
@@ -61,33 +63,42 @@ more records than the limit.
    or fewer go each with each, so a text that is alone of its form goes with every text of the other value. Of two
    forms of more pairs:
    - Two texts made under a condition on the same variable that holds a record go together wherever one record makes
-     both, as each with each gives them (`tiedPairs`).
-   - Any other text goes with what stands for the texts of the other form (`standIn`): a text of that form with a part
-     that is not known where metadata holds the characters. It is under no condition on a variable that holds a record,
-     since another text of the form is made of another record, and under the conditions on parameters of the texts it
-     stands for, so that a text does not go with what its own condition rules out. A text goes with what stands for
-     the texts that no record ties it to.
-   - Where the pairs that records tie are themselves more than 1,024, or take more than 16 times as many steps to
-     find, as where two long lists are each made beside a field of one record that a variable holds throughout, no
-     pair of the two forms is made, and every text goes with what stands for the other form.
+     both, as each with each gives them (`tiedPairs`): the first 1,024 such pairs, in the order of the texts. Finding
+     them takes a step for each record that a condition names and for each text that a record ties another to, and
+     ends after 16,384 steps (`MOST_STEPS`).
+   - What stands for the texts of a form (`standIn`) is one text: the form, with a part that is not known where
+     metadata holds the characters. It is under no condition on a variable that holds a record, since another text of
+     the form is made of another record, and under the conditions on parameters that every text of the form is made
+     under, so that what such a condition rules out goes with no text of the form.
+   - A text goes beside what stands for the texts of the other form, unless every pair that a record ties was made and
+     the text is made under a condition on a variable on which each text of the other form is made under one too: then
+     the pairs that were made are all that each with each gives of it.
 
    So each text of either value is followed under its own conditions, beside a part that is not known where the other
    value enters the text, and the texts that metadata holds in one value are not held against those of the other, each
    with each. A query that joins the fields that 40 records name for one object and the fields that 30 records name
    for another reads each of the 70 names, and is a `possible` reference to the object of each list where that list
-   stands as a part that is not known. What the two values make is told apart as any value is (point 2).
+   stands as a part that is not known. Once the texts that are made are more than 16 times 1,024, or hold more pieces
+   than a value is followed with, the forms that are left are not put together, and the value is cut short
+   (`cutShort`): its first texts are kept as point 2 says, without their conditions, and a part that is not known
+   stands for the others. What the two values make is told apart as any value is (point 2).
 
 6. **A call.** Where a call hands a value to a method, each text of the method takes each text of the arguments, as
-   before, up to 1,024 texts in all (`usedAt`). Beyond that, the texts of a form of the method that the call makes
-   1,024 texts of or fewer still do. A text of any other form takes each text of the forms of an argument that are few
-   enough for that, and what stands for the texts of its other forms, and what stands for the texts of the form of the
-   method takes each text of the arguments, once.
+   before, up to 1,024 texts in all (`usedAt`). Beyond that, the texts of the method are read by their forms. The texts
+   of a form that the call makes 1,024 texts of or fewer still take each text of the arguments. A text of any other
+   form takes, of each argument, the forms whose texts make 1,024 pairs or fewer with the texts of its own form, and
+   what stands for the texts of the other forms of the argument. Where an argument was not taken whole so, what stands
+   for the texts of the form of the method takes each text of the arguments, once. A call that makes more than 16 times
+   1,024 texts, or more pieces than a value is followed with, is cut short as point 5 says.
 7. **What keeps the cost down.** A value that was told apart is not told apart again, and neither are the texts that
-   one text is put before or after, which stay as many and of as many forms (`TOLD_APART`). A value that every way of a
-   branch leaves as it was is that value (`either`). The texts a call reads are gathered and told apart once, not after
-   each, what the call makes of the conditions of a text is worked out once for each set of conditions, and what it
-   gives a parameter once for each argument. A condition on a variable that holds a record names the records that hold
-   a text, and whether conditions can hold at once is asked with those names as a set (`valuesOf`). None of these
+   one text is put before or after, which stay texts that differ, of no more forms (`TOLD_APART`). A value that every
+   way of a branch leaves as it was is that value (`either`). The texts of a value of more than 16 are told apart by
+   the numbers of their pieces (`Numbered`): they are made of the same pieces for the most part, so each piece is read
+   once, and two texts have the same numbers where what `keyOf` writes of them is the same. What stands for the texts
+   of each form of a value is worked out once (`sideOf`). The texts a call reads are gathered and told apart once, not
+   after each, what the call makes of the conditions of a text is worked out once for each set of conditions, and what
+   it gives a parameter once for each argument. A condition on a variable that holds a record names the records that
+   hold a text, and whether conditions can hold at once is asked with those names as a set (`valuesOf`). None of these
    changes what is read of a value within the limits.
 8. **Not built here.**
    - A type of more than 1,024 records that hold different texts in a field: the first 1,024 texts are followed, in
@@ -108,8 +119,25 @@ more records than the limit.
      field, with the warning `PATH_NOT_FOLLOWED`. A part that is not known in a query, or that a loop through a list
      gives its variable, is a `possible` reference to the object, also where every text that could stand there is read
      in another text of the value.
+   - A text beside what stands for a form that a record ties it to. Where a text of the other form is under no
+     condition on the variable, a text goes beside what stands for that form although a record ties it to others of
+     its texts: a `possible` reference more. The same holds beyond the first 1,024 pairs that records tie, and where
+     the steps run out, which they do once about 5,400 records hold a text in each of two fields: the pairs that were
+     found are made, and the others are not.
+   - A record that holds nothing in a field. What stands for the texts of a form is under no condition on a variable
+     that holds a record, so it goes with a text that is made only where the variable holds a record that holds no text
+     of the form. A query of the names of a list, the field of each record and the object that the record names reads,
+     beyond 1,024 pairs, the names of the list on the object of a record whose field is empty, with a `possible`
+     reference to that object. Each with each reads nothing on that object. When it runs, the code makes that text,
+     with `null` where the field stands.
+   - What stands for a form, handed on. A text with a part that is not known is a text that is not known to a
+     condition: where a method is handed it, it passes every condition of the method on that parameter, as any text
+     that is not known does (record 0170), also a condition that none of the texts it stands for passes.
    - Values of many forms that are each of many texts: what two such values make together is more than 16 forms, of
      which the first 15 are followed.
+   - A faster reading of a value at its limits. Where a value holds as many texts or pieces as are followed, each text
+     that the code puts after it takes up to about a third of a second, and the analysis of a member that does so many
+     times takes seconds (see the consequences).
 
 ## Consequences
 
@@ -124,31 +152,46 @@ more records than the limit.
   are read to the last name of both, with a `possible` reference to the object where each list stands as a part that is
   not known. A loop that puts both fields of each record into one query reads them by record, and nothing stands for a
   pair. A third test holds a type of 1,025 records: the first 1,024 are followed, and a `possible` reference stands for
-  the last.
+  the last. A fourth holds the record that holds nothing in a field (point 8), with 5 records, which are held each
+  against each, and with 40.
 - The test of the texts holds the forms: 40 texts of one form kept with their conditions, 15 texts of code beside them,
   17 forms cut to 15 and 1,029 texts of one form cut to 1,024. It holds what `paired` makes against the pairs that each
   with each gives, with their conditions: two fields of one record, two texts that one record gives in one value, a
-  text that two conditions leave one record for, and 1,024 records that give 1,024 texts of two fields. And it holds
-  what stands for a form: two lists that no record ties, two values of 600 texts of which none is cut, texts under
-  conditions on two variables, a value of which a record ties some texts and none the others, a condition on a
-  parameter that rules a pair out, 200 texts on each side that one record ties each to each, two values of five forms
-  each that are cut to 15 forms together, and a call that gives 300 texts to a parameter of a method that gives back 300.
+  text that two conditions leave one record for, a variable that only one of the two values is made under, records
+  that hold a text in one value only, and 1,024 records that give 1,024 texts of two fields. It holds what stands for a
+  form: two lists that no record ties, two values of 600 texts of which none is cut, texts under conditions on two
+  variables, a value of which a record ties some texts and none the others, and the conditions on parameters, which
+  what stands for a form keeps where each of its texts has them and not where only some do. It holds the limits: more pairs that records tie than are
+  made, more steps than are taken, two values of five and of eight forms each that are cut short, and a value of more
+  pieces than are followed. And it holds a call: 300 texts given to a parameter of a method that gives back 300, a text
+  of the method that is alone of its form, a way of the method that the call rules out, and a call that is cut short.
+- A value of more than 16 texts is told apart by numbered pieces. On 1,791 random values that the code of the tests of
+  the second review makes, of up to 15,361 texts, each of 32,300 values on the way was the same, text for text and in
+  the same order, as with the pieces as written. That check is not part of the tests.
 - On the eight public codebases, no count of `extraction-corpora.test.ts` moves, and neither do the sample of Phase 3,
   the sample of the gate and the draw of what the model of the standard objects moves: none of them holds a field of a
   type of more than 15 records that code reads into a text. The analysis of Nebula Logger, NPSP and EDA takes as long
   as before, within what two runs differ by.
-- A made-up copy of the form of the two methods of the class of the maintainer's org is read in about 0.1 seconds with
-  50 records for each of its two lists, 0.7 seconds with 500 for each and 0.8 seconds with 1,000 for one, and finds the
-  field in both methods each time.
+- A made-up copy of the form of the two methods of the class of the maintainer's org is read in 0.1 to 0.3 seconds
+  with about 100 records in its two lists, however they are split between the two, 0.8 seconds with 500 for each and
+  0.9 seconds with 1,000 for one, and finds the field in both methods each time.
 - What it costs where the texts are many: on a made-up project in which a method builds a query of the texts that the
   records of a type hold, and each of some classes runs the query twice through it and hands a list of the texts to a
-  method that reads each, the analysis of Apex took 1.5 seconds for 100 records and 50 classes (10,250 references of
-  names in texts), 14 seconds for 1,000 records and 50 classes (101,150) and 55 seconds for 1,000 records and 200
+  method that reads each, the analysis of Apex took 1.6 seconds for 100 records and 50 classes (10,250 references of
+  names in texts), 14 seconds for 1,000 records and 50 classes (101,150) and 59 seconds for 1,000 records and 200
   classes (401,600), on the machine it was built on. That is about 0.14 ms for each reference it reports. Before, each
-  of those uses followed 15 texts. Two values of 1,000 texts each are put together in under 0.2 seconds, whether a
-  record ties each text to one of the other value, no record ties them, one record ties each to each or each text is
-  made under a condition that names 200 records, and so is a call that gives 1,000 texts to a parameter of a method
-  that gives back 1,000.
+  of those uses followed 15 texts.
+- What it costs at the limits, measured on made-up values on the same machine. Two values of 1,000 texts each are put
+  together in about 0.2 seconds or less, whether a record ties each text to one of the other value, no record ties
+  them, one record ties each to each or each text is made under a condition that names 200 records, and so is a call
+  that gives 1,000 texts to each of three parameters of a method that gives back 1,000. Where each text is made under
+  a condition that names 1,000 records they take 0.6 seconds, and 3.5 seconds where it names 5,000. Two values of 15
+  forms of 1,024 texts each take 0.2 seconds, and a call of a method of as many with two such arguments 0.6 seconds.
+  The slowest are values that the code makes in many steps: 30 values of 1,000 texts put one after another take 4
+  seconds where no record ties them and 2.5 seconds where one variable ties them all, a list to which 20 items are
+  added, each one of 1,000 texts, takes 2 seconds and `String.join` of it 2.5 seconds, and a value of 1,000 texts put
+  after itself 12 times, which doubles the length of its texts each time, takes 2 seconds, at no more than about
+  200 MB. Without the limit on pieces the last did not end.
 - A query in which the texts of two values are not held each against each gives a `possible` reference to its object
   that the analysis did not give for fewer texts, at the place where each value enters the text.
 - The fixture project holds no type of more than 15 records: key v5 does not change.
