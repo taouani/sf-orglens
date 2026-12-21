@@ -236,9 +236,10 @@ export async function metadataApi(
       // Salesforce hands the zip file of a retrieve out once and then deletes it, as its documentation of
       // `checkRetrieveStatus` says. So where a request for the zip file got no answer, and the request that is made
       // again is refused with `INVALID_LOCATOR`, the zip file was sent and did not arrive (decision
-      // record 0221). The first request that got no answer is the one that lost it, and it is kept for this call
-      // alone: a refusal that follows no such request says nothing of a zip file.
-      let unanswered: MetadataRequestError | null = null;
+      // record 0221). Which of several requests that got no answer lost it is not known, so the failure names what
+      // each of them failed with, in order. They are kept for this call alone: a refusal that follows no such request
+      // says nothing of a zip file.
+      const unanswered: string[] = [];
       const once = async (): Promise<unknown> => {
         try {
           return await send(
@@ -249,12 +250,12 @@ export async function metadataApi(
           );
         } catch (error) {
           if (withZip && error instanceof MetadataRequestError) {
-            if (error.kind === 'unreachable') unanswered ??= error;
-            else if (unanswered !== null && error.kind === 'refused' && error.code === 'INVALID_LOCATOR') {
+            if (error.kind === 'unreachable') unanswered.push(error.code ?? 'no code');
+            else if (unanswered.length > 0 && error.kind === 'refused' && error.code === 'INVALID_LOCATOR') {
               throw new MetadataRequestError(
                 'refused',
                 'ZIP_NOT_RECEIVED',
-                `The request for the zip file of the retrieve got no answer (${unanswered.code ?? 'no code'}), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).`,
+                `The request for the zip file of the retrieve got no answer (${unanswered.join(', then ')}), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).`,
                 error,
               );
             }

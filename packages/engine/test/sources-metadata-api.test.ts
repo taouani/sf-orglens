@@ -188,13 +188,15 @@ describe('the requests to the Metadata API', () => {
     const NOT_RECEIVED =
       /^The request for the zip file of the retrieve got no answer \(([A-Z_0-9]+)\), and Salesforce hands a zip file out once: asked again, it no longer held the result \(INVALID_LOCATOR\)\.$/;
 
-    // The org hands a zip file out once: asked a second time, it refuses.
+    // The org hands a zip file out once: asked a second time, it refuses. A request without the zip file is
+    // answered as before.
     const twice = await ended();
     expect((await metadata.retrieveState(twice, true)).zip).not.toBeNull();
     expect(await failure(() => metadata.retrieveState(twice, true))).toMatchObject({
       kind: 'refused',
       code: 'INVALID_LOCATOR',
     });
+    expect(await metadata.retrieveState(twice, false)).toMatchObject({ done: true, zip: null });
 
     // The zip file is cut on its way. The request is made again, and the refusal then says why no zip file is there.
     const cut = await ended();
@@ -259,7 +261,7 @@ describe('the requests to the Metadata API', () => {
     expect(states).toBe(2);
   });
 
-  it('names the first request for a zip file that got no answer, where more than one did', async () => {
+  it('names each request for a zip file that got no answer, in order, where more than one did', async () => {
     mock.metadata = await metadataFromSource(FIXTURE);
     const metadata = await api({ requestMs: 2_000, zipMs: 300, repeats: 2, repeatAfterMs: 5 });
     const { metadata: held } = mock;
@@ -277,7 +279,7 @@ describe('the requests to the Metadata API', () => {
     const error = await failure(() => metadata.retrieveState(id, true));
     expect(error).toMatchObject({ kind: 'refused', code: 'ZIP_NOT_RECEIVED' });
     expect(error.message).toBe(
-      'The request for the zip file of the retrieve got no answer (TIMEOUT), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).',
+      'The request for the zip file of the retrieve got no answer (TIMEOUT, then HTTP_503), and Salesforce hands a zip file out once: asked again, it no longer held the result (INVALID_LOCATOR).',
     );
     expect(zips).toBe(3);
   }, 20_000);

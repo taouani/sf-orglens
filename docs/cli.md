@@ -220,8 +220,9 @@ the REST API to describe the objects and for the list of the objects of the org
    (`ANSWER_TOO_LARGE`), or one that does not arrive, in time or at all (`ZIP_NOT_RECEIVED`): Salesforce hands a zip
    file out once, so the same one cannot be asked for again (decision record
    [0221](adr/0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)). A chunk of one component has no halves:
-   where its zip file does not arrive, its retrieve is started again, three times in all, and so is the retrieve of a
-   chunk that a run before started, when the snapshot is continued.
+   where its zip file does not arrive, its retrieve is started again, three times in all. The retrieve of a chunk that
+   a run before started is started once more as a whole when the snapshot is continued, before its halves are tried.
+   Each retrieve whose zip file did not arrive counts as one that failed.
 3. **The count.** What came back is counted against the inventory, type by type.
 
 The files are stored in the form a repository holds them in (an object with one file per field), under the paths
@@ -312,8 +313,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   the snapshot when it comes back, and the failure of a chunk that held nothing else is no longer an error. A
   retrieve that fails is tried in two halves of the four types, each with all the others, with the note
   `CHUNK_SPLIT`, down to one. After as many failures in a row as for chunks, or one retrieve that gives no result
-  after as many starts as a chunk, the rest is not asked for. The note `ACCESS_RETRIEVED` says what was asked for and
-  how long it took. A component of the four types that did not come back keeps what its chunk held: the warning
+  after as many starts as a chunk, the rest is not asked for. A retrieve of one of them whose zip file did not arrive
+  is started again as often too, and then counts as one that failed: the rest is still asked for (decision record
+  [0221](adr/0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)). The note `ACCESS_RETRIEVED` says what was
+  asked for and how long it took. A component of the four types that did not come back keeps what its chunk held: the warning
   `ACCESS_INCOMPLETE` names it, its type has a note, and an impact answer of the snapshot is not complete, for
   `--outgoing` where it holds a component of a type the warning names (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). A snapshot taken with an earlier version keeps the
@@ -433,8 +436,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   no definition of any flow, so every flow whose latest version is not active is kept that way. A flow whose
   definition names no active version is kept as it came, without a word: it has no active version to ask for.
   The versions are asked for with the care a chunk gets: a start the org refuses is asked for again, a job that
-  gives no result is started again, a retrieve that fails is tried in two halves with the note `CHUNK_SPLIT`, and
-  the snapshot stops after as many failures in a row as for chunks. A job that does not end in 30 minutes is
+  gives no result is started again, and so is the retrieve of one version whose zip file did not arrive, a retrieve
+  that fails is tried in two halves with the note `CHUNK_SPLIT`, and the snapshot stops after as many failures in a
+  row as for chunks. A job that does not end in 30 minutes is
   started again at once, where the job of a chunk stops the snapshot: the job of a version is not kept, so a
   continued snapshot could not wait for it. A snapshot of a repository holds the file the repository holds.
 - **A snapshot that is interrupted is continued.** The database says at every moment how far a snapshot is. When

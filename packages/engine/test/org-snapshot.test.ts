@@ -2108,6 +2108,23 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await snap(dir)).snapshot).toMatchObject({ id: 1, status: 'complete' });
       expect(stored(dir, 1)).toEqual(expectedFiles());
 
+      // The retrieve that reaches the limit can be one of a single component, which is to be started again. The
+      // snapshot stops there too, and asks for the component again when it is continued.
+      always = true;
+      zips = 0;
+      const atOne = workspaceDir();
+      let from = metadata.retrieves.length;
+      const fifth = await failure(() => snap(atOne, { tuning: { requests, failuresInARow: 5 } }));
+      expect(fifth).toMatchObject({ code: 'SOURCE_READ_FAILED', details: { reason: 'RETRIEVES_FAILING' } });
+      expect(fifth.message).toMatch(/^5 retrieves in a row /);
+      expect(metadata.retrieves.slice(from).map((members) => members.length)).toEqual([16, 8, 4, 2, 1]);
+      const [asked] = metadata.retrieves.at(-1) ?? [];
+      always = false;
+      from = metadata.retrieves.length;
+      expect((await snap(atOne)).snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(metadata.retrieves[from]).toEqual([asked]);
+      expect(stored(atOne, 1)).toEqual(expectedFiles());
+
       // With more retrieves in a row before it stops, the snapshot reaches a retrieve of one component. It is
       // started three times, counts each time, and is then given up: the component is named, and a snapshot that is
       // continued does not ask for it again.
@@ -2191,6 +2208,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(ofReading(last).map((one) => one.code)).toEqual(['SNAPSHOT_RESUMED']);
       expect(metadata.retrieves.slice(before).map((members) => members.length)).toEqual([16]);
       expect(chunks(third, 1)).toEqual(['0 done - 2']);
+
+      // Such a retrieve counts as one that failed: with a limit of one in a row, the snapshot stops at it, and
+      // starts the retrieve again when it is continued once more.
+      const fourth = await interrupted();
+      notThereOnce();
+      before = metadata.retrieves.length;
+      expect(await failure(() => snap(fourth, { tuning: { requests, failuresInARow: 1 } }))).toMatchObject({
+        code: 'SOURCE_READ_FAILED',
+        details: { reason: 'RETRIEVES_FAILING', code: 'ZIP_NOT_RECEIVED' },
+      });
+      expect(metadata.retrieves.slice(before)).toEqual([]);
+      mock.intercept = null;
+      expect((await snap(fourth, { tuning: { requests } })).snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(metadata.retrieves.slice(before).map((members) => members.length)).toEqual([16]);
+
+      // Where the retrieve of the earlier run was the last that may be started, its halves are tried.
+      const fifth = await interrupted();
+      notThereOnce();
+      before = metadata.retrieves.length;
+      const halved = await snap(fifth, { tuning: { requests, startsPerChunk: 1 } });
+      expect(halved.snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(ofReading(halved).map((one) => one.code)).toEqual(['SNAPSHOT_RESUMED', 'CHUNK_SPLIT']);
+      expect(metadata.retrieves.slice(before).map((members) => members.length)).toEqual([8, 8]);
+      expect(stored(fifth, 1)).toEqual(expectedFiles());
     });
 
     it('goes on after the library has renewed a session that expired on the way', async () => {
@@ -3187,6 +3228,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         const incomplete = ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE');
         expect(incomplete?.details).toMatchObject({ count: 2, givenUp: true, code: 'ZIP_NOT_RECEIVED' });
         expect(saidIn(incomplete)).toMatch(/^The retrieve was started 2 times and gave no result\. ZIP_NOT_RECEIVED: /);
+      });
+
+      it('goes on with the others after a retrieve of one of them whose zip file never arrives', async () => {
+        const dir = await accessOrg();
+        const held = metadata;
+        let zips = 0;
+        // The zip file of the retrieve of both is cut on its way, and so is that of each of the three retrieves of
+        // the permission set. The org answers each request that is made again, and every request after those.
+        mock.intercept = async (request) => {
+          if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+          zips += 1;
+          return [4, 6, 8, 10].includes(zips) ? { ...(await held.answer(request.body)), halfway: 'cut' } : undefined;
+        };
+        const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+        const report = await snap(dir, { tuning: { ...CHUNKED, requests } });
+        expect(report.snapshot.status).toBe('complete');
+        // The permission set is given up after its third start. That is one retrieve that failed, not one that gave
+        // no result, so the profile is still asked for.
+        const ofSet = ACCESS_MEMBERS.filter((member) => member !== 'Profile:Clerk');
+        const ofProfile = ACCESS_MEMBERS.filter((member) => member !== 'PermissionSet:Billing');
+        expect(metadata.retrieves.slice(3)).toEqual([ACCESS_MEMBERS, ofSet, ofSet, ofSet, ofProfile]);
+        const incomplete = ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE');
+        expect(incomplete?.details).toMatchObject({ count: 1, givenUp: false, code: 'ZIP_NOT_RECEIVED' });
+        expect(saidIn(incomplete)).toMatch(/^The retrieve was started 3 times and gave no result\. ZIP_NOT_RECEIVED: /);
       });
 
       it('starts the retrieve of one of them again where its zip file is cut once', async () => {

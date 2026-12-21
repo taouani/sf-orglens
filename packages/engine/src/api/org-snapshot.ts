@@ -1116,7 +1116,8 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
  * - `failed`: it gave no files, and asking for the same again would give none: Salesforce failed the job or
  *   refused to start it, or what it handed out cannot be read. The chunk is tried in two halves. A zip file that
  *   did not arrive is of this kind too, with the code `ZIP_NOT_RECEIVED`: the chunk is tried in two halves, and where
- *   it has none, or its job is of an earlier run, it is started again as one that is `lost` (decision record 0221).
+ *   it has none, or its job is of an earlier run and a start is left, it is started again as one that is `lost`
+ *   (decision record 0221).
  * - `lost`: its job gave no result: Salesforce no longer knows it, cannot be asked about it, or never ended it.
  *   The chunk is started again, a few times.
  */
@@ -1413,10 +1414,11 @@ async function retrieveChunks(
       const [first, second] = splitMembers(members);
       // A zip file that did not arrive (decision record 0221) is asked for again by a new retrieve of the same where
       // the retrieve has no halves, since a connection that broke once may hold the next time, and where its job is
-      // of an earlier run, which may have been handed the zip file then. Each such retrieve counts as one that
-      // failed, so that an org whose zip files do not arrive stops the snapshot as one whose retrieves fail.
-      const again =
-        outcome.kind === 'lost' || (code === 'ZIP_NOT_RECEIVED' && (second.length === 0 || chunk.jobId !== null));
+      // of an earlier run, which may have been handed the zip file then, while a start is left: after the last one
+      // its halves are tried. Each such retrieve counts as one that failed, so that an org whose zip files do not
+      // arrive stops the snapshot as one whose retrieves fail.
+      const ofEarlierRun = chunk.jobId !== null && starts < tuning.startsPerChunk;
+      const again = outcome.kind === 'lost' || (code === 'ZIP_NOT_RECEIVED' && (second.length === 0 || ofEarlierRun));
       if (outcome.kind === 'failed') failures += 1;
       let forgotten = false;
       if (again) {

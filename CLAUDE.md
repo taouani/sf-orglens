@@ -832,7 +832,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   in a row (decision record 0137). So is one whose zip file did not arrive, in time or at all: Salesforce hands a zip
   file out once, so the request that is made again is refused, and that is the refusal `ZIP_NOT_RECEIVED`
   (`sources/metadata-api.ts`, decision record 0221). Such a retrieve that has no halves, of one component, one flow or
-  one of the four types, is started again as often as a retrieve is, and so is a chunk whose job a run before started.
+  one of the four types, is started again as often as a retrieve is and then counts as one that failed, and a chunk
+  whose job a run before started is started once more before its halves are tried.
   The file of custom labels is not missing when the org lists no label. Where the org hands out a version of a flow
   that is not active, the snapshot asks for the active version by the number its definition names, and keeps it
   under the path of the flow, with the note `FLOW_NEWER_VERSION` (`api/flow-versions.ts`, decision records 0060 and
