@@ -119,17 +119,22 @@ more records than the limit.
      field, with the warning `PATH_NOT_FOLLOWED`. A part that is not known in a query, or that a loop through a list
      gives its variable, is a `possible` reference to the object, also where every text that could stand there is read
      in another text of the value.
-   - A text beside what stands for a form that a record ties it to. Where a text of the other form is under no
-     condition on the variable, a text goes beside what stands for that form although a record ties it to others of
-     its texts: a `possible` reference more. The same holds beyond the first 1,024 pairs that records tie, and where
-     the steps run out, which they do once about 5,400 records hold a text in each of two fields: the pairs that were
-     found are made, and the others are not.
+   - A text beside what stands for a form that it goes with no text of, or only with some. A text goes beside what
+     stands for the other form unless one variable is such that it and each text of that form are made under a
+     condition on it. So it does where a record ties it to some texts of the form and others are under no condition on
+     the variable, which is a `possible` reference more, and where each text of the form is ruled out for it, one by a
+     record of one variable and another by a record of another, or each by a condition on a parameter of its own:
+     then the text is read beside a part that is not known where each with each reads nothing of it, and a text that
+     two ways make keeps the conditions both ways have, which are fewer. The same holds beyond the first 1,024 pairs
+     that records tie, and where the steps run out, which they do once about 5,400 records hold a text in each of two
+     fields: the pairs that were found are made, and each text goes beside what stands for the other form too.
    - A record that holds nothing in a field. What stands for the texts of a form is under no condition on a variable
      that holds a record, so it goes with a text that is made only where the variable holds a record that holds no text
      of the form. A query of the names of a list, the field of each record and the object that the record names reads,
      beyond 1,024 pairs, the names of the list on the object of a record whose field is empty, with a `possible`
      reference to that object. Each with each reads nothing on that object. When it runs, the code makes that text,
-     with `null` where the field stands.
+     with `null` where the field stands. A condition on what stands for a form that names every record of its texts
+     would rule the text out, and is not built.
    - What stands for a form, handed on. A text with a part that is not known is a text that is not known to a
      condition: where a method is handed it, it passes every condition of the method on that parameter, as any text
      that is not known does (record 0170), also a condition that none of the texts it stands for passes.
