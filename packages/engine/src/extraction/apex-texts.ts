@@ -7,6 +7,8 @@
  * at the place where the member uses them, as the answer key has them, and nowhere until then. A part that is not
  * known stands where it enters the text. A value can be one of several texts, as a variable that a branch changes:
  * at most `MOST_TEXTS` of them are followed, and of a value of more, a text that is not known stands for the last.
+ * Texts that differ only in the characters that metadata holds, as the texts the records of a custom metadata type hold
+ * in one field, count once among them: `MOST_HELD` of them are followed (decision record 0220).
  */
 import type { Pos } from './apex-syntax.ts';
 
@@ -81,8 +83,19 @@ export type Text = readonly Piece[];
 /** The texts a value can be. */
 export type Texts = readonly Text[];
 
-/** The most texts a value is followed as. */
+/**
+ * The most texts a value is followed as. Texts of one form, which differ only in the characters that metadata holds
+ * and in the conditions they are made under, count once (`formOf`, decision record 0220).
+ */
 export const MOST_TEXTS = 16;
+/** The most texts of one form a value is followed as (decision record 0220). */
+export const MOST_HELD = 1024;
+/**
+ * The most pairs of texts that are put together each with each (`joined`): as many as texts of one form are followed,
+ * which the pairs of two values that metadata holds are. Beyond them, the texts that metadata holds on one side are
+ * not held against those of the other, each with each (`paired`, decision record 0220).
+ */
+const MOST_PAIRS = MOST_HELD;
 
 const ESCAPES: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' };
 
@@ -400,6 +413,27 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
 
 const lower = (text: string): string => text.toLowerCase();
 
+interface Among {
+  readonly folded: ReadonlySet<string>;
+  readonly exact: ReadonlySet<string>;
+}
+
+/** The values of the conditions that were asked about, by the list that holds them. */
+const AMONG = new WeakMap<readonly string[], Among>();
+
+/**
+ * The values of a condition, as they are and in lower case. A condition on a variable that holds a record names the
+ * records that hold a text, which can be most of the records of a type, and is asked about once for each text of the
+ * others (decision record 0220): the list is read once.
+ */
+function valuesOf(values: readonly string[]): Among {
+  const known = AMONG.get(values);
+  if (known !== undefined) return known;
+  const among = { folded: new Set(values.map(lower)), exact: new Set(values) };
+  AMONG.set(values, among);
+  return among;
+}
+
 /**
  * Whether conditions can hold at once, whatever the parameters are. Where it is not sure, it says they can: of
  * conditions on one parameter, they cannot where the parameter would have to be a value that a condition rules out or
@@ -417,14 +451,15 @@ export function canHold(conditions: readonly Condition[]): boolean {
     const [first] = ins;
     if (first === undefined) continue;
     const exact = ins.every((condition) => !condition.folded);
-    const fits = first.values.some((value) =>
-      all.every((condition) => {
-        const same = condition.values.some(
-          (other) => lower(other) === lower(value) && (condition.folded || (exact && other === value)),
-        );
-        return condition.is ? condition.values.some((other) => lower(other) === lower(value)) : !same;
-      }),
-    );
+    const fits = first.values.some((value) => {
+      const folded = lower(value);
+      return all.every((condition) => {
+        const among = valuesOf(condition.values);
+        if (condition.is) return among.folded.has(folded);
+        const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
+        return !same;
+      });
+    });
     if (!fits) return false;
   }
   return true;
@@ -442,11 +477,41 @@ function holds(condition: Condition, text: Text): boolean {
 const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
 const OTHERS_KEY = keyOf(OTHERS);
 
+/** Characters that metadata holds, as the text of a field of a record of a custom metadata type. */
+const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === true;
+
 /**
- * The texts, each once. Of more than `MOST_TEXTS`, the first of them are kept, and a text that is not known stands
- * for the others where the value enters a text, so that `MOST_TEXTS` are followed.
+ * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
+ * metadata holds and without the conditions. The texts that the records of a custom metadata type hold in one field,
+ * read at one place, are of one form, with whatever stands around them. A text that holds no such characters is alone
+ * of its form. `key` is what tells the text apart (`keyOf`).
+ */
+const formOf = (text: Text, key: string): string =>
+  text.some(isHeld)
+    ? JSON.stringify(text.map((piece) => (isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece))))
+    : key;
+
+/**
+ * The texts, each once. Of more forms than `MOST_TEXTS`, or more texts of one form than `MOST_HELD`, the first of them
+ * are kept, and a text that is not known stands for the others where the value enters a text. The texts of one form
+ * count once among the `MOST_TEXTS` (decision record 0220): the code makes them the same way, of what one record or
+ * another holds.
  */
 export function distinct(texts: readonly Text[]): Texts {
+  if (TOLD_APART.has(texts)) return texts;
+  const told = toldApart(texts);
+  TOLD_APART.add(told);
+  return told;
+}
+
+/**
+ * The values that `distinct` gave. A value is told apart again wherever it enters another, and telling the texts of a
+ * value of many apart reads each of them: a value that was told apart is not read again (decision record 0220).
+ * Nothing changes a value once it is made.
+ */
+const TOLD_APART = new WeakSet<Texts>();
+
+function toldApart(texts: readonly Text[]): Texts {
   const seen = new Map<string, Text>();
   for (const text of texts) {
     const key = keyOf(text);
@@ -454,12 +519,30 @@ export function distinct(texts: readonly Text[]): Texts {
     // A text that two ways make is made where either is: it keeps the conditions both have (decision record 0170).
     if (known === undefined) seen.set(key, text);
     else if (known !== text) seen.set(key, eitherWay(known, text));
-    if (seen.size > MOST_TEXTS) break;
   }
   if (seen.size <= MOST_TEXTS) return [...seen.values()];
-  seen.delete(OTHERS_KEY);
-  // A text beyond the first of them could be one of those kept, under other conditions: none is kept.
-  return [...[...seen.values()].slice(0, MOST_TEXTS - 1).map(bare), OTHERS];
+  // The form of each text, and how many texts are of each form, in the order of the texts.
+  const forms = new Map<string, number>();
+  const formed: { readonly text: Text; readonly form: string }[] = [];
+  for (const [key, text] of seen) {
+    if (key === OTHERS_KEY) continue;
+    const form = formOf(text, key);
+    forms.set(form, (forms.get(form) ?? 0) + 1);
+    formed.push({ text, form });
+  }
+  const most = Math.max(...forms.values());
+  if (forms.size + (seen.has(OTHERS_KEY) ? 1 : 0) <= MOST_TEXTS && most <= MOST_HELD) return [...seen.values()];
+  const first = new Set([...forms.keys()].slice(0, MOST_TEXTS - 1));
+  const taken = new Map<string, number>();
+  const kept: Text[] = [];
+  for (const { text, form } of formed) {
+    const before = taken.get(form) ?? 0;
+    if (!first.has(form) || before >= MOST_HELD) continue;
+    taken.set(form, before + 1);
+    // A text beyond the first of them could be one of those kept, under other conditions: none is kept.
+    kept.push(bare(text));
+  }
+  return [...kept, OTHERS];
 }
 
 /**
@@ -468,10 +551,187 @@ export function distinct(texts: readonly Text[]): Texts {
  */
 export function joined(a: Texts, b: Texts): Texts {
   const [first, second] = [distinct(a), distinct(b)];
+  const [start] = first;
+  const [end] = second;
+  // One text before or after each of many: texts that differ stay texts that differ, of as many forms, so they are
+  // not told apart again (decision record 0220).
+  if (first.length > MOST_TEXTS && second.length === 1 && end !== undefined) {
+    return alike(first.map((one): Text => [...one, ...end]).filter(canBe));
+  }
+  if (second.length > MOST_TEXTS && first.length === 1 && start !== undefined) {
+    return alike(second.map((other): Text => [...start, ...other]).filter(canBe));
+  }
+  if (first.length * second.length > MOST_PAIRS) return paired(first, second);
   const made = first.flatMap((one) => second.map((other): Text => [...one, ...other]));
-  return distinct(
-    made.filter((text) => text.every((piece) => piece.under === undefined) || canHold(conditionsOf(text))),
-  );
+  return distinct(made.filter(canBe));
+}
+
+/** Texts that are known to differ, and to be of no more forms and no more of a form than are followed. */
+function alike(texts: readonly Text[]): Texts {
+  TOLD_APART.add(texts);
+  return texts;
+}
+
+/** Whether the conditions of the pieces of a text can hold at once. */
+const canBe = (text: Text): boolean => text.every((piece) => piece.under === undefined) || canHold(conditionsOf(text));
+
+/**
+ * The variables that hold a record on which a text is made under a condition (decision record 0171), each with the
+ * records it can hold then, in lower case.
+ */
+function recordsOf(text: Text): Map<number, Set<string>> {
+  const records = new Map<number, Set<string>>();
+  for (const piece of text) {
+    for (const condition of piece.under ?? []) {
+      if (condition.record !== true || !condition.is) continue;
+      const of = records.get(condition.param) ?? new Set<string>();
+      for (const value of valuesOf(condition.values).folded) of.add(value);
+      records.set(condition.param, of);
+    }
+  }
+  return records;
+}
+
+/** The texts of one side of `paired`, by what ties them to the texts of the other side. */
+interface Side {
+  /** Of each text, the variables that hold a record on which it is made under a condition, with their records. */
+  readonly records: readonly ReadonlyMap<number, ReadonlySet<string>>[];
+  /** The texts by such a variable and a record it can hold. */
+  readonly byRecord: ReadonlyMap<string, readonly number[]>;
+  /** The texts of each form, in their order. */
+  readonly forms: readonly (readonly number[])[];
+  /** Of each text, its form. */
+  readonly form: readonly number[];
+  /** Of each form, how many of its texts are made under a condition on each set of such variables. */
+  readonly groups: readonly (readonly { readonly on: ReadonlySet<number>; readonly count: number }[])[];
+}
+
+function sideOf(texts: Texts): Side {
+  const records = texts.map(recordsOf);
+  const byRecord = new Map<string, number[]>();
+  const numbers = new Map<string, number>();
+  const forms: number[][] = [];
+  const groups: Map<string, { readonly on: ReadonlySet<number>; count: number }>[] = [];
+  const form = texts.map((text, index) => {
+    const of = records[index] ?? new Map<number, Set<string>>();
+    for (const [variable, names] of of) {
+      for (const name of names) {
+        const key = `${String(variable)} ${name}`;
+        const tied = byRecord.get(key);
+        if (tied === undefined) byRecord.set(key, [index]);
+        else tied.push(index);
+      }
+    }
+    const key = formOf(text, keyOf(text));
+    const number = numbers.get(key) ?? forms.length;
+    if (number === forms.length) {
+      numbers.set(key, number);
+      forms.push([]);
+      groups.push(new Map());
+    }
+    forms[number]?.push(index);
+    const on = [...of.keys()].sort((a, b) => a - b);
+    const group = groups[number]?.get(on.join(' '));
+    if (group === undefined) groups[number]?.set(on.join(' '), { on: new Set(on), count: 1 });
+    else group.count += 1;
+    return number;
+  });
+  return { records, byRecord, forms, form, groups: groups.map((of) => [...of.values()]) };
+}
+
+const NO_RECORDS: ReadonlyMap<number, ReadonlySet<string>> = new Map();
+
+/** Whether texts of one of the groups of a form are made under no condition on a variable that `records` names. */
+const untied = (
+  groups: readonly { readonly on: ReadonlySet<number> }[],
+  records: ReadonlyMap<number, ReadonlySet<string>>,
+): boolean => groups.some((group) => [...group.on].every((variable) => !records.has(variable)));
+
+/**
+ * A text with a part that is not known where it holds characters that metadata holds, and without its conditions: it
+ * stands for the texts of its form that are not followed (decision record 0220).
+ */
+const formAlone = (text: Text): Text =>
+  text.map((piece): Piece => (isHeld(piece) ? { k: 'hole', at: piece.at, of: 'text' } : unconditioned(piece)));
+
+/**
+ * Each text of `first` followed by texts of `second`, where they are more than `MOST_PAIRS` pairs (decision record
+ * 0220). Two texts that are made under a condition on the same variable that holds a record go together wherever one
+ * record makes both, as each with each would give them, without holding each against each. Otherwise a text goes with
+ * the first text of each form of the other side that it can be made with: with every text that is alone of its form,
+ * and with one of the texts that differ only in what metadata holds. So each text of either side is followed in a text
+ * of each form the code makes of it, and the texts that metadata holds on one side are not held against those of the
+ * other, each with each. For the pairs of two forms that this leaves out stands one text of the two forms, with a part
+ * that is not known where metadata holds the characters.
+ */
+function paired(first: Texts, second: Texts): Texts {
+  const [left, right] = [sideOf(first), sideOf(second)];
+  const made: Text[] = [];
+  const done = new Set<number>();
+  /** Makes a pair once, where its conditions can hold at once. */
+  const put = (one: number, other: number): boolean => {
+    const pair = one * second.length + other;
+    if (done.has(pair)) return true;
+    const text: Text = [...(first[one] ?? []), ...(second[other] ?? [])];
+    if (!canBe(text)) return false;
+    done.add(pair);
+    made.push(text);
+    return true;
+  };
+  /** Whether no variable that holds a record ties two texts. */
+  const apart = (one: number, other: number): boolean => {
+    const theirs = right.records[other] ?? NO_RECORDS;
+    for (const variable of (left.records[one] ?? NO_RECORDS).keys()) if (theirs.has(variable)) return false;
+    return true;
+  };
+  // The pairs that no record ties and that were made, or cannot be: how many of each two forms.
+  const tried = new Set<number>();
+  const triedOf = new Map<number, number>();
+  const formsOf = (one: number, other: number): number =>
+    (left.form[one] ?? 0) * right.forms.length + (right.form[other] ?? 0);
+  const loose = (one: number, other: number): boolean => {
+    if (!apart(one, other)) return false;
+    const pair = one * second.length + other;
+    if (!tried.has(pair)) {
+      tried.add(pair);
+      triedOf.set(formsOf(one, other), (triedOf.get(formsOf(one, other)) ?? 0) + 1);
+    }
+    return put(one, other);
+  };
+  first.forEach((_, one) => {
+    // The texts that a record ties it to: those made under a condition on a record that it is made under one on.
+    const others = new Set<number>();
+    for (const [variable, names] of left.records[one] ?? NO_RECORDS) {
+      for (const name of names) {
+        for (const other of right.byRecord.get(`${String(variable)} ${name}`) ?? []) others.add(other);
+      }
+    }
+    for (const other of [...others].sort((a, b) => a - b)) put(one, other);
+    const mine = left.records[one] ?? NO_RECORDS;
+    right.forms.forEach((form, b) => {
+      // A form whose every text a variable ties to this one has none to go with it so: its texts are not read.
+      if (untied(right.groups[b] ?? [], mine)) form.find((other) => loose(one, other));
+    });
+  });
+  second.forEach((_, other) => {
+    const theirs = right.records[other] ?? NO_RECORDS;
+    left.forms.forEach((form, a) => {
+      if (untied(left.groups[a] ?? [], theirs)) form.find((one) => loose(one, other));
+    });
+  });
+  left.forms.forEach((mine, a) => {
+    right.forms.forEach((theirs, b) => {
+      let free = 0;
+      for (const one of left.groups[a] ?? []) {
+        for (const other of right.groups[b] ?? []) {
+          if ([...one.on].every((variable) => !other.on.has(variable))) free += one.count * other.count;
+        }
+      }
+      if (free <= (triedOf.get(a * right.forms.length + b) ?? 0)) return;
+      made.push([...formAlone(first[mine[0] ?? 0] ?? []), ...formAlone(second[theirs[0] ?? 0] ?? [])]);
+    });
+  });
+  return distinct(made);
 }
 
 /**
@@ -515,7 +775,10 @@ export function usedAt(
   exact: readonly boolean[] = [],
   stands?: readonly boolean[],
 ): Texts {
-  let all: Texts = [];
+  // The texts are gathered and told apart once, and again whenever they are many: telling them apart after each text
+  // of many would hold each against each (decision record 0220).
+  let all: Text[] = [];
+  let most = MOST_PAIRS;
   for (const text of texts) {
     const fits = fitting(text, args, exact);
     if (fits === null) continue;
@@ -543,9 +806,13 @@ export function usedAt(
         made = made.map((start) => [...start, moved]);
       }
     }
-    all = distinct([...all, ...under(made, fits.under)]);
+    all.push(...under(made, fits.under));
+    if (all.length > most) {
+      all = [...distinct(all)];
+      most = 2 * all.length + MOST_PAIRS;
+    }
   }
-  return all;
+  return distinct(all);
 }
 
 /**

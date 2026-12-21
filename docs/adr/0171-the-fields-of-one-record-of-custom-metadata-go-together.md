@@ -11,6 +11,9 @@
   such a variable too, a call drops those on the variables of the method it calls and keeps those on the caller's, so
   that two texts a call hands a method go together as one record holds them, and a variable declared before a loop
   drops those on the variables of the loop
+- Changed by: [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 6: a value of more
+  than 16 texts keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form, so the texts
+  of two fields of the records of a type of more than 16 records still go together by record
 
 ## Context
 
