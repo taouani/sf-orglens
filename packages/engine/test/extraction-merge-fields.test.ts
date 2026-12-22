@@ -160,8 +160,22 @@ describe('the merge fields of a Lightning email template', () => {
     ]);
     expect(lightning('{{{a}}}{{{b}}}')).toEqual(['a@3 0-7', 'b@10 7-14']);
     // The form of a classic template is no merge field here, and the other way round.
-    expect(lightning('{!Contact.Name} {{a}} {a}')).toEqual([]);
-    expect(fieldsOf('{{{Recipient.Name}}}')).toEqual([]);
+    expect(lightning('{!Contact.Name} {a}')).toEqual([]);
+    expect(fieldsOf('{{{Recipient.Name}}} {{Recipient.Name}}')).toEqual([]);
+  });
+
+  it('are opened by two braces that no third follows too, and closed by the next two (decision record 0229)', () => {
+    //                 0         1         2         3
+    //                 0123456789012345678901234567890123456789
+    expect(lightning('Hi {{Recipient.Name}}, {{ Sender.Email }}')).toEqual([
+      'Recipient.Name@5 3-21',
+      'Sender.Email@26 23-41',
+    ]);
+    expect(lightning('{{a}}{{{b}}}{{c}}')).toEqual(['a@2 0-5', 'b@8 5-12', 'c@14 12-17']);
+    // A third closing brace is a character like any other, and three that open are closed by three alone.
+    expect(lightning('{{a}}} {{{b}} {{c}}')).toEqual(['a@2 0-5', 'c@16 14-19']);
+    expect(mergeFieldsOf('{{a {{b}} {{c', 'lightning')).toMatchObject({ notClosed: [0, 10] });
+    expect(mergeFieldsOf('{{a}b}}', 'lightning')).toEqual({ fields: [], notClosed: [0] });
   });
 
   it('are not read where a brace stands before the three that close them, or where the text ends', () => {
@@ -174,19 +188,70 @@ describe('the merge fields of a Lightning email template', () => {
     expect(mixed.notClosed).toEqual([0, 13]);
   });
 
-  it('never throw, and each lies between three braces that open it and three that close it', () => {
-    const piece = fc.constantFrom('{{{', '}}}', '{', '}', 'a', 'b.c', ' ', '\n', '😀');
+  it('are those a plain reading of the text finds, whatever is left open (decision record 0229)', () => {
+    // The rule, written once more without the places the reader keeps: a merge field is opened by two braces or by
+    // three, holds no brace, and is closed by as many as open it. One that is not is left behind its opening braces.
+    const plainly = (text: string): { fields: string[]; notClosed: number[] } => {
+      const fields: string[] = [];
+      const notClosed: number[] = [];
+      let at = 0;
+      for (;;) {
+        const open = text.indexOf('{{', at);
+        if (open === -1) return { fields, notClosed };
+        const braces = text[open + 2] === '{' ? 3 : 2;
+        const from = open + braces;
+        let end = from;
+        while (end < text.length && text[end] !== '{' && text[end] !== '}') end += 1;
+        if (end < text.length && text.startsWith('}'.repeat(braces), end)) {
+          const inside = text.slice(from, end);
+          const start = from + (inside.length - inside.trimStart().length);
+          fields.push(`${inside.trim()}@${String(start)} ${String(open)}-${String(end + braces)}`);
+          at = end + braces;
+        } else {
+          notClosed.push(open);
+          at = from;
+        }
+      }
+    };
+    const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '\t', '😀');
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 30 }), (pieces) => {
+        const text = pieces.join('');
+        const read = mergeFieldsOf(text, 'lightning');
+        expect({ fields: lightning(text), notClosed: read.notClosed }).toEqual(plainly(text));
+      }),
+      { numRuns: 2000 },
+    );
+    // Many that are left open are read in one pass over the text. Where a brace that does not close one follows each,
+    // a reading that went back over what it read would not end within the time of a test.
+    const many = mergeFieldsOf('{{a} '.repeat(200_000), 'lightning');
+    expect(many.fields).toEqual([]);
+    expect(many.notClosed).toHaveLength(200_000);
+    // And where no closing brace follows at all, neither would a reading that looked for the next one from each of
+    // them, to the end of the text.
+    const never = mergeFieldsOf('{{a '.repeat(2_000_000), 'lightning');
+    expect(never.fields).toEqual([]);
+    expect(never.notClosed).toHaveLength(2_000_000);
+  });
+
+  it('never throw, and each lies between the three or the two braces that open it and as many that close it', () => {
+    const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '😀');
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 24 }), (pieces) => {
         const text = pieces.join('');
         const { fields, notClosed } = mergeFieldsOf(text, 'lightning');
         for (const field of fields) {
-          expect(text.slice(field.open, field.open + 3)).toBe('{{{');
-          expect(text.slice(field.close - 3, field.close)).toBe('}}}');
+          const braces = text[field.open + 2] === '{' ? 3 : 2;
+          expect(text.slice(field.open, field.open + braces)).toBe('{'.repeat(braces));
+          expect(text.slice(field.close - braces, field.close)).toBe('}'.repeat(braces));
           expect(text.slice(field.start, field.start + field.text.length)).toBe(field.text);
           expect(field.text).not.toMatch(/[{}]/);
         }
-        for (const open of notClosed) expect(text.slice(open, open + 3)).toBe('{{{');
+        for (const open of notClosed) expect(text.slice(open, open + 2)).toBe('{{');
+        // No two of them overlap, and they stand in the order of the text.
+        fields.forEach((field, index) => {
+          expect(field.open).toBeGreaterThanOrEqual(fields[index - 1]?.close ?? 0);
+        });
       }),
       { numRuns: 500 },
     );

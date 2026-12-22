@@ -1,7 +1,7 @@
 /**
  * Finds the merge fields of a text: `{!Resource.Path}` in the text of a flow, of an email template or of an
- * email alert, and `{{{Recipient.Name}}}` in a Lightning email template. What stands between two of them is left
- * alone.
+ * email alert, and `{{{Recipient.Name}}}` or `{{Recipient.Name}}` in a Lightning email template. What stands between
+ * two of them is left alone.
  *
  * Nothing is said here about what stands between the braces. The caller knows the language of the text: a flow
  * writes a name there, and `formula-names.ts` says what that name stands for.
@@ -59,35 +59,46 @@ export function insideOfMergeField(text: string, open: number, close: number): {
 }
 
 /**
- * How a text writes its merge fields: `{!Name}`, as a flow and a classic email template do, or `{{{Name}}}`, as a
- * Lightning email template does.
+ * How a text writes its merge fields: `{!Name}`, as a flow and a classic email template do, or `{{{Name}}}` and
+ * `{{Name}}`, as a Lightning email template does.
  */
 export type MergeForm = 'classic' | 'lightning';
 
-const LIGHTNING_OPENS = '{{{';
-const LIGHTNING_CLOSES = '}}}';
+const LIGHTNING_OPENS = '{{';
 
 /**
- * The merge fields of a text in the form of a Lightning email template: `{{{` opens one, and it closes at the
- * next `}}}`. It is not closed where a brace stands before that, or where the text ends: nothing is read of it
- * then, and the next one is looked for after its `{{{`.
+ * The merge fields of a text in the forms of a Lightning email template: `{{{` opens one that closes at the next
+ * `}}}`, and `{{` that no third brace follows opens one that closes at the next `}}` (decision record 0229). It is
+ * not closed where a brace stands before that, or where the text ends: nothing is read of it then, and the next one
+ * is looked for after its opening braces.
+ *
+ * So one is closed where the first brace after its opening braces starts its closing braces. The next closing brace
+ * is looked for again only once the reading has passed it, so that a text of many merge fields that are not closed
+ * is read once and not once for each of them.
  */
 function lightningMergeFieldsOf(text: string): MergeFields {
   const fields: MergeField[] = [];
   const notClosed: number[] = [];
+  /** The next closing brace at or after the place the reading is at, or the length of the text where none is left. */
+  let closing = -1;
   let open = text.indexOf(LIGHTNING_OPENS);
   while (open !== -1) {
-    const from = open + LIGHTNING_OPENS.length;
-    const close = text.indexOf(LIGHTNING_CLOSES, from);
-    const inside = close === -1 ? '' : text.slice(from, close);
-    if (close === -1 || inside.includes('{') || inside.includes('}')) {
+    const braces = text[open + LIGHTNING_OPENS.length] === '{' ? 3 : 2;
+    const from = open + braces;
+    if (closing < from) {
+      const next = text.indexOf('}', from);
+      closing = next === -1 ? text.length : next;
+    }
+    const opening = text.indexOf('{', from);
+    if ((opening !== -1 && opening < closing) || !text.startsWith('}'.repeat(braces), closing)) {
       notClosed.push(open);
       open = text.indexOf(LIGHTNING_OPENS, from);
       continue;
     }
+    const inside = text.slice(from, closing);
     const before = SPACE_BEFORE.exec(inside)?.[0].length ?? 0;
-    fields.push({ text: inside.trim(), start: from + before, open, close: close + LIGHTNING_CLOSES.length });
-    open = text.indexOf(LIGHTNING_OPENS, close + LIGHTNING_CLOSES.length);
+    fields.push({ text: inside.trim(), start: from + before, open, close: closing + braces });
+    open = text.indexOf(LIGHTNING_OPENS, closing + braces);
   }
   return { fields, notClosed };
 }

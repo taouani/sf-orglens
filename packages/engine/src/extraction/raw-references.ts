@@ -147,6 +147,11 @@ export type Via =
   | 'console-field'
   /** The static resource a quick action shows as its icon. */
   | 'icon'
+  /**
+   * The asset file that the body of an email template names: by an address, or by the name a retrieve writes in the
+   * place of one (decision record 0229).
+   */
+  | 'address'
   /** A custom button or link that a page layout shows: of its own object, or of the object of a related list. */
   | 'button'
   /** The lookup or master-detail field whose related list a page layout shows. */
@@ -277,13 +282,16 @@ export type RawReference = Raw &
      * it says about that field: an assignment that adds to a field reads it and writes it. `value` is the value
      * of a picklist that a formula compares that field with. The first `silent` names are walked and give no
      * reference: another reference of the same element holds them. Where the walk stops within them, a warning
-     * says so all the same, with the names after the stop.
+     * says so all the same, with the names after the stop. `ifObject` is the first name of a merge field whose
+     * `start` is an object only where the model knows one of that name, as in a Lightning email template: where it
+     * knows none, the path is not read, and a warning says so (decision record 0229).
      */
     | {
         readonly form: 'path';
         readonly start: string;
         readonly names: readonly (NameAt & PathHint)[];
         readonly kind: 'reads' | 'writes' | 'references' | 'grants';
+        readonly ifObject?: NameAt;
         /**
          * What the path says about the field behind each relationship before the end: a read where nothing else is
          * said. An import of a field across relationships refers to each of them, as to the field at the end.
@@ -409,7 +417,8 @@ export interface Unread {
    * object its name does not say, `layout-button` for a button of a layout whose name says no object,
    * `layout-action` for an action of a type that is not known here (the element `actionType`) or of none (the element
    * `actionName`), and `layout-item` for something a layout shows that is not read, the report of a chart, an asset
-   * of Analytics or a filter of the feed.
+   * of Analytics or a filter of the feed. `address` for the address of an asset file in the body of an email template
+   * in a form that is not known here (decision record 0229).
    */
   readonly why?:
     | 'start'
@@ -423,7 +432,8 @@ export interface Unread {
     | 'list-button'
     | 'layout-button'
     | 'layout-action'
-    | 'layout-item';
+    | 'layout-item'
+    | 'address';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
@@ -827,8 +837,28 @@ export function resolveReferences(
     });
   };
 
+  /**
+   * Says that the first name of a merge field is no object the snapshot knows, so that the names after it were not
+   * read (decision record 0229). The name can be one that the code hands to the template, or one that stands for
+   * something this version does not know.
+   */
+  const noObject = (first: NameAt, names: readonly NameAt[]): void => {
+    const named = [first, ...names].map((at) => at.name).join('.');
+    issues.push({
+      severity: 'warning',
+      code: 'NAME_NOT_READ',
+      message: `${owner.file}, line ${String(first.line)}: a merge field names "${cut(named, LONGEST_PATH_SHOWN)}", and the snapshot knows no object "${cut(first.name, LONGEST_TEXT_SHOWN)}". It is not read.`,
+      componentKey: owner.key,
+      details: { path: owner.file, line: first.line, column: first.column },
+    });
+  };
+
   /** A path of names from an object: relationships, and a field at the end. */
   const path = (one: Extract<RawReference, { form: 'path' }>): void => {
+    if (one.ifObject !== undefined && !model.isObject(one.start)) {
+      noObject(one.ifObject, one.names);
+      return;
+    }
     const silent = one.silent ?? 0;
     const walk = walkPath(
       model,

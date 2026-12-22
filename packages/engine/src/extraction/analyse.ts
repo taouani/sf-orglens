@@ -1193,7 +1193,9 @@ export function analyseSource(
       ? `${where} "${unread.element}"`
       : unread.why === 'tag' || unread.why === 'markup'
         ? 'the markup'
-        : 'a merge field';
+        : unread.why === 'address'
+          ? 'the body'
+          : 'a merge field';
     const issue = (code: string, message: string): AnalysisIssue => ({
       severity: 'warning',
       code,
@@ -1275,6 +1277,9 @@ export function analyseSource(
         'NAME_NOT_READ',
         `which starts ${what} that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
       );
+    }
+    if (unread.why === 'address') {
+      return issue('NAME_NOT_READ', 'which names an asset file in a form that is not known here. It is not read.');
     }
     if (unread.why === 'start') {
       const [first = ''] = unread.text.split('.', 1);

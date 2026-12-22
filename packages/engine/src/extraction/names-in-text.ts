@@ -112,6 +112,7 @@ function referencesOf(uses: readonly NameUse[], start: number, at: PlaceOf, said
       names: use.parts.map(placed),
       kind: kind ?? 'reads',
       ...(and === undefined ? {} : { and }),
+      ...(use.ifObject === undefined ? {} : { ifObject: placed(use.ifObject) }),
       ...raw,
       ...(value === undefined ? {} : { value }),
     };
