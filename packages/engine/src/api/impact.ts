@@ -227,6 +227,9 @@ export function flowsWithoutAccess(store: Store, snapshotId: number, keys: reado
   });
 }
 
+/** The order of two texts by their code units, the same on every machine. */
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** The key of a flow by its name, or the name itself where it is no name of a component. */
 function flowKey(name: string): ComponentKey {
   try {
@@ -504,7 +507,20 @@ export function impactOf(
     direction === 'outgoing' ||
     flowsWithoutAccess(store, snapshot.id, [...walk.start, ...walk.results.map((result) => result.key)]);
   const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered, bearing, viaFlow);
-  const ofAnalysis = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction).length;
+  const thatBear = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction);
+  // A component the org did not list is named apart, and is none of the warnings the answer counts (decision record
+  // 0226).
+  const notListed = thatBear
+    .flatMap(({ notListed: from, missedTo }) =>
+      from === undefined || from.name === null || missedTo === undefined
+        ? []
+        : [{ type: from.type, name: from.name, refersTo: missedTo as ComponentKey }],
+    )
+    .sort((a, b) => byText(a.type, b.type) || byText(a.name, b.name) || byText(a.refersTo, b.refersTo));
+  // The types of which Salesforce may report more such components than the reading holds.
+  const ofTypes = thatBear.flatMap(({ notListed: from }) => (from?.name === null ? [from.type] : []));
+  const notListedCutOff = [...new Set(ofTypes)].sort(byText);
+  const ofAnalysis = thatBear.length - notListed.length - ofTypes.length;
   const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };
   // A component of a package that the org listed and did not hand out makes no type partial where no reference of
   // the snapshot names it: no chain of references goes through it. An answer that keeps the components of
@@ -521,7 +537,7 @@ export function impactOf(
   // what is analysed and no result can refer to the component through it (decision record 0073).
   const notCovered =
     direction === 'incoming'
-      ? { ...gaps, notAnalysed: namingTypes(gaps.notAnalysed, walked, covered) }
+      ? { ...gaps, notAnalysed: namingTypes(gaps.notAnalysed, walked, covered), notListed, notListedCutOff }
       : { ...gaps, notAnalysed: gaps.notAnalysed.filter((gap) => walked.has(gap.type)), notHeld: walk.notHeld };
 
   const flows = new Set(

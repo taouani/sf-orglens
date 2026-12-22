@@ -43,6 +43,23 @@ const missed = (from: ComponentKey, to: ComponentKey): AnalysisWarning => ({
   endsAt: null,
   missedTo: to,
 });
+/** A component the org did not list, which Salesforce reports to refer to a component of the snapshot. */
+const notListed = (name: string, to: ComponentKey | null): AnalysisWarning => ({
+  code: 'NOT_LISTED',
+  componentKey: null,
+  notFollowed: null,
+  endsAt: null,
+  ...(to === null ? {} : { missedTo: to }),
+  notListed: { type: 'EmailTemplate', name },
+});
+/** That Salesforce may report more components of a type that the org did not list than the reading holds. */
+const moreNotListed: AnalysisWarning = {
+  code: 'NOT_LISTED',
+  componentKey: null,
+  notFollowed: null,
+  endsAt: null,
+  notListed: { type: 'EmailTemplate', name: null },
+};
 
 describe('the warnings that bear on what a component refers to', () => {
   it('are those of what the walk went from: the start, what it contains, the results and the elements of flows', () => {
@@ -70,6 +87,15 @@ describe('the warnings that bear on what a component refers to', () => {
     expect(warningsThatBear([file], walked([HEAVY]), 'incoming')).toEqual([file]);
     expect(warningsThatBear([], walked([HEAVY]), 'incoming')).toEqual([]);
   });
+
+  it('never take a component the org did not list: no walk goes from what the snapshot does not hold', () => {
+    // It is about no component of the snapshot, and still it is not for every answer (decision record 0226).
+    const warnings = [notListed('Receipt_Note', WEIGHT), notListed('Reminder_Note', null), moreNotListed];
+    expect(warningsThatBear(warnings, walked([WEIGHT]), 'outgoing')).toEqual([]);
+    expect(warningsThatBear(warnings, walked([FLOW], [WEIGHT], [ELEMENT]), 'outgoing')).toEqual([]);
+    const file = other(null);
+    expect(warningsThatBear([...warnings, file], walked([WEIGHT]), 'outgoing')).toEqual([file]);
+  });
 });
 
 describe('the warnings that bear on what refers to a component', () => {
@@ -92,6 +118,27 @@ describe('the warnings that bear on what refers to a component', () => {
     expect(warningsThatBear([toClass], walked([METHOD]), 'incoming')).toEqual([toClass]);
     // What the start names never refers to it.
     expect(warningsThatBear([toLabel], walked([CLASS, LABEL]), 'incoming')).toEqual([]);
+  });
+
+  it('take a component the org did not list only where the answer holds what it refers to, or a part of it', () => {
+    const toWeight = notListed('Receipt_Note', WEIGHT);
+    const toClass = notListed('Reminder_Note', CLASS);
+    const toLabel = notListed('Glow_Note', LABEL);
+    const warnings = [toWeight, toClass, toLabel];
+    // The start is what it refers to: the snapshot holds nothing of it that could be of the start.
+    expect(warningsThatBear(warnings, walked([WEIGHT]), 'incoming')).toEqual([toWeight]);
+    expect(warningsThatBear(warnings, walked([HEAVY]), 'incoming')).toEqual([]);
+    // A result is what it refers to: then it refers to the start through that result.
+    expect(warningsThatBear(warnings, walked([WEIGHT], [LABEL]), 'incoming')).toEqual([toWeight, toLabel]);
+    // A row names whole components: a method of the class it names is of it.
+    expect(warningsThatBear(warnings, walked([HEAVY], [METHOD]), 'incoming')).toEqual([toClass]);
+    expect(warningsThatBear(warnings, walked([METHOD]), 'incoming')).toEqual([toClass]);
+    // One that an analysis kept without what it refers to bears on nothing.
+    expect(warningsThatBear([notListed('Lamp_Note', null)], walked([WEIGHT], [CLASS, LABEL]), 'incoming')).toEqual([]);
+    // That Salesforce may report more of them than the reading holds bears on every answer: any of them can refer to
+    // what it is about.
+    expect(warningsThatBear([...warnings, moreNotListed], walked([HEAVY]), 'incoming')).toEqual([moreNotListed]);
+    expect(warningsThatBear([moreNotListed], walked([WEIGHT], [FLOW], [ELEMENT]), 'incoming')).toEqual([moreNotListed]);
   });
 
   it('take every warning of another code, wherever it is', () => {

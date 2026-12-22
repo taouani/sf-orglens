@@ -256,6 +256,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           notAnalysed: [],
           // Every end of a row is a component the org listed, found by its id, or a standard object by its name.
           rowsNotMatched: 0,
+          notListed: [],
+          fromNotListed: [],
           rowsNotHeld: 0,
           // The project has one version of each flow, which is the one the snapshot holds.
           rowsOtherVersion: 0,
@@ -559,6 +561,68 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         (warningsBefore[0] ?? 0) + 1,
         warningsBefore[1],
       ]);
+    });
+
+    it('names in an answer the component the org did not list that Salesforce reports to refer to it', async () => {
+      // The org holds an email template that it does not list, as an org does of a template of a folder its listing
+      // does not go through. Its Dependency API reports what the template refers to (decision record 0226).
+      const questions = ['Invoice__c.Amount__c', 'Invoice__c.Status__c'];
+      const whole = await openWorkspace({ root: workspaceDir(), env });
+      await whole.snapshot('prod');
+      const before = await Promise.all(questions.map(async (question) => whole.impact('prod', question)));
+      expect(before.map((answer) => answer.notCovered.notListed)).toEqual([[], []]);
+
+      const unlisted = dependencyRow(
+        metadata,
+        ['EmailTemplate', 'Receipt_Note'],
+        ['CustomField', 'Invoice__c.Amount__c'],
+      );
+      dependencies = mockDependencies([...rowsOf(metadata), unlisted]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      const report = await workspace.snapshot('prod');
+      // The snapshot is what the org handed out, and the analysis read all of it: neither is less for it.
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.analysis?.complete).toBe(true);
+      expect(report.crossCheck?.comparison).toMatchObject({
+        missed: [],
+        // The reading asked for the rows of the templates to the end, so Salesforce reports no more of them.
+        notListed: [{ type: 'EmailTemplate', components: 1, rows: 1, whole: true }],
+        fromNotListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT }],
+      });
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toEqual([
+        {
+          stage: 'analysis',
+          severity: 'warning',
+          code: 'NOT_LISTED',
+          message: `Salesforce reports that "Receipt_Note", of the type EmailTemplate, refers to ${TAKEN_FROM_COMPONENT}. The org did not list "Receipt_Note", so the snapshot does not hold it.`,
+          component: null,
+          details: { type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT, origin: 'dependency-api' },
+        },
+      ]);
+      // An answer about the field names the template apart from its results, and says that it may miss something.
+      // One about another field does not, and the warning is counted with neither.
+      const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
+      expect(answer).toMatchObject({
+        complete: false,
+        mayMiss: true,
+        notCovered: {
+          notListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', refersTo: TAKEN_FROM_COMPONENT }],
+          notListedCutOff: [],
+          analysisWarnings: before[0]?.notCovered.analysisWarnings,
+        },
+      });
+      expect(answer?.results.map((result) => result.key)).toEqual(before[0]?.results.map((result) => result.key));
+      expect(other).toMatchObject({
+        mayMiss: before[1]?.mayMiss,
+        notCovered: { notListed: [], notListedCutOff: [], analysisWarnings: before[1]?.notCovered.analysisWarnings },
+      });
+      // What the field refers to is another question: no walk goes from a component the snapshot does not hold.
+      const outgoing = await workspace.impact('prod', questions[0] ?? '', { outgoing: true });
+      expect(outgoing.notCovered.notListed).toEqual([]);
+      // An analysis without the org finds the same.
+      const again = await workspace.analyse('prod');
+      expect(again.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(1);
     });
 
     it('finds a pair that is taken out of a flow on purpose, and calls the analysis incomplete', async () => {

@@ -42,7 +42,13 @@ export type {
   TypeCoverage,
 } from './snapshot.ts';
 export type { AnalysisReport, CrossCheckReport, OriginReport, TextsReport } from './analysis.ts';
-export type { CrossCheck, CrossCheckPair, NotReportedReason } from '../engines/cross-check.ts';
+export type {
+  CrossCheck,
+  CrossCheckPair,
+  NotListedPair,
+  NotListedType,
+  NotReportedReason,
+} from '../engines/cross-check.ts';
 export type { ImpactQuery, ImpactReport, ImpactReportComponent, ImpactReportResult, NewerVersion } from './impact.ts';
 export type {
   ImpactComponent,
@@ -51,6 +57,7 @@ export type {
   ImpactResult,
   ImpactStep,
   ImpactUnresolved,
+  NotListedComponent,
 } from '../engines/impact.ts';
 export type {
   CompareQuery,

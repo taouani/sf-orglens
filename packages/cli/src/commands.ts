@@ -792,6 +792,20 @@ function crossCheckLines(report: CoverageReport): string[] {
       `${count(comparison.rowsNotMatched, 'row names', 'rows name')} a component the org did not list, and ${comparison.rowsNotMatched === 1 ? 'is' : 'are'} not compared.`,
     );
   }
+  // The components of an analysed type that rows are from and that the org did not list: the snapshot holds none of
+  // them, and an answer names those that refer to what it is about (decision record 0226).
+  if (comparison.notListed.length > 0) {
+    const components = comparison.notListed.reduce((sum, one) => sum + one.components, 0);
+    const rows = comparison.notListed.reduce((sum, one) => sum + one.rows, 0);
+    const cutOff = comparison.notListed.filter((one) => !one.whole).map((one) => one.type);
+    lines.push(
+      `${count(rows, 'of them is', 'of them are')} from ${count(components, 'component', 'components')} of an analysed type that the org did not list, which the snapshot does not hold: ${tally(comparison.notListed.map((one) => [one.type, one.components]))}. An answer about a component that one of them refers to names it.${
+        cutOff.length === 0
+          ? ''
+          : ` Salesforce may report more of them of ${cutOff.length === 1 ? 'the type' : 'the types'} ${cutOff.join(', ')}: the reading does not show that it read every row of such components.`
+      }`,
+    );
+  }
   if (comparison.rowsNotHeld > 0) {
     lines.push(
       `${count(comparison.rowsNotHeld, 'row is', 'rows are')} from a component the snapshot does not hold or that was not analysed, and ${comparison.rowsNotHeld === 1 ? 'is' : 'are'} not compared.`,
@@ -1437,7 +1451,41 @@ function gapReasons(gaps: ImpactGaps): string[] {
       `the snapshot does not hold ${count(gaps.notHeld, 'component', 'components')} of the answer, so what ${gaps.notHeld === 1 ? 'it refers' : 'they refer'} to is not known`,
     );
   }
+  // Components the org did not list, which only the Dependency API of Salesforce names (decision record 0226).
+  const notListed = notListedByComponent(gaps.notListed).length;
+  if (notListed > 0) {
+    reasons.push(
+      `Salesforce reports ${count(notListed, 'component', 'components')} that the org did not list and that ${notListed === 1 ? 'refers' : 'refer'} to a component of the answer`,
+    );
+  }
+  if (gaps.notListedCutOff.length > 0) {
+    reasons.push(
+      notListed > 0
+        ? 'it may report more of them'
+        : `Salesforce may report components of ${count(gaps.notListedCutOff.length, 'type', 'types')} that the org did not list and that refer to a component of the answer`,
+    );
+  }
   return reasons;
+}
+
+/** At most this many components the org did not list are shown as text below an answer. `--json` has all of them. */
+const MOST_NOT_LISTED_SHOWN = 50;
+
+/**
+ * The components the org did not list that an answer names, each once with what it refers to: an answer holds a pair
+ * for each component of it that such a component refers to, sorted by type, name and target.
+ */
+function notListedByComponent(
+  pairs: ImpactGaps['notListed'],
+): { readonly type: string; readonly name: string; readonly refersTo: readonly string[] }[] {
+  const components = new Map<string, { type: string; name: string; refersTo: string[] }>();
+  for (const { type, name, refersTo } of pairs) {
+    const id = JSON.stringify([type, name]);
+    const one = components.get(id) ?? { type, name, refersTo: [] };
+    one.refersTo.push(refersTo);
+    components.set(id, one);
+  }
+  return [...components.values()];
 }
 
 /** The table of the results of an answer that the text shows, with the reference each is found by. */
@@ -1838,6 +1886,35 @@ function notCoveredLines(
     lines.push(
       '',
       `The snapshot does not hold ${count(notCovered.notHeld, 'component', 'components')} of the answer, such as a standard field or a component of a package. What ${notCovered.notHeld === 1 ? 'it refers' : 'they refer'} to is not known.`,
+    );
+  }
+  const notListed = notListedByComponent(notCovered.notListed);
+  if (notListed.length > 0) {
+    const one = notListed.length === 1;
+    const shown = notListed.slice(0, MOST_NOT_LISTED_SHOWN);
+    lines.push(
+      '',
+      `Salesforce reports that ${count(notListed.length, 'component', 'components')} the org did not list ${one ? 'refers' : 'refer'} to a component of the answer. The snapshot does not hold ${one ? 'it' : 'them'}, so nothing of ${one ? 'it' : 'them'} was read and ${one ? 'it is no result' : 'they are no results'}. Salesforce may report only a part of what such a component refers to:`,
+      ...table(
+        ['TYPE', 'NAME', 'REFERS TO'],
+        shown.map(({ type, name, refersTo }) => [
+          type,
+          name,
+          `${refersTo[0] ?? ''}${refersTo.length > 1 ? `, and ${String(refersTo.length - 1)} more` : ''}`,
+        ]),
+      ),
+    );
+    if (shown.length < notListed.length) {
+      lines.push(
+        `${count(notListed.length - shown.length, 'more component', 'more components')}: --json has all of them.`,
+      );
+    }
+  }
+  if (notCovered.notListedCutOff.length > 0) {
+    const types = notCovered.notListedCutOff;
+    lines.push(
+      '',
+      `The org did not list every component of ${types.length === 1 ? 'the type' : 'the types'} ${types.join(', ')}, and the reading of the Dependency API of Salesforce does not show that it read every row of those it did not list. ${notListed.length > 0 ? 'More of them' : 'One of them'} may refer to a component of the answer and not be named here. See: ${about}`,
     );
   }
   return lines;

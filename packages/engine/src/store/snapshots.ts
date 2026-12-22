@@ -655,9 +655,16 @@ export interface AnalysisWarning {
   readonly endsAt: EndsAt | null;
   /**
    * For a `REFERENCE_MISSED`, the component that Salesforce reports the reference to, which the analysis lacks
-   * (decision record 0100). Absent for any other warning.
+   * (decision record 0100), and for a `NOT_LISTED` the component that Salesforce reports a component the org did not
+   * list to refer to (decision record 0226). Absent for any other warning.
    */
   readonly missedTo?: string;
+  /**
+   * For a `NOT_LISTED`, the component the org did not list, as the Dependency API names it: the snapshot does not
+   * hold it (decision record 0226). `name` is `null` for the warning of a type, which says that Salesforce may report
+   * more components of the type that the org did not list than the reading holds. Absent for any other warning.
+   */
+  readonly notListed?: { readonly type: string; readonly name: string | null };
 }
 
 /** The warnings of the analysis of a snapshot, in the order they were recorded (decision record 0074). */
@@ -671,9 +678,18 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
               CASE WHEN code = 'PATH_NOT_FOLLOWED'
                    AND json_type(COALESCE(details, '{}'), '$.endsAt') IS 'text'
                    THEN json_extract(details, '$.endsAt') END AS ends,
-              CASE WHEN code = 'REFERENCE_MISSED'
+              CASE WHEN code IN ('REFERENCE_MISSED', 'NOT_LISTED')
                    AND json_type(COALESCE(details, '{}'), '$.to') IS 'text'
-                   THEN json_extract(details, '$.to') END AS missed_to
+                   THEN json_extract(details, '$.to') END AS missed_to,
+              CASE WHEN code = 'NOT_LISTED'
+                   AND json_type(COALESCE(details, '{}'), '$.type') IS 'text'
+                   THEN json_extract(details, '$.type') END AS unlisted_type,
+              CASE WHEN code = 'NOT_LISTED'
+                   AND json_type(COALESCE(details, '{}'), '$.name') IS 'text'
+                   THEN json_extract(details, '$.name') END AS unlisted_name,
+              CASE WHEN code = 'NOT_LISTED'
+                   AND json_type(COALESCE(details, '{}'), '$.cutOff') IS 'true'
+                   THEN 1 ELSE 0 END AS unlisted_cut_off
          FROM snapshot_issue
         WHERE snapshot_id = ? AND severity = 'warning' AND stage = 'analysis'
         ORDER BY id`,
@@ -684,12 +700,21 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
       const texts = Array.isArray(names) && names.every((name) => typeof name === 'string') ? names : null;
       const ends = row['ends'];
       const missedTo = row['missed_to'];
+      const unlistedType = row['unlisted_type'];
+      const unlistedName = row['unlisted_name'];
       return {
         code: String(row['code']),
         componentKey: text(row['component_key']),
         notFollowed: texts,
         endsAt: ends === 'field' || ends === 'object' || ends === 'credential' ? ends : null,
         ...(typeof missedTo === 'string' ? { missedTo } : {}),
+        // The warning of a type names no component and no target. One that names a target without a component, or a
+        // component of no type, is read without what it names.
+        ...(typeof unlistedType === 'string' && typeof unlistedName === 'string'
+          ? { notListed: { type: unlistedType, name: unlistedName } }
+          : typeof unlistedType === 'string' && row['unlisted_cut_off'] === 1 && typeof missedTo !== 'string'
+            ? { notListed: { type: unlistedType, name: null } }
+            : {}),
       };
     });
 }

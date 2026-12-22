@@ -182,6 +182,8 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       components: analysis.components,
       // The types an answer reads, and those it reads in part (decision records 0100 and 0101).
       analysedTypes: [...analysis.types, ...analysis.readInPart],
+      // For which types the rows of a component the org did not list may be missing (decision record 0226).
+      scope: reading.scope,
       // A row from a flow carries the id of a version, and only the rows of the version the snapshot holds are
       // compared (decision record 0067). Where a newer version is noted, the snapshot holds the active one.
       flowVersions: readFlowVersionIds(store, snapshot.id),
@@ -452,6 +454,8 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     onlyOrgLens,
     notAnalysed,
     notReported,
+    notListed,
+    fromNotListed,
   } = stored;
   // A comparison stored before a version that compares classes, components and pages has no `notRead`, and did not
   // compare their rows (decision record 0100).
@@ -490,6 +494,22 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
       return typeof entry[name] === 'string' && isCount(number) && number > 0;
     });
   if (!isTally(notAnalysed, 'type', 'rows') || !isTally(notReported, 'reason', 'pairs')) return null;
+  // One stored before the components the org did not list were told apart has neither list, and counted their rows
+  // in `rowsNotMatched` alone, as it is shown (decision record 0226).
+  const isNotListed = (value: unknown): boolean =>
+    isTally(value, 'type', 'rows') &&
+    (value as unknown[]).every((one) => {
+      const { components, whole } = one as Record<string, unknown>;
+      return isCount(components) && components > 0 && typeof whole === 'boolean';
+    });
+  const isFromNotListed = (value: unknown): boolean =>
+    Array.isArray(value) &&
+    value.every((one: unknown) => {
+      const { type, name, to } = (one ?? {}) as Record<string, unknown>;
+      return typeof type === 'string' && typeof name === 'string' && typeof to === 'string';
+    });
+  if (notListed !== undefined && !isNotListed(notListed)) return null;
+  if (fromNotListed !== undefined && !isFromNotListed(fromNotListed)) return null;
   const pairs = (value: unknown): CrossCheck['missed'] =>
     (value as CrossCheck['missed']).map(({ from, to }) => ({ from, to }));
   const count = (name: (typeof COUNTS)[number]): number => stored[name] as number;
@@ -498,6 +518,19 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     rowsNotAnalysed: count('rowsNotAnalysed'),
     notAnalysed: (notAnalysed as unknown as CrossCheck['notAnalysed']).map(({ type, rows }) => ({ type, rows })),
     rowsNotMatched: count('rowsNotMatched'),
+    notListed:
+      notListed === undefined
+        ? []
+        : (notListed as unknown as CrossCheck['notListed']).map(({ type, components, rows, whole }) => ({
+            type,
+            components,
+            rows,
+            whole,
+          })),
+    fromNotListed:
+      fromNotListed === undefined
+        ? []
+        : (fromNotListed as unknown as CrossCheck['fromNotListed']).map(({ type, name, to }) => ({ type, name, to })),
     rowsNotHeld: count('rowsNotHeld'),
     rowsOtherVersion: count('rowsOtherVersion'),
     rowsCompared: count('rowsCompared'),
