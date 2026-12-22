@@ -35,20 +35,41 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
   // The value of each field of the record, by the folded name of the field. It is filled while the values are
   // read, and every value of the record holds it, so that each can be resolved with all the others.
   const record = new Map<string, string>();
+  // The fields that are given two values that differ, or a value and none. The first value is the value of the
+  // field, as before.
+  const twice = new Set<string>();
+  // The fields that an element gives no value.
+  const empty = new Set<string>();
   for (const one of childrenOf(element, 'values')) {
     // A field without a value gives nothing. Salesforce writes an element for each field a record leaves out, and
     // the public codebases hold such elements with a value that is nil. They are no reference.
     const value = childOf(one, 'value');
     const text = textOf(value);
-    if (text === null) continue;
+    if (text === null) {
+      const left = textOf(childOf(one, 'field'));
+      if (left !== null) empty.add(foldName(left));
+      continue;
+    }
     const field = reader.nameAt(childOf(one, 'field'));
     if (field === null) continue;
     reader.references.push({ form: 'path', start: type, names: [field], kind: 'references', via: 'listed-field' });
-    if (!record.has(foldName(field.name))) record.set(foldName(field.name), text);
+    const folded = foldName(field.name);
+    const first = record.get(folded);
+    if (first === undefined) record.set(folded, text);
+    else if (first !== text) twice.add(folded);
     const names = value !== null && isText(value) ? reader.namesIn(value) : null;
     if (names !== null) {
       reader.references.push({ form: 'record-value', start: type, field: field.name, names, record, via: 'value' });
     }
   }
-  return { attrs: {}, facts: null, references: reader.references, unread: reader.unread, formulas: [], values: record };
+  for (const field of empty) if (record.has(field)) twice.add(field);
+  return {
+    attrs: {},
+    facts: null,
+    references: reader.references,
+    unread: reader.unread,
+    formulas: [],
+    values: record,
+    ...(twice.size === 0 ? {} : { twice }),
+  };
 }

@@ -33,6 +33,7 @@ import {
   ClassBodyDeclarationContext,
   ClassCreatorRestContext,
   ClassDeclarationContext,
+  ComparisonOperatorContext,
   CondExpressionContext,
   ConstructorDeclarationContext,
   CreatedNameContext,
@@ -49,6 +50,7 @@ import {
   ExpressionListContext,
   ExpressionStatementContext,
   FieldDeclarationContext,
+  FieldExpressionContext,
   FieldListContext,
   FieldNameContext,
   FieldNameListContext,
@@ -134,12 +136,18 @@ import {
   UndeleteStatementContext,
   UpdateStatementContext,
   UpsertStatementContext,
+  ValueContext,
+  ValueListContext,
   VariableDeclaratorContext,
   VariableDeclaratorsContext,
   WhenClauseContext,
   WhenControlContext,
   WhenLiteralContext,
   WhenValueContext,
+  WhereClauseContext,
+  WhereConditionalExpressionContext,
+  WhereFieldExpressionContext,
+  WhereLogicalExpressionContext,
   WhileStatementContext,
   WithClauseContext,
   type ApexParseTree,
@@ -148,6 +156,7 @@ import {
 } from '@apexdevtools/apex-parser';
 import type {
   ApexReader,
+  Condition,
   Declared,
   Declarator,
   DmlOp,
@@ -488,9 +497,82 @@ function modeOf(ctx: QueryContext | SubQueryContext): Name | undefined {
   return word === undefined ? undefined : { text: word.symbol.text, at: posOf(word) };
 }
 
+/** The text of the one terminal a value holds, where it holds nothing else and the terminal is of the type. */
+function literalOf(value: ValueContext, type: number): string | undefined {
+  const [token, ...more] = kids(value);
+  if (token === undefined || more.length > 0 || !isTerminal(token) || token.symbol.type !== type) return undefined;
+  return token.symbol.text;
+}
+
+/** A text of a query without its quotes, or `undefined` where the value is no text or holds a `\`. */
+function literalText(value: ValueContext): string | undefined {
+  const text = literalOf(value, ApexLexer.StringLiteral)?.slice(1, -1);
+  return text === undefined || text.includes('\\') ? undefined : text;
+}
+
+/** One condition of a `WHERE`, where it compares a field named alone with texts or with `TRUE` or `FALSE`. */
+function conditionOf(ctx: FieldExpressionContext): Condition | undefined {
+  const names = all(one(ctx, FieldNameContext), SoqlIdContext);
+  const [only] = names;
+  const value = one(ctx, ValueContext);
+  if (names.length !== 1 || only === undefined || value === undefined) return undefined;
+  const field = nameOf(one(only, IdContext));
+  const operator = words(one(ctx, ComparisonOperatorContext)).join('');
+  if (operator === '=' || operator === '!=' || operator === '<>') {
+    const holds = operator === '=';
+    const flag = literalOf(value, ApexLexer.BooleanLiteral);
+    if (flag !== undefined) return { field, holds, values: [flag.toLowerCase()], ofBoolean: true };
+    const text = literalText(value);
+    return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
+  }
+  if (operator === 'in' || operator === 'notin') {
+    const items = all(one(value, ValueListContext), ValueContext);
+    const values = items.flatMap((item) => {
+      const text = literalText(item);
+      return text === undefined ? [] : [text];
+    });
+    if (items.length === 0 || values.length !== items.length) return undefined;
+    return { field, holds: operator === 'in', values, ofBoolean: false };
+  }
+  return undefined;
+}
+
+/** What stands in the brackets of a condition, as long as the brackets hold one condition and no `NOT`. */
+function unwrapped(ctx: WhereConditionalExpressionContext): WhereConditionalExpressionContext {
+  const inner = one(ctx, WhereLogicalExpressionContext);
+  const held = all(inner, WhereConditionalExpressionContext);
+  const [only] = held;
+  return only === undefined || held.length !== 1 || words(inner).includes('not') ? ctx : unwrapped(only);
+}
+
+/**
+ * The conditions of a `WHERE` that every record of the query meets (decision record 0223), as the reader of the
+ * engine gives them: its only condition, or those it joins with `AND`, with brackets around one condition or around
+ * the whole clause read as if they were not there.
+ */
+function conditionsOf(ctx: QueryContext | SubQueryContext): Condition[] {
+  let clause = one(one(ctx, WhereClauseContext), WhereLogicalExpressionContext);
+  let joined: WhereConditionalExpressionContext[] = [];
+  while (clause !== undefined) {
+    const said = words(clause);
+    if (said.includes('not') || said.includes('or')) return [];
+    joined = all(clause, WhereConditionalExpressionContext).map(unwrapped);
+    const [only] = joined;
+    // Brackets around the whole clause.
+    clause = joined.length === 1 ? one(only, WhereLogicalExpressionContext) : undefined;
+  }
+  return joined.flatMap((part) => {
+    const compared = one(one(part, WhereFieldExpressionContext), FieldExpressionContext);
+    const condition = compared === undefined ? undefined : conditionOf(compared);
+    return condition === undefined ? [] : [condition];
+  });
+}
+
 function query(ctx: QueryContext | SubQueryContext | undefined): Query {
   const parts = emptyParts();
-  if (ctx === undefined) return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined };
+  if (ctx === undefined) {
+    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [] };
+  }
   const fromList = one(ctx, FromNameListContext);
   const alias = one(fromList, SoqlIdContext);
   collect(ctx, parts);
@@ -500,6 +582,7 @@ function query(ctx: QueryContext | SubQueryContext | undefined): Query {
     ...parts,
     gives: givesOf(ctx),
     mode: modeOf(ctx),
+    conditions: conditionsOf(ctx),
   };
 }
 

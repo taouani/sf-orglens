@@ -252,6 +252,27 @@ export interface Query {
    * other `WITH`, such as one of data categories, is none.
    */
   readonly mode: Name | undefined;
+  /**
+   * The conditions of the `WHERE` that every record the query gives meets (decision record 0223): the only condition
+   * of the clause, or each one it joins with `AND`, that compares a field the query names alone with a text or with
+   * `TRUE` or `FALSE` by `=`, `!=` or `<>`, or with a list of texts by `IN` or `NOT IN`. Any other condition says
+   * nothing here, and neither does a clause that joins its conditions with `OR` or starts with `NOT`.
+   */
+  readonly conditions: readonly Condition[];
+}
+
+/** A condition of a `WHERE` on one field of the object of the query, with what it compares the field with. */
+export interface Condition {
+  readonly field: Name;
+  /** Whether the field is to hold one of the values (`=`, `IN`) or none of them (`!=`, `<>`, `NOT IN`). */
+  readonly holds: boolean;
+  /**
+   * The values: each text as the query writes it between its quotes, which holds no `\`, or `true` or `false` in small
+   * letters for the word.
+   */
+  readonly values: readonly string[];
+  /** Whether the value is `TRUE` or `FALSE`, and no text. */
+  readonly ofBoolean: boolean;
 }
 
 export interface TypeOf {

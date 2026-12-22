@@ -19,6 +19,7 @@ import { redactText } from '../core/redact.ts';
 import { cut } from './analysed.ts';
 import type {
   ApexReader,
+  Condition,
   Declared,
   Declarator,
   DmlOp,
@@ -362,9 +363,64 @@ function modeOf(body: Node): Name | undefined {
   return word !== undefined && WITH_MODES.has(textOf(word).toLowerCase()) ? nameOf(word) : undefined;
 }
 
+/** A text of a query without its quotes, or `undefined` where it holds a `\`, which is not read. */
+const literalText = (node: Node): string | undefined => {
+  const text = textOf(node).slice(1, -1);
+  return text.includes('\\') ? undefined : text;
+};
+
+/** One condition of a `WHERE`, where it compares a field named alone with texts or with `TRUE` or `FALSE`. */
+function conditionOf(node: Node): Condition | undefined {
+  const [left, word, right, ...more] = kids(node);
+  const name = left?.type === 'field_identifier' ? kids(left) : [];
+  const [only] = name;
+  if (name.length !== 1 || only?.type !== 'identifier' || word === undefined || right === undefined) return undefined;
+  // The grammar gives a comparison three parts. One of any other form is not read.
+  if (more.length > 0) return undefined;
+  const operator = textOf(word).replace(/\s+/g, '').toLowerCase();
+  const field = nameOf(only);
+  if (word.type === 'value_comparison_operator' && (operator === '=' || operator === '!=' || operator === '<>')) {
+    const holds = operator === '=';
+    if (right.type === 'boolean') {
+      return { field, holds, values: [textOf(right).toLowerCase()], ofBoolean: true };
+    }
+    const text = right.type === 'string_literal' ? literalText(right) : undefined;
+    return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
+  }
+  if (word.type === 'set_comparison_operator' && (operator === 'in' || operator === 'notin')) {
+    const items = right.type === 'comparable_list' ? kids(right) : [];
+    const values = items.flatMap((item) => {
+      const text = item.type === 'string_literal' ? literalText(item) : undefined;
+      return text === undefined ? [] : [text];
+    });
+    if (items.length === 0 || values.length !== items.length) return undefined;
+    return { field, holds: operator === 'in', values, ofBoolean: false };
+  }
+  return undefined;
+}
+
+/**
+ * The conditions of a `WHERE` that every record of the query meets (decision record 0223): its only condition, or
+ * those it joins with `AND`. Brackets around one condition change nothing. A condition in brackets with others, after
+ * `NOT` or joined with `OR` is not read.
+ */
+function conditionsOf(body: Node): Condition[] {
+  // The grammar gives the clause one part. A clause of any other form gives no condition.
+  const [clause, ...more] = kids(one(body, 'where_clause'));
+  if (clause === undefined || more.length > 0) return [];
+  const joined =
+    clause.type === 'and_expression' ? kids(clause) : clause.type === 'comparison_expression' ? [clause] : [];
+  return joined.flatMap((part) => {
+    const condition = part.type === 'comparison_expression' ? conditionOf(part) : undefined;
+    return condition === undefined ? [] : [condition];
+  });
+}
+
 function query(body: Node | undefined): Query {
   const parts = emptyParts();
-  if (body === undefined) return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined };
+  if (body === undefined) {
+    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [] };
+  }
   const from = kids(field(body, 'from_clause') ?? one(body, 'from_clause'))[0];
   const aliased = from?.type === 'storage_alias';
   const alias = aliased ? one(from, 'identifier') : undefined;
@@ -375,6 +431,7 @@ function query(body: Node | undefined): Query {
     ...parts,
     gives: givesOf(body),
     mode: modeOf(body),
+    conditions: conditionsOf(body),
   };
 }
 

@@ -142,6 +142,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     ...(objects === undefined ? {} : { objects }),
     ...(standard.length === 0 ? {} : { standard }),
     ...(classIds.size === 0 ? {} : { classIds }),
+    ...(resolution.duplicates.length === 0 ? {} : { duplicates: resolution.duplicates }),
   });
 
   const issues: AnalysisIssue[] = [];

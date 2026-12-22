@@ -1049,25 +1049,29 @@ stands where the text stands, with `details.keptIn`, the key of the variable (de
 [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
 map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows
-(decision record 0092). Such a name is `probable` at most, and a part of a text that is not known is a `possible`
-reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
-the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
-record behind a relationship that can lead to several objects, such as `Owner` of a case, which is taken for the one
-the short lists name where the model names it among them, and is not followed otherwise (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an object,
-and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`,
-a text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers in like every analysed type (decision record
+(decision record 0092). Where a query in brackets gives the records, they are those that can meet the conditions of its
+`WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal value
+(decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)). A query in a
+text, and any other condition, gives every record. Such a name is `probable` at most, and a part of a text that is not
+known is a `possible` reference to its object. A name that no file of the snapshot, no description of the org and no
+object of the model of the standard objects defines, and an object that not every org has, are `probable`. So is what
+the code reads of a record behind a relationship that can lead to several objects, such as `Owner` of a case, which is
+taken for the one the short lists name where the model names it among them, and is not followed otherwise (decision
+record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an
+object, and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a
+`FlowDefinitionView`, a text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer
+takes classes and triggers in like every analysed type (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
 invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
 the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). An
 action that names its class as Salesforce does where it gives no name, by the first 15 characters of its id and
 `NotFound`, names the class an org lists with that id, and so does a call of an Apex plugin. Where the org lists no
 class with that id, and in a snapshot of a repository, it names no class, and the warning `NAME_NOT_READ` says so
-(decision record [0202](adr/0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)). Where
-the flow stores the results itself, a name after a result reads the result, and the names after it are followed from
-the object of the record it holds, where the class says it, also as the record of an element that writes or deletes
-it. Where the class does not say it, the warning `PATH_NOT_FOLLOWED` names the result. All of this needs the class in
-the snapshot, with one invocable method. Otherwise the action refers to its class alone, as before.
+(decision record [0202](adr/0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)). Where the flow stores
+the results itself, a name after a result reads the result, and the names after it are followed from the object of the
+record it holds, where the class says it, also as the record of an element that writes or deletes it. Where the class
+does not say it, the warning `PATH_NOT_FOLLOWED` names the result. All of this needs the class in the snapshot, with one
+invocable method. Otherwise the action refers to its class alone, as before.
 
 Of the access a class runs with, this version keeps the keyword of sharing each class declares, also an inner class,
 as `with`, `without`, `inherited` or `none`, and for each field and object that a query, a search or a DML statement

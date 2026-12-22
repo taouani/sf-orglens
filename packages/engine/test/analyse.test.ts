@@ -468,6 +468,62 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
     });
 
+    it('keeps a record of custom metadata that two folders define, whatever a query asks of its fields (record 0223)', async () => {
+      const { root, database, workspace } = await setUp();
+      const project = (path: string): string => join(root, 'project', ...path.split('/'));
+      // A class that reads a field of an invoice by each name that the rules of one kind hold. The rule `Line_Amount`
+      // is of another kind, by the file of the record.
+      const sorter = [
+        'public class RuleSorter {',
+        '    public static void sort(Invoice__c invoice) {',
+        "        for (Billing_Rule__mdt rule : [SELECT Field_Name__c FROM Billing_Rule__mdt WHERE From_Object__c = 'Invoice__c']) {",
+        '            invoice.get(rule.Field_Name__c);',
+        '        }',
+        '    }',
+        '}',
+        '',
+      ];
+      writeFileSync(project('force-app/main/default/classes/RuleSorter.cls'), sorter.join('\n'));
+      writeFileSync(
+        project('force-app/main/default/classes/RuleSorter.cls-meta.xml'),
+        readFileSync(project('force-app/main/default/classes/BillingRuleRows.cls-meta.xml')),
+      );
+      const named = (snapshot: number): string[] =>
+        inStore(database, (store) =>
+          storedReferences(store, snapshot)
+            .filter(
+              (reference) => reference.from.startsWith('ApexClass:rulesorter#') && reference.attrs?.['via'] === 'text',
+            )
+            .map((reference) => reference.raw)
+            .sort(),
+        );
+      const first = await workspace.snapshot('fixture');
+      // The object stands for the texts of the rules that are no name of a field.
+      expect(named(first.snapshot.id)).toEqual(['Invoice__c', 'Late_Fee__c', 'Quantity__c', 'Status__c']);
+
+      // A second folder defines the rule once more, of the kind the query asks for. Which definition an org holds is
+      // not known, so the rule can be one the query gives.
+      const record = 'main/default/customMetadata/Billing_Rule.Line_Amount.md-meta.xml';
+      writeFileSync(
+        project('sfdx-project.json'),
+        JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }, { path: 'kiln' }] }),
+      );
+      mkdirSync(project('kiln/main/default/customMetadata'), { recursive: true });
+      writeFileSync(
+        project(`kiln/${record}`),
+        readFileSync(project(`force-app/${record}`), 'utf8').replace('>Invoice_Line__c<', '>Invoice__c<'),
+      );
+      const second = await workspace.snapshot('fixture');
+      expect(second.issues.map((issue) => issue.code)).toContain('COMPONENT_DEFINED_TWICE');
+      expect(named(second.snapshot.id)).toEqual([
+        'Invoice__c',
+        'Late_Fee__c',
+        'Line_Amount__c',
+        'Quantity__c',
+        'Status__c',
+      ]);
+    });
+
     it('says that a file of the snapshot belongs to no component, and calls the analysis incomplete', async () => {
       const { database, workspace } = await setUp();
       const taken = await workspace.snapshot('fixture');

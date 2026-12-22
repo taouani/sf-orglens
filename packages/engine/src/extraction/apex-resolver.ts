@@ -34,7 +34,8 @@
  * `Type.forName` is given, names what it holds, at `probable` at most (decision record 0090). How a member builds the
  * text is followed, with its constants and the texts that methods of the snapshot give back. What a method does with
  * a text it is handed as a `String` is read again at each call of it, with the text the call gives (decision record
- * 0091). The names that records of custom metadata and field sets hold are not read yet.
+ * 0091). A field of a record of a custom metadata type gives the texts the records of the snapshot hold in it, and a
+ * field set the fields it shows (decision record 0092).
  *
  * Each field and object a query, a search or a DML statement reads or writes says how the statement runs, where the
  * code says so: as the user, after a check of access on its object in the member, or in system mode (decision record
@@ -226,7 +227,8 @@ type Type =
       /**
        * Of a custom metadata type: the names of the records it can be, where the code names them, as
        * `Billing_Rule__mdt.getInstance('Invoice_Late_Fee')` does, and `null` for a record the code makes with `new`,
-       * whose fields hold what the code puts in them (decision record 0092).
+       * whose fields hold what the code puts in them (decision record 0092). Of a record a query gives: the records of
+       * the snapshot that can meet the conditions of its `WHERE`, where they leave some out (decision record 0223).
        */
       readonly names?: readonly (string | null)[];
       /**
@@ -1264,6 +1266,8 @@ interface Context {
   readonly handed?: HandedOn;
   /** The names the body uses as a list in a way that can change its items unseen (`listsLetGo`). */
   readonly letGo?: ReadonlySet<string>;
+  /** The bodies of the member, where it has some, which `Resolver.heldBy` asks about. */
+  readonly bodies?: readonly (Stmt | Expr | undefined)[];
   /** The names the body uses as a map in a way that can change one of its lists unseen (decision record 0217). */
   readonly mapsLetGo?: ReadonlySet<string>;
   /**
@@ -1459,6 +1463,11 @@ class Resolver implements ApexResolver {
    * not known, and those of them that were met as names.
    */
   private holes: ReadonlySet<Pos> = new Set();
+  /**
+   * For the bodies of a member: the names it uses as a list in a way that can change its items, to which `add` and
+   * `addAll` belong (`listsLetGo`). Worked out where a list of records that a query chose is declared (`heldBy`).
+   */
+  private readonly listsChanged = new WeakMap<object, ReadonlySet<string>>();
   private met = new Set<Pos>();
   /** While a text of a query is read: whether what it binds is read as code, which a map gives otherwise. */
   private textBinds = true;
@@ -1681,6 +1690,7 @@ class Resolver implements ApexResolver {
         handed,
         letGo: listsLetGo(bodies, true, false, handed),
         mapsLetGo: listsLetGo(bodies, false, true, handed),
+        bodies,
         quiet: work !== undefined,
         returns: this.resolveType(returns, holder),
         scope: { vars: new Map(), parent: undefined },
@@ -2520,6 +2530,24 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * The type of a local variable that is never assigned again and starts with a value of the type `type`. A list of
+   * the records of a custom metadata type that a query chose (decision record 0223) stays one only where the member
+   * uses the name in no way that can change the items of a list, to which `add`, `addAll` and handing it on belong
+   * (`listsLetGo`): otherwise it can hold any record. So can a map, and a list of lists.
+   */
+  private heldBy(folded: string, type: Type): Type {
+    if (type.k !== 'list' && type.k !== 'map') return type;
+    const { bodies } = this.context;
+    if (type.k !== 'list' || !Resolver.ofNamed(type.of) || bodies === undefined) return Resolver.unnamed(type);
+    let changed = this.listsChanged.get(bodies);
+    if (changed === undefined) {
+      changed = listsLetGo(bodies, false);
+      this.listsChanged.set(bodies, changed);
+    }
+    return changed.has(folded) ? Resolver.unnamed(type) : type;
+  }
+
+  /**
    * Declares a local variable. One that is never assigned again keeps the type of the value it starts with, and the
    * variable of a loop (`loop`) that its body does not assign that of the items it goes through.
    */
@@ -2572,7 +2600,7 @@ class Resolver implements ApexResolver {
     };
     const local: Local =
       init !== undefined && once
-        ? { type: this.refine(declared, init.type), declared, ...stripped, ...placed }
+        ? { type: this.heldBy(folded, this.refine(declared, init.type)), declared, ...stripped, ...placed }
         : { type: declared, ...placed };
     this.context.scope.vars.set(folded, local);
     this.context.texts.set(local, followed ? init.list : init?.texts);
@@ -3162,15 +3190,47 @@ class Resolver implements ApexResolver {
     // A record of a custom metadata type that is one of several named records, or any where the other way names none.
     if (a.k === 'record' && a.names !== undefined) {
       return b.k === 'record' && b.names !== undefined
-        ? { ...a, names: [...a.names, ...b.names] }
+        ? { ...a, names: [...new Set([...a.names, ...b.names])] }
         : { k: 'record', object: a.object };
     }
     if (b.k === 'record' && b.names !== undefined) return a.k === 'record' ? a : { k: 'record', object: b.object };
+    // A list of such records, as a query gives it (decision record 0223), holds the records of both ways.
+    if (a.k === 'list' && b.k === 'list' && (Resolver.ofNamed(a.of) || Resolver.ofNamed(b.of))) {
+      return { ...a, of: this.eitherType(a.of, b.of) };
+    }
     const chosen = says(a) ? a : b;
     const other = chosen === a ? b : a;
     // Where the other way names the same object in the code, the code says which object it is (decision record 0157).
     const named = textOnly(chosen) && !textOnly(other) && Resolver.objectOf(other) === Resolver.objectOf(chosen);
-    return named ? textMarked(chosen, false) : chosen;
+    // The type of one way says nothing of the records the other way gives.
+    return Resolver.unnamed(named ? textMarked(chosen, false) : chosen);
+  }
+
+  /** Whether a type is of a record of a custom metadata type that is one of some named records. */
+  private static ofNamed(type: Type): boolean {
+    return type.k === 'record' && type.names !== undefined;
+  }
+
+  /**
+   * A type without the names of the records of a custom metadata type that a list or a map of it holds: what holds
+   * the list or the map can be given other records where the resolver does not see it (decision record 0223). A
+   * record alone keeps its names.
+   */
+  private static unnamed(type: Type, inside = false): Type {
+    if (type.k === 'record') {
+      if (!inside) return type;
+      const { names, ...rest } = type;
+      return names === undefined ? type : rest;
+    }
+    if (type.k === 'list') {
+      const of = Resolver.unnamed(type.of, true);
+      return of === type.of ? type : { ...type, of };
+    }
+    if (type.k === 'map') {
+      const value = Resolver.unnamed(type.value, true);
+      return value === type.value ? type : { ...type, value };
+    }
+    return type;
   }
 
   // -------------------------------------------------------------- texts
@@ -4081,7 +4141,8 @@ class Resolver implements ApexResolver {
       };
       try {
         const value = this.ev(member.init);
-        member.value = this.refine(declared, value.type);
+        // A list or a map that a constant holds can be given other records by any code (decision record 0223).
+        member.value = Resolver.unnamed(this.refine(declared, value.type));
         member.texts = value.texts ?? null;
         member.list = value.list ?? null;
       } finally {
@@ -6247,8 +6308,12 @@ class Resolver implements ApexResolver {
     this.textBinds = binds;
     try {
       const moved = relocated(query, place);
+      // The conditions of a query in a text say nothing of the records (decision record 0223): the text is one of
+      // those the code can build, and not always every one, since a loop is followed once (decision record 0090), a
+      // part that is not known can hold a condition, or `OR` with one, and the text is put on one line to be read.
+      const asked = kind === 'soql' ? { ...(moved as Query), conditions: [] } : moved;
       const type = this.naming('text', () =>
-        kind === 'soql' ? this.soql(moved as Query) : this.sosl(moved as Search),
+        kind === 'soql' ? this.soql(asked as Query) : this.sosl(asked as Search),
       );
       // A part that is not known and that no name of the text stands for can name fields of the object.
       const from = kind === 'soql' ? (moved as Query).from : [];
@@ -6388,9 +6453,16 @@ class Resolver implements ApexResolver {
     if (query.gives === 'count') return OTHER;
     if (query.gives === 'aggregates') return { k: 'list', of: { k: 'named', name: 'AggregateResult' } };
     if (object === undefined) return { k: 'list', of: { k: 'record', object: undefined } };
-    // The records of a query of a text are of the object only the text names (issue 173).
+    // The records of a query of a text are of the object only the text names (issue 173). Those of a custom metadata
+    // type are the records of the snapshot that can meet the conditions of the query (decision record 0223).
+    const names = this.schema.meeting(object.text, query.conditions);
     const records: Type = this.schema.isObject(object.text)
-      ? { k: 'record', object: object.text, ...(this.named === 'text' ? { ofText: true } : {}) }
+      ? {
+          k: 'record',
+          object: object.text,
+          ...(this.named === 'text' ? { ofText: true } : {}),
+          ...(names === undefined ? {} : { names }),
+        }
       : { k: 'named', name: object.text };
     return { k: 'list', of: records };
   }
