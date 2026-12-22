@@ -486,6 +486,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // object the caller names too.
         analysisWarnings: 5,
         notHeld: 0,
+        // A snapshot of a repository has no rows of the Dependency API, so none of a component an org did not list.
+        notListed: [],
+        notListedCutOff: [],
       });
       // The file of labels names labels, and a custom permission names custom permissions: so they stay for an
       // answer about one of their own.
@@ -548,6 +551,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       analysisErrors: 0,
       analysisWarnings: 0,
       notHeld: 0,
+      notListed: [],
+      notListedCutOff: [],
     };
 
     /**

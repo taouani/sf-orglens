@@ -768,7 +768,7 @@
           "minimum": 1
         },
         "beyondDepth": {
-          "description": "True if the answer stops at `depth` and references lead further.",
+          "description": "True if the answer stops at `depth` and references lead further, also where Salesforce reports that a component the org did not list refers to a result of that depth (decision record 0226).",
           "type": "boolean"
         },
         "minConfidence": {
@@ -1078,7 +1078,7 @@
               "minimum": 0
             },
             "notListed": {
-              "description": "For `incoming`, in a snapshot of an org: the components that the Dependency API of Salesforce reports to refer to a component of the answer and that the org did not list, so that the snapshot does not hold them, sorted by type, name and target (decision record 0226). Each entry is one such component and one component of the answer it refers to: the component that was asked about, what it contains, or a result. They are no results: nothing of such a component was read, no walk goes on from it, it has no verdict, and Salesforce may report only a part of what it refers to. One entry makes `complete` false and `mayMiss` true. Always empty for `outgoing`, for a snapshot of a repository and for `access`.",
+              "description": "For `incoming`, in a snapshot of an org: the components that the Dependency API of Salesforce reports to refer to a component of the answer and that the org did not list, so that the snapshot does not hold them, sorted by type, name and target (decision record 0226). Each entry is one such component and one component of the answer it refers to: the component that was asked about, a component that holds it, such as the class of a method, what it contains, or a result, also one that `limit` or a package that is left out keeps out of `results`. With a `depth`, a component that refers to a result of that depth is not named, and `beyondDepth` is true. Two such components of one type and one name are one entry. They are no results: nothing of such a component was read, no walk goes on from it, it has no verdict, and Salesforce may report only a part of what it refers to. One entry makes `complete` false and `mayMiss` true. Always empty for `outgoing`, for a snapshot of a repository and for `access`.",
               "type": "array",
               "items": {
                 "type": "object",
@@ -2070,7 +2070,7 @@
           "minimum": 0
         },
         "notListed": {
-          "description": "Of `rowsNotMatched`: the components that rows are from and that the org did not list, per type, sorted by type (decision record 0226). A component is one by its id, which is none the org listed for a component or named for a version of a flow. The snapshot holds no such component. Empty for a comparison an earlier version made.",
+          "description": "Of `rowsNotMatched`: the components that rows are from and that the org did not list, per type, sorted by type (decision record 0226). A component is one by its id, which is none the org listed for a component. A row from a flow, whose id is that of a version, a row without an id, and a row whose name can be that of a component the snapshot holds are never counted here, so the snapshot holds no such component as far as the names show. Empty for a comparison an earlier version made.",
           "type": "array",
           "items": {
             "type": "object",
@@ -2084,14 +2084,14 @@
               "components": { "type": "integer", "minimum": 1 },
               "rows": { "description": "The rows from them.", "type": "integer", "minimum": 1 },
               "whole": {
-                "description": "False where the reading of the Dependency API does not show that it read every row of the components of the type that the org did not list: an answer near the limit of rows whose rows could not be asked for per component, or a reading that kept nothing of what it read whole. Salesforce may then report more such components, and more of what these refer to.",
+                "description": "False where the reading of the Dependency API does not show that it read every row of the components of the type that the org did not list: an answer near the limit of rows whose rows could not be asked for per component, or a reading that is not whole and kept nothing of what it read to the end. Salesforce may then report more such components, and more of what these refer to.",
                 "type": "boolean"
               }
             }
           }
         },
         "fromNotListed": {
-          "description": "What Salesforce reports such a component to refer to, of the components the org listed, sorted by type, name and target. Each is a warning `NOT_LISTED` of the analysis, which an answer of `impact` about the target, or one that holds it, names in `notCovered.notListed`. Two components of one type and one name are one here. Empty for a comparison an earlier version made.",
+          "description": "What Salesforce reports such a component to refer to, of the components of the snapshot that the other end of a row is matched to, sorted by type, name and target: a component the org listed, or a standard object, which is taken by its name. Each is a warning `NOT_LISTED` of the analysis, which an answer of `impact` about the target, or one that holds it, names in `notCovered.notListed`. Two components of one type and one name are one here, so the list can hold fewer of them than `notListed` counts. Empty for a comparison an earlier version made.",
           "type": "array",
           "items": {
             "type": "object",

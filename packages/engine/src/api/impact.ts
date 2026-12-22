@@ -42,6 +42,7 @@ import {
   readSnapshot,
   type SnapshotRecord,
 } from '../store/snapshots.ts';
+import { byCodeUnit } from '../sources/tree.ts';
 import { noSnapshot } from './snapshot.ts';
 
 export interface ImpactQuery {
@@ -130,7 +131,10 @@ export interface ImpactReport {
   readonly direction: 'incoming' | 'outgoing';
   /** The depth that was asked for. `null`: no limit. */
   readonly depth: number | null;
-  /** True if the answer stops at `depth` and references lead further. */
+  /**
+   * True if the answer stops at `depth` and references lead further, also where Salesforce reports that a component
+   * the org did not list refers to a result of that depth (decision record 0226).
+   */
   readonly beyondDepth: boolean;
   readonly minConfidence: ConfidenceTier;
   /** The limit the question asked for, which `beyondLimit` says how `results` keeps to. `null`: no limit. */
@@ -227,8 +231,8 @@ export function flowsWithoutAccess(store: Store, snapshotId: number, keys: reado
   });
 }
 
-/** The order of two texts by their code units, the same on every machine. */
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** The whole component of a key, as a row of the Dependency API names it: a class, not a method of it. */
+const wholeOf = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
 
 /** The key of a flow by its name, or the name itself where it is no name of a component. */
 function flowKey(name: string): ComponentKey {
@@ -510,17 +514,27 @@ export function impactOf(
   const thatBear = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction);
   // A component the org did not list is named apart, and is none of the warnings the answer counts (decision record
   // 0226).
-  const notListed = thatBear
-    .flatMap(({ notListed: from, missedTo }) =>
-      from === undefined || from.name === null || missedTo === undefined
-        ? []
-        : [{ type: from.type, name: from.name, refersTo: missedTo as ComponentKey }],
-    )
-    .sort((a, b) => byText(a.type, b.type) || byText(a.name, b.name) || byText(a.refersTo, b.refersTo));
+  const reported = thatBear.flatMap(({ notListed: from, missedTo }) =>
+    from === undefined || from.name === null || missedTo === undefined
+      ? []
+      : [{ type: from.type, name: from.name, refersTo: missedTo as ComponentKey }],
+  );
+  // With a depth, a component that refers to a result of the last depth is beyond it, as one the snapshot holds would
+  // be: it is not named, and the answer says that references lead further.
+  const nearest = new Map<string, number>();
+  for (const result of walk.results) {
+    const key = wholeOf(result.key);
+    nearest.set(key, Math.min(nearest.get(key) ?? result.depth, result.depth));
+  }
+  for (const key of walk.start) nearest.set(wholeOf(key), 0);
+  const notListed = reported
+    .filter((one) => depth === undefined || (nearest.get(one.refersTo) ?? 0) < depth)
+    .sort((a, b) => byCodeUnit(a.type, b.type) || byCodeUnit(a.name, b.name) || byCodeUnit(a.refersTo, b.refersTo));
+  const furtherNotListed = reported.length > notListed.length;
   // The types of which Salesforce may report more such components than the reading holds.
   const ofTypes = thatBear.flatMap(({ notListed: from }) => (from?.name === null ? [from.type] : []));
-  const notListedCutOff = [...new Set(ofTypes)].sort(byText);
-  const ofAnalysis = thatBear.length - notListed.length - ofTypes.length;
+  const notListedCutOff = [...new Set(ofTypes)].sort(byCodeUnit);
+  const ofAnalysis = thatBear.length - reported.length - ofTypes.length;
   const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };
   // A component of a package that the org listed and did not hand out makes no type partial where no reference of
   // the snapshot names it: no chain of references goes through it. An answer that keeps the components of
@@ -574,7 +588,7 @@ export function impactOf(
     elementOf: isElement ? (flowOf(start.key) ?? null) : null,
     direction,
     depth: depth ?? null,
-    beyondDepth: walk.beyondDepth,
+    beyondDepth: walk.beyondDepth || furtherNotListed,
     minConfidence,
     limit: limit ?? null,
     change,

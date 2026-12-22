@@ -569,7 +569,9 @@ describe('orglens snapshot of an org', () => {
         '1 of them is from 1 component of an analysed type that the org did not list, which the snapshot does not hold: EmailTemplate 1. An answer about a component that one of them refers to names it.',
       ]),
     );
-    expect(taken.stdout).toMatch(/^warning +NOT_LISTED +1 +Salesforce reports that "Receipt_Note", of the type /m);
+    expect(taken.stdout).toMatch(
+      /^warning +NOT_LISTED +1 +Salesforce reports that a component of the type EmailTemplate, which it names "Receipt_Note", /m,
+    );
 
     // The answer about the class names the template apart from its results, and ends with 5: it may miss it.
     const answer = await orglens(dir, ['impact', 'Greeter']);

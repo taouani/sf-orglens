@@ -160,7 +160,9 @@
     "readErrors": 0,
     "analysisErrors": 0,
     "analysisWarnings": 0,
-    "notHeld": 0
+    "notHeld": 0,
+    "notListed": [],
+    "notListedCutOff": []
   },
   "mayMiss": false
 }

@@ -184,6 +184,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       analysedTypes: [...analysis.types, ...analysis.readInPart],
       // For which types the rows of a component the org did not list may be missing (decision record 0226).
       scope: reading.scope,
+      readingWhole: reading.state === 'whole',
       // A row from a flow carries the id of a version, and only the rows of the version the snapshot holds are
       // compared (decision record 0067). Where a newer version is noted, the snapshot holds the active one.
       flowVersions: readFlowVersionIds(store, snapshot.id),

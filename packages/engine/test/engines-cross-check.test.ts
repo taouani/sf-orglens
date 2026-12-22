@@ -248,23 +248,41 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       // without its object and its ending. So does a template of a folder that the org listed without an id.
       row({ type: 'CustomField', id: '00Nxx0000000995AAA', name: 'Late', namespace: null }, amount),
       row(template('00Xxx0000000904AAA', 'Slow_Note'), amount),
+      // Such a field that the row names with its ending, and such a template of a package, with its prefix apart.
+      row({ type: 'CustomField', id: '00Nxx0000000994AAA', name: 'Wane__c', namespace: null }, amount),
+      row(template('00Xxx0000000905AAA', 'Pale_Note', 'tint'), amount),
+      // A class the org listed with another id: a type has one component of a name, so the row is of that class.
+      row({ type: 'ApexClass', id: '01pxx0000000990AAA', name: 'Handler', namespace: null }, amount),
+      // A row without an id says nothing of its component: two of them are not one component.
+      row(template('', 'Faint_Note'), amount),
+      row(template('', 'Blend_Note'), total),
     ];
     // The reading read every row of the templates, also of those the org did not list.
     const whole = { wholeTypes: ['CustomField', 'EmailTemplate'], doubtful: [], unproven: ['CustomField'] };
     const held = [
       component(key('CustomField', 'Invoice__c.Late__c'), {}),
+      component(key('CustomField', 'Invoice__c.Wane__c'), {}),
       component(key('EmailTemplate', 'Notices/Slow_Note'), {}),
+      component(key('EmailTemplate', 'Notices/tint__Pale_Note'), {}),
+      component(key('ApexClass', 'Handler'), {}),
+      // A template the org listed with an id, in a folder: one of its name in another folder is another component.
+      component(key('EmailTemplate', 'Notices/Reminder_Note'), {}),
     ];
     const base = {
       ...input(rows, held),
-      listed: [...LISTED, { type: 'EmailTemplate', fullName: 'Notices/Slow_Note', id: null }],
-      analysedTypes: [...TYPES, 'EmailTemplate', 'Flow'],
+      listed: [
+        ...LISTED,
+        { type: 'EmailTemplate', fullName: 'Notices/Slow_Note', id: null },
+        { type: 'EmailTemplate', fullName: 'Notices/tint__Pale_Note', id: null },
+        { type: 'EmailTemplate', fullName: 'Notices/Reminder_Note', id: '00Xxx0000000950AAA' },
+      ],
+      analysedTypes: [...TYPES, 'ApexClass', 'EmailTemplate', 'Flow'],
     };
     const result = crossCheck({ ...base, scope: whole });
     expect(result).toMatchObject({
-      rows: 11,
+      rows: 16,
       rowsNotAnalysed: 1,
-      rowsNotMatched: 10,
+      rowsNotMatched: 15,
       rowsCompared: 0,
       notListed: [{ type: 'EmailTemplate', components: 3, rows: 6, whole: true }],
       fromNotListed: [
@@ -278,7 +296,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(warnings[0]).toEqual({
       severity: 'warning',
       code: 'NOT_LISTED',
-      message: `Salesforce reports that "Reminder_Note", of the type EmailTemplate, refers to ${AMOUNT}. The org did not list "Reminder_Note", so the snapshot does not hold it.`,
+      message: `Salesforce reports that a component of the type EmailTemplate, which it names "Reminder_Note", refers to ${AMOUNT}. The org listed no component with its id, so the snapshot does not hold it.`,
       componentKey: null,
       details: { type: 'EmailTemplate', name: 'Reminder_Note', to: AMOUNT, origin: 'dependency-api' },
     });
@@ -328,13 +346,23 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         },
       ]);
     }
-    // A snapshot that holds neither the field nor the template of the folder tells both apart. The flow stays out.
+    // A snapshot that holds none of them tells them apart. The flow and the rows without an id stay out.
     expect(crossCheck({ ...base, components: [], listed: LISTED, scope: whole })).toMatchObject({
+      rowsNotMatched: 15,
       notListed: [
-        { type: 'CustomField', components: 1, rows: 1, whole: false },
-        { type: 'EmailTemplate', components: 4, rows: 7, whole: true },
+        { type: 'ApexClass', components: 1, rows: 1, whole: false },
+        { type: 'CustomField', components: 2, rows: 2, whole: false },
+        { type: 'EmailTemplate', components: 5, rows: 8, whole: true },
       ],
     });
+    // A reading that kept nothing of what it read whole, and that is whole, read every type whole. One that kept it
+    // goes by what it kept.
+    expect(crossCheck({ ...base, scope: null, readingWhole: true }).notListed).toEqual([
+      { type: 'EmailTemplate', components: 3, rows: 6, whole: true },
+    ]);
+    expect(
+      crossCheck({ ...base, scope: { wholeTypes: [], doubtful: [], unproven: [] }, readingWhole: true }).notListed,
+    ).toEqual([{ type: 'EmailTemplate', components: 3, rows: 6, whole: false }]);
     const one = crossCheck({ ...input([row(reminder, amount)], []), analysedTypes: ['EmailTemplate'] });
     expect(crossCheckIssues(one, ['EmailTemplate'])[1]?.message).toBe(
       'The org did not list a component of the type EmailTemplate that Salesforce reports references of, and the reading of the Dependency API does not show that it read every row of such components. More of them may refer to a component of the snapshot.',
@@ -375,6 +403,14 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       { type: 'CustomMetadata', components: 2, rows: 2, whole: false },
     ]);
     expect(ofRecords(['CustomMetadata']).notListed).toMatchObject([{ whole: false }]);
+    // A record the snapshot holds, under another id than the row has: the row names it by its type and its name.
+    const sameName = row({ ...record, name: 'Default' }, amount);
+    expect(
+      crossCheck({ ...input([sameName], [component(RECORD, {})]), analysedTypes: [...TYPES, 'CustomMetadata'] }),
+    ).toMatchObject({ rowsNotMatched: 1, notListed: [], fromNotListed: [] });
+    expect(crossCheck({ ...input([sameName], []), analysedTypes: [...TYPES, 'CustomMetadata'] }).fromNotListed).toEqual(
+      [{ type: 'CustomMetadata', name: 'Default', to: AMOUNT }],
+    );
     // Nothing is told apart where every row is matched.
     expect(crossCheck(input([row(total, amount)], []))).toMatchObject({ notListed: [], fromNotListed: [] });
   });

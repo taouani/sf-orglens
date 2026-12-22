@@ -4132,6 +4132,29 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expectNoSecret(output);
   });
 
+  it('counts the rows from components of an analysed type that the org did not list, and names none', async () => {
+    // Two email templates the org does not list, as an org does of a template of a folder its listing does not go
+    // through. The log is public: it says the type and the numbers, and neither name (decision record 0226).
+    dependencies.rows.push(
+      dependencyRow(metadata, ['EmailTemplate', 'Slow_Note'], ['CustomField', 'Invoice__c.Amount__c']),
+      dependencyRow(metadata, ['EmailTemplate', 'Wick_Note'], ['CustomField', 'Invoice__c.Amount__c']),
+      dependencyRow(metadata, ['EmailTemplate', 'Wick_Note'], ['CustomField', 'Invoice__c.Status__c']),
+    );
+    const { log, text } = collected();
+    await readOrg(log, { env: environment() });
+    const output = text();
+    expect(log.failed).toBe(false);
+    expect(output).toContain(
+      'Rows with an end that is no component the org listed: 3. Rows from a component the snapshot does not hold or that was not analysed: 0.',
+    );
+    expect(output).toContain(
+      'Of the rows with an end that is no component the org listed, 3 are from components of an analysed type that the org did not list (EmailTemplate (2)). Salesforce reports 3 pairs from them to a component the org listed. Types of which the reading does not show that it read every row of such components: 0.',
+    );
+    expect(output).not.toContain('Slow_Note');
+    expect(output).not.toContain('Wick_Note');
+    expectNoSecret(output);
+  });
+
   it('says which pairs of the entries of Phase 3 Salesforce reports, by kind and by the type that refers', async () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });

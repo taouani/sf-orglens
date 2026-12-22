@@ -236,9 +236,14 @@ export interface CrossCheckInput {
   /**
    * Of which components the reading read every row (decision record 0179). It says for which types the rows of a
    * component the org did not list may be missing (decision record 0226). `null`, or left out, for a reading that
-   * kept nothing of it: then no type is known to be read whole.
+   * kept nothing of it: then no type is known to be read whole, unless the reading is whole.
    */
   readonly scope?: DependencyScope | null | undefined;
+  /**
+   * True where no answer of the reading shows that a row is missing. It counts only for a reading that kept no scope,
+   * which an earlier version made: every type of it was then read whole.
+   */
+  readonly readingWhole?: boolean | undefined;
   /**
    * The ids of the versions of each flow, as the org named them when it was asked: the active one, the latest one,
    * and every other one. Empty where it was not asked or did not answer: a row from a flow is then matched by the
@@ -311,13 +316,18 @@ function listedIds(listed: readonly ListedId[]): (id: string) => boolean {
 }
 
 /**
- * True where a row can be from a component the snapshot holds though no id finds it: one the org listed without an id,
- * or one it did not list and that came with another, such as a part in the file of its parent. The row names it by its
- * whole name or by the last part of it, since the API names a field without its object and an email template without
- * its folder, and with or without the ending of a custom name. A match says that the component may be the one of the
- * row, not that it is.
+ * True where a row whose id finds nothing can be from a component the snapshot holds. A match says that the component
+ * may be the one of the row, not that it is.
+ *
+ * A row can name any component of its type that the snapshot holds by its whole name: a type has one component of a
+ * name, so a row with that name and another id is of that component, under an id the listing did not give, or of one
+ * that was there before it. A component that no id finds, one the org listed without an id, or one it did not list and
+ * that came with another, such as a part in the file of its parent, is also named by the last part of its name, since
+ * the API names a field without its object and an email template without its folder, and with or without the ending of
+ * a custom name. A component the org listed with an id is not, or every template would stand for one of its name in
+ * another folder.
  */
-function heldWithoutId(
+function heldByName(
   listed: readonly ListedId[],
   held: () => Iterable<string>,
 ): (type: string, end: DependencyEnd) => boolean {
@@ -331,11 +341,14 @@ function heldWithoutId(
   const namesOf = (): Map<string, Set<string>> => {
     const made = new Map<string, Set<string>>();
     for (const key of held()) {
-      if (withId.has(key)) continue;
       const { name } = parseKey(key);
-      const last = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('/')) + 1);
       const ofType = made.get(typeOf(key)) ?? new Set<string>();
-      for (const one of [name, last, last.replace(/__[a-z0-9]+$/, '')]) ofType.add(one);
+      ofType.add(name);
+      if (!withId.has(key)) {
+        const last = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('/')) + 1);
+        ofType.add(last);
+        ofType.add(last.replace(/__[a-z0-9]+$/, ''));
+      }
       made.set(typeOf(key), ofType);
     }
     return made;
@@ -345,7 +358,14 @@ function heldWithoutId(
     const ofType = names.get(type);
     if (ofType === undefined) return false;
     const written = end.name.toLowerCase();
-    return ofType.has(written) || (end.namespace !== null && ofType.has(`${end.namespace.toLowerCase()}__${written}`));
+    const prefixed = end.namespace === null ? written : `${end.namespace.toLowerCase()}__${written}`;
+    // A record of a custom metadata type: the type of the row is the name of its type, which its whole name starts with.
+    const recordType = /^(.+)__mdt$/i.exec(end.type)?.[1]?.toLowerCase();
+    return (
+      ofType.has(written) ||
+      ofType.has(prefixed) ||
+      (recordType !== undefined && (ofType.has(`${recordType}.${written}`) || ofType.has(`${recordType}.${prefixed}`)))
+    );
   };
 }
 
@@ -744,7 +764,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   };
   /** True for the key of an object the analysis read as a custom setting. */
   const isSetting = (key: string): boolean => typeof components.get(key)?.attrs?.['customSettingsType'] === 'string';
-  const mayBeHeld = heldWithoutId(input.listed, () => components.keys());
+  const mayBeHeld = heldByName(input.listed, () => components.keys());
   /** What a class is below, also through classes between. A chain that comes back to a class ends there. */
   const ancestorsOf = (key: string): ReadonlySet<string> => {
     const above = new Set<string>();
@@ -794,11 +814,18 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     const to = match(row.to);
     if (from === null || to === null) {
       rowsNotMatched += 1;
-      // An id the org listed for two components is still an id it listed. A row from a flow carries the id of a
-      // version, and one the org did not name can be of a flow it listed (decision record 0067), so a flow is never
-      // told apart. A component the snapshot holds though no id finds it can be the one of the row. Any other id that
-      // matches nothing is of a component the org did not list and the snapshot does not hold.
-      if (from === null && row.from.type !== 'Flow' && !isListed(row.from.id) && !mayBeHeld(type, row.from)) {
+      // An id the org listed for two components is still an id it listed, and a row without an id says nothing of
+      // its component. A row from a flow carries the id of a version, and one the org did not name can be of a flow it
+      // listed (decision record 0067), so a flow is never told apart. A component the snapshot holds can be the one of
+      // the row where the row can name it. Any other id that matches nothing is of a component the org did not list
+      // and the snapshot does not hold.
+      const told =
+        from === null &&
+        row.from.id !== '' &&
+        row.from.type !== 'Flow' &&
+        !isListed(row.from.id) &&
+        !mayBeHeld(type, row.from);
+      if (told) {
         const id = `${type}\u0000${shortId(row.from.id)}`;
         const one = unlisted.get(id) ?? {
           type,
@@ -1052,7 +1079,9 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   // The reading asks for the rows of a type as the API writes it, so the scope names a type that way.
   const wholeTypes = new Set(input.scope?.wholeTypes ?? []);
   const unproven = new Set(input.scope?.unproven ?? []);
-  const readWhole = (written: string): boolean => wholeTypes.has(written) && !unproven.has(written);
+  // A reading that kept no scope and is whole read every row of every type, as a refresh takes it (decision record 0179).
+  const everyType = (input.scope ?? null) === null && input.readingWhole === true;
+  const readWhole = (written: string): boolean => everyType || (wholeTypes.has(written) && !unproven.has(written));
   const notListed = new Map<string, { components: number; rows: number; whole: boolean }>();
   // Two components the org did not list can have one name, as two templates of two folders: their pairs are one.
   const fromNotListed = new Map<string, NotListedPair>();
@@ -1131,7 +1160,7 @@ export function crossCheckIssues(result: CrossCheck, read: readonly string[]): A
   const notListed = result.fromNotListed.map(({ type, name, to }): AnalysisIssue => ({
     severity: 'warning',
     code: 'NOT_LISTED',
-    message: `Salesforce reports that "${name}", of the type ${type}, refers to ${to}. The org did not list "${name}", so the snapshot does not hold it.`,
+    message: `Salesforce reports that a component of the type ${type}, which it names "${name}", refers to ${to}. The org listed no component with its id, so the snapshot does not hold it.`,
     componentKey: null,
     details: { type, name, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
   }));
