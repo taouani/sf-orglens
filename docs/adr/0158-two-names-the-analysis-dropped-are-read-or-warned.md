@@ -4,6 +4,9 @@
 - Date: 2026-12-10
 - Decisions: none (issue 86, which work package 2 of the plan of the correctness gate corrects, with the choices the
   author made in it, which the maintainer can strike)
+- Changed by: [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md), in point 2: a value of
+  a field that no file defines is read as a text where the file of the record gives it the type `xsd:string`, and then
+  two names give no warning, and neither does a field as an account shows it that the snapshot holds
 
 ## Context
 

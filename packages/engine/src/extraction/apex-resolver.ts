@@ -353,6 +353,11 @@ interface Value {
   readonly maybeChild?: { readonly object: string; readonly name: Name; readonly made: readonly string[] };
   /** The texts the value can be, where it is a text and the code shows what of it (decision record 0090). */
   readonly texts?: Texts;
+  /**
+   * The value is a field of custom metadata that no file of the snapshot defines, whose texts the files of its records
+   * give (decision record 0224): a text or an id, of no type known here.
+   */
+  readonly byRecords?: true;
   /** The texts of the items of a list that the code writes out, as `new List<String>{ 'Invoice__c' }`. */
   readonly items?: readonly (Texts | undefined)[];
   /**
@@ -536,6 +541,12 @@ const REQUEST = 'httprequest';
 
 /** The methods of `String` that give a text, beside `valueOf`, which every primitive type has. */
 const TEXT_METHODS: ReadonlySet<string> = new Set(['escapesinglequotes', 'format', 'join']);
+
+/**
+ * The methods of a text that give the text changed in a way that keeps its names (`Resolver.ofText`). Of the types of
+ * Salesforce only a text has a method of one of these names.
+ */
+const KEEPS_NAMES: ReadonlySet<string> = new Set(['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart']);
 
 /** Whether a type is `Object`, which every value is of. */
 function isObjectType(type: Type): boolean {
@@ -3167,7 +3178,12 @@ class Resolver implements ApexResolver {
       at === undefined || (a.texts === undefined && b.texts === undefined)
         ? undefined
         : eitherText([under(this.textsOf(a, at.a), conditions[0]), under(this.textsOf(b, at.b), conditions[1])]);
-    const withTexts = texts === undefined ? {} : { texts };
+    // A field that only its records say is a text (decision record 0224) stays one beside `null` and beside a value
+    // of no type known here, since the two ways of a conditional are of one type, and it is none beside a value of a
+    // known type. Without such a field a value is none: a number beside `null` holds texts too, those of `null`.
+    const ways = [a, b].filter((one) => !isNull(one.type));
+    const byRecords = ways.some((one) => one.byRecords === true) && ways.every((one) => one.type.k === 'other');
+    const withTexts = texts === undefined ? {} : byRecords ? { texts, byRecords } : { texts };
     if (a.declared === undefined && b.declared === undefined) return { type, ...withTexts };
     return { type, declared: this.eitherType(a.declared ?? a.type, b.declared ?? b.type), ...withTexts };
   }
@@ -4005,9 +4021,12 @@ class Resolver implements ApexResolver {
         const right = this.ev(expr.right);
         if (expr.op === '??') return this.either(left, right, { a: expr.left, b: expr.right });
         const type = Resolver.operation(expr.op, left.type, right.type);
+        // A field of custom metadata that only its records say is a text (decision record 0224) is a text or an id:
+        // `+` with it gives a text, as `+` with a text does.
+        const text = left.byRecords === true || right.byRecords === true ? prim('string') : type;
         // `'SELECT ' + fields + ' FROM Invoice__c'` puts texts together.
-        if (expr.op.trim() !== '+' || type.k !== 'prim' || type.name !== 'string') return { type };
-        return { type, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
+        if (expr.op.trim() !== '+' || text.k !== 'prim' || text.name !== 'string') return { type };
+        return { type: text, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
       }
       case 'unary': {
         const steps = expr.op.includes('++') || expr.op.includes('--');
@@ -4785,8 +4804,12 @@ class Resolver implements ApexResolver {
           }
           if (method === 'valueof' && PRIMITIVES.has(named) && named !== 'object') return { type: prim(named) };
         }
-        if (type.k === 'prim' && type.name === 'string') return Resolver.ofText(target, method, values);
-        return VALUE;
+        // A field of custom metadata that only its records say is a text (decision record 0224) is one where the code
+        // calls a method on it that only a text has (`KEEPS_NAMES`). Any other method of it gives nothing, as before.
+        // No other value of no known type is one by such a method, also where it holds texts: a class that the
+        // snapshot does not hold can have a method of such a name of its own.
+        const isText = (type.k === 'prim' && type.name === 'string') || target.byRecords === true;
+        return isText ? Resolver.ofText(target, method, values) : VALUE;
       }
     }
   }
@@ -5023,7 +5046,7 @@ class Resolver implements ApexResolver {
           return undefined;
       }
     })();
-    if (!['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart'].includes(method)) return VALUE;
+    if (!KEEPS_NAMES.has(method)) return VALUE;
     // The text of a parameter in it is no longer the parameter as it is (decision record 0170).
     const all = changed === undefined ? undefined : distinct(changed.map(reshaped));
     return all === undefined ? { type } : { type, texts: all };
@@ -5674,8 +5697,10 @@ class Resolver implements ApexResolver {
 
   /**
    * A field of a record of a custom metadata type: the texts the records of the snapshot hold in it, which stand
-   * where the code reads it (decision record 0092). The field is a text by its file. A record of another object has
-   * no record of the snapshot. Where the code writes the field, the value is not used. Where the record is that of a
+   * where the code reads it (decision record 0092). The field is a text by its file, or its values are texts by the
+   * files of the records, where no file defines it (decision record 0224): then the type the code reads it with stays
+   * what it was, not known, so that a call is not chosen by it. A record of another object has no record of the
+   * snapshot. Where the code writes the field, the value is not used. Where the record is that of a
    * variable that is never assigned again (`subject`), each text is made under the condition that the variable holds
    * one of the records that hold it, so that it goes only with the fields of the same record (decision record 0171).
    */
@@ -5692,7 +5717,8 @@ class Resolver implements ApexResolver {
           : [{ param: subject, record: true, is: true, values: records, folded: true }],
       );
     });
-    return { type: prim('string'), texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts) };
+    const all = distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts);
+    return held.byFile ? { type: prim('string'), texts: all } : { ...value, texts: all, byRecords: true };
   }
 
   /** `fieldSets.getMap().get(name)` of a describe: a text names a field set of the object (decision record 0092). */

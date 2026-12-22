@@ -14,14 +14,17 @@ import { Reader, type ElementReading } from './objects.ts';
 import { textOf } from './values.ts';
 import { attributeOf, childOf, childrenOf, XSI_NAMESPACE, type XmlDocument, type XmlElement } from './xml.ts';
 
+/** The type the file gives a value, without its prefix: `string` of `xsd:string`. `undefined` where it gives none. */
+const typeOf = (value: XmlElement): string | undefined => {
+  const type = attributeOf(value, 'type', XSI_NAMESPACE)?.value.value.trim();
+  return type?.slice(type.indexOf(':') + 1);
+};
+
 /**
  * Whether a value is a text by its file: one of `xsd:string`, or of no type. A value the file gives another type, as
  * `xsd:boolean` or `xsd:double`, names nothing, also where the snapshot holds no file of its field (issue 86).
  */
-const isText = (value: XmlElement): boolean => {
-  const type = attributeOf(value, 'type', XSI_NAMESPACE)?.value.value.trim();
-  return type === undefined || type.slice(type.indexOf(':') + 1) === 'string';
-};
+const isText = (value: XmlElement): boolean => (typeOf(value) ?? 'string') === 'string';
 
 /**
  * What the element of a record says. `type` is the name of the custom metadata type the record is of, with its
@@ -40,6 +43,12 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
   const twice = new Set<string>();
   // The fields that an element gives no value.
   const empty = new Set<string>();
+  // The fields whose value, the first where a file gives two, the file gives the type `xsd:string`. Where no file
+  // that was read defines the field, nothing else says that it holds a text (decision record 0224).
+  const asText = new Set<string>();
+  // The fields whose value, the first again, the file gives no type. Of a field that no file defines, nothing says
+  // whether such a value is a text.
+  const noType = new Set<string>();
   for (const one of childrenOf(element, 'values')) {
     // A field without a value gives nothing. Salesforce writes an element for each field a record leaves out, and
     // the public codebases hold such elements with a value that is nil. They are no reference.
@@ -55,11 +64,16 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     reader.references.push({ form: 'path', start: type, names: [field], kind: 'references', via: 'listed-field' });
     const folded = foldName(field.name);
     const first = record.get(folded);
-    if (first === undefined) record.set(folded, text);
-    else if (first !== text) twice.add(folded);
+    const typed = value !== null && typeOf(value) === 'string';
+    if (first === undefined) {
+      record.set(folded, text);
+      if (typed) asText.add(folded);
+      else if (value !== null && typeOf(value) === undefined) noType.add(folded);
+    } else if (first !== text) twice.add(folded);
     const names = value !== null && isText(value) ? reader.namesIn(value) : null;
     if (names !== null) {
-      reader.references.push({ form: 'record-value', start: type, field: field.name, names, record, via: 'value' });
+      const of = { start: type, field: field.name, names, record, typed };
+      reader.references.push({ form: 'record-value', ...of, via: 'value' });
     }
   }
   for (const field of empty) if (record.has(field)) twice.add(field);
@@ -71,5 +85,7 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     formulas: [],
     values: record,
     ...(twice.size === 0 ? {} : { twice }),
+    ...(asText.size === 0 ? {} : { asText }),
+    ...(noType.size === 0 ? {} : { noType }),
   };
 }

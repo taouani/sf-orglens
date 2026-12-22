@@ -10,6 +10,9 @@
 - Changed by: [0223](0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md), in rules 2 and 6: a
   query of the type gives the records of the snapshot that can meet the conditions of its `WHERE` that are read, where
   it gave every record of the type
+- Changed by: [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md), in rule 1: a field that
+  no file of the snapshot defines is read as texts too, the values that the files of the records give the type
+  `xsd:string`, and its type in the code stays not known
 
 ## Context
 
