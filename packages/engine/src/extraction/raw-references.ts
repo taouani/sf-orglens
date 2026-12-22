@@ -108,6 +108,8 @@ export type Via =
   | 'import'
   /** A component that the markup of another holds, by its tag. */
   | 'tag'
+  /** A component that a selector of a style sheet of another names, by the name of its element. */
+  | 'selector'
   /** An object or a field that an attribute of a base component in markup names. */
   | 'attribute'
   /**

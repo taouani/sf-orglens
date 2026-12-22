@@ -7,6 +7,10 @@
 - Changes: [0094](0094-lightning-web-components.md), point 6: a style sheet of a bundle is read for what it imports;
   [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md), point 2: a style sheet that holds only `(hidden)`
   is looked at and counted
+- Changed by: [0225](0225-a-selector-of-a-style-sheet-names-a-component.md), in points 1 and 5, as choices of the author
+  of that record, which the maintainer can strike: the selectors of the rules of a style sheet are read too, for the
+  components they name by the name of their element, and the reader of the imports steps over the text of an address
+  without quotes and counts round and square brackets
 
 ## Context
 

@@ -301,7 +301,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, `extraction/styles.ts` what a style sheet imports at its start, `@import 'c/name'`,
   which refers to the component as an import of its module does, with the same origin and `via` (decision record 0194),
-  and `extraction/markup.ts` the elements of a template with their attributes. An import of an Apex method calls it, the
+  and the elements of components that the selectors of its rules name, `c-name`, which refer to the component with that
+  origin and the `via` `selector` (`readSelectors`, decision record 0225), and `extraction/markup.ts` the elements of a
+  template with their attributes. An import of an Apex method calls it, the
   `@AuraEnabled` one of its name where some are, an import of an object, a field, also across relationships, a label, a
   custom permission, a static resource, a message channel, by its name without the `__c` of the import, an asset file
   and a component of the project (`c/name`) refers to it, with the origin `parser:javascript` and the `via` `import`

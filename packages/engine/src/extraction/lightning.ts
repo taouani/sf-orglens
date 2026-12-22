@@ -1,9 +1,10 @@
 /**
  * What a Lightning web component refers to (decision record 0094): the JavaScript of its bundle for what it imports,
- * its style sheets for the style sheets they import (decision record 0194), and its templates for the components they
- * hold and the objects and fields that the attributes of base components name. The JavaScript is read for its imports
- * and for nothing else, a style sheet for its `@import` and for nothing else, and of a template only the names of
- * elements and a few attributes are read: no expression in braces.
+ * its style sheets for the style sheets they import (decision record 0194) and the components their selectors name
+ * (decision record 0225), and its templates for the components they hold and the objects and fields that the attributes
+ * of base components name. The JavaScript is read for its imports and for nothing else, a style sheet for its `@import`
+ * and the elements its selectors name and for nothing else, and of a template only the names of elements and a few
+ * attributes are read: no expression in braces.
  *
  * A reader here takes the names with their places out of one file. The names of objects, fields, labels, permissions
  * and components are resolved as every other reader's are (`raw-references.ts`). An Apex method is resolved against
@@ -16,7 +17,7 @@ import { readModule } from './javascript.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
-import { readStyle } from './styles.ts';
+import { readSelectors, readStyle } from './styles.ts';
 import { placesIn, valueOf, type NameAt } from './values.ts';
 import { attributeOf, childOf, childrenOf, sourceOf, type TextDocument, type XmlDocument } from './xml.ts';
 
@@ -280,13 +281,20 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
 }
 
 /**
- * Reads the imports of a style sheet of a Lightning web component (decision record 0194), at the start of the file. An
- * import of the style sheet of another component of the project (`@import 'c/name'`) refers to that component, as an
- * import of its module does, with the origin of the reader of modules and the `via` `import`: the compiler of Lightning
- * web components makes such an import an import of a module `[my reading]`. An import of a style sheet of the same
- * bundle (`./name.css`) gives nothing. Any other style sheet, a name that is not built like one or is written with an
- * escape, an import that names no style sheet by a string and one not written in small letters are not read, and a
- * warning says so.
+ * Reads a style sheet of a Lightning web component: its imports, at the start of the file (decision record 0194), and
+ * the components the selectors of its rules name (decision record 0225). An import of the style sheet of another
+ * component of the project (`@import 'c/name'`) refers to that component, as an import of its module does, with the
+ * origin of the reader of modules and the `via` `import`: the compiler of Lightning web components makes such an import
+ * an import of a module `[my reading]`. An import of a style sheet of the same bundle (`./name.css`) gives nothing. Any
+ * other style sheet, a name that is not built like one or is written with an escape, an import that names no style
+ * sheet by a string and one not written in small letters are not read, and a warning says so.
+ *
+ * A selector that names the element of a component of the project (`c-name`) refers to that component, with the same
+ * origin and the `via` `selector`, read in lower case as a tag of a template is. The element of a base component
+ * (`lightning-name`) gives nothing. An element of another namespace, a name that is not built like one, one written
+ * with an escape or after the `|` of a namespace of CSS, and the element of a component in the brackets of a
+ * pseudo-class that is not known here, in a selector that holds what no selector of CSS does or in the block of the
+ * rule of such a selector are not read, and a warning says so.
  */
 export function readLightningStyle(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -333,9 +341,106 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
       );
     }
   }
-  if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
-  return { references, apex: [], issues, whole: reading.stop === null };
+  const selectors = readSelectors(text);
+  /** What is not read of the selectors, by the index of each name, to be said in the order of the file. */
+  const unread: { index: number; issue: AnalysisIssue }[] = [];
+  const say = (index: number, written: string, message: string): void => {
+    unread.push({ index, issue: notRead(key, file, nameAt(written, index), message) });
+  };
+  for (const { name: written, start } of selectors.tags) {
+    // The name of an element is read in lower case, as HTML reads it: the letters A to Z, and no other.
+    const tag = lowered(written);
+    const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
+    if (NO_CUSTOM_ELEMENTS.has(tag)) {
+      // An element of SVG or MathML, which is that of no component.
+    } else if (tag.startsWith('c-')) {
+      const name = componentOfTag(tag.slice(2));
+      if (ONE_NAME.test(name)) {
+        references.push({
+          form: 'component',
+          type: 'LightningComponentBundle',
+          at: nameAt(written.slice(2), start + 2),
+          fullName: name,
+          via: 'selector',
+        });
+      } else {
+        say(start, written, `the selector ${shown} names no component in a form that is known here.`);
+      }
+    } else if (!tag.startsWith(OF_TEMPLATES.prefix)) {
+      say(
+        start,
+        written,
+        `the selector ${shown} names an element of a namespace that is not known here, so the component it names is not known.`,
+      );
+    }
+  }
+  for (const { what, start, end, within } of selectors.unread) {
+    const written = text.slice(start, end);
+    const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
+    if (what === 'escape') {
+      say(start, written, `the name of an element ${shown} is written with an escape, and is not read.`);
+    } else if (!lowered(written).startsWith('c-')) {
+      // Only the element of a component of the project is said: what such brackets hold may be no selector.
+    } else if (what === 'selector') {
+      say(
+        start,
+        written,
+        `${shown} stands in a selector that holds ${heldBy(within ?? '')} where no selector of CSS does, so it is not read as a component.`,
+      );
+    } else if (what === 'block') {
+      const rule =
+        within === undefined || within === ''
+          ? 'a block that has no selector'
+          : `the block of a rule whose selector holds ${heldBy(within)} where no selector of CSS does`;
+      say(start, written, `${shown} stands in ${rule}, so it is not read as a component.`);
+    } else if (what === 'prefix') {
+      say(start, written, `${shown} stands after the "|" of a namespace of CSS, and is not read as a component.`);
+    } else {
+      const brackets =
+        within === undefined || within === '' ? 'brackets' : `the brackets of "${cut(within, LONGEST_TEXT_SHOWN)}"`;
+      say(
+        start,
+        written,
+        `${shown} stands in ${brackets}, of which it is not known here whether they hold a selector, so it is not read as a component.`,
+      );
+    }
+  }
+  for (const { issue } of unread.sort((a, b) => a.index - b.index)) issues.push(issue);
+  // Both readers stop at what is not closed, and at the start of a file at the same place: it is said once.
+  const stops = [reading.stop, selectors.stop].filter((one) => one !== null).sort((a, b) => a.at - b.at);
+  const [stop] = stops;
+  if (stop !== undefined) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
+  return { references, apex: [], issues, whole: stop === undefined };
 }
+
+/**
+ * What a selector holds that none does, as a message says it: a string by what it is, a character that is not shown by
+ * its number, and anything else as written.
+ */
+function heldBy(within: string): string {
+  if (within === '"' || within === "'") return 'a string';
+  const code = within.charCodeAt(0);
+  if (code < 0x20 || code === 0x7f) return `the character U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+  return `"${within}"`;
+}
+
+/** A name in small letters as HTML and CSS fold the name of an element: the letters A to Z, and no other. */
+const lowered = (name: string): string => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+/**
+ * The names with a hyphen that are of elements of SVG and MathML. HTML keeps them from custom elements, so none is the
+ * element of a component.
+ */
+const NO_CUSTOM_ELEMENTS: ReadonlySet<string> = new Set([
+  'annotation-xml',
+  'color-profile',
+  'font-face',
+  'font-face-format',
+  'font-face-name',
+  'font-face-src',
+  'font-face-uri',
+  'missing-glyph',
+]);
 
 /** The start of the `datasource` of a property, or of an attribute of a design, that names an Apex class. */
 export const APEX_SOURCE = 'apex://';
@@ -550,6 +655,7 @@ export const NOT_CLOSED = {
   template: 'a template',
   expression: 'a regular expression',
   tag: 'a tag',
+  bracket: 'a bracket',
 } as const;
 
 /** The place of an index of a text. */

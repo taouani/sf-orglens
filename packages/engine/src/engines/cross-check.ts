@@ -473,7 +473,9 @@ function notReported(
   // the object of a base component or of an attribute, and a component in the markup. It does not report a field that
   // an attribute names, as `field-name` of a field of a form and `fields` of `force:recordData` do. Of a page, it
   // reports the controller, the extensions and the standard controller (decision record 0100). The fixture has no
-  // pair that only a text of the JavaScript of an Aura component names, so no reason is given for one.
+  // pair that only a text of the JavaScript of an Aura component names, so no reason is given for one. Nor has it one
+  // that only a selector of a style sheet of a Lightning web component names: the org of work package 5 of the
+  // correctness gate reported such a pair (decision record 0225).
   if (BUNDLES.has(type)) {
     return typeOf(to) === 'CustomField' && only(found.vias, 'attribute') ? 'field-attribute' : null;
   }
