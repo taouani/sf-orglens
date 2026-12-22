@@ -240,6 +240,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0225](0225-a-selector-of-a-style-sheet-names-a-component.md)                       | A selector of a style sheet of a Lightning web component names a component                                               | Accepted                                                               |            |
 | [0226](0226-a-component-the-org-did-not-list-is-named.md)                           | A component the org did not list is named, where Salesforce reports that it refers to a component of an answer           | Accepted                                                               |            |
 | [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md)         | The folders of Lightning email templates are listed under their second name                                              | Accepted                                                               |            |
+| [0228](0228-page-layouts-are-read.md)                                               | Page layouts are read                                                                                                    | Accepted                                                               |            |
 
 ## Writing a record
 

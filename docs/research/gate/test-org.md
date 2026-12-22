@@ -785,3 +785,40 @@ the comparison is not complete because of the analysis, only because the snapsho
 paragraphs *The snapshot*, *The cross-check* and *What moved* give for run 77 is the same in run 78, among them the 0
 pairs the cross-check missed, but the time of the snapshot, 282.4 seconds. The log counts 49 observations, as in run 77:
 7 warnings took the place of 7 errors.
+
+## 19. Run 81: the second folder name, the components the org did not list, and the layouts (records 0226 to 0228)
+
+Run 81 ran the step `read` on 22 December 2026 at 18:49 UTC, at the commit of pull request 304 (`d7d6b4e`). It is the
+first run with record [0226](../../adr/0226-a-component-the-org-did-not-list-is-named.md), which names a component the
+org did not list, and with record [0227](../../adr/0227-the-folders-of-lightning-email-templates-have-a-second-name.md),
+which lists the folders of email templates under a second name. Runs 79 and 80 were started by the schedule, which only
+logs in.
+
+**The second name** `[run 81]`. The listing of the test org is as in run 78: 2 folders of email templates, of which 1
+came back and the other is `unfiled$public`, and 30 email templates, all retrieved. No listing failed but that of
+`ContentWorkspace`, as before. The snapshot was `partial`, as before, and held the same 1,818 listed components and
+5,206 files. So a listing under `EmailTemplateFolder` did not fail the listing of this org and added no folder and no
+template. The log does not say whether the org answered the second name with a list or refused it with `INVALID_TYPE`:
+record 0227 takes both for an org without such folders. The snapshot made 434 requests to the Metadata API where that of
+run 78 made 421. The log does not say what each was, and the pull requests 261 to 304 lie between the two runs, so the
+13 are not explained here. What a retrieve hands out of a folder of a Lightning email template is not measured by this
+run: the listing shows no such folder in the test org.
+
+**The components the org did not list** `[run 81]`. The analysis has 6 warnings `NOT_LISTED`, all of the type
+`CustomApplication`: 6 rows of the Dependency API come from applications that the org did not list, as 6 pairs to a
+component the org listed, and the reading shows of every type that it read every row of such components. The log counts
+55 observations where run 78 counted 49: the 6 more are these `[my reading]`.
+
+**The layouts** `[run 81]`. The org lists 168 layouts and hands out all 168. 98 rows of the Dependency API are not
+compared because they come from a component of a type that is not analysed: 93 from a layout, 2 from a lookup filter and
+1 each from a Lightning page, a version of a prompt and a custom link. Run 78 gave the same two numbers of layouts.
+Record [0228](../../adr/0228-page-layouts-are-read.md) analyses layouts, so the first run of the step with it compares
+the 93 rows, which no run did.
+
+**The cross-check** `[run 81]`. 374 rows were compared, which are 372 pairs, the analysis has 356 of them, and it missed
+0, as in run 78.
+
+**What else differs from run 78, and was not looked into** `[run 81]`. The org was asked to describe 396 objects where
+it was 395, and described 348 where it was 347, with 8,069 fields where it was 8,027. The warnings `CODE_HIDDEN` are
+about 24 files where they were about 18. One reference of a flow to an object has two ways where it had one, and the
+analysis has 31 references of the kind `standard-object` where it had 30.

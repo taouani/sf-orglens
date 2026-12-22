@@ -250,11 +250,14 @@ describe('canonicalType', () => {
     expectInvalid(() => canonicalType('Static_Resource'));
   });
 
-  it('knows every type of the logic tier, and the five of the presentation tier it lists', () => {
+  it('knows every type of the logic tier, and the four of the presentation tier it lists', () => {
     // A type joins the tier with the version that analyses it, and the list of known types follows (decision record
-    // 0101): `apexpage:InvoiceList` names the page.
-    expect(KNOWN_TYPES).toEqual(
-      [...logicTierTypes(), 'FlexiPage', 'Layout', 'ListView', 'Report', 'SharingRules'].sort(),
+    // 0101): `apexpage:InvoiceList` names the page. A page layout was listed here until it joined the tier (decision
+    // record 0228).
+    expect(KNOWN_TYPES).toEqual([...logicTierTypes(), 'FlexiPage', 'ListView', 'Report', 'SharingRules'].sort());
+    expect(logicTierTypes()).toContain('Layout');
+    expect(buildKey({ type: 'layout', fullName: 'Invoice__c-Invoice Layout' })).toBe(
+      'Layout:invoice__c-invoice layout',
     );
     for (const type of logicTierTypes()) expect(canonicalType(type.toLowerCase())).toBe(type);
     expect(buildKey({ type: 'apexpage', fullName: 'InvoiceList' })).toBe('ApexPage:invoicelist');

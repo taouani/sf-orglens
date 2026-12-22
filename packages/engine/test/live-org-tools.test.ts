@@ -5113,12 +5113,12 @@ describe('reading an org that holds more than the fixture project', () => {
       // From a class of the org to a field of the org that the class does not name: a reference the analysis does
       // not have.
       dependencyRow(more, ['ApexClass', 'SecretPlan'], date),
-      // From a page layout of the org, of a type whose rows are not compared. The type is shown.
+      // From a Lightning page of the org, of a type whose rows are not compared. The type is shown.
       {
         ...dependencyRow(more, ['ApexClass', 'SecretPlan'], date),
-        MetadataComponentType: 'Layout',
-        MetadataComponentName: 'Secret_Plan__c-Secret Plan Layout',
-        MetadataComponentId: '00hxx0000000099AAA',
+        MetadataComponentType: 'FlexiPage',
+        MetadataComponentName: 'Secret_Plan_Record_Page',
+        MetadataComponentId: '0M0xx0000000099AAA',
       },
       // From a field of the org to a field of the fixture project: a reference the analysis does not have.
       dependencyRow(more, date, ['CustomField', 'Invoice__c.Amount__c']),
@@ -5144,7 +5144,7 @@ describe('reading an org that holds more than the fixture project', () => {
     await readOrg(log, { env: environment() });
     const output = text();
     expect(output).toContain(
-      'Rows that are not compared, from a component of a type that is not analysed: 2 ((a type that is not shown) (1), Layout (1)).',
+      'Rows that are not compared, from a component of a type that is not analysed: 2 ((a type that is not shown) (1), FlexiPage (1)).',
     );
     expect(output).toContain(
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',

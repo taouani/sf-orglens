@@ -58,6 +58,8 @@ const LOGIC_TIER: ReadonlySet<string> = new Set([
   'ApexComponent',
   // Added by record 0160, with the version that reads the Lightning pages an application assigns.
   'CustomApplication',
+  // Added by record 0228, with the version that reads page layouts.
+  'Layout',
 ]);
 
 /** Where a metadata type stands: in the logic tier, or in any other. */

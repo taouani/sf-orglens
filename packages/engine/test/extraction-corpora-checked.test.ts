@@ -237,11 +237,13 @@ describe('the entries of the public codebases that were checked by hand', () => 
           ).length,
           references: listing.entries.reduce((sum, entry) => sum + entry.references.length, 0),
           // Of the whole codebase. Every such warning of these codebases is about an entry, but for those of the
-          // Lightning web components, which the listing does not show (decision record 0094).
+          // Lightning web components and of the page layouts, which the listing does not show (decision records 0094
+          // and 0228).
           notFollowed: listing.analysis.issues.filter(
             (issue) =>
               issue.code === 'PATH_NOT_FOLLOWED' &&
-              issue.componentKey?.startsWith('LightningComponentBundle:') !== true,
+              issue.componentKey?.startsWith('LightningComponentBundle:') !== true &&
+              issue.componentKey?.startsWith('Layout:') !== true,
           ).length,
         }).toEqual(counts);
         // The listing shows a reference under an entry of its component by its `via`. So it shows every reference

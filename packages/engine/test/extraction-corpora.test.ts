@@ -22,6 +22,7 @@ import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FLOW_FOLDERS } from './corpora/listing.ts';
 import { scanNames } from './helpers/formula-scan.ts';
+import { viaOf } from './helpers/written-source.ts';
 import { secondOpinion, type PlainElement } from './helpers/xml-opinions.ts';
 
 const root = join(import.meta.dirname, '../../..');
@@ -311,7 +312,7 @@ interface Expected {
 const EXPECTED: Readonly<Record<string, Expected>> = {
   'apex-recipes': {
     components: 1195,
-    analysed: 67,
+    analysed: 76,
     withFormula: 1,
     references: {
       call: 920,
@@ -321,12 +322,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       field: 1197,
       // Each static resource a module imports, and the DataWeave resource of each `new` (decision record 0183).
       import: 8,
-      'listed-field': 19,
+      'listed-field': 91,
       lookup: 8,
       new: 408,
       object: 2,
       permission: 148,
       'record-of': 11,
+      'related-list': 3,
       soql: 420,
       sosl: 16,
       tab: 1,
@@ -340,12 +342,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'nebula-logger': {
     components: 3979,
-    analysed: 685,
+    analysed: 698,
     withFormula: 142,
     references: {
-      action: 1,
+      action: 3,
       'action-override': 11,
       attribute: 2,
+      button: 1,
       call: 13_766,
       'console-field': 2,
       'controlling-field': 3,
@@ -358,12 +361,15 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 7,
       formula: 387,
       import: 40,
-      'listed-field': 153,
+      'listed-field': 454,
       lookup: 17,
       new: 1302,
       permission: 364,
       'record-of': 55,
+      'related-list': 6,
+      'related-record': 2,
       soql: 1444,
+      sort: 5,
       summary: 16,
       tab: 10,
       tag: 10,
@@ -380,14 +386,15 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   npsp: {
     components: 29_761,
-    analysed: 1066,
+    analysed: 1112,
     withFormula: 176,
     references: {
-      action: 6,
+      action: 52,
       'action-override': 12,
       assignment: 19,
       // 45 are a page that a Visualforce page includes or takes as its template (decision record 0208).
       attribute: 217,
+      button: 39,
       call: 35_613,
       'controlling-field': 5,
       declaration: 407,
@@ -397,7 +404,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 11,
       formula: 70,
       import: 1672,
-      'listed-field': 2241,
+      'listed-field': 3385,
       lookup: 77,
       // Two name a static resource in an expression of an Aura component (decision record 0195), 52 a static resource
       // and two a page in an expression of a Visualforce page or component (decision record 0205), and 844 a label in
@@ -406,7 +413,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       new: 9043,
       object: 16,
       'record-of': 193,
+      'related-list': 41,
+      'related-record': 9,
       soql: 10_241,
+      sort: 5,
       sosl: 2,
       // The bundle of the tokens that a style sheet of an Aura component uses (decision record 0199).
       style: 1,
@@ -425,16 +435,19 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 318,
       'value-set': 2,
     },
-    // One `NAME_NOT_READ` is a component that a page creates with Lightning Out by a variable (decision record 0209).
-    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1871, RELATIONSHIP_GUESSED: 290 },
+    // One `NAME_NOT_READ` is a component that a page creates with Lightning Out by a variable (decision record 0209),
+    // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
+    // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
+    // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1876, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
     components: 3119,
-    analysed: 186,
+    analysed: 199,
     withFormula: 44,
     references: {
-      action: 4,
+      action: 22,
       'action-override': 26,
       assignment: 16,
       call: 2679,
@@ -448,7 +461,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 133,
       import: 321,
       join: 1,
-      'listed-field': 652,
+      'listed-field': 858,
       logo: 1,
       lookup: 26,
       'merge-field': 1,
@@ -456,7 +469,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       object: 14,
       permission: 338,
       'record-of': 27,
+      'related-list': 17,
+      'related-record': 1,
       soql: 759,
+      sort: 8,
       sosl: 4,
       tab: 7,
       tag: 66,
@@ -471,7 +487,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
     components: 1534,
-    analysed: 196,
+    analysed: 202,
     withFormula: 35,
     references: {
       action: 10,
@@ -479,6 +495,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       assignment: 2,
       // Three are a page that a Visualforce page includes (decision record 0208).
       attribute: 28,
+      button: 14,
       call: 1239,
       declaration: 9,
       'display-field': 7,
@@ -487,7 +504,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 11,
       formula: 43,
       join: 6,
-      'listed-field': 766,
+      'listed-field': 907,
       logo: 1,
       lookup: 10,
       // 51 name a static resource and nine a page in an expression of a Visualforce page or component (decision record
@@ -495,7 +512,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'merge-field': 634,
       new: 396,
       object: 4,
+      'related-list': 8,
+      'related-record': 1,
       soql: 1219,
+      sort: 3,
       summary: 24,
       tab: 6,
       // A Visualforce component that a page or a component holds (decision record 0205).
@@ -509,10 +529,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'outbound-funds': {
     components: 841,
-    analysed: 73,
+    analysed: 79,
     withFormula: 3,
     references: {
-      action: 1,
+      action: 13,
       'action-override': 13,
       assignment: 3,
       attribute: 1,
@@ -523,13 +543,15 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 3,
       formula: 3,
       join: 4,
-      'listed-field': 167,
+      'listed-field': 308,
       logo: 1,
       lookup: 15,
       'merge-field': 12,
       new: 74,
       object: 6,
+      'related-list': 8,
       soql: 90,
+      sort: 3,
       summary: 6,
       tab: 4,
       tag: 1,
@@ -543,11 +565,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
     components: 444,
-    analysed: 76,
+    analysed: 83,
     withFormula: 23,
     references: {
       // The second is the prompt template of an action (record 0164).
-      action: 2,
+      action: 10,
       'action-override': 5,
       assignment: 10,
       attribute: 8,
@@ -558,6 +580,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 11,
       formula: 42,
       import: 18,
+      'listed-field': 117,
       logo: 1,
       lookup: 6,
       new: 45,
@@ -567,9 +590,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       path: 4,
       permission: 173,
       record: 1,
+      'related-list': 6,
+      'related-record': 7,
       // The three components that the rules of one style sheet are of (decision record 0225).
       selector: 3,
       soql: 109,
+      sort: 1,
       summary: 6,
       tab: 5,
       tag: 7,
@@ -585,7 +611,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   eda: {
     components: 11_868,
-    analysed: 492,
+    analysed: 530,
     withFormula: 90,
     references: {
       'action-override': 10,
@@ -597,13 +623,16 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       field: 20_566,
       formula: 76,
       import: 401,
-      'listed-field': 32,
+      'listed-field': 685,
       lookup: 69,
       // One is a label in an expression of a Visualforce page (decision record 0208).
       'merge-field': 188,
       new: 4088,
       'record-of': 2,
+      'related-list': 38,
+      'related-record': 6,
       soql: 5692,
+      sort: 1,
       tab: 6,
       tag: 145,
       // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
@@ -611,7 +640,9 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 1757,
       type: 12_949,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 444 },
+    // Four `PATH_NOT_FOLLOWED` are custom columns of a related list of Salesforce in a page layout (decision record
+    // 0228).
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 448 },
   },
 };
 
@@ -1588,6 +1619,308 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
   },
 };
 
+/** A column of a related list that Salesforce names by a code of its own, such as `NAME` or `OPPORTUNITY.AMOUNT`. */
+const COLUMN_CODE = /^[A-Z0-9_.]+$/;
+
+/** What the second opinion of a layout is told of the rest of the snapshot, which the file of a layout does not say. */
+interface AroundALayout {
+  /** Whether a file of the snapshot defines the quick action of this name. */
+  readonly definesAction: (name: string) => boolean;
+  /**
+   * The fields of an object whose files say that they lead to another object, each with the objects it names in
+   * `referenceTo` and whether its type is `MasterDetail`, read from the files of the fields with regular expressions.
+   */
+  readonly lookupsOf: (
+    object: string,
+  ) => readonly { readonly name: string; readonly leadsTo: readonly string[]; readonly master: boolean }[];
+}
+
+/**
+ * What the second opinion finds in the file of a page layout, from what `fast-xml-parser` reads of it (decision record
+ * 0228): for each name the reader gives a reference for, the way of the reference and what it names, as the folded key
+ * of its target, and for each name it cannot follow, the code of the warning. The object of a layout is the name of its
+ * file before the first hyphen, and a case for `CaseClose`. A related list of a lookup field has a name of two parts,
+ * and only its columns and buttons are of a known object. A column with an object in front is shown through a field of
+ * the child object that leads to that object: the second opinion names each field that the files of the fields say so
+ * of, other than the field the list is made of. It gives the warning where the files name every field of the child
+ * object, neither a master-detail field nor the field the list is made of leads to the object, and another field of the
+ * child object leads elsewhere.
+ * What the second opinion has no count for, a layout whose name starts with no object, the actions of a related list,
+ * an action of a type that is not known and the components of a console, it names as not counted: no layout of the
+ * codebases holds one, and the test fails where one does.
+ */
+function namedBySecondOpinionOfALayout(text: string, file: string, around: AroundALayout): Record<string, number> {
+  const top = secondOpinion(text);
+  const found: string[] = [];
+  const fileName = decodeURIComponent(file.slice(file.lastIndexOf('/') + 1).replace(/\.layout(?:-meta\.xml)?$/, ''));
+  const first = fileName.includes('-') ? fileName.slice(0, fileName.indexOf('-')) : '';
+  // The layout of the page that closes a case shows a case, as the documentation of the type names it. No layout of
+  // the codebases has one of the other names that are no object.
+  const own = first.toLowerCase() === 'caseclose' ? 'Case' : first;
+  if (['', 'personaccount', 'caseinteraction', 'useralt', 'global'].includes(own.toLowerCase())) {
+    found.push(`not counted: a layout of the name ${own}`);
+  }
+  const to = (way: string, type: string, name: string): string => `${way} ${type}:${name}`.toLowerCase();
+  const fieldOf = (way: string, object: string, name: string): string => to(way, 'CustomField', `${object}.${name}`);
+  const all = (of: PlainElement | undefined, local: string): PlainElement[] =>
+    of?.children.filter((child) => child.name === local) ?? [];
+  const one = (of: PlainElement | undefined, local: string): PlainElement | undefined => all(of, local)[0];
+  const named = (of: PlainElement | undefined, local: string): string => (of === undefined ? '' : textIn(of, local));
+  const textOf = (of: PlainElement): string => of.text?.trim() ?? '';
+  const item = (of: PlainElement | undefined): void => {
+    if (named(of, 'field') !== '') found.push(fieldOf('listed-field', own, named(of, 'field')));
+    if (named(of, 'customLink') !== '') found.push(to('button', 'WebLink', `${own}.${named(of, 'customLink')}`));
+    for (const [local, type] of [
+      ['page', 'ApexPage'],
+      ['scontrol', 'Scontrol'],
+      ['canvas', 'ConnectedApp'],
+    ] as const) {
+      if (named(of, local) !== '') found.push(to('layout-item', type, named(of, local)));
+    }
+    // The card and the panels of the social accounts of a record are of Salesforce. Any other component, the report of
+    // a chart and an asset of Analytics are not read.
+    const component = named(of, 'component').toLowerCase();
+    if (
+      component !== '' &&
+      !['sfa:socialcard', 'sfa:socialpanel', 'runtime_sales_social:socialpanel'].includes(component)
+    ) {
+      found.push('NAME_NOT_READ');
+    }
+    if (named(one(of, 'reportChartComponent'), 'reportName') !== '') found.push('NAME_NOT_READ');
+    if (named(one(of, 'analyticsCloudComponent'), 'devName') !== '') found.push('NAME_NOT_READ');
+  };
+  const relatedList = (list: PlainElement): void => {
+    const [child, lookup, more] = named(list, 'relatedList').split('.');
+    const ofLookup = child !== undefined && lookup !== undefined && more === undefined;
+    if (ofLookup) found.push(fieldOf('related-list', child, lookup));
+    const others = new Set<string>();
+    for (const [local, way] of [
+      ['fields', 'listed-field'],
+      ['sortField', 'sort'],
+    ] as const) {
+      for (const column of all(list, local)) {
+        const written = textOf(column);
+        if (written === '' || COLUMN_CODE.test(written)) continue;
+        const [first = '', after] = written.split('.');
+        if (after !== undefined) {
+          // A field of another object, unless a code of Salesforce stands after the object.
+          if (!COLUMN_CODE.test(after)) found.push(fieldOf(way, first, after));
+          if (ofLookup) others.add(first.toLowerCase());
+        } else if (ofLookup) found.push(fieldOf(way, child, written));
+        // A custom field of an object that the name of a list of Salesforce does not tell.
+        else if (written.includes('__')) found.push('PATH_NOT_FOLLOWED');
+      }
+    }
+    if (ofLookup) {
+      // The fields of the child object through which the list shows the other objects.
+      const lookups = around.lookupsOf(child);
+      const ofTheList = lookups.filter((field) => field.name.toLowerCase() === lookup.toLowerCase());
+      const rest = lookups.filter((field) => !ofTheList.includes(field));
+      for (const other of others) {
+        // A column with the object of the list in front is a field of that object.
+        if (other === child.toLowerCase()) continue;
+        const leads = (field: (typeof lookups)[number]): boolean =>
+          field.leadsTo.some((name) => name.toLowerCase() === other);
+        found.push(...rest.filter(leads).map((field) => fieldOf('related-record', child, field.name)));
+        // The files name every field of a custom object whose field of the list has a file, but those of Salesforce
+        // that lead to who owns, made or changed a record and to its record type. Where they do, and neither a
+        // master-detail field nor the field of the list leads to the object, another field can.
+        const everyField =
+          child.includes('__') && ofTheList.length > 0 && !['user', 'group', 'recordtype'].includes(other);
+        const told = ofTheList.some(leads) || rest.some((field) => field.master && leads(field));
+        if (everyField && !told && rest.some((field) => !leads(field))) found.push('PATH_NOT_FOLLOWED');
+      }
+    }
+    for (const button of all(list, 'customButtons')) {
+      found.push(ofLookup ? to('button', 'WebLink', `${child}.${textOf(button)}`) : 'NAME_NOT_READ');
+    }
+  };
+  for (const section of all(top, 'layoutSections')) {
+    for (const column of all(section, 'layoutColumns')) for (const each of all(column, 'layoutItems')) item(each);
+  }
+  for (const each of all(one(top, 'relatedContent'), 'relatedContentItems')) item(one(each, 'layoutItem'));
+  const mini = one(top, 'miniLayout');
+  for (const each of all(mini, 'fields'))
+    if (textOf(each) !== '') found.push(fieldOf('listed-field', own, textOf(each)));
+  for (const list of all(mini, 'relatedLists')) relatedList(list);
+  for (const each of all(top, 'multilineLayoutFields')) {
+    if (textOf(each) !== '') found.push(fieldOf('listed-field', own, textOf(each)));
+  }
+  // A lookup field whose record the mini view shows.
+  for (const each of all(top, 'relatedObjects')) {
+    if (textOf(each) !== '') found.push(fieldOf('related-record', own, textOf(each)));
+  }
+  for (const each of all(one(top, 'summaryLayout'), 'summaryLayoutItems')) {
+    if (named(each, 'field') !== '') found.push(fieldOf('listed-field', own, named(each, 'field')));
+    if (named(each, 'customLink') !== '') found.push(to('button', 'WebLink', `${own}.${named(each, 'customLink')}`));
+  }
+  for (const each of all(top, 'customButtons')) {
+    if (textOf(each) !== '') found.push(to('button', 'WebLink', `${own}.${textOf(each)}`));
+  }
+  for (const list of all(top, 'relatedLists')) relatedList(list);
+  // An action of the feed, such as `FeedItem.TextPost`, is one that Salesforce provides and no quick action of the
+  // metadata, unless a file of the snapshot defines it.
+  const action = (written: string): void => {
+    if (written === '') return;
+    if (written.toLowerCase().startsWith('feeditem.') && !around.definesAction(written)) return;
+    found.push(to('action', 'QuickAction', written));
+  };
+  for (const each of all(one(top, 'quickActionList'), 'quickActionListItems')) action(named(each, 'quickActionName'));
+  const actions = one(top, 'platformActionList');
+  if (one(actions, 'relatedSourceEntity') !== undefined) found.push('not counted: relatedSourceEntity');
+  for (const each of all(actions, 'platformActionListItems')) {
+    const type = named(each, 'actionType').toLowerCase();
+    if (type === 'quickaction') action(named(each, 'actionName'));
+    else if (type === 'custombutton') found.push(to('button', 'WebLink', `${own}.${named(each, 'actionName')}`));
+    else if (type !== 'standardbutton' && type !== 'productivityaction') found.push(`not counted: an action ${type}`);
+  }
+  // The feed: a Visualforce page beside it, and a filter of its own, which is not read.
+  const feed = one(top, 'feedLayout');
+  for (const side of ['leftComponents', 'rightComponents']) {
+    for (const each of all(feed, side)) {
+      if (named(each, 'page') !== '') found.push(to('layout-item', 'ApexPage', named(each, 'page')));
+    }
+  }
+  for (const each of all(feed, 'feedFilters')) if (named(each, 'feedFilterName') !== '') found.push('NAME_NOT_READ');
+  if (one(top, 'customConsoleComponents') !== undefined) found.push('not counted: customConsoleComponents');
+  return counted(found);
+}
+
+/**
+ * What the analysis gave on 22 December 2026 for the page layouts of the package folders of each codebase (decision
+ * record 0228): 138 layouts, each read, none with an error.
+ *
+ * - `references`: the references by their way, the type of their target and its resolution, and their confidence where
+ *   it is not `confirmed`. Every one is of the origin `parser:xml`. `listed-field` is a field of a section, of the
+ *   compact views or a column of a related list, `sort` the field a related list is sorted by, `related-list` the
+ *   lookup field that makes a related list, `button` a custom button or link, and `action` a quick action.
+ *   `related-record` is a lookup field whose record the layout shows: one that the mini view names, which is
+ *   `confirmed`, and the field through which a related list shows a column of another object, which the layout does not
+ *   name: the 7 of them are `probable`, since each is the one master-detail field of the child object that leads there.
+ *   An `external` target is a standard field, or a field or a button of a package that the codebase builds on and holds
+ *   no file of. The 8 `unresolved` quick actions
+ *   of Coral Cloud are actions that Salesforce provides for a standard object or for every object, such as `NewTask`
+ *   and `Case.LogACall`, which the codebase holds no file of. One layout of PMM holds the panel of the social accounts
+ *   of a record, a component of Salesforce, and one of Coral Cloud a feed with the components and the filters of
+ *   Salesforce: both give nothing. No layout of the codebases holds a Visualforce page, an s-control, a canvas app,
+ *   another component, a chart of a report, a filter of the feed of its own, the actions of a related list or the
+ *   components of a console: those are held by the tests of the reader alone (`extraction-layouts.test.ts`).
+ * - `issues`: the 3 `NAME_NOT_READ` of NPSP are custom buttons of a related list of Salesforce, and the 4
+ *   `PATH_NOT_FOLLOWED` of EDA custom columns of one: the name of such a list does not say which object it shows, so
+ *   neither is followed. The 5 `PATH_NOT_FOLLOWED` of NPSP are columns of an account in the related list of an object
+ *   whose fields lead to a contact and to an opportunity only: the account is two steps away.
+ *
+ * The second opinion gives, for every file, each name with the way of its reference and the folded key of what it
+ * names, or the code of its warning, so that a field read on the wrong object fails the file. When the reader was
+ * written, a script of Python, with the XML reader of its standard library, counted the ways and the codes over the
+ * files of each codebase, and gave the same numbers as the first form of the second opinion, which counted no more.
+ */
+interface ExpectedLayouts {
+  readonly layouts: number;
+  readonly references: Readonly<Record<string, number>>;
+  readonly issues: Readonly<Record<string, number>>;
+}
+const LAYOUTS: Readonly<Record<string, ExpectedLayouts>> = {
+  'apex-recipes': {
+    layouts: 9,
+    references: {
+      'listed-field CustomField external': 54,
+      'listed-field CustomField resolved': 18,
+      'related-list CustomField resolved': 3,
+    },
+    issues: {},
+  },
+  'nebula-logger': {
+    layouts: 13,
+    references: {
+      'action QuickAction resolved': 2,
+      'button WebLink resolved': 1,
+      'listed-field CustomField external': 60,
+      'listed-field CustomField resolved': 241,
+      'related-list CustomField resolved': 6,
+      'related-record CustomField resolved probable': 2,
+      'sort CustomField resolved': 5,
+    },
+    issues: {},
+  },
+  npsp: {
+    layouts: 46,
+    references: {
+      'action QuickAction resolved': 46,
+      'button WebLink external': 9,
+      'button WebLink resolved': 30,
+      'listed-field CustomField external': 522,
+      'listed-field CustomField resolved': 622,
+      'related-list CustomField external': 11,
+      'related-list CustomField resolved': 30,
+      'related-record CustomField external': 9,
+      'sort CustomField external': 2,
+      'sort CustomField resolved': 3,
+    },
+    issues: { NAME_NOT_READ: 3, PATH_NOT_FOLLOWED: 5 },
+  },
+  pmm: {
+    layouts: 13,
+    references: {
+      'action QuickAction resolved': 18,
+      'listed-field CustomField external': 70,
+      'listed-field CustomField resolved': 136,
+      'related-list CustomField resolved': 17,
+      'related-record CustomField external': 1,
+      'sort CustomField resolved': 8,
+    },
+    issues: {},
+  },
+  'volunteers-for-salesforce': {
+    layouts: 6,
+    references: {
+      'button WebLink resolved': 14,
+      'listed-field CustomField external': 33,
+      'listed-field CustomField resolved': 108,
+      'related-list CustomField resolved': 8,
+      'related-record CustomField resolved probable': 1,
+      'sort CustomField resolved': 3,
+    },
+    issues: {},
+  },
+  'outbound-funds': {
+    layouts: 6,
+    references: {
+      'action QuickAction resolved': 12,
+      'listed-field CustomField external': 26,
+      'listed-field CustomField resolved': 115,
+      'related-list CustomField resolved': 8,
+      'sort CustomField resolved': 3,
+    },
+    issues: {},
+  },
+  'coral-cloud': {
+    layouts: 7,
+    references: {
+      'action QuickAction unresolved': 8,
+      'listed-field CustomField external': 52,
+      'listed-field CustomField resolved': 65,
+      'related-list CustomField resolved': 6,
+      'related-record CustomField external': 2,
+      'related-record CustomField resolved': 1,
+      'related-record CustomField resolved probable': 4,
+      'sort CustomField resolved': 1,
+    },
+    issues: {},
+  },
+  eda: {
+    layouts: 38,
+    references: {
+      'listed-field CustomField external': 186,
+      'listed-field CustomField resolved': 467,
+      'related-list CustomField resolved': 38,
+      'related-record CustomField external': 6,
+      'sort CustomField resolved': 1,
+    },
+    issues: { PATH_NOT_FOLLOWED: 4 },
+  },
+};
+
 describe('the analysis of the public codebases', () => {
   // Without the codebases: the table of the sharing adds up to what finding 6 counted in them.
   it('has a table of the sharing whose words add up to what finding 6 of the Phase 4 plan counts', () => {
@@ -1681,6 +2014,87 @@ describe('the analysis of the public codebases', () => {
           references: components.references,
           issues: {},
         });
+        // What the page layouts name (decision record 0228): every layout is read, each name of a file is a reference of
+        // the way the second opinion says, or the warning it says, and every reference is confirmed and read from XML.
+        const layouts = analysis.components.filter((one) => one.key.startsWith('Layout:'));
+        const issuesOf = (one: AnalysedComponent): string[] =>
+          analysis.issues.filter((issue) => issue.componentKey === one.key).map((issue) => issue.code);
+        expect(layouts.filter((one) => one.attrs === null).map((one) => one.key)).toEqual([]);
+        // What the file of a layout does not say: the quick actions the snapshot defines, by the keys of the components
+        // its files were resolved into, and where the lookup fields of an object lead, by the files of its fields.
+        const lookups = new Map<string, { name: string; leadsTo: string[]; master: boolean }[]>();
+        const lookup = (object = '', field = '', text = ''): void => {
+          const to = [...text.matchAll(/<referenceTo>([^<]+)</g)].map((match) => match[1] ?? '');
+          if (to.length === 0) return;
+          lookups.set(object.toLowerCase(), [
+            ...(lookups.get(object.toLowerCase()) ?? []),
+            { name: field, leadsTo: to, master: /<type>\s*MasterDetail\s*</.test(text) },
+          ]);
+        };
+        const filesOfFields = new Set(
+          analysis.components
+            .filter((one) => one.key.startsWith('CustomField:'))
+            .map((one) => one.definition?.path ?? ''),
+        );
+        for (const path of filesOfFields) {
+          // A field has a file of its own, or stands in the file of its object, as a codebase in the metadata format
+          // holds it.
+          const ofField = /(?:^|\/)objects\/([^/]+)\/fields\/([^/]+)\.field-meta\.xml$/.exec(path);
+          const ofObject = /(?:^|\/)objects\/([^/]+)\.object$/.exec(path);
+          if (ofField === null && ofObject === null) continue;
+          const text = readFileSync(join(corpora, name, path), 'utf8');
+          if (ofField !== null) lookup(ofField[1], ofField[2], text);
+          else {
+            for (const [, block = ''] of text.matchAll(/<fields>([\s\S]*?)<\/fields>/g)) {
+              lookup(ofObject?.[1], /<fullName>([^<]+)</.exec(block)?.[1], block);
+            }
+          }
+        }
+        const actionsDefined = new Set(
+          analysis.components.filter((one) => one.key.startsWith('QuickAction:')).map((one) => one.key.toLowerCase()),
+        );
+        const around: AroundALayout = {
+          definesAction: (action) => actionsDefined.has(`quickaction:${action.toLowerCase()}`),
+          lookupsOf: (object) => lookups.get(object.toLowerCase()) ?? [],
+        };
+        for (const one of layouts) {
+          const file = one.definition?.path ?? '';
+          expect({
+            file,
+            names: counted([
+              ...one.references.map(
+                (reference) =>
+                  `${viaOf(reference)} ${(reference.to ?? `${reference.toType}:${reference.toNameRaw}`).toLowerCase()}`,
+              ),
+              ...issuesOf(one),
+            ]),
+          }).toEqual({
+            file,
+            names: namedBySecondOpinionOfALayout(readFileSync(join(corpora, name, file), 'utf8'), file, around),
+          });
+        }
+        expect({
+          layouts: layouts.length,
+          references: counted(
+            layouts
+              .flatMap((one) => one.references)
+              .map(
+                (one) =>
+                  `${viaOf(one)} ${one.toType} ${one.resolution}${one.confidence === 'confirmed' ? '' : ` ${one.confidence}`}`,
+              ),
+          ),
+          issues: counted(layouts.flatMap(issuesOf)),
+        }).toEqual(LAYOUTS[name]);
+        // Only the field through which a related list shows another object is less than confirmed: the layout names
+        // the object, and the files of the fields say which field leads there.
+        expect(
+          layouts
+            .flatMap((one) => one.references)
+            .filter(
+              (one) =>
+                one.origin !== 'parser:xml' || (one.confidence !== 'confirmed' && viaOf(one) !== 'related-record'),
+            ),
+        ).toEqual([]);
         expect([analysis.work[4]?.components, analysis.work[5]?.components]).toEqual([
           lightning.scripts + aura.scripts,
           lightning.templates + aura.markup + pages.pages + components.pages,

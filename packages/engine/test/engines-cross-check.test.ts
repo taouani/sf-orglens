@@ -241,7 +241,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       // A component the org listed, to a component it did not list: no component is missing from the snapshot.
       row(total, { ...amount, id: '00Nxx0000000996AAA' }),
       // A type the analysis does not read is counted with its type, and is none of these.
-      row({ type: 'Layout', id: '00hxx0000000901AAA', name: 'Invoice Layout', namespace: null }, amount),
+      row({ type: 'FlexiPage', id: '0M0xx0000000901AAA', name: 'Invoice_Board', namespace: null }, amount),
       // A row from a flow carries the id of a version. One the org did not name can be of a flow it listed.
       row({ type: 'Flow', id: '301xx0000000901AAA', name: 'Invoice_After_Save', namespace: null }, amount),
       // A field that came with its object and that the org did not list: the snapshot holds it, and the row names it
@@ -537,6 +537,53 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       row(end('CustomField', 'Invoice__c.Total__c'), { ...end('CustomField', 'Invoice__c.Amount__c'), type: 'Odd' }),
     ];
     expect(crossCheck({ ...input(odd, analysis), listed })).toMatchObject({ rowsNotMatched: 1, rowsCompared: 0 });
+  });
+
+  it('compares the rows from a page layout, and counts what no row reports of one (decision record 0228)', () => {
+    const LAYOUT = key('Layout', 'Invoice__c-Invoice Layout');
+    const LINK = key('WebLink', 'Invoice__c.Print_Slip');
+    const listed: ListedId[] = [
+      ...LISTED,
+      { type: 'Layout', fullName: 'Invoice__c-Invoice Layout', id: '00hxx0000000001AAA' },
+      { type: 'WebLink', fullName: 'Invoice__c.Print_Slip', id: '00bxx0000000001AAA' },
+    ];
+    const layout: DependencyEnd = { type: 'Layout', id: '00hxx0000000001AAA', name: 'Invoice Layout', namespace: null };
+    const link: DependencyEnd = { type: 'WebLink', id: '00bxx0000000001AAA', name: 'Print_Slip', namespace: null };
+    const shown = (to: ComponentKey, via: string, more: Partial<Reference> = {}): Reference =>
+      reference(LAYOUT, to, { origin: 'parser:xml', attrs: { via }, ...more });
+    const read = component(LAYOUT, {}, [
+      shown(AMOUNT, 'listed-field'),
+      shown(TOTAL, 'sort'),
+      shown(LINK, 'button', { kind: 'references' }),
+      shown(ACCOUNT_NAME, 'listed-field', { resolution: 'external' }),
+    ]);
+    const types = [...TYPES, 'Layout'];
+    const compare = (rows: readonly DependencyRow[]): CrossCheck =>
+      crossCheck({ ...input(rows, [read]), listed, analysedTypes: types });
+    // A row for a field the layout shows and for a link agrees.
+    const result = compare([
+      row(layout, end('CustomField', 'Invoice__c.Amount__c')),
+      row(layout, link),
+      row(layout, end('CustomField', 'Invoice__c.Status__c')),
+    ]);
+    expect(result).toMatchObject({
+      rowsCompared: 3,
+      agreed: 2,
+      // A field that Salesforce reports and the reader gave no reference to: a column of a related list of
+      // Salesforce, for one.
+      missed: [{ from: LAYOUT, to: STATUS }],
+      onlyOrgLens: [],
+    });
+    // What no row reports of a layout is counted, not listed: an org reported a row for some fields a layout shows
+    // and none for others.
+    expect(result.notReported).toEqual([
+      { reason: 'other', pairs: 1 },
+      { reason: 'standard-field', pairs: 1 },
+    ]);
+    // The type is one the analysis reads, so the pair it lacks is an error of the analysis.
+    expect(
+      crossCheckIssues(result, types).map(({ severity, code, details }) => ({ severity, code, ...details })),
+    ).toEqual([{ severity: 'error', code: 'REFERENCE_MISSED', from: LAYOUT, to: STATUS, origin: 'dependency-api' }]);
   });
 
   it('counts a row to an object as covered when the analysis has a reference to a part of that object', () => {

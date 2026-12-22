@@ -78,12 +78,14 @@ export interface ParsedKey {
  * upper-case letter followed by letters and digits) and is kept as given, so
  * that a new Salesforce metadata type never needs a change here to get a key.
  *
- * They are the types of the logic tier (`tiers.ts`) and five types of the
+ * They are the types of the logic tier (`tiers.ts`) and four types of the
  * presentation tier that the plan covers later, listed so that their keys are
- * spelled one way from the start (decision record 0101).
+ * spelled one way from the start (decision record 0101). A page layout was the
+ * fifth, until the version that reads it took it into the logic tier (decision
+ * record 0228).
  */
 export const KNOWN_TYPES: readonly string[] = [
-  ...new Set([...logicTierTypes(), 'FlexiPage', 'Layout', 'ListView', 'Report', 'SharingRules']),
+  ...new Set([...logicTierTypes(), 'FlexiPage', 'ListView', 'Report', 'SharingRules']),
 ].sort();
 
 const KNOWN_TYPE_BY_FOLDED_NAME = new Map<string, string>(KNOWN_TYPES.map((type) => [type.toLowerCase(), type]));

@@ -20,11 +20,12 @@ import {
   PERSON_ACCOUNT_FIELD,
   walkPath,
   type FieldFacts,
+  type LookupOf,
   type ObjectModel,
   type PathHint,
   type Target,
 } from './model.ts';
-import { geolocationField } from './names.ts';
+import { geolocationField, isCustomName } from './names.ts';
 import type { NameAt } from './values.ts';
 
 /**
@@ -59,12 +60,14 @@ export type Via =
   | 'assignment'
   /** In a flow: a field a query asks for or stores. */
   | 'output'
+  /** A field that records are sorted by: of a query of a flow, and of a related list of a page layout. */
   | 'sort'
   /** The date field a scheduled path, a time trigger or the due date of a task counts from. */
   | 'time'
   /**
    * What a flow starts: an Apex class, a subflow, an alert. What a workflow rule starts: an action of its object.
-   * What a quick action opens: a flow, a component, a page, a canvas app.
+   * What a quick action opens: a flow, a component, a page, a canvas app. A quick action a page layout shows among
+   * its actions, or a component of a console runs (decision record 0228).
    */
   | 'action'
   /** The email template of an alert and of a quick action that sends email, and the letterhead of a template. */
@@ -73,7 +76,8 @@ export type Via =
   | 'attachment'
   /**
    * A field in a list: of the recipients of an alert, of the fields an outbound message sends, of the picklists
-   * of a record type, of a field set, or of the fields a record of a custom metadata type gives a value.
+   * of a record type, of a field set, or of the fields a record of a custom metadata type gives a value. A field a
+   * page layout shows, and a column of a related list of it (decision record 0228).
    */
   | 'listed-field'
   /**
@@ -143,6 +147,20 @@ export type Via =
   | 'console-field'
   /** The static resource a quick action shows as its icon. */
   | 'icon'
+  /** A custom button or link that a page layout shows: of its own object, or of the object of a related list. */
+  | 'button'
+  /** The lookup or master-detail field whose related list a page layout shows. */
+  | 'related-list'
+  /**
+   * A lookup or master-detail field whose record a page layout shows something of: in the mini view or in a component
+   * of a console, or in a column of a related list that shows a field of another object than the one it lists.
+   */
+  | 'related-record'
+  /**
+   * A Visualforce page, an s-control or a canvas app that a page layout holds: in a section, beside its feed or in a
+   * console.
+   */
+  | 'layout-item'
   /**
    * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
    * the component names it (decision record 0183), or an attribute of the design of an Aura component (decision record
@@ -206,7 +224,9 @@ export type RawReference = Raw &
        * `references` where nothing else is said. `orType` is a second type, where the file does not say which of
        * the two the component is of: it is of `orType` where a file of the snapshot defines it so, and none
        * defines it as `type`. `invocable`: the class of an Apex action of a flow, which also calls the invocable
-       * method of the class where the snapshot holds it (decision record 0102).
+       * method of the class where the snapshot holds it (decision record 0102). `whereDefined`: the name is a
+       * reference only where a file of the snapshot defines the component, as an action of the feed that a page
+       * layout names, which is one of Salesforce where no file defines it (decision record 0228).
        */
     | {
         readonly form: 'component';
@@ -216,6 +236,7 @@ export type RawReference = Raw &
         readonly fullName?: string;
         readonly kind?: 'references' | 'calls' | 'grants';
         readonly invocable?: true;
+        readonly whereDefined?: true;
       }
     /**
      * A parameter of the Apex action of the class `action`, by its name at `at`: an invocable variable of the class
@@ -340,6 +361,16 @@ export type RawReference = Raw &
         readonly names: readonly (NameAt & PathHint)[];
       }
     /**
+     * The field of the object `child` that leads to the object named at `at`, which the file does not name: a
+     * column of a related list of `child` that shows a field of another object shows it through that field
+     * (decision record 0228). `own` is the field the list itself is made of, which has a reference of its own. Where
+     * the file of one other field of `child` says that it is a master-detail field and leads to the object, the
+     * reference is to that field, at `probable`, and to any other field whose file says that it leads there, at
+     * `possible`. Where the files name every such field of `child` and none of them is a master-detail field that
+     * leads there, a warning names the other fields of `child` that lead to an object.
+     */
+    | { readonly form: 'lookup-to'; readonly child: string; readonly own: NameAt; readonly at: NameAt }
+    /**
      * A value of a record of a custom metadata type that is one name, or two joined by a dot, given the field
      * `field` of the type `start`. What it names depends on that field, which only the model knows. `record`
      * holds every value of the same record by the folded name of its field: the object of a field is the value
@@ -374,9 +405,25 @@ export interface Unread {
    * a tag of the markup of a Visualforce email template of a namespace not known here or of a name of a form not known
    * here, `markup` for the place where the reader of markup cannot read such a markup on (decision record 0163), and
    * `namespace` for a component of a local action of a flow of a namespace that is not known here, or of none
-   * (decision record 0164).
+   * (decision record 0164). Of a page layout (decision record 0228): `list-button` for a button of a related list whose
+   * object its name does not say, `layout-button` for a button of a layout whose name says no object,
+   * `layout-action` for an action of a type that is not known here (the element `actionType`) or of none (the element
+   * `actionName`), and `layout-item` for something a layout shows that is not read, the report of a chart, an asset
+   * of Analytics or a filter of the feed.
    */
-  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'tag' | 'markup' | 'namespace';
+  readonly why?:
+    | 'start'
+    | 'action-type'
+    | 'override-type'
+    | 'console-tab'
+    | 'console'
+    | 'tag'
+    | 'markup'
+    | 'namespace'
+    | 'list-button'
+    | 'layout-button'
+    | 'layout-action'
+    | 'layout-item';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
@@ -443,6 +490,12 @@ interface Owner {
   /** The name of the object the component belongs to. A name of the form `field` is looked for on it. */
   readonly object: string;
 }
+
+/**
+ * The objects that a field of Salesforce of every object leads to, by their folded names: the owner of a record, who
+ * created it and who changed it last, and its record type. A custom object has such a field without a file.
+ */
+const EVERY_OBJECT_LEADS_TO: ReadonlySet<string> = new Set(['user', 'group', 'recordtype']);
 
 /**
  * Resolves the names one element holds against the model. Gives one reference for each name that was reached,
@@ -718,6 +771,62 @@ export function resolveReferences(
     });
   };
 
+  /**
+   * The field of an object that leads to another, where a file does not name it: the files of the fields of the
+   * object say where each leads. Salesforce documents such a column for the two master-detail fields of an object: a
+   * related list of one shows fields of the record of the other. So a master-detail field that leads to the other
+   * object, alone, is `probable`, where the files name every field of the object that leads to another: where the
+   * object is a custom one, the file of the field the list is made of is in the snapshot, as the fields of a package
+   * are not in a repository, and the other object is none that a field of Salesforce of every object leads to
+   * (`EVERY_OBJECT_LEADS_TO`). Anything else that leads there is `possible`: a lookup field, each of several fields,
+   * and any field where the files do not name every one. Where the files name every one and no master-detail field
+   * leads there, the list can show the column through another field, as through the object a master-detail field
+   * leads to: a warning names the fields that got no reference.
+   */
+  const lookupTo = (one: Extract<RawReference, { form: 'lookup-to' }>): void => {
+    const object = foldName(one.at.name);
+    // A column with the name of the object of the list in front is a field of that object, which is read as one.
+    if (object === foldName(one.child)) return;
+    const own = model.field(one.child, one.own.name);
+    const leads = (lookup: LookupOf): boolean => lookup.leadsTo.some((name) => foldName(name) === object);
+    // The field the list is made of leads to the record the layout is of, and has a reference of its own.
+    const lookups = model.lookups(one.child);
+    const others = lookups.filter((lookup) => lookup.field.to !== own.to);
+    const leading = others.filter(leads);
+    const whole = isCustomName(one.child) && own.resolution === 'resolved' && !EVERY_OBJECT_LEADS_TO.has(object);
+    const [first] = leading;
+    const sure = whole && leading.length === 1 && first?.masterDetail === true;
+    for (const lookup of leading)
+      add(one.at, lookup.field, 'references', { ...one, tier: sure ? 'probable' : 'possible' });
+    // Where the files do not name every field, the one the column is shown through can be one without a file, which
+    // nothing can delete or change. Where a master-detail field leads there, it is the field Salesforce documents,
+    // and where the field the list is made of does, the column shows the record the layout is of.
+    const through = others.filter((lookup) => !leads(lookup));
+    const explained = lookups.some((lookup) => leads(lookup) && (lookup.masterDetail || lookup.field.to === own.to));
+    if (!whole || explained || through.length === 0) return;
+    const child = cut(one.child, LONGEST_TEXT_SHOWN);
+    const shown = cut(one.at.name, LONGEST_TEXT_SHOWN);
+    issues.push({
+      severity: 'warning',
+      code: 'PATH_NOT_FOLLOWED',
+      message:
+        leading.length === 0
+          ? `${owner.file}, line ${String(one.at.line)}: no file says that a field of "${child}" leads to "${shown}", so it is not known through which of its fields the related list shows it.`
+          : `${owner.file}, line ${String(one.at.line)}: no master-detail field of "${child}" leads to "${shown}", so it is not known whether the related list shows it through a lookup field that leads there or through another of its fields.`,
+      componentKey: owner.key,
+      details: {
+        path: owner.file,
+        line: one.at.line,
+        column: one.at.column,
+        object: one.child,
+        leadsTo: one.at.name,
+        notFollowed: through.slice(0, MOST_NAMES_SHOWN).map((lookup) => lookup.name),
+        endsAt: 'field',
+        origin,
+      },
+    });
+  };
+
   /** A path of names from an object: relationships, and a field at the end. */
   const path = (one: Extract<RawReference, { form: 'path' }>): void => {
     const silent = one.silent ?? 0;
@@ -846,6 +955,7 @@ export function resolveReferences(
     } else if (one.form === 'component') {
       const name = one.fullName ?? one.at.name;
       const target = model.component(one.type, name);
+      if (one.whereDefined === true && target.resolution !== 'resolved') continue;
       if (one.type === 'ApexClass' && target.resolution === 'unresolved' && CLASS_BY_ID.test(name)) {
         byIdNotFound(one.at, name);
         continue;
@@ -892,6 +1002,8 @@ export function resolveReferences(
       else nothingSays(one.names, endsAt);
     } else if (one.form === 'record-value') {
       recordValue(one);
+    } else if (one.form === 'lookup-to') {
+      lookupTo(one);
     } else if (one.form === 'join') {
       // Where an earlier join was not followed, its own reference says so.
       const object = children(one.start, one.joins);

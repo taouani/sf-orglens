@@ -28,9 +28,10 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
 - **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
 - **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
   300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
-  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209 and 0219 later moved references of the gate's sample and
-  their numbers, so these are 5, 19, 149, 152 and 250 now ([reference-sample.md](reference-sample.md), sections
-  "Record 0209" and "Record 0219"), and the numbers of the gate below are those of 13 December.
+  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209, 0219 and 0228 later moved references of the gate's sample
+  and their numbers, so these are 5, 19, 148, 151 and 250 now, and since record 0228 took one of the 39 out of the
+  sample, 38 of the 300 move ([reference-sample.md](reference-sample.md), sections "Record 0209", "Record 0219" and
+  "Record 0228"). The numbers of the gate below are those of 13 December.
 - **Record 0219 adds 20 references and takes one away, all in NPSP** `[run]`, and the draw keeps 49 of its 50: one
   reference of Nebula Logger went out and one of NPSP came in, which was read and is right `[read]` (section "Record
   0219").

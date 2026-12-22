@@ -172,7 +172,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsNotAnalysed: 61,
         notAnalysed: [
           { type: 'CustomMetadata', rows: 1 },
-          { type: 'Layout', rows: 60 },
+          { type: 'FlexiPage', rows: 60 },
         ],
         rowsNotMatched: 1,
         notListed: [],
@@ -246,7 +246,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     ];
     expect(await crossCheckLines(dir)).toEqual([
       'Cross-check: the Dependency API of Salesforce reports 139 rows. No answer shows that a row is missing.',
-      '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, Layout 60.',
+      '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, FlexiPage 60.',
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
@@ -446,7 +446,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         ...NOTHING,
         rows: 5,
         rowsNotAnalysed: 1,
-        notAnalysed: [{ type: 'Layout', rows: 1 }],
+        notAnalysed: [{ type: 'FlexiPage', rows: 1 }],
         rowsNotHeld: 1,
         rowsOtherVersion: 1,
         rowsCompared: 3,
@@ -460,7 +460,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     };
     expect(await crossCheckLines(dir)).toEqual([
       'Cross-check: the Dependency API of Salesforce reports 5 rows. No answer shows that a row is missing.',
-      '1 row is from a component of a type whose rows this version does not compare: Layout 1.',
+      '1 row is from a component of a type whose rows this version does not compare: FlexiPage 1.',
       '1 row is from a component the snapshot does not hold or that was not analysed, and is not compared.',
       '1 row is from a version of a flow that the snapshot does not hold, such as a draft, and is not compared.',
       '3 rows were compared. They are 3 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, does not read 1, and gives nothing on purpose for 1 to an object that holds no metadata.',
