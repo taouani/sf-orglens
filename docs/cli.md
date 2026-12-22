@@ -246,9 +246,9 @@ they have below a package directory, such as `classes/Foo.cls`.
 
   `ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`, `CustomField`,
   `CustomLabel`, `CustomLabels`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`,
-  `Flow`, `GlobalValueSet`, `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`,
-  `PermissionSetGroup`, `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`,
-  `WorkflowAlert`, `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
+  `Flow`, `GlobalValueSet`, `Layout`, `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`,
+  `PermissionSet`, `PermissionSetGroup`, `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`,
+  `Workflow`, `WorkflowAlert`, `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
 
   Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and tasks
   of a workflow rule, and a type joins it with the version that analyses it. The other actions of a workflow rule, such
@@ -258,7 +258,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   `ApexComponent`, since the version that reads it as a page (decision record 0198). A muting permission set,
   `MutingPermissionSet`, is in the tier since the version that reads profiles, permission sets and their groups
   (decision record 0125). An application, `CustomApplication`, is in the tier since the version that reads the pages it
-  assigns (decision record 0160).
+  assigns (decision record 0160), and a page layout, `Layout`, since the version that reads what it shows (decision
+  record 0228).
 
   A type is of the tier by its own name. A part of an object that is not in the list, such as a list view, is
   outside it although the object is in it. Four cases need a rule. A retrieve that fails counts against the
@@ -1290,6 +1291,32 @@ older kind are not read: where its list of components or its notifications name 
 pair Salesforce reports from an object to a page that an application assigns to it is no issue: an answer about the
 page holds the application, and so does one about the object.
 
+Of a page layout, this version reads what it shows (decision record [0228](adr/0228-page-layouts-are-read.md)). A layout
+shows the records of the object that its name gives before the first hyphen, as `Invoice__c-Invoice Layout` does. The
+layout of a person account shows an account, the layouts of the page that closes a case and of a case with a feed a
+case, and the layout of the profile of a user a user. The layout `reads` each field it shows, `confirmed`, with the
+origin `parser:xml` and the `via` `listed-field`: in a section, in the related content, in the mini view and the
+highlights of a console, in a layout of several lines, and the lookup fields whose records the mini view shows. A field
+of the contact of a person account, written `Name__pc`, is the field of `Contact`, and a custom field of a task or an
+event is the field of the activity. A related list of a lookup or a master-detail field is named by the child object and
+the field, as `Invoice_Line__c.Invoice__c`: the layout refers to that field, with the `via` `related-list`, and reads
+each column of the list as a field of the child object (`listed-field`), and the field the list is sorted by (`sort`). A
+column written with an object in front is a field of that object. A column that Salesforce names by a code in capitals,
+such as `NAME` or `OPPORTUNITY.AMOUNT`, names no field that can change, and gives nothing. A related list of Salesforce,
+such as `RelatedContactList`, does not say which object it shows, and the object is not guessed: a custom field among
+its columns is the warning `PATH_NOT_FOLLOWED`, and a custom button of it the warning `NAME_NOT_READ`. The layout refers
+to each custom button and link, of its object or of the child object of a related list, with the `via` `button`, to the
+quick actions of its two lists of actions (`action`), and to a Visualforce page, an s-control or a canvas app that it
+holds in an item, beside its feed or in a console (`layout-item`). An action of the feed that Salesforce provides, such
+as `FeedItem.TextPost`, a standard button and the panel of the social accounts give nothing. A Lightning component in an
+item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type that is not known are
+not read, and the warning `NAME_NOT_READ` says so. The layout of the global actions shows no record: its actions are
+read, and a field or a button of it is not followed, with a warning. Whether a user may edit a field on the layout is
+not kept. `Layout` is among the types an answer counts as read, and is of the logic tier, so a layout that the org lists
+and does not hand out is an error of the reading. An answer about a field holds the layouts that show it, and behind
+each layout the profiles that assign it. What the Dependency API reports of a layout was not measured on the test org,
+whose fixture project holds no layout: a pair of a layout that no row reports is counted with the reason `other`.
+
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
 a text is not known (decision record [0093](adr/0093-the-coverage-counts-the-names-in-texts.md)):
@@ -1318,7 +1345,7 @@ The cross-check of a snapshot of an org comes next:
 
 ```
 Cross-check: the Dependency API of Salesforce reports 413 rows. No answer shows that a row is missing.
-12 rows are from a component of a type whose rows this version does not compare: Layout 9, WebLink 3.
+12 rows are from a component of a type whose rows this version does not compare: FlexiPage 9, WebLink 3.
 1 row names a component the org did not list, and is not compared.
 2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.
 16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.
@@ -1701,8 +1728,8 @@ their longest value.
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
 or by its key (`CustomField:account.industry`). Upper and lower case do not matter, also in the type for a type that
 OrgLens knows by name: every type it analyses or reads in part, the other types of its logic tier, such as `CustomLabel`
-and `CustomPermission`, and `FlexiPage`, `Layout`, `ListView`, `Report` and `SharingRules`. Any other type is written as
-the Metadata API spells it, as `StaticResource:Logo` (decision record
+and `CustomPermission`, and `FlexiPage`, `ListView`, `Report` and `SharingRules`. Any other type is written as the
+Metadata API spells it, as `StaticResource:Logo` (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An element of a flow is named by the
 name of the flow and its own, `Invoice_After_Save.Update_Account`, alone or after `Flow:`. A member of an Apex class is
 named by the name of the class and its own, alone or after `ApexClass:`: `InvoicePricing.round` is every method of
@@ -2078,10 +2105,10 @@ reached  11       Salesforce refuses the change because of what this refers to.
   Apex. The most specific line holds: one with the type of the target, then one with the way, then one for every way.
   Records [0122](adr/0122-the-verdicts-of-a-change.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
-  [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md) and
-  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) list every line with its source. A
-  result that refers in several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`,
-  then `reached`.
+  [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
+  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
+  [0228](adr/0228-page-layouts-are-read.md) list every line with its source. A result that refers in several ways gets
+  the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then `reached`.
 - **What is found through another result** gets its verdict from that one, the nearer end of its reference. Behind a
   result Salesforce refuses the change for, the change is not made, so it is `reached`. Behind one that still works, it
   is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`), and is
@@ -2111,12 +2138,16 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   what the test org showed (runs 39, 51 and 55 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 59 lines
+  validations of the history of the fixture project in those runs, and no line contradicts it, but 27 of the 63 lines
   are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
-  [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md) and
-  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)).
+  [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
+  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
+  [0228](adr/0228-page-layouts-are-read.md)). The four lines of a page layout are among them, since the fixture project
+  holds no layout: a field that a layout shows, sorts a related list by or makes a related list of goes off the layout
+  with its delete, and a field a layout shows keeps its place whatever its type. A button, a quick action, a page, an
+  s-control or a canvas app that a layout names has no line, so the layout is `unknown` for its delete.
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.

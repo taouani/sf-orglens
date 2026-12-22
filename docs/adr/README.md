@@ -239,6 +239,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md)   | A value of a record of custom metadata is read as a text where no file defines its field                                 | Accepted                                                               |            |
 | [0225](0225-a-selector-of-a-style-sheet-names-a-component.md)                       | A selector of a style sheet of a Lightning web component names a component                                               | Accepted                                                               |            |
 | [0226](0226-a-component-the-org-did-not-list-is-named.md)                           | A component the org did not list is named, where Salesforce reports that it refers to a component of an answer           | Accepted                                                               |            |
+| [0228](0228-page-layouts-are-read.md)                                               | Page layouts are read                                                                                                    | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -4,6 +4,8 @@
 - Date: 2026-12-01
 - Decisions: none (builds part D of work package 7 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0228](0228-page-layouts-are-read.md), in point 6: `Layout` is of the logic tier since the version that
+  reads page layouts, so `KNOWN_TYPES` names four types of the presentation tier beside the tier
 
 ## Context
 

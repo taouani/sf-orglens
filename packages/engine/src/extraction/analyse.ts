@@ -68,6 +68,7 @@ import {
   resolveApexImports,
   type BundleFileReading,
 } from './lightning.ts';
+import { readLayout } from './layouts.ts';
 import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
 import { readNamedCredential } from './named-credentials.ts';
@@ -273,6 +274,7 @@ const ANALYSED: ReadonlySet<string> = new Set([
   'EmailTemplate',
   'FieldSet',
   'Flow',
+  'Layout',
   'MutingPermissionSet',
   'NamedCredential',
   'PermissionSet',
@@ -614,6 +616,7 @@ export function analyseSource(
       if (type === 'CustomMetadata') return readRecord(document, element, typeOfRecord(fullName));
       if (type === 'ReportType') return readReportType(document, element);
       if (type === 'QuickAction') return readQuickAction(document, element, fullName);
+      if (type === 'Layout') return readLayout(document, element, fullName);
       if (type === 'NamedCredential') return readNamedCredential(document, element);
       if (type === 'Profile' || type === 'PermissionSet') return readPermissions(document, element, false);
       if (type === 'MutingPermissionSet') return readPermissions(document, element, true);
@@ -1231,6 +1234,29 @@ export function analyseSource(
         'NAME_NOT_READ',
         'which names a component of another namespace than `c`, or of none, so the component the action runs is not known.',
       );
+    }
+    if (unread.why === 'list-button' || unread.why === 'layout-button') {
+      const of = unread.why === 'list-button' ? 'a related list' : 'a layout';
+      return issue(
+        'NAME_NOT_READ',
+        `a button of ${of} whose name does not say which object it shows. The button is not read.`,
+      );
+    }
+    if (unread.why === 'layout-action') {
+      const said =
+        unread.element === 'actionType'
+          ? 'which is no type of action of a page layout that is known here'
+          : 'and the action has no type';
+      return issue('NAME_NOT_READ', `${said}. The action is not read.`);
+    }
+    if (unread.why === 'layout-item') {
+      const what =
+        unread.element === 'reportName'
+          ? 'the report of a chart, which a layout names without its folder'
+          : unread.element === 'devName'
+            ? 'an asset of Analytics'
+            : 'a filter of the feed';
+      return issue('NAME_NOT_READ', `which names ${what}. It is not read.`);
     }
     if (unread.why === 'tag') {
       return issue(

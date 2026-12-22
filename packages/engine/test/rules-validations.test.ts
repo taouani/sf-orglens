@@ -303,7 +303,8 @@ describe('the rules against the validations of the test org', () => {
       'type WorkflowRule time (any type) in part by 1',
       'type WorkflowTask time (any type) in part by 1',
     ]);
-    // The lines that no validation holds, as record 0124 lists them.
+    // The lines that no validation holds, as record 0124 lists them. Those of a page layout are of record 0228: the
+    // fixture project holds no layout, so no validation of the test org has shown them.
     expect(RULES.map(lineOf).filter((line) => !holding.has(line))).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex type (any type)',
@@ -317,12 +318,16 @@ describe('the rules against the validations of the test org', () => {
       'delete EmailTemplate merge-field (any type)',
       'delete Flow text (any type)',
       'delete ReportType listed-field (any type)',
+      'delete Layout listed-field (any type)',
+      'delete Layout sort (any type)',
+      'delete Layout related-list (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
       'type Apex text (any type)',
       'type EmailTemplate merge-field (any type)',
       'type FieldSet listed-field (any type)',
+      'type Layout listed-field (any type)',
       'type LightningComponentBundle attribute (any type)',
       'type WorkflowOutboundMessage listed-field (any type)',
       'type Profile permission (any type)',

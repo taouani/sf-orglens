@@ -118,7 +118,8 @@ describe('the rules', () => {
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
     // component that is named so. The application is deleted with its page and with its tab, and the email template
-    // with the Visualforce component it holds, so they have no verdict.
+    // with the Visualforce component it holds, so they have no verdict. The fixture project holds no page layout
+    // (decision record 0228).
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
@@ -127,9 +128,13 @@ describe('the rules', () => {
       'delete EmailTemplate tag (any type)',
       'delete CustomApplication action-override FlexiPage',
       'delete CustomApplication tab (any type)',
+      'delete Layout listed-field (any type)',
+      'delete Layout sort (any type)',
+      'delete Layout related-list (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
+      'type Layout listed-field (any type)',
       'type PermissionSet permission (any type)',
       'type MutingPermissionSet permission (any type)',
     ]);
@@ -151,11 +156,18 @@ describe('the rules', () => {
       [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomObject', 'action-override')],
       // A Visualforce email template does not let the component it holds go (run 55, decision record 0163).
       [DELETE, ref(component('EmailTemplate', 'Shipping/Shipping_Note'), 'ApexComponent', 'tag')],
+      // A page layout lets a field go: one it shows, one a related list is sorted by, and the lookup field that makes
+      // a related list (decision record 0228).
+      [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'listed-field')],
+      [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'sort')],
+      [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-list')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
       [TO_TEXT, ref(apex, 'CustomField', 'sosl')],
       [TO_TEXT, ref(apex, 'CustomField', 'token')],
+      // A page layout shows a field whatever its type.
+      [TO_TEXT, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'listed-field')],
       // A permission on a field stays when its type changes, and so does what a muting permission set mutes.
       [TO_TEXT, ref(component('PermissionSet', 'Shipping'), 'CustomField', 'permission')],
       [TO_TEXT, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
@@ -175,9 +187,13 @@ describe('the rules', () => {
       ['delete CustomApplication tab (any type)', 'reached'],
       ['no line', 'unknown'],
       ['delete EmailTemplate tag (any type)', 'refused'],
+      ['delete Layout listed-field (any type)', 'reached'],
+      ['delete Layout sort (any type)', 'reached'],
+      ['delete Layout related-list (any type)', 'reached'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],
+      ['type Layout listed-field (any type)', 'reached'],
       ['type PermissionSet permission (any type)', 'reached'],
       ['type MutingPermissionSet permission (any type)', 'reached'],
     ]);
@@ -244,6 +260,47 @@ describe('the verdict of a reference', () => {
     expect(judgeReference(DELETE, ref(card, 'LightningComponentBundle', 'import')).verdict).toBe('refused');
   });
 
+  it('lets a field go from a page layout, and judges nothing else a layout names (decision record 0228)', () => {
+    const layout = component('Layout', 'Invoice__c-Invoice Layout');
+    // A field a section, a compact view or a related list shows, the field a related list is sorted by, and the lookup
+    // field that makes a related list.
+    expect(
+      ['listed-field', 'sort', 'related-list'].map((via) => judgeReference(DELETE, ref(layout, 'CustomField', via))),
+    ).toEqual([
+      { verdict: 'reached', why: 'A page layout shows it, and Salesforce takes it off the layout.' },
+      {
+        verdict: 'reached',
+        why: 'A related list of a page layout is sorted by it, and Salesforce takes it off the layout.',
+      },
+      { verdict: 'reached', why: 'A page layout shows the related list it makes, and the list goes with it.' },
+    ]);
+    // A button, a quick action, a page, an s-control and a canvas app: no line.
+    expect(
+      (
+        [
+          ['WebLink', 'button'],
+          ['QuickAction', 'action'],
+          ['ApexPage', 'layout-item'],
+          ['Scontrol', 'layout-item'],
+          ['ConnectedApp', 'layout-item'],
+        ] as const
+      ).map(([to, via]) => judgeReference(DELETE, ref(layout, to, via))),
+    ).toEqual([
+      { verdict: 'unknown', why: 'No rule covers how Layout names WebLink ("button").' },
+      { verdict: 'unknown', why: 'No rule covers how Layout names QuickAction ("action").' },
+      { verdict: 'unknown', why: 'No rule covers how Layout names ApexPage ("layout-item").' },
+      { verdict: 'unknown', why: 'No rule covers how Layout names Scontrol ("layout-item").' },
+      { verdict: 'unknown', why: 'No rule covers how Layout names ConnectedApp ("layout-item").' },
+    ]);
+    // A change of type: the layout shows the field as before, and nothing is said of a sort or of a lookup field.
+    expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'listed-field'))).toEqual({
+      verdict: 'reached',
+      why: 'A page layout shows the field whatever its type.',
+    });
+    expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'sort')).verdict).toBe('unknown');
+    expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'related-list')).verdict).toBe('unknown');
+  });
+
   it('takes a class, a trigger and every part of one as Apex', () => {
     expect(judgeReference(DELETE, ref(component('ApexClass', 'Shipper'), 'ApexClass', 'declaration')).verdict).toBe(
       'refused',
@@ -255,14 +312,15 @@ describe('the verdict of a reference', () => {
   });
 
   it('gives unknown where no line covers the reference, and says how it names its target', () => {
-    const layout = component('Layout', 'Invoice__c-Invoice Layout');
-    expect(judgeReference(DELETE, ref(layout, 'CustomField', 'listed-field'))).toEqual({
+    // A list view is of no type a line names.
+    const view = component('ListView', 'Invoice__c.Late');
+    expect(judgeReference(DELETE, ref(view, 'CustomField', 'listed-field'))).toEqual({
       verdict: 'unknown',
-      why: 'No rule covers how Layout names CustomField ("listed-field").',
+      why: 'No rule covers how ListView names CustomField ("listed-field").',
     });
-    expect(judgeReference(DELETE, ref(layout, 'CustomField'))).toEqual({
+    expect(judgeReference(DELETE, ref(view, 'CustomField'))).toEqual({
       verdict: 'unknown',
-      why: 'No rule covers how Layout names CustomField.',
+      why: 'No rule covers how ListView names CustomField.',
     });
     // A line of a delete says nothing of a change of type.
     const reportType = component('ReportType', 'Invoices');

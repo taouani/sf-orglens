@@ -369,6 +369,36 @@ export const RULES: readonly VerdictRule[] = [
     why: 'An application shows it as a tab, and loses only that tab.',
     source: RUN_39,
   },
+  // A page layout: Salesforce takes a field off every layout that shows it, and a related list goes with the lookup
+  // field that makes it (decision record 0228). No line covers a button, a quick action, a page, an s-control or a
+  // canvas app that a layout names: what Salesforce does with the layout then was not measured.
+  {
+    change: 'delete',
+    from: 'Layout',
+    via: 'listed-field',
+    to: null,
+    verdict: 'reached',
+    why: 'A page layout shows it, and Salesforce takes it off the layout.',
+    source: GOES_ALONG,
+  },
+  {
+    change: 'delete',
+    from: 'Layout',
+    via: 'sort',
+    to: null,
+    verdict: 'reached',
+    why: 'A related list of a page layout is sorted by it, and Salesforce takes it off the layout.',
+    source: GOES_ALONG,
+  },
+  {
+    change: 'delete',
+    from: 'Layout',
+    via: 'related-list',
+    to: null,
+    verdict: 'reached',
+    why: 'A page layout shows the related list it makes, and the list goes with it.',
+    source: GOES_ALONG,
+  },
   // Permissions: the entry that names the component goes with it.
   ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
     change: 'delete',
@@ -452,6 +482,16 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A field set lists the field whatever its type.',
+    source: SAVED,
+  },
+  // No line covers the field a related list is sorted by, nor the lookup field that makes it.
+  {
+    change: 'type',
+    from: 'Layout',
+    via: 'listed-field',
+    to: null,
+    verdict: 'reached',
+    why: 'A page layout shows the field whatever its type.',
     source: SAVED,
   },
   {

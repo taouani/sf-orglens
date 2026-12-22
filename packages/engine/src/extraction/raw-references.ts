@@ -59,12 +59,14 @@ export type Via =
   | 'assignment'
   /** In a flow: a field a query asks for or stores. */
   | 'output'
+  /** A field that records are sorted by: of a query of a flow, and of a related list of a page layout. */
   | 'sort'
   /** The date field a scheduled path, a time trigger or the due date of a task counts from. */
   | 'time'
   /**
    * What a flow starts: an Apex class, a subflow, an alert. What a workflow rule starts: an action of its object.
-   * What a quick action opens: a flow, a component, a page, a canvas app.
+   * What a quick action opens: a flow, a component, a page, a canvas app. A quick action a page layout shows among
+   * its actions, or a component of a console runs (decision record 0228).
    */
   | 'action'
   /** The email template of an alert and of a quick action that sends email, and the letterhead of a template. */
@@ -73,7 +75,8 @@ export type Via =
   | 'attachment'
   /**
    * A field in a list: of the recipients of an alert, of the fields an outbound message sends, of the picklists
-   * of a record type, of a field set, or of the fields a record of a custom metadata type gives a value.
+   * of a record type, of a field set, or of the fields a record of a custom metadata type gives a value. A field a
+   * page layout shows, and a column of a related list of it (decision record 0228).
    */
   | 'listed-field'
   /**
@@ -143,6 +146,15 @@ export type Via =
   | 'console-field'
   /** The static resource a quick action shows as its icon. */
   | 'icon'
+  /** A custom button or link that a page layout shows: of its own object, or of the object of a related list. */
+  | 'button'
+  /** The lookup or master-detail field whose related list a page layout shows. */
+  | 'related-list'
+  /**
+   * A Visualforce page, an s-control or a canvas app that a page layout holds: in a section, beside its feed or in a
+   * console.
+   */
+  | 'layout-item'
   /**
    * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
    * the component names it (decision record 0183), or an attribute of the design of an Aura component (decision record
@@ -374,9 +386,25 @@ export interface Unread {
    * a tag of the markup of a Visualforce email template of a namespace not known here or of a name of a form not known
    * here, `markup` for the place where the reader of markup cannot read such a markup on (decision record 0163), and
    * `namespace` for a component of a local action of a flow of a namespace that is not known here, or of none
-   * (decision record 0164).
+   * (decision record 0164). Of a page layout (decision record 0228): `list-button` for a button of a related list whose
+   * object its name does not say, `layout-button` for a button of a layout whose name says no object,
+   * `layout-action` for an action of a type that is not known here (the element `actionType`) or of none (the element
+   * `actionName`), and `layout-item` for something a layout shows that is not read, the report of a chart, an asset
+   * of Analytics or a filter of the feed.
    */
-  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'tag' | 'markup' | 'namespace';
+  readonly why?:
+    | 'start'
+    | 'action-type'
+    | 'override-type'
+    | 'console-tab'
+    | 'console'
+    | 'tag'
+    | 'markup'
+    | 'namespace'
+    | 'list-button'
+    | 'layout-button'
+    | 'layout-action'
+    | 'layout-item';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
