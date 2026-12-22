@@ -269,21 +269,31 @@ describe('the related lists of a layout', () => {
 });
 
 describe('a column of a related list that shows a field of another object', () => {
-  /** The lines of an invoice in a crate, and a layout of the invoice that lists them with these columns. */
-  const inCrates = (list: string, ...columns: string[]): Source => {
-    const source = written(
+  /** A field of `object` that leads to the object `to`: a lookup field, or one of another `type`. */
+  const leading = (source: Source, object: string, name: string, to: string, type = 'Lookup'): void => {
+    source.field(
+      object,
+      name,
+      `<type>${type}</type>`,
+      `<referenceTo>${to}</referenceTo>`,
+      `<relationshipName>${name.replace(/__c$/, '')}_Of_${object.replace(/__c$/, '')}</relationshipName>`,
+    );
+  };
+  /** A layout of the invoice that lists what `list` names with these columns. */
+  const listing = (list: string, ...columns: string[]): Source =>
+    written(
       INVOICE,
       `<relatedLists>${columns.map((one) => `<fields>${one}</fields>`).join('')}<relatedList>${list}</relatedList><sortField>${columns[0] ?? 'NAME'}</sortField></relatedLists>`,
     );
+  /**
+   * The lines of an invoice in a crate, each the detail of both, and a layout of the invoice that lists them with
+   * these columns.
+   */
+  const inCrates = (list: string, ...columns: string[]): Source => {
+    const source = listing(list, ...columns);
     source.object('Crate__c', '<label>Crate</label>');
     source.field('Crate__c', 'Colour__c', '<type>Text</type>', '<length>20</length>');
-    source.field(
-      'Invoice_Line__c',
-      'Crate__c',
-      '<type>Lookup</type>',
-      '<referenceTo>Crate__c</referenceTo>',
-      '<relationshipName>Lines</relationshipName>',
-    );
+    leading(source, 'Invoice_Line__c', 'Crate__c', 'Crate__c', 'MasterDetail');
     return source;
   };
   const LINES = 'Invoice_Line__c.Invoice__c';
@@ -293,7 +303,7 @@ describe('a column of a related list that shows a field of another object', () =
       .filter((one) => viaOf(one) === 'related-record')
       .map((one) => [one.kind, one.to, one.confidence, one.resolution, one.toNameRaw].join(' '));
 
-  it('refers to the one field of the child object that leads to that object, once for a list', () => {
+  it('refers to the one master-detail field of the child object that leads to that object, once for a list', () => {
     const analysis = inCrates(LINES, 'Crate__c.Colour__c', 'Crate__c.NAME', 'Quantity__c').analyse();
     expect(told(analysis)).toEqual([
       'references CustomField:invoice_line__c.invoice__c related-list 3 resolved',
@@ -309,13 +319,7 @@ describe('a column of a related list that shows a field of another object', () =
 
   it('refers to each of several fields that lead there, as possible', () => {
     const source = inCrates(LINES, 'Crate__c.NAME');
-    source.field(
-      'Invoice_Line__c',
-      'Spare_Crate__c',
-      '<type>Lookup</type>',
-      '<referenceTo>Crate__c</referenceTo>',
-      '<relationshipName>Spare_Lines</relationshipName>',
-    );
+    leading(source, 'Invoice_Line__c', 'Spare_Crate__c', 'Crate__c');
     const analysis = source.analyse();
     expect(through(analysis)).toEqual([
       'references CustomField:invoice_line__c.crate__c possible resolved Crate__c',
@@ -324,9 +328,55 @@ describe('a column of a related list that shows a field of another object', () =
     expect(analysis.issues).toEqual([]);
   });
 
+  it('takes a lookup field that leads there, which is no master-detail field, as possible', () => {
+    // Salesforce documents such a column for the other master-detail field of the child object only.
+    const source = listing(LINES, 'Pallet__c.NAME');
+    source.object('Pallet__c', '<label>Pallet</label>');
+    leading(source, 'Invoice_Line__c', 'Pallet__c', 'Pallet__c');
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual(['references CustomField:invoice_line__c.pallet__c possible resolved Pallet__c']);
+    // The child object has no other field the list could show the column through.
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('says through which other field the list can show it where only a lookup field leads there', () => {
+    // The crate of a line can have a pallet of its own: the column can be the pallet of the crate.
+    const source = inCrates(LINES, 'Pallet__c.NAME');
+    source.object('Pallet__c', '<label>Pallet</label>');
+    leading(source, 'Invoice_Line__c', 'Pallet__c', 'Pallet__c');
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual(['references CustomField:invoice_line__c.pallet__c possible resolved Pallet__c']);
+    expect(issues(analysis)).toEqual([
+      'PATH_NOT_FOLLOWED: line 3: no master-detail field of "Invoice_Line__c" leads to "Pallet__c", so it is not known whether the related list shows it through a lookup field that leads there or through another of its fields.',
+    ]);
+    expect(analysis.issues[0]?.details).toMatchObject({
+      object: 'Invoice_Line__c',
+      leadsTo: 'Pallet__c',
+      notFollowed: ['crate__c'],
+      endsAt: 'field',
+    });
+  });
+
   it('adds nothing for a column of the object the list is made of a field to', () => {
     const analysis = inCrates(LINES, 'Invoice__c.Due_Date__c', 'Invoice__c.NAME').analyse();
     expect(through(analysis)).toEqual([]);
+    expect(analysis.issues).toEqual([]);
+    // Nor where the list is made of a lookup field, of an object with another field that leads elsewhere.
+    const source = inCrates('Crate__c.Invoice__c', 'Invoice__c.NAME');
+    source.object('Pallet__c', '<label>Pallet</label>');
+    leading(source, 'Crate__c', 'Invoice__c', 'Invoice__c');
+    leading(source, 'Crate__c', 'Pallet__c', 'Pallet__c');
+    expect(through(source.analyse())).toEqual([]);
+    expect(source.analyse().issues).toEqual([]);
+  });
+
+  it('adds nothing for a column written with the name of the object of the list in front', () => {
+    const analysis = inCrates(LINES, 'Invoice_Line__c.Quantity__c').analyse();
+    expect(told(analysis)).toEqual([
+      'references CustomField:invoice_line__c.invoice__c related-list 3 resolved',
+      'reads CustomField:invoice_line__c.quantity__c listed-field 3 resolved',
+      'reads CustomField:invoice_line__c.quantity__c sort 3 resolved',
+    ]);
     expect(analysis.issues).toEqual([]);
   });
 
@@ -336,35 +386,40 @@ describe('a column of a related list that shows a field of another object', () =
     expect(issues(analysis)).toEqual([
       'PATH_NOT_FOLLOWED: line 3: no file says that a field of "Invoice_Line__c" leads to "Account", so it is not known through which of its fields the related list shows it.',
     ]);
-    // The warning bears on an answer that holds a field of one of these names (`engines/warnings.ts`).
+    // The warning bears on an answer that holds a field of one of these names (`engines/warnings.ts`). The field the
+    // list is made of is none of them: the layout refers to it.
     expect(analysis.issues[0]?.details).toMatchObject({
-      object: 'Account',
-      notFollowed: ['crate__c', 'invoice__c'],
+      object: 'Invoice_Line__c',
+      leadsTo: 'Account',
+      notFollowed: ['crate__c'],
       endsAt: 'field',
     });
   });
 
+  it('says nothing where the child object has no other field that leads to an object', () => {
+    const analysis = listing(LINES, 'Account.NAME').analyse();
+    expect(through(analysis)).toEqual([]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('says nothing of a list of an object of Salesforce, whose fields can lead there without a file', () => {
     const source = inCrates('Opportunity.Invoice__c', 'Account.NAME');
-    source.field(
-      'Opportunity',
-      'Invoice__c',
-      '<type>Lookup</type>',
-      '<referenceTo>Invoice__c</referenceTo>',
-      '<relationshipName>Deals</relationshipName>',
-    );
+    leading(source, 'Opportunity', 'Invoice__c', 'Invoice__c');
     expect(through(source.analyse())).toEqual([]);
     expect(source.analyse().issues).toEqual([]);
     // A custom field of it that leads there is one of several that can: `AccountId` of an opportunity has no file.
-    source.field(
-      'Opportunity',
-      'Keeper__c',
-      '<type>Lookup</type>',
-      '<referenceTo>Account</referenceTo>',
-      '<relationshipName>Kept_Deals</relationshipName>',
-    );
+    leading(source, 'Opportunity', 'Keeper__c', 'Account');
     const analysis = source.analyse();
     expect(through(analysis)).toEqual(['references CustomField:opportunity.keeper__c possible resolved Account']);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('takes the fields of an object of a package for not all there, where the field of the list has no file', () => {
+    // A repository holds the fields it adds to an object of a package, and not the fields of the package.
+    const source = inCrates('kiln__Thing__c.kiln__Invoice__c', 'Crate__c.NAME', 'Account.NAME');
+    leading(source, 'kiln__Thing__c', 'Minder__c', 'Crate__c', 'MasterDetail');
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual(['references CustomField:kiln__thing__c.minder__c possible resolved Crate__c']);
     expect(analysis.issues).toEqual([]);
   });
 
@@ -373,13 +428,7 @@ describe('a column of a related list that shows a field of another object', () =
     const source = inCrates(LINES, 'User.Nickname__c');
     expect(through(source.analyse())).toEqual([]);
     expect(source.analyse().issues).toEqual([]);
-    source.field(
-      'Invoice_Line__c',
-      'Checker__c',
-      '<type>Lookup</type>',
-      '<referenceTo>User</referenceTo>',
-      '<relationshipName>Checked_Lines</relationshipName>',
-    );
+    leading(source, 'Invoice_Line__c', 'Checker__c', 'User');
     const analysis = source.analyse();
     expect(through(analysis)).toEqual(['references CustomField:invoice_line__c.checker__c possible resolved User']);
     expect(analysis.issues).toEqual([]);

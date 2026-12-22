@@ -34,8 +34,8 @@ What was known when the reader was written:
   item is `sfa:socialCard`, and it names `CaseClose` as a layout of the page that closes a case.
 - **Public layouts.** The eight codebases of `fixtures/corpora.toml` hold 138 layouts in the folders that the analysis
   reads. They hold sections, related lists of both kinds, columns of another object than the one a list shows, the
-  related objects of a mini view, buttons, links, both lists of actions, one feed, one component of Salesforce and one
-  layout of the name `CaseClose`. None holds a Visualforce page, an s-control, a canvas app, the components of a
+  related objects of a mini view, buttons, both lists of actions, one feed, one component of Salesforce and one layout
+  of the name `CaseClose`. None holds a custom link, a Visualforce page, an s-control, a canvas app, the components of a
   console, a layout of several lines, the chart of a report, an asset of Analytics, a filter of a feed of its own, the
   actions of a related list, or an action of the feed that a file defines.
 - **What an org reports.** A script that the maintainer ran over the workspace of that org counted, for the rows of the
@@ -49,8 +49,8 @@ What was known when the reader was written:
   `UserAlt`, `Task` and `Event`, and the fields of their rows are of a case, of an account or a contact, of a user and
   of the activity, as point 2 has it.
 - **The test org.** It lists 168 layouts and hands out all of them, and its Dependency API gives 93 rows that start at a
-  layout (run 78 of "Live org"), which no version compared. The fixture project holds no layout, so nothing says what
-  those rows name.
+  layout (run 81 of "Live org", `docs/research/gate/test-org.md`, section 19), which no version compared. The fixture
+  project holds no layout, so nothing says what those rows name.
 
 ## Decision
 
@@ -89,16 +89,26 @@ What was known when the reader was written:
    field has to stay one that leads to a record. The related objects of the mini view and the `lookup` of a component of
    a console are fields of the object of the layout, written in the file, and `confirmed`. A column with an object in
    front is shown through a field of the child object that leads to that object, which the layout does not write: the
-   files of the fields of the child object say where each leads (`lookups` of the model, the form `lookup-to`). Where
-   they name one such field besides the field the list is made of, the layout refers to it, `probable`, and where they
-   name several, to each, `possible`, once for an object and a list. Where only the field the list is made of leads
-   there, the column shows the record of the layout, and nothing is added. A field of Salesforce has no file. So for a
-   child object of Salesforce, and for a user, a group or a record type, which the owner, the creator and the record
-   type of every object lead to, a field that the files name is `possible`, and nothing is said where they name none: a
-   field of Salesforce cannot be deleted or changed. Where the files of a custom child object name fields that lead
-   somewhere and none that leads to the object of the column, that object is more than one step away, and the warning
-   `PATH_NOT_FOLLOWED` names the fields of the child object that lead somewhere, so that it bears on an answer about one
-   of them (record [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md)).
+   files of the fields of the child object say where each leads, and which is a master-detail field (`lookups` of the
+   model, the form `lookup-to`). Salesforce documents such a column for a junction object, an object with two
+   master-detail fields: its related list on the one object can show the fields of the other ("Force.com Platform
+   Fundamentals", the page on the related lists of a many-to-many relationship). So where one master-detail field leads
+   to the object, besides the field the list is made of, the layout refers to it, `probable`, once for an object and a
+   list. A lookup field that leads there, which is no master-detail field, is `possible`, and so is each of several
+   fields: whether Salesforce shows such a column through a lookup field was not found out. Where only the field the
+   list is made of leads there, the column shows the record of the layout, and nothing is added, nor for a column
+   written with the name of the child object in front. The files name every field of a child object that leads to
+   another only where it is a custom object and the snapshot holds the file of the field the list is made of: a field of
+   Salesforce has no file, and a repository holds no file of a field of a package it adds fields to. So for a child
+   object of Salesforce or of such a package, and for a user, a group or a record type, which the owner, the creator and
+   the record type of every object lead to, a field that the files name is `possible`, and nothing is said where they
+   name none: a field without a file cannot be deleted or changed in the snapshot. Where the files name every field and
+   no master-detail field leads to the object of the column, the list can show the column through another field, as
+   through the object a master-detail field leads to, two steps away. The warning `PATH_NOT_FOLLOWED` then names the
+   other fields of the child object that lead to an object, not the field the list is made of, with the child object in
+   `details.object` and the object of the column in `details.leadsTo`, so that it bears on an answer that holds a field
+   of one of those names, of any object, as record [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md) has
+   it for every such warning.
 
 6. **The object of a related list of Salesforce is not guessed.** A name such as `RelatedContactList` does not say which
    object the list shows, and no table from such names to objects is known to be whole. A custom field among the columns
@@ -111,10 +121,11 @@ What was known when the reader was written:
    its object in front, with the way `action`: in the list of actions of Salesforce Classic, and in the list of
    Lightning Experience and the mobile app, where an action of the type `CustomButton` is a button. An action of the
    feed, such as `FeedItem.TextPost`, is one that Salesforce provides: it is a reference only where a file of the
-   snapshot defines a quick action of that name, and gives nothing otherwise. An action of the types `StandardButton`
-   and `ProductivityAction` names nothing of the project. An action of another type, or of none, is the warning
-   `NAME_NOT_READ`. The actions of a related list name the list as the layout does, and a button among them is of its
-   child object.
+   snapshot defines a quick action of that name, and gives nothing otherwise. So an action of the feed that a project
+   defines and the snapshot does not hold gives nothing either, where any other quick action without a file is
+   `unresolved`: the two cannot be told apart. An action of the types `StandardButton` and `ProductivityAction` names
+   nothing of the project. An action of another type, or of none, is the warning `NAME_NOT_READ`. The actions of a
+   related list name the list as the layout does, and a button among them is of its child object.
 
 8. **A layout refers to what it holds in an item**, with the way `layout-item`: a Visualforce page (`ApexPage`), an
    s-control (`Scontrol`) and a canvas app (`ConnectedApp`), also a page beside the feed, on either side, and in a
@@ -167,11 +178,16 @@ What was known when the reader was written:
   holds a field of a name it lists.
 - **The public codebases gain references.** The eight codebases hold 842 more references to standard fields, all of
   layouts, so the sample of the gate was drawn again: one reference of a layout came in, was read and is right, and one
-  of Apex went out (`docs/research/gate/reference-sample.md`, section "Record 0228"). Their layouts show 7 columns of
-  another object through a field the files name, each `probable`, and 5 columns two steps away, each with the warning.
+  of Apex went out (`docs/research/gate/reference-sample.md`, section "Record 0228"). Their layouts hold 7 references to
+  a field through which a related list shows columns of another object, each to a master-detail field and `probable`,
+  and 5 columns of an object that no field of the child object leads to, each with the warning. None of their lists
+  shows such a column where only a lookup field leads to the object.
 - **The first run of "Live org" with this version compares the 93 rows of the test org for the first time.** A row that
   the reader lacks shows there as `REFERENCE_MISSED`, which makes every answer of that snapshot say that it may miss
-  something, and is corrected then. Only the maintainer starts that run.
+  something, and is corrected then. The steps that cross-check apex-recipes and nebula-logger on a scratch org compare
+  the rows of the layouts they deploy too. Nebula Logger holds the two references of a list that shows a column through
+  a master-detail field, so where its layouts are deployed, that run says whether Salesforce reports such a field. Only
+  the maintainer starts those runs.
 
 Not done, and not known:
 
@@ -185,10 +201,16 @@ Not done, and not known:
 - **Whether a custom link of a layout of a task, of an event or of a person account is of the object the layout shows or
   of the one that defines the link**, the activity or the contact. It is read as written, of the object of the layout,
   and is `unresolved` where the link is defined on the other.
+- **Through which field a related list shows a column of another object**, where no master-detail field leads to that
+  object: through a lookup field that leads there, which is `possible`, or through another field and the object it leads
+  to. Salesforce documents the column for master-detail fields only, and no org was asked.
 - **A field of Salesforce through which a related list shows another object.** It has no file, so it is not named, and
   where a custom field leads to the same object, that field is `possible` though the list may not go through it.
 - **The form of the components of a console before version 30 of the API**, which the type declares apart. Only the form
   of the documentation is read.
+- **Whether a warning of a column bears more widely than it needs to.** Its names are matched as fields of any object,
+  as those of every `PATH_NOT_FOLLOWED` are, though the child object is known: an answer about a field of that name of
+  another object is not complete either.
 - **A quick action that a repository does not hold**, such as one of a package or one that Salesforce provides under a
   name of another form, is `unresolved`.
 - **Why Salesforce reports no row for some fields that a layout shows.**

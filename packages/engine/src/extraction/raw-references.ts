@@ -20,6 +20,7 @@ import {
   PERSON_ACCOUNT_FIELD,
   walkPath,
   type FieldFacts,
+  type LookupOf,
   type ObjectModel,
   type PathHint,
   type Target,
@@ -363,9 +364,10 @@ export type RawReference = Raw &
      * The field of the object `child` that leads to the object named at `at`, which the file does not name: a
      * column of a related list of `child` that shows a field of another object shows it through that field
      * (decision record 0228). `own` is the field the list itself is made of, which has a reference of its own. Where
-     * the file of one other field of `child` says that it leads to the object, the reference is to that field, at
-     * `probable`, and where the files of several say so, to each at `possible`. Where no file says so of any field
-     * of a custom object, the lookup fields of `child` are not followed, and a warning names them.
+     * the file of one other field of `child` says that it is a master-detail field and leads to the object, the
+     * reference is to that field, at `probable`, and to any other field whose file says that it leads there, at
+     * `possible`. Where the files name every such field of `child` and none of them is a master-detail field that
+     * leads there, a warning names the other fields of `child` that lead to an object.
      */
     | { readonly form: 'lookup-to'; readonly child: string; readonly own: NameAt; readonly at: NameAt }
     /**
@@ -771,35 +773,54 @@ export function resolveReferences(
 
   /**
    * The field of an object that leads to another, where a file does not name it: the files of the fields of the
-   * object say where each leads. A field of Salesforce has no file. So the files name every field that leads to the
-   * other object only where the object is a custom one and the other object is none that a field of Salesforce of
-   * every object leads to (`EVERY_OBJECT_LEADS_TO`): there, the one field they name is `probable`. Anywhere else, and
-   * where they name several, each is `possible`.
+   * object say where each leads. Salesforce documents such a column for the two master-detail fields of an object: a
+   * related list of one shows fields of the record of the other. So a master-detail field that leads to the other
+   * object, alone, is `probable`, where the files name every field of the object that leads to another: where the
+   * object is a custom one, the file of the field the list is made of is in the snapshot, as the fields of a package
+   * are not in a repository, and the other object is none that a field of Salesforce of every object leads to
+   * (`EVERY_OBJECT_LEADS_TO`). Anything else that leads there is `possible`: a lookup field, each of several fields,
+   * and any field where the files do not name every one. Where the files name every one and no master-detail field
+   * leads there, the list can show the column through another field, as through the object a master-detail field
+   * leads to: a warning names the fields that got no reference.
    */
   const lookupTo = (one: Extract<RawReference, { form: 'lookup-to' }>): void => {
     const object = foldName(one.at.name);
-    const own = model.field(one.child, one.own.name).to;
+    // A column with the name of the object of the list in front is a field of that object, which is read as one.
+    if (object === foldName(one.child)) return;
+    const own = model.field(one.child, one.own.name);
+    const leads = (lookup: LookupOf): boolean => lookup.leadsTo.some((name) => foldName(name) === object);
+    // The field the list is made of leads to the record the layout is of, and has a reference of its own.
     const lookups = model.lookups(one.child);
-    const leading = lookups.filter((lookup) => lookup.leadsTo.some((name) => foldName(name) === object));
-    const others = leading.filter((lookup) => lookup.field.to !== own);
-    const whole = isCustomName(one.child) && !EVERY_OBJECT_LEADS_TO.has(object);
-    const tier = whole && others.length === 1 ? 'probable' : 'possible';
-    for (const lookup of others) add(one.at, lookup.field, 'references', { ...one, tier });
-    // Where the field the list is made of leads there, the column shows the record the layout is of. Where a field of
-    // Salesforce can lead there, nothing is missing that can be deleted or changed. Anywhere else the object has a
-    // field the files do not show to lead there, as one that leads there through another object.
-    if (leading.length > 0 || lookups.length === 0 || !whole) return;
+    const others = lookups.filter((lookup) => lookup.field.to !== own.to);
+    const leading = others.filter(leads);
+    const whole = isCustomName(one.child) && own.resolution === 'resolved' && !EVERY_OBJECT_LEADS_TO.has(object);
+    const [first] = leading;
+    const sure = whole && leading.length === 1 && first?.masterDetail === true;
+    for (const lookup of leading)
+      add(one.at, lookup.field, 'references', { ...one, tier: sure ? 'probable' : 'possible' });
+    // Where the files do not name every field, the one the column is shown through can be one without a file, which
+    // nothing can delete or change. Where a master-detail field leads there, it is the field Salesforce documents,
+    // and where the field the list is made of does, the column shows the record the layout is of.
+    const through = others.filter((lookup) => !leads(lookup));
+    const explained = lookups.some((lookup) => leads(lookup) && (lookup.masterDetail || lookup.field.to === own.to));
+    if (!whole || explained || through.length === 0) return;
+    const child = cut(one.child, LONGEST_TEXT_SHOWN);
+    const shown = cut(one.at.name, LONGEST_TEXT_SHOWN);
     issues.push({
       severity: 'warning',
       code: 'PATH_NOT_FOLLOWED',
-      message: `${owner.file}, line ${String(one.at.line)}: no file says that a field of "${cut(one.child, LONGEST_TEXT_SHOWN)}" leads to "${cut(one.at.name, LONGEST_TEXT_SHOWN)}", so it is not known through which of its fields the related list shows it.`,
+      message:
+        leading.length === 0
+          ? `${owner.file}, line ${String(one.at.line)}: no file says that a field of "${child}" leads to "${shown}", so it is not known through which of its fields the related list shows it.`
+          : `${owner.file}, line ${String(one.at.line)}: no master-detail field of "${child}" leads to "${shown}", so it is not known whether the related list shows it through a lookup field that leads there or through another of its fields.`,
       componentKey: owner.key,
       details: {
         path: owner.file,
         line: one.at.line,
         column: one.at.column,
-        object: one.at.name,
-        notFollowed: lookups.slice(0, MOST_NAMES_SHOWN).map((lookup) => lookup.name),
+        object: one.child,
+        leadsTo: one.at.name,
+        notFollowed: through.slice(0, MOST_NAMES_SHOWN).map((lookup) => lookup.name),
         endsAt: 'field',
         origin,
       },

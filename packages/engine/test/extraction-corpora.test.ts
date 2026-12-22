@@ -1628,19 +1628,23 @@ interface AroundALayout {
   readonly definesAction: (name: string) => boolean;
   /**
    * The fields of an object whose files say that they lead to another object, each with the objects it names in
-   * `referenceTo`, read from the files of the fields with a regular expression.
+   * `referenceTo` and whether its type is `MasterDetail`, read from the files of the fields with regular expressions.
    */
-  readonly lookupsOf: (object: string) => readonly { readonly name: string; readonly leadsTo: readonly string[] }[];
+  readonly lookupsOf: (
+    object: string,
+  ) => readonly { readonly name: string; readonly leadsTo: readonly string[]; readonly master: boolean }[];
 }
 
 /**
  * What the second opinion finds in the file of a page layout, from what `fast-xml-parser` reads of it (decision record
  * 0228): for each name the reader gives a reference for, the way of the reference and what it names, as the folded key
  * of its target, and for each name it cannot follow, the code of the warning. The object of a layout is the name of its
- * file before the first hyphen, and a case for `CaseClose`. A related list of a lookup field has a name of two parts, and only its columns and
- * buttons are of a known object. A column with an object in front is shown through a field of the child object that
- * leads to that object: where the files of the fields name one other than the field the list is made of, the second
- * opinion names it, each of several, and where they name none on a custom object that has such fields, the warning.
+ * file before the first hyphen, and a case for `CaseClose`. A related list of a lookup field has a name of two parts,
+ * and only its columns and buttons are of a known object. A column with an object in front is shown through a field of
+ * the child object that leads to that object: the second opinion names each field that the files of the fields say so
+ * of, other than the field the list is made of. It gives the warning where the files name every field of the child
+ * object, neither a master-detail field nor the field the list is made of leads to the object, and another field of the
+ * child object leads elsewhere.
  * What the second opinion has no count for, a layout whose name starts with no object, the actions of a related list,
  * an action of a type that is not known and the components of a console, it names as not counted: no layout of the
  * codebases holds one, and the test fails where one does.
@@ -1710,14 +1714,21 @@ function namedBySecondOpinionOfALayout(text: string, file: string, around: Aroun
     if (ofLookup) {
       // The fields of the child object through which the list shows the other objects.
       const lookups = around.lookupsOf(child);
+      const ofTheList = lookups.filter((field) => field.name.toLowerCase() === lookup.toLowerCase());
+      const rest = lookups.filter((field) => !ofTheList.includes(field));
       for (const other of others) {
-        const leading = lookups.filter((field) => field.leadsTo.some((name) => name.toLowerCase() === other));
-        found.push(
-          ...leading
-            .filter((field) => field.name.toLowerCase() !== lookup.toLowerCase())
-            .map((field) => fieldOf('related-record', child, field.name)),
-        );
-        if (leading.length === 0 && lookups.length > 0 && child.includes('__')) found.push('PATH_NOT_FOLLOWED');
+        // A column with the object of the list in front is a field of that object.
+        if (other === child.toLowerCase()) continue;
+        const leads = (field: (typeof lookups)[number]): boolean =>
+          field.leadsTo.some((name) => name.toLowerCase() === other);
+        found.push(...rest.filter(leads).map((field) => fieldOf('related-record', child, field.name)));
+        // The files name every field of a custom object whose field of the list has a file, but those of Salesforce
+        // that lead to who owns, made or changed a record and to its record type. Where they do, and neither a
+        // master-detail field nor the field of the list leads to the object, another field can.
+        const everyField =
+          child.includes('__') && ofTheList.length > 0 && !['user', 'group', 'recordtype'].includes(other);
+        const told = ofTheList.some(leads) || rest.some((field) => field.master && leads(field));
+        if (everyField && !told && rest.some((field) => !leads(field))) found.push('PATH_NOT_FOLLOWED');
       }
     }
     for (const button of all(list, 'customButtons')) {
@@ -1784,10 +1795,10 @@ function namedBySecondOpinionOfALayout(text: string, file: string, around: Aroun
  *   compact views or a column of a related list, `sort` the field a related list is sorted by, `related-list` the
  *   lookup field that makes a related list, `button` a custom button or link, and `action` a quick action.
  *   `related-record` is a lookup field whose record the layout shows: one that the mini view names, which is
- *   `confirmed`, and the field through which a related list shows a column of another object, which the layout does
- *   not name: the 7 of them are `probable`, since the files name one field of the child object that leads there. An
- *   `external` target is a standard field, or a
- *   field or a button of a package that the codebase builds on and holds no file of. The 8 `unresolved` quick actions
+ *   `confirmed`, and the field through which a related list shows a column of another object, which the layout does not
+ *   name: the 7 of them are `probable`, since each is the one master-detail field of the child object that leads there.
+ *   An `external` target is a standard field, or a field or a button of a package that the codebase builds on and holds
+ *   no file of. The 8 `unresolved` quick actions
  *   of Coral Cloud are actions that Salesforce provides for a standard object or for every object, such as `NewTask`
  *   and `Case.LogACall`, which the codebase holds no file of. One layout of PMM holds the panel of the social accounts
  *   of a record, a component of Salesforce, and one of Coral Cloud a feed with the components and the filters of
@@ -2011,14 +2022,13 @@ describe('the analysis of the public codebases', () => {
         expect(layouts.filter((one) => one.attrs === null).map((one) => one.key)).toEqual([]);
         // What the file of a layout does not say: the quick actions the snapshot defines, by the keys of the components
         // its files were resolved into, and where the lookup fields of an object lead, by the files of its fields.
-        const lookups = new Map<string, { name: string; leadsTo: string[] }[]>();
-        const leadsTo = (text: string): string[] =>
-          [...text.matchAll(/<referenceTo>([^<]+)</g)].map((match) => match[1] ?? '');
-        const lookup = (object = '', field = '', to: string[] = []): void => {
+        const lookups = new Map<string, { name: string; leadsTo: string[]; master: boolean }[]>();
+        const lookup = (object = '', field = '', text = ''): void => {
+          const to = [...text.matchAll(/<referenceTo>([^<]+)</g)].map((match) => match[1] ?? '');
           if (to.length === 0) return;
           lookups.set(object.toLowerCase(), [
             ...(lookups.get(object.toLowerCase()) ?? []),
-            { name: field, leadsTo: to },
+            { name: field, leadsTo: to, master: /<type>\s*MasterDetail\s*</.test(text) },
           ]);
         };
         const filesOfFields = new Set(
@@ -2033,10 +2043,10 @@ describe('the analysis of the public codebases', () => {
           const ofObject = /(?:^|\/)objects\/([^/]+)\.object$/.exec(path);
           if (ofField === null && ofObject === null) continue;
           const text = readFileSync(join(corpora, name, path), 'utf8');
-          if (ofField !== null) lookup(ofField[1], ofField[2], leadsTo(text));
+          if (ofField !== null) lookup(ofField[1], ofField[2], text);
           else {
             for (const [, block = ''] of text.matchAll(/<fields>([\s\S]*?)<\/fields>/g)) {
-              lookup(ofObject?.[1], /<fullName>([^<]+)</.exec(block)?.[1], leadsTo(block));
+              lookup(ofObject?.[1], /<fullName>([^<]+)</.exec(block)?.[1], block);
             }
           }
         }

@@ -43,6 +43,17 @@ export interface FieldFacts {
   readonly relationshipName?: string;
 }
 
+/** A field whose file says that it leads to another object (`ObjectModel.lookups`). */
+export interface LookupOf {
+  /** The folded name of the field, without its object. */
+  readonly name: string;
+  readonly field: Target;
+  /** The objects the file names, as written. */
+  readonly leadsTo: readonly string[];
+  /** True where the file says that the field is a master-detail field. */
+  readonly masterDetail: boolean;
+}
+
 /** Whether an object has a field, as far as the snapshot can tell (`ObjectModel.fieldOn`). */
 export type FieldOn =
   { readonly is: 'defined'; readonly target: Target } | { readonly is: 'absent' } | { readonly is: 'unknown' };
@@ -80,12 +91,11 @@ export interface ObjectModel {
   childRelationship(object: string, name: string): { readonly field: Target; readonly object: string } | null;
   /**
    * The fields of the object `object` whose files say that they lead to another object, as a lookup or a
-   * master-detail field does: each by its folded name, with the objects its file names. A field of Salesforce has no
-   * file, so only of a custom object is every such field among them.
+   * master-detail field does: each by its folded name, with the objects its file names, and whether its file says
+   * that it is a master-detail field. A field of Salesforce has no file, so only of a custom object is every such
+   * field among them.
    */
-  lookups(
-    object: string,
-  ): readonly { readonly name: string; readonly field: Target; readonly leadsTo: readonly string[] }[];
+  lookups(object: string): readonly LookupOf[];
   /** What the file of the field `name` of the object `object` says. `undefined` where no file defines the field. */
   facts(object: string, name: string): FieldFacts | undefined;
   /**
@@ -449,12 +459,17 @@ export function buildModel(input: ModelInput): ObjectModel {
     return known === undefined ? null : { field: field(known.object, known.field), object: known.object };
   };
 
-  const lookups = (objectName: string): { name: string; field: Target; leadsTo: readonly string[] }[] => {
+  const lookups = (objectName: string): LookupOf[] => {
     const prefix = `CustomField:${foldName(objectName)}.`;
-    const found: { name: string; field: Target; leadsTo: readonly string[] }[] = [];
+    const found: LookupOf[] = [];
     for (const [key, facts] of fields) {
       if (!key.startsWith(prefix) || facts.referenceTo.length === 0) continue;
-      found.push({ name: key.slice(prefix.length), field: resolved(key, 'CustomField'), leadsTo: facts.referenceTo });
+      found.push({
+        name: key.slice(prefix.length),
+        field: resolved(key, 'CustomField'),
+        leadsTo: facts.referenceTo,
+        masterDetail: foldName(facts.type ?? '') === 'masterdetail',
+      });
     }
     return found.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
   };

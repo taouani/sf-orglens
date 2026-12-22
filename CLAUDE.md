@@ -529,25 +529,28 @@ packages/cli   the `orglens` binary                            imports only `@sf
   The layout refers to a lookup field whose record it shows something of (`related-record`): a related object of the
   mini view and the lookup of a component of a console, and, for a column with an object in front, `Crate__c.Colour__c`,
   the field of the child object that leads to that object, which the layout does not write and the files of the fields
-  tell (`lookup-to` of `raw-references.ts`, `lookups` of the model): one such field is `probable`, each of several
-  `possible`, as is any of a child object of Salesforce or one that leads to a user, a group or a record type, and none
-  on a custom child object whose fields lead elsewhere is a `PATH_NOT_FOLLOWED` that names those fields. Every other
-  reference of a layout is `confirmed`. A related list of Salesforce, `RelatedContactList`, does not say which object it
-  shows, and the object is never guessed: a custom column of it is `PATH_NOT_FOLLOWED`, a custom button of it
-  `NAME_NOT_READ`, and a column that Salesforce names by a code in capitals, `NAME` or `OPPORTUNITY.AMOUNT`, gives
-  nothing. The layout refers to the custom buttons and links of its object or of the child object of a list (`button`, a
-  `WebLink`), to the quick actions of its two lists of actions (`action`), and to a Visualforce page, an s-control or a
-  canvas app it holds in an item, beside its feed or in a console (`layout-item`). An action of the feed,
-  `FeedItem.TextPost`, is a reference only where a file of the snapshot defines it, and a standard button and the card
-  and the panels of the social accounts give nothing. A Lightning component in an item, the chart of a report, an asset
-  of Analytics, a filter of the feed and an action of a type not known are `NAME_NOT_READ`. `Layout` is in
-  `analysis.types` and of the logic tier. A delete of a field that a layout shows, sorts a list by, makes a related list
-  of or shows the record of is `reached`, and so is a change of type of a field it shows; no line covers anything else a
-  layout names. The fixture project holds no layout: the reader is held by its own tests and, where the public codebases
-  are downloaded, by a second opinion of each of their layouts, which gives each name with what it names
-  (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The cross-check compares the rows of
-  a layout, and counts a pair of a layout that no row reports with the reason `standard-field` or `other`, since the
-  test org measured nothing of it.
+  tell (`lookup-to` of `raw-references.ts`, `lookups` of the model): one master-detail field that leads there is
+  `probable`, since Salesforce documents such a column for the two master-detail fields of an object, and a lookup
+  field, each of several fields and any field where the files do not name every one, of a child object of Salesforce, of
+  one whose field of the list has no file, as that of a package in a repository, or to a user, a group or a record type,
+  is `possible`. Where the files name every field of a custom child object and no master-detail field leads there, a
+  `PATH_NOT_FOLLOWED` names its other fields that lead to an object, with the child object in `details.object` and the
+  other in `details.leadsTo`. Every other reference of a layout is `confirmed`. A related list of Salesforce,
+  `RelatedContactList`, does not say which object it shows, and the object is never guessed: a custom column of it is
+  `PATH_NOT_FOLLOWED`, a custom button of it `NAME_NOT_READ`, and a column that Salesforce names by a code in capitals,
+  `NAME` or `OPPORTUNITY.AMOUNT`, gives nothing. The layout refers to the custom buttons and links of its object or of
+  the child object of a list (`button`, a `WebLink`), to the quick actions of its two lists of actions (`action`), and
+  to a Visualforce page, an s-control or a canvas app it holds in an item, beside its feed or in a console
+  (`layout-item`). An action of the feed, `FeedItem.TextPost`, is a reference only where a file of the snapshot defines
+  it, and a standard button and the card and the panels of the social accounts give nothing. A Lightning component in an
+  item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type not known are
+  `NAME_NOT_READ`. `Layout` is in `analysis.types` and of the logic tier. A delete of a field that a layout shows, sorts
+  a list by, makes a related list of or shows the record of is `reached`, and so is a change of type of a field it
+  shows; no line covers anything else a layout names. The fixture project holds no layout: the reader is held by its own
+  tests and, where the public codebases are downloaded, by a second opinion of each of their layouts, which gives each
+  name with what it names (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The
+  cross-check compares the rows of a layout, and counts a pair of a layout that no row reports with the reason
+  `standard-field` or `other`, since the test org measured nothing of it.
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field
