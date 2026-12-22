@@ -344,6 +344,64 @@ describe('the reader of Apex', () => {
     ).toBeUndefined();
   });
 
+  it('keeps the conditions of a WHERE that every record of the query meets (record 0223)', () => {
+    const read = (where: string): string[] | undefined =>
+      reader
+        .parseQuery(`SELECT Id FROM Rule__mdt WHERE ${where}`)
+        ?.conditions.map(
+          (one) =>
+            `${one.field.text} ${one.holds ? 'is' : 'is not'} ${one.ofBoolean ? 'the flag ' : ''}${JSON.stringify(one.values)}`,
+        );
+    // The only condition, or those joined with `AND`: a text or a flag by `=`, `!=` or `<>`, a list of texts by `IN` or
+    // `NOT IN`. A text is as it stands between its quotes, and a flag in small letters.
+    expect(read("Kind__c = 'a B'")).toEqual(['Kind__c is ["a B"]']);
+    expect(read("Kind__c != 'a' AND Lit__c = TRUE and Lit__c <> False AND Kind__c = ''")).toEqual([
+      'Kind__c is not ["a"]',
+      'Lit__c is the flag ["true"]',
+      'Lit__c is not the flag ["false"]',
+      'Kind__c is [""]',
+    ]);
+    expect(read("Kind__c IN ('a', 'b') AND Kind__c NOT  IN ('c') AND Kind__c in('d')")).toEqual([
+      'Kind__c is ["a","b"]',
+      'Kind__c is not ["c"]',
+      'Kind__c is ["d"]',
+    ]);
+    // Brackets around one condition, or around the whole clause, change nothing. What follows the clause does not.
+    expect(read("((Kind__c = 'a') AND (Lit__c = true)) ORDER BY Kind__c LIMIT 2")).toEqual([
+      'Kind__c is ["a"]',
+      'Lit__c is the flag ["true"]',
+    ]);
+    // A condition that is not read is left out, and the others stay: every record still meets them.
+    expect(
+      read(
+        "Kind__c = :kind AND Kind__c IN :kinds AND Kind__c LIKE 'a%' AND Kind__c = null AND Step__c = 1 AND Kind__c > 'a' " +
+          "AND Kind__c IN ('a', :kind) AND Kind__c IN (SELECT Name FROM Account) AND Kind__c = 'it\\'s' AND " +
+          "Day__c = TODAY AND toLabel(Kind__c) = 'a' AND Kinds__c INCLUDES ('a') AND r.Kind__c = 'a' AND " +
+          "Parent__r.Kind__c = 'a' AND Lit__c IN (true) AND (Kind__c = 'a' OR Lit__c = true) AND " +
+          "(Kind__c = 'b' AND Lit__c = true) AND (NOT Kind__c = 'c') AND Last__c = 'z'",
+      ),
+    ).toEqual(['Last__c is ["z"]']);
+    // What is joined with `OR`, or stands after `NOT`, says nothing of every record.
+    expect(read("Kind__c = 'a' OR Lit__c = true")).toEqual([]);
+    expect(read("NOT Kind__c = 'a'")).toEqual([]);
+    expect(read("(Kind__c = 'a' AND Lit__c = true) OR Kind__c = 'b'")).toEqual([]);
+    expect(reader.parseQuery('SELECT Id FROM Rule__mdt')?.conditions).toEqual([]);
+    // The field of a condition has its place in the text.
+    const placed = "SELECT Id FROM Rule__mdt WHERE (Kind__c = 'a') AND\n  Lit__c = true";
+    expect(reader.parseQuery(placed)?.conditions.map((one) => one.field.at)).toEqual([
+      { line: 1, column: placed.indexOf('Kind__c') + 1 },
+      { line: 2, column: 3 },
+    ]);
+    // A subquery has its own.
+    const nested = reader.parseQuery(
+      "SELECT Id FROM Account WHERE Id IN (SELECT Account__c FROM Invoice__c WHERE Status__c = 'Paid')",
+    );
+    expect([nested?.conditions.length, nested?.nested[0]?.conditions.map((one) => one.values)]).toEqual([
+      0,
+      [['Paid']],
+    ]);
+  });
+
   it('says whether a query gives records, rows of aggregates or a number, and that an alias is no field', () => {
     const read = (text: string): unknown => {
       const query = reader.parseQuery(text);

@@ -27,6 +27,7 @@
  */
 import { buildKey, foldName } from '../core/keys.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
+import type { Condition } from './apex-syntax.ts';
 import {
   holdsText,
   isListedField,
@@ -148,6 +149,14 @@ export interface ApexSchema {
    */
   held(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
   /**
+   * The names of the records of the custom metadata type `type` that can meet every condition of a query (decision
+   * record 0223): each record of the snapshot but those whose file shows that they do not meet one, and `null`, a
+   * record that is none of the snapshot, where a condition asks for a record by a `DeveloperName` that no record of
+   * the snapshot has. `undefined` where the conditions leave out no record and name none that the snapshot lacks, or
+   * the snapshot holds no record of the type.
+   */
+  meeting(type: string, conditions: readonly Condition[]): readonly (string | null)[] | undefined;
+  /**
    * The field set `name` of the object `object`, and the path of each field it holds, which is `undefined` where the
    * snapshot does not hold the field set.
    */
@@ -211,6 +220,80 @@ function byName(descriptions: readonly ObjectDescription[]): Map<string, Describ
     byObject.set(foldName(description.name), { name: description.name, fields, relationships, children, twice });
   }
   return byObject;
+}
+
+/** The types of a field of a custom metadata type whose value a query compares as a text, folded. */
+const COMPARED_AS_TEXT: ReadonlySet<string> = new Set(['text', 'textarea', 'picklist']);
+
+/**
+ * A text of letters, digits and signs of ASCII as a comparison of a query can take it for another: without the case
+ * and the white space around it, and with one space for any white space in it. Salesforce compares texts without the
+ * case. Whether it tells two texts apart that differ only in white space is not known here, so they are not.
+ */
+const loosely = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Whether every character of a text is of ASCII. How Salesforce compares any other character, such as a letter with a
+ * mark, is not known here, so a text that holds one can be equal to any text.
+ */
+const isPlain = (text: string): boolean => !/\P{ASCII}/u.test(text);
+
+/** The words that the file of a record writes for a checkbox that is set and for one that is not. */
+const CHECKBOX: ReadonlyMap<string, string> = new Map([
+  ['true', 'true'],
+  ['1', 'true'],
+  ['false', 'false'],
+  ['0', 'false'],
+]);
+
+/**
+ * What `DeveloperName` of a record holds, first, and its name as a whole. The name of a record of a package starts
+ * with the prefix of the package and `__`, which are no part of `DeveloperName`, and no other name holds `__`.
+ */
+function developerNames(name: string): readonly string[] {
+  const prefixed = name.indexOf('__');
+  return prefixed > 0 && prefixed + 2 < name.length ? [name.slice(prefixed + 2), name] : [name];
+}
+
+/**
+ * Whether a record can meet a condition of a query (decision record 0223), as far as its file says, or `undefined`
+ * for a condition that is not read: one on a field whose file does not say that it is a text, a picklist or a
+ * checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`. A
+ * record whose file gives the field no value can meet any condition: what the field holds in the org is not known
+ * here. A record is left out only where it is sure: where the field is to hold a text, a record that holds another one
+ * however loosely it is compared, and where it is to hold none of some texts, a record that holds exactly the first of
+ * what `held` gives.
+ */
+function canMeet(condition: Condition, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
+  const field = foldName(condition.field.text);
+  const kind = foldName(type ?? '');
+  /** `held`: what the field holds, as the query sees it, and any other way to write it. */
+  const can = (held: readonly string[]): boolean => {
+    const [first] = held;
+    if (first === undefined) return true;
+    if (!condition.holds) return !condition.values.includes(first);
+    if (!condition.values.every(isPlain)) return true;
+    const wanted = new Set(condition.values.map(loosely));
+    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
+  };
+  const valueOf = (record: MetadataRecord): readonly string[] => {
+    const value = record.values.get(field);
+    return value === undefined ? [] : [value];
+  };
+  if (condition.ofBoolean) {
+    if (kind !== 'checkbox') return undefined;
+    return (record) => can(valueOf(record).flatMap((value) => CHECKBOX.get(value.toLowerCase()) ?? []));
+  }
+  if (field === 'developername') return (record) => can(developerNames(record.name));
+  if (!COMPARED_AS_TEXT.has(kind)) return undefined;
+  return (record) => can(valueOf(record));
+}
+
+/** Whether a condition asks for a record by a `DeveloperName` that none of the records has. */
+function namesALackingRecord(condition: Condition, records: readonly MetadataRecord[]): boolean {
+  if (!condition.holds || condition.ofBoolean || foldName(condition.field.text) !== 'developername') return false;
+  const names = new Set(records.flatMap((record) => developerNames(record.name).map(loosely)));
+  return condition.values.some((value) => isPlain(value) && !names.has(loosely(value)));
 }
 
 /**
@@ -428,6 +511,20 @@ export function buildApexSchema(
       // A record the code names that the snapshot does not hold, or makes, can hold any text.
       const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
       return { texts: [...texts.keys()], records: [...texts.values()], unknown: missing || texts.size === 0 };
+    },
+    meeting: (type, conditions) => {
+      const records = held.records.get(foldName(type));
+      if (records === undefined || conditions.length === 0) return undefined;
+      const can = conditions.flatMap((condition) => {
+        const meets = canMeet(condition, model.facts(type, condition.field.text)?.type ?? null);
+        return meets === undefined ? [] : [meets];
+      });
+      const left = can.length === 0 ? records : records.filter((record) => can.every((meets) => meets(record)));
+      // A record that a condition names and the snapshot does not hold is none of the snapshot, as one that
+      // `getInstance` names is.
+      const lacking = conditions.some((condition) => namesALackingRecord(condition, records));
+      if (left.length === records.length && !lacking) return undefined;
+      return [...left.map((record) => record.name), ...(lacking ? [null] : [])];
     },
     fieldSet: (object, name) => {
       const checked = componentOf(model, 'FieldSet', `${object}.${name}`);

@@ -5978,12 +5978,10 @@ describe('the resolver of Apex', () => {
         '7:133 reads CustomObject:account probable',
       ]),
     );
-    // A list of the fields of every record, handed to a method that reads each on a record (decision record 0219): at
-    // the call. A field of the invoice is no field of the account, since the resolver does not read what the query
-    // asks of the records.
-    expect(sorted(of('track(list<account>,map<id,account>)'))).toEqual(
-      sorted([...glow('12:69'), ...numbered(tallies).map(() => '12:69 reads null probable')]),
-    );
+    // A list of the fields of the records the query asks for, handed to a method that reads each on a record
+    // (decision record 0219): at the call. The condition of the query leaves out the records of the invoice (decision
+    // record 0223), so no field of the invoice is read on the account.
+    expect(sorted(of('track(list<account>,map<id,account>)'))).toEqual(sorted(glow('12:69')));
     expect(of('changed(account,account,list<string>)')).toEqual([]);
     // Two fields of one record go together, by record (decision record 0171): no field is read on the object of
     // another record.

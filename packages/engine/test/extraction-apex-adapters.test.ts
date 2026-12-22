@@ -160,6 +160,47 @@ describe('the two readers of Apex', () => {
     expect([engine.parseQuery(escape), second.parseQuery(escape)]).toEqual([undefined, undefined]);
   });
 
+  // The conditions of a `WHERE` that choose the records of a custom metadata type (decision record 0223): how many
+  // each clause gives, and that the second parser gives the same, with the same places.
+  it.each([
+    [1, "Kind__c = 'a'"],
+    [2, "Kind__c != 'a' AND Lit__c = TRUE"],
+    [1, "(Kind__c = 'a')"],
+    [2, "((Kind__c = 'a') AND Lit__c = false)"],
+    [2, "((Kind__c = 'a' AND Lit__c = true))"],
+    [2, "(((Kind__c = 'a')) AND (Lit__c = true))"],
+    [1, "(Kind__c = 'a' AND Lit__c = true) AND Last__c = 'z'"],
+    [0, "(Kind__c = 'a' AND Lit__c = true) AND (Last__c = 'z' AND More__c = 'y')"],
+    [1, "Kind__c = 'a' AND (Lit__c = true OR Last__c = 'z')"],
+    [1, "Kind__c = 'a' AND (NOT Last__c = 'z')"],
+    [1, "(NOT Kind__c = 'a') AND Lit__c = true"],
+    [2, "Kind__c IN ('a', 'b') AND Kind__c NOT IN ('c')"],
+    [2, "Kind__c NOT  IN ('a') AND Kind__c  in('b')"],
+    [2, "Kind__c='a'AND Lit__c=TRUE"],
+    [3, 'Lit__c = TRUE AND Lit__c != False AND Lit__c <> true AND Lit__c IN (true, false)'],
+    [2, "Kind__c = 'a' AND Kind__c = ''"],
+    [1, "Kind__c <> 'a' AND toLabel(Kind__c) = 'a' AND Kinds__c INCLUDES ('a')"],
+    [1, "Kind__c = 'a' ORDER BY Kind__c DESC NULLS LAST LIMIT 1"],
+    [1, "Kind__c = 'a' WITH SECURITY_ENFORCED LIMIT 1"],
+    [0, "Kind__c = 'a' OR Lit__c = true"],
+    [0, "NOT Kind__c = 'a'"],
+    [0, "((NOT Kind__c = 'a'))"],
+    [0, "r.Kind__c = 'a'"],
+    [0, "Kind__c = :kind AND Kind__c IN :kinds AND Kind__c LIKE 'a%' AND Kind__c = null AND Step__c = 1"],
+    [0, "Kind__c > 'a' AND Kind__c <= 'a' AND Day__c = TODAY AND Day__c = 2020-01-01"],
+    [0, "Kind__c IN ('a', :kind) AND Kind__c IN (SELECT Name FROM Account) AND Kind__c = 'it\\'s'"],
+  ])('give the same %i conditions of WHERE %s', (count, where) => {
+    const text = `SELECT Id FROM Rule__mdt r WHERE ${where}`;
+    const query = engine.parseQuery(text);
+    expect(query?.conditions).toHaveLength(count);
+    expect(query).toEqual(second.parseQuery(text));
+    // In a class, as a query in brackets.
+    const source = `class C { void m(String kind, List<String> kinds) { Object o = [${text}]; } }`;
+    const model = lowered(second, source, 'class');
+    expect(model).toMatchObject({ problems: false });
+    expect(lowered(engine, source, 'class')).toEqual(model);
+  });
+
   it('read the same search from a text', () => {
     const text = "FIND 'Acme*' IN NAME FIELDS RETURNING Account(Name WHERE Tier__c = :tier), Invoice__c(Amount__c)";
     expect(engine.parseSearch(text)).toEqual(second.parseSearch(text));

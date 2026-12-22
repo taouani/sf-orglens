@@ -7,6 +7,9 @@
 - Changed by: [0171](0171-the-fields-of-one-record-of-custom-metadata-go-together.md), in rule 1: a text that a field
   of a record holds, read on a variable that holds one record, is made under the condition that the variable holds a
   record that holds the text, so that it goes only with the texts of the same record
+- Changed by: [0223](0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md), in rules 2 and 6: a
+  query of the type gives the records of the snapshot that can meet the conditions of its `WHERE` that are read, where
+  it gave every record of the type
 
 ## Context
 
