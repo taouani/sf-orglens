@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-24
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it)
+- Changed by: [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md), in one point: the rule holds for an email template and its folder too
 
 ## Context
 

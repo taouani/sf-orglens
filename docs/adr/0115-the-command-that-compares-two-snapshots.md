@@ -4,6 +4,7 @@
 - Date: 2026-12-02
 - Decisions: none (builds the third part of work package 3 of the Phase 4 plan, with the choices the author made in
   it, which the maintainer can strike)
+- Changed by: [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md), in one point: a component that an org listed and did not hand out is found under the whole path of its folders also where it is an email template or its folder
 
 ## Context
 

@@ -60,8 +60,9 @@ export interface RetrieveAsked {
  *   Salesforce library names it `Folder/name`.
  * - `person-account`: something of person accounts. The org lists it under the object `Account`, as
  *   `Account.thing`, and hands it out under the object `PersonAccount`, as `PersonAccount.thing`.
- * - `folder-path`: a report, a dashboard or a folder of them in a folder that lies in a folder. The org lists it
- *   without the outer folders, as `Sub/thing`, and hands it out under the whole path, as `Top/Sub/thing`.
+ * - `folder-path`: a report, a dashboard, an email template or a folder of them in a folder that lies in a folder.
+ *   The org lists it without the outer folders, as `Sub/thing`, and hands it out under the whole path, as
+ *   `Top/Sub/thing`.
  */
 export type OtherNameRule = 'prefix' | 'file-ending' | 'person-account' | 'folder-path';
 
@@ -80,15 +81,25 @@ const OF_ACCOUNT = 'Account.';
 const OF_PERSON_ACCOUNT = 'PersonAccount.';
 /**
  * The types whose folders can lie in folders, and the types of those folders. The org lists a component of them
- * without the folders around the innermost one.
+ * without the folders around the innermost one. For reports and dashboards an org showed it (decision record 0072).
+ * A folder of Lightning email templates can lie in another too, and the rule is taken to hold for it: no org was seen
+ * to hand one out (decision record 0227).
  */
-const IN_FOLDERS_OF_FOLDERS: ReadonlySet<string> = new Set(['Dashboard', 'DashboardFolder', 'Report', 'ReportFolder']);
+const IN_FOLDERS_OF_FOLDERS: ReadonlySet<string> = new Set([
+  'Dashboard',
+  'DashboardFolder',
+  'EmailFolder',
+  'EmailTemplate',
+  'Report',
+  'ReportFolder',
+]);
 /**
  * The types of those folders, each with the type a retrieve asks for a folder under: the type of what it holds. No
  * retrieve names a folder under its own type, and Salesforce remarks on a folder under the other one.
  */
 const FOLDER_ASKED_AS: ReadonlyMap<string, string> = new Map([
   ['DashboardFolder', 'Dashboard'],
+  ['EmailFolder', 'EmailTemplate'],
   ['ReportFolder', 'Report'],
 ]);
 
@@ -227,10 +238,11 @@ export function heldUnderListedName(
  * - `person-account`: the name that came back starts with `PersonAccount.`, and the org lists the same name with
  *   `Account.` in that place. The retrieve asked for that listed name, or for no component of the type at all,
  *   as it is with a part, which comes with its parent.
- * - `folder-path`: the type is a report, a dashboard or a folder of them, and the org lists an end of the name that
- *   came back, behind one of its slashes: `Top/Sub/Monthly` is listed as `Sub/Monthly`, and the folder `Top/Sub` as
- *   `Sub`. For a report or a dashboard, the retrieve asked for that listed name. For a folder, which is asked for
- *   under the type of what it holds, the retrieve asked for no component of the type of the folder.
+ * - `folder-path`: the type is a report, a dashboard, an email template or a folder of them, and the org lists an end
+ *   of the name that came back, behind one of its slashes: `Top/Sub/Monthly` is listed as `Sub/Monthly`, and the
+ *   folder `Top/Sub` as `Sub`. For a report, a dashboard or an email template, the retrieve asked for that listed
+ *   name. For a folder, which is asked for under the type of what it holds, the retrieve asked for no component of
+ *   the type of the folder.
  *
  * And all of this holds:
  *
@@ -296,8 +308,8 @@ export function markRetrieved(
       offer(`${OF_ACCOUNT}${component.fullName.slice(OF_PERSON_ACCOUNT.length)}`, 'person-account', unnamed);
     }
     if (IN_FOLDERS_OF_FOLDERS.has(component.type)) {
-      // Every end of the path behind a slash: the org lists the innermost folder, and the report with it. A folder
-      // is asked for under the type of what it holds.
+      // Every end of the path behind a slash: the org lists the innermost folder, and what lies in it with that
+      // folder only. A folder is asked for under the type of what it holds.
       const folder = FOLDER_ASKED_AS.has(component.type) && unnamed;
       let slash = component.fullName.indexOf('/');
       while (slash !== -1) {
@@ -656,9 +668,9 @@ export function missingComponents(store: Store, snapshotId: number, type: string
  * Whether a component is one the org listed and did not hand out, by its key as a snapshot that holds it names it
  * (decision record 0115). Such a component can be held under the name the org lists it with, or under one of the
  * names of `OtherNameRule`: a document without the ending of its file, something of person accounts under
- * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard or a
- * folder of them under any path that ends with the listed name behind a slash. The types `leaveOut` names are left
- * out. A part is not found through the component it is part of: the caller asks for each.
+ * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard, an
+ * email template or a folder of them under any path that ends with the listed name behind a slash. The types
+ * `leaveOut` names are left out. A part is not found through the component it is part of: the caller asks for each.
  */
 export function notHandedOut(
   store: Store,
