@@ -78,6 +78,9 @@ interface RetrieveJob {
   polls: number;
 }
 
+/** The name an org lists the folders of Lightning email templates under. */
+const LIGHTNING_FOLDERS = 'EmailTemplateFolder';
+
 /** One request to the Metadata API, as a test sees it. */
 interface MetadataCall {
   readonly operation: string;
@@ -124,6 +127,12 @@ export interface MockMetadata {
   readonly withheld: Set<string>;
   /** Parents the org does not list although it lists their parts, as `Type:FullName`. */
   readonly unlistedParents: Set<string>;
+  /**
+   * Folders of email templates, by name, that the org lists as an org lists those of Lightning email templates: not
+   * where it is asked for `EmailFolder`, only where it is asked for `EmailTemplateFolder`. It hands them out as any
+   * folder.
+   */
+  readonly lightningFolders: Set<string>;
   /**
    * Components of a package, as `Type:FullName`, with the prefix of the package. The org lists such a component
    * as `prefix__FullName` and hands it out under the name it has in the project, without the prefix.
@@ -604,6 +613,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     failing: new Set(),
     withheld: new Set(),
     unlistedParents: new Set(),
+    lightningFolders: new Set(),
     packaged: new Map(),
     copies: new Map(),
     unknownTypes: new Map(),
@@ -718,9 +728,28 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         metadata.calls.push({ operation, about: folder === null ? type : `${type}/${folder}`, job: null });
         if (metadata.failing.has(type)) return soapFault('INVALID_TYPE', `Cannot use: ${type} in this organization`);
         const all = [...listed, ...copiesListed()];
+        // The folders of Lightning email templates are listed under a name of their own, and with them the folder
+        // of what is in no folder, which has no id.
+        const lightning = (item: Listed): boolean =>
+          item.type === 'EmailFolder' && metadata.lightningFolders.has(item.fullName);
+        if (type === LIGHTNING_FOLDERS) {
+          const results = all
+            .filter(lightning)
+            .map((item) =>
+              properties('result', item, all.indexOf(item)).replace(/<type>[^<]*<\/type>/, `<type>${type}</type>`),
+            );
+          const unfiled =
+            `<result><createdById>005xx000000001AAAA</createdById><createdByName>Mock User</createdByName>` +
+            `<createdDate>1970-01-01T00:00:00.000Z</createdDate><fileName>unfiled$public</fileName>` +
+            `<fullName>unfiled$public</fullName><id></id><lastModifiedById>005xx000000001AAAA</lastModifiedById>` +
+            `<lastModifiedByName>Mock User</lastModifiedByName><lastModifiedDate>1970-01-01T00:00:00.000Z</lastModifiedDate>` +
+            `<manageableState>unmanaged</manageableState><type>${type}</type></result>`;
+          return ok(`<listMetadataResponse>${results.join('')}${unfiled}</listMetadataResponse>`);
+        }
         const items = all.filter(
           (item) =>
             item.type === type &&
+            !lightning(item) &&
             (folder === null || item.folder === folder) &&
             !metadata.unlistedParents.has(key(item.type, item.fullName)),
         );

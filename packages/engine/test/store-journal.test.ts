@@ -17,12 +17,14 @@ import {
   missingComponents,
   missingPartsOf,
   nextChunk,
+  notHandedOut,
   refreshCoverage,
   sizesOf,
   splitChunk,
   unlistedComponents,
   type InventoryRow,
 } from '../src/store/journal.ts';
+import { buildKey, type ComponentKey } from '../src/core/keys.ts';
 import { openStore } from '../src/store/open.ts';
 import {
   addCoverage,
@@ -506,7 +508,7 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     store.close();
   });
 
-  it('takes a report, a dashboard or a folder that came back under its whole path for the one the org listed', () => {
+  it('takes what lies in folders of folders and came back under its whole path for the one the org listed', () => {
     const store = open();
     const id = begin(store);
     const report = (name: string): { type: string; fullName: string } => member('Report', name);
@@ -535,13 +537,15 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       // Dashboards and their folders are listed the same way.
       listed('DashboardFolder', 'Inner'),
       listed('Dashboard', 'Inner/Overview'),
-      // No other type is: an email template, a document and their folders are what their names say.
+      // An email template and its folder too: a folder of Lightning email templates can lie in another (record 0227).
       listed('EmailTemplate', 'Inner/Welcome'),
       listed('EmailFolder', 'Inner'),
+      // No other type is: a document and its folder are what their names say.
       listed('Document', 'Inner/Notes'),
       listed('DocumentFolder', 'Inner'),
       // Salesforce remarks that it cannot find this folder, under the type of what it holds.
       listed('ReportFolder', 'Hidden'),
+      listed('EmailFolder', 'Mislaid'),
       // Two folders of this name come back: nothing says which one it is.
       listed('ReportFolder', 'Shared'),
     ]);
@@ -552,12 +556,13 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       ...['Archive/Split', 'Quarterly/Archive/Split'].map(report),
       member('Dashboard', 'Inner'),
       member('Dashboard', 'Inner/Overview'),
+      member('EmailTemplate', 'Inner'),
       member('EmailTemplate', 'Inner/Welcome'),
       // Asked for under their own types, so that only the type keeps them from being taken.
-      member('EmailFolder', 'Inner'),
       member('Document', 'Inner/Notes'),
       member('DocumentFolder', 'Inner'),
       report('Hidden'),
+      member('EmailTemplate', 'Mislaid'),
       report('Shared'),
     ];
     const cameBack = [
@@ -584,10 +589,14 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       member('Document', 'Files/Inner/Notes'),
       member('DocumentFolder', 'Files/Inner'),
       folder('Finance/Hidden'),
+      member('EmailFolder', 'Mails/Mislaid'),
       folder('Finance/Shared'),
       folder('Finance/Quarterly/Shared'),
     ];
-    const retrieve = { asked, notFound: [report('Quarterly/Gone'), report('Hidden')] };
+    const retrieve = {
+      asked,
+      notFound: [report('Quarterly/Gone'), report('Hidden'), member('EmailTemplate', 'Mislaid')],
+    };
     expect(markRetrieved(store, id, cameBack, retrieve)).toEqual([
       { ...folder('Quarterly'), rule: 'folder-path' },
       { ...folder('Archive'), rule: 'folder-path' },
@@ -595,6 +604,8 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       { ...report('Archive/Old_Revenue'), rule: 'folder-path' },
       { ...member('DashboardFolder', 'Inner'), rule: 'folder-path' },
       { ...member('Dashboard', 'Inner/Overview'), rule: 'folder-path' },
+      { ...member('EmailTemplate', 'Inner/Welcome'), rule: 'folder-path' },
+      { ...member('EmailFolder', 'Inner'), rule: 'folder-path' },
     ]);
     // A second retrieve with the same components says nothing new.
     expect(markRetrieved(store, id, [report('Finance/Quarterly/Revenue')], retrieve)).toEqual([]);
@@ -628,13 +639,15 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       'Finance/Quarterly/Twin',
     ]);
     expect(countInventory(store, id).get('Report')).toEqual({ listed: 10, retrieved: 5, unlisted: 4 });
-    for (const type of ['Dashboard', 'DashboardFolder']) {
+    for (const type of ['Dashboard', 'DashboardFolder', 'EmailTemplate']) {
       expect(countInventory(store, id).get(type)).toEqual({ listed: 1, retrieved: 1, unlisted: 0 });
     }
-    expect(missingComponents(store, id, 'EmailTemplate')).toEqual(['Inner/Welcome']);
-    expect(unlistedComponents(store, id, 'EmailTemplate')).toEqual(['Mails/Inner/Welcome']);
+    expect(countInventory(store, id).get('EmailFolder')).toEqual({ listed: 2, retrieved: 1, unlisted: 1 });
+    expect(missingComponents(store, id, 'EmailFolder')).toEqual(['Mislaid']);
+    expect(unlistedComponents(store, id, 'EmailFolder')).toEqual(['Mails/Mislaid']);
+    expect(cameBackAs(store, id, 'EmailTemplate')).toEqual([['Inner/Welcome', 'Mails/Inner/Welcome']]);
+    expect(cameBackAs(store, id, 'EmailFolder')).toEqual([['Inner', 'Mails/Inner']]);
     for (const [type, name] of [
-      ['EmailFolder', 'Mails/Inner'],
       ['Document', 'Files/Inner/Notes'],
       ['DocumentFolder', 'Files/Inner'],
     ] as const) {
@@ -668,6 +681,51 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     // Nothing is known of the retrieve: every component is what its name says.
     expect(markRetrieved(store, second, [folder('Finance/Other')])).toEqual([]);
     expect(unlistedComponents(store, second, 'ReportFolder')).toEqual(['Finance/Lone', 'Finance/Other']);
+    store.close();
+  });
+
+  it('knows what was listed and not handed out also under the whole path of its folders', () => {
+    const store = open();
+    const id = begin(store);
+    addInventory(store, id, [
+      listed('Report', 'Quarterly/Revenue'),
+      listed('ReportFolder', 'Quarterly'),
+      // A folder of Lightning email templates can lie in another (record 0227).
+      listed('EmailTemplate', 'Inner/Welcome'),
+      listed('EmailFolder', 'Inner'),
+      // A folder of documents lies in no folder.
+      listed('Document', 'Inner/Notes.txt'),
+      listed('ApexClass', 'Handler'),
+    ]);
+    const missing = notHandedOut(store, id, new Set());
+    const key = (type: string, fullName: string): ComponentKey => buildKey({ type, fullName });
+    for (const [type, name] of [
+      ['Report', 'Quarterly/Revenue'],
+      ['Report', 'Finance/Quarterly/Revenue'],
+      ['ReportFolder', 'Finance/Quarterly'],
+      ['EmailTemplate', 'Inner/Welcome'],
+      ['EmailTemplate', 'Mails/Inner/Welcome'],
+      ['EmailFolder', 'Mails/Inner'],
+      // A document without the ending of its file, and under no other folder.
+      ['Document', 'Inner/Notes'],
+      ['ApexClass', 'Handler'],
+    ] as const) {
+      expect([type, name, missing(key(type, name))]).toEqual([type, name, true]);
+    }
+    for (const [type, name] of [
+      ['Document', 'Files/Inner/Notes'],
+      ['EmailTemplate', 'Welcome'],
+      ['EmailTemplate', 'Mails/Inner/Other'],
+      ['ApexClass', 'Outer/Handler'],
+    ] as const) {
+      expect([type, name, missing(key(type, name))]).toEqual([type, name, false]);
+    }
+    // A part is not found through the component it is part of.
+    expect(missing(`${key('Report', 'Finance/Quarterly/Revenue')}#part` as ComponentKey)).toBe(false);
+    // A type that is left out is not held to be missing.
+    const without = notHandedOut(store, id, new Set(['EmailTemplate']));
+    expect(without(key('EmailTemplate', 'Mails/Inner/Welcome'))).toBe(false);
+    expect(without(key('EmailFolder', 'Mails/Inner'))).toBe(true);
     store.close();
   });
 
