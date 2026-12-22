@@ -293,7 +293,8 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
  * origin and the `via` `selector`, read in lower case as a tag of a template is. The element of a base component
  * (`lightning-name`) gives nothing. An element of another namespace, a name that is not built like one, one written
  * with an escape or after the `|` of a namespace of CSS, and the element of a component in the brackets of a
- * pseudo-class that is not known here are not read, and a warning says so.
+ * pseudo-class that is not known here, in a selector that holds what no selector of CSS does or in the block of the
+ * rule of such a selector are not read, and a warning says so.
  */
 export function readLightningStyle(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -384,8 +385,14 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
       say(
         start,
         written,
-        `${shown} stands in a selector that holds "${within ?? ''}" where no selector of CSS does, so it is not read as a component.`,
+        `${shown} stands in a selector that holds ${heldBy(within ?? '')} where no selector of CSS does, so it is not read as a component.`,
       );
+    } else if (what === 'block') {
+      const rule =
+        within === undefined || within === ''
+          ? 'a block that has no selector'
+          : `the block of a rule whose selector holds ${heldBy(within)} where no selector of CSS does`;
+      say(start, written, `${shown} stands in ${rule}, so it is not read as a component.`);
     } else if (what === 'prefix') {
       say(start, written, `${shown} stands after the "|" of a namespace of CSS, and is not read as a component.`);
     } else {
@@ -404,6 +411,17 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
   const [stop] = stops;
   if (stop !== undefined) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
   return { references, apex: [], issues, whole: stop === undefined };
+}
+
+/**
+ * What a selector holds that none does, as a message says it: a string by what it is, a character that is not shown by
+ * its number, and anything else as written.
+ */
+function heldBy(within: string): string {
+  if (within === '"' || within === "'") return 'a string';
+  const code = within.charCodeAt(0);
+  if (code < 0x20 || code === 0x7f) return `the character U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+  return `"${within}"`;
 }
 
 /** A name in small letters as HTML and CSS fold the name of an element: the letters A to Z, and no other. */

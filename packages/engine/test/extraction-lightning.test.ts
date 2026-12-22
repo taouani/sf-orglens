@@ -439,7 +439,7 @@ describe('the analysis of a Lightning web component', () => {
         'c-taper--row, c-\\62 eacon, *|c-lantern-shade, :future-thing(c-lantern-shade, ns-thing) { }',
         '.c-lantern-shade { font-family: c-lantern-shade; }',
         // An element of SVG or MathML with a hyphen in its name is that of no component.
-        'font-face, Annotation-XML { }',
+        'font-face, Annotation-XML, color-profile, font-face-format, font-face-name, font-face-src, font-face-uri, missing-glyph { }',
         // Only the letters A to Z are folded: the Kelvin sign is no "k".
         'c-wic\u212A { }',
         '',
@@ -534,6 +534,57 @@ describe('the analysis of a Lightning web component', () => {
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 3, failedFiles: 2 },
       { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('says of the element of a component in a rule that no browser takes why it is not read', () => {
+    const source = project();
+    source.bundle('sootMark', { 'sootMark.js': 'export default 1;\n' });
+    const folder = source.bundle('card', {
+      'card.js': 'export default 1;\n',
+      'card.css': [
+        // A rule switched off, with a rule in its block. An element of another namespace is not said.
+        '// C-Lantern-Shade { c-wick-trim { } ns-thing { } }',
+        'c-taper-row "open" { }',
+        'c-beacon-lamp \u0001 { }',
+        // A name with an escape in such a selector is no element of a component that is known.
+        '$ \\63-ember { }',
+        '*|C-GLOW-PANEL { }',
+        // A `;` after a block is of the selector after it.
+        'c-soot-mark { };',
+        'c-flint-box { }',
+        '.p { --> c-candle-rack { } }',
+        '/* .lamp */ { c-torch-grip { } }',
+        "c-wax-seal 'open' { }",
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '6:3 references LightningComponentBundle:sootmark [soot-mark] confirmed resolved selector',
+    ]);
+    const file = `${folder}/card.css`;
+    expect(placed(analysis)).toEqual([
+      `NAME_NOT_READ ${file}:1:4`,
+      `NAME_NOT_READ ${file}:1:22`,
+      `NAME_NOT_READ ${file}:2:1`,
+      `NAME_NOT_READ ${file}:3:1`,
+      `NAME_NOT_READ ${file}:5:3`,
+      `NAME_NOT_READ ${file}:7:1`,
+      `NAME_NOT_READ ${file}:8:10`,
+      `NAME_NOT_READ ${file}:9:15`,
+      `NAME_NOT_READ ${file}:10:1`,
+    ]);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${file}, line 1: "C-Lantern-Shade" stands in a selector that holds "/" where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 1: "c-wick-trim" stands in the block of a rule whose selector holds "/" where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 2: "c-taper-row" stands in a selector that holds a string where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 3: "c-beacon-lamp" stands in a selector that holds the character U+0001 where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 5: "C-GLOW-PANEL" stands after the "|" of a namespace of CSS, and is not read as a component.`,
+      `${file}, line 7: "c-flint-box" stands in a selector that holds ";" where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 8: "c-candle-rack" stands in a selector that holds "-->" where no selector of CSS does, so it is not read as a component.`,
+      `${file}, line 9: "c-torch-grip" stands in a block that has no selector, so it is not read as a component.`,
+      `${file}, line 10: "c-wax-seal" stands in a selector that holds a string where no selector of CSS does, so it is not read as a component.`,
     ]);
   });
 
