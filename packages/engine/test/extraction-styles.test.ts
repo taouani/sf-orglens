@@ -81,6 +81,30 @@ describe('the reader of style sheets', () => {
       stop: null,
     });
   });
+
+  it('steps over the text of an address without quotes, which is no comment and no string', () => {
+    // `/*` and a quote in such an address open nothing, and the import after it is read.
+    const text = "@import url(//cdn.example/*.css);\n@import URL( it's.css );\n@import 'c/lanternStyles';\n";
+    expect(readStyle(text)).toEqual({
+      imports: [{ specifier: 'c/lanternStyles', start: 68, end: 83, escaped: false }],
+      unread: [
+        { what: 'form', start: 0 },
+        { what: 'form', start: 34 },
+      ],
+      stop: null,
+    });
+    // An address in quotes is a string, and another name before the bracket is no address.
+    expect(readStyle("@import url('open);\n")).toMatchObject({ stop: { at: 12, what: 'string' } });
+    expect(readStyle('@import curl(/*open);\n')).toMatchObject({ stop: { at: 13, what: 'comment' } });
+    // One that is not closed stops the reader at its bracket, as it stops the reader of the selectors.
+    const open = "@import url(open;\n@import 'c/lanternStyles';\nc-wick-trim { }\n";
+    expect(readStyle(open)).toEqual({
+      imports: [],
+      unread: [{ what: 'form', start: 0 }],
+      stop: { at: 11, what: 'bracket' },
+    });
+    expect(readSelectors(open)).toEqual({ tags: [], unread: [], stop: { at: 11, what: 'bracket' } });
+  });
 });
 
 describe('the reader of the selectors of a style sheet', () => {
@@ -209,7 +233,9 @@ describe('the reader of the selectors of a style sheet', () => {
 
   it('keeps apart a name in brackets that are not known, one with an escape and one after the bar of a namespace', () => {
     const text = [
-      ':future-thing(c-lantern-shade, ns-thing, div, .c-no) :Unknown(:not(c-wick-trim)) (c-taper-row) fn(c-beacon-lamp) { }',
+      ':future-thing(c-lantern-shade, ns-thing, div, .c-no) :Unknown(:not(c-wick-trim)) { }',
+      // A bracket that no pseudo-class opens, in brackets that hold selectors.
+      ':not((c-taper-row), fn(c-beacon-lamp)) { }',
       'c-\\62 adge, \\63 -ember-tile, c-glow\\{panel { }',
       '*|c-soot-mark, svg|c-flint-box, a||c-candle-rack, svg|circle { }',
       '',
@@ -283,11 +309,157 @@ describe('the reader of the selectors of a style sheet', () => {
       tags: [{ name: 'c-lantern-shade' }],
       stop: { at: 27, what: 'bracket' },
     });
-    // A bracket that closes nothing is stepped over, and a block that is not closed stops nothing.
+    // A bracket that closes nothing stops nothing, and neither does a block that is not closed.
     expect(readSelectors('c-lantern-shade) ] { color: red; c-wick-trim { }')).toMatchObject({
-      tags: [{ name: 'c-lantern-shade' }, { name: 'c-wick-trim' }],
+      tags: [{ name: 'c-wick-trim' }],
       stop: null,
     });
+    // The rule in whose declaration it stops was read before.
+    expect(readSelectors('c-lantern-shade { width: calc(1px; }\nc-wick-trim { }')).toEqual({
+      tags: [{ name: 'c-lantern-shade', start: 0 }],
+      unread: [],
+      stop: { at: 29, what: 'bracket' },
+    });
+  });
+
+  it('reads no element from a selector that holds what no selector holds, and keeps its names as not read', () => {
+    // A rule switched off with `//`, which is no comment of CSS: a browser takes no rule from it.
+    const off = '// c-lantern-shade, ns-thing > div { display: none }\nc-wick-trim { }';
+    expect(kept(off)).toEqual(['selector c-lantern-shade in "/"', 'selector ns-thing in "/"']);
+    expect(named(off)).toEqual(['c-wick-trim']);
+    // The character is the first such one, and a name in brackets or with an escape of such a selector is kept so too.
+    expect(kept('c-taper-row :future(c-beacon-lamp) c-\\62 adge $ % { }')).toEqual([
+      'selector c-taper-row in "$"',
+      'selector c-beacon-lamp in "$"',
+      'selector c-\\62 adge in "$"',
+    ]);
+    // A string, a bracket that no pseudo-class opens, and one that closes nothing.
+    expect(kept('c-ember-tile "open" { }')).toEqual([`selector c-ember-tile in """`]);
+    expect(kept("c-ember-tile 'open' { }")).toEqual([`selector c-ember-tile in "'"`]);
+    expect(kept('(c-glow-panel) { }')).toEqual(['selector c-glow-panel in "("']);
+    expect(kept('fn(c-soot-mark) c-flint-box { }')).toEqual([
+      'selector c-soot-mark in "("',
+      'selector c-flint-box in "("',
+    ]);
+    expect(kept('c-candle-rack) ] { }')).toEqual(['selector c-candle-rack in ")"']);
+    expect(kept('c-torch-grip = 1, c-wax-seal ! { }')).toEqual([
+      'selector c-torch-grip in "="',
+      'selector c-wax-seal in "="',
+    ]);
+    for (const text of ['c-a "x" { }', '(c-a) { }', 'c-a ] { }', 'c-a @ b { }', 'c-a < b { }', 'c-a ? { }']) {
+      expect(named(text)).toEqual([]);
+    }
+    // In brackets, such a character is of what they hold, and each character of a selector is none.
+    const whole =
+      'c-lamp-post[title="/"]:not([data-of$=x], .it) > c-spark-line + * ~ c-shade-body, & || c-shade-foot { }';
+    expect(named(whole)).toEqual(['c-lamp-post', 'c-spark-line', 'c-shade-body', 'c-shade-foot']);
+    expect(readSelectors(whole).unread).toEqual([]);
+  });
+
+  it('steps over the marks of an HTML comment outside every block, and takes them for no mark in one', () => {
+    const text = [
+      '<!--c-lantern-shade { }',
+      '-->',
+      'c-wick-trim:hover { color: red }',
+      '<!-- @keyframes c-taper-row { from { } to { } } -->',
+      '<!--',
+      '@layer c-beacon-lamp { c-ember-tile { } }',
+      '--> c-glow-panel { }',
+      '',
+    ].join('\n');
+    expect(named(text)).toEqual(['c-lantern-shade', 'c-wick-trim', 'c-ember-tile', 'c-glow-panel']);
+    expect(readSelectors(text)).toMatchObject({ unread: [], stop: null });
+    // In a block the marks are of the selector, which then is none.
+    expect(named('@media print { <!-- c-soot-mark { } }')).toEqual([]);
+    expect(kept('@media print { <!-- c-soot-mark { } }')).toEqual(['selector c-soot-mark in "<"']);
+  });
+
+  it('takes what starts as a custom property is declared for no rule, in the file with its block', () => {
+    // In a block it is a declaration to its `;`, braces and all, also with white space or a comment before the colon.
+    const nested = 'c-lantern-shade { --mixin /* of */ : a { c-wick-trim { } } c-taper-row { }; c-beacon-lamp { } }';
+    expect(named(nested)).toEqual(['c-lantern-shade', 'c-beacon-lamp']);
+    // A custom name that no colon follows at once is of a selector.
+    expect(named('c-lantern-shade { --mixin c-wick-trim:hover { } }')).toEqual(['c-lantern-shade', 'c-wick-trim']);
+    // In the file it is no declaration and no rule: nothing of its block is read, and the rule after it is.
+    const outside =
+      '--mixin: a { c-ember-tile { c-glow-panel { } } } c-soot-mark:hover { }\n--plain: 1;\nc-flint-box { }';
+    expect(named(outside)).toEqual(['c-soot-mark', 'c-flint-box']);
+    expect(readSelectors(outside)).toMatchObject({ unread: [], stop: null });
+  });
+
+  it('takes the prefix of a namespace for no element, and a comment for no part of a name', () => {
+    const text = 'c-ns|div, my-ns|c-lantern-shade, c-ns/* of */|a, c-wick-trim || td, c-ns|* { }';
+    expect(readSelectors(text)).toEqual({
+      tags: [{ name: 'c-wick-trim', start: 49 }],
+      unread: [{ what: 'prefix', start: 16, end: 31 }],
+      stop: null,
+    });
+    // White space before the bar ends the name: it is an element, and the bar is of the name after it.
+    expect(named('c-taper-row |a { }')).toEqual(['c-taper-row']);
+    // A comment between a dot, a colon or a bar and the name is of neither: the name is still a class and the like.
+    expect(named('./**/c-lantern-shade, :/**/c-wick-trim, #/**/c-taper-row { }')).toEqual([]);
+    expect(kept('svg|/* of */c-beacon-lamp { }')).toEqual(['prefix c-beacon-lamp']);
+    expect(named('a ||/**/c-ember-tile, a/**/c-glow-panel { }')).toEqual(['c-ember-tile', 'c-glow-panel']);
+  });
+
+  it('reads the selectors in the brackets of every pseudo-class and pseudo-element that takes them', () => {
+    const text = [
+      ':matches(c-lantern-shade) :any(c-wick-trim) :-webkit-any(c-taper-row) :-moz-any(c-beacon-lamp) { }',
+      '::cue(c-ember-tile) ::cue-region(c-glow-panel) :current(c-soot-mark) { }',
+      '',
+    ].join('\n');
+    expect(named(text)).toEqual([
+      'c-lantern-shade',
+      'c-wick-trim',
+      'c-taper-row',
+      'c-beacon-lamp',
+      'c-ember-tile',
+      'c-glow-panel',
+      'c-soot-mark',
+    ]);
+    expect(readSelectors(text)).toMatchObject({ unread: [], stop: null });
+    // The name of a view transition is no selector, and nothing is said of it.
+    const names = [
+      '::view-transition-group(c-lantern-shade) ::view-transition-image-pair(c-wick-trim) { }',
+      '::view-transition-old(c-taper-row) ::view-transition-new(c-beacon-lamp) { }',
+      ':active-view-transition-type(c-ember-tile) { }',
+    ].join('\n');
+    expect(readSelectors(names)).toEqual({ tags: [], unread: [], stop: null });
+  });
+
+  it('takes every white space of CSS between the tokens of a selector, and a string over two lines', () => {
+    expect(named('c-lantern-shade\r\n>\rc-wick-trim\f+\tc-taper-row\n{ }')).toEqual([
+      'c-lantern-shade',
+      'c-wick-trim',
+      'c-taper-row',
+    ]);
+    // A backslash before a line end joins the lines of a string, so the brace in it opens nothing.
+    expect(named('c-beacon-lamp { content: "a\\\n} c-ember-tile {"; }\nc-glow-panel { }')).toEqual([
+      'c-beacon-lamp',
+      'c-glow-panel',
+    ]);
+    // `url` is an address only as a name of its own: after another letter the bracket is one of a value.
+    expect(named('c-soot-mark { mask: curl(/*); c-flint-box { } */ ); }')).toEqual(['c-soot-mark']);
+    expect(readSelectors('c-soot-mark { mask: url(/*); c-flint-box { } */ ); }')).toMatchObject({
+      tags: [{ name: 'c-soot-mark' }, { name: 'c-flint-box' }],
+      stop: null,
+    });
+  });
+
+  it('stops where the reader of the imports stops, in the statements at the start of a file', () => {
+    const texts = [
+      "@import 'c/open\n';\nc-wick-trim { }",
+      '@import\n/* open',
+      '@import url(open;\nc-wick-trim { }',
+      '@charset "open;\n',
+      "@layer base, 'open;\n",
+      "<!-- @import 'c/lanternStyles'; --> /* open",
+    ];
+    for (const text of texts) {
+      const { stop } = readStyle(text);
+      expect(stop).not.toBeNull();
+      expect(readSelectors(text).stop).toEqual(stop);
+    }
   });
 
   it('reads an escape as up to six hexadecimal digits with a white space, or as one character', () => {

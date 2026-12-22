@@ -341,11 +341,18 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
     }
   }
   const selectors = readSelectors(text);
+  /** What is not read of the selectors, by the index of each name, to be said in the order of the file. */
+  const unread: { index: number; issue: AnalysisIssue }[] = [];
+  const say = (index: number, written: string, message: string): void => {
+    unread.push({ index, issue: notRead(key, file, nameAt(written, index), message) });
+  };
   for (const { name: written, start } of selectors.tags) {
-    // The name of an element is read in lower case, as HTML reads it.
-    const tag = written.toLowerCase();
+    // The name of an element is read in lower case, as HTML reads it: the letters A to Z, and no other.
+    const tag = lowered(written);
     const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
-    if (tag.startsWith('c-')) {
+    if (NO_CUSTOM_ELEMENTS.has(tag)) {
+      // An element of SVG or MathML, which is that of no component.
+    } else if (tag.startsWith('c-')) {
       const name = componentOfTag(tag.slice(2));
       if (ONE_NAME.test(name)) {
         references.push({
@@ -356,59 +363,66 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
           via: 'selector',
         });
       } else {
-        issues.push(
-          notRead(
-            key,
-            file,
-            nameAt(written, start),
-            `the selector ${shown} names no component in a form that is known here.`,
-          ),
-        );
+        say(start, written, `the selector ${shown} names no component in a form that is known here.`);
       }
     } else if (!tag.startsWith(OF_TEMPLATES.prefix)) {
-      issues.push(
-        notRead(
-          key,
-          file,
-          nameAt(written, start),
-          `the selector ${shown} names an element of a namespace that is not known here, so the component it names is not known.`,
-        ),
+      say(
+        start,
+        written,
+        `the selector ${shown} names an element of a namespace that is not known here, so the component it names is not known.`,
       );
     }
   }
   for (const { what, start, end, within } of selectors.unread) {
     const written = text.slice(start, end);
     const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
-    const at = nameAt(written, start);
     if (what === 'escape') {
-      issues.push(
-        notRead(key, file, at, `the name of an element ${shown} is written with an escape, and is not read.`),
-      );
-    } else if (!written.toLowerCase().startsWith('c-')) {
+      say(start, written, `the name of an element ${shown} is written with an escape, and is not read.`);
+    } else if (!lowered(written).startsWith('c-')) {
       // Only the element of a component of the project is said: what such brackets hold may be no selector.
-    } else if (what === 'prefix') {
-      issues.push(
-        notRead(key, file, at, `${shown} stands after the "|" of a namespace of CSS, and is not read as a component.`),
+    } else if (what === 'selector') {
+      say(
+        start,
+        written,
+        `${shown} stands in a selector that holds "${within ?? ''}" where no selector of CSS does, so it is not read as a component.`,
       );
+    } else if (what === 'prefix') {
+      say(start, written, `${shown} stands after the "|" of a namespace of CSS, and is not read as a component.`);
     } else {
       const brackets =
         within === undefined || within === '' ? 'brackets' : `the brackets of "${cut(within, LONGEST_TEXT_SHOWN)}"`;
-      issues.push(
-        notRead(
-          key,
-          file,
-          at,
-          `${shown} stands in ${brackets}, of which it is not known here whether they hold a selector, so it is not read as a component.`,
-        ),
+      say(
+        start,
+        written,
+        `${shown} stands in ${brackets}, of which it is not known here whether they hold a selector, so it is not read as a component.`,
       );
     }
   }
+  for (const { issue } of unread.sort((a, b) => a.index - b.index)) issues.push(issue);
   // Both readers stop at what is not closed, and at the start of a file at the same place: it is said once.
   const stops = [reading.stop, selectors.stop].filter((one) => one !== null).sort((a, b) => a.at - b.at);
   const [stop] = stops;
   if (stop !== undefined) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
   return { references, apex: [], issues, whole: stop === undefined };
 }
+
+/** A name in small letters as HTML and CSS fold the name of an element: the letters A to Z, and no other. */
+const lowered = (name: string): string => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+/**
+ * The names with a hyphen that are of elements of SVG and MathML. HTML keeps them from custom elements, so none is the
+ * element of a component.
+ */
+const NO_CUSTOM_ELEMENTS: ReadonlySet<string> = new Set([
+  'annotation-xml',
+  'color-profile',
+  'font-face',
+  'font-face-format',
+  'font-face-name',
+  'font-face-src',
+  'font-face-uri',
+  'missing-glyph',
+]);
 
 /** The start of the `datasource` of a property, or of an attribute of a design, that names an Apex class. */
 export const APEX_SOURCE = 'apex://';

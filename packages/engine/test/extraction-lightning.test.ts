@@ -438,6 +438,10 @@ describe('the analysis of a Lightning web component', () => {
         '@media print { :host(c-card) lightning-button, ns-thing { } }',
         'c-taper--row, c-\\62 eacon, *|c-lantern-shade, :future-thing(c-lantern-shade, ns-thing) { }',
         '.c-lantern-shade { font-family: c-lantern-shade; }',
+        // An element of SVG or MathML with a hyphen in its name is that of no component.
+        'font-face, Annotation-XML { }',
+        // Only the letters A to Z are folded: the Kelvin sign is no "k".
+        'c-wic\u212A { }',
         '',
       ].join('\n'),
       // A scoped style sheet is read too, and one of the tests is not.
@@ -473,6 +477,7 @@ describe('the analysis of a Lightning web component', () => {
       `NAME_NOT_READ ${file}:4:15`,
       `NAME_NOT_READ ${file}:4:30`,
       `NAME_NOT_READ ${file}:4:61`,
+      `NAME_NOT_READ ${file}:7:1`,
     ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${file}, line 3: the selector "ns-thing" names an element of a namespace that is not known here, so the component it names is not known.`,
@@ -481,6 +486,7 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 4: "c-lantern-shade" stands after the "|" of a namespace of CSS, and is not read as a component.`,
       // An element of another namespace in such brackets is not said: what they hold may be no selector.
       `${file}, line 4: "c-lantern-shade" stands in the brackets of "future-thing", of which it is not known here whether they hold a selector, so it is not read as a component.`,
+      `${file}, line 7: the selector "c-wic\u212A" names no component in a form that is known here.`,
     ]);
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 2, failedFiles: 0 },
@@ -498,21 +504,29 @@ describe('the analysis of a Lightning web component', () => {
       'card.css': "@import 'c/lanternStyles';\nc-lantern-shade { }\nc-wick-trim:not(.open { }\nc-taper-row { }\n",
       // Both readers stop at the string.
       'other.css': "@import 'c/open\n';\nc-lantern-shade { }\n",
-      // A bare bracket in a selector holds what is not known to be one.
-      'third.css': '(c-lantern-shade) { }\n',
+      // A bracket that no pseudo-class opens holds what is not known to be a selector.
+      'third.css': ':not((c-lantern-shade)) { }\n',
+      // A rule switched off with `//` is none a browser takes, and neither is one with a bracket of its own.
+      'fourth.css': '// c-lantern-shade, ns-thing { display: none }\n(c-wick-trim) { }\nc-lantern-shade { }\n',
     });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
       '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
       '2:3 references LightningComponentBundle:lanternshade [lantern-shade] confirmed resolved selector',
+      '3:3 references LightningComponentBundle:lanternshade [lantern-shade] confirmed resolved selector',
     ]);
     expect(placed(analysis)).toEqual([
       `FILE_NOT_READ ${folder}/card.css:3:16`,
+      `NAME_NOT_READ ${folder}/fourth.css:1:4`,
+      `NAME_NOT_READ ${folder}/fourth.css:2:2`,
       `FILE_NOT_READ ${folder}/other.css:1:9`,
-      `NAME_NOT_READ ${folder}/third.css:1:2`,
+      `NAME_NOT_READ ${folder}/third.css:1:7`,
     ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${folder}/card.css, line 3: a bracket is not closed, so the file was not read beyond it. What it names after that is not known.`,
+      // An element of another namespace in such a selector is not said.
+      `${folder}/fourth.css, line 1: "c-lantern-shade" stands in a selector that holds "/" where no selector of CSS does, so it is not read as a component.`,
+      `${folder}/fourth.css, line 2: "c-wick-trim" stands in a selector that holds "(" where no selector of CSS does, so it is not read as a component.`,
       `${folder}/other.css, line 1: a string is not closed, so the file was not read beyond it. What it names after that is not known.`,
       `${folder}/third.css, line 1: "c-lantern-shade" stands in brackets, of which it is not known here whether they hold a selector, so it is not read as a component.`,
     ]);

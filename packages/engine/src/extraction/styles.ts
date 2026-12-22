@@ -41,7 +41,7 @@ export interface StyleReading {
    */
   readonly unread: readonly { readonly what: 'form' | 'case'; readonly start: number }[];
   /** Where the reader stopped before the end of what it reads, and at what. `null`: it read all it reads. */
-  readonly stop: { readonly at: number; readonly what: 'string' | 'comment' } | null;
+  readonly stop: { readonly at: number; readonly what: 'string' | 'comment' | 'bracket' } | null;
 }
 
 /** A line end of CSS. CSS takes `\r\n` for one. */
@@ -69,11 +69,30 @@ function atWord(text: string, at: number): string | null {
   return end === at + 1 ? null : text.slice(at + 1, end);
 }
 
+/**
+ * The index of the `)` that closes the `url(` whose bracket is at `at`, where its text stands without quotes: such a
+ * text is no name, and may hold `/*`, a quote or a `;`, as an address does. `-1`: the bracket is of no such `url(`.
+ * `null`: it is not closed.
+ */
+function urlClose(text: string, at: number): number | null {
+  if (at < 3 || text.slice(at - 3, at).toLowerCase() !== 'url' || isNamePart(text.charCodeAt(at - 4))) return -1;
+  let inside = at + 1;
+  while (inside < text.length && isSpace(text.charCodeAt(inside))) inside += 1;
+  const first = text.charCodeAt(inside);
+  if (first === 0x22 || first === 0x27) return -1;
+  for (let end = inside; end < text.length; end += 1) {
+    const code = text.charCodeAt(end);
+    if (code === 0x29) return end;
+    if (code === 0x5c) end += 1;
+  }
+  return null;
+}
+
 /** Thrown where the reader cannot go on. */
 class Stop extends Error {
   readonly at: number;
-  readonly what: 'string' | 'comment';
-  constructor(at: number, what: 'string' | 'comment') {
+  readonly what: 'string' | 'comment' | 'bracket';
+  constructor(at: number, what: 'string' | 'comment' | 'bracket') {
     super(what);
     this.at = at;
     this.what = what;
@@ -125,8 +144,9 @@ export function readStyle(text: string): StyleReading {
     throw new Stop(from, 'string');
   };
   /**
-   * The index after the statement that starts at `from`: after the `;` that ends it, stepping over strings, comments
-   * and escapes, or at the end of the file. `null` where a block opens first: the statement is a rule.
+   * The index after the statement that starts at `from`: after the `;` that ends it, stepping over strings, comments,
+   * escapes and the text of `url(...)` without quotes, or at the end of the file. `null` where a block opens first: the
+   * statement is a rule. A `url(` without quotes that is not closed stops the reader, as it does that of the selectors.
    */
   const afterStatement = (from: number): number | null => {
     let at = from;
@@ -134,9 +154,17 @@ export function readStyle(text: string): StyleReading {
       const code = text.charCodeAt(at);
       if (code === 0x3b) return at + 1;
       if (code === 0x7b) return null;
-      if (code === 0x22 || code === 0x27) at = stringAt(at).end;
-      else if (text.startsWith('/*', at)) at = skipSpace(at);
-      else at += code === 0x5c ? 2 : 1;
+      if (code === 0x22 || code === 0x27) {
+        at = stringAt(at).end;
+      } else if (text.startsWith('/*', at)) {
+        at = skipSpace(at);
+      } else if (code === 0x28) {
+        const close = urlClose(text, at);
+        if (close === null) throw new Stop(at, 'bracket');
+        at = close === -1 ? at + 1 : close + 1;
+      } else {
+        at += code === 0x5c ? 2 : 1;
+      }
     }
     return at;
   };
@@ -184,10 +212,12 @@ export interface SelectorReading {
    * of an element written with an escape, as `c-\62 adge`, whose characters do not each stand at their own column.
    * `prefix`: a name with a hyphen after the `|` of a namespace of CSS, as `*|c-badge`. `brackets`: a name with a
    * hyphen in the brackets of `within`, a pseudo-class or a pseudo-element, in small letters, of which it is not
-   * known here whether its brackets hold a selector.
+   * known here whether its brackets hold a selector. `selector`: a name of an element with a hyphen in a selector that
+   * holds, outside brackets, the character `within`, which no selector holds, as the `/` of `// c-badge { }`: a browser
+   * takes no rule from it.
    */
   readonly unread: readonly {
-    readonly what: 'escape' | 'prefix' | 'brackets';
+    readonly what: 'escape' | 'prefix' | 'brackets' | 'selector';
     readonly start: number;
     readonly end: number;
     readonly within?: string;
@@ -214,7 +244,24 @@ const HOLD_SELECTORS: ReadonlySet<string> = new Set([
   'where',
 ]);
 /** Those whose brackets hold a name or a word that is no selector: the name of a part, a language, a direction. */
-const HOLD_NO_SELECTOR: ReadonlySet<string> = new Set(['dir', 'highlight', 'lang', 'part', 'state']);
+const HOLD_NO_SELECTOR: ReadonlySet<string> = new Set([
+  'active-view-transition-type',
+  'dir',
+  'highlight',
+  'lang',
+  'part',
+  'state',
+  'view-transition-group',
+  'view-transition-image-pair',
+  'view-transition-new',
+  'view-transition-old',
+]);
+/** The characters that stand in a selector outside brackets, besides those of names and white space. */
+const IN_SELECTORS: ReadonlySet<number> = new Set(Array.from('.#:,>+~*|&', (one) => one.charCodeAt(0)));
+/** What a block holds: rules, the steps of `@keyframes`, or nothing that is read. */
+const RULES = 0;
+const STEPS = 1;
+const NOTHING = 2;
 /** `@keyframes`, also with the prefix of a browser, in small letters. Its rules name steps, not elements. */
 const KEYFRAMES = /^(?:-[a-z]+-)?keyframes$/;
 
@@ -240,20 +287,26 @@ interface Bracket {
  * escapes, the text of `url(...)` without quotes and what stands in round or square brackets. A piece that a `{` ends
  * and that starts with no `@` is the selector of a rule, wherever it stands: in the file, in the block of `@media` and
  * the like, or in the block of another rule. The value of a custom property (`--name: { ... }`) is no rule, and
- * neither is a step of `@keyframes`.
+ * neither is a step of `@keyframes`. Outside every block, the marks `<!--` and `-->` are stepped over, as CSS does, and
+ * what starts as a custom property is declared is no rule: nothing of its block is read.
  *
- * In a selector, a name is that of an element where no `.`, `#` or `:` stands before it and no bracket after it,
- * outside square brackets, and outside round brackets but those of a pseudo-class that takes selectors, such as
- * `:not(...)`, `:is(...)`, `:host(...)` and `::slotted(...)`, and after the word `of` in `:nth-child(...)`. What
- * stands in the brackets of `::part(...)`, `::highlight(...)`, `:lang(...)`, `:dir(...)` and `:state(...)` is no
- * selector. Of the names of elements only those that start with a letter and hold a hyphen are given: an element of
- * HTML has none.
+ * In a selector, a name is that of an element where no `.`, `#` or `:` stands before it, no bracket at once after it
+ * and no single `|` after it, which makes it the prefix of a namespace, outside square brackets, and outside round
+ * brackets but those of a pseudo-class that takes selectors, such as `:not(...)`, `:is(...)`, `:host(...)` and
+ * `::slotted(...)`, and after the word `of` in `:nth-child(...)`. What stands in the brackets of `::part(...)`,
+ * `::highlight(...)`, `:lang(...)`, `:dir(...)`, `:state(...)` and of the pseudo-elements of a view transition is no
+ * selector. A comment stands between two tokens and is of neither. Of the names of elements only those that start
+ * with a letter and hold a hyphen are given: an element of HTML has none.
+ *
+ * A selector that holds, outside brackets, a character that no selector holds, as the `/` of `// c-badge { }`, a
+ * string, a bracket that no pseudo-class opens or one that closes nothing, is one a browser takes no rule from: its
+ * names are given as not read, and none as an element.
  *
  * Where a comment, a string or a bracket is not closed, it says where it stopped, and the names before are kept.
  */
 export function readSelectors(text: string): SelectorReading {
   const tags: { name: string; start: number }[] = [];
-  const unread: { what: 'escape' | 'prefix' | 'brackets'; start: number; end: number; within?: string }[] = [];
+  const unread: { what: SelectorReading['unread'][number]['what']; start: number; end: number; within?: string }[] = [];
   let stop: SelectorReading['stop'] = null;
 
   /** The index after the comment or the string that opens at `at`, `-1` where neither does, `null` where it stops. */
@@ -281,31 +334,44 @@ export function readSelectors(text: string): SelectorReading {
     if (text.startsWith('\r\n', end)) return end + 2;
     return isSpace(text.charCodeAt(end)) ? end + 1 : end;
   };
-  /**
-   * The index of the `)` that closes the `url(` whose bracket is at `at`, where its text stands without quotes: such a
-   * text is no name, and may hold `/*`, a quote or a `;`, as an address does. `-1`: the bracket is of no such `url(`.
-   * `null`: it is not closed.
-   */
+  /** `urlClose` at `at`, which stops the reader where the `url(` is not closed. */
   const urlEnd = (at: number): number | null => {
-    if (at < 3 || text.slice(at - 3, at).toLowerCase() !== 'url' || isNamePart(text.charCodeAt(at - 4))) return -1;
-    let inside = at + 1;
-    while (inside < text.length && isSpace(text.charCodeAt(inside))) inside += 1;
-    const first = text.charCodeAt(inside);
-    if (first === 0x22 || first === 0x27) return -1;
-    for (let end = inside; end < text.length; end += 1) {
-      const code = text.charCodeAt(end);
-      if (code === 0x29) return end;
-      if (code === 0x5c) end += 1;
+    const end = urlClose(text, at);
+    if (end === null) stop = { at, what: 'bracket' };
+    return end;
+  };
+  /** Whether a name that starts with `--` stands at `at` with a colon after it, as a custom property is declared. */
+  const declaresCustom = (at: number): boolean => {
+    if (!text.startsWith('--', at)) return false;
+    let end = at;
+    while (end < text.length && isNamePart(text.charCodeAt(end))) {
+      end = text.charCodeAt(end) === 0x5c ? afterEscape(end) : end + 1;
     }
-    stop = { at, what: 'bracket' };
-    return null;
+    while (end < text.length) {
+      if (isSpace(text.charCodeAt(end))) {
+        end += 1;
+      } else if (text.startsWith('/*', end)) {
+        const close = text.indexOf('*/', end + 2);
+        // A comment that is not closed stops the reader of the piece.
+        if (close === -1) return false;
+        end = close + 2;
+      } else {
+        break;
+      }
+    }
+    return text.charCodeAt(end) === 0x3a;
   };
 
   /**
-   * The piece that starts at `from`: the index of its first character after white space and comments, that of the
-   * `;`, `{` or `}` that ends it, and that character, `0` at the end of the file. `null` where the reader stops.
+   * The piece that starts at `from`: the index of its first character after white space and comments, and outside every
+   * block (`outside`) after the marks `<!--` and `-->` too, which CSS steps over there, that of the `;`, `{` or `}` that
+   * ends it, that character, `0` at the end of the file, and whether it starts as a custom property is declared.
+   * `null` where the reader stops.
    */
-  const piece = (from: number): { first: number; end: number; by: number } | null => {
+  const piece = (
+    from: number,
+    outside: boolean,
+  ): { first: number; end: number; by: number; custom: boolean } | null => {
     let first = from;
     while (first < text.length) {
       if (isSpace(text.charCodeAt(first))) {
@@ -314,13 +380,17 @@ export function readSelectors(text: string): SelectorReading {
         const after = stepOver(first);
         if (after === null) return null;
         first = after;
+      } else if (outside && text.startsWith('<!--', first)) {
+        first += 4;
+      } else if (outside && text.startsWith('-->', first)) {
+        first += 3;
       } else {
         break;
       }
     }
-    // The value of a custom property holds anything, also a block in braces, which is no block of a rule.
-    const custom = text.startsWith('--', first);
-    let colon = false;
+    const custom = declaresCustom(first);
+    // The value of a custom property in a block holds anything, also a block in braces, which is no block of a rule.
+    const braces = custom && !outside;
     /** The characters that close the brackets that are open, and the index of the outermost of them. */
     const closers: number[] = [];
     let outermost = -1;
@@ -333,7 +403,7 @@ export function readSelectors(text: string): SelectorReading {
         at = after;
       } else if (code === 0x5c) {
         at = afterEscape(at);
-      } else if (code === 0x28 || code === 0x5b || (code === 0x7b && custom && colon)) {
+      } else if (code === 0x28 || code === 0x5b || (code === 0x7b && braces)) {
         const close = code === 0x28 ? urlEnd(at) : -1;
         if (close === null) return null;
         if (close === -1) {
@@ -347,9 +417,8 @@ export function readSelectors(text: string): SelectorReading {
         if (code === closers[closers.length - 1]) closers.pop();
         at += 1;
       } else if (code === 0x3b || code === 0x7b || code === 0x7d) {
-        return { first, end: at, by: code };
+        return { first, end: at, by: code, custom };
       } else {
-        if (code === 0x3a) colon = true;
         at += 1;
       }
     }
@@ -357,14 +426,25 @@ export function readSelectors(text: string): SelectorReading {
       stop = { at: outermost, what: 'bracket' };
       return null;
     }
-    return { first, end: at, by: 0 };
+    return { first, end: at, by: 0, custom };
   };
 
   /** Reads the selector between `from` and `end`, in which every comment, string and bracket is closed. */
   const selector = (from: number, end: number): void => {
     const open: Bracket[] = [];
+    const firstTag = tags.length;
+    const firstUnread = unread.length;
+    /** The index of the first character outside brackets that no selector holds, `-1` where there is none. */
+    let foreign = -1;
     /** The name that stands at once before a bracket, in small letters, and whether a `:` stands before it. */
     let called: { name: string; pseudo: boolean; at: number } | null = null;
+    /** The character before `at` and the one before that, `0` at the start. A comment is none: it is of no token. */
+    let before = 0;
+    let earlier = 0;
+    const passed = (code: number): void => {
+      earlier = before;
+      before = code;
+    };
     let at = from;
     while (at < end) {
       const code = text.charCodeAt(at);
@@ -373,15 +453,23 @@ export function readSelectors(text: string): SelectorReading {
       const after = stepOver(at);
       const close = code === 0x28 ? urlEnd(at) : -1;
       if (after !== null && after !== -1) {
+        if (code === 0x22 || code === 0x27) {
+          if (top === undefined && foreign === -1) foreign = at;
+          passed(code);
+        }
         at = after;
       } else if (close !== null && close !== -1) {
         at = close + 1;
+        passed(0x29);
       } else if (code === 0x5b) {
         open.push({ closer: 0x5d, reads: false, nth: false, quiet: true, within: '' });
         at += 1;
+        passed(code);
       } else if (code === 0x28) {
         const of = called !== null && called.at === at && called.pseudo ? called.name : null;
         const within = called !== null && called.at === at ? called.name : '';
+        // Outside brackets, only a pseudo-class or a pseudo-element has brackets.
+        if (top === undefined && of === null && foreign === -1) foreign = at;
         if (top !== undefined && !top.reads) {
           // Nothing is read in a bracket in which nothing is read around it.
           open.push({ closer: 0x29, reads: false, nth: false, quiet: top.quiet, within: top.within });
@@ -393,11 +481,16 @@ export function readSelectors(text: string): SelectorReading {
           open.push({ closer: 0x29, reads: false, nth: false, quiet: of !== null && HOLD_NO_SELECTOR.has(of), within });
         }
         at += 1;
+        passed(code);
       } else if (code === 0x29 || code === 0x5d) {
         if (top?.closer === code) open.pop();
+        else if (top === undefined && foreign === -1) foreign = at;
         at += 1;
+        passed(code);
       } else if (!isNamePart(code)) {
+        if (top === undefined && foreign === -1 && !isSpace(code) && !IN_SELECTORS.has(code)) foreign = at;
         at += 1;
+        passed(code);
       } else {
         const start = at;
         let escaped = false;
@@ -410,9 +503,12 @@ export function readSelectors(text: string): SelectorReading {
           }
         }
         const name = text.slice(start, at);
-        const before = text.charCodeAt(start - 1);
         // A hyphen in a name that starts with a letter: the name of the element of a component, if one of an element.
         const hyphened = isLetter(text.charCodeAt(start)) && name.includes('-');
+        // What follows the name, after comments: one `|` makes it the prefix of a namespace of CSS, as in `svg|a`.
+        let next = at;
+        while (next < end && text.startsWith('/*', next)) next = text.indexOf('*/', next + 2) + 2;
+        const prefixes = text.charCodeAt(next) === 0x7c && text.charCodeAt(next + 1) !== 0x7c;
         if (text.charCodeAt(at) === 0x28) {
           // The name of a pseudo-class or a pseudo-element with brackets, which the bracket reads.
           called = { name: name.toLowerCase(), pseudo: before === 0x3a, at };
@@ -421,32 +517,50 @@ export function readSelectors(text: string): SelectorReading {
         } else if (top !== undefined && !top.reads) {
           if (top.nth && name.toLowerCase() === 'of') top.reads = true;
           else if (!top.quiet && hyphened) unread.push({ what: 'brackets', start, end: at, within: top.within });
+        } else if (prefixes) {
+          // The prefix of a namespace, which names no element.
         } else if (escaped) {
           unread.push({ what: 'escape', start, end: at });
         } else if (!hyphened) {
           // An element of HTML, a step of an animation, a number.
-        } else if (before === 0x7c && text.charCodeAt(start - 2) !== 0x7c) {
+        } else if (before === 0x7c && earlier !== 0x7c) {
           unread.push({ what: 'prefix', start, end: at });
         } else {
           tags.push({ name, start });
         }
+        passed(0x61);
       }
     }
+    if (foreign === -1) return;
+    // No browser takes a rule from such a selector, so none of its names is that of an element a rule is of.
+    const within = text.charAt(foreign);
+    const dropped = [
+      ...tags.splice(firstTag).map(({ name, start }) => ({ start, end: start + name.length })),
+      ...unread.splice(firstUnread).map(({ start, end: last }) => ({ start, end: last })),
+    ].sort((a, b) => a.start - b.start);
+    for (const { start, end: last } of dropped) unread.push({ what: 'selector', start, end: last, within });
   };
 
-  /** Whether each block that is open is that of `@keyframes`. */
-  const steps: boolean[] = [];
+  /** What each block that is open holds. */
+  const blocks: number[] = [];
   let from = 0;
   while (from < text.length) {
-    const one = piece(from);
+    const around = blocks[blocks.length - 1];
+    const one = piece(from, around === undefined);
     if (one === null) break;
     if (one.by === 0x7b) {
-      const word = atWord(text, one.first);
-      const rule = text.charCodeAt(one.first) !== 0x40;
-      if (rule && steps[steps.length - 1] !== true) selector(one.first, one.end);
-      steps.push(word !== null && KEYFRAMES.test(word.toLowerCase()));
+      if (around === NOTHING || (around === undefined && one.custom)) {
+        // In the file, what starts as a custom property is declared is no rule, and nothing of its block is read.
+        blocks.push(NOTHING);
+      } else if (text.charCodeAt(one.first) === 0x40) {
+        const word = atWord(text, one.first);
+        blocks.push(word !== null && KEYFRAMES.test(word.toLowerCase()) ? STEPS : RULES);
+      } else {
+        if (around !== STEPS) selector(one.first, one.end);
+        blocks.push(RULES);
+      }
     } else if (one.by === 0x7d) {
-      steps.pop();
+      blocks.pop();
     }
     from = one.end + 1;
   }
