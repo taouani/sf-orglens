@@ -665,8 +665,8 @@ function notReported(
   // Of a page layout, nothing was measured on the test org, whose fixture project holds none. The org of work package
   // 5 of the correctness gate reported rows from a layout to custom fields, to Visualforce pages and to custom links,
   // and not for every field a layout shows: for which, is not known. So a pair of a layout that no row reports is
-  // counted with the last reason, as any pair of a kind nothing was measured of, and not listed (decision record
-  // 0228).
+  // counted and not listed (decision record 0228): to a standard field with the reason of one, above, and any other
+  // with the last reason, as any pair of a kind nothing was measured of.
   return 'other';
 }
 

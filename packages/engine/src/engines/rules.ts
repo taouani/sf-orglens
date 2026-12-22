@@ -399,6 +399,15 @@ export const RULES: readonly VerdictRule[] = [
     why: 'A page layout shows the related list it makes, and the list goes with it.',
     source: GOES_ALONG,
   },
+  {
+    change: 'delete',
+    from: 'Layout',
+    via: 'related-record',
+    to: null,
+    verdict: 'reached',
+    why: 'A page layout shows the record it leads to, and Salesforce takes it off the layout.',
+    source: GOES_ALONG,
+  },
   // Permissions: the entry that names the component goes with it.
   ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
     change: 'delete',
@@ -484,7 +493,8 @@ export const RULES: readonly VerdictRule[] = [
     why: 'A field set lists the field whatever its type.',
     source: SAVED,
   },
-  // No line covers the field a related list is sorted by, nor the lookup field that makes it.
+  // No line covers the field a related list is sorted by, the lookup field that makes it, nor one whose record a
+  // layout shows: each of them has to be of a type that fits what the layout does with it.
   {
     change: 'type',
     from: 'Layout',

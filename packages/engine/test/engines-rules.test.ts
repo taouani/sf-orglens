@@ -131,6 +131,7 @@ describe('the rules', () => {
       'delete Layout listed-field (any type)',
       'delete Layout sort (any type)',
       'delete Layout related-list (any type)',
+      'delete Layout related-record (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
@@ -156,11 +157,12 @@ describe('the rules', () => {
       [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomObject', 'action-override')],
       // A Visualforce email template does not let the component it holds go (run 55, decision record 0163).
       [DELETE, ref(component('EmailTemplate', 'Shipping/Shipping_Note'), 'ApexComponent', 'tag')],
-      // A page layout lets a field go: one it shows, one a related list is sorted by, and the lookup field that makes
-      // a related list (decision record 0228).
+      // A page layout lets a field go: one it shows, one a related list is sorted by, the lookup field that makes
+      // a related list, and one whose record it shows (decision record 0228).
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'listed-field')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'sort')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-list')],
+      [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-record')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
@@ -190,6 +192,7 @@ describe('the rules', () => {
       ['delete Layout listed-field (any type)', 'reached'],
       ['delete Layout sort (any type)', 'reached'],
       ['delete Layout related-list (any type)', 'reached'],
+      ['delete Layout related-record (any type)', 'reached'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],
@@ -262,10 +265,12 @@ describe('the verdict of a reference', () => {
 
   it('lets a field go from a page layout, and judges nothing else a layout names (decision record 0228)', () => {
     const layout = component('Layout', 'Invoice__c-Invoice Layout');
-    // A field a section, a compact view or a related list shows, the field a related list is sorted by, and the lookup
-    // field that makes a related list.
+    // A field a section, a compact view or a related list shows, the field a related list is sorted by, the lookup
+    // field that makes a related list, and a lookup field whose record the layout shows.
     expect(
-      ['listed-field', 'sort', 'related-list'].map((via) => judgeReference(DELETE, ref(layout, 'CustomField', via))),
+      ['listed-field', 'sort', 'related-list', 'related-record'].map((via) =>
+        judgeReference(DELETE, ref(layout, 'CustomField', via)),
+      ),
     ).toEqual([
       { verdict: 'reached', why: 'A page layout shows it, and Salesforce takes it off the layout.' },
       {
@@ -273,6 +278,10 @@ describe('the verdict of a reference', () => {
         why: 'A related list of a page layout is sorted by it, and Salesforce takes it off the layout.',
       },
       { verdict: 'reached', why: 'A page layout shows the related list it makes, and the list goes with it.' },
+      {
+        verdict: 'reached',
+        why: 'A page layout shows the record it leads to, and Salesforce takes it off the layout.',
+      },
     ]);
     // A button, a quick action, a page, an s-control and a canvas app: no line.
     expect(
@@ -299,6 +308,8 @@ describe('the verdict of a reference', () => {
     });
     expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'sort')).verdict).toBe('unknown');
     expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'related-list')).verdict).toBe('unknown');
+    // A field whose record a layout shows has to stay one that leads to a record.
+    expect(judgeReference(TO_TEXT, ref(layout, 'CustomField', 'related-record')).verdict).toBe('unknown');
   });
 
   it('takes a class, a trigger and every part of one as Apex', () => {

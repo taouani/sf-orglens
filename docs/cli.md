@@ -1296,26 +1296,36 @@ shows the records of the object that its name gives before the first hyphen, as 
 layout of a person account shows an account, the layouts of the page that closes a case and of a case with a feed a
 case, and the layout of the profile of a user a user. The layout `reads` each field it shows, `confirmed`, with the
 origin `parser:xml` and the `via` `listed-field`: in a section, in the related content, in the mini view and the
-highlights of a console, in a layout of several lines, and the lookup fields whose records the mini view shows. A field
-of the contact of a person account, written `Name__pc`, is the field of `Contact`, and a custom field of a task or an
-event is the field of the activity. A related list of a lookup or a master-detail field is named by the child object and
-the field, as `Invoice_Line__c.Invoice__c`: the layout refers to that field, with the `via` `related-list`, and reads
-each column of the list as a field of the child object (`listed-field`), and the field the list is sorted by (`sort`). A
-column written with an object in front is a field of that object. A column that Salesforce names by a code in capitals,
-such as `NAME` or `OPPORTUNITY.AMOUNT`, names no field that can change, and gives nothing. A related list of Salesforce,
-such as `RelatedContactList`, does not say which object it shows, and the object is not guessed: a custom field among
-its columns is the warning `PATH_NOT_FOLLOWED`, and a custom button of it the warning `NAME_NOT_READ`. The layout refers
-to each custom button and link, of its object or of the child object of a related list, with the `via` `button`, to the
-quick actions of its two lists of actions (`action`), and to a Visualforce page, an s-control or a canvas app that it
-holds in an item, beside its feed or in a console (`layout-item`). An action of the feed that Salesforce provides, such
-as `FeedItem.TextPost`, a standard button and the panel of the social accounts give nothing. A Lightning component in an
-item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type that is not known are
-not read, and the warning `NAME_NOT_READ` says so. The layout of the global actions shows no record: its actions are
-read, and a field or a button of it is not followed, with a warning. Whether a user may edit a field on the layout is
-not kept. `Layout` is among the types an answer counts as read, and is of the logic tier, so a layout that the org lists
-and does not hand out is an error of the reading. An answer about a field holds the layouts that show it, and behind
-each layout the profiles that assign it. What the Dependency API reports of a layout was not measured on the test org,
-whose fixture project holds no layout: a pair of a layout that no row reports is counted with the reason `other`.
+highlights of a console, and in a layout of several lines. A field of the contact of a person account, written
+`Name__pc`, is the field of `Contact`, and a custom field of a task or an event is the field of the activity. A related
+list of a lookup or a master-detail field is named by the child object and the field, as `Invoice_Line__c.Invoice__c`:
+the layout refers to that field, with the `via` `related-list`, and reads each column of the list as a field of the
+child object (`listed-field`), and the field the list is sorted by (`sort`). A column written with an object in front,
+as `Crate__c.Colour__c`, is a field of that object. A column that Salesforce names by a code in capitals, such as `NAME`
+or `OPPORTUNITY.AMOUNT`, names no field that can change, and gives nothing. The layout refers to a lookup field whose
+record it shows something of, with the `via` `related-record`: the lookup fields whose records the mini view shows and
+the lookup of a component of a console, which the file names, and the field of the child object through which a related
+list shows a column of another object, which the file does not name. The files of the fields of the child object say
+which field leads to that object: one such field besides the field the list is made of is `probable`, each of several is
+`possible`, and so is any that a child object of Salesforce has or that leads to a user, a group or a record type, where
+a field of Salesforce without a file can lead there too. Where the fields of a custom child object lead elsewhere only,
+the object is more than one step away, and the warning `PATH_NOT_FOLLOWED` names those fields. A related list of
+Salesforce, such as `RelatedContactList`, does not say which object it shows, and the object is not guessed: a custom
+field among its columns is the warning `PATH_NOT_FOLLOWED`, and a custom button of it the warning `NAME_NOT_READ`. The
+layout refers to each custom button and link, of its object or of the child object of a related list, with the `via`
+`button`, to the quick actions of its two lists of actions (`action`), and to a Visualforce page, an s-control or a
+canvas app that it holds in an item, beside its feed or in a console (`layout-item`). An action of the feed, such as
+`FeedItem.TextPost`, is one that Salesforce provides, and is a reference only where a file of the snapshot defines a
+quick action of that name. A standard button and the card and the panels of the social accounts give nothing. A
+Lightning component in an item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a
+type that is not known are not read, and the warning `NAME_NOT_READ` says so. The layout of the global actions shows no
+record: its actions are read, and a field or a button of it is not followed, with a warning. Whether a user may edit a
+field on the layout is not kept. `Layout` is among the types an answer counts as read, and is of the logic tier, so a
+layout that the org lists and does not hand out is an error of the reading, and `exclude_types` of a source cannot leave
+the type out. An answer about a field holds the layouts that show it, and behind each layout the profiles that assign
+it. What the Dependency API reports of a layout was not measured on the test org, whose fixture project holds no layout:
+a pair of a layout that no row reports is counted with the reason `standard-field` where it leads to a standard field,
+and `other` otherwise.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
@@ -2038,12 +2048,12 @@ What is not done, and what a user should know:
 
 - Without `--change`, the answer holds references, not consequences. With it, each result gets a verdict by a table of
   rules, as [What a change does](#what-a-change-does) says, and the limits of that are listed there.
-- Only objects, fields, validation rules, flows, workflow rules with their actions, record types, field sets,
-  records of custom metadata types, email templates, report types and quick actions are analysed. Apex, layouts, permissions and the other types follow in later
-  phases. Until then an answer about what refers to a component of a real project says that it is not complete. An
-  answer with `--outgoing` can be complete, because it needs only the component and its results to be analysed. It
-  is complete only where no warning of the analysis bears on it: of the component, of something it contains, of a
-  result, or of an element of a flow of the answer.
+- Only the types that [The analysis of a snapshot](#the-analysis-of-a-snapshot) names are analysed, some of them in
+  part. Lightning record pages, list views, reports, sharing rules and the other types are not. So an answer about what
+  refers to a component of a real project says that it is not complete, wherever a type that is not analysed can name a
+  type of the answer. An answer with `--outgoing` can be complete, because it needs only the component and its results
+  to be analysed. It is complete only where no warning of the analysis bears on it: of the component, of something it
+  contains, of a result, or of an element of a flow of the answer.
 - The text output is one table, sorted by depth and then by key, and with `--change` by verdict first. It is not grouped
   by type or by depth.
 - An answer can be large: a field that much of an org rests on can have tens of thousands of results.
@@ -2138,16 +2148,18 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   what the test org showed (runs 39, 51 and 55 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in those runs, and no line contradicts it, but 27 of the 63 lines
+  validations of the history of the fixture project in those runs, and no line contradicts it, but 28 of the 64 lines
   are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
   [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
   [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
-  [0228](adr/0228-page-layouts-are-read.md)). The four lines of a page layout are among them, since the fixture project
-  holds no layout: a field that a layout shows, sorts a related list by or makes a related list of goes off the layout
-  with its delete, and a field a layout shows keeps its place whatever its type. A button, a quick action, a page, an
-  s-control or a canvas app that a layout names has no line, so the layout is `unknown` for its delete.
+  [0228](adr/0228-page-layouts-are-read.md)). The five lines of a page layout are among them, since the fixture project
+  holds no layout: a field that a layout shows, sorts a related list by, makes a related list of or shows the record of
+  goes off the layout with its delete, and a field a layout shows keeps its place whatever its type. A button, a quick
+  action, a page, an s-control or a canvas app that a layout names has no line, so the layout is `unknown` for its
+  delete, and so is a change of type of a field that a list is sorted by, that makes a list or whose record the layout
+  shows.
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.

@@ -321,6 +321,7 @@ describe('the rules against the validations of the test org', () => {
       'delete Layout listed-field (any type)',
       'delete Layout sort (any type)',
       'delete Layout related-list (any type)',
+      'delete Layout related-record (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',

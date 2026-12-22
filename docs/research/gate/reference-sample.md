@@ -382,8 +382,8 @@ corpora:gate draw` gives the sample of the file now, and `extraction-corpora-gat
 ## Record 0228
 
 Record 0228 reads page layouts, and adds 842 references of the kind `standard-field` to the eight codebases, all
-`confirmed`: 840 fields that a layout shows, with the way `listed-field`, and 2 that a related list is sorted by, with
-the way `sort`. The codebases hold 29,264 references of the seven kinds now, 25,606 of them standard fields, where they
+`confirmed`: 821 fields that a layout shows, with the way `listed-field`, 19 lookup fields whose records a mini view
+shows, with the way `related-record`, and 2 that a related list is sorted by, with the way `sort`. The codebases hold 29,264 references of the seven kinds now, 25,606 of them standard fields, where they
 held 28,422 and 24,764 `[run]`. One of the 842 ranks before the last reference that its kind took, so it came into the
 sample and that one went out. `pnpm run corpora:gate draw` gives the sample of the file now, and
 `extraction-corpora-gate-sample.test.ts` holds it `[run]`.
@@ -402,6 +402,11 @@ sample and that one went out. `pnpm run corpora:gate draw` gives the sample of t
   157 and 159 are 124, 136, 148, 151, 156 and 158. The table above gives the 30 of now.
 - **With the model of the standard objects.** The reference that went out was one of the 39 that the model moves to
   `confirmed`, so 38 of the sample move now. The one that came in is `confirmed` with and without the model.
+- **A count of this note was wrong before.** The limits said that the sample holds 6 references of JavaScript. The file
+  held 5 then, as the line by reader said, and holds 5 now `[run]`: the limits say 5.
+- **What a layout shows through a field it does not name is no part of the sample.** The 7 references of the way
+  `related-record` to the field through which a related list shows a column of another object lead to custom fields,
+  and are of none of the seven kinds `[run]`.
 
 ## What was corrected
 

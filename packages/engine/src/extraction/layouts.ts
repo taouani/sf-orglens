@@ -7,9 +7,12 @@
  * A layout is named after what it shows, before the first hyphen of its name: `Invoice__c-Invoice Layout`. A field
  * it names alone is a field of that object, and so is a button or a link. A related list of a lookup or a
  * master-detail field is named by the child object and the field, `Invoice_Line__c.Invoice__c`, and its columns are
- * fields of the child object. A related list of Salesforce has a name of its own, `RelatedContactList`, which does
- * not say which object it shows: a custom field among its columns is not followed, and a warning says so. A column
- * that Salesforce names by a code in capitals, `NAME` or `OPPORTUNITY.AMOUNT`, names no field that can change.
+ * fields of the child object. A column with the name of an object in front, `Crate__c.Colour__c`, is a field of
+ * another object the records of the list belong to, and is shown through a field of the child object that leads
+ * there, which the layout does not name: the files of the fields say which (`lookup-to` of `raw-references.ts`). A
+ * related list of Salesforce has a name of its own, `RelatedContactList`, which does not say which object it shows: a
+ * custom field among its columns is not followed, and a warning says so. A column that Salesforce names by a code in
+ * capitals, `NAME` or `OPPORTUNITY.AMOUNT`, names no field that can change.
  *
  * Only the reading is done here. The names are resolved against the model of all objects, which exists only once
  * every file was read (`raw-references.ts`).
@@ -54,15 +57,20 @@ const A_CODE = /^[A-Z0-9_.]+$/;
 /** A name with a suffix after two underscores, as a custom field has it. */
 const CUSTOM = /__[A-Za-z0-9]+$/;
 /**
- * An action of the feed that Salesforce provides, such as `FeedItem.TextPost`: it is no quick action that metadata
- * defines, so it names nothing that can change.
+ * An action of the feed, such as `FeedItem.TextPost`. Most are of Salesforce and no quick action that metadata
+ * defines: such a name is a reference only where a file of the snapshot defines the action.
  */
 const OF_THE_FEED = /^FeedItem\./i;
 /**
- * The components a layout can hold in an item, by folded name: the two that Salesforce provides for the panel of the
- * social accounts of a record. They name nothing of the project.
+ * The components a layout can hold in an item, by folded name: those that Salesforce provides for the social
+ * accounts of a record, the card its documentation of the type names and the panels that layouts hold. They name
+ * nothing of the project.
  */
-const PROVIDED_COMPONENTS: ReadonlySet<string> = new Set(['sfa:socialpanel', 'runtime_sales_social:socialpanel']);
+const PROVIDED_COMPONENTS: ReadonlySet<string> = new Set([
+  'sfa:socialcard',
+  'sfa:socialpanel',
+  'runtime_sales_social:socialpanel',
+]);
 /** The types of the actions of a layout that name a standard button or an action of Salesforce, folded. */
 const PROVIDED_ACTIONS: ReadonlySet<string> = new Set(['standardbutton', 'productivityaction']);
 
@@ -72,10 +80,10 @@ const child = (element: XmlElement | null, local: string): XmlElement | null =>
   element === null ? null : childOf(element, local);
 
 /**
- * What a related list shows: the child object of the list of a lookup field, the name of a list of Salesforce, whose
- * object nothing here says, or `null` where the name of the list could not be read.
+ * What a related list shows: the child object of the list of a lookup field, with that field, the name of a list of
+ * Salesforce, whose object nothing here says, or `null` where the name of the list could not be read.
  */
-type Shown = { readonly object: string } | { readonly list: NameAt } | null;
+type Shown = { readonly object: string; readonly lookup: NameAt } | { readonly list: NameAt } | null;
 
 /** What the element of a page layout says. `fullName` is the full name of the layout. */
 export function readLayout(document: XmlDocument, element: XmlElement, fullName: string): ElementReading {
@@ -111,12 +119,29 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     }
   };
 
+  /**
+   * A lookup field of the object of the layout whose record the layout shows something of: in the mini view or in a
+   * component of a console.
+   */
+  const related = (named: XmlElement | null): void => {
+    const at = reader.nameAt(named);
+    if (at === null) return;
+    reader.references.push(
+      own === null
+        ? { form: 'unfollowed', after: null, names: [at], via: 'related-record' }
+        : { form: 'path', start: own, names: [at], kind: 'references', via: 'related-record' },
+    );
+  };
+
   /** A quick action, by its name alone or with its object in front: `New_Line`, `Invoice__c.New_Line`. */
   const action = (named: XmlElement | null): void => {
     const written = textOf(named);
-    if (written === null || OF_THE_FEED.test(written)) return;
+    if (written === null) return;
     if (reader.namesIn(named) === null) reader.refuse(named);
-    else reader.wholeName(named, (at) => ({ form: 'component', type: 'QuickAction', at, via: 'action' }));
+    else {
+      const whereDefined = OF_THE_FEED.test(written) ? ({ whereDefined: true } as const) : {};
+      reader.wholeName(named, (at) => ({ form: 'component', type: 'QuickAction', at, via: 'action', ...whereDefined }));
+    }
   };
 
   /** A component of another type, by its name alone. */
@@ -144,14 +169,17 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
       kind: 'references',
       via: 'related-list',
     });
-    return { object: first.name };
+    return { object: first.name, lookup };
   };
 
   /** The object a related list shows, where its name says it. */
   const objectOf = (shown: Shown): string | null => (shown !== null && 'object' in shown ? shown.object : null);
 
-  /** A column of a related list, or the field it is sorted by. */
-  const column = (named: XmlElement, shown: Shown, via: Via): void => {
+  /**
+   * A column of a related list, or the field it is sorted by. `through` holds the other objects whose fields the
+   * list shows, folded, so that the field that leads to one is looked for once.
+   */
+  const column = (named: XmlElement, shown: Shown, via: Via, through: Set<string>): void => {
     const written = textOf(named);
     if (written === null || A_CODE.test(written)) return;
     const names = reader.namesIn(named);
@@ -162,10 +190,16 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     const [first, second] = names;
     if (first === undefined) return;
     if (second !== undefined) {
-      // A field of another object the list shows, as the other parent of a junction object: `Invoice__c.Due_Date__c`.
-      // A code after the name of an object, `Account.NAME`, names no field.
+      // A field of another object the records of the list belong to, as the other parent of a junction object:
+      // `Crate__c.Colour__c`. A code after the name of an object, `Account.NAME`, names no field. Either is shown
+      // through a field of the child object that leads to that object.
       if (!A_CODE.test(second.name)) {
         reader.references.push({ form: 'path', start: first.name, names: [second], kind: 'reads', via });
+      }
+      if (shown !== null && 'object' in shown && !through.has(foldName(first.name))) {
+        through.add(foldName(first.name));
+        const { object, lookup } = shown;
+        reader.references.push({ form: 'lookup-to', child: object, own: lookup, at: first, via: 'related-record' });
       }
     } else if (shown === null) {
       reader.references.push({ form: 'unfollowed', after: null, names: [first], via });
@@ -181,8 +215,9 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
   /** A related list: its name, its columns, the field it is sorted by and its buttons. */
   const relatedList = (list: XmlElement): void => {
     const shown = listOf(childOf(list, 'relatedList'));
-    for (const one of childrenOf(list, 'fields')) column(one, shown, 'listed-field');
-    for (const one of childrenOf(list, 'sortField')) column(one, shown, 'sort');
+    const through = new Set<string>();
+    for (const one of childrenOf(list, 'fields')) column(one, shown, 'listed-field', through);
+    for (const one of childrenOf(list, 'sortField')) column(one, shown, 'sort', through);
     for (const one of childrenOf(list, 'customButtons')) button(one, objectOf(shown), true);
   };
 
@@ -194,7 +229,7 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     shows(child(one, 'scontrol'), 'Scontrol');
     shows(child(one, 'canvas'), 'ConnectedApp');
     const component = child(one, 'component');
-    if (!PROVIDED_COMPONENTS.has(foldName(textOf(component) ?? 'sfa:socialPanel'))) reader.refuse(component);
+    if (!PROVIDED_COMPONENTS.has(foldName(textOf(component) ?? 'sfa:socialCard'))) reader.refuse(component);
     // The chart of a report names the report without its folder, and an asset of Analytics is of a type that is not
     // read: neither is followed.
     reader.refuse(child(child(one, 'reportChartComponent'), 'reportName'), 'layout-item');
@@ -216,7 +251,7 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
   for (const one of children(mini, 'fields')) field(one);
   for (const one of children(mini, 'relatedLists')) relatedList(one);
   for (const one of childrenOf(element, 'multilineLayoutFields')) field(one);
-  for (const one of childrenOf(element, 'relatedObjects')) field(one);
+  for (const one of childrenOf(element, 'relatedObjects')) related(one);
   // The highlights of a console.
   for (const one of children(childOf(element, 'summaryLayout'), 'summaryLayoutItems')) {
     field(childOf(one, 'field'));
@@ -240,7 +275,7 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     const named = childOf(one, 'actionName');
     if (typeName === 'quickaction') action(named);
     else if (typeName === 'custombutton') button(named, ofList === null ? own : objectOf(list), ofList !== null);
-    else if (!PROVIDED_ACTIONS.has(typeName)) reader.refuse(type ?? named, 'layout-action');
+    else if (!PROVIDED_ACTIONS.has(typeName)) reader.refuse(typeName === '' ? named : type, 'layout-action');
   }
 
   // The feed of a layout with a feed: a Visualforce page beside it, and a filter of its own, which is not read.
@@ -256,7 +291,7 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     for (const container of children(child(console, tab), 'containers')) {
       for (const one of childrenOf(container, 'sidebarComponents')) {
         shows(childOf(one, 'page'), 'ApexPage');
-        field(childOf(one, 'lookup'));
+        related(childOf(one, 'lookup'));
         for (const list of childrenOf(one, 'relatedLists')) listOf(childOf(list, 'name'));
         action(childOf(one, 'createAction'));
         action(childOf(one, 'updateAction'));

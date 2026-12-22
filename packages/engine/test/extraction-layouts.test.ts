@@ -135,7 +135,8 @@ describe('the sections and the other parts of a layout that show fields', () => 
       'references CustomField:invoice_line__c.invoice__c related-list 4 resolved',
       'reads CustomField:invoice_line__c.quantity__c listed-field 4 resolved',
       'reads CustomField:invoice__c.amount__c listed-field 5 resolved',
-      'reads CustomField:invoice__c.ownerid listed-field 6 external',
+      // A lookup field whose record the mini view shows is not a field the layout shows the value of.
+      'references CustomField:invoice__c.ownerid related-record 6 external',
       'reads CustomField:invoice__c.due_date__c listed-field 7 resolved',
       'references WebLink:invoice__c.print_invoice button 7 resolved',
     ]);
@@ -183,6 +184,8 @@ describe('what a layout holds besides fields', () => {
       INVOICE,
       section(
         '<component>runtime_sales_social:socialPanel</component><height>300</height>',
+        '<component>sfa:socialPanel</component>',
+        '<component>sfa:socialCard</component>',
         '<component>c:invoiceGauge</component>',
         '<reportChartComponent><cacheData>true</cacheData><contextFilterableField>CUST_ID</contextFilterableField><reportName>Invoices_By_Month</reportName></reportChartComponent>',
         '<analyticsCloudComponent><assetType>Dashboard</assetType><devName>Invoice_Board</devName></analyticsCloudComponent>',
@@ -199,13 +202,15 @@ describe('what a layout holds besides fields', () => {
   it('reads the pages beside the feed and the parts of a console', () => {
     const analysis = written(
       INVOICE,
-      '<feedLayout><autocollapsePublisher>false</autocollapsePublisher><feedFilters><feedFilterName>Late_Posts</feedFilterName><feedFilterType>Custom</feedFilterType></feedFilters><feedFilters><feedFilterType>AllUpdates</feedFilterType></feedFilters><rightComponents><componentType>Visualforce</componentType><page>Invoice_Summary</page></rightComponents><leftComponents><componentType>Following</componentType></leftComponents></feedLayout>',
+      '<feedLayout><autocollapsePublisher>false</autocollapsePublisher><feedFilters><feedFilterName>Late_Posts</feedFilterName><feedFilterType>Custom</feedFilterType></feedFilters><feedFilters><feedFilterType>AllUpdates</feedFilterType></feedFilters><leftComponents><componentType>Following</componentType></leftComponents><leftComponents><componentType>Visualforce</componentType><page>Invoice_Summary</page></leftComponents><rightComponents><componentType>Visualforce</componentType><page>Invoice_List</page></rightComponents></feedLayout>',
       '<customConsoleComponents><primaryTabComponents><containers><region>right</region><sidebarComponents><componentType>RelatedList</componentType><relatedLists><name>Invoice_Line__c.Invoice__c</name></relatedLists><relatedLists><name>RelatedNoteList</name></relatedLists></sidebarComponents><sidebarComponents><componentType>Lookup</componentType><createAction>Invoice__c.New_Line</createAction><lookup>OwnerId</lookup><updateAction>Invoice__c.Mark_Paid</updateAction></sidebarComponents></containers></primaryTabComponents><subtabComponents><containers><region>left</region><sidebarComponents><componentType>VisualforcePage</componentType><page>Invoice_Summary</page></sidebarComponents></containers></subtabComponents></customConsoleComponents>',
     ).analyse();
     expect(told(analysis)).toEqual([
+      // On both sides of the feed.
       'references ApexPage:invoice_summary layout-item 3 resolved',
+      'references ApexPage:Invoice_List layout-item 3 unresolved',
       'references CustomField:invoice_line__c.invoice__c related-list 4 resolved',
-      'reads CustomField:invoice__c.ownerid listed-field 4 external',
+      'references CustomField:invoice__c.ownerid related-record 4 external',
       'references QuickAction:invoice__c.new_line action 4 resolved',
       'references QuickAction:Invoice__c.Mark_Paid action 4 unresolved',
       'references ApexPage:invoice_summary layout-item 4 resolved',
@@ -220,14 +225,14 @@ describe('the related lists of a layout', () => {
   it('reads the list of a lookup: the field, the columns, the field it is sorted by and the buttons', () => {
     const analysis = written(
       INVOICE,
-      '<relatedLists><customButtons>Stamp_Lines</customButtons><excludeButtons>New</excludeButtons><fields>NAME</fields><fields>Quantity__c</fields><fields>CreatedDate</fields><fields>Invoice__c.Due_Date__c</fields><fields>Account.NAME</fields><fields>Shade__c</fields><relatedList>Invoice_Line__c.Invoice__c</relatedList><sortField>Quantity__c</sortField><sortOrder>Desc</sortOrder></relatedLists>',
+      '<relatedLists><customButtons>Stamp_Lines</customButtons><excludeButtons>New</excludeButtons><fields>NAME</fields><fields>Quantity__c</fields><fields>CreatedDate</fields><fields>Invoice__c.Due_Date__c</fields><fields>Invoice__c.NAME</fields><fields>Shade__c</fields><relatedList>Invoice_Line__c.Invoice__c</relatedList><sortField>Quantity__c</sortField><sortOrder>Desc</sortOrder></relatedLists>',
     ).analyse();
     expect(told(analysis)).toEqual([
       'references CustomField:invoice_line__c.invoice__c related-list 3 resolved',
       // A column of capitals names no field, also after the name of an object.
       'reads CustomField:invoice_line__c.quantity__c listed-field 3 resolved',
       'reads CustomField:invoice_line__c.createddate listed-field 3 external',
-      // A field of another object the list shows.
+      // A field of the object of the layout itself, which the list shows through the field it is made of.
       'reads CustomField:invoice__c.due_date__c listed-field 3 resolved',
       'reads CustomField:Shade__c listed-field 3 unresolved',
       'reads CustomField:invoice_line__c.quantity__c sort 3 resolved',
@@ -263,27 +268,173 @@ describe('the related lists of a layout', () => {
   });
 });
 
+describe('a column of a related list that shows a field of another object', () => {
+  /** The lines of an invoice in a crate, and a layout of the invoice that lists them with these columns. */
+  const inCrates = (list: string, ...columns: string[]): Source => {
+    const source = written(
+      INVOICE,
+      `<relatedLists>${columns.map((one) => `<fields>${one}</fields>`).join('')}<relatedList>${list}</relatedList><sortField>${columns[0] ?? 'NAME'}</sortField></relatedLists>`,
+    );
+    source.object('Crate__c', '<label>Crate</label>');
+    source.field('Crate__c', 'Colour__c', '<type>Text</type>', '<length>20</length>');
+    source.field(
+      'Invoice_Line__c',
+      'Crate__c',
+      '<type>Lookup</type>',
+      '<referenceTo>Crate__c</referenceTo>',
+      '<relationshipName>Lines</relationshipName>',
+    );
+    return source;
+  };
+  const LINES = 'Invoice_Line__c.Invoice__c';
+  /** The references of the layout to a field whose record it shows, as `target confidence resolution`. */
+  const through = (analysis: SourceAnalysis): string[] =>
+    (analysis.components.find((one) => one.key === key('Layout', INVOICE))?.references ?? [])
+      .filter((one) => viaOf(one) === 'related-record')
+      .map((one) => [one.kind, one.to, one.confidence, one.resolution, one.toNameRaw].join(' '));
+
+  it('refers to the one field of the child object that leads to that object, once for a list', () => {
+    const analysis = inCrates(LINES, 'Crate__c.Colour__c', 'Crate__c.NAME', 'Quantity__c').analyse();
+    expect(told(analysis)).toEqual([
+      'references CustomField:invoice_line__c.invoice__c related-list 3 resolved',
+      'reads CustomField:crate__c.colour__c listed-field 3 resolved',
+      // The file of the field says where it leads: the layout names the object only.
+      'references CustomField:invoice_line__c.crate__c related-record 3 resolved',
+      'reads CustomField:invoice_line__c.quantity__c listed-field 3 resolved',
+      'reads CustomField:crate__c.colour__c sort 3 resolved',
+    ]);
+    expect(through(analysis)).toEqual(['references CustomField:invoice_line__c.crate__c probable resolved Crate__c']);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('refers to each of several fields that lead there, as possible', () => {
+    const source = inCrates(LINES, 'Crate__c.NAME');
+    source.field(
+      'Invoice_Line__c',
+      'Spare_Crate__c',
+      '<type>Lookup</type>',
+      '<referenceTo>Crate__c</referenceTo>',
+      '<relationshipName>Spare_Lines</relationshipName>',
+    );
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual([
+      'references CustomField:invoice_line__c.crate__c possible resolved Crate__c',
+      'references CustomField:invoice_line__c.spare_crate__c possible resolved Crate__c',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('adds nothing for a column of the object the list is made of a field to', () => {
+    const analysis = inCrates(LINES, 'Invoice__c.Due_Date__c', 'Invoice__c.NAME').analyse();
+    expect(through(analysis)).toEqual([]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('says which fields are not followed where no file says that one leads to the object', () => {
+    const analysis = inCrates(LINES, 'Account.NAME', 'Account.Shade__c').analyse();
+    expect(through(analysis)).toEqual([]);
+    expect(issues(analysis)).toEqual([
+      'PATH_NOT_FOLLOWED: line 3: no file says that a field of "Invoice_Line__c" leads to "Account", so it is not known through which of its fields the related list shows it.',
+    ]);
+    // The warning bears on an answer that holds a field of one of these names (`engines/warnings.ts`).
+    expect(analysis.issues[0]?.details).toMatchObject({
+      object: 'Account',
+      notFollowed: ['crate__c', 'invoice__c'],
+      endsAt: 'field',
+    });
+  });
+
+  it('says nothing of a list of an object of Salesforce, whose fields can lead there without a file', () => {
+    const source = inCrates('Opportunity.Invoice__c', 'Account.NAME');
+    source.field(
+      'Opportunity',
+      'Invoice__c',
+      '<type>Lookup</type>',
+      '<referenceTo>Invoice__c</referenceTo>',
+      '<relationshipName>Deals</relationshipName>',
+    );
+    expect(through(source.analyse())).toEqual([]);
+    expect(source.analyse().issues).toEqual([]);
+    // A custom field of it that leads there is one of several that can: `AccountId` of an opportunity has no file.
+    source.field(
+      'Opportunity',
+      'Keeper__c',
+      '<type>Lookup</type>',
+      '<referenceTo>Account</referenceTo>',
+      '<relationshipName>Kept_Deals</relationshipName>',
+    );
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual(['references CustomField:opportunity.keeper__c possible resolved Account']);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('takes a user for an object that a field of Salesforce of every object leads to', () => {
+    // The owner of a line and who created it are users, and no file says so.
+    const source = inCrates(LINES, 'User.Nickname__c');
+    expect(through(source.analyse())).toEqual([]);
+    expect(source.analyse().issues).toEqual([]);
+    source.field(
+      'Invoice_Line__c',
+      'Checker__c',
+      '<type>Lookup</type>',
+      '<referenceTo>User</referenceTo>',
+      '<relationshipName>Checked_Lines</relationshipName>',
+    );
+    const analysis = source.analyse();
+    expect(through(analysis)).toEqual(['references CustomField:invoice_line__c.checker__c possible resolved User']);
+    expect(analysis.issues).toEqual([]);
+  });
+});
+
 describe('the actions of a layout', () => {
   it('reads the quick actions of both lists and the buttons among them', () => {
-    const analysis = written(
+    const source = written(
       INVOICE,
       '<platformActionList><actionListContext>Record</actionListContext><platformActionListItems><actionName>Invoice__c.New_Line</actionName><actionType>QuickAction</actionType><sortOrder>0</sortOrder></platformActionListItems><platformActionListItems><actionName>Edit</actionName><actionType>StandardButton</actionType><sortOrder>1</sortOrder></platformActionListItems><platformActionListItems><actionName>Print_Invoice</actionName><actionType>CustomButton</actionType><sortOrder>2</sortOrder></platformActionListItems><platformActionListItems><actionName>CallHighlightAction</actionName><actionType>ProductivityAction</actionType><sortOrder>3</sortOrder></platformActionListItems></platformActionList>',
-      '<quickActionList><quickActionListItems><quickActionName>FeedItem.TextPost</quickActionName></quickActionListItems><quickActionListItems><quickActionName>Invoice__c.New_Line</quickActionName></quickActionListItems><quickActionListItems><quickActionName>Mark_Paid</quickActionName></quickActionListItems></quickActionList>',
-    ).analyse();
+      '<quickActionList><quickActionListItems><quickActionName>FeedItem.TextPost</quickActionName></quickActionListItems><quickActionListItems><quickActionName>Invoice__c.New_Line</quickActionName></quickActionListItems><quickActionListItems><quickActionName>Mark_Paid</quickActionName></quickActionListItems><quickActionListItems><quickActionName>FeedItem.Jot_Note</quickActionName></quickActionListItems></quickActionList>',
+    );
+    const jot = source.file(
+      'quickActions/FeedItem.Jot_Note.quickAction-meta.xml',
+      xml('QuickAction', '<label>Jot a note</label>', '<type>Create</type>'),
+    );
+    source.listed.push({ type: 'QuickAction', fullName: 'FeedItem.Jot_Note', files: [jot] });
+    const analysis = source.analyse();
     expect(told(analysis)).toEqual([
-      // An action of the feed is none that metadata defines.
+      // An action of the feed is one of Salesforce, and gives nothing, unless a file of the snapshot defines it.
       'references QuickAction:invoice__c.new_line action 4 resolved',
       'references QuickAction:Mark_Paid action 4 unresolved',
+      'references QuickAction:feeditem.jot_note action 4 resolved',
       'references QuickAction:invoice__c.new_line action 3 resolved',
       'references WebLink:invoice__c.print_invoice button 3 resolved',
     ]);
     expect(analysis.issues).toEqual([]);
   });
 
+  it('reads an action of the feed among the actions of Lightning Experience the same way', () => {
+    const items = ['FeedItem.Jot_Note', 'FeedItem.TextPost']
+      .map(
+        (name, index) =>
+          `<platformActionListItems><actionName>${name}</actionName><actionType>QuickAction</actionType><sortOrder>${String(index)}</sortOrder></platformActionListItems>`,
+      )
+      .join('');
+    const source = written(
+      INVOICE,
+      `<platformActionList><actionListContext>Record</actionListContext>${items}</platformActionList>`,
+    );
+    const jot = source.file(
+      'quickActions/FeedItem.Jot_Note.quickAction-meta.xml',
+      xml('QuickAction', '<label>Jot a note</label>', '<type>Create</type>'),
+    );
+    source.listed.push({ type: 'QuickAction', fullName: 'FeedItem.Jot_Note', files: [jot] });
+    const analysis = source.analyse();
+    expect(told(analysis)).toEqual(['references QuickAction:feeditem.jot_note action 3 resolved']);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('warns of an action of a type it does not know, of one without a type, and of a name that is none', () => {
     const analysis = written(
       INVOICE,
-      '<platformActionList><actionListContext>Record</actionListContext><platformActionListItems><actionName>Tidy</actionName><actionType>Wonder</actionType><sortOrder>0</sortOrder></platformActionListItems><platformActionListItems><actionName>Sweep</actionName><sortOrder>1</sortOrder></platformActionListItems></platformActionList>',
+      '<platformActionList><actionListContext>Record</actionListContext><platformActionListItems><actionName>Tidy</actionName><actionType>Wonder</actionType><sortOrder>0</sortOrder></platformActionListItems><platformActionListItems><actionName>Sweep</actionName><sortOrder>1</sortOrder></platformActionListItems><platformActionListItems><actionName>Polish</actionName><actionType/><sortOrder>2</sortOrder></platformActionListItems></platformActionList>',
       '<quickActionList><quickActionListItems><quickActionName>New Line!</quickActionName></quickActionListItems></quickActionList>',
     ).analyse();
     expect(told(analysis)).toEqual([]);
@@ -291,6 +442,8 @@ describe('the actions of a layout', () => {
       'NAME_NOT_READ: line 4: the element "quickActionName" holds "New Line!", which is not read as a name.',
       'NAME_NOT_READ: line 3: the element "actionType" holds "Wonder", which is no type of action of a page layout that is known here. The action is not read.',
       'NAME_NOT_READ: line 3: the element "actionName" holds "Sweep", and the action has no type. The action is not read.',
+      // An element of the type that holds nothing says no more than none.
+      'NAME_NOT_READ: line 3: the element "actionName" holds "Polish", and the action has no type. The action is not read.',
     ]);
   });
 

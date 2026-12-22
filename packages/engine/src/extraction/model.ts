@@ -78,6 +78,14 @@ export interface ObjectModel {
    * line where the file of that field names the relationship `Lines`.
    */
   childRelationship(object: string, name: string): { readonly field: Target; readonly object: string } | null;
+  /**
+   * The fields of the object `object` whose files say that they lead to another object, as a lookup or a
+   * master-detail field does: each by its folded name, with the objects its file names. A field of Salesforce has no
+   * file, so only of a custom object is every such field among them.
+   */
+  lookups(
+    object: string,
+  ): readonly { readonly name: string; readonly field: Target; readonly leadsTo: readonly string[] }[];
   /** What the file of the field `name` of the object `object` says. `undefined` where no file defines the field. */
   facts(object: string, name: string): FieldFacts | undefined;
   /**
@@ -441,6 +449,16 @@ export function buildModel(input: ModelInput): ObjectModel {
     return known === undefined ? null : { field: field(known.object, known.field), object: known.object };
   };
 
+  const lookups = (objectName: string): { name: string; field: Target; leadsTo: readonly string[] }[] => {
+    const prefix = `CustomField:${foldName(objectName)}.`;
+    const found: { name: string; field: Target; leadsTo: readonly string[] }[] = [];
+    for (const [key, facts] of fields) {
+      if (!key.startsWith(prefix) || facts.referenceTo.length === 0) continue;
+      found.push({ name: key.slice(prefix.length), field: resolved(key, 'CustomField'), leadsTo: facts.referenceTo });
+    }
+    return found.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
+  };
+
   const isObject = (name: string): boolean => {
     const folded = foldName(name);
     return named.has(folded) || isCustomName(name) || STANDARD_OBJECTS.has(folded) || listed.has(folded);
@@ -467,6 +485,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     component,
     relationship,
     childRelationship,
+    lookups,
     facts: factsOf,
     isObject,
     knowsObject,

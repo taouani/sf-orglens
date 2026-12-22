@@ -7,6 +7,7 @@
 - Changed by: [0038](0038-a-snapshot-reads-every-type.md), which supersedes 0036: a snapshot of an org reads every type from Phase 1 on, reports included, and the logic tier is the measure of a complete snapshot
 - Changed by: [0055](0055-email-templates-report-types-and-quick-actions-in-phase-2.md), in one point: email templates, which this record has in the presentation tier and after the correctness gate, are analysed in Phase 2, with report types and quick actions
 - Changed by: [0079](0079-lightning-components-and-visualforce-pages-in-phase-3.md), in one point: Visualforce pages (`ApexPage`), which this record names in neither tier, join the logic tier with their analyser in Phase 3
+- Changed by: [0228](0228-page-layouts-are-read.md), in one point: page layouts, which this record has in the presentation tier and after the correctness gate, are analysed in the correctness gate and join the logic tier
 
 ## Context
 

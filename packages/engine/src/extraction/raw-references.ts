@@ -24,7 +24,7 @@ import {
   type PathHint,
   type Target,
 } from './model.ts';
-import { geolocationField } from './names.ts';
+import { geolocationField, isCustomName } from './names.ts';
 import type { NameAt } from './values.ts';
 
 /**
@@ -151,6 +151,11 @@ export type Via =
   /** The lookup or master-detail field whose related list a page layout shows. */
   | 'related-list'
   /**
+   * A lookup or master-detail field whose record a page layout shows something of: in the mini view or in a component
+   * of a console, or in a column of a related list that shows a field of another object than the one it lists.
+   */
+  | 'related-record'
+  /**
    * A Visualforce page, an s-control or a canvas app that a page layout holds: in a section, beside its feed or in a
    * console.
    */
@@ -218,7 +223,9 @@ export type RawReference = Raw &
        * `references` where nothing else is said. `orType` is a second type, where the file does not say which of
        * the two the component is of: it is of `orType` where a file of the snapshot defines it so, and none
        * defines it as `type`. `invocable`: the class of an Apex action of a flow, which also calls the invocable
-       * method of the class where the snapshot holds it (decision record 0102).
+       * method of the class where the snapshot holds it (decision record 0102). `whereDefined`: the name is a
+       * reference only where a file of the snapshot defines the component, as an action of the feed that a page
+       * layout names, which is one of Salesforce where no file defines it (decision record 0228).
        */
     | {
         readonly form: 'component';
@@ -228,6 +235,7 @@ export type RawReference = Raw &
         readonly fullName?: string;
         readonly kind?: 'references' | 'calls' | 'grants';
         readonly invocable?: true;
+        readonly whereDefined?: true;
       }
     /**
      * A parameter of the Apex action of the class `action`, by its name at `at`: an invocable variable of the class
@@ -352,6 +360,15 @@ export type RawReference = Raw &
         readonly names: readonly (NameAt & PathHint)[];
       }
     /**
+     * The field of the object `child` that leads to the object named at `at`, which the file does not name: a
+     * column of a related list of `child` that shows a field of another object shows it through that field
+     * (decision record 0228). `own` is the field the list itself is made of, which has a reference of its own. Where
+     * the file of one other field of `child` says that it leads to the object, the reference is to that field, at
+     * `probable`, and where the files of several say so, to each at `possible`. Where no file says so of any field
+     * of a custom object, the lookup fields of `child` are not followed, and a warning names them.
+     */
+    | { readonly form: 'lookup-to'; readonly child: string; readonly own: NameAt; readonly at: NameAt }
+    /**
      * A value of a record of a custom metadata type that is one name, or two joined by a dot, given the field
      * `field` of the type `start`. What it names depends on that field, which only the model knows. `record`
      * holds every value of the same record by the folded name of its field: the object of a field is the value
@@ -471,6 +488,12 @@ interface Owner {
   /** The name of the object the component belongs to. A name of the form `field` is looked for on it. */
   readonly object: string;
 }
+
+/**
+ * The objects that a field of Salesforce of every object leads to, by their folded names: the owner of a record, who
+ * created it and who changed it last, and its record type. A custom object has such a field without a file.
+ */
+const EVERY_OBJECT_LEADS_TO: ReadonlySet<string> = new Set(['user', 'group', 'recordtype']);
 
 /**
  * Resolves the names one element holds against the model. Gives one reference for each name that was reached,
@@ -746,6 +769,43 @@ export function resolveReferences(
     });
   };
 
+  /**
+   * The field of an object that leads to another, where a file does not name it: the files of the fields of the
+   * object say where each leads. A field of Salesforce has no file. So the files name every field that leads to the
+   * other object only where the object is a custom one and the other object is none that a field of Salesforce of
+   * every object leads to (`EVERY_OBJECT_LEADS_TO`): there, the one field they name is `probable`. Anywhere else, and
+   * where they name several, each is `possible`.
+   */
+  const lookupTo = (one: Extract<RawReference, { form: 'lookup-to' }>): void => {
+    const object = foldName(one.at.name);
+    const own = model.field(one.child, one.own.name).to;
+    const lookups = model.lookups(one.child);
+    const leading = lookups.filter((lookup) => lookup.leadsTo.some((name) => foldName(name) === object));
+    const others = leading.filter((lookup) => lookup.field.to !== own);
+    const whole = isCustomName(one.child) && !EVERY_OBJECT_LEADS_TO.has(object);
+    const tier = whole && others.length === 1 ? 'probable' : 'possible';
+    for (const lookup of others) add(one.at, lookup.field, 'references', { ...one, tier });
+    // Where the field the list is made of leads there, the column shows the record the layout is of. Where a field of
+    // Salesforce can lead there, nothing is missing that can be deleted or changed. Anywhere else the object has a
+    // field the files do not show to lead there, as one that leads there through another object.
+    if (leading.length > 0 || lookups.length === 0 || !whole) return;
+    issues.push({
+      severity: 'warning',
+      code: 'PATH_NOT_FOLLOWED',
+      message: `${owner.file}, line ${String(one.at.line)}: no file says that a field of "${cut(one.child, LONGEST_TEXT_SHOWN)}" leads to "${cut(one.at.name, LONGEST_TEXT_SHOWN)}", so it is not known through which of its fields the related list shows it.`,
+      componentKey: owner.key,
+      details: {
+        path: owner.file,
+        line: one.at.line,
+        column: one.at.column,
+        object: one.at.name,
+        notFollowed: lookups.slice(0, MOST_NAMES_SHOWN).map((lookup) => lookup.name),
+        endsAt: 'field',
+        origin,
+      },
+    });
+  };
+
   /** A path of names from an object: relationships, and a field at the end. */
   const path = (one: Extract<RawReference, { form: 'path' }>): void => {
     const silent = one.silent ?? 0;
@@ -874,6 +934,7 @@ export function resolveReferences(
     } else if (one.form === 'component') {
       const name = one.fullName ?? one.at.name;
       const target = model.component(one.type, name);
+      if (one.whereDefined === true && target.resolution !== 'resolved') continue;
       if (one.type === 'ApexClass' && target.resolution === 'unresolved' && CLASS_BY_ID.test(name)) {
         byIdNotFound(one.at, name);
         continue;
@@ -920,6 +981,8 @@ export function resolveReferences(
       else nothingSays(one.names, endsAt);
     } else if (one.form === 'record-value') {
       recordValue(one);
+    } else if (one.form === 'lookup-to') {
+      lookupTo(one);
     } else if (one.form === 'join') {
       // Where an earlier join was not followed, its own reference says so.
       const object = children(one.start, one.joins);
