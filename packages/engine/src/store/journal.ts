@@ -80,15 +80,25 @@ const OF_ACCOUNT = 'Account.';
 const OF_PERSON_ACCOUNT = 'PersonAccount.';
 /**
  * The types whose folders can lie in folders, and the types of those folders. The org lists a component of them
- * without the folders around the innermost one.
+ * without the folders around the innermost one. For reports and dashboards an org showed it (decision record 0072).
+ * A folder of Lightning email templates can lie in another too, and the rule is taken to hold for it: no org was seen
+ * to hand one out (decision record 0227).
  */
-const IN_FOLDERS_OF_FOLDERS: ReadonlySet<string> = new Set(['Dashboard', 'DashboardFolder', 'Report', 'ReportFolder']);
+const IN_FOLDERS_OF_FOLDERS: ReadonlySet<string> = new Set([
+  'Dashboard',
+  'DashboardFolder',
+  'EmailFolder',
+  'EmailTemplate',
+  'Report',
+  'ReportFolder',
+]);
 /**
  * The types of those folders, each with the type a retrieve asks for a folder under: the type of what it holds. No
  * retrieve names a folder under its own type, and Salesforce remarks on a folder under the other one.
  */
 const FOLDER_ASKED_AS: ReadonlyMap<string, string> = new Map([
   ['DashboardFolder', 'Dashboard'],
+  ['EmailFolder', 'EmailTemplate'],
   ['ReportFolder', 'Report'],
 ]);
 
@@ -656,8 +666,8 @@ export function missingComponents(store: Store, snapshotId: number, type: string
  * Whether a component is one the org listed and did not hand out, by its key as a snapshot that holds it names it
  * (decision record 0115). Such a component can be held under the name the org lists it with, or under one of the
  * names of `OtherNameRule`: a document without the ending of its file, something of person accounts under
- * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard or a
- * folder of them under any path that ends with the listed name behind a slash. The types `leaveOut` names are left
+ * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard, an
+ * email template or a folder of them under any path that ends with the listed name behind a slash. The types `leaveOut` names are left
  * out. A part is not found through the component it is part of: the caller asks for each.
  */
 export function notHandedOut(

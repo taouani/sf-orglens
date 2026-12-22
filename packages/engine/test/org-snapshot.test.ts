@@ -1480,6 +1480,66 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(typeOf(report, 'ReportFolder')).toMatchObject({ listed: 0, listing: 'ok' });
     });
 
+    it('reads the email templates of a folder the org lists only as one of Lightning email templates (record 0227)', async () => {
+      // The whole project, which has a folder of email templates with two templates.
+      metadata = await metadataFromSource(WHOLE);
+      mock.metadata = metadata;
+      const whole = await snap(workspaceDir());
+      const before = metadata.calls.filter((call) => call.operation === 'listMetadata').map((call) => call.about);
+      // The org is asked for the folders under both names, and names the folder of what is in none under the second.
+      expect(before.filter((about) => about === 'EmailFolder' || about === 'EmailTemplateFolder')).toEqual([
+        'EmailFolder',
+        'EmailTemplateFolder',
+      ]);
+      expect(before.filter((about) => about.startsWith('EmailTemplate/'))).toEqual([
+        'EmailTemplate/Billing',
+        'EmailTemplate/unfiled$public',
+      ]);
+      expect(metadata.retrieves.flat()).not.toContain('EmailTemplate:unfiled$public');
+
+      // The same folder, listed as an org lists one of Lightning email templates: nothing of the snapshot differs.
+      metadata.calls.length = 0;
+      metadata.retrieves.length = 0;
+      metadata.lightningFolders.add('Billing');
+      const report = await snap(workspaceDir());
+      const listings = metadata.calls.filter((call) => call.operation === 'listMetadata').map((call) => call.about);
+      expect(listings).toEqual(before);
+      expect(metadata.retrieves.flat().filter((member) => member.startsWith('EmailTemplate:'))).toEqual([
+        'EmailTemplate:Billing',
+        'EmailTemplate:Billing/Invoice_Lines_Summary',
+        'EmailTemplate:Billing/Invoice_Overdue',
+      ]);
+      expect(report.snapshot.status).toBe('complete');
+      expect(typeOf(report, 'EmailFolder')).toEqual(typeOf(whole, 'EmailFolder'));
+      expect(typeOf(report, 'EmailTemplate')).toEqual(typeOf(whole, 'EmailTemplate'));
+      expect(typeOf(report, 'EmailTemplate')).toMatchObject({ listed: 2, retrieved: 2, analysed: 2 });
+      expect(typeOf(report, 'EmailTemplateFolder')).toBeUndefined();
+      expect(report.types).toEqual(whole.types);
+      const codes = (one: CoverageReport): string[] => ofReading(one).map((issue) => `${issue.severity} ${issue.code}`);
+      expect(codes(report)).toEqual(codes(whole));
+
+      // An org that cannot use the second name has no folder of that name: the folder under the first name is read.
+      metadata.lightningFolders.clear();
+      metadata.failing.add('EmailTemplateFolder');
+      const without = await snap(workspaceDir());
+      expect(without.snapshot.status).toBe('complete');
+      expect(without.types).toEqual(whole.types);
+      expect(codes(without)).toEqual(codes(whole));
+
+      // An org that refuses the second name another way: its templates may be more than those that are listed.
+      metadata.failing.clear();
+      mock.intercept = (request) =>
+        request.body.includes('<listMetadata>') && request.body.includes('<type>EmailTemplateFolder</type>')
+          ? soapFault('UNKNOWN_EXCEPTION', 'An unexpected error occurred.')
+          : undefined;
+      const refused = await snap(workspaceDir());
+      expect(refused.snapshot.status).toBe('partial');
+      expect(typeOf(refused, 'EmailTemplate')).toMatchObject({
+        listing: 'failed',
+        note: 'Its folders could not be listed: Listed as EmailTemplateFolder: UNKNOWN_EXCEPTION: An unexpected error occurred.',
+      });
+    });
+
     it('keeps a snapshot whose login expired on the way, and continues it without asking twice for what it has', async () => {
       metadata.maxFiles = 10;
       const dir = workspaceDir();

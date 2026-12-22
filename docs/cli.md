@@ -253,7 +253,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and tasks
   of a workflow rule, and a type joins it with the version that analyses it. The other actions of a workflow rule, such
   as `WorkflowFlowAutomation`, are not analysed and are outside the tier. A folder of email templates, `EmailFolder`, is
-  outside the tier too, although its templates are in it (decision record 0077). A Visualforce page, `ApexPage`, is in
+  outside the tier too, although its templates are in it (decision record 0077). An org is asked for those folders
+  under two names, `EmailFolder` and `EmailTemplateFolder`, since it lists the folders of Lightning email templates
+  only under the second, and a folder of either is counted as an `EmailFolder` (decision record 0227). A Visualforce
+  page, `ApexPage`, is in
   the tier since the version that reads pages (decision records 0079 and 0096), and a Visualforce component,
   `ApexComponent`, since the version that reads it as a page (decision record 0198). A muting permission set,
   `MutingPermissionSet`, is in the tier since the version that reads profiles, permission sets and their groups
@@ -410,8 +413,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   of the type of the folder, and a remark of Salesforce that it cannot find the folder is read under the type of
   what it holds. Where two components that came back in one retrieve stand for one listed name, such as two
   folders of one name in two folders, neither counts as it: the listed one stays missing. This is done for the
-  types `Report`, `Dashboard`, `ReportFolder` and `DashboardFolder`. The note `RETRIEVED_UNDER_ANOTHER_NAME` has
-  the reason `folder-path` for them. Not verified on an org.
+  types `Report`, `Dashboard`, `ReportFolder` and `DashboardFolder`, and for `EmailTemplate` and `EmailFolder`, since
+  a folder of Lightning email templates can lie in another (decision record 0227). The note
+  `RETRIEVED_UNDER_ANOTHER_NAME` has the reason `folder-path` for them. Not verified on an org, and for email
+  templates no org was seen to hand one out so.
 - **A part is asked for by its own name when Salesforce cannot find its parent.** A field comes with its object,
   so a retrieve names the object, also when the org lists the field and not the object. When Salesforce remarks
   that it cannot find such an object, the fields, record types and other parts of it that the org lists are
@@ -777,10 +782,10 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   back, and one listed without an id is found by either name (decision record
   [0076](adr/0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)). That holds for every rule that
   takes it for the listed one: a component of a package without its prefix, a document without the ending of its
-  file, a part of a person account, and a report or folder under the whole path of its folders. A row about such
-  a component is compared, also in an org without packages, and where the analysis names the component by the
-  name the org lists it with, the pair is `REFERENCE_MISSED`. A snapshot taken before that record keeps no such
-  name, and a row from such a component is counted as one from a component the snapshot does not hold.
+  file, a part of a person account, and a report, an email template or a folder under the whole path of its folders.
+  A row about such a component is compared, also in an org without packages, and where the analysis names the
+  component by the name the org lists it with, the pair is `REFERENCE_MISSED`. A snapshot taken before that record
+  keeps no such name, and a row from such a component is counted as one from a component the snapshot does not hold.
 - **A pair that Salesforce reports and the analysis lacks** is the issue `REFERENCE_MISSED` of the analysis. From a
   component of a type that an answer reads (`types` of the analysis), it has the severity `error`. It makes the analysis
   incomplete: `snapshot` and `analyse` end with the exit code `5`, and an impact answer from the snapshot says that it

@@ -233,8 +233,8 @@ describe('the inventory of an org', () => {
       'EmailTemplate/Billing': ['Billing/Reminder'],
     });
     const inventory = await takeInventory(api);
-    expect(api.asked.slice(0, 2).sort()).toEqual(['EmailFolder', 'ReportFolder']);
-    expect(api.asked.slice(2).sort()).toEqual([
+    expect(api.asked.slice(0, 3).sort()).toEqual(['EmailFolder', 'EmailTemplateFolder', 'ReportFolder']);
+    expect(api.asked.slice(3).sort()).toEqual([
       'EmailTemplate/Billing',
       'EmailTemplate/unfiled$public',
       'Report/Finance',
@@ -256,6 +256,148 @@ describe('the inventory of an org', () => {
       'ReportFolder:Finance',
       'ReportFolder:Sales',
     ]);
+  });
+
+  it('lists the folders of email templates under their second name too, as folders of the first (record 0227)', async () => {
+    // An org lists the folders of Lightning email templates only where it is asked for `EmailTemplateFolder`, and
+    // there the folder of what is in no folder as well.
+    const api = fakeApi([type('EmailTemplate', { inFolder: true })], {
+      EmailFolder: ['Billing'],
+      EmailTemplateFolder: ['Notices', 'unfiled$public', 'Ledger'],
+      'EmailTemplate/Billing': ['Billing/Reminder'],
+      'EmailTemplate/Notices': ['Notices/Receipt_Note_1700000000001'],
+      'EmailTemplate/unfiled$public': ['unfiled$public/Loose'],
+    });
+    const seen: string[] = [];
+    const inventory = await takeInventory(api, {
+      concurrency: 1,
+      onProgress: (done, total) => seen.push(`${String(done)}/${String(total)}`),
+    });
+    // The first name is asked first, and each folder once, also the one of what is in none.
+    expect(api.asked).toEqual([
+      'EmailFolder',
+      'EmailTemplateFolder',
+      'EmailTemplate/Billing',
+      'EmailTemplate/Ledger',
+      'EmailTemplate/Notices',
+      'EmailTemplate/unfiled$public',
+    ]);
+    expect(seen).toEqual(['1/2', '2/2', '3/6', '4/6', '5/6', '6/6']);
+    expect(inventory.requests).toBe(7);
+    // The second name is no type: its folders are of the first, and the folder of what is in none is no component.
+    expect(inventory.types.map((one) => `${one.type} ${one.role} ${one.of ?? '-'} ${one.listing}`)).toEqual([
+      'EmailFolder folder EmailTemplate ok',
+      'EmailTemplate top - ok',
+    ]);
+    expect(names(inventory)).toEqual([
+      'EmailFolder:Billing',
+      'EmailFolder:Ledger',
+      'EmailFolder:Notices',
+      'EmailTemplate:Billing/Reminder',
+      'EmailTemplate:Notices/Receipt_Note_1700000000001',
+      'EmailTemplate:unfiled$public/Loose',
+    ]);
+    // A folder becomes a member of a retrieve under the type of what it holds, under either name.
+    expect(membersOf(inventory).map(({ member }) => `${member.type}:${member.fullName}`)).toEqual([
+      'EmailTemplate:Billing',
+      'EmailTemplate:Billing/Reminder',
+      'EmailTemplate:Ledger',
+      'EmailTemplate:Notices',
+      'EmailTemplate:Notices/Receipt_Note_1700000000001',
+      'EmailTemplate:unfiled$public/Loose',
+    ]);
+  });
+
+  it('keeps the entry of the first name where an org lists a folder of email templates under both', async () => {
+    const fake = fakeApi([type('EmailTemplate', { inFolder: true })], {
+      EmailFolder: ['Billing'],
+      EmailTemplateFolder: ['Billing', 'Notices'],
+    });
+    const api: MetadataApi & { asked: string[] } = {
+      ...fake,
+      list: async (ofType, folder) =>
+        (await fake.list(ofType, folder)).map((one) => ({ ...one, id: `id of ${ofType} ${one.fullName}` })),
+    };
+    for (const concurrency of [1, 8]) {
+      const inventory = await takeInventory(api, { concurrency });
+      expect(inventory.items.map((one) => `${one.type}:${one.fullName} ${one.id ?? '-'}`)).toEqual([
+        'EmailFolder:Billing id of EmailFolder Billing',
+        'EmailFolder:Notices id of EmailTemplateFolder Notices',
+      ]);
+    }
+    // The folder that both name is listed once.
+    expect(api.asked.filter((asked) => asked === 'EmailTemplate/Billing')).toHaveLength(2);
+  });
+
+  it('takes an org that does not know the second name of the folders of email templates to have none', async () => {
+    for (const said of ['Unknown type:EmailTemplateFolder', 'Cannot use: EmailTemplateFolder in this organization']) {
+      const seen: string[] = [];
+      const api = fakeApi([type('EmailTemplate', { inFolder: true })], {
+        EmailFolder: ['Billing'],
+        EmailTemplateFolder: new MetadataRequestError('refused', 'INVALID_TYPE', said),
+        'EmailTemplate/Billing': ['Billing/Reminder'],
+      });
+      const inventory = await takeInventory(api, {
+        onProgress: (done, total) => seen.push(`${String(done)}/${String(total)}`),
+      });
+      expect(inventory.types).toEqual([
+        { type: 'EmailFolder', role: 'folder', of: 'EmailTemplate', listing: 'ok', reason: null, code: null },
+        { type: 'EmailTemplate', role: 'top', of: null, listing: 'ok', reason: null, code: null },
+      ]);
+      expect(names(inventory)).toEqual(['EmailFolder:Billing', 'EmailTemplate:Billing/Reminder']);
+      // The request counts, and so does its step of the progress.
+      expect(inventory.requests).toBe(5);
+      expect(seen).toEqual(['1/2', '2/2', '3/4', '4/4']);
+    }
+  });
+
+  it('marks the folders of email templates as failed where the org refuses their second name', async () => {
+    const refused = new MetadataRequestError('refused', 'UNKNOWN_EXCEPTION', 'An unexpected error occurred.');
+    const api = fakeApi([type('EmailTemplate', { inFolder: true })], {
+      EmailFolder: ['Billing'],
+      EmailTemplateFolder: refused,
+      'EmailTemplate/Billing': ['Billing/Reminder'],
+    });
+    const inventory = await takeInventory(api);
+    // Nothing says that the org has no such folders, so the templates may be more than those that are listed.
+    expect(inventory.types).toEqual([
+      {
+        type: 'EmailFolder',
+        role: 'folder',
+        of: 'EmailTemplate',
+        listing: 'failed',
+        reason: 'Listed as EmailTemplateFolder: UNKNOWN_EXCEPTION: An unexpected error occurred.',
+        code: 'UNKNOWN_EXCEPTION',
+      },
+      {
+        type: 'EmailTemplate',
+        role: 'top',
+        of: null,
+        listing: 'failed',
+        reason:
+          'Its folders could not be listed: Listed as EmailTemplateFolder: UNKNOWN_EXCEPTION: An unexpected error occurred.',
+        code: 'UNKNOWN_EXCEPTION',
+      },
+    ]);
+    // What the first name gave is read all the same.
+    expect(names(inventory)).toEqual(['EmailFolder:Billing', 'EmailTemplate:Billing/Reminder']);
+  });
+
+  it('takes the second name of the folders of email templates for no type where the org describes it', async () => {
+    const api = fakeApi([type('EmailTemplateFolder'), type('EmailTemplate', { inFolder: true })], {
+      EmailTemplateFolder: ['Notices'],
+    });
+    const inventory = await takeInventory(api);
+    expect(api.asked.filter((asked) => asked === 'EmailTemplateFolder')).toHaveLength(1);
+    expect(inventory.types.map((one) => `${one.type} ${one.role}`)).toEqual([
+      'EmailFolder folder',
+      'EmailTemplate top',
+    ]);
+    expect(names(inventory)).toEqual(['EmailFolder:Notices']);
+    // Where the org describes no type that lies in such folders, the name is a type as any other.
+    const alone = await takeInventory(fakeApi([type('EmailTemplateFolder')], { EmailTemplateFolder: ['Notices'] }));
+    expect(alone.types.map((one) => `${one.type} ${one.role}`)).toEqual(['EmailTemplateFolder top']);
+    expect(names(alone)).toEqual(['EmailTemplateFolder:Notices']);
   });
 
   it('takes the type of the folders for a folder type also when the org describes it on its own', async () => {

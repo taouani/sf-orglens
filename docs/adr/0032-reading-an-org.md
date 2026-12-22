@@ -8,6 +8,7 @@
 - Changed by: [0046](0046-complete-over-the-logic-tier.md), which builds 0038: the four issues that say something is missing are errors in the logic tier and warnings outside it, and the record names the 21 types of the tier
 - Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), which reads profiles and permission sets whole by a retrieve of their own: the consequence that they are incomplete in a snapshot of an org, and the decision it leaves open, no longer hold once that retrieve is built
 - Changed by: [0109](0109-a-refreshed-sandbox-keeps-its-source.md), in one point: a source of the kind `sandbox` takes a new org once `org_id` names it, which answers the open question about a refreshed sandbox
+- Changed by: [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md), in one point: the type of the folders of email templates is listed under two names, `EmailFolder` and `EmailTemplateFolder`, and a folder of either is a folder of the first
 
 ## Context
 

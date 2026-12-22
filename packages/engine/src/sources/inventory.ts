@@ -85,6 +85,24 @@ const REFUSALS_COUNT_FROM = 10;
  */
 const FOLDER_TYPE: Readonly<Record<string, string>> = { EmailTemplate: 'EmailFolder' };
 
+/**
+ * Types of folders whose folders an org lists under a second name as well (decision record 0227). Asked for
+ * `EmailFolder`, an org gives the folders of the email templates of Salesforce Classic, and the folders of Lightning
+ * email templates only where it is asked for `EmailTemplateFolder`. The Salesforce library takes the second name for
+ * another name of the first (`aliasFor` of its registry) and lists both where it reads an org, so a folder listed
+ * under the second name is a component of the first type here too: it is asked for and comes back as one.
+ */
+const ALSO_LISTED_AS: Readonly<Record<string, readonly string[]>> = { EmailFolder: ['EmailTemplateFolder'] };
+/** The second names, each with the type it is another name of. A type of such a name is no type of its own. */
+const ANOTHER_NAME_OF: ReadonlyMap<string, string> = new Map(
+  Object.entries(ALSO_LISTED_AS).flatMap(([type, names]) => names.map((name) => [name, type] as const)),
+);
+/**
+ * The code with which an org says that it does not know a type, or cannot use it. Of a second name that means that
+ * the org has no folder of that name, and is no listing that failed. Any other refusal of it is one.
+ */
+const NO_SUCH_TYPE = 'INVALID_TYPE';
+
 /** The folder that holds what is in no folder. The org does not list it among the folders. */
 const UNFILED = 'unfiled$public';
 const HAS_UNFILED: ReadonlySet<string> = new Set(['Report', 'EmailTemplate']);
@@ -155,8 +173,12 @@ export async function takeInventory(
   for (const type of described) {
     if (type.inFolder) add(FOLDER_TYPE[type.name] ?? `${type.name}Folder`, 'folder', type.name);
   }
-  // A type the org describes on its own is retrieved by its own name, also if another type names it as a part.
-  for (const type of described) add(type.name, 'top', null);
+  // A type the org describes on its own is retrieved by its own name, also if another type names it as a part. A
+  // second name of a type of folders is none, also where the org describes it: its folders are of the first name.
+  for (const type of described) {
+    const first = ANOTHER_NAME_OF.get(type.name);
+    if (first === undefined || !types.has(first)) add(type.name, 'top', null);
+  }
   for (const type of described) {
     for (const child of type.children) add(child, 'part', type.name);
   }
@@ -194,19 +216,34 @@ export async function takeInventory(
   let total = 0;
   let refusals = 0;
   let firstRefusal: MetadataRequestError | undefined;
-  const list = async (type: string, folder?: string): Promise<ListedComponent[]> => {
+  /**
+   * Lists the components of a type, or those of one of its folders. `as` is the name the org is asked with, where
+   * that is a second name of the type: what it lists is of the type all the same.
+   */
+  const list = async (type: string, folder?: string, as: string = type): Promise<ListedComponent[]> => {
     requests += 1;
     let listed: ListedComponent[] = [];
     try {
-      listed = await api.list(type, folder);
+      listed = await api.list(as, folder);
+      // Under its second name an org lists the folder of what is in no folder too. It is no component: under the
+      // first name no org lists it, and what lies in it is listed in any case.
+      if (as !== type) {
+        listed = listed.filter((item) => item.fullName !== UNFILED).map((item) => ({ ...item, type }));
+      }
     } catch (error) {
       if (!(error instanceof MetadataRequestError) || error.kind !== 'refused' || isAboutTheOrg(error)) throw error;
+      if (as !== type && error.code === NO_SUCH_TYPE) {
+        done += 1;
+        options.onProgress?.(done, total);
+        return [];
+      }
       refusals += 1;
       firstRefusal ??= error;
       const said = `${error.code === null ? '' : `${error.code}: `}${error.message}`;
+      const about = as === type ? said : `Listed as ${as}: ${said}`;
       types
         .get(type)
-        ?.failures.push({ said: folder === undefined ? said : `Folder ${folder}: ${said}`, code: error.code });
+        ?.failures.push({ said: folder === undefined ? about : `Folder ${folder}: ${about}`, code: error.code });
     }
     for (const item of listed) {
       const id = `${item.type}\n${item.fullName}`;
@@ -221,10 +258,12 @@ export async function takeInventory(
   const direct = [...types.keys()]
     .filter((type) => !inFolders.has(type) && !(type in UNLISTABLE) && !excluded.has(type))
     .sort(byCodeUnit);
-  total = direct.length;
+  total = direct.reduce((sum, type) => sum + 1 + (ALSO_LISTED_AS[type]?.length ?? 0), 0);
   const folders = new Map<string, string[]>();
   await pool(direct, concurrency, async (type) => {
+    // The first name first: where an org lists a folder under both names, the entry of the first one is kept.
     const listed = await list(type);
+    for (const as of ALSO_LISTED_AS[type] ?? []) listed.push(...(await list(type, undefined, as)));
     const entry = types.get(type);
     if (entry?.role === 'folder' && entry.of !== null) {
       folders.set(entry.of, [...(folders.get(entry.of) ?? []), ...listed.map((item) => item.fullName)]);
