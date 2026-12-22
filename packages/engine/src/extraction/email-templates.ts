@@ -181,30 +181,41 @@ function objectInMarkup(body: TextDocument, attribute: string): NameAt | null {
 
 /**
  * The address of an asset file: `/file-asset/Name`, which a user of the org can open, and `/file-asset-public/Name`,
- * which everyone can. The name ends where the address does: at the end of the text, at a `?`, a `#`, an `&`, a quote,
- * a white space, a `<` or a `>`, a closing bracket or a backslash. A name that goes on with anything else, a dot, a
- * hyphen, a letter that no name holds or another part of the path, is none that is known here.
+ * which everyone can. The name ends where the address does: at the end of the text, at a `?`, a `#`, a quote, a white
+ * space, a `<`, a `>`, a `)` or a backslash, or at the entity of a quote, a `<` or a `>`, by its name or its number,
+ * as markup that is written as text holds them. A name that goes on with anything else, a dot, a hyphen, an `&` that
+ * starts no such entity, a letter that no name holds or another part of the path, is none that is known here: the
+ * address is found, and holds no name.
  */
-const ASSET_ADDRESS = /\/file-asset(?:-public)?\/([A-Za-z][A-Za-z0-9_]*)(?=$|[?#&"'\s<>)\\])/dg;
-/** An asset file by its name alone, as a retrieve writes the address of an image of a template: `{[devName:Name]}`. */
-const ASSET_NAME = /\{\[devName:([A-Za-z][A-Za-z0-9_]*)\]\}/dg;
+const ASSET_ADDRESS =
+  /\/file-asset(?:-public)?\/(?:([A-Za-z][A-Za-z0-9_]*)(?=$|[?#"'\s<>)\\]|&(?:quot|apos|lt|gt|#34|#39|#60|#62);))?/dg;
+/**
+ * An asset file by its name alone, as a retrieve writes the address of an image of a template: `{[devName:Name]}`.
+ * Where anything else follows `{[devName:`, the form is found, and holds no name.
+ */
+const ASSET_NAME = /\{\[devName:(?:([A-Za-z][A-Za-z0-9_]*)\]\})?/dg;
+/** What is shown of an address that is not read: up to the first character that ends any address. */
+const ADDRESS_SHOWN = /^[^\s"'<>]*/;
 
 /**
  * The asset files that the body of a template names (decision record 0229): by an address, or by the name a retrieve
  * writes in the place of one. An address says the name of the asset and not the org it is of, and the host in front
  * of it can be that of another org. The other form says a name and not what it is the name of. So both are
- * `probable`.
+ * `probable`. An address or a name in a form that is not known here is not read, and a warning says so: the body
+ * names an asset file, and nothing says which.
  */
-function assetsInBody(body: TextDocument): RawReference[] {
+function assetsInBody(body: TextDocument): { references: RawReference[]; unread: Unread[] } {
   const place = placesInText(body);
   const found: { from: number; to: number }[] = [];
+  const notRead: number[] = [];
   for (const pattern of [ASSET_ADDRESS, ASSET_NAME]) {
     for (const match of body.text.matchAll(pattern)) {
       const span = match.indices?.[1];
-      if (span !== undefined) found.push({ from: span[0], to: span[1] });
+      if (span === undefined) notRead.push(match.index);
+      else found.push({ from: span[0], to: span[1] });
     }
   }
-  return found
+  const references = found
     .sort((a, b) => a.from - b.from)
     .map(({ from, to }): RawReference => ({
       form: 'component',
@@ -213,6 +224,14 @@ function assetsInBody(body: TextDocument): RawReference[] {
       via: 'address',
       tier: 'probable',
     }));
+  const unread = notRead
+    .sort((a, b) => a - b)
+    .map((at): Unread => {
+      const { line, column } = place(at, at);
+      const shown = ADDRESS_SHOWN.exec(body.text.slice(at))?.[0] ?? '';
+      return { element: '', text: cut(shown, LONGEST_TEXT_SHOWN), line, column, why: 'address' };
+    });
+  return { references, unread };
 }
 
 /** How a template writes its merge fields, what their first names are, and what else its kind names. */
@@ -392,6 +411,7 @@ export function readEmailTemplate(
   // The body is no XML, so a merge field in it stands in no element.
   const ofBodies = bodies.map((body, index): ElementReading => {
     const components = markup ? componentsInMarkup(body) : { references: [], unread: [] };
+    const assets = assetsInBody(body);
     return {
       attrs: {},
       facts: null,
@@ -400,9 +420,9 @@ export function readEmailTemplate(
           .filter((one) => one.body === index)
           .map(({ at }): RawReference => ({ form: 'object', at, via: 'object' })),
         ...components.references,
-        ...assetsInBody(body),
+        ...assets.references,
       ],
-      unread: components.unread,
+      unread: [...components.unread, ...assets.unread],
       formulas: [],
       texts: mergeFields(body.text, '', placesInText(body)),
     };

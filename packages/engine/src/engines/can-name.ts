@@ -10,7 +10,8 @@
  * version of the library that changes one of these types fails it. `names` are the types of component that a value of
  * those fields can name. Where a field can name something that is no type of component, such as a user, `why` says so.
  * Where it was not plain whether a field names a component, its type is in `names`: a type too many keeps a type on the
- * list, and a type too few would drop it.
+ * list, and a type too few would drop it. One type is in `names` by the documentation of the Metadata API and by no
+ * field the library declares: the email template of an asset file (decision record 0229), and its `why` says so.
  *
  * A type that is not here stays in the list for every question. A type that is analysed is never in that list,
  * and a test fails when a type of the table is analysed. A line can name a type that is analysed, as a sharing

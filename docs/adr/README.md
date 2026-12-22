@@ -241,7 +241,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0226](0226-a-component-the-org-did-not-list-is-named.md)                           | A component the org did not list is named, where Salesforce reports that it refers to a component of an answer           | Accepted                                                               |            |
 | [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md)         | The folders of Lightning email templates are listed under their second name                                              | Accepted                                                               |            |
 | [0228](0228-page-layouts-are-read.md)                                               | Page layouts are read                                                                                                    | Accepted                                                               |            |
-| [0229](0229-a-lightning-email-template-names-any-object-and-an-asset-file.md)       | A Lightning email template names any object, and a template names an asset file in its body                              | Accepted                                                               |            |
+| [0229](0229-a-lightning-email-template-names-objects-by-name-and-an-asset-file.md)  | A Lightning email template names an object by its name, and a template names an asset file in its body                   | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -222,11 +222,16 @@ describe('the merge fields of a Lightning email template', () => {
       }),
       { numRuns: 2000 },
     );
-    // Many that are left open are read in one pass over the text: a reading that looked for the closing brace again
-    // from each of them would not end within the time of a test.
+    // Many that are left open are read in one pass over the text. Where a brace that does not close one follows each,
+    // a reading that went back over what it read would not end within the time of a test.
     const many = mergeFieldsOf('{{a} '.repeat(200_000), 'lightning');
     expect(many.fields).toEqual([]);
     expect(many.notClosed).toHaveLength(200_000);
+    // And where no closing brace follows at all, neither would a reading that looked for the next one from each of
+    // them, to the end of the text.
+    const never = mergeFieldsOf('{{a '.repeat(2_000_000), 'lightning');
+    expect(never.fields).toEqual([]);
+    expect(never.notClosed).toHaveLength(2_000_000);
   });
 
   it('never throw, and each lies between the three or the two braces that open it and as many that close it', () => {

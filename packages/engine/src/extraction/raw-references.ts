@@ -417,7 +417,8 @@ export interface Unread {
    * object its name does not say, `layout-button` for a button of a layout whose name says no object,
    * `layout-action` for an action of a type that is not known here (the element `actionType`) or of none (the element
    * `actionName`), and `layout-item` for something a layout shows that is not read, the report of a chart, an asset
-   * of Analytics or a filter of the feed.
+   * of Analytics or a filter of the feed. `address` for the address of an asset file in the body of an email template
+   * in a form that is not known here (decision record 0229).
    */
   readonly why?:
     | 'start'
@@ -431,7 +432,8 @@ export interface Unread {
     | 'list-button'
     | 'layout-button'
     | 'layout-action'
-    | 'layout-item';
+    | 'layout-item'
+    | 'address';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
@@ -841,11 +843,11 @@ export function resolveReferences(
    * something this version does not know.
    */
   const noObject = (first: NameAt, names: readonly NameAt[]): void => {
-    const held = [first, ...names.slice(0, MOST_NAMES_SHOWN)].map((at) => at.name).join('.');
+    const named = [first, ...names].map((at) => at.name).join('.');
     issues.push({
       severity: 'warning',
       code: 'NAME_NOT_READ',
-      message: `${owner.file}, line ${String(first.line)}: a merge field holds "${cut(held, LONGEST_PATH_SHOWN)}", and the snapshot knows no object "${cut(first.name, LONGEST_TEXT_SHOWN)}". It is not read.`,
+      message: `${owner.file}, line ${String(first.line)}: a merge field names "${cut(named, LONGEST_PATH_SHOWN)}", and the snapshot knows no object "${cut(first.name, LONGEST_TEXT_SHOWN)}". It is not read.`,
       componentKey: owner.key,
       details: { path: owner.file, line: first.line, column: first.column },
     });

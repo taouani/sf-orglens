@@ -386,7 +386,7 @@ describe('an email template', () => {
     const body = [
       'Dear {{{Greeting.Opening}}}, {{Greeting.Formal}}, {!Greeting.Tone}.',
       '{!IF(ISBLANK(Greeting.Warmth), Invoice__c.Name, "")} {{{Sending_User.Email}}} {{{ApprovalRequest.Comments}}}',
-      '{{{Ledger__c.Total__c}}} {{{Greeting}}}',
+      '{{{Ledger__c.Total__c}}} {{{Greeting}}} {{{Greeting.Link}}}',
     ].join('\n');
     const analysis = await analysed(withTemplate(lightning, body));
     // What the code hands to the template under a name of its own names no field of an object. The name of a custom
@@ -396,9 +396,10 @@ describe('an email template', () => {
       '2:43 reads CustomField:invoice__c.name [Name] external merge-field',
     ]);
     // Each is said, in each of the forms, also in a formula. The first names of a classic template that stand for a
-    // user or an approval are none of a Lightning template: nothing shows that it writes them.
-    const notRead = (line: number, held: string, first: string): string =>
-      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line ${String(line)}: a merge field holds "${held}", and the snapshot knows no object "${first}". It is not read.`;
+    // user or an approval are none of a Lightning template: nothing shows that it writes them. A name alone and the
+    // link to a record name no field, whatever the first name is, so nothing is said of them.
+    const notRead = (line: number, named: string, first: string): string =>
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line ${String(line)}: a merge field names "${named}", and the snapshot knows no object "${first}". It is not read.`;
     expect(issuesOf(analysis)).toEqual([
       notRead(1, 'Greeting.Opening', 'Greeting'),
       notRead(1, 'Greeting.Formal', 'Greeting'),
@@ -434,6 +435,35 @@ describe('an email template', () => {
     });
     expect(told(listed, TEMPLATE)).toEqual(['1:13 reads CustomField:greeting.opening [Opening] external merge-field']);
     expect(issuesOf(listed)).toEqual([]);
+  });
+
+  it('of the Lightning kind says where a first name that is no object stands, in either file', async () => {
+    const analysis = await analysed(
+      withTemplate(
+        [
+          '<name>Overdue</name>',
+          '<subject>Re: {{{Greeting.Opening}}} &amp; {{{Invoice__c.Amount__c}}} {!Greeting.Tone}</subject>',
+          '<type>custom</type>',
+          '<uiType>SFX</uiType>',
+        ],
+        `  \n   {{{  Greeting.Opening  }}}\n{{{Greeting.${'Opening.'.repeat(40)}Tone}}}`,
+      ),
+    );
+    expect(told(analysis, TEMPLATE)).toEqual([
+      '5:61 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
+    ]);
+    // The place is that of the first name, after an entity of the subject and after the white space of the body.
+    expect(analysis.issues.map((issue) => [issue.code, issue.details])).toEqual([
+      ['NAME_NOT_READ', { path: META, line: 5, column: 21 }],
+      ['NAME_NOT_READ', { path: META, line: 5, column: 76 }],
+      ['NAME_NOT_READ', { path: BODY, line: 2, column: 9 }],
+      ['NAME_NOT_READ', { path: BODY, line: 3, column: 4 }],
+    ]);
+    // A long path is shown by its first 200 characters.
+    const shown = `Greeting.${'Opening.'.repeat(40)}Tone`.slice(0, 200);
+    expect(analysis.issues.at(-1)?.message).toBe(
+      `${BODY}, line 3: a merge field names "${shown}", and the snapshot knows no object "Greeting". It is not read.`,
+    );
   });
 
   it('of the Lightning kind reads a field as it is written, and takes over no form of a classic template', async () => {
@@ -476,6 +506,10 @@ describe('an email template', () => {
       '{[devName:]} {[other:Lantern]} {[devName:Wax-Seal]} {[ devName:Lantern ]} url(/file-asset-public/Lantern)',
       '/file-asset/Wax%20Seal /file-asset/Wax-Seal /file-asset/Lantérn /file-asset/Lantern@2x /file-asset/Lantern+old',
       '<a href=/file-asset/Lantern>a</a> /file-asset/Lantern#top /file-asset/Lantern&amp;v=1 src=\\"/file-asset/Lantern\\"',
+      "'/file-asset/Lantern' /file-asset/Lantern x /file-asset/Lantern\ty <td>/file-asset/Lantern</td> /file-asset/Lantern",
+      '&quot;/file-asset/Lantern&quot; /file-asset/Lantern&apos; /file-asset/Lantern&lt; /file-asset/Lantern&gt;',
+      '/file-asset/Lantern&#34; /file-asset/Lantern&#39; /file-asset/Lantern&#60; /file-asset/Lantern&#62;',
+      '/file-asset/Lantern&nbsp; /file-asset/Lantern&#x22; /file-asset/Lantern&Lantern <b>/file-asset/Lantern.x</b>',
       '/file-asset/Lantern~1 /file-asset/Lantern',
     ].join('\n');
     const html = await analysed(withTemplate(['<name>Overdue</name>', '<type>html</type>'], body, withAsset));
@@ -486,19 +520,61 @@ describe('an email template', () => {
       '2:23 references ContentAsset:lantern [Lantern] resolved address',
       '2:57 references ContentAsset:lantern [Lantern] resolved address',
       '4:98 references ContentAsset:lantern [Lantern] resolved address',
-      // A name ends at the end of the address: before a tag closes, a part or a parameter starts, and a text or the
-      // body ends.
+      // A name ends at the end of the address: before a tag closes, a part starts and a text ends,
       '6:21 references ContentAsset:lantern [Lantern] resolved address',
       '6:47 references ContentAsset:lantern [Lantern] resolved address',
-      '6:71 references ContentAsset:lantern [Lantern] resolved address',
       '6:105 references ContentAsset:lantern [Lantern] resolved address',
+      // before a quote, a space, a tab, a tag that opens and the end of a line,
+      '7:14 references ContentAsset:lantern [Lantern] resolved address',
       '7:35 references ContentAsset:lantern [Lantern] resolved address',
+      '7:57 references ContentAsset:lantern [Lantern] resolved address',
+      '7:83 references ContentAsset:lantern [Lantern] resolved address',
+      '7:108 references ContentAsset:lantern [Lantern] resolved address',
+      // before the entity of a quote or of an angle bracket, by its name or by its number,
+      '8:19 references ContentAsset:lantern [Lantern] resolved address',
+      '8:45 references ContentAsset:lantern [Lantern] resolved address',
+      '8:71 references ContentAsset:lantern [Lantern] resolved address',
+      '8:95 references ContentAsset:lantern [Lantern] resolved address',
+      '9:13 references ContentAsset:lantern [Lantern] resolved address',
+      '9:38 references ContentAsset:lantern [Lantern] resolved address',
+      '9:63 references ContentAsset:lantern [Lantern] resolved address',
+      '9:88 references ContentAsset:lantern [Lantern] resolved address',
+      // and where the body ends.
+      '11:35 references ContentAsset:lantern [Lantern] resolved address',
     ]);
     const tiers = html.components.find((one) => one.key === TEMPLATE)?.references.map((one) => one.confidence);
     expect(new Set(tiers)).toEqual(new Set(['probable']));
-    // A name that goes on with a character no name of an asset file holds, a folder in the address and a form that is
-    // not the one a retrieve writes name nothing: the start of such a name is not taken for the asset.
-    expect(issuesOf(html)).toEqual([]);
+    // An address whose name goes on with a character no name of an asset file holds, also an `&` that starts no
+    // entity of a character that ends an address, an address with a folder or with no name, and a name in the form of
+    // a retrieve that is none: the start of such a name is not taken for the asset, and each is said, with its place.
+    // What only looks like one of the two forms is neither.
+    const notKnown: [line: number, column: number, shown: string][] = [
+      [3, 10, '/file-asset/Wax_Seal.png'],
+      [3, 42, '/file-asset/folder/Lantern'],
+      [3, 69, '/file-asset-public/'],
+      [4, 1, '{[devName:]}'],
+      [4, 32, '{[devName:Wax-Seal]}'],
+      [5, 1, '/file-asset/Wax%20Seal'],
+      [5, 24, '/file-asset/Wax-Seal'],
+      [5, 45, '/file-asset/Lantérn'],
+      [5, 65, '/file-asset/Lantern@2x'],
+      [5, 88, '/file-asset/Lantern+old'],
+      [6, 59, '/file-asset/Lantern&amp;v=1'],
+      [10, 1, '/file-asset/Lantern&nbsp;'],
+      [10, 27, '/file-asset/Lantern&#x22;'],
+      [10, 53, '/file-asset/Lantern&Lantern'],
+      [10, 84, '/file-asset/Lantern.x'],
+      [11, 1, '/file-asset/Lantern~1'],
+    ];
+    expect(issuesOf(html)).toEqual(
+      notKnown.map(
+        ([line, , shown]) =>
+          `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line ${String(line)}: the body holds "${shown}", which names an asset file in a form that is not known here. It is not read.`,
+      ),
+    );
+    expect(html.issues.map((issue) => issue.details)).toEqual(
+      notKnown.map(([line, column]) => ({ path: BODY, line, column })),
+    );
 
     // A Lightning template names it the same way.
     const lightning = await analysed(

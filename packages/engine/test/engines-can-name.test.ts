@@ -179,6 +179,19 @@ describe('the types an answer about what refers to a component does not cover', 
     );
   });
 
+  it('keeps the asset files for an answer that holds an email template (decision record 0229)', () => {
+    // The metadata of an asset file lists the email templates it is related to, by the documentation of the Metadata
+    // API and by no field the library declares. So the asset files stay where the answer is about a template or
+    // holds one, as the answer about a field that a template shows does.
+    expect(WHAT_A_TYPE_CAN_NAME.get('ContentAsset')?.names).toContain('EmailTemplate');
+    expect(namingTypes(gaps('ContentAsset'), ['EmailTemplate'], ANALYSED)).toEqual(gaps('ContentAsset'));
+    expect(namingTypes(gaps('ContentAsset'), ['CustomField', 'EmailTemplate'], ANALYSED)).toEqual(gaps('ContentAsset'));
+    expect(namingTypes(gaps('ContentAsset'), field, ANALYSED)).toEqual([]);
+    // An email template is analysed, so they stay as well once another type stays.
+    expect(namingTypes(gaps('ContentAsset', 'ApexPage'), field, ANALYSED)).toEqual(gaps('ContentAsset', 'ApexPage'));
+    expect(namingTypes(gaps('ContentAsset', 'ApexPage'), field, [])).toEqual(gaps('ApexPage'));
+  });
+
   it('looks a type read in part up in the table of what is not read of it', () => {
     const inPart = (...types: string[]): { type: string; readInPart: boolean }[] =>
       types.map((type) => ({ type, readInPart: true }));

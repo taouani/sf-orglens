@@ -85,7 +85,7 @@ function lightningMergeFieldsOf(text: string): MergeFields {
   while (open !== -1) {
     const braces = text[open + LIGHTNING_OPENS.length] === '{' ? 3 : 2;
     const from = open + braces;
-    if (closing < from && closing !== text.length) {
+    if (closing < from) {
       const next = text.indexOf('}', from);
       closing = next === -1 ? text.length : next;
     }
