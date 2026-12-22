@@ -700,7 +700,19 @@ packages/cli   the `orglens` binary                            imports only `@sf
   components of the project, never values, and counts per type what only the org holds.
 - A snapshot of an org is cross-checked (decision records 0034 and 0045). `snapshot` asks the Dependency API of
   Salesforce after the last chunk and stores its rows beside the snapshot, as Salesforce wrote them
-  (`store/dependencies.ts`). They are no references: the graph never reads them, and `impact` never shows one. Every
+  (`store/dependencies.ts`). They are no references: the graph never reads them, and no result of `impact` is found by
+  one. A component that a row is from and that the org did not list, of a type whose rows are compared, is told apart
+  (`notListed` and `fromNotListed` of the comparison, decision record 0226), but a flow, whose rows carry the id of a
+  version, a row without an id, and a row whose name can be that of a component the snapshot holds (`heldByName`: the
+  whole name of a component of its type, also without the ending of a custom name where it has one part, or the last
+  part of the name of one the snapshot holds without an id): each component that Salesforce reports it to refer to is a
+  warning `NOT_LISTED` of no component, and an answer of what refers to a component that holds that target names it
+  apart from its results (`notCovered.notListed`) and says that it may miss something. With `--depth`, one that refers
+  only to results of the last depth is not named, and the answer says that references lead further (`beyondDepth`).
+  Where the reading does not show that every row of such components of a type was read, by its scope, or by its state
+  where an earlier version kept no scope (`readingWhole`), one more `NOT_LISTED` names the type, and every answer of
+  what refers to a component names it in `notCovered.notListedCutOff`, which makes the answer not complete and leaves
+  `mayMiss` as it is. Every
   analysis holds them against what it found (`engines/cross-check.ts`) and keeps the comparison
   (`snapshot_analysis.cross_check`), so `analyse` compares again without the org. An end of a row is matched by the id
   the org listed the component with. A row from a flow carries the id of a version of it, and the org lists a flow with

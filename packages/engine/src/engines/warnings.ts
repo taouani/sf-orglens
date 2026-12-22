@@ -24,6 +24,12 @@
  * reference the analysis lacks (decision record 0100). The row of the API names whole components, so it bears on an
  * answer of what refers to a component that holds its target or a part of it, and on one of what a component refers
  * to that holds the component it is from or a part of it.
+ *
+ * A `NOT_LISTED` names a component the org did not list and a component of the snapshot that Salesforce reports it to
+ * refer to (decision record 0226). The snapshot does not hold the first, so no walk goes from it: it bears on an
+ * answer of what refers to a component that holds its target or a part of it, and on no answer of what a component
+ * refers to. One of a type, which names no component, says that Salesforce may report more such components than the
+ * reading holds: it bears on every answer of what refers to a component.
  */
 import type { ComponentKey } from '../core/keys.ts';
 import { fieldsANameCanBe, MOST_NAMES_SHOWN } from '../extraction/raw-references.ts';
@@ -55,9 +61,10 @@ export function warningsThatBear<T extends AnalysisWarning>(
     const wholes = new Set([...held].map(whole));
     return warnings.filter(
       (warning) =>
-        warning.componentKey === null ||
-        held.has(warning.componentKey) ||
-        (warning.missedTo !== undefined && wholes.has(warning.componentKey)),
+        warning.code !== 'NOT_LISTED' &&
+        (warning.componentKey === null ||
+          held.has(warning.componentKey) ||
+          (warning.missedTo !== undefined && wholes.has(warning.componentKey))),
     );
   }
   const start = new Set<string>(walk.start);
@@ -88,6 +95,9 @@ export function warningsThatBear<T extends AnalysisWarning>(
       wholes ??= new Set(heldKeys().map(whole));
       return wholes.has(warning.missedTo);
     }
+    // One of a type is about every component such a component can refer to. Any other that an analysis kept without
+    // its target says nothing an answer can be held against.
+    if (warning.code === 'NOT_LISTED') return warning.notListed?.name === null;
     const { notFollowed: names, endsAt } = warning;
     if (warning.code !== 'PATH_NOT_FOLLOWED' || names === null || endsAt === null) return true;
     if (names.length >= MOST_NAMES_SHOWN) return true;

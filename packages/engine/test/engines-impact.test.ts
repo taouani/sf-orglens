@@ -1281,7 +1281,14 @@ describe('what an answer does not cover', () => {
   const none = { read: 0, analysis: 0, analysisWarnings: 0 };
   /** The types the analysis of the snapshot read. */
   const READ = ['CustomField', 'CustomObject', 'ValidationRule'];
-  const clean = { readErrors: 0, analysisErrors: 0, analysisWarnings: 0, notHeld: 0 };
+  const clean = {
+    readErrors: 0,
+    analysisErrors: 0,
+    analysisWarnings: 0,
+    notHeld: 0,
+    notListed: [],
+    notListedCutOff: [],
+  };
 
   it('is nothing when every type was analysed and nothing is missing', () => {
     const gaps = impactGaps([type('CustomField'), type('CustomObject', { listed: 0, retrieved: 0 })], none, READ);
@@ -1493,5 +1500,19 @@ describe('what an answer does not cover', () => {
     expect([coversEverything(warned), mayMissSomething(warned)]).toEqual([false, false]);
     const outside = { ...impactGaps([type('CustomField')], none, READ), notHeld: 1 };
     expect([coversEverything(outside), mayMissSomething(outside)]).toEqual([false, false]);
+  });
+
+  it('may miss something with a component the org did not list, and not where more may be reported', () => {
+    // Salesforce reports that a component of an analysed type refers to a component of the answer, and the snapshot
+    // does not hold it: something of an analysed type was not read (decision record 0226).
+    const covered = impactGaps([type('CustomField')], none, READ);
+    const named = {
+      ...covered,
+      notListed: [{ type: 'EmailTemplate', name: 'Reminder_Note', refersTo: field('Invoice__c.Amount__c') }],
+    };
+    expect([coversEverything(named), mayMissSomething(named)]).toEqual([false, true]);
+    // That Salesforce may report more of them of a type is no more than a warning is.
+    const more = { ...covered, notListedCutOff: ['EmailTemplate'] };
+    expect([coversEverything(more), mayMissSomething(more)]).toEqual([false, false]);
   });
 });

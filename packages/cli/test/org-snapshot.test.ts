@@ -542,6 +542,85 @@ describe('orglens snapshot of an org', () => {
     expect(types(incoming)).toEqual([]);
   });
 
+  it('names in an answer a component the org did not list that Salesforce reports to refer to the class', async () => {
+    const { dir, env } = setUp();
+    // An email template that the org does not list, as one of a folder its listing does not go through, names the
+    // class. Its id is none the org listed (decision record 0226).
+    mock.dependencies = [
+      ...(mock.dependencies ?? []),
+      {
+        MetadataComponentId: '00Xxx0000000009AAA',
+        MetadataComponentName: 'Receipt_Note',
+        MetadataComponentNamespace: null,
+        MetadataComponentType: 'EmailTemplate',
+        RefMetadataComponentId: '01pxx0000000000AAA',
+        RefMetadataComponentName: 'Greeter',
+        RefMetadataComponentNamespace: null,
+        RefMetadataComponentType: 'ApexClass',
+      },
+    ];
+    const taken = await snapshotRun(dir, ['snapshot', 'prod'], env);
+    // The snapshot holds what the org handed out, and the analysis read all of it.
+    expect(taken).toMatchObject({ code: 0 });
+    expect(taken.stdout.split('\n')).toEqual(
+      expect.arrayContaining([
+        'Cross-check: the Dependency API of Salesforce reports 2 rows. No answer shows that a row is missing.',
+        '1 row names a component the org did not list, and is not compared.',
+        '1 of them is from 1 component of an analysed type that the org did not list, which the snapshot does not hold: EmailTemplate 1. An answer about a component that one of them refers to names it.',
+      ]),
+    );
+    expect(taken.stdout).toMatch(
+      /^warning +NOT_LISTED +1 +Salesforce reports that a component of the type EmailTemplate, which it names "Receipt_Note", /m,
+    );
+
+    // The answer about the class names the template apart from its results, and ends with 5: it may miss it.
+    const answer = await orglens(dir, ['impact', 'Greeter']);
+    expect(answer).toMatchObject({ code: 5, stderr: '' });
+    const lines = answer.stdout.split('\n');
+    expect(lines.find((line) => line.startsWith('The answer is not complete'))).toContain(
+      'Salesforce reports 1 component that the org did not list and that refers to a component of the answer',
+    );
+    const at = lines.findIndex((line) => line.startsWith('Salesforce reports that 1 component'));
+    expect(lines.slice(at, at + 3)).toEqual([
+      'Salesforce reports that 1 component the org did not list refers to a component of the answer. The snapshot does not hold it, so nothing of it was read and it is no result. Salesforce may report only a part of what such a component refers to:',
+      'TYPE           NAME          REFERS TO',
+      'EmailTemplate  Receipt_Note  ApexClass:greeter',
+    ]);
+    expect(await orglensJson(dir, ['impact', 'Greeter'])).toMatchObject({
+      code: 5,
+      data: {
+        complete: false,
+        mayMiss: true,
+        results: [],
+        notCovered: {
+          notListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', refersTo: 'ApexClass:greeter' }],
+          notListedCutOff: [],
+        },
+      },
+    });
+    // A method of the class is of it: a row of the API names the class.
+    expect((await orglensJson(dir, ['impact', 'Greeter.greet'])).data).toMatchObject({
+      notCovered: { notListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', refersTo: 'ApexClass:greeter' }] },
+    });
+    // The other class is not what the template names, and what the class refers to is another question.
+    for (const question of [['GreeterTest'], ['Greeter', '--outgoing']]) {
+      expect(await orglensJson(dir, ['impact', ...question])).toMatchObject({
+        code: 0,
+        data: { mayMiss: false, notCovered: { notListed: [], notListedCutOff: [] } },
+      });
+    }
+    // The coverage has the comparison, which matches the schema.
+    expect((await orglensJson(dir, ['coverage', 'prod'])).data).toMatchObject({
+      crossCheck: {
+        comparison: {
+          rowsNotMatched: 1,
+          notListed: [{ type: 'EmailTemplate', components: 1, rows: 1, whole: true }],
+          fromNotListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', to: 'ApexClass:greeter' }],
+        },
+      },
+    });
+  });
+
   it('leaves the Dependency API unasked with --no-cross-check, and says so', async () => {
     const { dir, env } = setUp();
     const run = await snapshotRun(dir, ['snapshot', 'prod', '--no-cross-check'], env);

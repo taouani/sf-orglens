@@ -1031,6 +1031,19 @@ export interface ImpactGap {
   readonly readInPart: boolean;
 }
 
+/**
+ * A component the org did not list, as the Dependency API of Salesforce names it, and the component of an answer that
+ * Salesforce reports it to refer to (decision record 0226).
+ */
+export interface NotListedComponent {
+  /** The type as the API writes it. */
+  readonly type: string;
+  /** The name as the API writes it, behind the prefix of its package where it has one. It is no key. */
+  readonly name: string;
+  /** The component of the answer, as a whole component: the class of a method. */
+  readonly refersTo: ComponentKey;
+}
+
 /** What an answer does not cover. */
 export interface ImpactGaps {
   /**
@@ -1058,6 +1071,20 @@ export interface ImpactGaps {
    * such as a standard field. What they refer to is not known. Always 0 for what refers to a component.
    */
   readonly notHeld: number;
+  /**
+   * For what refers to a component: the components that Salesforce reports to refer to a component of the answer and
+   * that the org did not list, so that the snapshot does not hold them, sorted by type, name and target. They are no
+   * results: nothing of them was read, and Salesforce may report only a part of what such a component refers to
+   * (decision record 0226). Always none for what a component refers to.
+   */
+  readonly notListed: readonly NotListedComponent[];
+  /**
+   * For what refers to a component: the types, as the API writes them, of which Salesforce reports components the org
+   * did not list, where the reading of the Dependency API does not show that it read every row of them. More such
+   * components than `notListed` names may refer to a component of the answer (decision record 0226). Sorted. Always
+   * none for what a component refers to.
+   */
+  readonly notListedCutOff: readonly string[];
 }
 
 /**
@@ -1119,6 +1146,8 @@ export function impactGaps(
     analysisErrors: issues.analysis,
     analysisWarnings: issues.analysisWarnings,
     notHeld: 0,
+    notListed: [],
+    notListedCutOff: [],
   };
 }
 
@@ -1129,14 +1158,18 @@ export const coversEverything = (gaps: ImpactGaps): boolean =>
   gaps.readErrors === 0 &&
   gaps.analysisErrors === 0 &&
   gaps.analysisWarnings === 0 &&
-  gaps.notHeld === 0;
+  gaps.notHeld === 0 &&
+  gaps.notListed.length === 0 &&
+  gaps.notListedCutOff.length === 0;
 
 /**
  * True if something of the source was not read that an answer claims to cover: components of an analysed
  * type, or a file or folder of which nothing says what it held. A type that is not analysed is named in the
  * answer and is not such a miss. A warning of the analysis does not make it true either, as it does not make
  * an analysis incomplete (decision record 0043), though the name it is about can be a reference the answer
- * lacks: `coversEverything` is false for it.
+ * lacks: `coversEverything` is false for it. A component the org did not list that Salesforce reports to refer to a
+ * component of the answer is such a miss: it is of an analysed type, and the snapshot does not hold it (decision record
+ * 0226). That Salesforce may report more of them is none, as a warning is none.
  */
 export const mayMissSomething = (gaps: ImpactGaps): boolean =>
-  gaps.partial.length > 0 || gaps.readErrors > 0 || gaps.analysisErrors > 0;
+  gaps.partial.length > 0 || gaps.readErrors > 0 || gaps.analysisErrors > 0 || gaps.notListed.length > 0;

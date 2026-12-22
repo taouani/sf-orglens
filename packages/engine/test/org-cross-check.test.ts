@@ -256,6 +256,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           notAnalysed: [],
           // Every end of a row is a component the org listed, found by its id, or a standard object by its name.
           rowsNotMatched: 0,
+          notListed: [],
+          fromNotListed: [],
           rowsNotHeld: 0,
           // The project has one version of each flow, which is the one the snapshot holds.
           rowsOtherVersion: 0,
@@ -559,6 +561,227 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         (warningsBefore[0] ?? 0) + 1,
         warningsBefore[1],
       ]);
+    });
+
+    /** The rows of three email templates the org does not list: to a field, to a rule that names it, and beyond. */
+    const notListedRows = (): MockDependencyRow[] => [
+      dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['CustomField', 'Invoice__c.Amount__c']),
+      dependencyRow(metadata, ['EmailTemplate', 'Glow_Note'], ['ValidationRule', 'Invoice__c.Locked_When_Paid']),
+      dependencyRow(metadata, ['EmailTemplate', 'Lamp_Note'], ['ApexClass', 'InvoicePageExtension']),
+    ];
+    const RECEIPT = { type: 'EmailTemplate', name: 'Receipt_Note', refersTo: TAKEN_FROM_COMPONENT };
+    const GLOW = { type: 'EmailTemplate', name: 'Glow_Note', refersTo: 'ValidationRule:invoice__c.locked_when_paid' };
+    const LAMP = { type: 'EmailTemplate', name: 'Lamp_Note', refersTo: 'ApexClass:invoicepageextension' };
+
+    it('names in an answer the component the org did not list that Salesforce reports to refer to it', async () => {
+      // The org holds email templates that it does not list, as an org does of a template of a folder its listing
+      // does not go through. Its Dependency API reports what each refers to (decision record 0226): the field, a rule
+      // that an answer about the field finds first, and the class it finds last.
+      const questions = ['Invoice__c.Amount__c', 'Invoice__c.Legacy_Code__c'];
+      const whole = await openWorkspace({ root: workspaceDir(), env });
+      await whole.snapshot('prod');
+      const before = await Promise.all(questions.map(async (question) => whole.impact('prod', question)));
+      expect(before.map((answer) => answer.notCovered.notListed)).toEqual([[], []]);
+      const last = Math.max(...(before[0]?.results.map((result) => result.depth) ?? []));
+      expect(before[0]?.results.find((result) => result.key === GLOW.refersTo)?.depth).toBe(1);
+      expect(before[0]?.results.find((result) => result.key === LAMP.refersTo)?.depth).toBe(last);
+      expect(last).toBeGreaterThan(1);
+
+      dependencies = mockDependencies([...rowsOf(metadata), ...notListedRows()]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      const report = await workspace.snapshot('prod');
+      // The snapshot is what the org handed out, and the analysis read all of it: neither is less for it.
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.analysis?.complete).toBe(true);
+      expect(report.crossCheck?.comparison).toMatchObject({
+        missed: [],
+        // The reading asked for the rows of the templates to the end, so Salesforce reports no more of them.
+        notListed: [{ type: 'EmailTemplate', components: 3, rows: 3, whole: true }],
+        fromNotListed: [
+          { type: 'EmailTemplate', name: 'Glow_Note', to: GLOW.refersTo },
+          { type: 'EmailTemplate', name: 'Lamp_Note', to: LAMP.refersTo },
+          { type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT },
+        ],
+      });
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toContainEqual({
+        stage: 'analysis',
+        severity: 'warning',
+        code: 'NOT_LISTED',
+        message: `Salesforce reports that a component of the type EmailTemplate, which it names "Receipt_Note", refers to ${TAKEN_FROM_COMPONENT}. The org listed no component with its id, so the snapshot does not hold it.`,
+        component: null,
+        details: { type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT, origin: 'dependency-api' },
+      });
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+      // An answer about the field names the templates apart from its results, and says that it may miss something.
+      // One about another field does not, and the warnings are counted with neither.
+      const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
+      expect(answer).toMatchObject({
+        complete: false,
+        mayMiss: true,
+        beyondDepth: false,
+        notCovered: {
+          notListed: [GLOW, LAMP, RECEIPT],
+          notListedCutOff: [],
+          analysisWarnings: before[0]?.notCovered.analysisWarnings,
+        },
+      });
+      expect(answer?.results.map((result) => result.key)).toEqual(before[0]?.results.map((result) => result.key));
+      expect(other).toMatchObject({
+        mayMiss: before[1]?.mayMiss,
+        notCovered: { notListed: [], notListedCutOff: [], analysisWarnings: before[1]?.notCovered.analysisWarnings },
+      });
+      // With a depth, a template that refers to a result of the last depth is beyond it, as a component the snapshot
+      // holds would be: it is not named, and the answer says that references lead further. Nothing of the snapshot
+      // leads further than the last depth, so only the template says so there.
+      const amount = questions[0] ?? '';
+      // A warning of a template that is not named is counted with the other warnings no more than one that is.
+      const without = await whole.impact('prod', amount, { depth: 1 });
+      const shallow = await workspace.impact('prod', amount, { depth: 1 });
+      expect(shallow).toMatchObject({
+        beyondDepth: true,
+        mayMiss: true,
+        notCovered: { notListed: [RECEIPT], analysisWarnings: without.notCovered.analysisWarnings },
+      });
+      const wholeToTheLast = await whole.impact('prod', amount, { depth: last });
+      expect(wholeToTheLast.beyondDepth).toBe(false);
+      const toTheLast = await workspace.impact('prod', amount, { depth: last });
+      expect(toTheLast).toMatchObject({
+        beyondDepth: true,
+        notCovered: { notListed: [GLOW, RECEIPT], analysisWarnings: wholeToTheLast.notCovered.analysisWarnings },
+      });
+      const onePast = await workspace.impact('prod', amount, { depth: last + 1 });
+      expect(onePast).toMatchObject({ beyondDepth: false, notCovered: { notListed: [GLOW, LAMP, RECEIPT] } });
+      // What the field refers to is another question: no walk goes from a component the snapshot does not hold.
+      const outgoing = await workspace.impact('prod', amount, { outgoing: true });
+      expect(outgoing.notCovered.notListed).toEqual([]);
+      // An analysis without the org finds the same.
+      const again = await workspace.analyse('prod');
+      expect(again.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+    });
+
+    it('says of no reference that it leads further for a template the answer names all the same', async () => {
+      // One template the org did not list refers to the field and to the class the answer finds last. With the depth
+      // of that class, the answer names the template for the field, as it finds a component of the snapshot that
+      // refers to both once, and nothing leads further.
+      dependencies = mockDependencies([
+        ...rowsOf(metadata),
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['CustomField', 'Invoice__c.Amount__c']),
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['ApexClass', 'InvoicePageExtension']),
+      ]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      await workspace.snapshot('prod');
+      const amount = 'Invoice__c.Amount__c';
+      const all = await workspace.impact('prod', amount);
+      const last = Math.max(...all.results.map((result) => result.depth));
+      expect(all.results.find((result) => result.key === LAMP.refersTo)?.depth).toBe(last);
+      expect(all.notCovered.notListed).toEqual([{ ...RECEIPT, refersTo: LAMP.refersTo }, RECEIPT]);
+      const toTheLast = await workspace.impact('prod', amount, { depth: last });
+      expect(toTheLast).toMatchObject({ beyondDepth: false, mayMiss: true, notCovered: { notListed: [RECEIPT] } });
+    });
+
+    it('says that more components the org did not list may refer to an answer where the reading is not whole', async () => {
+      const questions = ['Invoice__c.Amount__c', 'Invoice__c.Legacy_Code__c'];
+      dependencies = mockDependencies([...rowsOf(metadata), ...notListedRows()]);
+      mock.dependencies = dependencies;
+      const dir = workspaceDir();
+      const workspace = await openWorkspace({ root: dir, env });
+      const report = await workspace.snapshot('prod');
+      const before = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
+      const stored = (sql: string): void => {
+        const store = openStore({ path: databaseOf(dir), driver });
+        try {
+          store.run(sql);
+        } finally {
+          store.close();
+        }
+      };
+      const ofTypes = (issues: CoverageReport['issues']): unknown[] =>
+        issues.filter((issue) => issue.code === 'NOT_LISTED' && issue.details['cutOff'] === true);
+      // A version before the reading kept which types it read to the end called a reading whole only where no answer
+      // showed a missing row: such a reading is whole for every type.
+      stored('UPDATE snapshot_dependency_reading SET scope = NULL');
+      const older = await workspace.analyse('prod');
+      expect(older.crossCheck?.comparison?.notListed).toEqual(report.crossCheck?.comparison?.notListed);
+      expect(ofTypes(older.issues)).toEqual([]);
+      // A reading that is not whole, and says of no type that it is, does not show that Salesforce reports no more
+      // such templates. That is one more warning, of the type, which every answer of what refers to a component says.
+      stored(`UPDATE snapshot_dependency_reading SET state = 'partial'`);
+      const partial = await workspace.analyse('prod');
+      expect(partial.crossCheck?.comparison?.notListed).toEqual([
+        { type: 'EmailTemplate', components: 3, rows: 3, whole: false },
+      ]);
+      expect(ofTypes(partial.issues)).toEqual([
+        {
+          stage: 'analysis',
+          severity: 'warning',
+          code: 'NOT_LISTED',
+          message:
+            'The org did not list 3 components of the type EmailTemplate that Salesforce reports references of, and the reading of the Dependency API does not show that it read every row of such components. More of them may refer to a component of the snapshot.',
+          component: null,
+          details: { type: 'EmailTemplate', components: 3, rows: 3, cutOff: true, origin: 'dependency-api' },
+        },
+      ]);
+      const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
+      expect(answer).toMatchObject({
+        complete: false,
+        mayMiss: true,
+        notCovered: { notListed: [GLOW, LAMP, RECEIPT], notListedCutOff: ['EmailTemplate'] },
+      });
+      // An answer that names no such template is not complete either, and may miss no more of what it covers.
+      expect(other).toMatchObject({
+        complete: false,
+        mayMiss: before[1]?.mayMiss,
+        notCovered: {
+          notListed: [],
+          notListedCutOff: ['EmailTemplate'],
+          analysisWarnings: before[1]?.notCovered.analysisWarnings,
+        },
+      });
+      const outgoing = await workspace.impact('prod', questions[0] ?? '', { outgoing: true });
+      expect(outgoing.notCovered).toMatchObject({ notListed: [], notListedCutOff: [] });
+    });
+
+    // A version before decision record 0226 counted a row from a component the org did not list in `rowsNotMatched`
+    // alone, and stored neither list. Its comparison is shown with them empty.
+    it('shows a comparison an earlier version stored without the components the org did not list, with none', async () => {
+      dependencies = mockDependencies([...rowsOf(metadata), ...notListedRows()]);
+      mock.dependencies = dependencies;
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.fromNotListed).toHaveLength(3);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.notListed', '$.fromNotListed')`,
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, notListed: [], fromNotListed: [] },
+      });
+      // A list that is not one is not shown, of either.
+      for (const field of ['notListed', 'fromNotListed']) {
+        const broken = openStore({ path: databaseOf(dir), driver });
+        try {
+          broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.${field}', 1)`);
+        } finally {
+          broken.close();
+        }
+        expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+        const mended = openStore({ path: databaseOf(dir), driver });
+        try {
+          mended.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.${field}')`);
+        } finally {
+          mended.close();
+        }
+      }
     });
 
     it('finds a pair that is taken out of a flow on purpose, and calls the analysis incomplete', async () => {

@@ -1397,6 +1397,25 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
           warning('REFERENCE_MISSED', TOTAL, { from: TOTAL, to: AMOUNT, origin: 'dependency-api' }),
           warning('REFERENCE_MISSED', TOTAL, { from: TOTAL, to: 7 }),
           warning('ELEMENT_NOT_READ', TOTAL, { to: AMOUNT }),
+          // A component the org did not list keeps what it refers to, its type and its name (decision record 0226).
+          // One that lacks its type or its name is read without both, and one that lacks its target without that.
+          warning('NOT_LISTED', null, {
+            type: 'EmailTemplate',
+            name: 'Receipt_Note',
+            to: AMOUNT,
+            origin: 'dependency-api',
+          }),
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', name: 7, to: AMOUNT }),
+          warning('NOT_LISTED', null, { name: 'Receipt_Note', to: AMOUNT }),
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', name: 'Receipt_Note', to: null }),
+          warning('NOT_LISTED', null, null),
+          // The warning of a type names no component and no target, and says so with `cutOff`.
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', components: 3, rows: 6, cutOff: true }),
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', components: 3, rows: 6, cutOff: 'true' }),
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', cutOff: true, to: AMOUNT }),
+          warning('NOT_LISTED', null, { type: 'EmailTemplate', cutOff: true, name: 'Receipt_Note' }),
+          warning('REFERENCE_MISSED', TOTAL, { type: 'EmailTemplate', cutOff: true }),
+          warning('REFERENCE_MISSED', TOTAL, { type: 'EmailTemplate', name: 'Receipt_Note', to: AMOUNT }),
         ],
       }),
     );
@@ -1423,6 +1442,42 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null, missedTo: AMOUNT },
       { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null },
       { code: 'ELEMENT_NOT_READ', componentKey: TOTAL, notFollowed: null, endsAt: null },
+      {
+        code: 'NOT_LISTED',
+        componentKey: null,
+        notFollowed: null,
+        endsAt: null,
+        missedTo: AMOUNT,
+        notListed: { type: 'EmailTemplate', name: 'Receipt_Note' },
+      },
+      { code: 'NOT_LISTED', componentKey: null, notFollowed: null, endsAt: null, missedTo: AMOUNT },
+      { code: 'NOT_LISTED', componentKey: null, notFollowed: null, endsAt: null, missedTo: AMOUNT },
+      {
+        code: 'NOT_LISTED',
+        componentKey: null,
+        notFollowed: null,
+        endsAt: null,
+        notListed: { type: 'EmailTemplate', name: 'Receipt_Note' },
+      },
+      { code: 'NOT_LISTED', componentKey: null, notFollowed: null, endsAt: null },
+      {
+        code: 'NOT_LISTED',
+        componentKey: null,
+        notFollowed: null,
+        endsAt: null,
+        notListed: { type: 'EmailTemplate', name: null },
+      },
+      { code: 'NOT_LISTED', componentKey: null, notFollowed: null, endsAt: null },
+      { code: 'NOT_LISTED', componentKey: null, notFollowed: null, endsAt: null, missedTo: AMOUNT },
+      {
+        code: 'NOT_LISTED',
+        componentKey: null,
+        notFollowed: null,
+        endsAt: null,
+        notListed: { type: 'EmailTemplate', name: 'Receipt_Note' },
+      },
+      { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null },
+      { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null, missedTo: AMOUNT },
     ]);
     expect(readAnalysisWarnings(store, 123_456)).toEqual([]);
     store.close();

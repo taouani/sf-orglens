@@ -16,6 +16,8 @@ const engineState = vi.hoisted(() => ({
   crossCheck: undefined as Engine.CrossCheckReport | null | undefined,
   analysed: true,
   issues: [] as Engine.SnapshotIssue[],
+  /** What an answer names of the components the org did not list, or `undefined` for the answer of the engine. */
+  notListed: undefined as Pick<Engine.ImpactReport['notCovered'], 'notListed' | 'notListedCutOff'> | undefined,
 }));
 
 vi.mock('@sf-orglens/engine', async (original) => {
@@ -24,6 +26,22 @@ vi.mock('@sf-orglens/engine', async (original) => {
     ...engine,
     openWorkspace: async (locator?: Engine.WorkspaceLocator): Promise<Engine.Workspace> => {
       const workspace = await engine.openWorkspace(locator);
+      const { notListed } = engineState;
+      if (notListed !== undefined) {
+        // The answer of a real snapshot, as one of a snapshot of an org that names such components would be.
+        return {
+          ...workspace,
+          impact: async (source, component, query) => {
+            const report = await workspace.impact(source, component, query);
+            return {
+              ...report,
+              complete: false,
+              mayMiss: notListed.notListed.length > 0,
+              notCovered: { ...report.notCovered, ...notListed },
+            };
+          },
+        };
+      }
       if (engineState.crossCheck === undefined) return workspace;
       const { crossCheck, analysed, issues } = engineState;
       return {
@@ -48,6 +66,7 @@ afterEach(() => {
   engineState.crossCheck = undefined;
   engineState.analysed = true;
   engineState.issues = [];
+  engineState.notListed = undefined;
   dirs.cleanUp();
 });
 
@@ -86,6 +105,8 @@ const NOTHING: Engine.CrossCheck = {
   rowsNotAnalysed: 0,
   notAnalysed: [],
   rowsNotMatched: 0,
+  notListed: [],
+  fromNotListed: [],
   rowsNotHeld: 0,
   rowsOtherVersion: 0,
   rowsCompared: 40,
@@ -154,6 +175,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
           { type: 'Layout', rows: 60 },
         ],
         rowsNotMatched: 1,
+        notListed: [],
+        fromNotListed: [],
         rowsNotHeld: 2,
         rowsOtherVersion: 16,
         rowsCompared: 59,
@@ -510,5 +533,138 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'AuraDefinitionBundle:invoicenudge  LightningComponentBundle:invoicesummary',
       'AuraDefinitionBundle:invoicepanel  LightningComponentBundle:invoicesummary',
     ]);
+  });
+});
+
+/** A key as an answer holds it. The engine hands keys out, and takes none that a client made. */
+type Key = Engine.ImpactReport['notCovered']['notListed'][number]['refersTo'];
+const PARCEL = 'CustomObject:parcel__c' as Key;
+const WEIGHT = 'CustomField:parcel__c.weight__c' as Key;
+
+describe('the components the org did not list, which only the Dependency API names (decision record 0226)', () => {
+  it('counts them in the coverage per type, and says where Salesforce may report more', async () => {
+    const dir = await snapshotTaken();
+    const comparison: Engine.CrossCheck = {
+      ...NOTHING,
+      rows: 46,
+      rowsNotMatched: 6,
+      notListed: [
+        { type: 'CustomApplication', components: 1, rows: 1, whole: true },
+        { type: 'EmailTemplate', components: 3, rows: 4, whole: true },
+      ],
+      fromNotListed: [
+        { type: 'CustomApplication', name: 'Ledger', to: 'CustomObject:parcel__c' },
+        { type: 'EmailTemplate', name: 'Receipt_Note', to: 'CustomObject:parcel__c' },
+      ],
+    };
+    engineState.crossCheck = { ...READ, rows: 46, comparison };
+    const lines = await crossCheckLines(dir);
+    expect(lines.slice(1, 3)).toEqual([
+      '6 rows name a component the org did not list, and are not compared.',
+      '5 of them are from 4 components of an analysed type that the org did not list, which the snapshot does not hold: CustomApplication 1, EmailTemplate 3. An answer about a component that one of them refers to names it.',
+    ]);
+    expect((await orglensJson(dir, ['coverage', 'work'])).data).toMatchObject({ crossCheck: { comparison } });
+
+    // The reading does not show that it read every row of such templates.
+    const cut = { ...comparison.notListed[1], type: 'EmailTemplate', components: 1, rows: 1, whole: false };
+    engineState.crossCheck = { ...READ, rows: 41, comparison: { ...NOTHING, rowsNotMatched: 1, notListed: [cut] } };
+    expect((await crossCheckLines(dir))[2]).toBe(
+      '1 of them is from 1 component of an analysed type that the org did not list, which the snapshot does not hold: EmailTemplate 1. An answer about a component that one of them refers to names it. Salesforce may report more of them of the type EmailTemplate: the reading does not show that it read every row of such components.',
+    );
+    const two = [cut, { ...cut, type: 'ReportType' }];
+    engineState.crossCheck = { ...READ, rows: 42, comparison: { ...NOTHING, rowsNotMatched: 2, notListed: two } };
+    expect((await crossCheckLines(dir))[2]).toMatch(
+      /: EmailTemplate 1, ReportType 1\. .* Salesforce may report more of them of the types EmailTemplate, ReportType: the reading /,
+    );
+  });
+
+  it('names them below an answer, each once with what it refers to, and says that they are no results', async () => {
+    const dir = await snapshotTaken();
+    const whole = await orglens(dir, ['impact', 'Parcel__c']);
+    expect(whole).toMatchObject({ code: 0, stderr: '' });
+    expect(whole.stdout).not.toContain('did not list');
+
+    // The object that is asked about, and a field of it, which the object contains.
+    engineState.notListed = {
+      notListed: [
+        { type: 'CustomApplication', name: 'Ledger', refersTo: PARCEL },
+        { type: 'EmailTemplate', name: 'Receipt_Note', refersTo: WEIGHT },
+        { type: 'EmailTemplate', name: 'Receipt_Note', refersTo: PARCEL },
+        { type: 'EmailTemplate', name: 'tint__Reminder_Note', refersTo: PARCEL },
+      ],
+      notListedCutOff: [],
+    };
+    const answer = await orglens(dir, ['impact', 'Parcel__c']);
+    // The answer may miss something of a type it covers: the exit code says so.
+    expect(answer).toMatchObject({ code: 5, stderr: '' });
+    const lines = answer.stdout.split('\n');
+    expect(lines.find((line) => line.startsWith('The answer is not complete'))).toContain(
+      'Salesforce reports 3 components that the org did not list and that refer to a component of the answer.',
+    );
+    const at = lines.findIndex((line) => line.startsWith('Salesforce reports that 3 components'));
+    expect(lines.slice(at - 1, at + 5)).toEqual([
+      '',
+      'Salesforce reports that 3 components the org did not list refer to a component of the answer. The snapshot does not hold them, so nothing of them was read and they are no results. Salesforce may report only a part of what such a component refers to:',
+      'TYPE               NAME                 REFERS TO',
+      'CustomApplication  Ledger               CustomObject:parcel__c',
+      'EmailTemplate      Receipt_Note         CustomField:parcel__c.weight__c, and 1 more',
+      'EmailTemplate      tint__Reminder_Note  CustomObject:parcel__c',
+    ]);
+    const json = await orglensJson(dir, ['impact', 'Parcel__c']);
+    expect(json).toMatchObject({
+      code: 5,
+      data: { complete: false, mayMiss: true, notCovered: engineState.notListed },
+    });
+
+    // One alone, in the singular, and that Salesforce may report more of its type.
+    engineState.notListed = {
+      notListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', refersTo: PARCEL }],
+      notListedCutOff: ['EmailTemplate'],
+    };
+    const one = (await orglens(dir, ['impact', 'Parcel__c'])).stdout.split('\n');
+    expect(one.find((line) => line.startsWith('The answer is not complete'))).toContain(
+      'Salesforce reports 1 component that the org did not list and that refers to a component of the answer, and it may report more of them.',
+    );
+    expect(one).toContain(
+      'Salesforce reports that 1 component the org did not list refers to a component of the answer. The snapshot does not hold it, so nothing of it was read and it is no result. Salesforce may report only a part of what such a component refers to:',
+    );
+    expect(one).toContain(
+      'The org did not list every component of the type EmailTemplate, and the reading of the Dependency API of Salesforce does not show that it read every row of those it did not list. More of them may refer to a component of the answer and not be named here. See: orglens coverage work --snapshot 1',
+    );
+  });
+
+  it('shows the first of many, and says without one that Salesforce may report some', async () => {
+    const dir = await snapshotTaken();
+    const notListed = Array.from({ length: 53 }, (_, index) => ({
+      type: 'EmailTemplate',
+      name: `Note_${String(index).padStart(2, '0')}`,
+      refersTo: PARCEL,
+    }));
+    engineState.notListed = { notListed, notListedCutOff: [] };
+    const many = (await orglens(dir, ['impact', 'Parcel__c'])).stdout.split('\n');
+    expect(many.filter((line) => line.startsWith('EmailTemplate  Note_'))).toHaveLength(50);
+    expect(many).toContain('EmailTemplate  Note_49  CustomObject:parcel__c');
+    expect(many).toContain('3 more components: --json has all of them.');
+    expect((await orglensJson(dir, ['impact', 'Parcel__c'])).data).toMatchObject({
+      notCovered: { notListed },
+    });
+
+    // No such component is known to refer to it, and Salesforce may report more of two types: the answer is not
+    // complete, and misses nothing it knows of.
+    engineState.notListed = { notListed: [], notListedCutOff: ['EmailTemplate', 'ReportType'] };
+    const cut = await orglens(dir, ['impact', 'Parcel__c']);
+    expect(cut).toMatchObject({ code: 0, stderr: '' });
+    const lines = cut.stdout.split('\n');
+    expect(lines.find((line) => line.startsWith('The answer is not complete'))).toContain(
+      'Salesforce may report components of 2 types that the org did not list and that refer to a component of the answer.',
+    );
+    expect(lines).toContain(
+      'The org did not list every component of the types EmailTemplate, ReportType, and the reading of the Dependency API of Salesforce does not show that it read every row of those it did not list. One of them may refer to a component of the answer and not be named here. See: orglens coverage work --snapshot 1',
+    );
+    expect(lines.some((line) => line.startsWith('Salesforce reports that'))).toBe(false);
+    expect(await orglensJson(dir, ['impact', 'Parcel__c'])).toMatchObject({
+      code: 0,
+      data: { complete: false, mayMiss: false, notCovered: engineState.notListed },
+    });
   });
 });

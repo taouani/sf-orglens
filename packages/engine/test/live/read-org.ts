@@ -2211,6 +2211,22 @@ export function crossCheckLines(
     `Rows with an end that is no component the org listed: ${String(comparison.rowsNotMatched)}. ` +
       `Rows from a component the snapshot does not hold or that was not analysed: ${String(comparison.rowsNotHeld)}.`,
   );
+  // The components of an analysed type that rows are from and that the org did not list: the snapshot holds none of
+  // them, and an answer names those that refer to what it is about (decision record 0226). Only their types are shown.
+  if (comparison.notListed.length > 0) {
+    const components = new Map<string, number>();
+    for (const { type, components: count } of comparison.notListed) {
+      const shown = log.name(type) ?? '(a type that is not shown)';
+      components.set(shown, (components.get(shown) ?? 0) + count);
+    }
+    const rows = comparison.notListed.reduce((sum, one) => sum + one.rows, 0);
+    const cutOff = comparison.notListed.filter((one) => !one.whole).length;
+    log.say(
+      `Of the rows with an end that is no component the org listed, ${String(rows)} are from components of an analysed type that the org did not list (${tallied(components)}). ` +
+        `Salesforce reports ${plural(comparison.fromNotListed.length, 'pair', 'pairs')} from them to a component the org listed. ` +
+        `Types of which the reading does not show that it read every row of such components: ${String(cutOff)}.`,
+    );
+  }
   log.say(
     `Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: ${String(comparison.rowsOtherVersion)}.`,
   );
