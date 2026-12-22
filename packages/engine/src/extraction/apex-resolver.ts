@@ -5674,8 +5674,10 @@ class Resolver implements ApexResolver {
 
   /**
    * A field of a record of a custom metadata type: the texts the records of the snapshot hold in it, which stand
-   * where the code reads it (decision record 0092). The field is a text by its file. A record of another object has
-   * no record of the snapshot. Where the code writes the field, the value is not used. Where the record is that of a
+   * where the code reads it (decision record 0092). The field is a text by its file, or its values are texts by the
+   * files of the records, where no file defines it (decision record 0224): then the type the code reads it with stays
+   * what it was, not known, so that a call is not chosen by it. A record of another object has no record of the
+   * snapshot. Where the code writes the field, the value is not used. Where the record is that of a
    * variable that is never assigned again (`subject`), each text is made under the condition that the variable holds
    * one of the records that hold it, so that it goes only with the fields of the same record (decision record 0171).
    */
@@ -5692,7 +5694,10 @@ class Resolver implements ApexResolver {
           : [{ param: subject, record: true, is: true, values: records, folded: true }],
       );
     });
-    return { type: prim('string'), texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts) };
+    return {
+      type: held.byFile ? prim('string') : value.type,
+      texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts),
+    };
   }
 
   /** `fieldSets.getMap().get(name)` of a describe: a text names a field set of the object (decision record 0092). */

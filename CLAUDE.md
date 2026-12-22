@@ -526,9 +526,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   which names the field `Name__c` of the contact (decision record 0216), and a file defines that field: then it is
   `probable`. A field without a value gives nothing, though Salesforce writes one for every
   field a record leaves out. A value of a field that no file the snapshot read defines is read as a text where
-  the file of the record says that it is one (decision record 0224), one name that names nothing so is the warning
-  `NAME_NOT_READ`, and a value the file gives a type that is no text, such as `xsd:boolean`, names nothing (decision
-  record 0158). Of these,
+  the file of the record gives it the type `xsd:string` (decision record 0224), one name of such a field, which a
+  relationship can hold, is the warning `NAME_NOT_READ` all the same, and a value the file gives a type that is no
+  text, such as `xsd:boolean`, names nothing (decision record 0158). Of these,
   the Dependency API reports the type of a record and the custom fields of a field set.
 - An email template, a report type and a quick action are read by `extraction/email-templates.ts`,
   `extraction/report-types.ts` and `extraction/quick-actions.ts` (decision record 0077). The body of a template is

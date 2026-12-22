@@ -341,7 +341,8 @@ export type RawReference = Raw &
      * A value of a record of a custom metadata type that is one name, or two joined by a dot, given the field
      * `field` of the type `start`. What it names depends on that field, which only the model knows. `record`
      * holds every value of the same record by the folded name of its field: the object of a field is the value
-     * of another field, and a text can name a field of an object that the record names.
+     * of another field, and a text can name a field of an object that the record names. `typed` says that the file
+     * of the record gives the value the type `xsd:string`, and not no type at all (decision record 0224).
      */
     | {
         readonly form: 'record-value';
@@ -349,6 +350,7 @@ export type RawReference = Raw &
         readonly field: string;
         readonly names: readonly NameAt[];
         readonly record: ReadonlyMap<string, string>;
+        readonly typed: boolean;
       }
   );
 
@@ -570,9 +572,10 @@ export function resolveReferences(
    * A value of a record of a custom metadata type. The value of a relationship is a name, at the tier
    * `confirmed`. A text is a name only where it is exactly the name of a field that a file of the snapshot
    * defines, as `Object.Field`, as a field of an object the record names, or alone as `Name__pc`, which only an
-   * account shows, of the contact (decision record 0216), and then `probable`. A value of a field that no file of
-   * the snapshot defines is read as a text (decision record 0224), and where it names nothing as a text and can be
-   * the name a relationship holds, the warning says that it is not read.
+   * account shows, of the contact (decision record 0216), and then `probable`. A value of a field that no file that
+   * was read defines is read as a text where the file of the record gives it the type `xsd:string` (decision record
+   * 0224). One name of such a field can be what a relationship holds, whatever it names as a text, and the warning
+   * says so.
    */
   const recordValue = (one: Extract<RawReference, { form: 'record-value' }>): void => {
     const facts = model.facts(one.start, one.field);
@@ -607,13 +610,18 @@ export function resolveReferences(
     };
     if (facts === undefined) {
       // Without the file of the field nothing says whether the value names an object, a field, a record or nothing
-      // (issue 86). It is a text by the file of the record, so it is read as one (decision record 0224). A
-      // relationship holds one name, so a value of two names is a text and nothing else.
-      if (asText() || second !== undefined) return;
+      // (issue 86). Where the file of the record says that it is a text, it is read as one (decision record 0224).
+      const read = one.typed && asText();
+      // A relationship holds one name, so a text of two names is a text and nothing else. One name can be what a
+      // relationship holds, also where it names a field as a text. Only a field as an account shows it is the same
+      // field either way: no object and no record is named so.
+      if (one.typed && second !== undefined) return;
+      if (read && PERSON_ACCOUNT_FIELD.test(first.name)) return;
+      const value = one.names.map((at) => at.name).join('.');
       issues.push({
         severity: 'warning',
         code: 'NAME_NOT_READ',
-        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(first.name, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
+        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. ${read ? 'It is read as a text.' : 'It is not read.'}`,
         componentKey: owner.key,
         details: { path: owner.file, line: first.line, column: first.column, field: one.field },
       });

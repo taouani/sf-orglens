@@ -558,13 +558,14 @@ describe('small records of custom metadata types that are written here', () => {
     expect(issuesOf(analysis)).toEqual([]);
   });
 
-  it('read a value of a field the source holds no file of as a text, and warn where one name names nothing so (decision record 0224)', () => {
+  it('read a text of a field the source holds no file of, and warn of one name, which a relationship can hold (decision record 0224)', () => {
     const source = project();
     source.field('Contact', 'Glow__c', '<type>Text</type>');
     record(source, 'Rule.Wick', ['Beacon__c', 'Invoice__c'], ['Lantern__c', 'Ledger__c.Amount__c']);
     record(source, 'Sconce.Taper', ['Object__c', 'Invoice__c']);
     // Each way a text names a field: with its object, as an account shows a field of the contact, and alone as a field
-    // of the object that a relationship of the record names. Two names that are no field of the source name nothing.
+    // of the object that a relationship of the record names. Two names that are no field of the source, and a field
+    // that no contact of the source has, name nothing.
     record(
       source,
       'Rule.Kindle',
@@ -572,9 +573,10 @@ describe('small records of custom metadata types that are written here', () => {
       ['Flare__c', 'Ledger__c.Gone__c'],
       ['Ember__c', 'Glow__pc'],
       ['Cinder__c', 'Amount__c'],
+      ['Ash__c', 'Shade__pc'],
     );
-    // A value the file gives a type that is no text names nothing, whether or not the source holds its field, and
-    // one of no type is a text.
+    // A value the file gives a type that is no text names nothing, whether or not the source holds its field. One of
+    // no type is not said to be a text: of a field without a file it is not read, as before.
     const value = (field: string, written: string): string[] => [
       '    <values>',
       `        <field>${field}</field>`,
@@ -589,6 +591,7 @@ describe('small records of custom metadata types that are written here', () => {
       ...value('Name_Text__c', '<value xsi:type=" xsd:double ">Invoice__c.Amount__c</value>'),
       ...value('Tinder__c', '<value>Invoice__c</value>'),
       ...value('Spark__c', '<value xsi:type="xsd:double">Invoice__c.Amount__c</value>'),
+      ...value('Flint__c', '<value>Invoice__c.Amount__c</value>'),
       '</CustomMetadata>',
       '',
     ].join('\n');
@@ -611,21 +614,28 @@ describe('small records of custom metadata types that are written here', () => {
       '15:38 references CustomField:contact.glow__c [Glow__pc] text probable',
       '18:16 references unresolved [Cinder__c] listed-field confirmed',
       '19:38 references CustomField:invoice__c.amount__c [Amount__c] text probable',
+      '22:16 references unresolved [Ash__c] listed-field confirmed',
     ]);
     // `Name_Text__c` is a text field of the type, and its value would be the field of the invoice as a text. The
-    // value of `Spark__c`, which the source holds no file of, would be so too.
+    // values of `Spark__c` and `Flint__c`, which the source holds no file of, would be so too.
     expect(from(analysis, 'CustomMetadata:rule.glow')).toEqual([
       '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
       '5:16 references unresolved [Glow__c] listed-field confirmed',
       '9:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
       '13:16 references unresolved [Tinder__c] listed-field confirmed',
       '17:16 references unresolved [Spark__c] listed-field confirmed',
+      '21:16 references unresolved [Flint__c] listed-field confirmed',
     ]);
-    // One name that names nothing as a text can be what a relationship holds: an object, a field or a record. Nothing
-    // says which, and the warning stays. A record of a type the source holds no file of says as much. The values of
-    // the types `xsd:boolean` and `xsd:double` give no warning.
+    // One name can be what a relationship holds: an object, a field or a record. Nothing says which, so the warning
+    // stays, also where the name is a field as a text, as `Amount__c` of the invoice that `Rule.Kindle` names: with
+    // the file of `Cinder__c` it could be a field of another object. Only a field as an account shows it is the same
+    // field either way, and gives no warning where the source holds it. A record of a type the source holds no file
+    // of says as much. A value of no type warns as before, and one of `xsd:boolean` or `xsd:double` gives no warning.
     expect(issuesOf(analysis)).toEqual([
       'warning NAME_NOT_READ CustomMetadata:rule.glow customMetadata/Rule.Glow.md-meta.xml, line 14: nothing the snapshot read says what the field "Tinder__c" of "Rule__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
+      'warning NAME_NOT_READ CustomMetadata:rule.glow customMetadata/Rule.Glow.md-meta.xml, line 22: nothing the snapshot read says what the field "Flint__c" of "Rule__mdt" is, so what its value "Invoice__c.Amount__c" names is not known. It is not read.',
+      'warning NAME_NOT_READ CustomMetadata:rule.kindle customMetadata/Rule.Kindle.md-meta.xml, line 19: nothing the snapshot read says what the field "Cinder__c" of "Rule__mdt" is, so what its value "Amount__c" names is not known. It is read as a text.',
+      'warning NAME_NOT_READ CustomMetadata:rule.kindle customMetadata/Rule.Kindle.md-meta.xml, line 23: nothing the snapshot read says what the field "Ash__c" of "Rule__mdt" is, so what its value "Shade__pc" names is not known. It is not read.',
       'warning NAME_NOT_READ CustomMetadata:rule.wick customMetadata/Rule.Wick.md-meta.xml, line 7: nothing the snapshot read says what the field "Beacon__c" of "Rule__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
       'warning NAME_NOT_READ CustomMetadata:sconce.taper customMetadata/Sconce.Taper.md-meta.xml, line 7: nothing the snapshot read says what the field "Object__c" of "Sconce__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
     ]);
