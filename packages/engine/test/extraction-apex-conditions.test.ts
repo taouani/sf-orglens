@@ -20,14 +20,20 @@ const EVERY = ['blue__c', 'green__c', 'grey__c', 'red__c'];
 const NOT_KNOWN = '(a field that is not known)';
 const SELECT = 'SELECT Aim__c FROM Tint_Rule__mdt';
 
-/** A record as an org hands it out: a checkbox is of the type `xsd:boolean`, and a field without a value is nil. */
-const record = (source: ApexSource, name: string, values: Readonly<Record<string, string | null>>): void => {
+type Values = Readonly<Record<string, string | null>> | readonly (readonly [string, string | null])[];
+
+/**
+ * A record as an org hands it out: a checkbox is of the type `xsd:boolean`, and a field without a value is nil. Pairs
+ * write a file that no org hands out, which gives a field more than one element.
+ */
+const record = (source: ApexSource, name: string, values: Values): void => {
+  const pairs: readonly (readonly [string, string | null])[] = Array.isArray(values) ? values : Object.entries(values);
   const lines = [
     HEAD,
     `<CustomMetadata xmlns="${XMLNS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">`,
     `    <label>${name}</label>`,
     '    <protected>false</protected>',
-    ...Object.entries(values).flatMap(([field, value]) => [
+    ...pairs.flatMap(([field, value]) => [
       '    <values>',
       `        <field>${field}</field>`,
       value === null
@@ -90,11 +96,15 @@ const written = (): ApexSource => {
  * The fields of `Swatch__c` that each method of the class `Sorter` reads by a name in a text, by the name of the
  * method. `members` are the lines of the class.
  */
-const fieldsRead = (members: readonly string[], more?: (source: ApexSource) => void): Record<string, string[]> => {
+const fieldsRead = (
+  members: readonly string[],
+  more?: (source: ApexSource) => void,
+  duplicates: readonly { type: string; fullName: string }[] = [],
+): Record<string, string[]> => {
   const source = written();
   more?.(source);
   source.apexClass('Sorter', ['public class Sorter {', ...members.map((line) => `    ${line}`), '}', ''].join('\n'));
-  const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+  const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates });
   expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
   const read: Record<string, string[]> = {};
   for (const component of analysis.components) {
@@ -196,42 +206,79 @@ describe('the conditions of a query of a custom metadata type', () => {
       ],
       (source) => {
         source.field('Tint_Rule__mdt', 'Span__c', '<type>TextArea</type>');
-        for (const field of ['Black__c', 'White__c', 'Pink__c']) source.field('Swatch__c', field, '<type>Text</type>');
+        for (const field of ['Black__c', 'White__c', 'Pink__c', 'Teal__c', 'Plum__c'])
+          source.field('Swatch__c', field, '<type>Text</type>');
         record(source, 'Wide', { Aim__c: 'Black__c', Span__c: 'broad', Lit__c: '1', Hue__c: 'none' });
         record(source, 'Slim', { Aim__c: 'White__c', Span__c: 'thin', Lit__c: 'TRUE', Hue__c: 'none' });
         // A file that gives a field two values that differ: which one the org holds is not known here.
-        const twin = [
-          HEAD,
-          `<CustomMetadata xmlns="${XMLNS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">`,
-          '    <label>Twin</label>',
-          '    <protected>false</protected>',
-          ...[
-            ['Aim__c', 'Pink__c'],
-            ['Hue__c', 'warm'],
-            ['Hue__c', 'cold'],
-            ['Span__c', 'thin'],
-            ['Span__c', 'thin'],
-          ].flatMap(([field, value]) => [
-            '    <values>',
-            `        <field>${field ?? ''}</field>`,
-            `        <value xsi:type="xsd:string">${value ?? ''}</value>`,
-            '    </values>',
-          ]),
-          '</CustomMetadata>',
-          '',
-        ];
-        const path = source.file('customMetadata/Tint_Rule.Twin.md-meta.xml', twin.join('\n'));
-        source.listed.push({ type: 'CustomMetadata', fullName: 'Tint_Rule.Twin', files: [path] });
+        record(source, 'Twin', [
+          ['Aim__c', 'Pink__c'],
+          ['Hue__c', 'warm'],
+          ['Hue__c', 'cold'],
+          ['Span__c', 'thin'],
+          ['Span__c', 'thin'],
+        ]);
+        // And two that give a field a value and none, in either order.
+        record(source, 'Faint', [
+          ['Aim__c', 'Teal__c'],
+          ['Hue__c', null],
+          ['Hue__c', 'cold'],
+          ['Span__c', null],
+          ['Span__c', null],
+        ]);
+        record(source, 'Pale', [
+          ['Aim__c', 'Plum__c'],
+          ['Hue__c', 'cold'],
+          ['Hue__c', null],
+        ]);
       },
     );
-    // The four records of every test give `Span__c` no value. `Twin` gives it the same value twice, which is one.
-    expect(read['area']).toEqual(['black__c', ...EVERY]);
-    expect(read['lit']).toEqual(['black__c', 'grey__c', 'pink__c', 'red__c', 'white__c']);
-    expect(read['unlit']).toEqual(['blue__c', 'green__c', 'grey__c', 'pink__c']);
-    // `Twin` gives `Hue__c` two values, so no condition on it leaves the record out.
-    expect(read['twinwarm']).toEqual(['green__c', 'grey__c', 'pink__c', 'red__c']);
-    expect(read['twincold']).toEqual(['blue__c', 'grey__c', 'pink__c']);
-    expect(read['twinnotwarm']).toEqual(['black__c', 'blue__c', 'grey__c', 'pink__c', 'white__c']);
+    // The four records of every test, `Faint` and `Pale` give `Span__c` no value. `Twin` gives it the same value twice,
+    // which is one.
+    expect(read['area']).toEqual(['black__c', 'blue__c', 'green__c', 'grey__c', 'plum__c', 'red__c', 'teal__c']);
+    expect(read['lit']).toEqual(['black__c', 'grey__c', 'pink__c', 'plum__c', 'red__c', 'teal__c', 'white__c']);
+    expect(read['unlit']).toEqual(['blue__c', 'green__c', 'grey__c', 'pink__c', 'plum__c', 'teal__c']);
+    // `Twin` gives `Hue__c` two values, and `Faint` and `Pale` a value and none, so no condition on it leaves one of
+    // them out.
+    expect(read['twinwarm']).toEqual(['green__c', 'grey__c', 'pink__c', 'plum__c', 'red__c', 'teal__c']);
+    expect(read['twincold']).toEqual(['blue__c', 'grey__c', 'pink__c', 'plum__c', 'teal__c']);
+    expect(read['twinnotwarm']).toEqual([
+      'black__c',
+      'blue__c',
+      'grey__c',
+      'pink__c',
+      'plum__c',
+      'teal__c',
+      'white__c',
+    ]);
+  });
+
+  it('keep a record that the source defines in a second place, whatever the definition that is read gives it', () => {
+    const members = [
+      loop('warm', "WHERE Hue__c = 'warm'"),
+      loop('cold', "WHERE Hue__c = 'cold'"),
+      loop('lit', 'WHERE Lit__c = true'),
+      loop('named', "WHERE DeveloperName = 'Warm'"),
+    ];
+    expect(fieldsRead(members)).toEqual({
+      warm: ['green__c', 'grey__c', 'red__c'],
+      cold: ['blue__c', 'grey__c'],
+      lit: ['grey__c', 'red__c'],
+      named: ['red__c'],
+    });
+    // Two folders define `Cold`: the other definition can give `Hue__c` and `Lit__c` another value, and the org can
+    // hold that one (decision record 0214). The name is the same in both. A component of another type that is defined
+    // twice says nothing of the record `Mild`.
+    const twice = [
+      { type: 'CustomMetadata', fullName: 'Tint_Rule.Cold' },
+      { type: 'Flow', fullName: 'Tint_Rule.Mild' },
+    ];
+    expect(fieldsRead(members, undefined, twice)).toEqual({
+      warm: EVERY,
+      cold: ['blue__c', 'grey__c'],
+      lit: ['blue__c', 'grey__c', 'red__c'],
+      named: ['red__c'],
+    });
   });
 
   it('are those the clause joins with AND, also beside a condition that is not read', () => {
@@ -424,63 +471,63 @@ describe('the conditions of a query of a custom metadata type', () => {
     });
   });
 
-  it('are read in a text that is a query as a whole, and not in one with a part that is not known', () => {
-    expect(
-      fieldsRead([
-        `void whole(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'cold\\'')) s.get(rule.Aim__c); }`,
-        `void built(Swatch__c s) { String hue = 'cold'; String text = '${SELECT} WHERE Hue__c = \\'' + hue + '\\''; for (Tint_Rule__mdt rule : Database.query(text)) s.get(rule.Aim__c); }`,
-        `static final String HUE = 'cold';`,
-        `void ofconstant(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + HUE + '\\'')) s.get(rule.Aim__c); }`,
-        `void either(Swatch__c s, Boolean flag) { String hue = flag ? 'cold' : 'none'; for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + hue + '\\'')) s.get(rule.Aim__c); }`,
-        `void value(Swatch__c s, String hue) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + hue + '\\'')) s.get(rule.Aim__c); }`,
-        `void more(Swatch__c s, String more) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'cold\\' ' + more)) s.get(rule.Aim__c); }`,
-        `void handed(Swatch__c s) { run(s, '${SELECT} WHERE Hue__c = \\'cold\\''); run(s, '${SELECT} WHERE DeveloperName = \\'Warm\\''); }`,
-        `void run(Swatch__c s, String text) { for (Tint_Rule__mdt rule : Database.query(text)) s.get(rule.Aim__c); }`,
-      ]),
-    ).toEqual({
-      whole: ['blue__c', 'grey__c'],
-      built: ['blue__c', 'grey__c'],
-      ofconstant: ['blue__c', 'grey__c'],
-      either: ['blue__c', 'grey__c'],
-      value: EVERY,
-      more: EVERY,
-      handed: [],
-      run: EVERY,
-    });
-  });
-
-  it('are not read in a text whose quotes hold white space that is no space', () => {
-    const run = (name: string, where: string): string =>
-      `void ${name}(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE ${where}')) s.get(rule.Aim__c); }`;
+  it('are not read in a query in a text, which gives every record', () => {
+    const each = (text: string): string => `for (Tint_Rule__mdt rule : Database.query(${text})) s.get(rule.Aim__c);`;
+    const COLD = `'${SELECT} WHERE Hue__c = \\'cold\\''`;
+    const query = (name: string, where: string): string =>
+      `void ${name}(Swatch__c s) { ${each(`'${SELECT} WHERE ${where}'`)} }`;
     const read = fieldsRead(
       [
-        run('spaced', "Hue__c != \\'two words\\'"),
-        run('tabbed', "Hue__c != \\'two\\twords\\'"),
-        run('broken', "Hue__c NOT IN (\\'two\\nwords\\')"),
-        run('hard', "Hue__c != \\'two\u00a0words\\'"),
-        run('ended', "Hue__c = \\'warm\u00a0\\'"),
-        run('outside', "Hue__c\\t!=\\n\\'two words\\'"),
-        // In a query in brackets the text is as the code writes it, and two spaces are compared as one.
+        `void whole(Swatch__c s) { ${each(COLD)} }`,
+        `void built(Swatch__c s) { String hue = 'cold'; String text = '${SELECT} WHERE Hue__c = \\'' + hue + '\\''; ${each('text')} }`,
+        `static final String HUE = 'cold';`,
+        `void ofconstant(Swatch__c s) { ${each(`'${SELECT} WHERE Hue__c = \\'' + HUE + '\\''`)} }`,
+        `void either(Swatch__c s, Boolean flag) { String hue = flag ? 'cold' : 'none'; ${each(`'${SELECT} WHERE Hue__c = \\'' + hue + '\\''`)} }`,
+        `void value(Swatch__c s, String hue) { ${each(`'${SELECT} WHERE Hue__c = \\'' + hue + '\\''`)} }`,
+        `void more(Swatch__c s, String more) { ${each(`${COLD} + more`)} }`,
+        `void handed(Swatch__c s) { run(s, ${COLD}); run(s, '${SELECT} WHERE DeveloperName = \\'Warm\\''); }`,
+        `void run(Swatch__c s, String text) { ${each('text')} }`,
+        // A loop is followed as if it ran once (decision record 0090): the text that is read is the one of the first
+        // round, and a later round runs another.
+        `void later(Swatch__c s) { String q = ${COLD}; for (Integer i = 0; i < 2; i++) { ${each('q')} q = '${SELECT}'; } }`,
+        `void longer(Swatch__c s, Integer n) { String q = ${COLD}; while (n-- > 0) { ${each('q')} q += ' OR Lit__c = true'; } }`,
+        `void other(Swatch__c s, List<String> hues) { String hue = 'cold'; for (String one : hues) { ${each(`'${SELECT} WHERE Hue__c = \\'' + hue + '\\''`)} hue = 'warm'; } }`,
+        // The text is put on one line to be read, so the white space between its quotes is not the code's.
+        query('spaced', "Hue__c != \\'two words\\'"),
+        query('tabbed', "Hue__c != \\'two\\twords\\'"),
+        query('broken', "Hue__c NOT IN (\\'two\\nwords\\')"),
+        query('slashed', "Hue__c != \\'two\\\\\\\\\\' AND Tone__c != \\'two\\twords\\'"),
+        // In a query in brackets the text is as the code writes it. Whether Salesforce takes two spaces for one is not
+        // known, so a record that holds the text with one space can meet either condition.
         loop('wide', "WHERE Hue__c = 'two  words'"),
         loop('notwide', "WHERE Hue__c != 'two  words'"),
       ],
       (source) => {
         source.field('Swatch__c', 'White__c', '<type>Text</type>');
-        record(source, 'Wide', { Aim__c: 'White__c', Hue__c: 'two words' });
+        record(source, 'Wide', { Aim__c: 'White__c', Hue__c: 'two words', Tone__c: 'two words' });
       },
     );
     const all = [...EVERY, 'white__c'];
-    // `Wide` holds exactly the text.
-    expect(read['spaced']).toEqual(EVERY);
-    // The text is put on one line, so a tab, a line end or a hard space between the quotes is read as a space: the
-    // conditions of such a text say nothing.
-    expect(read['tabbed']).toEqual(all);
-    expect(read['broken']).toEqual(all);
-    expect(read['hard']).toEqual(all);
-    expect(read['ended']).toEqual(all);
-    expect(read['outside']).toEqual(EVERY);
-    expect(read['wide']).toEqual(['grey__c', 'white__c']);
-    expect(read['notwide']).toEqual(all);
+    expect(read).toEqual({
+      whole: all,
+      built: all,
+      ofconstant: all,
+      either: all,
+      value: all,
+      more: all,
+      // The names are of the records, and not of the characters of the call.
+      handed: [],
+      run: all,
+      later: all,
+      longer: all,
+      other: all,
+      spaced: all,
+      tabbed: all,
+      broken: all,
+      slashed: all,
+      wide: ['grey__c', 'white__c'],
+      notwide: all,
+    });
   });
 
   it('do not read a condition that the code checks itself, or one with a bind', () => {

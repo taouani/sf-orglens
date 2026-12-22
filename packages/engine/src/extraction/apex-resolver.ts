@@ -3219,14 +3219,9 @@ class Resolver implements ApexResolver {
    */
   private static unnamed(type: Type, inside = false): Type {
     if (type.k === 'record') {
-      if (!inside || type.names === undefined) return type;
-      return {
-        k: 'record',
-        object: type.object,
-        ...(type.through === undefined ? {} : { through: type.through }),
-        ...(type.ofText === undefined ? {} : { ofText: type.ofText }),
-        ...(type.guessed === undefined ? {} : { guessed: type.guessed }),
-      };
+      if (!inside) return type;
+      const { names, ...rest } = type;
+      return names === undefined ? type : rest;
     }
     if (type.k === 'list') {
       const of = Resolver.unnamed(type.of, true);
@@ -6314,11 +6309,10 @@ class Resolver implements ApexResolver {
     this.textBinds = binds;
     try {
       const moved = relocated(query, place);
-      // A part of the text that is not known can hold a condition, or `OR` with one, so the conditions that were read
-      // say nothing of the records (decision record 0223). Neither do they where a text between quotes is not the one
-      // the code wrote, since a tab or a line end in it was put as a space.
-      const loose = put.filled.length > 0 || put.respaced;
-      const asked = kind === 'soql' && loose ? { ...(moved as Query), conditions: [] } : moved;
+      // The conditions of a query in a text say nothing of the records (decision record 0223): the text is one of
+      // those the code can build, and not always every one, since a loop is followed once (decision record 0090), a
+      // part that is not known can hold a condition, or `OR` with one, and the text is put on one line to be read.
+      const asked = kind === 'soql' ? { ...(moved as Query), conditions: [] } : moved;
       const type = this.naming('text', () =>
         kind === 'soql' ? this.soql(asked as Query) : this.sosl(asked as Search),
       );

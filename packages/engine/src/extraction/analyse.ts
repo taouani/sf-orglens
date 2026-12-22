@@ -139,6 +139,12 @@ export interface AnalysisOptions {
    * (decision record 0202).
    */
   readonly classIds?: ReadonlyMap<string, string>;
+  /**
+   * The components that the source defines in more than one place, as `resolveComponents` gives them (decision record
+   * 0214). A record of a custom metadata type among them can meet any condition of a query on one of its fields: which
+   * of its definitions the org holds is not known here (decision record 0223).
+   */
+  readonly duplicates?: readonly { readonly type: string; readonly fullName: string }[];
 }
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
@@ -1110,6 +1116,9 @@ export function analyseSource(
   });
   // What records of custom metadata types and field sets hold, which code can read as names (decision record 0092).
   const records = new Map<string, MetadataRecord[]>();
+  const elsewhere = new Set(
+    (options.duplicates ?? []).flatMap(({ type, fullName }) => (type === 'CustomMetadata' ? [foldName(fullName)] : [])),
+  );
   const fieldSets = new Map<string, readonly string[]>();
   for (const { type, name, readings } of entries) {
     for (const { reading } of readings) {
@@ -1117,7 +1126,8 @@ export function analyseSource(
         const of = foldName(typeOfRecord(name));
         const all = records.get(of) ?? [];
         const twice = reading.twice === undefined ? {} : { twice: reading.twice };
-        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice });
+        const unsure = elsewhere.has(foldName(name)) ? { elsewhere: true as const } : {};
+        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...unsure });
         records.set(of, all);
       }
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);

@@ -41,8 +41,8 @@ export interface ElementReading {
    */
   readonly values?: ReadonlyMap<string, string>;
   /**
-   * Of such a record: the fields its file gives two values that differ, folded. `values` holds the first one, and a
-   * condition of a query says nothing of the record by such a field (decision record 0223).
+   * Of such a record: the fields its file gives two values that differ, or a value and none, folded. `values` holds
+   * the first value, and a condition of a query says nothing of the record by such a field (decision record 0223).
    */
   readonly twice?: ReadonlySet<string>;
   /** Of a field set: the path of each field it holds, as the file writes it, as `Account__r.Tier__c`. */
