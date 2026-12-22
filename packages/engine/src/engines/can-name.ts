@@ -96,7 +96,7 @@ export const WHAT_A_TYPE_CAN_NAME: ReadonlyMap<string, NameableType> = new Map<s
   [
     'ContentAsset',
     {
-      names: ['Network', 'WaveApplication'],
+      names: ['EmailTemplate', 'Network', 'WaveApplication'],
       fields: [
         'content',
         'format',
@@ -128,7 +128,7 @@ export const WHAT_A_TYPE_CAN_NAME: ReadonlyMap<string, NameableType> = new Map<s
         'versions.version.pathOnClient',
         'versions.version.zipEntry',
       ],
-      why: 'An asset is a file. Its relationships name the sites and the apps of analytics it is shared with, a library and the org. A library and the org are no components.',
+      why: 'An asset is a file. Its relationships name the sites and the apps of analytics it is shared with, a library and the org. A library and the org are no components. The documentation of the Metadata API lists the email templates an asset is related to as well, from version 51.0, which the library does not declare (decision record 0229).',
     },
   ],
   [

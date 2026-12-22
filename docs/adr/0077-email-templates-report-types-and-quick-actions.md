@@ -10,8 +10,9 @@
   field alone after `Recipient` in a Lightning template is read on each of a contact, a lead and a user that defines it,
   `possible`
 - Changed by: [0229](0229-a-lightning-email-template-names-any-object-and-an-asset-file.md), in point 2, as a choice of
-  its author: in a Lightning template a first name the kind does not know is the name of an object, whatever the related
-  record is of, a merge field is written with two braces too, and the body of a template of any kind names an asset file
+  its author: in a Lightning template a first name the kind does not know is the name of an object where the snapshot
+  knows an object of that name, whatever the related record is of, a merge field is written with two braces too, and the
+  body of a template of any kind names an asset file
 
 ## Context
 

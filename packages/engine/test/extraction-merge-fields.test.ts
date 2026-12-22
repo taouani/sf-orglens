@@ -188,6 +188,47 @@ describe('the merge fields of a Lightning email template', () => {
     expect(mixed.notClosed).toEqual([0, 13]);
   });
 
+  it('are those a plain reading of the text finds, whatever is left open (decision record 0229)', () => {
+    // The rule, written once more without the places the reader keeps: a merge field is opened by two braces or by
+    // three, holds no brace, and is closed by as many as open it. One that is not is left behind its opening braces.
+    const plainly = (text: string): { fields: string[]; notClosed: number[] } => {
+      const fields: string[] = [];
+      const notClosed: number[] = [];
+      let at = 0;
+      for (;;) {
+        const open = text.indexOf('{{', at);
+        if (open === -1) return { fields, notClosed };
+        const braces = text[open + 2] === '{' ? 3 : 2;
+        const from = open + braces;
+        let end = from;
+        while (end < text.length && text[end] !== '{' && text[end] !== '}') end += 1;
+        if (end < text.length && text.startsWith('}'.repeat(braces), end)) {
+          const inside = text.slice(from, end);
+          const start = from + (inside.length - inside.trimStart().length);
+          fields.push(`${inside.trim()}@${String(start)} ${String(open)}-${String(end + braces)}`);
+          at = end + braces;
+        } else {
+          notClosed.push(open);
+          at = from;
+        }
+      }
+    };
+    const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '\t', '😀');
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 30 }), (pieces) => {
+        const text = pieces.join('');
+        const read = mergeFieldsOf(text, 'lightning');
+        expect({ fields: lightning(text), notClosed: read.notClosed }).toEqual(plainly(text));
+      }),
+      { numRuns: 2000 },
+    );
+    // Many that are left open are read in one pass over the text: a reading that looked for the closing brace again
+    // from each of them would not end within the time of a test.
+    const many = mergeFieldsOf('{{a} '.repeat(200_000), 'lightning');
+    expect(many.fields).toEqual([]);
+    expect(many.notClosed).toHaveLength(200_000);
+  });
+
   it('never throw, and each lies between the three or the two braces that open it and as many that close it', () => {
     const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '😀');
     fc.assert(

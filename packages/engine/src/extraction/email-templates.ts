@@ -17,9 +17,12 @@
  *   `{!Recipient.FirstName}`. `Recipient` is a contact, a lead or a user, and nothing says which: a field alone
  *   after it is the field of each of the three that a file or a description defines, at `possible`, and is not
  *   followed where none does, nor is a path through a relationship of it (decision record 0167). `Sender` is a user
- *   and `Organization` the org. Any other first name is an object, as in a classic template: the object
- *   `relatedEntityType` names, and any other, since most templates of a large org name none and write
- *   `{{{Case.Subject}}}` all the same (decision record 0229).
+ *   and `Organization` the org. The object `relatedEntityType` names is an object. Any other first name is one
+ *   where the snapshot knows an object of that name, since most templates of a large org name no related record
+ *   and write `{{{Case.Subject}}}` all the same: the model says it once every file was read (`ifObject`), and a
+ *   name it knows no object of is not read, with a warning. No other form of a classic template is taken over:
+ *   not `Sending_User` and the like, and not `OwnerEmail` or a lookup field named by its relationship (decision
+ *   record 0229).
  * - A Visualforce template (type `visualforce`) writes `{!relatedTo.Name}` and `{!recipient.Name}`. The objects
  *   are the attributes `relatedToType` and `recipientType` of its markup. Where one is missing, nothing says
  *   which object the record is of. `{!relatedTo.Lines__r}` is a child relationship of the record. A tag
@@ -31,8 +34,8 @@
  * not know is not read, and a warning says so.
  *
  * The body of a template of any kind names an asset file by its address, `/file-asset/Name` or, for everyone,
- * `/file-asset-public/Name`, or by its name where a retrieve wrote `{[devName:Name]}` in the place of the address
- * (decision record 0229).
+ * `/file-asset-public/Name`, where the name ends with the address, or by its name where a retrieve wrote
+ * `{[devName:Name]}` in the place of the address (decision record 0229).
  *
  * Only the reading is done here. The names are resolved against the model of all objects, which exists only
  * once every file was read (`raw-references.ts`).
@@ -178,10 +181,11 @@ function objectInMarkup(body: TextDocument, attribute: string): NameAt | null {
 
 /**
  * The address of an asset file: `/file-asset/Name`, which a user of the org can open, and `/file-asset-public/Name`,
- * which everyone can. The name ends where the address does, at a `?`, a quote or the like: a name that goes on with
- * a dot, a hyphen or another part of the path is none that is known here.
+ * which everyone can. The name ends where the address does: at the end of the text, at a `?`, a `#`, an `&`, a quote,
+ * a white space, a `<` or a `>`, a closing bracket or a backslash. A name that goes on with anything else, a dot, a
+ * hyphen, a letter that no name holds or another part of the path, is none that is known here.
  */
-const ASSET_ADDRESS = /\/file-asset(?:-public)?\/([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_%./-])/dg;
+const ASSET_ADDRESS = /\/file-asset(?:-public)?\/([A-Za-z][A-Za-z0-9_]*)(?=$|[?#&"'\s<>)\\])/dg;
 /** An asset file by its name alone, as a retrieve writes the address of an image of a template: `{[devName:Name]}`. */
 const ASSET_NAME = /\{\[devName:([A-Za-z][A-Za-z0-9_]*)\]\}/dg;
 
@@ -276,6 +280,8 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
   const type = foldName(textOf(childOf(meta.root, 'type')) ?? '');
   const uiType = foldName(textOf(childOf(meta.root, 'uiType')) ?? '');
   if (uiType === 'sfx' || uiType === 'sfx_sample') {
+    const related = textOf(childOf(meta.root, 'relatedEntityType'));
+    const ofRelated = related !== null && NAME.test(related) ? related : null;
     return {
       forms: ['lightning', 'classic'],
       startOf: (first) => {
@@ -283,8 +289,10 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
         if (folded === 'recipient') return RECIPIENT;
         if (folded === 'sender') return { object: 'User' };
         if (folded === 'organization') return { object: 'Organization' };
-        // Any other name is an object, whatever the related record is of (decision record 0229).
-        return first.startsWith('$') ? undefined : { object: first };
+        if (ofRelated !== null && folded === foldName(ofRelated)) return { object: ofRelated };
+        // Any other name is an object where the snapshot knows one of that name, whatever the related record is of
+        // (decision record 0229).
+        return first.startsWith('$') ? undefined : { object: first, ifObject: true };
       },
       adjust: withoutLink,
       objects: [],

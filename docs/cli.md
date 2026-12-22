@@ -627,7 +627,8 @@ of its records: the page itself is not read. It reads the merge fields of an ema
 body, which is a file of its own and no XML, in the forms of a classic, a Lightning and a Visualforce template, also
 where a merge field holds a formula. A merge field of a record is read where the template says which object the record
 is of. A Lightning template says it with the first name of the merge field, `{{{Case.Subject}}}` or `{{Case.Subject}}`,
-whatever its related record is of (decision record
+whatever its related record is of: the name is read as an object where the snapshot knows an object of that name, and is
+the warning `NAME_NOT_READ` where it knows none (decision record
 [0229](adr/0229-a-lightning-email-template-names-any-object-and-an-asset-file.md)). A field alone after the recipient
 of a Lightning template, who is a contact, a lead or a user, is read on each of the
 three that a file, the description of the org or the model of the standard objects that the engine ships defines it on,

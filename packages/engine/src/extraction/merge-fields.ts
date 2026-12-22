@@ -71,24 +71,34 @@ const LIGHTNING_OPENS = '{{';
  * `}}}`, and `{{` that no third brace follows opens one that closes at the next `}}` (decision record 0229). It is
  * not closed where a brace stands before that, or where the text ends: nothing is read of it then, and the next one
  * is looked for after its opening braces.
+ *
+ * So one is closed where the first brace after its opening braces starts its closing braces. The next closing brace
+ * is looked for again only once the reading has passed it, so that a text of many merge fields that are not closed
+ * is read once and not once for each of them.
  */
 function lightningMergeFieldsOf(text: string): MergeFields {
   const fields: MergeField[] = [];
   const notClosed: number[] = [];
+  /** The next closing brace at or after the place the reading is at, or the length of the text where none is left. */
+  let closing = -1;
   let open = text.indexOf(LIGHTNING_OPENS);
   while (open !== -1) {
     const braces = text[open + LIGHTNING_OPENS.length] === '{' ? 3 : 2;
     const from = open + braces;
-    const close = text.indexOf('}'.repeat(braces), from);
-    const inside = close === -1 ? '' : text.slice(from, close);
-    if (close === -1 || inside.includes('{') || inside.includes('}')) {
+    if (closing < from && closing !== text.length) {
+      const next = text.indexOf('}', from);
+      closing = next === -1 ? text.length : next;
+    }
+    const opening = text.indexOf('{', from);
+    if ((opening !== -1 && opening < closing) || !text.startsWith('}'.repeat(braces), closing)) {
       notClosed.push(open);
       open = text.indexOf(LIGHTNING_OPENS, from);
       continue;
     }
+    const inside = text.slice(from, closing);
     const before = SPACE_BEFORE.exec(inside)?.[0].length ?? 0;
-    fields.push({ text: inside.trim(), start: from + before, open, close: close + braces });
-    open = text.indexOf(LIGHTNING_OPENS, close + braces);
+    fields.push({ text: inside.trim(), start: from + before, open, close: closing + braces });
+    open = text.indexOf(LIGHTNING_OPENS, closing + braces);
   }
   return { fields, notClosed };
 }
