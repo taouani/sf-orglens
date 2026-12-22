@@ -40,6 +40,9 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
   const twice = new Set<string>();
   // The fields that an element gives no value.
   const empty = new Set<string>();
+  // The fields whose value, the first where a file gives two, the file says is a text. Where no file of the snapshot
+  // defines the field, nothing else says so (decision record 0224).
+  const asText = new Set<string>();
   for (const one of childrenOf(element, 'values')) {
     // A field without a value gives nothing. Salesforce writes an element for each field a record leaves out, and
     // the public codebases hold such elements with a value that is nil. They are no reference.
@@ -55,9 +58,12 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     reader.references.push({ form: 'path', start: type, names: [field], kind: 'references', via: 'listed-field' });
     const folded = foldName(field.name);
     const first = record.get(folded);
-    if (first === undefined) record.set(folded, text);
-    else if (first !== text) twice.add(folded);
-    const names = value !== null && isText(value) ? reader.namesIn(value) : null;
+    const written = value !== null && isText(value);
+    if (first === undefined) {
+      record.set(folded, text);
+      if (written) asText.add(folded);
+    } else if (first !== text) twice.add(folded);
+    const names = written ? reader.namesIn(value) : null;
     if (names !== null) {
       reader.references.push({ form: 'record-value', start: type, field: field.name, names, record, via: 'value' });
     }
@@ -71,5 +77,6 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     formulas: [],
     values: record,
     ...(twice.size === 0 ? {} : { twice }),
+    ...(asText.size === 0 ? {} : { asText }),
   };
 }

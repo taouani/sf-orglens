@@ -1133,9 +1133,10 @@ export function analyseSource(
         const of = foldName(typeOfRecord(name));
         const all = records.get(of) ?? [];
         const twice = reading.twice === undefined ? {} : { twice: reading.twice };
+        const asText = reading.asText === undefined ? {} : { asText: reading.asText };
         // A record of a second place, by its name or by a name that differs only in case.
         const unsure = elsewhere.has(foldName(name)) || collided.has(key) ? { elsewhere: true as const } : {};
-        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...unsure });
+        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...asText, ...unsure });
         records.set(of, all);
       }
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);

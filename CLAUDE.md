@@ -263,7 +263,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
   constant that holds the map is the map itself. A field of a record of a custom metadata type that holds a text by
-  its file gives the texts the records of the snapshot hold, of the records the code names with `getInstance` or
+  its file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the
+  texts the records of the snapshot hold, of the records the code names with `getInstance` or
   `getAll().get`, of those that can meet the conditions of the query in brackets that gives them, the ones `AND` joins
   that compare a field with a text or a flag (decision record 0223), or of every one, at the place where the code reads
   the field, and a field set the code names, by a text or a token, reads the fields it shows there (decision record
@@ -524,9 +525,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `Object.Field`, or the name of a field of an object the same record names in a relationship, or alone as `Name__pc`,
   which names the field `Name__c` of the contact (decision record 0216), and a file defines that field: then it is
   `probable`. A field without a value gives nothing, though Salesforce writes one for every
-  field a record leaves out. A value that can be a name, of a field that no file the snapshot read defines, is the
-  warning `NAME_NOT_READ`, and a value the file gives a type that is no text, such as `xsd:boolean`, names nothing
-  (decision record 0158). Of these,
+  field a record leaves out. A value of a field that no file the snapshot read defines is read as a text where
+  the file of the record says that it is one (decision record 0224), one name that names nothing so is the warning
+  `NAME_NOT_READ`, and a value the file gives a type that is no text, such as `xsd:boolean`, names nothing (decision
+  record 0158). Of these,
   the Dependency API reports the type of a record and the custom fields of a field set.
 - An email template, a report type and a quick action are read by `extraction/email-templates.ts`,
   `extraction/report-types.ts` and `extraction/quick-actions.ts` (decision record 0077). The body of a template is

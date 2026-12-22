@@ -570,20 +570,50 @@ export function resolveReferences(
    * A value of a record of a custom metadata type. The value of a relationship is a name, at the tier
    * `confirmed`. A text is a name only where it is exactly the name of a field that a file of the snapshot
    * defines, as `Object.Field`, as a field of an object the record names, or alone as `Name__pc`, which only an
-   * account shows, of the contact (decision record 0216), and then `probable`.
+   * account shows, of the contact (decision record 0216), and then `probable`. A value of a field that no file of
+   * the snapshot defines is read as a text (decision record 0224), and where it names nothing as a text and can be
+   * the name a relationship holds, the warning says that it is not read.
    */
   const recordValue = (one: Extract<RawReference, { form: 'record-value' }>): void => {
     const facts = model.facts(one.start, one.field);
     const [first, second] = one.names;
     if (first === undefined) return;
+    /** The field the value names as a text, if any. Says whether it named one. */
+    const asText = (): boolean => {
+      const text: Raw = { via: 'text', tier: 'probable' };
+      if (second !== undefined) {
+        const field = model.field(first.name, second.name);
+        if (field.resolution === 'resolved') add(second, field, 'references', text);
+        return field.resolution === 'resolved';
+      }
+      const named = new Map<string, string>();
+      for (const [field, value] of one.record) {
+        if (relationshipTo(model.facts(one.start, field)) === 'entitydefinition' && ONE_NAME.test(value)) {
+          named.set(foldName(value), value);
+        }
+      }
+      // Only an account shows a field so: it is the custom field of the same name of the contact of a person account.
+      // So the name says its object, whatever the record names (decision record 0216).
+      if (PERSON_ACCOUNT_FIELD.test(first.name)) named.set('account', 'Account');
+      // Two objects can show one field, as an account and a person account do, and it is named once.
+      const fields = new Set<ComponentKey | null>();
+      for (const object of named.values()) {
+        const field = model.field(object, first.name);
+        if (field.resolution !== 'resolved' || fields.has(field.to)) continue;
+        fields.add(field.to);
+        add(first, field, 'references', text);
+      }
+      return fields.size > 0;
+    };
     if (facts === undefined) {
       // Without the file of the field nothing says whether the value names an object, a field, a record or nothing
-      // (issue 86).
-      const value = one.names.map((at) => at.name).join('.');
+      // (issue 86). It is a text by the file of the record, so it is read as one (decision record 0224). A
+      // relationship holds one name, so a value of two names is a text and nothing else.
+      if (asText() || second !== undefined) return;
       issues.push({
         severity: 'warning',
         code: 'NAME_NOT_READ',
-        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
+        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(first.name, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
         componentKey: owner.key,
         details: { path: owner.file, line: first.line, column: first.column, field: one.field },
       });
@@ -617,30 +647,7 @@ export function resolveReferences(
       }
       return;
     }
-    if (!holdsText(facts)) return;
-    const text: Raw = { via: 'text', tier: 'probable' };
-    if (second !== undefined) {
-      const field = model.field(first.name, second.name);
-      if (field.resolution === 'resolved') add(second, field, 'references', text);
-      return;
-    }
-    const named = new Map<string, string>();
-    for (const [field, value] of one.record) {
-      if (relationshipTo(model.facts(one.start, field)) === 'entitydefinition' && ONE_NAME.test(value)) {
-        named.set(foldName(value), value);
-      }
-    }
-    // Only an account shows a field so: it is the custom field of the same name of the contact of a person account. So
-    // the name says its object, whatever the record names (decision record 0216).
-    if (PERSON_ACCOUNT_FIELD.test(first.name)) named.set('account', 'Account');
-    // Two objects can show one field, as an account and a person account do, and it is named once.
-    const fields = new Set<ComponentKey | null>();
-    for (const object of named.values()) {
-      const field = model.field(object, first.name);
-      if (field.resolution !== 'resolved' || fields.has(field.to)) continue;
-      fields.add(field.to);
-      add(first, field, 'references', text);
-    }
+    if (holdsText(facts)) asText();
   };
 
   /**

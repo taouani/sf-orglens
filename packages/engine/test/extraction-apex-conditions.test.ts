@@ -2,7 +2,8 @@
  * The conditions of a query of a custom metadata type choose the records whose texts the resolver of Apex follows
  * (decision record 0223). Every test asks which fields of `Swatch__c` a method reads by the names that the records of
  * `Tint_Rule__mdt` hold in `Aim__c`: `Warm` holds `Red__c`, `Cold` holds `Blue__c`, `Mild` holds `Green__c`, and
- * `Bare`, which gives no other field a value, holds `Grey__c`.
+ * `Bare`, which gives no other field a value, holds `Grey__c`. The last tests are of a field of the type that no file
+ * defines, which is read by what the file of each record says of its value (decision record 0224).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';
@@ -22,11 +23,25 @@ const SELECT = 'SELECT Aim__c FROM Tint_Rule__mdt';
 
 type Values = Readonly<Record<string, string | null>> | readonly (readonly [string, string | null])[];
 
+/** The type that the file of a record gives the value of a field that is no text. An empty one is no type at all. */
+const TYPES: Readonly<Record<string, string>> = {
+  Lit__c: ' xsi:type="xsd:boolean"',
+  Mark__c: ' xsi:type="xsd:boolean"',
+  Weight__c: ' xsi:type="xsd:double"',
+  Plain__c: '',
+};
+
 /**
  * A record as an org hands it out: a checkbox is of the type `xsd:boolean`, and a field without a value is nil. Pairs
- * write a file that no org hands out, which gives a field more than one element.
+ * write a file that no org hands out, which gives a field more than one element, and so do `types`, which give a field
+ * of this record another type than the other records give it.
  */
-const record = (source: ApexSource, name: string, values: Values): void => {
+const record = (
+  source: ApexSource,
+  name: string,
+  values: Values,
+  types: Readonly<Record<string, string>> = {},
+): void => {
   const pairs: readonly (readonly [string, string | null])[] = Array.isArray(values) ? values : Object.entries(values);
   const lines = [
     HEAD,
@@ -38,7 +53,7 @@ const record = (source: ApexSource, name: string, values: Values): void => {
       `        <field>${field}</field>`,
       value === null
         ? '        <value xsi:nil="true"/>'
-        : `        <value xsi:type="xsd:${field === 'Lit__c' ? 'boolean' : 'string'}">${value}</value>`,
+        : `        <value${types[field] ?? TYPES[field] ?? ' xsi:type="xsd:string"'}>${value}</value>`,
       '    </values>',
     ]),
     '</CustomMetadata>',
@@ -601,5 +616,75 @@ describe('the conditions of a query of a custom metadata type', () => {
     expect(read['dawn']).toEqual(['white__c']);
     // The name with its prefix is not what `DeveloperName` holds, as far as is known: the record is kept all the same.
     expect(read['whole']).toEqual(['black__c']);
+  });
+});
+
+describe('a field of a custom metadata type that no file of the snapshot defines', () => {
+  /** What each method of `Sorter` reads of `Swatch__c` by a name in a text: the field, the tier and the step. */
+  const read = (members: readonly string[], more: (source: ApexSource) => void): Record<string, string[]> => {
+    const source = written();
+    more(source);
+    source.apexClass('Sorter', ['public class Sorter {', ...members.map((line) => `    ${line}`), '}', ''].join('\n'));
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+    const found: Record<string, string[]> = {};
+    for (const component of analysis.components) {
+      const method = /^ApexClass:sorter#method:([a-z0-9]+)\(/.exec(component.key)?.[1];
+      if (method === undefined) continue;
+      found[method] = component.references
+        .flatMap((reference) => {
+          if (reference.attrs?.['via'] !== 'text') return [];
+          const field = /^CustomField:swatch__c\.(.+)$/.exec(reference.to ?? '')?.[1];
+          const step = reference.attrs['step'];
+          if (field !== undefined) return [`${field} ${reference.confidence} ${typeof step === 'string' ? step : '?'}`];
+          return reference.to === 'CustomObject:swatch__c' ? [`${NOT_KNOWN} ${reference.confidence}`] : [];
+        })
+        .sort();
+    }
+    return found;
+  };
+  /** A method that reads the field of `Swatch__c` that each record names in `field`. */
+  const each = (name: string, field: string): string =>
+    `void ${name}(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT ${field} FROM Tint_Rule__mdt]) s.get(rule.${field}); }`;
+
+  it('holds the texts that the files of the records say are texts, and nothing of a value of another type', () => {
+    const found = read(
+      [
+        each('nofile', 'Path__c'),
+        each('untyped', 'Plain__c'),
+        each('flag', 'Mark__c'),
+        each('number', 'Weight__c'),
+        // The file of the field says what it holds, whatever the file of a record says of the value.
+        each('byfile', 'Depth__c'),
+        each('withfile', 'Aim__c'),
+        `void named(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c); }`,
+        `void all(Swatch__c s) { for (Tint_Rule__mdt rule : Tint_Rule__mdt.getAll().values()) s.get(rule.Path__c); }`,
+        // A condition on a field that no file defines is not read (decision record 0223).
+        `void asked(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt WHERE Path__c = 'Black__c']) s.get(rule.Path__c); }`,
+      ],
+      (source) => {
+        source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+        source.field('Swatch__c', 'White__c', '<type>Text</type>');
+        record(source, 'Lone', { Path__c: 'Black__c', Plain__c: 'White__c', Mark__c: 'true', Weight__c: '2' });
+        record(source, 'Trio', { Path__c: 'White__c', Plain__c: null });
+        // A file that no org hands out: its value of the field is a number, where the other records hold a text.
+        record(source, 'Stray', { Path__c: 'Grey__c' }, { Path__c: ' xsi:type="xsd:double"' });
+      },
+    );
+    // `Lone` and `Trio` give the field a text. `Stray` gives it a value that is no text by its file, which is no
+    // value of the field, and no other record gives it one.
+    expect(found['nofile']).toEqual(['black__c probable metadata', 'white__c probable metadata']);
+    expect(found['all']).toEqual(['black__c probable metadata', 'white__c probable metadata']);
+    expect(found['named']).toEqual(['black__c probable metadata']);
+    // A value of no type is a text, and a record without a value gives none.
+    expect(found['untyped']).toEqual(['white__c probable metadata']);
+    // A flag and a number hold no name. Nothing says what the code reads the field of the swatch by, as before.
+    expect(found['flag']).toEqual([`${NOT_KNOWN} possible`]);
+    expect(found['number']).toEqual([`${NOT_KNOWN} possible`]);
+    // `Depth__c` is a number by its file, though the file of each record writes its value as a text.
+    expect(found['byfile']).toEqual([`${NOT_KNOWN} possible`]);
+    expect(found['asked']).toEqual(['black__c probable metadata', 'white__c probable metadata']);
+    // A field with a file reads as before, at the same tier.
+    expect(found['withfile']).toEqual(EVERY.map((field) => `${field} probable metadata`));
   });
 });

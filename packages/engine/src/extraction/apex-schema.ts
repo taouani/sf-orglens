@@ -83,6 +83,8 @@ export interface MetadataRecord {
    * known here.
    */
   readonly twice?: ReadonlySet<string>;
+  /** The fields whose value its file says is a text, folded (decision record 0224). */
+  readonly asText?: ReadonlySet<string>;
   /**
    * The source defines the record in more than one place, also under a name that differs only in case, and this is
    * the definition that is read (decision record 0214). Which definition the org holds is not known here, so no value
@@ -156,7 +158,8 @@ export interface ApexSchema {
    * The texts that the field `field` of records of the custom metadata type `type` holds: of the records named
    * `names`, which can be none, or of every record of the type that the snapshot holds. `null` among the names is a
    * record that is none of the snapshot. `undefined` where the field holds no text by its file, or the snapshot holds
-   * no record of the type.
+   * no record of the type. Where no file of the snapshot defines the field, it holds the values that the files of the
+   * records say are texts (decision record 0224).
    */
   held(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
   /**
@@ -510,16 +513,21 @@ export function buildApexSchema(
     component: (type, name) => componentOf(model, type, name),
     held: (type, field, names) => {
       const records = held.records.get(foldName(type));
-      if (records === undefined || !holdsText(model.facts(type, field))) return undefined;
+      if (records === undefined) return undefined;
+      const folded = foldName(field);
+      const facts = model.facts(type, field);
+      // A field that no file of the snapshot defines, as in a repository that holds the records of a type and not
+      // each of its fields, is read by what the file of each record says of its value (decision record 0224).
+      const ofText = (one: MetadataRecord): boolean => facts !== undefined || one.asText?.has(folded) === true;
+      if (facts === undefined ? !records.some(ofText) : !holdsText(facts)) return undefined;
       // The code names no record that can be: it gets none, whose field names nothing.
       if (names?.length === 0) return { texts: [], records: [], unknown: false };
-      const folded = foldName(field);
       // A record the code makes is named so that no record of the snapshot is it.
       const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
       const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
       const texts = new Map<string, string[]>();
       for (const one of read) {
-        const value = one.values.get(folded);
+        const value = ofText(one) ? one.values.get(folded) : undefined;
         if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
       }
       // A record the code names that the snapshot does not hold, or makes, can hold any text.

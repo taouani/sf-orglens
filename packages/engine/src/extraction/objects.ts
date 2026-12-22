@@ -45,6 +45,12 @@ export interface ElementReading {
    * the first value, and a condition of a query says nothing of the record by such a field (decision record 0223).
    */
   readonly twice?: ReadonlySet<string>;
+  /**
+   * Of such a record: the fields whose value its file says is a text, of the type `xsd:string` or of none, folded. The
+   * resolver of Apex reads such a value as a text where no file of the snapshot defines the field (decision record
+   * 0224).
+   */
+  readonly asText?: ReadonlySet<string>;
   /** Of a field set: the path of each field it holds, as the file writes it, as `Account__r.Tier__c`. */
   readonly members?: readonly string[];
 }

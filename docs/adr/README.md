@@ -236,6 +236,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0221](0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)                  | A zip file that did not arrive splits its retrieve                                                                       | Accepted                                                               |            |
 | [0222](0222-a-flow-that-runs-a-batch-job-refers-to-its-definition.md)               | A flow that runs a batch job refers to its definition                                                                    | Accepted                                                               |            |
 | [0223](0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)     | The conditions of a query choose the records of custom metadata whose texts are followed                                 | Accepted                                                               |            |
+| [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md)   | A value of a record of custom metadata is read as a text where no file defines its field                                 | Accepted                                                               |            |
 
 ## Writing a record
 
