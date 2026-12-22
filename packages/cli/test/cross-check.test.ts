@@ -571,10 +571,10 @@ describe('the components the org did not list, which only the Dependency API nam
     expect((await crossCheckLines(dir))[2]).toBe(
       '1 of them is from 1 component of an analysed type that the org did not list, which the snapshot does not hold: EmailTemplate 1. An answer about a component that one of them refers to names it. Salesforce may report more of them of the type EmailTemplate: the reading does not show that it read every row of such components.',
     );
-    const two = [cut, { ...cut, type: 'Flow' }];
+    const two = [cut, { ...cut, type: 'ReportType' }];
     engineState.crossCheck = { ...READ, rows: 42, comparison: { ...NOTHING, rowsNotMatched: 2, notListed: two } };
     expect((await crossCheckLines(dir))[2]).toMatch(
-      /: EmailTemplate 1, Flow 1\. .* Salesforce may report more of them of the types EmailTemplate, Flow: the reading /,
+      /: EmailTemplate 1, ReportType 1\. .* Salesforce may report more of them of the types EmailTemplate, ReportType: the reading /,
     );
   });
 
@@ -651,7 +651,7 @@ describe('the components the org did not list, which only the Dependency API nam
 
     // No such component is known to refer to it, and Salesforce may report more of two types: the answer is not
     // complete, and misses nothing it knows of.
-    engineState.notListed = { notListed: [], notListedCutOff: ['EmailTemplate', 'Flow'] };
+    engineState.notListed = { notListed: [], notListedCutOff: ['EmailTemplate', 'ReportType'] };
     const cut = await orglens(dir, ['impact', 'Parcel__c']);
     expect(cut).toMatchObject({ code: 0, stderr: '' });
     const lines = cut.stdout.split('\n');
@@ -659,7 +659,7 @@ describe('the components the org did not list, which only the Dependency API nam
       'Salesforce may report components of 2 types that the org did not list and that refer to a component of the answer.',
     );
     expect(lines).toContain(
-      'The org did not list every component of the types EmailTemplate, Flow, and the reading of the Dependency API of Salesforce does not show that it read every row of those it did not list. One of them may refer to a component of the answer and not be named here. See: orglens coverage work --snapshot 1',
+      'The org did not list every component of the types EmailTemplate, ReportType, and the reading of the Dependency API of Salesforce does not show that it read every row of those it did not list. One of them may refer to a component of the answer and not be named here. See: orglens coverage work --snapshot 1',
     );
     expect(lines.some((line) => line.startsWith('Salesforce reports that'))).toBe(false);
     expect(await orglensJson(dir, ['impact', 'Parcel__c'])).toMatchObject({

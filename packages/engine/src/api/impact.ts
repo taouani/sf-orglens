@@ -133,7 +133,7 @@ export interface ImpactReport {
   readonly depth: number | null;
   /**
    * True if the answer stops at `depth` and references lead further, also where Salesforce reports that a component
-   * the org did not list refers to a result of that depth (decision record 0226).
+   * the org did not list refers to a result of that depth and to nothing nearer (decision record 0226).
    */
   readonly beyondDepth: boolean;
   readonly minConfidence: ConfidenceTier;
@@ -520,7 +520,8 @@ export function impactOf(
       : [{ type: from.type, name: from.name, refersTo: missedTo as ComponentKey }],
   );
   // With a depth, a component that refers to a result of the last depth is beyond it, as one the snapshot holds would
-  // be: it is not named, and the answer says that references lead further.
+  // be: it is not named, and the answer says that references lead further. One that the answer names all the same, for
+  // a component nearer to the start, is found as such a component would be, and leads no further.
   const nearest = new Map<string, number>();
   for (const result of walk.results) {
     const key = wholeOf(result.key);
@@ -530,7 +531,10 @@ export function impactOf(
   const notListed = reported
     .filter((one) => depth === undefined || (nearest.get(one.refersTo) ?? 0) < depth)
     .sort((a, b) => byCodeUnit(a.type, b.type) || byCodeUnit(a.name, b.name) || byCodeUnit(a.refersTo, b.refersTo));
-  const furtherNotListed = reported.length > notListed.length;
+  const sameComponent = (one: { readonly type: string; readonly name: string }): string =>
+    JSON.stringify([one.type, one.name]);
+  const named = new Set(notListed.map(sameComponent));
+  const furtherNotListed = reported.some((one) => !named.has(sameComponent(one)));
   // The types of which Salesforce may report more such components than the reading holds.
   const ofTypes = thatBear.flatMap(({ notListed: from }) => (from?.name === null ? [from.type] : []));
   const notListedCutOff = [...new Set(ofTypes)].sort(byCodeUnit);

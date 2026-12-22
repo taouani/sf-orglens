@@ -635,11 +635,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // holds would be: it is not named, and the answer says that references lead further. Nothing of the snapshot
       // leads further than the last depth, so only the template says so there.
       const amount = questions[0] ?? '';
+      // A warning of a template that is not named is counted with the other warnings no more than one that is.
+      const without = await whole.impact('prod', amount, { depth: 1 });
       const shallow = await workspace.impact('prod', amount, { depth: 1 });
-      expect(shallow).toMatchObject({ beyondDepth: true, mayMiss: true, notCovered: { notListed: [RECEIPT] } });
-      expect((await whole.impact('prod', amount, { depth: last })).beyondDepth).toBe(false);
+      expect(shallow).toMatchObject({
+        beyondDepth: true,
+        mayMiss: true,
+        notCovered: { notListed: [RECEIPT], analysisWarnings: without.notCovered.analysisWarnings },
+      });
+      const wholeToTheLast = await whole.impact('prod', amount, { depth: last });
+      expect(wholeToTheLast.beyondDepth).toBe(false);
       const toTheLast = await workspace.impact('prod', amount, { depth: last });
-      expect(toTheLast).toMatchObject({ beyondDepth: true, notCovered: { notListed: [GLOW, RECEIPT] } });
+      expect(toTheLast).toMatchObject({
+        beyondDepth: true,
+        notCovered: { notListed: [GLOW, RECEIPT], analysisWarnings: wholeToTheLast.notCovered.analysisWarnings },
+      });
       const onePast = await workspace.impact('prod', amount, { depth: last + 1 });
       expect(onePast).toMatchObject({ beyondDepth: false, notCovered: { notListed: [GLOW, LAMP, RECEIPT] } });
       // What the field refers to is another question: no walk goes from a component the snapshot does not hold.
@@ -648,6 +658,27 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // An analysis without the org finds the same.
       const again = await workspace.analyse('prod');
       expect(again.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+    });
+
+    it('says of no reference that it leads further for a template the answer names all the same', async () => {
+      // One template the org did not list refers to the field and to the class the answer finds last. With the depth
+      // of that class, the answer names the template for the field, as it finds a component of the snapshot that
+      // refers to both once, and nothing leads further.
+      dependencies = mockDependencies([
+        ...rowsOf(metadata),
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['CustomField', 'Invoice__c.Amount__c']),
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['ApexClass', 'InvoicePageExtension']),
+      ]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      await workspace.snapshot('prod');
+      const amount = 'Invoice__c.Amount__c';
+      const all = await workspace.impact('prod', amount);
+      const last = Math.max(...all.results.map((result) => result.depth));
+      expect(all.results.find((result) => result.key === LAMP.refersTo)?.depth).toBe(last);
+      expect(all.notCovered.notListed).toEqual([{ ...RECEIPT, refersTo: LAMP.refersTo }, RECEIPT]);
+      const toTheLast = await workspace.impact('prod', amount, { depth: last });
+      expect(toTheLast).toMatchObject({ beyondDepth: false, mayMiss: true, notCovered: { notListed: [RECEIPT] } });
     });
 
     it('says that more components the org did not list may refer to an answer where the reading is not whole', async () => {

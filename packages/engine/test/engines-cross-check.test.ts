@@ -253,6 +253,13 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       row(template('00Xxx0000000905AAA', 'Pale_Note', 'tint'), amount),
       // A class the org listed with another id: a type has one component of a name, so the row is of that class.
       row({ type: 'ApexClass', id: '01pxx0000000990AAA', name: 'Handler', namespace: null }, amount),
+      // The same of a custom object, which the API names without its ending.
+      row({ type: 'CustomObject', id: '01Ixx0000000990AAA', name: 'Parcel', namespace: null }, amount),
+      // A class of a package under a name the snapshot holds without the prefix: a component of a package can come
+      // back without it, and is held under the name it came back with.
+      row({ type: 'ApexClass', id: '01pxx0000000991AAA', name: 'Handler', namespace: 'tint' }, amount),
+      // A text in the place of an id that has not the form of one is no id of a component.
+      row(template('AReminderNoteOfAFolderText', 'Wick_Note'), amount),
       // A row without an id says nothing of its component: two of them are not one component.
       row(template('', 'Faint_Note'), amount),
       row(template('', 'Blend_Note'), total),
@@ -265,6 +272,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       component(key('EmailTemplate', 'Notices/Slow_Note'), {}),
       component(key('EmailTemplate', 'Notices/tint__Pale_Note'), {}),
       component(key('ApexClass', 'Handler'), {}),
+      component(key('CustomObject', 'Parcel__c'), {}),
       // A template the org listed with an id, in a folder: one of its name in another folder is another component.
       component(key('EmailTemplate', 'Notices/Reminder_Note'), {}),
     ];
@@ -275,14 +283,15 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         { type: 'EmailTemplate', fullName: 'Notices/Slow_Note', id: null },
         { type: 'EmailTemplate', fullName: 'Notices/tint__Pale_Note', id: null },
         { type: 'EmailTemplate', fullName: 'Notices/Reminder_Note', id: '00Xxx0000000950AAA' },
+        { type: 'CustomObject', fullName: 'Parcel__c', id: '01Ixx0000000050AAA' },
       ],
       analysedTypes: [...TYPES, 'ApexClass', 'EmailTemplate', 'Flow'],
     };
     const result = crossCheck({ ...base, scope: whole });
     expect(result).toMatchObject({
-      rows: 16,
+      rows: 19,
       rowsNotAnalysed: 1,
-      rowsNotMatched: 15,
+      rowsNotMatched: 18,
       rowsCompared: 0,
       notListed: [{ type: 'EmailTemplate', components: 3, rows: 6, whole: true }],
       fromNotListed: [
@@ -348,10 +357,11 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     }
     // A snapshot that holds none of them tells them apart. The flow and the rows without an id stay out.
     expect(crossCheck({ ...base, components: [], listed: LISTED, scope: whole })).toMatchObject({
-      rowsNotMatched: 15,
+      rowsNotMatched: 18,
       notListed: [
-        { type: 'ApexClass', components: 1, rows: 1, whole: false },
+        { type: 'ApexClass', components: 2, rows: 2, whole: false },
         { type: 'CustomField', components: 2, rows: 2, whole: false },
+        { type: 'CustomObject', components: 1, rows: 1, whole: false },
         { type: 'EmailTemplate', components: 5, rows: 8, whole: true },
       ],
     });
@@ -411,6 +421,29 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(crossCheck({ ...input([sameName], []), analysedTypes: [...TYPES, 'CustomMetadata'] }).fromNotListed).toEqual(
       [{ type: 'CustomMetadata', name: 'Default', to: AMOUNT }],
     );
+    // So does a row of a record of a package, whose prefix the API writes apart.
+    const packaged = row({ ...record, name: 'Default', namespace: 'tint' }, amount);
+    const ofPackage = (components: AnalysedComponent[]): CrossCheck =>
+      crossCheck({
+        ...input([packaged], components),
+        // The org listed the record of the package with an id, so only its whole name stands for it.
+        listed: [
+          ...LISTED,
+          { type: 'CustomMetadata', fullName: 'Billing_Rule.tint__Default', id: 'm00xx0000000050AAA' },
+        ],
+        analysedTypes: [...TYPES, 'CustomMetadata'],
+      });
+    expect(ofPackage([component(key('CustomMetadata', 'Billing_Rule.tint__Default'), {})])).toMatchObject({
+      rowsNotMatched: 1,
+      notListed: [],
+      fromNotListed: [],
+    });
+    // A record of the org of that name holds the row back too, as a class does: a component of a package can come
+    // back without its prefix.
+    expect(ofPackage([component(RECORD, {})]).fromNotListed).toEqual([]);
+    expect(ofPackage([component(key('CustomMetadata', 'Billing_Rule.Other'), {})]).fromNotListed).toEqual([
+      { type: 'CustomMetadata', name: 'tint__Default', to: AMOUNT },
+    ]);
     // Nothing is told apart where every row is matched.
     expect(crossCheck(input([row(total, amount)], []))).toMatchObject({ notListed: [], fromNotListed: [] });
   });

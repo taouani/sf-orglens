@@ -93,8 +93,8 @@ export interface CrossCheck {
   readonly rowsNotMatched: number;
   /**
    * The components of an analysed type that rows are from and that the org did not list, per type as the API writes
-   * it, with the rows from them, sorted by type. The snapshot cannot hold such a component, and their rows are among
-   * `rowsNotMatched`. `whole` is false where the reading does not show that it read every row of the components of
+   * it, with the rows from them, sorted by type. As far as the names show, the snapshot holds no such component, and
+   * their rows are among `rowsNotMatched`. `whole` is false where the reading does not show that it read every row of the components of
    * the type that the org did not list: then Salesforce may report more such components, and more of what these
    * refer to (decision record 0226).
    */
@@ -282,6 +282,8 @@ export interface CrossCheckInput {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The ids of an org have 15 characters, or 18 with three more that repeat the case of the first 15. */
 const shortId = (id: string): string => id.slice(0, 15);
+/** The form of an id of Salesforce, as the reading of the Dependency API takes it: 15 to 18 letters and digits. */
+const AN_ID = /^[A-Za-z0-9]{15,18}$/;
 const typeOf = (key: string): string => key.slice(0, key.indexOf(':'));
 /** The component a key belongs to as Salesforce counts components: a class, not a method of it. */
 const whole = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
@@ -321,11 +323,16 @@ function listedIds(listed: readonly ListedId[]): (id: string) => boolean {
  *
  * A row can name any component of its type that the snapshot holds by its whole name: a type has one component of a
  * name, so a row with that name and another id is of that component, under an id the listing did not give, or of one
- * that was there before it. A component that no id finds, one the org listed without an id, or one it did not list and
- * that came with another, such as a part in the file of its parent, is also named by the last part of its name, since
- * the API names a field without its object and an email template without its folder, and with or without the ending of
- * a custom name. A component the org listed with an id is not, or every template would stand for one of its name in
- * another folder.
+ * that was there before it. The API writes a custom name without its ending, so a whole name of one part, such as that
+ * of a custom object, is also named without it. A component that no id finds, one the org listed without an id, or one
+ * it did not list and that came with another, such as a part in the file of its parent, is also named by the last part
+ * of its name, since the API names a field without its object and an email template without its folder, and with or
+ * without the ending of a custom name. A component the org listed with an id is not, or every template would stand for
+ * one of its name in another folder.
+ *
+ * The name of a row is taken as written and behind the prefix of its package. As written counts for a row of a package
+ * too: a component of a package can come back without the prefix of the package, and the snapshot holds it under the
+ * name it came back with (decision record 0047).
  */
 function heldByName(
   listed: readonly ListedId[],
@@ -344,8 +351,9 @@ function heldByName(
       const { name } = parseKey(key);
       const ofType = made.get(typeOf(key)) ?? new Set<string>();
       ofType.add(name);
+      const last = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('/')) + 1);
+      if (last === name) ofType.add(name.replace(/__[a-z0-9]+$/, ''));
       if (!withId.has(key)) {
-        const last = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('/')) + 1);
         ofType.add(last);
         ofType.add(last.replace(/__[a-z0-9]+$/, ''));
       }
@@ -814,14 +822,15 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     const to = match(row.to);
     if (from === null || to === null) {
       rowsNotMatched += 1;
-      // An id the org listed for two components is still an id it listed, and a row without an id says nothing of
-      // its component. A row from a flow carries the id of a version, and one the org did not name can be of a flow it
-      // listed (decision record 0067), so a flow is never told apart. A component the snapshot holds can be the one of
-      // the row where the row can name it. Any other id that matches nothing is of a component the org did not list
-      // and the snapshot does not hold.
+      // An id the org listed for two components is still an id it listed, and a row without an id, or with a text
+      // there that has not the form of one, says nothing of its component. A row from a flow carries the id of a
+      // version, and one the org did not name can be of a flow it listed (decision record 0067), so a flow is never
+      // told apart. A component the snapshot holds can be the one of the row where the row can name it. Any other id
+      // that matches nothing is of a component the org did not list and, as far as its name shows, the snapshot does
+      // not hold.
       const told =
         from === null &&
-        row.from.id !== '' &&
+        AN_ID.test(row.from.id) &&
         row.from.type !== 'Flow' &&
         !isListed(row.from.id) &&
         !mayBeHeld(type, row.from);

@@ -54,27 +54,34 @@ below are choices of the author of this record in building it. The maintainer ca
      or the snapshot was taken before it asked for them, an id that matches nothing is that of a version of a flow the
      org listed (record [0067](0067-a-row-from-a-flow-is-compared-by-its-version.md)). A flow the org did not list is
      not told apart.
-   - **A row without an id.** Nothing says that the org did not list what it is from.
+   - **A row without an id**, or with a text in its place that has not the form of one, 15 to 18 letters and digits.
+     Nothing says that the org did not list what it is from.
    - **A row whose name can be that of a component the snapshot holds** (`heldByName`). A type has one component of a
      name, so a row whose name is the whole name of a component of its type that the snapshot holds is taken to be of
-     that component, also where the org listed it with another id than the row carries. A component the snapshot holds
-     without an id, one the org listed without an id, or one it did not list and that came with another, as a part in
-     the file of its parent, is also named by the last part of its name, with and without its ending: the API names a
-     field without its object and without the ending of a custom name, and an email template without its folder. A
-     component the org listed with an id is not, or every template would stand for one of its name in another folder.
-     The name of a row is taken as written and behind the prefix of its package, and for a record of a custom metadata
-     type behind the name of its type. A match says that the row may be from that component, not that it is. The
-     guard is wide on purpose: a row from a component the org did not list that has the whole name of one the snapshot
-     holds, such as a record of a custom metadata type under the name of another, or the last part of the name of one
-     it holds without an id, such as a field of the name of a field of another object that came with its object, is
-     only counted. An answer that names a component the snapshot holds as one it does not hold says something false,
-     and one that leaves such a row among the counted says nothing new.
+     that component, also where the org listed it with another id than the row carries. The API writes a custom name
+     without its ending, so a whole name of one part, such as that of a custom object, also counts without it. A
+     component the snapshot holds without an id, one the org listed without an id, or one it did not list and that came
+     with another, as a part in the file of its parent, is also named by the last part of its name, with and without
+     its ending: the API names a field without its object and an email template without its folder. A component the
+     org listed with an id is not, or every template would stand for one of its name in another folder. The name of a
+     row is taken as written and behind the prefix of its package, and for a record of a custom metadata type behind
+     the name of its type. As written counts for a row of a package too, since a component of a package can come back
+     without the prefix of the package and is held under the name it came back with (record
+     [0047](0047-what-the-org-says-where-the-library-falls-short.md)). A match says that the row may be from that
+     component, not that it is. The guard is wide on purpose: a row from a component the org did not list that has the
+     whole name of one the snapshot holds, such as a class of a package under the name of a class of the org, or the
+     last part of the name of one it holds without an id, such as a field of the name of a field of another object that
+     came with its object, is only counted. An answer that names a component the snapshot holds as one it does not hold
+     says something false, and one that leaves such a row among the counted says nothing new. The guard has one hole
+     the other way: a field, a rule or a template in a folder that the org listed with an id, where a row carries
+     another id for it, is told apart, since its id is all that tells it from one of its name elsewhere.
 2. **The comparison keeps two lists** (`engines/cross-check.ts`). `notListed` counts such components and their rows per
    type, as the API writes the type, or `CustomMetadata` for a record of a custom metadata type. `fromNotListed` holds
    what Salesforce reports each to refer to among the components the org listed: the type, the name as the API writes
    it, behind the prefix of its package and two underscores where it has one, and the key of the target. The target is
-   a component of the snapshot that the other end of the row is matched to: one the org listed, or a standard object,
-   which is taken by its name (record 0045). The API names an email template without its folder, so two components can
+   the component that the other end of the row is matched to: one the org listed, also where it was not handed out, or
+   a standard object, which is taken by its name, also where the snapshot holds no file of it (record 0045). An answer
+   holds only a target the snapshot holds. The API names an email template without its folder, so two components can
    have one name: their pairs are one, and `notListed` counts them as two, by their ids. A component of a package is
    named as any other: the row says its prefix, and nothing says whether the package is installed or what `--packages`
    would do with a component the snapshot does not hold. The rows stay among `rowsNotMatched`, whose meaning does not
@@ -85,9 +92,11 @@ below are choices of the author of this record in building it. The maintainer ca
    [0100](0100-the-cross-check-compares-apex-components-and-pages.md)): the start, what it contains, or a result, since
    a component that refers to a result refers to the start through it. A result counts where the walk found it, also
    where `--limit` or a package that is left out keeps it out of the results that are shown. With `--depth`, a
-   component that refers to a result of the last depth is beyond the depth, as a component the snapshot holds would be:
-   it is not named, and `beyondDepth` of the answer is true, also where no reference of the snapshot leads further. It
-   bears on no answer of what a component refers to: the snapshot does not hold the component, so no walk goes from it.
+   component that refers only to results of the last depth is beyond the depth, as a component the snapshot holds would
+   be: it is not named, and `beyondDepth` of the answer is true, also where no reference of the snapshot leads further.
+   One that refers to a nearer component of the answer as well is named for that one alone, and leads no further, as a
+   component the snapshot holds is found once. It bears on no answer of what a component refers to: the snapshot does
+   not hold the component, so no walk goes from it.
 4. **The answer names it apart from its results**, in `notCovered.notListed`: `type`, `name` and `refersTo`, the key of
    the component of the answer. It is no result. Nothing of it was read, it has no key, no reference, no place, no
    confidence and no verdict, and no walk goes on from it. The warning is not counted in `analysisWarnings`. An answer
