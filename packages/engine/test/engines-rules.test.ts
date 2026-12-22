@@ -99,8 +99,10 @@ describe('the rules', () => {
     }
     expect(wrong).toEqual([]);
     // Two of them are of the flows that run the quick action and send the outbound message that the commit
-    // `delete-configuration` deletes (decision record 0164).
-    expect(held).toBe(131);
+    // `delete-configuration` deletes (decision record 0164), and six of the page layout of the invoice: it shows
+    // the field whose type `change-type` changes, the amount `delete-schema` deletes, and the four fields of the
+    // commit `layout-fields` (decision record 0228).
+    expect(held).toBe(137);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {
@@ -118,8 +120,7 @@ describe('the rules', () => {
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
     // component that is named so. The application is deleted with its page and with its tab, and the email template
-    // with the Visualforce component it holds, so they have no verdict. The fixture project holds no page layout
-    // (decision record 0228).
+    // with the Visualforce component it holds, so they have no verdict.
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
@@ -128,14 +129,9 @@ describe('the rules', () => {
       'delete EmailTemplate tag (any type)',
       'delete CustomApplication action-override FlexiPage',
       'delete CustomApplication tab (any type)',
-      'delete Layout listed-field (any type)',
-      'delete Layout sort (any type)',
-      'delete Layout related-list (any type)',
-      'delete Layout related-record (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
-      'type Layout listed-field (any type)',
       'type PermissionSet permission (any type)',
       'type MutingPermissionSet permission (any type)',
     ]);
@@ -158,7 +154,7 @@ describe('the rules', () => {
       // A Visualforce email template does not let the component it holds go (run 55, decision record 0163).
       [DELETE, ref(component('EmailTemplate', 'Shipping/Shipping_Note'), 'ApexComponent', 'tag')],
       // A page layout lets a field go: one it shows, one a related list is sorted by, the lookup field that makes
-      // a related list, and one whose record it shows (decision record 0228).
+      // a related list, and one whose record it shows (decision record 0228). The key holds a case of each as well.
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'listed-field')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'sort')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-list')],
@@ -168,7 +164,7 @@ describe('the rules', () => {
       // Salesforce does not change the type of a field Apex names in a search or by a token.
       [TO_TEXT, ref(apex, 'CustomField', 'sosl')],
       [TO_TEXT, ref(apex, 'CustomField', 'token')],
-      // A page layout shows a field whatever its type.
+      // A page layout shows a field whatever its type. The key holds a case of it as well.
       [TO_TEXT, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'listed-field')],
       // A permission on a field stays when its type changes, and so does what a muting permission set mutes.
       [TO_TEXT, ref(component('PermissionSet', 'Shipping'), 'CustomField', 'permission')],

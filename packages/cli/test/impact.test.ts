@@ -450,7 +450,7 @@ describe('orglens impact', () => {
     expect(lines[0]).toBe(
       'What refers to CustomField:invoice_line__c.quantity__c (Invoice_Line__c.Quantity__c), in snapshot #1 of "fixture", to a depth of 2.',
     );
-    expect(lines).toContain('40 components refer to it, 25 of them directly.');
+    expect(lines).toContain('41 components refer to it, 26 of them directly.');
     expect(lines).toContain(
       'The answer stops at depth 2, and references lead further. Ask again with a larger --depth, or without it.',
     );
@@ -462,7 +462,7 @@ describe('orglens impact', () => {
     expect(strict.stdout.split('\n')[0]).toBe(
       `What refers to ${AMOUNT} (Invoice__c.Amount__c), in snapshot #1 of "fixture", to a depth of 1, over references that are at least confirmed.`,
     );
-    expect(strict.stdout).toContain('66 components refer to it, all of them directly.');
+    expect(strict.stdout).toContain('67 components refer to it, all of them directly.');
 
     const quiet = await fixtureWorkspace(withoutTheWarning);
     const outgoing = await orglens(quiet, ['impact', 'Invoice__c.Total__c', '--outgoing']);
@@ -626,11 +626,11 @@ describe('orglens impact', () => {
     expect(lines[1]).toBe(
       'The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 105 of the project without the field that could not be read, without the one that reads it, without the 5
+    // The 106 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
     // classes and an inner class of which only such methods were found.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '91 components refer to it, 74 of them directly.',
+      '92 components refer to it, 75 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

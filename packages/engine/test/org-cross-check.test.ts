@@ -335,7 +335,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // fields and their object. Of a report type and a quick action, nothing: that was not measured. Of a named
       // credential, nothing, as the test org (decision record 0097). Of Apex, the components and the pages, what the
       // test org reports (decision record 0100). Of an application, nothing: the object of its override and its tab
-      // have their reasons, and the page is listed (decision record 0160).
+      // have their reasons, and the page is listed (decision record 0160). Of the page layout, nothing either: what
+      // the test org reports of it was not measured yet, so its pairs to what the project defines have the last
+      // reason, `other` (decision record 0228).
       const reasons = report.crossCheck?.comparison?.notReported.map((one) => one.reason);
       expect(reasons).toEqual([
         'action-override',
@@ -350,6 +352,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'lookup',
         'lookup-filter',
         'name-in-text',
+        'other',
         'override',
         'permission',
         'quick-action',

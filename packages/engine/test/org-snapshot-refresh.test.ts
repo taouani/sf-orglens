@@ -300,7 +300,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.find((event) => event.step === 'planned')).toEqual({
         step: 'planned',
         snapshot: 2,
-        components: 186,
+        components: 189,
         chunks: 1,
         refreshes: 1,
         takenOver: unchanged,

@@ -196,23 +196,23 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js): a comment line is added at its end.',
       // The others of the step "dates", whose test holds their lines.
       ...CHANGES.slice(5).map((one) => `- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`),
-      'The first snapshot, snapshot #1, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
+      'The first snapshot, snapshot #1, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
       TIME,
     ]);
     // Each snapshot says what took its time. The second refresh did not retrieve the four types that give access.
     expect(lines.filter((line) => line.startsWith('Its time: '))).toEqual([TIME, TIME, TIME, TIME_LENT, TIME]);
     expect(lines).toContain(
-      'The refresh, snapshot #2, is complete after N s. The org lists 186 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 60 of the 60 components retrieved by name.',
+      'The refresh, snapshot #2, is complete after N s. The org lists 189 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 61 of the 61 components retrieved by name.',
     );
     expect(lines).toContain(
-      'The whole snapshot, snapshot #3, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 101 of the 101 components retrieved by name.',
+      'The whole snapshot, snapshot #3, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 102 of the 102 components retrieved by name.',
     );
     // The second refresh, of the whole snapshot, takes over the four types that give access too (decision record 0177).
     expect(lines).toContain(
-      'The second refresh, snapshot #4, is complete after N s. The org lists 186 components. It refreshes snapshot #3: 61 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #3, which held 40 of the 40 components retrieved by name.',
+      'The second refresh, snapshot #4, is complete after N s. The org lists 189 components. It refreshes snapshot #3: 61 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #3, which held 41 of the 41 components retrieved by name.',
     );
     expect(lines).toContain(
-      'The second whole snapshot, snapshot #5, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #4, which held 101 of the 101 components retrieved by name.',
+      'The second whole snapshot, snapshot #5, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #4, which held 102 of the 102 components retrieved by name.',
     );
     const at = lines.indexOf('');
     expect(lines.slice(at)).toEqual([

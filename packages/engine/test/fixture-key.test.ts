@@ -169,6 +169,10 @@ const METADATA_VIA: ReadonlySet<string> = new Set([
   // Version 5: what an application assigns and the tabs it shows.
   'action-override',
   'tab',
+  // Version 5: what a page layout shows besides fields.
+  'related-list',
+  'related-record',
+  'layout-item',
 ]);
 
 /** The ways Apex names a target. */
@@ -279,6 +283,10 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
       'values',
       'columns',
       'quickActionLayoutItems',
+      // Version 5: a field in a section of a page layout, in its mini view, and a column of a related list.
+      'layoutItems',
+      'miniLayout',
+      'relatedLists',
     ],
   },
   join: { in: ['relationship'], within: ['join'] },
@@ -298,6 +306,11 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
   // Version 5: the page an application assigns to an object, and the object, and a tab it shows.
   'action-override': { in: ['content', 'pageOrSobjectType'], within: ['CustomApplication'] },
   tab: { in: ['tabs'], within: ['CustomApplication'] },
+  // Version 5: the lookup field that makes a related list of a page layout, the lookup field whose record its mini
+  // view shows, and a page in a section.
+  'related-list': { in: ['relatedList'], within: ['Layout'] },
+  'related-record': { in: ['relatedObjects'], within: ['Layout'] },
+  'layout-item': { in: ['page'], within: ['layoutItems'] },
 };
 
 /**
@@ -926,7 +939,8 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   LightningComponentBundle: ['lwc-html tag', 'aura-cmp tag'],
   // Apex names a label and a page as a token: `Label.Name`, `Page.Name` (record 0136).
   CustomLabel: ['lwc-js import', 'aura-cmp merge-field', 'aura-js text', 'apex token'],
-  ApexPage: ['apex token'],
+  // Version 5: a page layout holds a page in a section.
+  ApexPage: ['apex token', 'metadata layout-item'],
   CustomPermission: ['lwc-js import'],
   CustomMetadata: ['apex text'],
   FieldSet: ['apex text'],
@@ -1488,19 +1502,19 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 174,
-      phase1: 112,
-      phase2: 249,
+      components: 177,
+      phase1: 113,
+      phase2: 272,
       phase3: 636,
       phase4: 40,
       grants: 37,
       stretch: 2,
-      negatives: 127,
+      negatives: 131,
       unknowns: 9,
       sharing: 40,
       modes: 13,
-      commits: 13,
-      verdicts: 131,
+      commits: 16,
+      verdicts: 137,
     });
   });
 });
@@ -2167,9 +2181,9 @@ describe('the older versions of the answer key', () => {
     expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
     expect(key.modes).toEqual(fourth.modes);
     // A component that version 5 adds can refer to what a commit of version 4 takes away, such as the two flows that
-    // run a quick action and send an outbound message (decision record 0164), and the class that reads the amount of
-    // an invoice in a query that a flag chooses (decision record 0173). Of the components of version 4, a commit says
-    // what version 4 says.
+    // run a quick action and send an outbound message (decision record 0164), the class that reads the amount of an
+    // invoice in a query that a flag chooses (decision record 0173), and the layout of the invoice, which shows its due
+    // date and its amount (decision record 0228). Of the components of version 4, a commit says what version 4 says.
     const ofFourth = new Set(fourth.components.map((component) => component.key));
     const topOf = (from: ComponentKey): ComponentKey => {
       const { type, name } = parseKey(from);
@@ -2180,7 +2194,9 @@ describe('the older versions of the answer key', () => {
       .flatMap((change) => change.verdicts)
       .filter((verdict) => !ofFourth.has(topOf(verdict.from)));
     expect(added.map((verdict) => `${verdict.of} from ${verdict.from}`)).toEqual([
+      'CustomField:invoice__c.due_date__c from Layout:invoice__c-invoice layout',
       'CustomField:invoice__c.amount__c from ApexClass:invoicecolumns#method:invoiceswithamounts()',
+      'CustomField:invoice__c.amount__c from Layout:invoice__c-invoice layout',
       'QuickAction:invoice__c.new_line from Flow:invoice_desk_actions#element:add_a_line',
       'WorkflowOutboundMessage:invoice__c.notify_ledger from Flow:invoice_ledger_notice#element:tell_the_ledger',
     ]);
@@ -2300,6 +2316,10 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'delete Flow': 'refused',
   'delete Flow text': 'breaks',
   'delete Flow action WorkflowOutboundMessage': 'breaks',
+  'delete Layout listed-field': 'reached',
+  'delete Layout related-list': 'reached',
+  'delete Layout related-record': 'reached',
+  'delete Layout sort': 'reached',
   'delete LightningComponentBundle import': 'refused',
   'delete LightningComponentBundle tag': 'refused',
   'delete NamedCredential credential': 'refused',
@@ -2322,6 +2342,7 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'type EmailTemplate merge-field': 'reached',
   'type FieldSet listed-field': 'reached',
   'type Flow': 'refused',
+  'type Layout listed-field': 'reached',
   'type LightningComponentBundle attribute': 'reached',
   'type Profile permission': 'reached',
   'type WorkflowOutboundMessage listed-field': 'reached',
