@@ -85,6 +85,8 @@ export interface MetadataRecord {
   readonly twice?: ReadonlySet<string>;
   /** The fields whose value its file gives the type `xsd:string`, folded (decision record 0224). */
   readonly asText?: ReadonlySet<string>;
+  /** The fields whose value its file gives no type, folded (decision record 0224). */
+  readonly noType?: ReadonlySet<string>;
   /**
    * The source defines the record in more than one place, also under a name that differs only in case, and this is
    * the definition that is read (decision record 0214). Which definition the org holds is not known here, so no value
@@ -110,7 +112,10 @@ interface HeldTexts {
   readonly texts: readonly string[];
   /** The names of the records that hold each text, in the order of `texts` (decision record 0171). */
   readonly records: readonly (readonly string[])[];
-  /** A record that can be read is not in the snapshot, or no record that can be read gives the field a value. */
+  /**
+   * A record that can be read is not in the snapshot, no record that can be read gives the field a value, or one
+   * gives a field that no file defines a value of no type, which can be a text (decision record 0224).
+   */
   readonly unknown: boolean;
   /**
    * The file of the field says that it holds a text. Otherwise no file that was read defines the field, and only the
@@ -533,13 +538,18 @@ export function buildApexSchema(
       const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
       const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
       const texts = new Map<string, string[]>();
+      // A value of no type, of a field that no file defines: nothing says whether it is a text, so it is not read,
+      // and the field can hold a text that is not known.
+      let loose = false;
       for (const one of read) {
+        if (!byFile && one.noType?.has(folded) === true) loose = true;
         const value = ofText(one) ? one.values.get(folded) : undefined;
         if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
       }
       // A record the code names that the snapshot does not hold, or makes, can hold any text.
       const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
-      return { texts: [...texts.keys()], records: [...texts.values()], unknown: missing || texts.size === 0, byFile };
+      const unknown = missing || loose || texts.size === 0;
+      return { texts: [...texts.keys()], records: [...texts.values()], unknown, byFile };
     },
     meeting: (type, conditions) => {
       const records = held.records.get(foldName(type));

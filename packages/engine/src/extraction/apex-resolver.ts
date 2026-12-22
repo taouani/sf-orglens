@@ -537,6 +537,12 @@ const REQUEST = 'httprequest';
 /** The methods of `String` that give a text, beside `valueOf`, which every primitive type has. */
 const TEXT_METHODS: ReadonlySet<string> = new Set(['escapesinglequotes', 'format', 'join']);
 
+/**
+ * The methods of a text that give the text changed in a way that keeps its names (`Resolver.ofText`). Of the types of
+ * Salesforce only a text has a method of one of these names.
+ */
+const KEEPS_NAMES: ReadonlySet<string> = new Set(['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart']);
+
 /** Whether a type is `Object`, which every value is of. */
 function isObjectType(type: Type): boolean {
   return type.k === 'prim' && type.name === 'object';
@@ -4785,7 +4791,11 @@ class Resolver implements ApexResolver {
           }
           if (method === 'valueof' && PRIMITIVES.has(named) && named !== 'object') return { type: prim(named) };
         }
-        if (type.k === 'prim' && type.name === 'string') return Resolver.ofText(target, method, values);
+        // A value that holds texts and is of no type known here, as a field of custom metadata that no file defines
+        // (decision record 0224), is a text where the code calls a method on it that only a text has (`KEEPS_NAMES`).
+        // Any other method of it gives nothing, as before.
+        const isText = (type.k === 'prim' && type.name === 'string') || target.texts !== undefined;
+        if (isText) return Resolver.ofText(target, method, values);
         return VALUE;
       }
     }
@@ -5023,7 +5033,7 @@ class Resolver implements ApexResolver {
           return undefined;
       }
     })();
-    if (!['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart'].includes(method)) return VALUE;
+    if (!KEEPS_NAMES.has(method)) return VALUE;
     // The text of a parameter in it is no longer the parameter as it is (decision record 0170).
     const all = changed === undefined ? undefined : distinct(changed.map(reshaped));
     return all === undefined ? { type } : { type, texts: all };
@@ -5694,10 +5704,8 @@ class Resolver implements ApexResolver {
           : [{ param: subject, record: true, is: true, values: records, folded: true }],
       );
     });
-    return {
-      type: held.byFile ? prim('string') : value.type,
-      texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts),
-    };
+    const all = distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts);
+    return held.byFile ? { type: prim('string'), texts: all } : { ...value, texts: all };
   }
 
   /** `fieldSets.getMap().get(name)` of a describe: a text names a field set of the object (decision record 0092). */

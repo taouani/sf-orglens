@@ -81,7 +81,7 @@ const written = (): ApexSource => {
     '<referenceTo>EntityDefinition</referenceTo>',
     '<type>MetadataRelationship</type>',
   );
-  // `Loose__c` has no file: nothing says what it holds.
+  // `Loose__c` has no file: only the files of the records say that its values are texts.
   record(source, 'Warm', {
     Aim__c: 'Red__c',
     Hue__c: 'warm',
@@ -624,14 +624,19 @@ describe('a field of a custom metadata type that no file of the snapshot defines
    * What each method of `Sorter` reads by a name in a text: a field of `Swatch__c`, with the tier and the step, or the
    * object, with the tier. And the methods `take` it calls.
    */
-  const read = (members: readonly string[], more: (source: ApexSource) => void): Record<string, string[]> => {
+  const read = (
+    members: readonly string[],
+    more: (source: ApexSource) => void,
+    errors: readonly string[] = [],
+  ): Record<string, string[]> => {
     const source = written();
     source.field('Swatch__c', 'Black__c', '<type>Text</type>');
     source.field('Swatch__c', 'White__c', '<type>Text</type>');
     more(source);
     source.apexClass('Sorter', ['public class Sorter {', ...members.map((line) => `    ${line}`), '}', ''].join('\n'));
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
-    expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+    const failed = analysis.issues.filter((issue) => issue.severity === 'error');
+    expect(failed.map((issue) => issue.code)).toEqual(errors);
     const found: Record<string, string[]> = {};
     for (const component of analysis.components) {
       const method = /^ApexClass:sorter#method:([a-z0-9]+)\(/.exec(component.key)?.[1];
@@ -656,27 +661,37 @@ describe('a field of a custom metadata type that no file of the snapshot defines
   /** A method that reads the field of `Swatch__c` that one record names in `Path__c`. */
   const one = (name: string, of: string): string =>
     `void ${name}(Swatch__c s) { s.get(Tint_Rule__mdt.${of}.Path__c); }`;
-  /** `Path__c`, `Plain__c`, `Mark__c` and `Weight__c` have no file. Each record says what it holds in them. */
+  /**
+   * `Path__c`, `Plain__c`, `Mark__c`, `Weight__c` and `Blend__c` have no file. Each record says what it holds in
+   * them, and each has a hue, which has a file, so that a condition on the hue can leave it out.
+   */
   const records = (source: ApexSource): void => {
-    record(source, 'Lone', { Path__c: 'Black__c', Plain__c: 'White__c', Mark__c: 'true', Weight__c: '2' });
-    record(source, 'Trio', { Path__c: 'White__c', Plain__c: null });
+    const hue: Pair = ['Hue__c', 'plain'];
+    record(source, 'Lone', {
+      Path__c: 'Black__c',
+      Plain__c: 'White__c',
+      Mark__c: 'true',
+      Weight__c: '2',
+      Hue__c: 'plain',
+    });
+    record(source, 'Trio', { Path__c: 'White__c', Plain__c: null, Hue__c: 'plain' });
     // Files that no org hands out. A value that is a number, where the other records hold a text, also of a field
     // that has a file.
-    record(source, 'Stray', [
-      ['Path__c', 'Grey__c', DOUBLE],
-      ['Aim__c', 'Black__c', DOUBLE],
-    ]);
+    record(source, 'Stray', [['Path__c', 'Grey__c', DOUBLE], ['Aim__c', 'Black__c', DOUBLE], hue]);
     // Two values of one field, of which the first is the value of the field.
-    record(source, 'Solo', [
-      ['Path__c', 'Red__c', DOUBLE],
-      ['Path__c', 'Blue__c', STRING],
-    ]);
-    record(source, 'Quad', [
-      ['Path__c', 'Green__c', STRING],
-      ['Path__c', 'Red__c', DOUBLE],
-    ]);
+    record(source, 'Solo', [['Path__c', 'Red__c', DOUBLE], ['Path__c', 'Blue__c', STRING], hue]);
+    record(source, 'Quad', [['Path__c', 'Green__c', STRING], ['Path__c', 'Red__c', DOUBLE], hue]);
+    // A value of no type beside a text.
+    record(source, 'Pale', [['Blend__c', 'Black__c', STRING], hue]);
+    // The same record gives a field that has a file a value of no type, which is a text by the file of the field.
+    record(source, 'Faint', [['Blend__c', 'White__c', ''], ['Aim__c', 'White__c', ''], hue]);
   };
   const probable = (...fields: string[]): string[] => fields.map((field) => `${field} probable metadata`);
+  /**
+   * Conditions that no record can meet: each record of `records` has another hue, and each other record another aim. A
+   * record that gives a field no value can meet any condition on it (decision record 0223).
+   */
+  const NONE = `WHERE Hue__c = 'none' AND Aim__c = 'none'`;
   /** Nothing says which field the code reads: a part that is not known is a `possible` reference to the object. */
   const NOT_SAID = ['the object possible'];
 
@@ -699,6 +714,13 @@ describe('a field of a custom metadata type that no file of the snapshot defines
         one('stray', `getInstance('Stray')`),
         one('second', `getInstance('Solo')`),
         one('first', `getInstance('Quad')`),
+        each('mixed', 'Blend__c'),
+        `void typed(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Pale').Blend__c); }`,
+        `void loose(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Faint').Blend__c); }`,
+        // No record can meet both conditions, so the query gives none.
+        `void unlit(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Weight__c FROM Tint_Rule__mdt ${NONE}]) s.get(rule.Weight__c); }`,
+        `void unseen(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) s.get(rule.Path__c); }`,
+        `void unseenfile(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt ${NONE}]) s.get(rule.Aim__c); }`,
       ],
       records,
     );
@@ -720,10 +742,20 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     expect(found['untyped']).toEqual(NOT_SAID);
     expect(found['flag']).toEqual(NOT_SAID);
     expect(found['number']).toEqual(NOT_SAID);
+    // Beside a record that gives the field a text, a value of no type is still not read: it can be a text, so a part
+    // of what the code reads is not known. The record that gives the text alone leaves nothing open.
+    expect(found['mixed']).toEqual([...probable('black__c'), ...NOT_SAID]);
+    expect(found['typed']).toEqual(probable('black__c'));
+    expect(found['loose']).toEqual(NOT_SAID);
+    // A query that gives no record reads nothing by a field whose values are texts. Of a field that nothing says
+    // holds a text, the query says nothing, as before.
+    expect(found['unseenfile']).toEqual([]);
+    expect(found['unseen']).toEqual([]);
+    expect(found['unlit']).toEqual(NOT_SAID);
     // `Depth__c` is a number by its file, though the file of each record writes its value as a text, and `Aim__c` is
-    // a text by its file, though `Stray` writes its value as a number.
+    // a text by its file, though `Stray` writes its value as a number and `Faint` gives it no type.
     expect(found['byfile']).toEqual(NOT_SAID);
-    expect(found['withfile']).toEqual(probable('black__c', ...EVERY).sort());
+    expect(found['withfile']).toEqual(probable('black__c', ...EVERY, 'white__c').sort());
   });
 
   it('leaves the type of such a field not known, so that no method is chosen by it', () => {
@@ -734,7 +766,12 @@ describe('a field of a custom metadata type that no file of the snapshot defines
         'void take(Decimal count) {}',
         `void nofile() { take(Tint_Rule__mdt.getInstance('Lone').Path__c); }`,
         `void flag() { take(Tint_Rule__mdt.getInstance('Lone').Mark__c); }`,
+        // A method that only a text has says nothing of a value that holds no text.
+        `void trimmed() { take(Tint_Rule__mdt.getInstance('Lone').Mark__c.trim()); }`,
         `void withfile() { take(Tint_Rule__mdt.getInstance('Warm').Aim__c); }`,
+        // No record can meet both conditions, so the query gives none.
+        `void none() { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Path__c); }`,
+        `void nonefile() { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Aim__c); }`,
       ],
       records,
     );
@@ -742,7 +779,50 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     const any = ['calls take(boolean) probable', 'calls take(decimal) probable', 'calls take(string) probable'];
     expect(found['nofile']).toEqual(any);
     expect(found['flag']).toEqual(any);
+    expect(found['trimmed']).toEqual(any);
+    expect(found['none']).toEqual(any);
     expect(found['withfile']).toEqual(['calls take(string) confirmed']);
+    expect(found['nonefile']).toEqual(['calls take(string) confirmed']);
+  });
+
+  it('takes a method that only a text has for the word of the code that the field is one', () => {
+    const kept = ['trim()', 'toLowerCase()', 'toUpperCase()', `removeEnd('x')`, `removeStart('x')`];
+    const members = [
+      ...kept.map(
+        (call, index) =>
+          `void kept${String(index)}(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt]) s.get(rule.Path__c.${call}); }`,
+      ),
+      // A method that a text has and that keeps no name, and one that nothing known has.
+      `void cut(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.substring(1)); }`,
+      `void other(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.shade()); }`,
+    ];
+    const mapping = (source: ApexSource): void => {
+      record(source, 'Lone', { Path__c: ' Black__c ' });
+      record(source, 'Trio', { Path__c: 'White__c' });
+    };
+    const without = read(members, mapping);
+    const withFile = read(members, (source) => {
+      source.field('Tint_Rule__mdt', 'Path__c', '<type>Text</type>');
+      mapping(source);
+    });
+    for (const index of kept.keys()) {
+      expect(without[`kept${String(index)}`]).toEqual(probable('black__c', 'white__c'));
+    }
+    expect(without['cut']).toEqual(NOT_SAID);
+    expect(without['other']).toEqual(NOT_SAID);
+    expect(without).toEqual(withFile);
+  });
+
+  it('reads a field whose file cannot be read as one that has no file', () => {
+    const found = read(
+      [each('nofile', 'Path__c')],
+      (source) => {
+        source.fieldFile('Tint_Rule__mdt', 'Path__c', '<CustomField');
+        records(source);
+      },
+      ['XML_MALFORMED'],
+    );
+    expect(found['nofile']).toEqual(probable('black__c', 'green__c', 'white__c'));
   });
 
   it('follows the names into a query and a get of a record as it does with the files of the fields', () => {

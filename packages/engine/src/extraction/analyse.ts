@@ -1134,9 +1134,11 @@ export function analyseSource(
         const all = records.get(of) ?? [];
         const twice = reading.twice === undefined ? {} : { twice: reading.twice };
         const asText = reading.asText === undefined ? {} : { asText: reading.asText };
+        const noType = reading.noType === undefined ? {} : { noType: reading.noType };
         // A record of a second place, by its name or by a name that differs only in case.
         const unsure = elsewhere.has(foldName(name)) || collided.has(key) ? { elsewhere: true as const } : {};
-        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...asText, ...unsure });
+        const typed = { ...asText, ...noType };
+        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...typed, ...unsure });
         records.set(of, all);
       }
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);

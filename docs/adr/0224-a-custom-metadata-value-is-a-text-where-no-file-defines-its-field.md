@@ -50,13 +50,18 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
    `extraction/custom-metadata.ts` fills). Everything else is as records 0092, 0171, 0220 and 0223 say of a text field:
    which records are read, a part that is not known where no record that is read gives the field a value, the tier
    `probable` at most and the step `metadata`. A value of another type is no value of the field, so a field that every
-   record gives a flag or a number is a text that is not known, as before. A field that a file defines is read by its
-   file, whatever the files of the records say: a number stays a number where a record writes it as a text.
+   record gives a flag or a number is a text that is not known, as before, also where the conditions of a query leave no
+   record. A field that a file defines is read by its file, whatever the files of the records say: a number stays a
+   number where a record writes it as a text, and a text is a text where a record writes it as a number or with no type.
 2. **The type of the field in the code stays not known** (`byFile` of what `held` gives, read by `heldIn` of
-   `extraction/apex-resolver.ts`). A relationship to a record of another type is written as `xsd:string` too, and the
-   code reads it as an id. So a call that hands the field to a method is not chosen among methods of one name by it:
-   each method that fits by the number of arguments is `probable`, as before. A field that its file calls a text is a
-   `String`, as before.
+   `extraction/apex-resolver.ts`, which adds the texts to the value the field had). A relationship to a record of
+   another type is written as `xsd:string` too, and the code reads it as an id. So a call that hands the field to a
+   method is not chosen among methods of one name by it: each method that fits by the number of arguments is `probable`,
+   as before. A field that its file calls a text is a `String`, as before. A method that only a text has says that the
+   value is one: `trim`, `toLowerCase`, `toUpperCase`, `removeEnd` and `removeStart` of a value that holds texts give
+   its texts changed, as they do of a `String` (`KEEPS_NAMES`, records 0090 and 0170), whatever type the value is known
+   by. No other type of Salesforce has a method of one of those names. The call still counts as one on a value of no
+   known class, which a method of that name of a class of the snapshot could run for (record 0156).
 3. **The record.** A value of such a field that the file of the record gives the type `xsd:string` is read as point 10
    of record 0065 reads a text, with the way `text` and at `probable`: two names joined by a dot are the field where a
    file of the snapshot defines it, and one name is a field of an object that the same record names in a relationship to
@@ -70,11 +75,15 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
    and with "It is not read." otherwise. One name gives no warning: a field as an account shows it that a file of the
    snapshot defines on the contact. It is the same field as a text and as a relationship to a field, and no object and
    no record is named so.
-5. **A value of no type** is not said to be a text by its file. Of a field without a file it is read as before: not by
-   Apex, and with the warning of record 0158 where it is one name or two. Salesforce writes the type of each value, as
-   far as is known, so only a file written by hand holds such a value.
-6. **Where two values stand for one field**, which Salesforce does not write, the first is the value of the field, as
-   before, and its type says whether it is a text.
+5. **A value of no type** is not said to be a text by its file. Of a field without a file it is not read as one: the
+   record gives the warning of record 0158 where it is one name or two, and Apex does not take it for a value of the
+   field. It can be a text all the same. So where another record gives the field a text, and the code reads the field of
+   a record that gives it a value of no type, a part that is not known stands beside the texts (`noType` of a record),
+   as where a record is not in the snapshot. Where no record gives the field a text, nothing changes. Salesforce writes
+   the type of each value, as far as is known, so only a file written by hand holds such a value.
+6. **Where two values stand for one field**, which Salesforce does not write, the first is the value of the field for
+   Apex, as before, and its type says whether it is a text. The record itself reads each of the two by its own type, as
+   it read each before.
 7. **Not done.**
    - A condition of a query on a field that no file defines is still not read (point 6 of record
      [0223](0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)): the query gives every record. A
@@ -97,7 +106,12 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
      repository that lacks the files of fields of text that hold one name each keeps most of its warnings, and its
      answers stay not complete.
    - Nothing asks an org for the fields that a repository lacks. A repository that tracks an org is analysed from its
-     own files.
+     own files. Where a snapshot of an org lacks the file of a field, the description of its object is not asked what
+     the field is either: the value is read by the file of the record, as in a repository.
+   - A use of such a field that needs its type and is none of the five methods of point 2 is not followed as with the
+     file. The tests and the two reviews of this change found no other such use among about thirty they tried, from a
+     local variable and a cast to `String.format`, a list, a set and a method that is handed the text. A use nobody
+     tried can differ.
 
 ## Consequences
 
@@ -105,11 +119,15 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
   is followed at `probable` with the step `metadata`, by a query in brackets, `getAll().values()`, `getInstance` and
   `getAll().get`. A value of no type, of `xsd:boolean` or of `xsd:double` is not, nor is the value of a record the
   snapshot lacks, a second value after a first that is a number, or a field that its file calls a number though its
-  records write it as a text. A text field with a file is read though a record writes its value as a number. A condition
-  on a field without a file keeps every record. A call that hands such a field to one of three methods of a name is
-  `probable` to each, and `confirmed` to the one that takes a text where the field has a file. A class that keeps the
-  names in a list it hands to a method, and in the lists of a map that it joins into a query, reads the same fields
-  without the files of the two text fields as with them.
+  records write it as a text. A value of no type beside a text of another record leaves a part that is not known, and
+  the record that gives the text alone leaves none. A text field with a file is read though a record writes its value as
+  a number or with no type. A condition on a field without a file keeps every record, and a query whose conditions no
+  record can meet reads nothing by such a field. A call that hands such a field to one of three methods of a name is
+  `probable` to each, also where the query gives no record, and `confirmed` to the one that takes a text where the field
+  has a file. Each of the five methods of point 2 gives the fields that the texts name, and a method that keeps no name
+  and one that nothing has give a part that is not known, without the file as with it. A class that keeps the names in a
+  list it hands to a method, and in the lists of a map that it joins into a query, reads the same fields without the
+  files of the two text fields as with them. A field whose file cannot be read is read as one that has none.
 - `extraction-configuration.test.ts` holds the record: two names that are a field, two that are none and give no
   warning, a field as an account shows it, with no warning where the source holds it and with one where it does not, a
   field of the object that a relationship of the record names, which is a reference and a warning, the warning for one
@@ -125,8 +143,10 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
   type, and its key does not move.
 - A snapshot of an org is read as before where it holds the file of each field of a type. Where it does not, as for a
   field that a retrieve left out, it is read as a repository is.
-- What Apex reads through the texts of such a field is found on a repository that lacks the file as on the org, and more
-  can be found: the names of records that a condition of a query leaves out in the org (point 7). What a record itself
-  names through a relationship whose file is missing is not found, as before, and the warning says so.
+- What Apex reads through the texts of such a field is found on a repository that lacks the file as on the org, as far
+  as the uses go that were tried (point 7), and more can be found there: a call that the type of the field would choose
+  is `probable` to each method it can be (point 2), and the names of records that a condition of a query leaves out in
+  the org are read too (point 7). What a record itself names through a relationship whose file is missing is not found,
+  as before, and the warning says so.
 - `docs/cli.md` and `CLAUDE.md` say what is read. No shape of the JSON changes: the references are of the kinds, ways
   and tiers that existed, and the warning keeps its code and its details. Its message has a second ending.

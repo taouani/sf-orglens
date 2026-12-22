@@ -46,6 +46,9 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
   // The fields whose value, the first where a file gives two, the file gives the type `xsd:string`. Where no file
   // that was read defines the field, nothing else says that it holds a text (decision record 0224).
   const asText = new Set<string>();
+  // The fields whose value, the first again, the file gives no type. Of a field that no file defines, nothing says
+  // whether such a value is a text.
+  const noType = new Set<string>();
   for (const one of childrenOf(element, 'values')) {
     // A field without a value gives nothing. Salesforce writes an element for each field a record leaves out, and
     // the public codebases hold such elements with a value that is nil. They are no reference.
@@ -65,6 +68,7 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     if (first === undefined) {
       record.set(folded, text);
       if (typed) asText.add(folded);
+      else if (value !== null && typeOf(value) === undefined) noType.add(folded);
     } else if (first !== text) twice.add(folded);
     const names = value !== null && isText(value) ? reader.namesIn(value) : null;
     if (names !== null) {
@@ -82,5 +86,6 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     values: record,
     ...(twice.size === 0 ? {} : { twice }),
     ...(asText.size === 0 ? {} : { asText }),
+    ...(noType.size === 0 ? {} : { noType }),
   };
 }
