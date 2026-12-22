@@ -57,11 +57,17 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
    `extraction/apex-resolver.ts`, which adds the texts to the value the field had). A relationship to a record of
    another type is written as `xsd:string` too, and the code reads it as an id. So a call that hands the field to a
    method is not chosen among methods of one name by it: each method that fits by the number of arguments is `probable`,
-   as before. A field that its file calls a text is a `String`, as before. A method that only a text has says that the
-   value is one: `trim`, `toLowerCase`, `toUpperCase`, `removeEnd` and `removeStart` of a value that holds texts give
-   its texts changed, as they do of a `String` (`KEEPS_NAMES`, records 0090 and 0170), whatever type the value is known
-   by. No other type of Salesforce has a method of one of those names. The call still counts as one on a value of no
-   known class, which a method of that name of a class of the snapshot could run for (record 0156).
+   as before. A field that its file calls a text is a `String`, as before. Two things the code does with a value that
+   holds texts and is of no type known here are read as of a text. The first is a method that only a text has: `trim`,
+   `toLowerCase`, `toUpperCase`, `removeEnd` and `removeStart` of such a value give its texts changed, as they do of a
+   `String` (`KEEPS_NAMES`, records 0090 and 0170). No other type of Salesforce has a method of one of those names. The
+   call still counts as one on a value of no known class, which a method of that name of a class of the snapshot could
+   run for (record 0156). The second is `+`: with such a value on either side it gives a text, as `+` with a text does,
+   since a text and an id make a text with whatever stands beside them. The texts of the two sides are put together, a
+   side that holds none is a part that is not known, and a name that two texts make is of the step `built`, with the
+   files as without. A value of a type with a name is left alone, also where it holds texts: a class that the snapshot
+   does not hold can have a method of such a name of its own. Any other operator gives what it gave: a comparison of two
+   such fields is a flag, and `+` of two values that hold no text says nothing.
 3. **The record.** A value of such a field that the file of the record gives the type `xsd:string` is read as point 10
    of record 0065 reads a text, with the way `text` and at `probable`: two names joined by a dot are the field where a
    file of the snapshot defines it, and one name is a field of an object that the same record names in a relationship to
@@ -108,10 +114,11 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
    - Nothing asks an org for the fields that a repository lacks. A repository that tracks an org is analysed from its
      own files. Where a snapshot of an org lacks the file of a field, the description of its object is not asked what
      the field is either: the value is read by the file of the record, as in a repository.
-   - A use of such a field that needs its type and is none of the five methods of point 2 is not followed as with the
-     file. The tests and the two reviews of this change found no other such use among about thirty they tried, from a
-     local variable and a cast to `String.format`, a list, a set and a method that is handed the text. A use nobody
-     tried can differ.
+   - A use of such a field that needs its type and is neither of the two of point 2 is not followed as with the file.
+     None is known. The tests and the three reviews of this change tried about forty uses, from a local variable and a
+     cast to `String.format`, a list, a set and a method that is handed the text. The third review found one that
+     differed, `+` of two such fields, which point 2 follows now, with `+` of one such field and any other value. A use
+     nobody tried can differ.
 
 ## Consequences
 
@@ -125,9 +132,16 @@ any of them. "No file" means no file that the snapshot read: a file of a field t
   record can meet reads nothing by such a field. A call that hands such a field to one of three methods of a name is
   `probable` to each, also where the query gives no record, and `confirmed` to the one that takes a text where the field
   has a file. Each of the five methods of point 2 gives the fields that the texts name, and a method that keeps no name
-  and one that nothing has give a part that is not known, without the file as with it. A class that keeps the names in a
-  list it hands to a method, and in the lists of a map that it joins into a query, reads the same fields without the
-  files of the two text fields as with them. A field whose file cannot be read is read as one that has none.
+  and one that nothing has give a part that is not known, without the file as with it. One of the five on such a field
+  makes it a text for the choice of a method, also where the conditions of the query leave no record, and on a flag
+  without a file it says nothing. A value of a class that the snapshot does not hold, which holds no text or the empty
+  one of `null`, is no text by such a method: the call stays `probable` to each method. Two such fields that the code
+  joins with `+` give the field that the two halves name, directly, through two local variables and in the text of a
+  query, with the step `built`. `+` of such a field and a value that holds no text, on either side, is a text with a
+  part that is not known, for the choice of a method and in the text of a query, where a name ends at that part. Each is
+  the same with the files of the fields. `+` of two values that hold no text, of two numbers and a comparison of two
+  such fields are as before. A second value of no type after a first that is a text leaves no part that is not known. A
+  name that can be a child relationship keeps what it held beside the texts.
 - `extraction-configuration.test.ts` holds the record: two names that are a field, two that are none and give no
   warning, a field as an account shows it, with no warning where the source holds it and with one where it does not, a
   field of the object that a relationship of the record names, which is a reference and a warning, the warning for one

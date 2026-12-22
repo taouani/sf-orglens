@@ -1054,10 +1054,10 @@ map of fields that its class keeps is not read. A field of a record of a custom 
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision
 record 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not
 each of its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not
-known where a record gives it a value of no type. Its type in the code stays not known, but where the code calls a
-method on it that only a text has, such as `trim` (decision record 0224). Where a query in brackets gives the records,
-they are those that can meet the conditions of its `WHERE` that `AND` joins and that compare a text field, a picklist, a
-checkbox or `DeveloperName` with a literal value (decision record
+known where a record gives it a value of no type. Its type in the code stays not known. Where the records give it such a
+value, a method that only a text has, such as `trim`, and a `+` with it are read as of a text (decision record 0224).
+Where a query in brackets gives the records, they are those that can meet the conditions of its `WHERE` that `AND` joins
+and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal value (decision record
 [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)). A query in a text, and any other
 condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
 reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of

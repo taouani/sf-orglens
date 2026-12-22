@@ -4011,9 +4011,13 @@ class Resolver implements ApexResolver {
         const right = this.ev(expr.right);
         if (expr.op === '??') return this.either(left, right, { a: expr.left, b: expr.right });
         const type = Resolver.operation(expr.op, left.type, right.type);
+        // A value of no type known here that holds texts, as a field of custom metadata that no file defines
+        // (decision record 0224), is a text or an id: `+` with it gives a text, as `+` with a text does.
+        const held = (one: Value): boolean => one.type.k === 'other' && one.texts !== undefined;
+        const text = held(left) || held(right) ? prim('string') : type;
         // `'SELECT ' + fields + ' FROM Invoice__c'` puts texts together.
-        if (expr.op.trim() !== '+' || type.k !== 'prim' || type.name !== 'string') return { type };
-        return { type, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
+        if (expr.op.trim() !== '+' || text.k !== 'prim' || text.name !== 'string') return { type };
+        return { type: text, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
       }
       case 'unary': {
         const steps = expr.op.includes('++') || expr.op.includes('--');
@@ -4793,9 +4797,10 @@ class Resolver implements ApexResolver {
         }
         // A value that holds texts and is of no type known here, as a field of custom metadata that no file defines
         // (decision record 0224), is a text where the code calls a method on it that only a text has (`KEEPS_NAMES`).
-        // Any other method of it gives nothing, as before.
-        const isText = (type.k === 'prim' && type.name === 'string') || target.texts !== undefined;
-        if (isText) return Resolver.ofText(target, method, values);
+        // Any other method of it gives nothing, as before. A value of a type with a name, as a class that the
+        // snapshot does not hold, can have a method of such a name of its own.
+        const heldTexts = type.k === 'other' && target.texts !== undefined;
+        if ((type.k === 'prim' && type.name === 'string') || heldTexts) return Resolver.ofText(target, method, values);
         return VALUE;
       }
     }

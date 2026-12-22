@@ -685,6 +685,8 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     record(source, 'Pale', [['Blend__c', 'Black__c', STRING], hue]);
     // The same record gives a field that has a file a value of no type, which is a text by the file of the field.
     record(source, 'Faint', [['Blend__c', 'White__c', ''], ['Aim__c', 'White__c', ''], hue]);
+    // A text and then a value of no type: the first is the value of the field.
+    record(source, 'Wane', [['Blend__c', 'Black__c', STRING], ['Blend__c', 'Grey__c', ''], hue]);
   };
   const probable = (...fields: string[]): string[] => fields.map((field) => `${field} probable metadata`);
   /**
@@ -717,6 +719,7 @@ describe('a field of a custom metadata type that no file of the snapshot defines
         each('mixed', 'Blend__c'),
         `void typed(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Pale').Blend__c); }`,
         `void loose(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Faint').Blend__c); }`,
+        `void twofold(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Wane').Blend__c); }`,
         // No record can meet both conditions, so the query gives none.
         `void unlit(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Weight__c FROM Tint_Rule__mdt ${NONE}]) s.get(rule.Weight__c); }`,
         `void unseen(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) s.get(rule.Path__c); }`,
@@ -747,6 +750,7 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     expect(found['mixed']).toEqual([...probable('black__c'), ...NOT_SAID]);
     expect(found['typed']).toEqual(probable('black__c'));
     expect(found['loose']).toEqual(NOT_SAID);
+    expect(found['twofold']).toEqual(probable('black__c'));
     // A query that gives no record reads nothing by a field whose values are texts. Of a field that nothing says
     // holds a text, the query says nothing, as before.
     expect(found['unseenfile']).toEqual([]);
@@ -772,6 +776,17 @@ describe('a field of a custom metadata type that no file of the snapshot defines
         // No record can meet both conditions, so the query gives none.
         `void none() { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Path__c); }`,
         `void nonefile() { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Aim__c); }`,
+        // A method that only a text has says that the value is one, also where the query gives no record.
+        `void nonetrim() { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Path__c.trim()); }`,
+        // A plus with a value that holds texts gives a text, on either side. Two values that hold none say nothing of
+        // what it makes of them, two numbers add up, and a comparison of two such fields is a flag.
+        `void summed() { take(Blender.make() + Blender.make()); }`,
+        `void before() { take(Tint_Rule__mdt.getInstance('Lone').Path__c + Blender.make()); }`,
+        `void after() { take(Blender.make() + Tint_Rule__mdt.getInstance('Lone').Path__c); }`,
+        `void added() { take(5 + 6); }`,
+        `void same() { Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance('Lone'); take(rule.Path__c == rule.Path__c); }`,
+        // A class that the snapshot does not hold can have a method of that name of its own.
+        `void outside(Boolean flag) { Tinter one = null; if (flag) one = Blender.make(); take(one.trim()); }`,
       ],
       records,
     );
@@ -783,6 +798,13 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     expect(found['none']).toEqual(any);
     expect(found['withfile']).toEqual(['calls take(string) confirmed']);
     expect(found['nonefile']).toEqual(['calls take(string) confirmed']);
+    expect(found['nonetrim']).toEqual(['calls take(string) confirmed']);
+    expect(found['outside']).toEqual(any);
+    expect(found['summed']).toEqual(any);
+    expect(found['before']).toEqual(['calls take(string) confirmed']);
+    expect(found['after']).toEqual(['calls take(string) confirmed']);
+    expect(found['added']).toEqual(['calls take(decimal) confirmed']);
+    expect(found['same']).toEqual(['calls take(boolean) confirmed']);
   });
 
   it('takes a method that only a text has for the word of the code that the field is one', () => {
@@ -811,6 +833,55 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     expect(without['cut']).toEqual(NOT_SAID);
     expect(without['other']).toEqual(NOT_SAID);
     expect(without).toEqual(withFile);
+  });
+
+  it('takes a plus with such a field for one that makes a text', () => {
+    const rule = `Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance('Lone');`;
+    const members = [
+      `void direct(Swatch__c s) { ${rule} s.get(rule.Head__c + rule.Tail__c); }`,
+      `void named(Swatch__c s) { ${rule} String name = rule.Head__c + rule.Tail__c; s.get(name); }`,
+      `Swatch__c asked() { ${rule} return Database.query('SELECT ' + (rule.Head__c + rule.Tail__c) + ' FROM Swatch__c'); }`,
+      // A value that holds no text is a part that is not known beside the text, on either side of the plus.
+      `void flagged(Swatch__c s) { ${rule} s.get(rule.Head__c + rule.Mark__c); }`,
+      `Swatch__c after() { ${rule} return Database.query('SELECT ' + (rule.Head__c + Blender.make()) + ' FROM Swatch__c'); }`,
+      `Swatch__c before() { ${rule} return Database.query('SELECT ' + (Blender.make() + rule.Tail__c) + ' FROM Swatch__c'); }`,
+    ];
+    const mapping = (source: ApexSource): void => {
+      record(source, 'Lone', { Head__c: 'Bl', Tail__c: 'ack__c', Mark__c: 'true' });
+    };
+    const without = read(members, mapping);
+    const withFiles = read(members, (source) => {
+      source.field('Tint_Rule__mdt', 'Head__c', '<type>Text</type>');
+      source.field('Tint_Rule__mdt', 'Tail__c', '<type>Text</type>');
+      mapping(source);
+    });
+    // A name that the code puts together of two texts is of the step `built`, whatever holds the two.
+    expect(without['direct']).toEqual(['black__c probable built']);
+    expect(without['named']).toEqual(['black__c probable built']);
+    expect(without['asked']).toEqual(['black__c probable built', 'the object probable']);
+    expect(without['flagged']).toEqual(NOT_SAID);
+    // The name ends at the part that is not known, and one that begins with it is not read.
+    expect(without['after']).toEqual(['bl probable metadata', 'the object possible', 'the object probable']);
+    expect(without['before']).toEqual(['the object possible', 'the object probable']);
+    expect(without).toEqual(withFiles);
+  });
+
+  it('keeps what a name that can be a child relationship held', () => {
+    // A name that is built like no custom field, which only a file written by hand gives a value.
+    const source = written();
+    record(source, 'Lone', [['Shades', 'Black__c', STRING]]);
+    source.apexClass(
+      'Sorter',
+      [
+        'public class Sorter {',
+        `    void listed() { for (SObject one : Tint_Rule__mdt.getInstance('Lone').Shades) {} }`,
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    const paths = analysis.issues.filter((issue) => issue.code === 'PATH_NOT_FOLLOWED');
+    expect(paths.map((issue) => issue.details?.['endsAt'] ?? null)).toHaveLength(1);
   });
 
   it('reads a field whose file cannot be read as one that has no file', () => {
