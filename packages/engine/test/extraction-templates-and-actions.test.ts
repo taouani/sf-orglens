@@ -178,7 +178,7 @@ describe('an email template', () => {
     });
   });
 
-  it('of the Lightning kind names the sender, the org and the related record, and does not follow a field of the recipient nothing defines', async () => {
+  it('of the Lightning kind names the sender, the org, the related record and any other object, and does not follow a field of the recipient nothing defines', async () => {
     const analysis = await analysed(
       withTemplate(
         [
@@ -200,9 +200,10 @@ describe('an email template', () => {
       '1:48 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
       '1:76 reads CustomField:user.email [Email] external merge-field',
       '1:104 reads CustomField:organization.name [Name] external merge-field',
+      // An object that is not the one of the related record (decision record 0229).
+      '2:16 reads CustomField:opportunity.name [Name] external merge-field',
     ]);
     expect(issuesOf(analysis)).toEqual([
-      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: a merge field holds "Opportunity.Name", and the template knows no "Opportunity". It is not read.`,
       `warning MERGE_FIELD_NOT_CLOSED ${TEMPLATE} ${BODY}, line 2: a merge field is not closed. Nothing is read of it.`,
       `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "Recipient" holds, so "FirstName" after it was not followed.`,
     ]);
@@ -303,6 +304,127 @@ describe('an email template', () => {
       '1:48 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
     ]);
     expect(issuesOf(fromOrg)).toEqual([]);
+  });
+
+  it('of the Lightning kind takes a first name for an object where the template names no related record, in each form', async () => {
+    const analysis = await analysed(
+      withTemplate(
+        [
+          '<name>Overdue</name>',
+          '<subject>{{{Invoice__c.Name}}} for {{{Contact.Wick__c}}}</subject>',
+          '<type>custom</type>',
+          '<uiType>SFX</uiType>',
+        ],
+        [
+          'Dear {{{User.FirstName}}}, {{{Invoice__c.Amount__c}}}, {{Invoice__c.Status__c}}, {{{Invoice__c.Account__r.Tier__c}}}.',
+          '{{{Lines}}} {{{Invoice__c.Link}}} {{{Ledger.Total__c}}} {!Invoice__c.Amount__c} {{{$Label.Greeting}}}',
+          '{{{Settings__c.Limit__c}}} {{#each Lines}} {{{Invoice__c.Amount__c +}}}',
+        ].join('\n'),
+        (source) => {
+          source.field('Contact', 'Wick__c', '<type>Text</type>');
+        },
+      ),
+    );
+    expect(told(analysis, TEMPLATE)).toEqual([
+      // The subject, in the file of the metadata.
+      '5:28 reads CustomField:invoice__c.name [Name] external merge-field',
+      '5:51 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+      // The body: a user, the invoice with three braces and with two, and a field of its account.
+      '1:14 reads CustomField:user.firstname [FirstName] external merge-field',
+      '1:42 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
+      '1:69 reads CustomField:invoice__c.status__c [Status__c] resolved merge-field',
+      '1:96 reads CustomField:invoice__c.account__c [Account__r] resolved merge-field',
+      '1:107 reads CustomField:account.tier__c [Tier__c] resolved merge-field',
+      // An object the snapshot does not know, a label it does not hold, and a custom setting.
+      '2:45 reads null [Total__c] unresolved merge-field',
+      '2:91 references null [Greeting] unresolved merge-field',
+      '3:16 reads CustomField:settings__c.limit__c [Limit__c] resolved merge-field',
+      // The form of a template made before Winter '19, which is read after the other.
+      '2:70 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
+    ]);
+    // Every one of them is as certain as in a classic template.
+    const tiers = analysis.components.find((one) => one.key === TEMPLATE)?.references.map((one) => one.confidence);
+    expect(new Set(tiers)).toEqual(new Set(['confirmed']));
+    // A name alone and the link to a record name no field. What is no name is still said.
+    expect(issuesOf(analysis)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: a merge field holds "#each Lines", which is not read as a name.`,
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: a merge field holds "Invoice__c.Amount__c +", which is not read as a name.`,
+    ]);
+
+    // The object of the related record is one of them, and another object beside it is read as well.
+    const related = await analysed(
+      withTemplate(
+        [
+          '<name>Overdue</name>',
+          '<relatedEntityType>Account</relatedEntityType>',
+          '<type>custom</type>',
+          '<uiType>SFX</uiType>',
+        ],
+        '{{{Account.Tier__c}}} {{{Invoice__c.Amount__c}}}',
+      ),
+    );
+    expect(told(related, TEMPLATE)).toEqual([
+      '5:24 references CustomObject:account [Account] external object',
+      '1:12 reads CustomField:account.tier__c [Tier__c] resolved merge-field',
+      '1:37 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
+    ]);
+    expect(issuesOf(related)).toEqual([]);
+
+    // A classic template writes no merge field with braces alone.
+    const classic = await analysed(
+      withTemplate(
+        ['<name>Overdue</name>', '<type>html</type>'],
+        '{{{Invoice__c.Amount__c}}} {{Invoice__c.Status__c}}',
+      ),
+    );
+    expect(told(classic, TEMPLATE)).toEqual([]);
+    expect(issuesOf(classic)).toEqual([]);
+  });
+
+  it('names an asset file by its address, or by the name a retrieve writes for it, in the body of any kind', async () => {
+    const withAsset = (source: Source): void => {
+      source.file('contentassets/Lantern.asset', Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+      source.file(
+        'contentassets/Lantern.asset-meta.xml',
+        xml(
+          'ContentAsset',
+          '<isVisibleByExternalUsers>true</isVisibleByExternalUsers>',
+          '<masterLabel>Lantern</masterLabel>',
+        ),
+      );
+    };
+    const body = [
+      '<img src="https://billing.example.com/file-asset-public/Stamp_Logo?oid=00D000000000000" alt="Stamp_Logo">',
+      '<img src=\'/file-asset/Lantern?v=1\'> <img src="{[devName:Lantern]}" title="Lantern">',
+      '<a href="/file-asset/Wax_Seal.png">x</a> /file-asset/folder/Lantern /file-asset-public/ /file-assets/Lantern',
+      '{[devName:]} {[other:Lantern]} {[devName:Wax-Seal]} {[ devName:Lantern ]} url(/file-asset-public/Lantern)',
+    ].join('\n');
+    const html = await analysed(withTemplate(['<name>Overdue</name>', '<type>html</type>'], body, withAsset));
+    expect(told(html, TEMPLATE)).toEqual([
+      // An asset the snapshot does not hold, on a host that can be that of another org.
+      '1:57 references null [Stamp_Logo] unresolved address',
+      // The asset of the snapshot: by the address of a user of the org, by its name, and by the address for everyone.
+      '2:23 references ContentAsset:lantern [Lantern] resolved address',
+      '2:57 references ContentAsset:lantern [Lantern] resolved address',
+      '4:98 references ContentAsset:lantern [Lantern] resolved address',
+    ]);
+    const tiers = html.components.find((one) => one.key === TEMPLATE)?.references.map((one) => one.confidence);
+    expect(new Set(tiers)).toEqual(new Set(['probable']));
+    // A name that goes on, a folder in the address and a form that is not the one a retrieve writes name nothing.
+    expect(issuesOf(html)).toEqual([]);
+
+    // A Lightning template names it the same way.
+    const lightning = await analysed(
+      withTemplate(
+        ['<name>Overdue</name>', '<type>custom</type>', '<uiType>SFX</uiType>'],
+        '<img src="{[devName:Lantern]}"> {{{Invoice__c.Amount__c}}}',
+        withAsset,
+      ),
+    );
+    expect(told(lightning, TEMPLATE)).toEqual([
+      '1:21 references ContentAsset:lantern [Lantern] resolved address',
+      '1:47 reads CustomField:invoice__c.amount__c [Amount__c] resolved merge-field',
+    ]);
   });
 
   it('of the Visualforce kind takes the objects of the records from the attributes of its markup', async () => {

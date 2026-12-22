@@ -13,12 +13,13 @@
  *   lookup field of Salesforce is named by its relationship, `{!Case.Owner}`, and the owner's name, address and
  *   the like as fields of the record: `{!Case.OwnerEmail}` is of the field `OwnerId`.
  * - A Lightning template (`uiType` `SFX`, or `SFX_Sample` for one that Salesforce provides) writes
- *   `{{{Recipient.FirstName}}}`, and one made before Winter '19 `{!Recipient.FirstName}`. `Recipient` is a
- *   contact, a lead or a user, and nothing says which: a field alone after it is the field of each of the three
- *   that a file or a description defines, at `possible`, and is not followed where none does, nor is a path through
- *   a relationship of it (decision record 0167). `Sender` is a user and
- *   `Organization` the org. The related record is of the object `relatedEntityType` names, and is written with
- *   that name.
+ *   `{{{Recipient.FirstName}}}`, with two braces `{{Recipient.FirstName}}`, and one made before Winter '19
+ *   `{!Recipient.FirstName}`. `Recipient` is a contact, a lead or a user, and nothing says which: a field alone
+ *   after it is the field of each of the three that a file or a description defines, at `possible`, and is not
+ *   followed where none does, nor is a path through a relationship of it (decision record 0167). `Sender` is a user
+ *   and `Organization` the org. Any other first name is an object, as in a classic template: the object
+ *   `relatedEntityType` names, and any other, since most templates of a large org name none and write
+ *   `{{{Case.Subject}}}` all the same (decision record 0229).
  * - A Visualforce template (type `visualforce`) writes `{!relatedTo.Name}` and `{!recipient.Name}`. The objects
  *   are the attributes `relatedToType` and `recipientType` of its markup. Where one is missing, nothing says
  *   which object the record is of. `{!relatedTo.Lines__r}` is a child relationship of the record. A tag
@@ -26,8 +27,12 @@
  *
  * A merge field of the form `{!...}` that holds more than a name, such as `{!IF(ISBLANK(Case.Reason), ...)}`, is
  * read as a formula whose names start as the merge fields do. A first name that starts with `$` and that the kind
- * does not know is read as a global variable, as in a flow. Any other first name is not read, and a warning says
- * so.
+ * does not know is read as a global variable, as in a flow. Any other first name that a Visualforce template does
+ * not know is not read, and a warning says so.
+ *
+ * The body of a template of any kind names an asset file by its address, `/file-asset/Name` or, for everyone,
+ * `/file-asset-public/Name`, or by its name where a retrieve wrote `{[devName:Name]}` in the place of the address
+ * (decision record 0229).
  *
  * Only the reading is done here. The names are resolved against the model of all objects, which exists only
  * once every file was read (`raw-references.ts`).
@@ -171,6 +176,41 @@ function objectInMarkup(body: TextDocument, attribute: string): NameAt | null {
   return null;
 }
 
+/**
+ * The address of an asset file: `/file-asset/Name`, which a user of the org can open, and `/file-asset-public/Name`,
+ * which everyone can. The name ends where the address does, at a `?`, a quote or the like: a name that goes on with
+ * a dot, a hyphen or another part of the path is none that is known here.
+ */
+const ASSET_ADDRESS = /\/file-asset(?:-public)?\/([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_%./-])/dg;
+/** An asset file by its name alone, as a retrieve writes the address of an image of a template: `{[devName:Name]}`. */
+const ASSET_NAME = /\{\[devName:([A-Za-z][A-Za-z0-9_]*)\]\}/dg;
+
+/**
+ * The asset files that the body of a template names (decision record 0229): by an address, or by the name a retrieve
+ * writes in the place of one. An address says the name of the asset and not the org it is of, and the host in front
+ * of it can be that of another org. The other form says a name and not what it is the name of. So both are
+ * `probable`.
+ */
+function assetsInBody(body: TextDocument): RawReference[] {
+  const place = placesInText(body);
+  const found: { from: number; to: number }[] = [];
+  for (const pattern of [ASSET_ADDRESS, ASSET_NAME]) {
+    for (const match of body.text.matchAll(pattern)) {
+      const span = match.indices?.[1];
+      if (span !== undefined) found.push({ from: span[0], to: span[1] });
+    }
+  }
+  return found
+    .sort((a, b) => a.from - b.from)
+    .map(({ from, to }): RawReference => ({
+      form: 'component',
+      type: 'ContentAsset',
+      at: place(from, to),
+      via: 'address',
+      tier: 'probable',
+    }));
+}
+
 /** How a template writes its merge fields, what their first names are, and what else its kind names. */
 interface Kind {
   /** The forms of merge fields its texts hold. A merge field of the form `{!...}` can hold a formula. */
@@ -236,8 +276,6 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
   const type = foldName(textOf(childOf(meta.root, 'type')) ?? '');
   const uiType = foldName(textOf(childOf(meta.root, 'uiType')) ?? '');
   if (uiType === 'sfx' || uiType === 'sfx_sample') {
-    const related = textOf(childOf(meta.root, 'relatedEntityType'));
-    const ofRelated = related !== null && NAME.test(related) ? related : null;
     return {
       forms: ['lightning', 'classic'],
       startOf: (first) => {
@@ -245,7 +283,8 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
         if (folded === 'recipient') return RECIPIENT;
         if (folded === 'sender') return { object: 'User' };
         if (folded === 'organization') return { object: 'Organization' };
-        return ofRelated !== null && folded === foldName(ofRelated) ? { object: ofRelated } : undefined;
+        // Any other name is an object, whatever the related record is of (decision record 0229).
+        return first.startsWith('$') ? undefined : { object: first };
       },
       adjust: withoutLink,
       objects: [],
@@ -353,6 +392,7 @@ export function readEmailTemplate(
           .filter((one) => one.body === index)
           .map(({ at }): RawReference => ({ form: 'object', at, via: 'object' })),
         ...components.references,
+        ...assetsInBody(body),
       ],
       unread: components.unread,
       formulas: [],

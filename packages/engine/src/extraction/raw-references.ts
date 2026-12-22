@@ -147,6 +147,11 @@ export type Via =
   | 'console-field'
   /** The static resource a quick action shows as its icon. */
   | 'icon'
+  /**
+   * The asset file that the body of an email template names: by an address, or by the name a retrieve writes in the
+   * place of one (decision record 0229).
+   */
+  | 'address'
   /** A custom button or link that a page layout shows: of its own object, or of the object of a related list. */
   | 'button'
   /** The lookup or master-detail field whose related list a page layout shows. */

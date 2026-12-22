@@ -626,13 +626,18 @@ object itself, it reads the name of the page or component that overrides one of 
 of its records: the page itself is not read. It reads the merge fields of an email template, in its subject and in its
 body, which is a file of its own and no XML, in the forms of a classic, a Lightning and a Visualforce template, also
 where a merge field holds a formula. A merge field of a record is read where the template says which object the record
-is of, and a field alone after the recipient of a Lightning template, who is a contact, a lead or a user, on each of the
+is of. A Lightning template says it with the first name of the merge field, `{{{Case.Subject}}}` or `{{Case.Subject}}`,
+whatever its related record is of (decision record
+[0229](adr/0229-a-lightning-email-template-names-any-object-and-an-asset-file.md)). A field alone after the recipient
+of a Lightning template, who is a contact, a lead or a user, is read on each of the
 three that a file, the description of the org or the model of the standard objects that the engine ships defines it on,
 `possible` (decision records [0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md) and
 [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): where none does, where one may have it and
 nothing says whether, as a field the model lacks of an object the org did not describe, and through a relationship of
 the recipient, it is not followed. It also reads the object a template is written for, its letterhead and the documents it
-attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`, in any case. A
+attaches, the asset file its body names by `/file-asset/Name`, `/file-asset-public/Name` or `{[devName:Name]}`
+(`address`, `probable`), and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`,
+in any case. A
 tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like the name of a
 component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag is read, are
 the warning `NAME_NOT_READ`. The merge fields of the body are read whole all the same. It reads report types: the

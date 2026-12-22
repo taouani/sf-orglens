@@ -567,8 +567,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
 - An email template, a report type and a quick action are read by `extraction/email-templates.ts`,
   `extraction/report-types.ts` and `extraction/quick-actions.ts` (decision record 0077). The body of a template is
   a file of its own and no XML, and is read as text (`readText`). Its merge fields are written in the form of its
-  kind, classic `{!Object.Field}`, Lightning `{{{Name.Field}}}` (and `{!Name.Field}`) or Visualforce
-  `{!relatedTo.Field}`, and the kind says what their first name is. A field alone after the recipient of a Lightning
+  kind, classic `{!Object.Field}`, Lightning `{{{Name.Field}}}` (and `{{Name.Field}}` and `{!Name.Field}`) or
+  Visualforce `{!relatedTo.Field}`, and the kind says what their first name is. In a Lightning template a first name
+  that is none of `Recipient`, `Sender` and `Organization` is an object, whatever the related record is of, as in a
+  classic template, and the body of a template of any kind refers to the asset file (`ContentAsset`) it names by
+  `/file-asset/Name`, `/file-asset-public/Name` or `{[devName:Name]}`, `probable`, with the `via` `address` (decision
+  record 0229). A field alone after the recipient of a Lightning
   template is read on each of a contact, a lead and a user that a file or a description defines it on, `possible`,
   and stays `PATH_NOT_FOLLOWED` where none does or one may have it unseen (`fieldOn` of the model, decision record
   0167). A merge field `{!...}` that holds more than a name is read as a formula. A report type refers to its object, to the lookup field behind each child relationship
