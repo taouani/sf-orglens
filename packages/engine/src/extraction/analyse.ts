@@ -1116,7 +1116,8 @@ export function analyseSource(
       if (type === 'CustomMetadata' && reading.values !== undefined) {
         const of = foldName(typeOfRecord(name));
         const all = records.get(of) ?? [];
-        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values });
+        const twice = reading.twice === undefined ? {} : { twice: reading.twice };
+        all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice });
         records.set(of, all);
       }
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);

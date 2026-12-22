@@ -375,6 +375,7 @@ function conditionOf(node: Node): Condition | undefined {
   const name = left?.type === 'field_identifier' ? kids(left) : [];
   const [only] = name;
   if (name.length !== 1 || only?.type !== 'identifier' || word === undefined || right === undefined) return undefined;
+  // The grammar gives a comparison three parts. One of any other form is not read.
   if (more.length > 0) return undefined;
   const operator = textOf(word).replace(/\s+/g, '').toLowerCase();
   const field = nameOf(only);
@@ -404,6 +405,7 @@ function conditionOf(node: Node): Condition | undefined {
  * `NOT` or joined with `OR` is not read.
  */
 function conditionsOf(body: Node): Condition[] {
+  // The grammar gives the clause one part. A clause of any other form gives no condition.
   const [clause, ...more] = kids(one(body, 'where_clause'));
   if (clause === undefined || more.length > 0) return [];
   const joined =

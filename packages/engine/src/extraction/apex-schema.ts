@@ -78,6 +78,8 @@ export interface MetadataRecord {
   readonly name: string;
   /** The value of each field it gives one, by the folded name of the field. */
   readonly values: ReadonlyMap<string, string>;
+  /** The fields its file gives two values that differ, folded. Which of them the org holds is not known here. */
+  readonly twice?: ReadonlySet<string>;
 }
 
 /** What records of custom metadata types and field sets hold, by the files of the snapshot. */
@@ -259,25 +261,26 @@ function developerNames(name: string): readonly string[] {
  * Whether a record can meet a condition of a query (decision record 0223), as far as its file says, or `undefined`
  * for a condition that is not read: one on a field whose file does not say that it is a text, a picklist or a
  * checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`. A
- * record whose file gives the field no value can meet any condition: what the field holds in the org is not known
- * here. A record is left out only where it is sure: where the field is to hold a text, a record that holds another one
- * however loosely it is compared, and where it is to hold none of some texts, a record that holds exactly the first of
- * what `held` gives.
+ * record whose file gives the field no value, or two values that differ, can meet any condition: what the field holds
+ * in the org is not known here. A record is left out only where it is sure: where the field is to hold a text, a
+ * record that holds another one however loosely it is compared, and where it is to hold none of some texts, a record
+ * that holds exactly the first of what `held` gives.
  */
 function canMeet(condition: Condition, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
   const field = foldName(condition.field.text);
   const kind = foldName(type ?? '');
+  const plain = condition.values.every(isPlain);
+  const wanted = new Set(condition.values.map(loosely));
   /** `held`: what the field holds, as the query sees it, and any other way to write it. */
   const can = (held: readonly string[]): boolean => {
     const [first] = held;
     if (first === undefined) return true;
     if (!condition.holds) return !condition.values.includes(first);
-    if (!condition.values.every(isPlain)) return true;
-    const wanted = new Set(condition.values.map(loosely));
+    if (!plain) return true;
     return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
   };
   const valueOf = (record: MetadataRecord): readonly string[] => {
-    const value = record.values.get(field);
+    const value = record.twice?.has(field) === true ? undefined : record.values.get(field);
     return value === undefined ? [] : [value];
   };
   if (condition.ofBoolean) {

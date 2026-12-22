@@ -161,6 +161,9 @@ describe('the conditions of a query of a custom metadata type', () => {
         loop('names', "WHERE DeveloperName IN ('Cold', 'Bare', 'Gone')"),
         loop('notnamed', "WHERE DeveloperName != 'Cold'"),
         loop('gone', "WHERE DeveloperName = 'Gone'"),
+        loop('notgone', "WHERE DeveloperName != 'Gone'"),
+        loop('nonegone', "WHERE DeveloperName NOT IN ('Gone', 'Cold')"),
+        loop('allandgone', "WHERE DeveloperName IN ('Warm', 'Cold', 'Mild', 'Bare', 'Gone')"),
       ]),
     ).toEqual({
       lit: ['grey__c', 'red__c'],
@@ -173,7 +176,62 @@ describe('the conditions of a query of a custom metadata type', () => {
       names: [NOT_KNOWN, 'blue__c', 'grey__c'],
       notnamed: ['green__c', 'grey__c', 'red__c'],
       gone: [NOT_KNOWN],
+      // A name the query does not want names no record that is lacking.
+      notgone: EVERY,
+      nonegone: ['green__c', 'grey__c', 'red__c'],
+      // Every record of the snapshot is asked for, and one more.
+      allandgone: [NOT_KNOWN, ...EVERY],
     });
+  });
+
+  it('read a text area as a text, a checkbox that is written as 1 or in capitals, and not a field given twice', () => {
+    const read = fieldsRead(
+      [
+        loop('area', "WHERE Span__c = 'broad'"),
+        loop('lit', 'WHERE Lit__c = true'),
+        loop('unlit', 'WHERE Lit__c = false'),
+        loop('twinwarm', "WHERE Hue__c = 'warm'"),
+        loop('twincold', "WHERE Hue__c = 'cold'"),
+        loop('twinnotwarm', "WHERE Hue__c != 'warm'"),
+      ],
+      (source) => {
+        source.field('Tint_Rule__mdt', 'Span__c', '<type>TextArea</type>');
+        for (const field of ['Black__c', 'White__c', 'Pink__c']) source.field('Swatch__c', field, '<type>Text</type>');
+        record(source, 'Wide', { Aim__c: 'Black__c', Span__c: 'broad', Lit__c: '1', Hue__c: 'none' });
+        record(source, 'Slim', { Aim__c: 'White__c', Span__c: 'thin', Lit__c: 'TRUE', Hue__c: 'none' });
+        // A file that gives a field two values that differ: which one the org holds is not known here.
+        const twin = [
+          HEAD,
+          `<CustomMetadata xmlns="${XMLNS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">`,
+          '    <label>Twin</label>',
+          '    <protected>false</protected>',
+          ...[
+            ['Aim__c', 'Pink__c'],
+            ['Hue__c', 'warm'],
+            ['Hue__c', 'cold'],
+            ['Span__c', 'thin'],
+            ['Span__c', 'thin'],
+          ].flatMap(([field, value]) => [
+            '    <values>',
+            `        <field>${field ?? ''}</field>`,
+            `        <value xsi:type="xsd:string">${value ?? ''}</value>`,
+            '    </values>',
+          ]),
+          '</CustomMetadata>',
+          '',
+        ];
+        const path = source.file('customMetadata/Tint_Rule.Twin.md-meta.xml', twin.join('\n'));
+        source.listed.push({ type: 'CustomMetadata', fullName: 'Tint_Rule.Twin', files: [path] });
+      },
+    );
+    // The four records of every test give `Span__c` no value. `Twin` gives it the same value twice, which is one.
+    expect(read['area']).toEqual(['black__c', ...EVERY]);
+    expect(read['lit']).toEqual(['black__c', 'grey__c', 'pink__c', 'red__c', 'white__c']);
+    expect(read['unlit']).toEqual(['blue__c', 'green__c', 'grey__c', 'pink__c']);
+    // `Twin` gives `Hue__c` two values, so no condition on it leaves the record out.
+    expect(read['twinwarm']).toEqual(['green__c', 'grey__c', 'pink__c', 'red__c']);
+    expect(read['twincold']).toEqual(['blue__c', 'grey__c', 'pink__c']);
+    expect(read['twinnotwarm']).toEqual(['black__c', 'blue__c', 'grey__c', 'pink__c', 'white__c']);
   });
 
   it('are those the clause joins with AND, also beside a condition that is not read', () => {
@@ -215,10 +273,12 @@ describe('the conditions of a query of a custom metadata type', () => {
       loop('boxoftext', 'WHERE Hue__c = true'),
       loop('label', "WHERE MasterLabel = 'Cold'"),
       loop('qualified', "WHERE QualifiedApiName = 'Cold'"),
+      loop('prefix', "WHERE NamespacePrefix = 'tints'"),
+      loop('textofnumber', "WHERE Depth__c = '1'"),
       loop('function', "WHERE toLabel(Tone__c) = 'Hard'"),
       `void aliased(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT t.Aim__c FROM Tint_Rule__mdt t WHERE t.Hue__c = 'warm']) s.get(rule.Aim__c); }`,
     ]);
-    expect(Object.keys(read)).toHaveLength(19);
+    expect(Object.keys(read)).toHaveLength(21);
     for (const [method, fields] of Object.entries(read)) expect([method, fields]).toEqual([method, EVERY]);
   });
 
@@ -228,7 +288,7 @@ describe('the conditions of a query of a custom metadata type', () => {
     const each = 'for (Tint_Rule__mdt rule : rules) s.get(rule.Aim__c);';
     expect(
       fieldsRead([
-        `void kept(Swatch__c s) { List<Tint_Rule__mdt> rules = ${cold}; if (rules.isEmpty() || rules.size() > 9) return; s.get(rules[0].Aim__c); s.get(rules.get(1).Aim__c); ${each} }`,
+        `void kept(Swatch__c s) { List<Tint_Rule__mdt> rules = ${cold}; if (rules.isEmpty() || rules.size() > 9 || !rules.contains(rules[0]) || rules.indexOf(rules[0]) > 0) return; s.get(rules[0].Aim__c); s.get(rules.get(1).Aim__c); ${each} }`,
         `void copied(Swatch__c s) { List<Tint_Rule__mdt> rules = ${cold}; List<Tint_Rule__mdt> more = new List<Tint_Rule__mdt>(rules); more.addAll(${warm}); ${each} }`,
         `void added(Swatch__c s) { List<Tint_Rule__mdt> rules = ${cold}; rules.add(Tint_Rule__mdt.getInstance('Warm')); ${each} }`,
         `void addedall(Swatch__c s) { List<Tint_Rule__mdt> rules = ${cold}; rules.addAll(${warm}); ${each} }`,
@@ -326,6 +386,10 @@ describe('the conditions of a query of a custom metadata type', () => {
         `void otherway(Swatch__c s, Boolean flag) { for (Tint_Rule__mdt rule : flag ? ${cold} : Tint_Rule__mdt.getAll().values()) s.get(rule.Aim__c); }`,
         `void unknownway(Swatch__c s, Boolean flag) { for (Tint_Rule__mdt rule : flag ? ${cold} : (List<Tint_Rule__mdt>) JSON.deserialize('[]', List<Tint_Rule__mdt>.class)) s.get(rule.Aim__c); }`,
         `void nullway(Swatch__c s, Boolean flag) { List<Tint_Rule__mdt> rules = flag ? ${cold} : null; for (Tint_Rule__mdt rule : rules) s.get(rule.Aim__c); }`,
+        `void noway(Swatch__c s, Boolean flag) { List<Tint_Rule__mdt> rules = flag ? ${cold} : Elsewhere.fetch(); for (Tint_Rule__mdt rule : rules) s.get(rule.Aim__c); }`,
+        `void nowayfirst(Swatch__c s, Boolean flag) { for (Tint_Rule__mdt rule : flag ? Elsewhere.fetch() : ${cold}) s.get(rule.Aim__c); }`,
+        `void nowaynull(Swatch__c s) { List<Tint_Rule__mdt> rules = Elsewhere.fetch() ?? ${cold}; for (Tint_Rule__mdt rule : rules) s.get(rule.Aim__c); }`,
+        `void nowayone(Swatch__c s, Boolean flag) { Tint_Rule__mdt rule = flag ? [${SELECT} WHERE DeveloperName = 'Cold' LIMIT 1] : Elsewhere.one(); s.get(rule.Aim__c); }`,
         `static final Tint_Rule__mdt ONE = [${SELECT} WHERE DeveloperName = 'Cold' LIMIT 1];`,
         `void constant(Swatch__c s) { s.get(ONE.Aim__c); }`,
         `List<Tint_Rule__mdt> chosen() { return ${cold}; }`,
@@ -348,6 +412,11 @@ describe('the conditions of a query of a custom metadata type', () => {
       otherway: EVERY,
       unknownway: EVERY,
       nullway: ['blue__c', 'grey__c'],
+      // A way of no known type, as what a class outside the snapshot gives, can give any record.
+      noway: EVERY,
+      nowayfirst: EVERY,
+      nowaynull: EVERY,
+      nowayone: EVERY,
       constant: ['blue__c'],
       chosen: [],
       // The type a method declares says nothing of the records it gives.
@@ -360,6 +429,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       fieldsRead([
         `void whole(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'cold\\'')) s.get(rule.Aim__c); }`,
         `void built(Swatch__c s) { String hue = 'cold'; String text = '${SELECT} WHERE Hue__c = \\'' + hue + '\\''; for (Tint_Rule__mdt rule : Database.query(text)) s.get(rule.Aim__c); }`,
+        `static final String HUE = 'cold';`,
+        `void ofconstant(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + HUE + '\\'')) s.get(rule.Aim__c); }`,
         `void either(Swatch__c s, Boolean flag) { String hue = flag ? 'cold' : 'none'; for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + hue + '\\'')) s.get(rule.Aim__c); }`,
         `void value(Swatch__c s, String hue) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'' + hue + '\\'')) s.get(rule.Aim__c); }`,
         `void more(Swatch__c s, String more) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = \\'cold\\' ' + more)) s.get(rule.Aim__c); }`,
@@ -369,12 +440,47 @@ describe('the conditions of a query of a custom metadata type', () => {
     ).toEqual({
       whole: ['blue__c', 'grey__c'],
       built: ['blue__c', 'grey__c'],
+      ofconstant: ['blue__c', 'grey__c'],
       either: ['blue__c', 'grey__c'],
       value: EVERY,
       more: EVERY,
       handed: [],
       run: EVERY,
     });
+  });
+
+  it('are not read in a text whose quotes hold white space that is no space', () => {
+    const run = (name: string, where: string): string =>
+      `void ${name}(Swatch__c s) { for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE ${where}')) s.get(rule.Aim__c); }`;
+    const read = fieldsRead(
+      [
+        run('spaced', "Hue__c != \\'two words\\'"),
+        run('tabbed', "Hue__c != \\'two\\twords\\'"),
+        run('broken', "Hue__c NOT IN (\\'two\\nwords\\')"),
+        run('hard', "Hue__c != \\'two\u00a0words\\'"),
+        run('ended', "Hue__c = \\'warm\u00a0\\'"),
+        run('outside', "Hue__c\\t!=\\n\\'two words\\'"),
+        // In a query in brackets the text is as the code writes it, and two spaces are compared as one.
+        loop('wide', "WHERE Hue__c = 'two  words'"),
+        loop('notwide', "WHERE Hue__c != 'two  words'"),
+      ],
+      (source) => {
+        source.field('Swatch__c', 'White__c', '<type>Text</type>');
+        record(source, 'Wide', { Aim__c: 'White__c', Hue__c: 'two words' });
+      },
+    );
+    const all = [...EVERY, 'white__c'];
+    // `Wide` holds exactly the text.
+    expect(read['spaced']).toEqual(EVERY);
+    // The text is put on one line, so a tab, a line end or a hard space between the quotes is read as a space: the
+    // conditions of such a text say nothing.
+    expect(read['tabbed']).toEqual(all);
+    expect(read['broken']).toEqual(all);
+    expect(read['hard']).toEqual(all);
+    expect(read['ended']).toEqual(all);
+    expect(read['outside']).toEqual(EVERY);
+    expect(read['wide']).toEqual(['grey__c', 'white__c']);
+    expect(read['notwide']).toEqual(all);
   });
 
   it('do not read a condition that the code checks itself, or one with a bind', () => {
@@ -417,6 +523,7 @@ describe('the conditions of a query of a custom metadata type', () => {
         loop('packaged', "WHERE DeveloperName = 'Dusk'"),
         loop('unpackaged', "WHERE DeveloperName != 'Dusk'"),
         loop('dawn', "WHERE DeveloperName = 'Dawn'"),
+        loop('whole', "WHERE DeveloperName = 'tints__Dusk'"),
       ],
       (source) => {
         source.field('Swatch__c', 'Black__c', '<type>Text</type>');
@@ -430,5 +537,7 @@ describe('the conditions of a query of a custom metadata type', () => {
     expect(read['packaged']).toEqual(['black__c']);
     expect(read['unpackaged']).toEqual([...EVERY, 'white__c'].sort());
     expect(read['dawn']).toEqual(['white__c']);
+    // The name with its prefix is not what `DeveloperName` holds, as far as is known: the record is kept all the same.
+    expect(read['whole']).toEqual(['black__c']);
   });
 });

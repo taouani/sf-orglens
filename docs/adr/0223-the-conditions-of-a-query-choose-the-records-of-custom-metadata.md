@@ -62,10 +62,12 @@ choose the records, and any other condition keeps every record, as before.
      space, and how it compares a character outside ASCII, was not checked. So texts are compared without the case and
      with one space for any white space, and a text that holds a character outside ASCII can be equal to any text.
    - Where the field is to hold none of some texts (`!=`, `<>`, `NOT IN`), a record is left out where it holds one of
-     them exactly, character by character.
+     them exactly, character by character. What a record holds is the value of its file without the white space around
+     it, as record 0092 reads it. That Salesforce keeps a text so was not checked.
    - A record whose file gives the field no value can meet any condition. Salesforce writes a value for every field of
      a record it hands out, and a repository can leave one out: the field then holds its default value in the org,
-     which is not read here.
+     which is not read here. So can a record whose file gives the field two values that differ, which no org hands out:
+     which of them the org holds was not checked (`twice` of the reader of a record).
 
    The records that are left are the records the code reads, as those that `getInstance` names are (rule 2 of record
    0092): a field of a record gives the texts that they hold, each under the condition of record 0171. Where none is
@@ -95,8 +97,11 @@ choose the records, and any other condition keeps every record, as before.
 
 5. **A query in a text.** A text that `Database.query` and the like run (record 0090) is read with its conditions where
    every part of it is known. A text with a part that is not known says nothing of its conditions, since the part can
-   hold `OR`, or the end of a text and more: its query gives every record. A value that is one of several texts gives
-   the records of each.
+   hold `OR`, or the end of a text and more: its query gives every record. So does a text in which a white-space
+   character that is no space, such as a tab, a line end or a hard space, stands between quotes: the text is put on
+   one line to be read, with a space for each such character, so what stands between its quotes is not the text the
+   code wrote (`respaced` of `composed`). A query in brackets is read as it is written. A value that is one of several
+   texts gives the records of each.
 6. **Not done.**
    - A condition with a bind, also of a constant or of a variable that holds one text, and a condition that the code
      checks itself, as `if (rule.Kind__c != 'X') continue;` in a loop through the records: every record.
@@ -116,12 +121,16 @@ choose the records, and any other condition keeps every record, as before.
 ## Consequences
 
 - A test holds the forms (`extraction-apex-conditions.test.ts`), each by the fields of an object that a method reads by
-  the names four records hold: each comparison of point 2, with a record that gives the field no value, a checkbox
-  written as `0`, a record of a package and one whose prefix holds a `_`, and a text with a character outside ASCII;
-  the conditions that are left out beside one that is read, and the clauses that give none; a name the snapshot lacks;
-  33 uses of a list, a set, a map, a constant and a member variable, of which only a list that is read keeps the
-  records; a record alone, an item, a value of two ways and a query in a text, whole, built of a constant and with a
-  part that is not known; and a condition in the code or with a bind, which is not read.
+  the names four records hold: each comparison of point 2, on a text, a text area and a picklist, with a record that
+  gives the field no value and one that gives it two, a checkbox written as `0`, as `1` and in capitals, a record of a
+  package by its name with and without the prefix, a prefix that holds a `_`, a text with a character outside ASCII,
+  and two spaces compared as one; the conditions that are left out beside one that is read, and the clauses that give
+  none; a name the snapshot lacks, alone, beside every name of the snapshot, and after `!=`, where it names no record;
+  30 uses of a list, a set, a map, a constant and a member variable, of which four keep the records: a list and an
+  array that are only read, a list that is copied, and a loop of lists; a record alone, an item, a value of two ways,
+  also where one way is of no known type; a query in a text, whole, built of a local or a constant, with a part that
+  is not known, and with a tab, a line end or a hard space between its quotes; and a condition in the code or with a
+  bind, which is not read.
 - The test of the reader holds the conditions of each form of clause, and the test of the two parsers holds 26 clauses
   against the second parser, as text and in a class.
 - The test of record 0220 holds a made-up copy of the second method: it no longer reads the fields of the records of
@@ -130,8 +139,10 @@ choose the records, and any other condition keeps every record, as before.
   record: none moved. Their code holds queries of eight custom metadata types with a condition that is read, of which
   the snapshot holds records. Seven ask for the records a checkbox turns on, or does not mark as deleted, and every
   record of those types is such. One, in a test class of NPSP, asks for the sections of one kind of page and is given
-  three of eight records, and the class reads no text of them as a name. The other conditions compare with a bind. The
-  key of the fixture project does not move either: the project holds no such query. So the tests are the proof, and
+  three of eight records, and the class reads no text of them as a name. The other queries compare with a bind, or are
+  of a type of which the snapshot holds no record. The counts are those that `meeting` gave while the codebases were
+  analysed. The key of the fixture project does not move either: the project holds no such query. So the tests are the
+  proof, and
   the org of the maintainer's is not verified: `orglens analyse` of its snapshot shows it, since the analysis reads the
   files the snapshot holds.
 - An answer about the delete of a field no longer holds a method whose query does not ask for the record that names the

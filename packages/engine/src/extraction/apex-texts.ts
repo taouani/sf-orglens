@@ -1413,6 +1413,11 @@ export interface Composed {
   /** The place of each character of the text. */
   readonly places: readonly (Pos | undefined)[];
   readonly filled: readonly Filled[];
+  /**
+   * Whether a white-space character that is no space stood between quotes. It is put as a space, as any other, so a
+   * text between quotes is then not the text that the code wrote.
+   */
+  readonly respaced: boolean;
 }
 
 /** The word that ends `before`, in lower case, or its last character that is no part of a word. */
@@ -1535,6 +1540,7 @@ export function composed(text: Text): Composed {
   const places: (Pos | undefined)[] = [];
   const filled: Filled[] = [];
   let quoted = false;
+  let respaced = false;
   // In the braces after `FIND`, which the reader of the engine knows as a literal in quotes, as a search in brackets
   // writes it. Each character in them is a letter, so that none ends the literal.
   let braced = false;
@@ -1558,7 +1564,9 @@ export function composed(text: Text): Composed {
           continue;
         }
         if (char === "'" && !source.endsWith('\\')) quoted = !quoted;
-        source += /\s/.test(char) ? ' ' : char;
+        const blank = /\s/.test(char);
+        respaced ||= blank && quoted && char !== ' ';
+        source += blank ? ' ' : char;
       }
       return;
     }
@@ -1579,5 +1587,5 @@ export function composed(text: Text): Composed {
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });
-  return { source, places, filled };
+  return { source, places, filled, respaced };
 }

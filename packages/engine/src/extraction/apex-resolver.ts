@@ -34,7 +34,8 @@
  * `Type.forName` is given, names what it holds, at `probable` at most (decision record 0090). How a member builds the
  * text is followed, with its constants and the texts that methods of the snapshot give back. What a method does with
  * a text it is handed as a `String` is read again at each call of it, with the text the call gives (decision record
- * 0091). The names that records of custom metadata and field sets hold are not read yet.
+ * 0091). A field of a record of a custom metadata type gives the texts the records of the snapshot hold in it, and a
+ * field set the fields it shows (decision record 0092).
  *
  * Each field and object a query, a search or a DML statement reads or writes says how the statement runs, where the
  * code says so: as the user, after a check of access on its object in the member, or in system mode (decision record
@@ -6314,8 +6315,10 @@ class Resolver implements ApexResolver {
     try {
       const moved = relocated(query, place);
       // A part of the text that is not known can hold a condition, or `OR` with one, so the conditions that were read
-      // say nothing of the records (decision record 0223).
-      const asked = kind === 'soql' && put.filled.length > 0 ? { ...(moved as Query), conditions: [] } : moved;
+      // say nothing of the records (decision record 0223). Neither do they where a text between quotes is not the one
+      // the code wrote, since a tab or a line end in it was put as a space.
+      const loose = put.filled.length > 0 || put.respaced;
+      const asked = kind === 'soql' && loose ? { ...(moved as Query), conditions: [] } : moved;
       const type = this.naming('text', () =>
         kind === 'soql' ? this.soql(asked as Query) : this.sosl(asked as Search),
       );

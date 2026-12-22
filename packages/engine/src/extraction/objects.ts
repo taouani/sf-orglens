@@ -40,6 +40,11 @@ export interface ElementReading {
    * which the resolver of Apex reads where code reads the field of the record (decision record 0092).
    */
   readonly values?: ReadonlyMap<string, string>;
+  /**
+   * Of such a record: the fields its file gives two values that differ, folded. `values` holds the first one, and a
+   * condition of a query says nothing of the record by such a field (decision record 0223).
+   */
+  readonly twice?: ReadonlySet<string>;
   /** Of a field set: the path of each field it holds, as the file writes it, as `Account__r.Tier__c`. */
   readonly members?: readonly string[];
 }
