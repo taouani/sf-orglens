@@ -248,6 +248,17 @@ describe('the verdict of a reference', () => {
     });
   });
 
+  it('judges nothing of the asset file that the body of an email template names (decision record 0229)', () => {
+    const template = component('EmailTemplate', 'Notices/Overdue');
+    expect(judgeReference(DELETE, ref(template, 'ContentAsset', 'address'))).toEqual({
+      verdict: 'unknown',
+      why: 'No rule covers how EmailTemplate names ContentAsset ("address").',
+    });
+    // A merge field and a component of a Visualforce template are judged as before.
+    expect(judgeReference(DELETE, ref(template, 'CustomField', 'merge-field')).verdict).toBe('breaks');
+    expect(judgeReference(DELETE, ref(template, 'ApexComponent', 'tag')).verdict).toBe('refused');
+  });
+
   it('judges nothing of the component that a selector of a style sheet names (decision record 0225)', () => {
     const card = component('LightningComponentBundle', 'card');
     expect(judgeReference(DELETE, ref(card, 'LightningComponentBundle', 'selector'))).toEqual({

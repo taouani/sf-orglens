@@ -21,8 +21,16 @@ export interface NamePart {
 
 /** What a name stands for. */
 export type NameUse =
-  /** A path from an object: relationships, and a field at the end. */
-  | { readonly form: 'path'; readonly start: string; readonly parts: readonly NamePart[] }
+  /**
+   * A path from an object: relationships, and a field at the end. `ifObject` is the first name of the text, where
+   * `start` is an object only if the model of the snapshot knows one of that name (`MergeStart.ifObject`).
+   */
+  | {
+      readonly form: 'path';
+      readonly start: string;
+      readonly parts: readonly NamePart[];
+      readonly ifObject?: NamePart;
+    }
   /** A component that is no field, by its type and its full name. */
   | { readonly form: 'component'; readonly type: string; readonly fullName: string; readonly part: NamePart }
   /** An object. */
@@ -107,8 +115,11 @@ function segmentsOf(name: string): Segment[] {
   return segments;
 }
 
-/** A path of plain names from the object `start`. `null` if there is none, or if one of them is not a name. */
-function plain(start: string, path: readonly Segment[]): NameUse[] | null {
+/**
+ * A path of plain names from the object `start`. `null` if there is none, or if one of them is not a name.
+ * `ifObject` is the first name of the text, where it is an object only if the model knows one of that name.
+ */
+function plain(start: string, path: readonly Segment[], ifObject?: Segment): NameUse[] | null {
   if (path.length === 0) return null;
   const parts: NamePart[] = [];
   let fields: ReadonlyMap<string, string> | undefined;
@@ -129,7 +140,8 @@ function plain(start: string, path: readonly Segment[]): NameUse[] | null {
       ...(resolveAs === undefined ? {} : { resolveAs }),
     });
   }
-  return [{ form: 'path', start, parts }];
+  const first = ifObject === undefined ? {} : { ifObject: { name: ifObject.text, from: ifObject.from } };
+  return [{ form: 'path', start, parts, ...first }];
 }
 
 /** One name that is the name of a component. */
@@ -207,6 +219,9 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  * email template is written for.
  *
  * - `{ object: 'Invoice__c' }`: a record of that object. The names after it are a path from the object.
+ * - `{ object: 'Invoice__c', ifObject: true }`: a record of that object, where the model of the snapshot knows an
+ *   object of that name, which is said only once every file was read. Where it knows none, the names after it are
+ *   not read, and a warning says so (decision record 0229).
  * - `{ object: null }`: something that holds no record and names nothing that can change, such as a number, a
  *   text or the time. The names after it give no reference. Anything after it that is no name is not read.
  * - `{ object: null, notKnown: 'record' }`: a record, and nothing says of which object. The names after it are
@@ -224,6 +239,7 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  */
 export interface MergeStart {
   readonly object: string | null;
+  readonly ifObject?: true;
   readonly notKnown?: 'record' | 'outputs';
   readonly action?: ApexAction;
   readonly holds?: ReadonlyMap<string, string>;
@@ -253,7 +269,7 @@ export function usesOfMergeField(
   const start = startOf(first.text);
   if (start !== undefined) {
     if (rest.length === 0) return [];
-    if (start.object !== null) return plain(start.object, rest);
+    if (start.object !== null) return plain(start.object, rest, start.ifObject === true ? first : undefined);
     const [variable, ...after] = rest;
     // A record that a component of a screen gives back is read as any record of a known object.
     const held =
