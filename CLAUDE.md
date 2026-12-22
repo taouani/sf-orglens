@@ -833,10 +833,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   outer folders and hands out under the whole path (decision record 0072), and for an email template and its folder,
   of which that is not measured (decision record 0227). The folders of email templates are asked for
   under two names, `EmailFolder` and `EmailTemplateFolder`, since an org lists those of Lightning email templates only
-  under the second: a folder of either is an `EmailFolder`, as the library takes it, the folder of what is in none that
-  the second listing names is no component, an org that says `INVALID_TYPE` of the second name has no such folder, and
-  any other refusal of it is a listing of `EmailFolder` that failed (`ALSO_LISTED_AS` of `sources/inventory.ts`,
-  decision record 0227). The keys and the files keep the name
+  under the second: a folder of either is an `EmailFolder`, as the library takes it, the folder of what is in none is
+  left out of the second listing and stays what it was where the first names it, an org that says `INVALID_TYPE` of the
+  second name has no such folder, and any other refusal of it is a listing of `EmailFolder` that failed
+  (`ALSO_LISTED_AS` of `sources/inventory.ts`, decision record 0227). The keys and the files keep the name
   that came back, and the row of the listed name keeps it too (`inventory_item.came_back_as`, decision record
   0076), so that the cross-check matches a row by the id the org listed to the component the snapshot holds. Two
   components the org lists that come back under one name, of two packages or of a package and the org's own, are

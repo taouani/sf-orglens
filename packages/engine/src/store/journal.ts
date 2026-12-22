@@ -308,8 +308,8 @@ export function markRetrieved(
       offer(`${OF_ACCOUNT}${component.fullName.slice(OF_PERSON_ACCOUNT.length)}`, 'person-account', unnamed);
     }
     if (IN_FOLDERS_OF_FOLDERS.has(component.type)) {
-      // Every end of the path behind a slash: the org lists the innermost folder, and the report with it. A folder
-      // is asked for under the type of what it holds.
+      // Every end of the path behind a slash: the org lists the innermost folder, and what lies in it with that
+      // folder only. A folder is asked for under the type of what it holds.
       const folder = FOLDER_ASKED_AS.has(component.type) && unnamed;
       let slash = component.fullName.indexOf('/');
       while (slash !== -1) {

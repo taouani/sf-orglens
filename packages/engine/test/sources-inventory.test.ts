@@ -552,6 +552,22 @@ describe('the inventory of an org', () => {
     );
     expect(withFolders.requests).toBe(13);
     expect(withFolders.types.filter((one) => one.listing === 'failed')).toHaveLength(6);
+
+    // Nor is it what the org said first: the folders are asked for before the eight types that are refused here.
+    const first = await takeInventory(
+      fakeApi([type('EmailTemplate', { inFolder: true }), ...types.slice(0, 9)], {
+        ...listed(8),
+        EmailTemplateFolder: unknown,
+      }),
+      { concurrency: 1 },
+    ).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(first).toMatchObject({
+      code: 'UNKNOWN_EXCEPTION',
+      message: 'An unexpected error occurred (0). The org refused 8 of 12 requests for the components of a type.',
+    });
   });
 
   it('reports its progress', async () => {

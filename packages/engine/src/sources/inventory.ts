@@ -93,7 +93,10 @@ const FOLDER_TYPE: Readonly<Record<string, string>> = { EmailTemplate: 'EmailFol
  * under the second name is a component of the first type here too: it is asked for and comes back as one.
  */
 const ALSO_LISTED_AS: Readonly<Record<string, readonly string[]>> = { EmailFolder: ['EmailTemplateFolder'] };
-/** The second names, each with the type it is another name of. A type of such a name is no type of its own. */
+/**
+ * The second names, each with the type it is another name of. What an org describes under such a name is no type of
+ * its own where the org describes the first name too, or a type that lies in such folders.
+ */
 const ANOTHER_NAME_OF: ReadonlyMap<string, string> = new Map(
   Object.entries(ALSO_LISTED_AS).flatMap(([type, names]) => names.map((name) => [name, type] as const)),
 );
@@ -103,7 +106,7 @@ const ANOTHER_NAME_OF: ReadonlyMap<string, string> = new Map(
  */
 const NO_SUCH_TYPE = 'INVALID_TYPE';
 
-/** The folder that holds what is in no folder. The org does not list it among the folders. */
+/** The folder that holds what is in no folder. It is asked for whether or not the org lists it among the folders. */
 const UNFILED = 'unfiled$public';
 const HAS_UNFILED: ReadonlySet<string> = new Set(['Report', 'EmailTemplate']);
 

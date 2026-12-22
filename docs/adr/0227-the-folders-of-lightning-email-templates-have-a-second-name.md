@@ -52,8 +52,8 @@ component of the first type.
 2. **A folder listed under the second name is a component of the type `EmailFolder`**, as the library takes it. A
    retrieve asks for it under `EmailTemplate`, as for any folder, the library reads what comes back as an
    `EmailFolder`, and the snapshot holds it under that type. The second name is no type of the inventory, also where
-   an org describes it as one, so no component is counted under two types. Where an org describes it and describes no
-   type that lies in such folders, it is a type as any other.
+   an org describes it as one, so no component is counted under two types. Only where an org describes it and describes
+   neither the first name nor a type that lies in such folders is it a type as any other.
 3. **Where an org lists a folder under both names, the entry of the first one is kept**, with its id and its date. The
    templates of the folder are listed once.
 4. **The folder of what is in no folder is left out of the second listing.** No retrieve was seen to hand it out,
@@ -67,14 +67,14 @@ component of the first type.
    `Listed as EmailTemplateFolder` before what the org said, and makes the listing of `EmailTemplate` one that failed
    too, as a refusal of the first name does. Email templates are of the logic tier, so the snapshot is partial
    (record [0046](0046-complete-over-the-logic-tier.md)): the org may have more templates than it listed.
-7. **An email template and its folder that come back under the whole path of their folders are the listed ones**, by
-   the rule of record [0072](0072-a-folder-in-a-folder-comes-back-under-its-whole-path.md) and under its conditions,
-   with what that record names as not done: of two folders of one name, a row stands for the one that comes back
-   first. A folder of Lightning email templates can lie in another, as a folder of reports can, and a folder of
-   Salesforce Classic cannot. That record left email templates out, since an org listed no folder of them that could
-   lie in one. Without the rule, each template in such a folder would be an error of the snapshot, listed and not
-   handed out, where an org hands it out as it hands out a report. `orglens compare` finds a component an org listed
-   and did not hand out under such a path too (`notHandedOut`, record
+7. **An email template and its folder that come back under the whole path of their folders are the listed ones**, by the
+   rule of record [0072](0072-a-folder-in-a-folder-comes-back-under-its-whole-path.md) and under its conditions, with
+   what that record names as not done: of two folders of one name that come back in one retrieve neither is taken, and
+   of two that come back in two retrieves a row stands for the first. A folder of Lightning email templates can lie in
+   another, as a folder of reports can, and a folder of Salesforce Classic cannot. That record left email templates out,
+   since an org listed no folder of them that could lie in one. Without the rule, each template in such a folder would
+   be an error of the snapshot, listed and not handed out, where an org hands it out as it hands out a report.
+   `orglens compare` finds a component an org listed and did not hand out under such a path too (`notHandedOut`, record
    [0115](0115-the-command-that-compares-two-snapshots.md)).
 
 ## Consequences
@@ -86,7 +86,9 @@ component of the first type.
   0226 names apart is then what the org lists under neither name.
 - A snapshot of such an org takes longer and holds more: the templates of every such folder are retrieved the first
   time, and taken over by a refresh after that, as the templates of the other folders are (record
-  [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)).
+  [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)). One that came back under the whole
+  path of its folders is retrieved by every refresh: a refresh takes over only what the snapshot before holds under
+  the name the org listed it with (`heldAsListed`). That is the safe side, and it costs time.
 - Not measured: what a retrieve hands out of such a folder. The listing names the file of the folder where it names
   that of a folder of the first name, below `email/`, and the library reads a file there as an `EmailFolder` and asks
   for a folder of either name as the engine does, under `EmailTemplate`. A folder that does not come back is a
@@ -98,9 +100,9 @@ component of the first type.
   out under the whole path, as it does a report, or does not find it by the listed name, was not seen. In the first
   case the rule of point 7 takes it, with the note `RETRIEVED_UNDER_ANOTHER_NAME`. In the second it is an error of
   the snapshot, listed and not handed out, and this record is to be changed by what an org shows.
-- Not measured: how a reference names a template in a folder that lies in another. An email alert, a quick action
-  and a flow name a template as `Folder/Name`. Where a snapshot holds the template under the whole path, such a
-  reference does not find it, and an answer about the template lacks what names it so.
+- Not measured: how a reference names a template in a folder that lies in another. An email alert and a quick action
+  name a template as `Folder/Name`. Where a snapshot holds the template under the whole path, such a reference does
+  not find it, and an answer about the template lacks what names it so.
 - Not measured: the date of a folder that an org lists under the second name. A refresh takes a folder of email
   templates over where the org lists it with the id and the date it had (record
   [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)), since run 60 of "Live org" saw the
