@@ -662,11 +662,11 @@ function notReported(
   if (found.vias.has('controlling-field')) return 'controlling-field';
   if (found.vias.has('value-set')) return 'value-set';
   if (found.vias.has('display-field')) return 'display-field';
-  // Of a page layout, nothing was measured on the test org, whose fixture project holds none. The org of work package
-  // 5 of the correctness gate reported rows from a layout to custom fields, to Visualforce pages and to custom links,
-  // and not for every field a layout shows: for which, is not known. So a pair of a layout that no row reports is
-  // counted and not listed (decision record 0228): to a standard field with the reason of one, above, and any other
-  // with the last reason, as any pair of a kind nothing was measured of.
+  // The org of work package 5 of the correctness gate reported rows from a page layout to custom fields, to Visualforce
+  // pages and to custom links, and not for every field a layout shows: for which, is not known, and the test org was
+  // not read with the layout of the fixture project yet. So a pair of a layout that no row reports is counted and not
+  // listed (decision record 0228): to a standard field with the reason of one, above, and any other with the last
+  // reason, as any pair of a kind nothing was measured of.
   return 'other';
 }
 

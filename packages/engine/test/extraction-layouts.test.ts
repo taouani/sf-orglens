@@ -3,13 +3,29 @@
  * other parts, the related lists with their columns and buttons, the buttons and links of its object, its quick
  * actions, and the pages it holds.
  *
- * The fixture project has no layout, so every file is written here.
+ * The first part runs on the layout of the fixture project and is measured with its answer key. The others run on
+ * small files that are written here, for what the fixture does not have.
  */
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { Reference } from '../src/core/references.ts';
-import type { SourceAnalysis } from '../src/extraction/analyse.ts';
+import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
+import type { AnalysedComponent } from '../src/extraction/analysed.ts';
 import { objectOfLayout } from '../src/extraction/layouts.ts';
+import { readFolders } from '../src/sources/folder.ts';
+import { resolveComponents } from '../src/sources/resolve.ts';
+import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 import { codes, key, Source, viaOf, xml } from './helpers/written-source.ts';
+
+/** The file of the layout of the fixture project. */
+const FILE = 'force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml';
+
+/** A reference as the answer key says one: where it starts, where it stands, what it is, and how sure. */
+const idOf = (reference: Reference): string => {
+  const { file, line, column } = reference.location ?? { file: '', line: 0, column: 0 };
+  const where = `${file}:${String(line)}:${String(column)}`;
+  return `${reference.from} ${where}:${reference.kind}:${String(reference.to)} ${viaOf(reference)} ${reference.confidence}`;
+};
 
 /** A reference as `kind target via line resolution`, a target the source does not hold as written. */
 const said = (one: Reference): string =>
@@ -70,6 +86,44 @@ const issues = (analysis: SourceAnalysis): string[] =>
 /** A section of one column with these items. */
 const section = (...items: string[]): string =>
   `<layoutSections><layoutColumns>${items.map((one) => `<layoutItems>${one}</layoutItems>`).join('')}</layoutColumns><style>OneColumn</style></layoutSections>`;
+
+describe('the layout of the fixture project', () => {
+  const answers = loadAnswerKey();
+  const keyed = answers.references.filter((one) => one.file === FILE);
+  let analysis: SourceAnalysis;
+  let layout: AnalysedComponent | undefined;
+
+  beforeAll(async () => {
+    const tree = readFolders(join(FIXTURES_DIR, answers.project), ['force-app']).tree;
+    analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components);
+    layout = analysis.components.find((one) => one.key === key('Layout', INVOICE));
+  });
+
+  it('gives every reference of the key, and no other', () => {
+    // The fields of its sections and its mini view, a page, the columns and the field to sort by of its related lists,
+    // the lookup fields that make them, and the one whose record the mini view shows.
+    expect(keyed).toHaveLength(23);
+    expect(layout?.references.map(idOf).sort()).toEqual(
+      keyed.map((one) => `${one.from} ${one.id} ${one.via} ${one.tier}`).sort(),
+    );
+  });
+
+  it('is read by the reader of XML, names what the project or Salesforce holds, and is no issue', () => {
+    expect(layout?.attrs).toEqual({});
+    const standard = new Set<string>();
+    for (const one of layout?.references ?? []) {
+      expect(one.origin, idOf(one)).toBe('parser:xml');
+      if (one.resolution !== 'resolved') standard.add(`${String(one.to)} ${one.resolution}`);
+    }
+    expect([...standard].sort()).toEqual([
+      'CustomField:invoice__c.createdbyid external',
+      'CustomField:invoice__c.lastmodifiedbyid external',
+      'CustomField:invoice__c.name external',
+      'CustomField:invoice__c.ownerid external',
+    ]);
+    expect(analysis.issues.filter((one) => one.componentKey === layout?.key)).toEqual([]);
+  });
+});
 
 describe('the object whose records a layout shows', () => {
   it('is the name before the first hyphen', () => {

@@ -25,16 +25,17 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 174 components: 6 custom objects, 60 custom fields on them, on `Account` and on `User`, 11 validation
+`billing-sfdx` has 177 components: 6 custom objects, 62 custom fields on them, on `Account` and on `User`, 11 validation
 rules, 36 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
 actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
 the Visualforce component it holds, a report type, a quick action, 7 records of a custom metadata type, 2 Lightning web
 components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
 the external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission
-set, an application with the Lightning page of the records of an invoice that it assigns, and five components that are
-only there to be referred to: the file of custom labels with one label, a custom permission, a global value set and the
-tab of the invoice. Four of the objects are targets too: a custom setting, a custom metadata type, `Tax_Code__c` and the
-platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for a case that an analyser can get wrong:
+set, an application with the Lightning page of the records of an invoice that it assigns, a page layout of the invoice,
+and five components that are only there to be referred to: the file of custom labels with one label, a custom
+permission, a global value set and the tab of the invoice. Four of the objects are targets too: a custom setting, a
+custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose. Each file is there
+for a case that an analyser can get wrong:
 
 - formulas on formulas, across a lookup, through the owner, with a comment and with a field name inside text;
 - two roll-up summaries and a lookup filter;
@@ -257,33 +258,38 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added 17 components, and changed one file that was there: a trigger whose statement starts with
+The correctness gate added 20 components, and changed one file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
-method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
-records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), a flow that runs before
-a line is saved and names the lookup field `Invoice__c` of the line and no field of the invoice
-(`Invoice_Line_Orphan`, decision record 0159), so that the test org can show whether Salesforce reports the object
-the field leads to, a Lightning page of invoices (`Invoice_Record_Page`) that the application `Billing`, the file it
-changed, assigns to the records of invoices (decision record 0160), and a Visualforce component (`InvoiceLinesTable`)
-with a Visualforce email template that holds it as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the
-test org can show whether Salesforce reports the component for the template, and two flows whose actions are of
-other kinds than Apex (decision record 0164): `Invoice_Desk_Actions`, a screen flow that runs the quick action
-`Invoice__c.New_Line` and the Aura component `invoiceNudge`, which does nothing, as a local action, and
-`Invoice_Ledger_Notice`, which sends the outbound message `Invoice__c.Notify_Ledger` after an invoice is created,
-and a class whose aggregate query groups the lines of invoices by the status of their invoice (`InvoiceLineTally`), so
-that the test org can show whether Salesforce reports the field of the same name of the line, which the query does not
-name (work package 2 of the plan of the correctness gate), and a class whose helper picks the field that leads to the
-account by the object it is handed (`InvoiceAccountFilter`, decision record 0170), so that a query of one object names
-only the field of that object, and a class that runs a query for each record of the custom metadata type, of the object
-one field of the record names and the field another names (`BillingRuleRows`, decision record 0171), with the text
-field `From_Object__c` of the type and the two records `Invoice_Status` and `Line_Amount` that give it a value, so
-that a query names the field of a record only with the object of the same record, and a class whose helper gives back
-the list of the fields of an invoice or a whole query of them, as a flag of its call chooses (`InvoiceColumns`, decision
-record 0173), so that a query that puts the list into a text of its own never reads the whole query as a list of
-fields. Runs 48 and 50 of "Live org" deployed the first five, run 54 the next five, and run 58 `InvoiceLineTally` and
-`InvoiceAccountFilter`: the test org reports the field of the same name of the line for the first (decision record
-0172), and nothing of the second. The last five have not been deployed yet.
+method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the records of
+a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), a flow that runs before a line is saved
+and names the lookup field `Invoice__c` of the line and no field of the invoice (`Invoice_Line_Orphan`, decision record
+0159), so that the test org can show whether Salesforce reports the object the field leads to, a Lightning page of
+invoices (`Invoice_Record_Page`) that the application `Billing`, the file it changed, assigns to the records of invoices
+(decision record 0160), and a Visualforce component (`InvoiceLinesTable`) with a Visualforce email template that holds
+it as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the test org can show whether Salesforce reports
+the component for the template, and two flows whose actions are of other kinds than Apex (decision record 0164):
+`Invoice_Desk_Actions`, a screen flow that runs the quick action `Invoice__c.New_Line` and the Aura component
+`invoiceNudge`, which does nothing, as a local action, and `Invoice_Ledger_Notice`, which sends the outbound message
+`Invoice__c.Notify_Ledger` after an invoice is created, and a class whose aggregate query groups the lines of invoices
+by the status of their invoice (`InvoiceLineTally`), so that the test org can show whether Salesforce reports the field
+of the same name of the line, which the query does not name (work package 2 of the plan of the correctness gate), and a
+class whose helper picks the field that leads to the account by the object it is handed (`InvoiceAccountFilter`,
+decision record 0170), so that a query of one object names only the field of that object, and a class that runs a query
+for each record of the custom metadata type, of the object one field of the record names and the field another names
+(`BillingRuleRows`, decision record 0171), with the text field `From_Object__c` of the type and the two records
+`Invoice_Status` and `Line_Amount` that give it a value, so that a query names the field of a record only with the
+object of the same record, and a class whose helper gives back the list of the fields of an invoice or a whole query of
+them, as a flag of its call chooses (`InvoiceColumns`, decision record 0173), so that a query that puts the list into a
+text of its own never reads the whole query as a list of fields, and a page layout of the invoice
+(`Invoice__c-Invoice Layout`, decision record 0228) with two fields that only the layout names, the lookup `Replaces__c`
+from an invoice to another and the text `Footnote__c`. The layout shows fields of the invoice, four of them of
+Salesforce, and the page `InvoiceDetail` in its sections, two fields, a related list and the record of the lookup field
+in its mini view, the lines of the invoice as a related list with its columns and the field it is sorted by, and the
+invoices that replace the one it shows as another. Runs 48 and 50 of "Live org" deployed the first five, run 54 the next
+five, and run 58 `InvoiceLineTally` and `InvoiceAccountFilter`: the test org reports the field of the same name of the
+line for the first (decision record 0172), and nothing of the second. Run 59 deployed `BillingRuleRows` with the field
+and the two records, and run 61 `InvoiceColumns`. The layout and its two fields have not been deployed yet.
 
 ## The answer key
 
@@ -514,6 +520,12 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   predefined value names a field of the record the action runs on by its object, `Invoice__c.Amount__c`, and is
   `reads`, `via: formula`. The fields are of the object the action creates records of, or of its own object where
   it updates the record it runs on.
+- A page layout (version 5, decision record 0228) is of the object its name gives before the hyphen. Each field it shows
+  is `reads`, `via: listed-field`, in a section, in the mini view and as a column of a related list, which is a field of
+  the object the list shows. The field a list is sorted by is `reads`, `via: sort`. The lookup field that makes a
+  related list is a `references`, `via: related-list`, and so is the lookup field whose record the mini view shows,
+  `via: related-record`, and the Visualforce page in a section, `via: layout-item`. A column written as a code of
+  Salesforce, such as `NAME`, is no reference, and has a negative.
 - A record of a custom metadata type is a `references` to its type. No element of its file names the type, so
   the place is the root element of the file.
 - A value of such a record in a field that is a relationship to a definition is `confirmed`, `via: value`. For an
@@ -636,6 +648,11 @@ files of each commit or writes the history into a Git repository with a branch f
 - `components` and `delete-component` (version 5) do the same for the Visualforce component. `components` adds a
   component and changes the text of the one the Visualforce email template holds. `delete-component` deletes that
   component with the template that holds it. Both start from `base`.
+- `layouts`, `delete-layout` and `layout-fields` (version 5) are of the page layout. `layouts` adds a layout of the
+  lines and changes the height of the page in the layout of the invoice. `delete-layout` deletes that layout, which
+  nothing refers to. `layout-fields` deletes three fields that the layout shows, one of them the lookup field that makes
+  a related list and one the field a list is sorted by, and makes a fourth, `Footnote__c`, a long text. All three start
+  from `base`.
 
 `changes` has one entry for each commit, in the order of the history:
 
@@ -695,12 +712,14 @@ On a delete:
   validation while the flow was in the org, and the key reads that the action then fails when the flow runs, which is
   not verified; an Aura component that names it in the text of an attribute, such as the fields of `force:recordData`,
   or in its JavaScript; an email template that names it in a merge field, which then stays empty.
-- `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
-  grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set
-  group that holds it, a permission set or a muting permission set. In run 39 of "Live org", Salesforce took such a
-  delete in a check-only validation. The key reads that the rule or the group then loses what the deleted component
-  did and nothing else, as a profile loses the permission to a deleted field. That is not verified: a check-only
-  deploy cannot show it. A group without its muting permission set gives what the set took away.
+- `reached`: a report type that shows it as a column, which Salesforce takes out; a page layout that shows the field,
+  sorts a related list by it, shows the related list it makes or the record it leads to, since Salesforce takes a field
+  off every layout that shows it, and a related list goes with its lookup field (no run has validated that yet); a
+  profile or a permission set that grants it, where the permission goes with it; a workflow rule that runs it as an
+  action, and a permission set group that holds it, a permission set or a muting permission set. In run 39 of "Live
+  org", Salesforce took such a delete in a check-only validation. The key reads that the rule or the group then loses
+  what the deleted component did and nothing else, as a profile loses the permission to a deleted field. That is not
+  verified: a check-only deploy cannot show it. A group without its muting permission set gives what the set took away.
 
 On a member that a changed class loses, read with the second commit (version 5): `reached` where the second commit
 changes the component so that it no longer names the member, or where it names a member of the same kind and name in
@@ -709,13 +728,13 @@ verdict of a delete otherwise. A component that the second commit leaves calling
 compiles every class that depends on a class it saves, and does not save a change that leaves one calling a method
 that is gone. `alone` is the verdict of a delete.
 
-On the change of a date to a text:
+On the change of a type, which is that of a date to a text and that of a text to a long text:
 
 - `refused`: Apex code, a formula of a field, a flow, the time trigger of a workflow rule and the due date of a
   task.
 - `breaks`: Apex that compares it with a date in the text of a query.
-- `reached`: an email template, a field set, a field of a Lightning web component, a profile or a permission set,
-  and an outbound message.
+- `reached`: an email template, a field set, a page layout that shows the field, a field of a Lightning web component, a
+  profile or a permission set, and an outbound message.
 
 What Salesforce does: it refuses to delete a component that saved Apex or a version of a flow names, with the problem
 that the component is referenced elsewhere. That it does not change the type of a field that Apex or a flow names
@@ -855,9 +874,9 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 1,037 references (112 of Phase 1, 249 of Phase 2, 636 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 127 negatives and 9 unknowns, in 174
-  components, the sharing of 40 classes and the modes of 13 statements, and 13 commits with 131 verdicts;
+- the numbers this page quotes are the numbers of the key: 1,061 references (113 of Phase 1, 272 of Phase 2, 636 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 131 negatives and 9 unknowns, in 177 components,
+  the sharing of 40 classes and the modes of 13 statements, and 16 commits with 137 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
   stretch mark of the 12 entries version 5 takes it off (decision record 0180). The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules

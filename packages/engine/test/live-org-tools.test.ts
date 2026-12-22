@@ -2022,7 +2022,7 @@ describe('validating the changes of the history', () => {
     const types = new Set(validations.flatMap((one) => one.members.map((member) => member.type)));
     expect(types.has('Workflow')).toBe(false);
     expect(types.has('CustomLabels')).toBe(false);
-    // The counts the log says: of the 118 verdicts, by the components they are of.
+    // The counts the log says, by the components the verdicts are of.
     const byTitle = new Map(validations.map((one) => [validationTitle(one), one]));
     const amount = byTitle.get('the delete of CustomField Invoice__c.Amount__c');
     expect([amount?.refusedBy.length, amount?.passedBy.length]).toEqual([31, 10]);
@@ -2435,8 +2435,8 @@ describe('validating the changes of the history', () => {
       '1. CustomField Invoice__c.Due_Date__c, file objects/Invoice__c.object',
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: Cannot … type … to existing references: … of …',
       '   It names: ApexClass InvoiceService.',
-      'As the key says: Salesforce would refuse it, and the key has 9 components that refuse it, and 7 that break or are only reached.',
-      'The problems name 1 of the 9 that refuse it in the key, and 0 of the 7 that break or are only reached.',
+      'As the key says: Salesforce would refuse it, and the key has 9 components that refuse it, and 8 that break or are only reached.',
+      'The problems name 1 of the 9 that refuse it in the key, and 0 of the 8 that break or are only reached.',
       'Validation 2 of 42, of the commit delete-schema.',
       'The validation of the delete of CustomField Invoice__c.Amount__c ended as Failed after N seconds.',
       'Salesforce counted 1, deployed 0 and found errors in 1.',
@@ -2509,7 +2509,7 @@ describe('validating the changes of the history', () => {
     ]);
     expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 20 of 37, in N minutes.',
+      'Validations as the key says: 25 of 42, in N minutes.',
       'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key or by the rules.',
       '::warning::15 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
     ]);
@@ -3900,9 +3900,10 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(output).toMatch(/Requests to the Metadata API: [1-9]\d*\. Largest memory of the process: \d+ MB\./);
     expect(output).toMatch(/Retrieves: 1 chunk, 1 stored, 0 failed, 0 not ended\. Started more than once: 0\./);
     expect(output).toMatch(/^ApexClass +36 +36 +ok$/m);
-    expect(output).toMatch(/^CustomField +60 +60 +ok$/m);
+    expect(output).toMatch(/^CustomField +62 +62 +ok$/m);
     expect(output).toMatch(/^CustomLabel +1 +1 +ok$/m);
     expect(output).toMatch(/^GlobalValueSet +1 +1 +ok$/m);
+    expect(output).toMatch(/^Layout +1 +1 +ok$/m);
     // The path of a flow, the write of a list of `SObject` and the 7 names in texts of Apex that are not known, which
     // the answer key calls unknown (`helpers/known-gap.ts`), and the note that the profile, the permission sets, the
     // group and the muting permission set were retrieved again, and came back whole (decision record 0126).
@@ -3910,10 +3911,10 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Observations: 10.\n- info ACCESS_RETRIEVED: 1 observation\n- warning PATH_NOT_FOLLOWED: 9 observations\n',
     );
     expect(output).toMatch(
-      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 61 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\. Settings of profiles \(decision record 0178\): 0 listed, 0 held, 0 came back with the profiles\.\n/,
+      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 62 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\. Settings of profiles \(decision record 0178\): 0 listed, 0 held, 0 came back with the profiles\.\n/,
     );
     expect(output).toMatch(
-      /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 61 components they can give access to\./,
+      /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 62 components they can give access to\./,
     );
     const components = fixtureComponents().length;
     expect(output).toContain(
@@ -3934,9 +3935,9 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       /^The comparison is complete\.\nWhat the analyses found is compared too\.\nComponents of the fixture project: (\d+)\. The same: \1\. The same but for defaults the table of the engine explains: 0\. Changed only by the user of the outbound message: 0\. Changed only by entries the snapshot reads in part: 0\. Changed otherwise: 0\. Not in the org: 0\. Not read by the org: 0\.\nComponents only the org holds: 12, by type: CustomObject 2, FlowDefinition 10\.$/m,
     );
     // The org keeps a definition of each of the ten flows, which is a component of its own in the chunk.
-    expect(output).toMatch(/^0 +101 +26 +\d+\.\d +1 +done$/m);
+    expect(output).toMatch(/^0 +102 +27 +\d+\.\d +1 +done$/m);
     expect(output).toMatch(
-      /^Files by folder: applications 1, aura 7, classes 72, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
+      /^Files by folder: applications 1, aura 7, classes 72, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, layouts 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
     );
     // The mock org hands out of a standard object what the project holds of it, and the file of the object, as the
     // Salesforce library writes a retrieve: of Account its seven custom fields, one a lookup, and its validation rule.
@@ -3989,7 +3990,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
       '- only OrgLens  CustomApplication:billing -> FlexiPage:invoice_record_page',
-      'References of the analysis of kinds the API does not report: 252 (standard-field (72), permission (40), name-in-text (36), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), lookup (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 269 (standard-field (76), permission (40), name-in-text (36), custom-metadata (23), workflow-rule (18), other (12), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,
@@ -4010,12 +4011,12 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       ) as string,
       // A user has no owner and no `IsDeleted`, a relationship of a custom metadata type is a text, and the owner of a
       // custom object can be a group (run 32 of "Live org").
-      'Fields in the descriptions: 133. Lookups: 26, of which to more than one object: 3. Child relationships with a name: 7.',
+      'Fields in the descriptions: 135. Lookups: 27, of which to more than one object: 3. Child relationships with a name: 8.',
       'Objects of the fixture project: 8. Described: 8.',
-      'Fields of the fixture project with a file, of the objects that are described: 60. In the descriptions: 60.',
+      'Fields of the fixture project with a file, of the objects that are described: 62. In the descriptions: 62.',
       'Fields the mock org of the tests writes for the purpose (those of every object of its kind, and standard fields of Account and User): 73. In the descriptions: 73.',
       'Fields whose type, objects or relationship differ from what the mock org writes: 0.',
-      'Child relationships the mock org writes: 7. In the descriptions as written: 7.',
+      'Child relationships the mock org writes: 8. In the descriptions as written: 8.',
       '',
     ]);
     // The snapshot asked what the number above says, and the reading after it the same without the versions.
@@ -4113,7 +4114,14 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(section).toMatch(/^CustomMetadata +CustomObject +10 +7$/m);
     expect(section).toMatch(/^FieldSet +CustomField +5 +4$/m);
     expect(section).toMatch(/^record-of +7 +7$/m);
-    expect(section).toMatch(/^listed-field +39 +4$/m);
+    // The fields the layout of an invoice shows, in its sections, its mini view and the columns of its related
+    // lists, are 14 more, and the mock org reports nothing of a layout (decision record 0228).
+    expect(section).toMatch(/^listed-field +53 +4$/m);
+    expect(section).toMatch(/^related-list +2 +0$/m);
+    expect(section).toMatch(/^related-record +1 +0$/m);
+    expect(section).toMatch(/^layout-item +1 +0$/m);
+    expect(section).toMatch(/^Layout +CustomField +15 +0$/m);
+    expect(section).toMatch(/^Layout +ApexPage +1 +0$/m);
     expect(section).toMatch(/^join +1 +0$/m);
     expect(section).toMatch(/^action +13 +8$/m);
     // By the type that refers and the kind of reference: the subflow and the actions of flows that start Apex, which
@@ -4139,7 +4147,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- missing   FieldSet:invoice__c.invoice_summary -> CustomField:invoice__c.name  (listed-field; reads)',
     );
     expect(section.split('\n').slice(-3)).toEqual([
-      'Pairs the Dependency API reports from a component of the types CustomApplication, CustomMetadata, EmailTemplate, FieldSet, Flow, QuickAction, RecordType, ReportType, WorkflowAlert, WorkflowFieldUpdate, WorkflowOutboundMessage, WorkflowRule, WorkflowTask that the answer key does not hold: 1.',
+      'Pairs the Dependency API reports from a component of the types CustomApplication, CustomMetadata, EmailTemplate, FieldSet, Flow, Layout, QuickAction, RecordType, ReportType, WorkflowAlert, WorkflowFieldUpdate, WorkflowOutboundMessage, WorkflowRule, WorkflowTask that the answer key does not hold: 1.',
       '- EmailTemplate:billing/invoice_overdue -> CustomObject:invoice__c',
       '',
     ]);
@@ -4998,7 +5006,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(output).toMatch(/Retrieves: 1 chunk, 0 stored, 0 failed, 1 not ended\./);
     expect(output).toMatch(/^ApexTrigger +0 +0 +failed$/m);
     expect(output).toContain('- and 157 more components.');
-    expect(output).toContain('- and 196 more files that are not in the snapshot.');
+    expect(output).toContain('- and 199 more files that are not in the snapshot.');
     expect(output).toContain(
       '- error LISTING_FAILED: 1 observation. Types: ApexTrigger. Codes of Salesforce: INVALID_TYPE (1)',
     );
@@ -5293,7 +5301,7 @@ describe('reading an org that holds more than the fixture project', () => {
     const { log } = collected();
     const lines = phaseLines(log, rows, listed, 2);
     expect(lines.slice(-3)).toEqual([
-      'Pairs the Dependency API reports from a component of the types CustomApplication, CustomMetadata, EmailTemplate, FieldSet, Flow, QuickAction, RecordType, ReportType, WorkflowAlert, WorkflowFieldUpdate, WorkflowOutboundMessage, WorkflowRule, WorkflowTask that the answer key does not hold: 5.',
+      'Pairs the Dependency API reports from a component of the types CustomApplication, CustomMetadata, EmailTemplate, FieldSet, Flow, Layout, QuickAction, RecordType, ReportType, WorkflowAlert, WorkflowFieldUpdate, WorkflowOutboundMessage, WorkflowRule, WorkflowTask that the answer key does not hold: 5.',
       '- Flow:invoice_after_save -> CustomField:invoice__c.paid_date__c',
       '- 4 pairs have a component that is not of the fixture project, and are not named.',
     ]);
@@ -5676,16 +5684,17 @@ describe('asking the org what Salesforce knows about references', () => {
     expect(output).toContain('- missing   ApexClass:invoiceservice -> CustomField:invoice__c.status__c  (field, soql)');
     expect(output).toContain('- reported  ApexTrigger:invoicetrigger -> CustomObject:invoice__c  (declaration)');
     expect(output).toContain('- reported  ApexClass:invoiceservicetest -> CustomObject:account  (dml, new, type)');
-    // Every pair of the key has a line: the list is not cut off.
-    expect(output.split('\n').filter((line) => /^- (?:reported|by name|missing) {2,3}\S+ -> /.test(line))).toHaveLength(
-      607,
-    );
+    // Every pair of the key has a line: the list is not cut off. The name of a layout holds a space.
+    expect(
+      output.split('\n').filter((line) => /^- (?:reported|by name|missing) {2,3}\S.* -> /.test(line)),
+    ).toHaveLength(624);
+    expect(output).toContain('- missing   Layout:invoice__c-invoice layout -> ApexPage:invoicedetail  (layout-item)');
     // Two fields are named Status. The id says which one the row is about.
     expect(output).toContain('Pairs the Dependency API reports that the answer key does not hold: 3.');
     expect(output).toContain('- ApexClass:invoiceservice -> ApexClass:invoiceselector');
     expect(output).toContain('- ApexClass:invoiceservice -> CustomField:invoice_line__c.status__c');
     expect(output).toContain(
-      'Fields the answer key calls unreferenced: 13. The Dependency API reports a reference to 1 of them: CustomField:invoice__c.unused_field__c.',
+      'Fields the answer key calls unreferenced: 11. The Dependency API reports a reference to 1 of them: CustomField:invoice__c.unused_field__c.',
     );
     // Every query names a type of component, never a component.
     for (const soql of asked) for (const name of FOREIGN) expect(soql).not.toContain(name);

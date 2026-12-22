@@ -546,11 +546,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type not known are
   `NAME_NOT_READ`. `Layout` is in `analysis.types` and of the logic tier. A delete of a field that a layout shows, sorts
   a list by, makes a related list of or shows the record of is `reached`, and so is a change of type of a field it
-  shows; no line covers anything else a layout names. The fixture project holds no layout: the reader is held by its own
-  tests and, where the public codebases are downloaded, by a second opinion of each of their layouts, which gives each
-  name with what it names (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The
+  shows; no line covers anything else a layout names. The reader is held by the layout of the fixture project, by its
+  own tests and, where the public codebases are downloaded, by a second opinion of each of their layouts, which gives
+  each name with what it names (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The
   cross-check compares the rows of a layout, and counts a pair of a layout that no row reports with the reason
-  `standard-field` or `other`, since the test org measured nothing of it.
+  `standard-field` or `other`, since which pairs of a layout an org does not report is not known.
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field
