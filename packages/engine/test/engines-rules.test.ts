@@ -233,6 +233,17 @@ describe('the verdict of a reference', () => {
     });
   });
 
+  it('judges nothing of the component that a selector of a style sheet names (decision record 0225)', () => {
+    const card = component('LightningComponentBundle', 'card');
+    expect(judgeReference(DELETE, ref(card, 'LightningComponentBundle', 'selector'))).toEqual({
+      verdict: 'unknown',
+      why: 'No rule covers how LightningComponentBundle names LightningComponentBundle ("selector").',
+    });
+    // The tag of a template and the import of a module or a style sheet are judged as before.
+    expect(judgeReference(DELETE, ref(card, 'LightningComponentBundle', 'tag')).verdict).toBe('refused');
+    expect(judgeReference(DELETE, ref(card, 'LightningComponentBundle', 'import')).verdict).toBe('refused');
+  });
+
   it('takes a class, a trigger and every part of one as Apex', () => {
     expect(judgeReference(DELETE, ref(component('ApexClass', 'Shipper'), 'ApexClass', 'declaration')).verdict).toBe(
       'refused',

@@ -1,9 +1,10 @@
 /**
  * What a Lightning web component refers to (decision record 0094): the JavaScript of its bundle for what it imports,
- * its style sheets for the style sheets they import (decision record 0194), and its templates for the components they
- * hold and the objects and fields that the attributes of base components name. The JavaScript is read for its imports
- * and for nothing else, a style sheet for its `@import` and for nothing else, and of a template only the names of
- * elements and a few attributes are read: no expression in braces.
+ * its style sheets for the style sheets they import (decision record 0194) and the components their selectors name
+ * (decision record 0225), and its templates for the components they hold and the objects and fields that the attributes
+ * of base components name. The JavaScript is read for its imports and for nothing else, a style sheet for its `@import`
+ * and the elements its selectors name and for nothing else, and of a template only the names of elements and a few
+ * attributes are read: no expression in braces.
  *
  * A reader here takes the names with their places out of one file. The names of objects, fields, labels, permissions
  * and components are resolved as every other reader's are (`raw-references.ts`). An Apex method is resolved against
@@ -16,7 +17,7 @@ import { readModule } from './javascript.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
-import { readStyle } from './styles.ts';
+import { readSelectors, readStyle } from './styles.ts';
 import { placesIn, valueOf, type NameAt } from './values.ts';
 import { attributeOf, childOf, childrenOf, sourceOf, type TextDocument, type XmlDocument } from './xml.ts';
 
@@ -280,13 +281,19 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
 }
 
 /**
- * Reads the imports of a style sheet of a Lightning web component (decision record 0194), at the start of the file. An
- * import of the style sheet of another component of the project (`@import 'c/name'`) refers to that component, as an
- * import of its module does, with the origin of the reader of modules and the `via` `import`: the compiler of Lightning
- * web components makes such an import an import of a module `[my reading]`. An import of a style sheet of the same
- * bundle (`./name.css`) gives nothing. Any other style sheet, a name that is not built like one or is written with an
- * escape, an import that names no style sheet by a string and one not written in small letters are not read, and a
- * warning says so.
+ * Reads a style sheet of a Lightning web component: its imports, at the start of the file (decision record 0194), and
+ * the components the selectors of its rules name (decision record 0225). An import of the style sheet of another
+ * component of the project (`@import 'c/name'`) refers to that component, as an import of its module does, with the
+ * origin of the reader of modules and the `via` `import`: the compiler of Lightning web components makes such an import
+ * an import of a module `[my reading]`. An import of a style sheet of the same bundle (`./name.css`) gives nothing. Any
+ * other style sheet, a name that is not built like one or is written with an escape, an import that names no style
+ * sheet by a string and one not written in small letters are not read, and a warning says so.
+ *
+ * A selector that names the element of a component of the project (`c-name`) refers to that component, with the same
+ * origin and the `via` `selector`, read in lower case as a tag of a template is. The element of a base component
+ * (`lightning-name`) gives nothing. An element of another namespace, a name that is not built like one, one written
+ * with an escape or after the `|` of a namespace of CSS, and the element of a component in the brackets of a
+ * pseudo-class that is not known here are not read, and a warning says so.
  */
 export function readLightningStyle(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -333,8 +340,74 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
       );
     }
   }
-  if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
-  return { references, apex: [], issues, whole: reading.stop === null };
+  const selectors = readSelectors(text);
+  for (const { name: written, start } of selectors.tags) {
+    // The name of an element is read in lower case, as HTML reads it.
+    const tag = written.toLowerCase();
+    const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
+    if (tag.startsWith('c-')) {
+      const name = componentOfTag(tag.slice(2));
+      if (ONE_NAME.test(name)) {
+        references.push({
+          form: 'component',
+          type: 'LightningComponentBundle',
+          at: nameAt(written.slice(2), start + 2),
+          fullName: name,
+          via: 'selector',
+        });
+      } else {
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt(written, start),
+            `the selector ${shown} names no component in a form that is known here.`,
+          ),
+        );
+      }
+    } else if (!tag.startsWith(OF_TEMPLATES.prefix)) {
+      issues.push(
+        notRead(
+          key,
+          file,
+          nameAt(written, start),
+          `the selector ${shown} names an element of a namespace that is not known here, so the component it names is not known.`,
+        ),
+      );
+    }
+  }
+  for (const { what, start, end, within } of selectors.unread) {
+    const written = text.slice(start, end);
+    const shown = `"${cut(written, LONGEST_TEXT_SHOWN)}"`;
+    const at = nameAt(written, start);
+    if (what === 'escape') {
+      issues.push(
+        notRead(key, file, at, `the name of an element ${shown} is written with an escape, and is not read.`),
+      );
+    } else if (!written.toLowerCase().startsWith('c-')) {
+      // Only the element of a component of the project is said: what such brackets hold may be no selector.
+    } else if (what === 'prefix') {
+      issues.push(
+        notRead(key, file, at, `${shown} stands after the "|" of a namespace of CSS, and is not read as a component.`),
+      );
+    } else {
+      const brackets =
+        within === undefined || within === '' ? 'brackets' : `the brackets of "${cut(within, LONGEST_TEXT_SHOWN)}"`;
+      issues.push(
+        notRead(
+          key,
+          file,
+          at,
+          `${shown} stands in ${brackets}, of which it is not known here whether they hold a selector, so it is not read as a component.`,
+        ),
+      );
+    }
+  }
+  // Both readers stop at what is not closed, and at the start of a file at the same place: it is said once.
+  const stops = [reading.stop, selectors.stop].filter((one) => one !== null).sort((a, b) => a.at - b.at);
+  const [stop] = stops;
+  if (stop !== undefined) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
+  return { references, apex: [], issues, whole: stop === undefined };
 }
 
 /** The start of the `datasource` of a property, or of an attribute of a design, that names an Apex class. */
@@ -550,6 +623,7 @@ export const NOT_CLOSED = {
   template: 'a template',
   expression: 'a regular expression',
   tag: 'a tag',
+  bracket: 'a bracket',
 } as const;
 
 /** The place of an index of a text. */

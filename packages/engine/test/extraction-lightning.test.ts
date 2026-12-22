@@ -427,6 +427,102 @@ describe('the analysis of a Lightning web component', () => {
     ]);
   });
 
+  it('refers to the component that a selector of a style sheet names, and warns about a form it does not know (decision record 0225)', () => {
+    const source = project();
+    source.bundle('lanternShade', { 'lanternShade.js': 'export default 1;\n' });
+    const folder = source.bundle('card', {
+      'card.js': 'export default 1;\n',
+      'card.css': [
+        'c-lantern-shade { display: block; }',
+        'C-Lantern-Shade::part(shade-body), div > c-wick-trim { color: red; }',
+        '@media print { :host(c-card) lightning-button, ns-thing { } }',
+        'c-taper--row, c-\\62 eacon, *|c-lantern-shade, :future-thing(c-lantern-shade, ns-thing) { }',
+        '.c-lantern-shade { font-family: c-lantern-shade; }',
+        '',
+      ].join('\n'),
+      // A scoped style sheet is read too, and one of the tests is not.
+      'card.scoped.css': 'c-lantern-shade.wide { }\n',
+      '__tests__/card.test.css': 'c-in-tests { }\n',
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:3 references LightningComponentBundle:lanternshade [lantern-shade] confirmed resolved selector',
+      // An element is read in lower case, as a tag of a template is.
+      '2:3 references LightningComponentBundle:lanternshade [Lantern-Shade] confirmed resolved selector',
+      // A component the snapshot does not hold.
+      '2:44 references null [wick-trim] confirmed unresolved selector',
+      // The component itself, as a tag of its own template would name it.
+      '3:24 references LightningComponentBundle:card [card] confirmed resolved selector',
+      '1:3 references LightningComponentBundle:lanternshade [lantern-shade] confirmed resolved selector',
+    ]);
+    // With the origin of the reader of modules, as an import of a style sheet.
+    const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
+    expect(new Set(card?.references.map((one) => one.origin))).toEqual(new Set(['parser:javascript']));
+    expect(card?.references.map((one) => one.location?.file)).toEqual([
+      `${folder}/card.css`,
+      `${folder}/card.css`,
+      `${folder}/card.css`,
+      `${folder}/card.css`,
+      `${folder}/card.scoped.css`,
+    ]);
+    // The element of a base component gives nothing, and neither does a class or the value of a declaration.
+    const file = `${folder}/card.css`;
+    expect(placed(analysis)).toEqual([
+      `NAME_NOT_READ ${file}:3:48`,
+      `NAME_NOT_READ ${file}:4:1`,
+      `NAME_NOT_READ ${file}:4:15`,
+      `NAME_NOT_READ ${file}:4:30`,
+      `NAME_NOT_READ ${file}:4:61`,
+    ]);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${file}, line 3: the selector "ns-thing" names an element of a namespace that is not known here, so the component it names is not known.`,
+      `${file}, line 4: the selector "c-taper--row" names no component in a form that is known here.`,
+      `${file}, line 4: the name of an element "c-\\62 eacon" is written with an escape, and is not read.`,
+      `${file}, line 4: "c-lantern-shade" stands after the "|" of a namespace of CSS, and is not read as a component.`,
+      // An element of another namespace in such brackets is not said: what they hold may be no selector.
+      `${file}, line 4: "c-lantern-shade" stands in the brackets of "future-thing", of which it is not known here whether they hold a selector, so it is not read as a component.`,
+    ]);
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 2, failedFiles: 0 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('says once where a style sheet is not closed, and keeps the selectors and the imports before', () => {
+    const source = project();
+    source.bundle('lanternShade', { 'lanternShade.js': 'export default 1;\n' });
+    source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
+    const folder = source.bundle('card', {
+      'card.js': 'export default 1;\n',
+      // The reader of the imports ends at the first rule, and the reader of the selectors stops at the bracket.
+      'card.css': "@import 'c/lanternStyles';\nc-lantern-shade { }\nc-wick-trim:not(.open { }\nc-taper-row { }\n",
+      // Both readers stop at the string.
+      'other.css': "@import 'c/open\n';\nc-lantern-shade { }\n",
+      // A bare bracket in a selector holds what is not known to be one.
+      'third.css': '(c-lantern-shade) { }\n',
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+      '2:3 references LightningComponentBundle:lanternshade [lantern-shade] confirmed resolved selector',
+    ]);
+    expect(placed(analysis)).toEqual([
+      `FILE_NOT_READ ${folder}/card.css:3:16`,
+      `FILE_NOT_READ ${folder}/other.css:1:9`,
+      `NAME_NOT_READ ${folder}/third.css:1:2`,
+    ]);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${folder}/card.css, line 3: a bracket is not closed, so the file was not read beyond it. What it names after that is not known.`,
+      `${folder}/other.css, line 1: a string is not closed, so the file was not read beyond it. What it names after that is not known.`,
+      `${folder}/third.css, line 1: "c-lantern-shade" stands in brackets, of which it is not known here whether they hold a selector, so it is not read as a component.`,
+    ]);
+    // A style sheet that is not read to its end counts as a file the reader of modules could not read.
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 3, failedFiles: 2 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
   it('counts a style sheet it cannot read to the end for the reader of modules, and keeps what it read before', () => {
     const source = project();
     source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
@@ -464,19 +560,20 @@ describe('the analysis of a Lightning web component', () => {
     ]);
   });
 
-  it('keeps what a style sheet imports, and does not take the component as read, where its JavaScript holds (hidden)', () => {
+  it('keeps what a style sheet imports and names, and does not take the component as read, where its JavaScript holds (hidden)', () => {
     const source = project();
     source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
     const folder = source.bundle('card', {
       'card.js': '(hidden)',
-      'card.css': "@import 'c/lanternStyles';\n",
+      'card.css': "@import 'c/lanternStyles';\nc-lantern-styles { }\n",
     });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
       '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+      '2:3 references LightningComponentBundle:lanternstyles [lantern-styles] confirmed resolved selector',
     ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
-      `${folder}/card.js holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed: only the data sources of its file of metadata and the imports of its style sheets are read, so what it refers to is known only in part.`,
+      `${folder}/card.js holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed: only the data sources of its file of metadata and the imports and the selectors of its style sheets are read, so what it refers to is known only in part.`,
     ]);
     // The cross-check does not compare its rows, and the coverage counts only the component of the style sheet it
     // imports.
@@ -741,7 +838,7 @@ describe('the analysis of a Lightning web component', () => {
         '</template>',
         '',
       ].join('\n'),
-      'card.css': 'c-not-read { color: red; }\n',
+      'card.css': '.c-not-read, #c-not-read { color: red; }\n',
     });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
@@ -775,8 +872,8 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 10: nothing says which object "Status__c" is a field of, so it was not followed.`,
       `${file}, line 14: nothing says which object "Status__c" is a field of, so it was not followed.`,
     ]);
-    // The style sheet of the card is read for its imports, with the origin of the reader of modules, and names nothing
-    // (decision record 0194).
+    // The style sheet of the card is read, with the origin of the reader of modules (decision record 0194), and names
+    // nothing: a class and an id are no elements (decision record 0225).
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 1, failedFiles: 0 },
       { origin: 'parser:markup', components: 2, failedFiles: 0 },

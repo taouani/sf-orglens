@@ -1,10 +1,15 @@
 /**
- * The reader of the style sheets of a Lightning web component (decision record 0194), and of where a style sheet of an
- * Aura component uses a token (`readTokens`, decision record 0199). Of a style sheet it reads the
- * style sheets it imports, `@import 'c/name';`, and nothing else: the name of each, with the place of its first
- * character. It is no parser of CSS. An import stands before every rule of a style sheet, after `@charset` and
- * statements of `@layer` at most, and one after a rule imports nothing, so the reader reads the statements at the start
- * of the file, steps over white space and comments between them, and ends at the first statement of another kind.
+ * The readers of the style sheets of a Lightning web component (decision records 0194 and 0225), and of where a style
+ * sheet of an Aura component uses a token (`readTokens`, decision record 0199). They are no parsers of CSS.
+ *
+ * `readStyle` reads the style sheets a style sheet imports, `@import 'c/name';`: the name of each, with the place of
+ * its first character. An import stands before every rule of a style sheet, after `@charset` and statements of `@layer`
+ * at most, and one after a rule imports nothing, so it reads the statements at the start of the file, steps over white
+ * space and comments between them, and ends at the first statement of another kind.
+ *
+ * `readSelectors` reads the elements that the selectors of the rules of a style sheet name with a hyphen in the name,
+ * as `c-invoice-badge`, which are the elements of components: the whole file, rule by rule, and nothing of a
+ * declaration.
  *
  * It works on the text of a file and gives indexes of that text, which the caller turns into places. It throws for
  * nothing a file can hold. Where it cannot go on, as at a string or a comment that is not closed, it says where it
@@ -51,6 +56,18 @@ const isNamePart = (code: number): boolean =>
   code === 0x5f ||
   code === 0x5c ||
   code >= 0x80;
+
+const isHex = (code: number): boolean =>
+  (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x66) || (code >= 0x41 && code <= 0x46);
+const isLetter = (code: number): boolean => (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a);
+
+/** The word of an at-rule at `at`, as written, or `null` where none starts there. */
+function atWord(text: string, at: number): string | null {
+  if (text.charCodeAt(at) !== 0x40) return null;
+  let end = at + 1;
+  while (end < text.length && isNamePart(text.charCodeAt(end))) end += 1;
+  return end === at + 1 ? null : text.slice(at + 1, end);
+}
 
 /** Thrown where the reader cannot go on. */
 class Stop extends Error {
@@ -123,17 +140,9 @@ export function readStyle(text: string): StyleReading {
     }
     return at;
   };
-  /** The word of an at-rule at `at`, as written, or `null` where none starts there. */
-  const atWord = (at: number): string | null => {
-    if (text.charCodeAt(at) !== 0x40) return null;
-    let end = at + 1;
-    while (end < text.length && isNamePart(text.charCodeAt(end))) end += 1;
-    return end === at + 1 ? null : text.slice(at + 1, end);
-  };
-
   try {
     for (let index = skipSpace(0); index < text.length; index = skipSpace(index)) {
-      const word = atWord(index);
+      const word = atWord(text, index);
       const folded = word?.toLowerCase();
       if (word === null || folded === undefined) break;
       const start = index;
@@ -161,6 +170,287 @@ export function readStyle(text: string): StyleReading {
     return { imports, unread, stop: { at: error.at, what: error.what } };
   }
   return { imports, unread, stop: null };
+}
+
+/** The elements that the selectors of a style sheet name with a hyphen in the name, and what of them is not read. */
+export interface SelectorReading {
+  /**
+   * The names of elements with a hyphen that the selector of a rule names, as written, each with the index of its
+   * first character, in the order of the file. Such a name is that of the element of a component.
+   */
+  readonly tags: readonly { readonly name: string; readonly start: number }[];
+  /**
+   * The names that are not read, between the indexes `start` and `end`, in the order of the file. `escape`: a name
+   * of an element written with an escape, as `c-\62 adge`, whose characters do not each stand at their own column.
+   * `prefix`: a name with a hyphen after the `|` of a namespace of CSS, as `*|c-badge`. `brackets`: a name with a
+   * hyphen in the brackets of `within`, a pseudo-class or a pseudo-element, in small letters, of which it is not
+   * known here whether its brackets hold a selector.
+   */
+  readonly unread: readonly {
+    readonly what: 'escape' | 'prefix' | 'brackets';
+    readonly start: number;
+    readonly end: number;
+    readonly within?: string;
+  }[];
+  /** Where the reader stopped before the end of the file, and at what. `null`: it read the whole file. */
+  readonly stop: { readonly at: number; readonly what: 'string' | 'comment' | 'bracket' } | null;
+}
+
+/** The pseudo-classes and pseudo-elements whose brackets hold selectors, in small letters. */
+const HOLD_SELECTORS: ReadonlySet<string> = new Set([
+  '-moz-any',
+  '-webkit-any',
+  'any',
+  'cue',
+  'cue-region',
+  'current',
+  'has',
+  'host',
+  'host-context',
+  'is',
+  'matches',
+  'not',
+  'slotted',
+  'where',
+]);
+/** Those whose brackets hold a name or a word that is no selector: the name of a part, a language, a direction. */
+const HOLD_NO_SELECTOR: ReadonlySet<string> = new Set(['dir', 'highlight', 'lang', 'part', 'state']);
+/** `@keyframes`, also with the prefix of a browser, in small letters. Its rules name steps, not elements. */
+const KEYFRAMES = /^(?:-[a-z]+-)?keyframes$/;
+
+/** A bracket that is open in a selector. */
+interface Bracket {
+  /** The character that closes it. */
+  readonly closer: number;
+  /** Whether what stands in it is read as a selector. */
+  reads: boolean;
+  /** `:nth-child(...)` and the like before the word `of`: after it stands a selector, which is read. */
+  readonly nth: boolean;
+  /** Whether a name in it that is not read is known to be no selector, so that nothing is said of it. */
+  readonly quiet: boolean;
+  /** The pseudo-class or pseudo-element it is of, in small letters, where what it holds is not known. */
+  readonly within: string;
+}
+
+/**
+ * Reads the elements that the selectors of the rules of a style sheet of a Lightning web component name with a hyphen
+ * in the name (decision record 0225): `c-invoice-badge` in `c-invoice-badge::part(label) { ... }` is the element of
+ * the component `invoiceBadge`. It is no parser of CSS. It reads the file in pieces, each up to the `;` that ends a
+ * statement or a declaration, the `{` that opens a block or the `}` that closes one, stepping over comments, strings,
+ * escapes, the text of `url(...)` without quotes and what stands in round or square brackets. A piece that a `{` ends
+ * and that starts with no `@` is the selector of a rule, wherever it stands: in the file, in the block of `@media` and
+ * the like, or in the block of another rule. The value of a custom property (`--name: { ... }`) is no rule, and
+ * neither is a step of `@keyframes`.
+ *
+ * In a selector, a name is that of an element where no `.`, `#` or `:` stands before it and no bracket after it,
+ * outside square brackets, and outside round brackets but those of a pseudo-class that takes selectors, such as
+ * `:not(...)`, `:is(...)`, `:host(...)` and `::slotted(...)`, and after the word `of` in `:nth-child(...)`. What
+ * stands in the brackets of `::part(...)`, `::highlight(...)`, `:lang(...)`, `:dir(...)` and `:state(...)` is no
+ * selector. Of the names of elements only those that start with a letter and hold a hyphen are given: an element of
+ * HTML has none.
+ *
+ * Where a comment, a string or a bracket is not closed, it says where it stopped, and the names before are kept.
+ */
+export function readSelectors(text: string): SelectorReading {
+  const tags: { name: string; start: number }[] = [];
+  const unread: { what: 'escape' | 'prefix' | 'brackets'; start: number; end: number; within?: string }[] = [];
+  let stop: SelectorReading['stop'] = null;
+
+  /** The index after the comment or the string that opens at `at`, `-1` where neither does, `null` where it stops. */
+  const stepOver = (at: number): number | null => {
+    const code = text.charCodeAt(at);
+    if (text.startsWith('/*', at)) {
+      const end = text.indexOf('*/', at + 2);
+      if (end === -1) stop = { at, what: 'comment' };
+      return end === -1 ? null : end + 2;
+    }
+    if (code !== 0x22 && code !== 0x27) return -1;
+    const end = stringEnd(text, at);
+    if (end === null) stop = { at, what: 'string' };
+    return end;
+  };
+  /**
+   * The index after the escape that the backslash at `at` starts: up to six hexadecimal digits and one white space
+   * after them, or one other character.
+   */
+  const afterEscape = (at: number): number => {
+    let digits = 0;
+    while (digits < 6 && isHex(text.charCodeAt(at + 1 + digits))) digits += 1;
+    if (digits === 0) return at + 2;
+    const end = at + 1 + digits;
+    if (text.startsWith('\r\n', end)) return end + 2;
+    return isSpace(text.charCodeAt(end)) ? end + 1 : end;
+  };
+  /**
+   * The index of the `)` that closes the `url(` whose bracket is at `at`, where its text stands without quotes: such a
+   * text is no name, and may hold `/*`, a quote or a `;`, as an address does. `-1`: the bracket is of no such `url(`.
+   * `null`: it is not closed.
+   */
+  const urlEnd = (at: number): number | null => {
+    if (at < 3 || text.slice(at - 3, at).toLowerCase() !== 'url' || isNamePart(text.charCodeAt(at - 4))) return -1;
+    let inside = at + 1;
+    while (inside < text.length && isSpace(text.charCodeAt(inside))) inside += 1;
+    const first = text.charCodeAt(inside);
+    if (first === 0x22 || first === 0x27) return -1;
+    for (let end = inside; end < text.length; end += 1) {
+      const code = text.charCodeAt(end);
+      if (code === 0x29) return end;
+      if (code === 0x5c) end += 1;
+    }
+    stop = { at, what: 'bracket' };
+    return null;
+  };
+
+  /**
+   * The piece that starts at `from`: the index of its first character after white space and comments, that of the
+   * `;`, `{` or `}` that ends it, and that character, `0` at the end of the file. `null` where the reader stops.
+   */
+  const piece = (from: number): { first: number; end: number; by: number } | null => {
+    let first = from;
+    while (first < text.length) {
+      if (isSpace(text.charCodeAt(first))) {
+        first += 1;
+      } else if (text.startsWith('/*', first)) {
+        const after = stepOver(first);
+        if (after === null) return null;
+        first = after;
+      } else {
+        break;
+      }
+    }
+    // The value of a custom property holds anything, also a block in braces, which is no block of a rule.
+    const custom = text.startsWith('--', first);
+    let colon = false;
+    /** The characters that close the brackets that are open, and the index of the outermost of them. */
+    const closers: number[] = [];
+    let outermost = -1;
+    let at = first;
+    while (at < text.length) {
+      const code = text.charCodeAt(at);
+      const after = stepOver(at);
+      if (after === null) return null;
+      if (after !== -1) {
+        at = after;
+      } else if (code === 0x5c) {
+        at = afterEscape(at);
+      } else if (code === 0x28 || code === 0x5b || (code === 0x7b && custom && colon)) {
+        const close = code === 0x28 ? urlEnd(at) : -1;
+        if (close === null) return null;
+        if (close === -1) {
+          if (closers.length === 0) outermost = at;
+          closers.push(code === 0x28 ? 0x29 : code === 0x5b ? 0x5d : 0x7d);
+          at += 1;
+        } else {
+          at = close + 1;
+        }
+      } else if (closers.length > 0) {
+        if (code === closers[closers.length - 1]) closers.pop();
+        at += 1;
+      } else if (code === 0x3b || code === 0x7b || code === 0x7d) {
+        return { first, end: at, by: code };
+      } else {
+        if (code === 0x3a) colon = true;
+        at += 1;
+      }
+    }
+    if (closers.length > 0) {
+      stop = { at: outermost, what: 'bracket' };
+      return null;
+    }
+    return { first, end: at, by: 0 };
+  };
+
+  /** Reads the selector between `from` and `end`, in which every comment, string and bracket is closed. */
+  const selector = (from: number, end: number): void => {
+    const open: Bracket[] = [];
+    /** The name that stands at once before a bracket, in small letters, and whether a `:` stands before it. */
+    let called: { name: string; pseudo: boolean; at: number } | null = null;
+    let at = from;
+    while (at < end) {
+      const code = text.charCodeAt(at);
+      const top = open[open.length - 1];
+      // The piece was read to its end, so each of these ends: `null` is not given here.
+      const after = stepOver(at);
+      const close = code === 0x28 ? urlEnd(at) : -1;
+      if (after !== null && after !== -1) {
+        at = after;
+      } else if (close !== null && close !== -1) {
+        at = close + 1;
+      } else if (code === 0x5b) {
+        open.push({ closer: 0x5d, reads: false, nth: false, quiet: true, within: '' });
+        at += 1;
+      } else if (code === 0x28) {
+        const of = called !== null && called.at === at && called.pseudo ? called.name : null;
+        const within = called !== null && called.at === at ? called.name : '';
+        if (top !== undefined && !top.reads) {
+          // Nothing is read in a bracket in which nothing is read around it.
+          open.push({ closer: 0x29, reads: false, nth: false, quiet: top.quiet, within: top.within });
+        } else if (of !== null && HOLD_SELECTORS.has(of)) {
+          open.push({ closer: 0x29, reads: true, nth: false, quiet: true, within });
+        } else if (of?.startsWith('nth-') === true) {
+          open.push({ closer: 0x29, reads: false, nth: true, quiet: true, within });
+        } else {
+          open.push({ closer: 0x29, reads: false, nth: false, quiet: of !== null && HOLD_NO_SELECTOR.has(of), within });
+        }
+        at += 1;
+      } else if (code === 0x29 || code === 0x5d) {
+        if (top?.closer === code) open.pop();
+        at += 1;
+      } else if (!isNamePart(code)) {
+        at += 1;
+      } else {
+        const start = at;
+        let escaped = false;
+        while (at < end && isNamePart(text.charCodeAt(at))) {
+          if (text.charCodeAt(at) === 0x5c) {
+            escaped = true;
+            at = Math.min(afterEscape(at), end);
+          } else {
+            at += 1;
+          }
+        }
+        const name = text.slice(start, at);
+        const before = text.charCodeAt(start - 1);
+        // A hyphen in a name that starts with a letter: the name of the element of a component, if one of an element.
+        const hyphened = isLetter(text.charCodeAt(start)) && name.includes('-');
+        if (text.charCodeAt(at) === 0x28) {
+          // The name of a pseudo-class or a pseudo-element with brackets, which the bracket reads.
+          called = { name: name.toLowerCase(), pseudo: before === 0x3a, at };
+        } else if (before === 0x2e || before === 0x23 || before === 0x3a) {
+          // A class, an id, a pseudo-class or a pseudo-element.
+        } else if (top !== undefined && !top.reads) {
+          if (top.nth && name.toLowerCase() === 'of') top.reads = true;
+          else if (!top.quiet && hyphened) unread.push({ what: 'brackets', start, end: at, within: top.within });
+        } else if (escaped) {
+          unread.push({ what: 'escape', start, end: at });
+        } else if (!hyphened) {
+          // An element of HTML, a step of an animation, a number.
+        } else if (before === 0x7c && text.charCodeAt(start - 2) !== 0x7c) {
+          unread.push({ what: 'prefix', start, end: at });
+        } else {
+          tags.push({ name, start });
+        }
+      }
+    }
+  };
+
+  /** Whether each block that is open is that of `@keyframes`. */
+  const steps: boolean[] = [];
+  let from = 0;
+  while (from < text.length) {
+    const one = piece(from);
+    if (one === null) break;
+    if (one.by === 0x7b) {
+      const word = atWord(text, one.first);
+      const rule = text.charCodeAt(one.first) !== 0x40;
+      if (rule && steps[steps.length - 1] !== true) selector(one.first, one.end);
+      steps.push(word !== null && KEYFRAMES.test(word.toLowerCase()));
+    } else if (one.by === 0x7d) {
+      steps.pop();
+    }
+    from = one.end + 1;
+  }
+  return { tags, unread, stop };
 }
 
 /** Where a style sheet of an Aura component uses a token, and what of it is not read. */

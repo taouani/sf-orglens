@@ -567,6 +567,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       path: 4,
       permission: 173,
       record: 1,
+      // The three components that the rules of one style sheet are of (decision record 0225).
+      selector: 3,
       soql: 109,
       summary: 6,
       tab: 5,
@@ -821,7 +823,9 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
       'parser:javascript calls ApexClass resolved confirmed': 6,
       'parser:javascript references CustomField external confirmed': 4,
       'parser:javascript references CustomField resolved confirmed': 6,
-      'parser:javascript references LightningComponentBundle resolved confirmed': 1,
+      // One import of a module, and the three components that the selectors of one style sheet name (decision record
+      // 0225), each of which the template of the same bundle holds as a tag too.
+      'parser:javascript references LightningComponentBundle resolved confirmed': 4,
       'parser:javascript references StaticResource resolved confirmed': 1,
       'parser:markup references CustomField external probable': 2,
       'parser:markup references CustomField resolved probable': 4,

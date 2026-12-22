@@ -380,6 +380,16 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'npsp LightningComponentBundle probable resolved': 8,
     },
   },
+  // The component that a selector of a style sheet of a Lightning web component names, which the org of work package 5
+  // showed missing. Coral Cloud alone holds such a selector: one style sheet whose rules are of three components of the
+  // codebase, each of which the template of the same bundle holds too. Each was read at its place by hand. The two
+  // elements of base components that a style sheet of NPSP names give nothing.
+  {
+    record: '0225',
+    form: 'a component that a selector of a style sheet of a Lightning web component names',
+    is: (one) => one.origin === 'parser:javascript' && one.via === 'selector',
+    counts: { 'coral-cloud LightningComponentBundle confirmed resolved': 3 },
+  },
 ];
 
 /**
