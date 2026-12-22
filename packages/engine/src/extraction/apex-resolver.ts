@@ -353,6 +353,11 @@ interface Value {
   readonly maybeChild?: { readonly object: string; readonly name: Name; readonly made: readonly string[] };
   /** The texts the value can be, where it is a text and the code shows what of it (decision record 0090). */
   readonly texts?: Texts;
+  /**
+   * The value is a field of custom metadata that no file of the snapshot defines, whose texts the files of its records
+   * give (decision record 0224): a text or an id, of no type known here.
+   */
+  readonly byRecords?: true;
   /** The texts of the items of a list that the code writes out, as `new List<String>{ 'Invoice__c' }`. */
   readonly items?: readonly (Texts | undefined)[];
   /**
@@ -3173,7 +3178,12 @@ class Resolver implements ApexResolver {
       at === undefined || (a.texts === undefined && b.texts === undefined)
         ? undefined
         : eitherText([under(this.textsOf(a, at.a), conditions[0]), under(this.textsOf(b, at.b), conditions[1])]);
-    const withTexts = texts === undefined ? {} : { texts };
+    // A field that only its records say is a text (decision record 0224) stays one beside `null` and beside a value
+    // of no type known here, since the two ways of a conditional are of one type, and it is none beside a value of a
+    // known type. Without such a field a value is none: a number beside `null` holds texts too, those of `null`.
+    const ways = [a, b].filter((one) => !isNull(one.type));
+    const byRecords = ways.some((one) => one.byRecords === true) && ways.every((one) => one.type.k === 'other');
+    const withTexts = texts === undefined ? {} : byRecords ? { texts, byRecords } : { texts };
     if (a.declared === undefined && b.declared === undefined) return { type, ...withTexts };
     return { type, declared: this.eitherType(a.declared ?? a.type, b.declared ?? b.type), ...withTexts };
   }
@@ -4011,10 +4021,9 @@ class Resolver implements ApexResolver {
         const right = this.ev(expr.right);
         if (expr.op === '??') return this.either(left, right, { a: expr.left, b: expr.right });
         const type = Resolver.operation(expr.op, left.type, right.type);
-        // A value of no type known here that holds texts, as a field of custom metadata that no file defines
-        // (decision record 0224), is a text or an id: `+` with it gives a text, as `+` with a text does.
-        const held = (one: Value): boolean => one.type.k === 'other' && one.texts !== undefined;
-        const text = held(left) || held(right) ? prim('string') : type;
+        // A field of custom metadata that only its records say is a text (decision record 0224) is a text or an id:
+        // `+` with it gives a text, as `+` with a text does.
+        const text = left.byRecords === true || right.byRecords === true ? prim('string') : type;
         // `'SELECT ' + fields + ' FROM Invoice__c'` puts texts together.
         if (expr.op.trim() !== '+' || text.k !== 'prim' || text.name !== 'string') return { type };
         return { type: text, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
@@ -4795,13 +4804,12 @@ class Resolver implements ApexResolver {
           }
           if (method === 'valueof' && PRIMITIVES.has(named) && named !== 'object') return { type: prim(named) };
         }
-        // A value that holds texts and is of no type known here, as a field of custom metadata that no file defines
-        // (decision record 0224), is a text where the code calls a method on it that only a text has (`KEEPS_NAMES`).
-        // Any other method of it gives nothing, as before. A value of a type with a name, as a class that the
-        // snapshot does not hold, can have a method of such a name of its own.
-        const heldTexts = type.k === 'other' && target.texts !== undefined;
-        if ((type.k === 'prim' && type.name === 'string') || heldTexts) return Resolver.ofText(target, method, values);
-        return VALUE;
+        // A field of custom metadata that only its records say is a text (decision record 0224) is one where the code
+        // calls a method on it that only a text has (`KEEPS_NAMES`). Any other method of it gives nothing, as before.
+        // No other value of no known type is one by such a method, also where it holds texts: a class that the
+        // snapshot does not hold can have a method of such a name of its own.
+        const isText = (type.k === 'prim' && type.name === 'string') || target.byRecords === true;
+        return isText ? Resolver.ofText(target, method, values) : VALUE;
       }
     }
   }
@@ -5710,7 +5718,7 @@ class Resolver implements ApexResolver {
       );
     });
     const all = distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts);
-    return held.byFile ? { type: prim('string'), texts: all } : { ...value, texts: all };
+    return held.byFile ? { type: prim('string'), texts: all } : { ...value, texts: all, byRecords: true };
   }
 
   /** `fieldSets.getMap().get(name)` of a describe: a text names a field set of the object (decision record 0092). */

@@ -1054,20 +1054,20 @@ map of fields that its class keeps is not read. A field of a record of a custom 
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision
 record 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not
 each of its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not
-known where a record gives it a value of no type. Its type in the code stays not known. Where the records give it such a
-value, a method that only a text has, such as `trim`, and a `+` with it are read as of a text (decision record 0224).
-Where a query in brackets gives the records, they are those that can meet the conditions of its `WHERE` that `AND` joins
-and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal value (decision record
-[0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)). A query in a text, and any other
-condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
-reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
-the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
-record behind a relationship that can lead to several objects, such as `Owner` of a case, which is taken for the one the
-short lists name where the model names it among them, and is not followed otherwise (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an object,
-and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
-text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers
-in like every analysed type (decision record
+known where a record gives it a value of no type. Its type in the code stays not known, so no method is chosen among
+methods of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are read as of a
+text (decision record 0224). Where a query in brackets gives the records, they are those that can meet the conditions of
+its `WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal
+value (decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)). A query in
+a text, and any other condition, gives every record. Such a name is `probable` at most, and a part of a text that is not
+known is a `possible` reference to its object. A name that no file of the snapshot, no description of the org and no
+object of the model of the standard objects defines, and an object that not every org has, are `probable`. So is what
+the code reads of a record behind a relationship that can lead to several objects, such as `Owner` of a case, which is
+taken for the one the short lists name where the model names it among them, and is not followed otherwise (decision
+record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an
+object, and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a
+`FlowDefinitionView`, a text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer
+takes classes and triggers in like every analysed type (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
 invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
 the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). An

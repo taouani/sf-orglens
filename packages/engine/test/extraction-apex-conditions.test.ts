@@ -763,48 +763,72 @@ describe('a field of a custom metadata type that no file of the snapshot defines
   });
 
   it('leaves the type of such a field not known, so that no method is chosen by it', () => {
-    const found = read(
-      [
-        'void take(Boolean flag) {}',
-        'void take(String text) {}',
-        'void take(Decimal count) {}',
-        `void nofile() { take(Tint_Rule__mdt.getInstance('Lone').Path__c); }`,
-        `void flag() { take(Tint_Rule__mdt.getInstance('Lone').Mark__c); }`,
-        // A method that only a text has says nothing of a value that holds no text.
-        `void trimmed() { take(Tint_Rule__mdt.getInstance('Lone').Mark__c.trim()); }`,
-        `void withfile() { take(Tint_Rule__mdt.getInstance('Warm').Aim__c); }`,
-        // No record can meet both conditions, so the query gives none.
-        `void none() { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Path__c); }`,
-        `void nonefile() { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Aim__c); }`,
-        // A method that only a text has says that the value is one, also where the query gives no record.
-        `void nonetrim() { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt ${NONE}]) take(rule.Path__c.trim()); }`,
-        // A plus with a value that holds texts gives a text, on either side. Two values that hold none say nothing of
-        // what it makes of them, two numbers add up, and a comparison of two such fields is a flag.
-        `void summed() { take(Blender.make() + Blender.make()); }`,
-        `void before() { take(Tint_Rule__mdt.getInstance('Lone').Path__c + Blender.make()); }`,
-        `void after() { take(Blender.make() + Tint_Rule__mdt.getInstance('Lone').Path__c); }`,
-        `void added() { take(5 + 6); }`,
-        `void same() { Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance('Lone'); take(rule.Path__c == rule.Path__c); }`,
-        // A class that the snapshot does not hold can have a method of that name of its own.
-        `void outside(Boolean flag) { Tinter one = null; if (flag) one = Blender.make(); take(one.trim()); }`,
-      ],
-      records,
-    );
+    const LONE = `Tint_Rule__mdt.getInstance('Lone')`;
+    const TRIO = `Tint_Rule__mdt.getInstance('Trio')`;
+    // No record can meet both conditions, so the query gives none.
+    const none = (field: string, taken: string): string =>
+      `for (Tint_Rule__mdt rule : [SELECT ${field} FROM Tint_Rule__mdt ${NONE}]) take(${taken});`;
+    const members = [
+      'void take(Boolean flag) {}',
+      'void take(String text) {}',
+      'void take(Decimal count) {}',
+      `void nofile() { take(${LONE}.Path__c); }`,
+      `void flag() { take(${LONE}.Mark__c); }`,
+      // A method that only a text has says nothing of a value that holds no text.
+      `void trimmed() { take(${LONE}.Mark__c.trim()); }`,
+      `void withfile() { take(Tint_Rule__mdt.getInstance('Warm').Aim__c); }`,
+      `void none() { ${none('Path__c', 'rule.Path__c')} }`,
+      `void nonefile() { ${none('Aim__c', 'rule.Aim__c')} }`,
+      // A method that only a text has, and a plus, say that the field is a text, also where the query gives no record.
+      `void nonetrim() { ${none('Path__c', 'rule.Path__c.trim()')} }`,
+      `void noneplus() { ${none('Path__c', 'rule.Path__c + 1')} }`,
+      // A plus with such a field gives a text, whatever stands on the other side.
+      `void before() { take(${LONE}.Path__c + Blender.make()); }`,
+      `void after() { take(Blender.make() + ${LONE}.Path__c); }`,
+      `void plusone() { take(${LONE}.Path__c + 1); }`,
+      // Two values that hold no text say nothing of what a plus makes of them, two numbers add up, and a comparison
+      // of two such fields is a flag.
+      `void summed() { take(Blender.make() + Blender.make()); }`,
+      `void added() { take(5 + 6); }`,
+      `void same() { take(${LONE}.Path__c == ${TRIO}.Path__c); }`,
+      // Such a field stays one beside `null`, beside another and beside a value of no known type.
+      `void ornull(Boolean flag) { take((flag ? ${LONE}.Path__c : null).trim()); }`,
+      `void ortwo(Boolean flag) { take((flag ? ${LONE}.Path__c : ${TRIO}.Path__c) + 1); }`,
+      `void orother() { take((${LONE}.Path__c ?? Blender.make()).trim()); }`,
+      // A value of no known type beside `null` holds the texts of `null` and is no such field: a number adds up.
+      `void nulled(Boolean flag) { take((flag ? Blender.count() : null) + 1); }`,
+      `void nulledleft(Boolean flag) { take(1 + (flag ? null : Blender.count())); }`,
+      `void coalesced() { take((Blender.count() ?? null) + 1); }`,
+      `void nulltrim(Boolean flag) { take((flag ? Blender.make() : null).trim()); }`,
+      // A class that the snapshot does not hold can have a method of that name of its own, also beside such a field.
+      `void outside(Boolean flag) { Tinter one = null; if (flag) one = Blender.make(); take(one.trim()); }`,
+      `void ornamed(Boolean flag, Tinter one) { take((flag ? ${LONE}.Path__c : one).trim()); }`,
+    ];
+    const found = read(members, records);
+    const withFile = read(members, (source) => {
+      source.field('Tint_Rule__mdt', 'Path__c', '<type>Text</type>');
+      records(source);
+    });
     // A relationship to a record of another type is written as a text too, and the code reads it as an id.
     const any = ['calls take(boolean) probable', 'calls take(decimal) probable', 'calls take(string) probable'];
-    expect(found['nofile']).toEqual(any);
-    expect(found['flag']).toEqual(any);
-    expect(found['trimmed']).toEqual(any);
-    expect(found['none']).toEqual(any);
-    expect(found['withfile']).toEqual(['calls take(string) confirmed']);
-    expect(found['nonefile']).toEqual(['calls take(string) confirmed']);
-    expect(found['nonetrim']).toEqual(['calls take(string) confirmed']);
-    expect(found['outside']).toEqual(any);
-    expect(found['summed']).toEqual(any);
-    expect(found['before']).toEqual(['calls take(string) confirmed']);
-    expect(found['after']).toEqual(['calls take(string) confirmed']);
+    const text = ['calls take(string) confirmed'];
+    for (const name of ['nofile', 'flag', 'trimmed', 'none', 'summed', 'outside', 'ornamed']) {
+      expect([name, found[name]]).toEqual([name, any]);
+    }
+    for (const name of ['nulled', 'nulledleft', 'coalesced', 'nulltrim']) {
+      expect([name, found[name]]).toEqual([name, any]);
+    }
+    for (const name of ['withfile', 'nonefile', 'nonetrim', 'noneplus', 'before', 'after', 'plusone']) {
+      expect([name, found[name]]).toEqual([name, text]);
+    }
+    for (const name of ['ornull', 'ortwo', 'orother']) expect([name, found[name]]).toEqual([name, text]);
     expect(found['added']).toEqual(['calls take(decimal) confirmed']);
     expect(found['same']).toEqual(['calls take(boolean) confirmed']);
+    // With the file of the field, the field is a text for the choice of a method, and nothing else differs.
+    const byType = new Set(['nofile', 'none', 'ornamed']);
+    for (const name of Object.keys(found)) {
+      expect([name, withFile[name]]).toEqual([name, byType.has(name) ? text : found[name]]);
+    }
   });
 
   it('takes a method that only a text has for the word of the code that the field is one', () => {
@@ -881,7 +905,7 @@ describe('a field of a custom metadata type that no file of the snapshot defines
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     const paths = analysis.issues.filter((issue) => issue.code === 'PATH_NOT_FOLLOWED');
-    expect(paths.map((issue) => issue.details?.['endsAt'] ?? null)).toHaveLength(1);
+    expect(paths).toHaveLength(1);
   });
 
   it('reads a field whose file cannot be read as one that has no file', () => {
