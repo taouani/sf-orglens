@@ -217,7 +217,12 @@ the REST API to describe the objects and for the list of the objects of the org
    which is how it says that a chunk is too large, is tried again in two halves, down to the one component that cannot
    be handed out. The same is done when Salesforce refuses three times to start the retrieve of a chunk, hands out
    something that is not a zip file, or hands out a zip file too large to be read as one text by Node.js, about 400 MB
-   (`ANSWER_TOO_LARGE`).
+   (`ANSWER_TOO_LARGE`), or one that does not arrive, in time or at all (`ZIP_NOT_RECEIVED`): Salesforce hands a zip
+   file out once, so the same one cannot be asked for again (decision record
+   [0221](adr/0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)). A chunk of one component has no halves:
+   where its zip file does not arrive, its retrieve is started again, three times in all. The retrieve of a chunk that
+   a run before started is started once more as a whole when the snapshot is continued, before its halves are tried.
+   Each retrieve whose zip file did not arrive counts as one that failed.
 3. **The count.** What came back is counted against the inventory, type by type.
 
 The files are stored in the form a repository holds them in (an object with one file per field), under the paths
@@ -308,8 +313,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   the snapshot when it comes back, and the failure of a chunk that held nothing else is no longer an error. A
   retrieve that fails is tried in two halves of the four types, each with all the others, with the note
   `CHUNK_SPLIT`, down to one. After as many failures in a row as for chunks, or one retrieve that gives no result
-  after as many starts as a chunk, the rest is not asked for. The note `ACCESS_RETRIEVED` says what was asked for and
-  how long it took. A component of the four types that did not come back keeps what its chunk held: the warning
+  after as many starts as a chunk, the rest is not asked for. A retrieve of one of them whose zip file did not arrive
+  is started again as often too, and then counts as one that failed: the rest is still asked for (decision record
+  [0221](adr/0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md)). The note `ACCESS_RETRIEVED` says what was
+  asked for and how long it took. A component of the four types that did not come back keeps what its chunk held: the warning
   `ACCESS_INCOMPLETE` names it, its type has a note, and an impact answer of the snapshot is not complete, for
   `--outgoing` where it holds a component of a type the warning names (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). A snapshot taken with an earlier version keeps the
@@ -429,8 +436,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   no definition of any flow, so every flow whose latest version is not active is kept that way. A flow whose
   definition names no active version is kept as it came, without a word: it has no active version to ask for.
   The versions are asked for with the care a chunk gets: a start the org refuses is asked for again, a job that
-  gives no result is started again, a retrieve that fails is tried in two halves with the note `CHUNK_SPLIT`, and
-  the snapshot stops after as many failures in a row as for chunks. A job that does not end in 30 minutes is
+  gives no result is started again, and so is the retrieve of one version whose zip file did not arrive, a retrieve
+  that fails is tried in two halves with the note `CHUNK_SPLIT`, and the snapshot stops after as many failures in a
+  row as for chunks. A job that does not end in 30 minutes is
   started again at once, where the job of a chunk stops the snapshot: the job of a version is not kept, so a
   continued snapshot could not wait for it. A snapshot of a repository holds the file the repository holds.
 - **A snapshot that is interrupted is continued.** The database says at every moment how far a snapshot is. When
@@ -1437,9 +1445,10 @@ the components Salesforce cannot find, each as type and name, and carries the nu
 in `details.parts`. `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry what Salesforce said in `details.said`, and
 `RETRIEVE_MESSAGES` its remarks in `details.messages`. `LISTING_FAILED`, `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry
 the code Salesforce gave for its refusal in `details.code`, or `null` if it gave none, or `ANSWER_TOO_LARGE` where
-OrgLens could not read the answer as one text (decision record 0137). A program reads the code there and not out of
-the text. `CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and
-the number of requests in `details.requests`. `FLOW_VERSIONS_NOT_READ` is written where the answer of
+OrgLens could not read the answer as one text (decision record 0137), or `ZIP_NOT_RECEIVED` where the zip file of a
+retrieve did not arrive (decision record 0221). A program reads the code there and not out of the text.
+`CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and the number of requests in
+`details.requests`. `FLOW_VERSIONS_NOT_READ` is written where the answer of
 `FlowDefinition` is not whole, where it is whole and leaves out a flow the org listed, or where the answer of `Flow`
 is not whole. It carries the code of the failure of `FlowDefinition` in `details.code`, or `null`, the state of its
 answer in `details.state` (`whole`, `partial` or `none`), how many flows the org named in `details.flows`, how many

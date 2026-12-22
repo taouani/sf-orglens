@@ -25,7 +25,9 @@ import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
  * - `session`: the org does not accept the session, and it could not be renewed.
  * - `refused`: the org answered and said no. `code` is its code, such as `INVALID_TYPE`, and the message is
  *   what it said, without the code. An answer too long to be read as one text is refused too, with the code
- *   `ANSWER_TOO_LARGE` (decision record 0137): asking for the same again would give the same answer.
+ *   `ANSWER_TOO_LARGE` (decision record 0137): asking for the same again would give the same answer. So is the zip
+ *   file of a retrieve that did not arrive and that Salesforce no longer holds, with the code `ZIP_NOT_RECEIVED`
+ *   (decision record 0221, `metadata-api.ts`).
  */
 export class MetadataRequestError extends Error {
   readonly kind: 'unreachable' | 'session' | 'refused';

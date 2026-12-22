@@ -627,6 +627,39 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
     });
 
+    it('asks for each half where the zip file of the active versions of several flows is cut on its way', async () => {
+      await orgOf(TWO_DRAFTS, new Map([[1, ACTIVE]]));
+      metadata.flowVersions.set(SECOND, { latest: 2, older: new Map([[1, fileOf(SECOND)]]) });
+      const held = metadata;
+      let ofVersions = false;
+      let cuts = 0;
+      mock.intercept = async (request) => {
+        if (/<soapenv:Body[^>]*>\s*<retrieve\b/.test(request.body)) {
+          ofVersions = startsRetrieveOf(request.body, `${SECOND}-1`);
+          return undefined;
+        }
+        // The first answer that holds a zip file of active versions is cut, and the org hands a zip file out once.
+        if (!ofVersions || cuts > 0 || !request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        cuts += 1;
+        return { ...(await held.answer(request.body)), halfway: 'cut' };
+      };
+      const dir = workspaceDir();
+      const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+      const report = await snap(dir, { tuning: { requests } });
+
+      // The two flows, then each half: the retrieve of both is not started again.
+      expect(cuts).toBe(1);
+      const both = [SECOND, FLOW_WITH_DRAFT].map((one) => `${one}-1`).sort();
+      expect(askedByNumber()).toEqual([both, [`${SECOND}-1`], [`${FLOW_WITH_DRAFT}-1`]]);
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.issues.find((issue) => issue.code === 'CHUNK_SPLIT')).toMatchObject({
+        severity: 'info',
+        details: { members: 2, code: 'ZIP_NOT_RECEIVED' },
+      });
+      expect(report.issues.filter((issue) => issue.code === 'ACTIVE_FLOW_NOT_RETRIEVED')).toEqual([]);
+      expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
+    });
+
     it('asks for as many active versions in one retrieve as the tuning says', async () => {
       await orgOf(TWO_DRAFTS, new Map([[1, ACTIVE]]));
       metadata.flowVersions.set(SECOND, { latest: 2, older: new Map([[1, fileOf(SECOND)]]) });
@@ -663,6 +696,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(askedByNumber()).toEqual([version, version, version]);
       // The org started the second and the third.
       expect(retrieves().slice(1)).toEqual([[`Flow:${FLOW_WITH_DRAFT}-1`], [`Flow:${FLOW_WITH_DRAFT}-1`]]);
+      expect(report.snapshot.status).toBe('complete');
+      expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION']);
+      expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
+    });
+
+    it('starts the retrieve of one active version again where its zip file is cut on its way', async () => {
+      await orgOf(WITH_DRAFT, new Map([[1, ACTIVE]]));
+      const held = metadata;
+      let ofVersion = false;
+      let cuts = 0;
+      mock.intercept = async (request) => {
+        if (/<soapenv:Body[^>]*>\s*<retrieve\b/.test(request.body)) {
+          ofVersion = startsRetrieveOf(request.body, `${FLOW_WITH_DRAFT}-1`);
+          return undefined;
+        }
+        // The first answer that holds the zip file of the active version is cut. Asked again, the org, which hands a
+        // zip file out once, no longer holds it.
+        if (!ofVersion || cuts > 0 || !request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        cuts += 1;
+        return { ...(await held.answer(request.body)), halfway: 'cut' };
+      };
+      const dir = workspaceDir();
+      const requests = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 5 };
+      const report = await snap(dir, { tuning: { requests } });
+
+      // One flow cannot be tried in halves: its retrieve is started again, and the second zip file arrives.
+      expect(cuts).toBe(1);
+      const version = [`${FLOW_WITH_DRAFT}-1`];
+      expect(askedByNumber()).toEqual([version, version]);
       expect(report.snapshot.status).toBe('complete');
       expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION']);
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });

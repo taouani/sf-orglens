@@ -4,6 +4,9 @@
 - Date: 2026-12-08
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0221](0221-a-zip-file-that-did-not-arrive-splits-its-retrieve.md), in point 3 and its consequences, as
+  a choice of its author: a zip file that did not arrive and that Salesforce no longer holds, since it hands a zip file
+  out once, is taken as one too large to be read, and the mock org of the tests hands a zip file out once
 
 ## Context
 
