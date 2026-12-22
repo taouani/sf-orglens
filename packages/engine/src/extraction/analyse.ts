@@ -540,6 +540,12 @@ export function analyseSource(
   };
 
   /**
+   * The keys that a second component was refused under: two components whose names differ only in case, which are
+   * one to Salesforce. Which of them an org holds is not known here (decision record 0223).
+   */
+  const collided = new Set<ComponentKey>();
+
+  /**
    * Gives a component its key, or reports why it has none. `part` is its place below the component of the type and
    * the full name, for a component that is a part of one, such as an element of a flow, with its name and what it
    * is called in a message.
@@ -566,6 +572,7 @@ export function analyseSource(
     }
     const collision = registry.register({ key, displayName: shown, ...(file === undefined ? {} : { file }) });
     if (collision === undefined) return key;
+    collided.add(key);
     issues.push({
       severity: collision.severity,
       code: collision.code,
@@ -1120,13 +1127,14 @@ export function analyseSource(
     (options.duplicates ?? []).flatMap(({ type, fullName }) => (type === 'CustomMetadata' ? [foldName(fullName)] : [])),
   );
   const fieldSets = new Map<string, readonly string[]>();
-  for (const { type, name, readings } of entries) {
+  for (const { type, name, key, readings } of entries) {
     for (const { reading } of readings) {
       if (type === 'CustomMetadata' && reading.values !== undefined) {
         const of = foldName(typeOfRecord(name));
         const all = records.get(of) ?? [];
         const twice = reading.twice === undefined ? {} : { twice: reading.twice };
-        const unsure = elsewhere.has(foldName(name)) ? { elsewhere: true as const } : {};
+        // A record of a second place, by its name or by a name that differs only in case.
+        const unsure = elsewhere.has(foldName(name)) || collided.has(key) ? { elsewhere: true as const } : {};
         all.push({ name: name.slice(name.indexOf('.') + 1), values: reading.values, ...twice, ...unsure });
         records.set(of, all);
       }

@@ -231,7 +231,6 @@ type Type =
        * the snapshot that can meet the conditions of its `WHERE`, where they leave some out (decision record 0223).
        */
       readonly names?: readonly (string | null)[];
-      // `Resolver.unnamed` copies every other key of this type: a new one is added there too.
       /**
        * Where only a text names the object, as of the records of `Database.query('SELECT Id FROM Invoice__c')`: DML on
        * them writes the object `probable` at most, as the text reads it (issue 173, decision record 0157).

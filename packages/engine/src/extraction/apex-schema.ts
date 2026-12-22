@@ -84,8 +84,9 @@ export interface MetadataRecord {
    */
   readonly twice?: ReadonlySet<string>;
   /**
-   * The source defines the record in more than one place, and this is the definition that is read (decision record
-   * 0214). Which definition the org holds is not known here, so no value of a field of this one is sure.
+   * The source defines the record in more than one place, also under a name that differs only in case, and this is
+   * the definition that is read (decision record 0214). Which definition the org holds is not known here, so no value
+   * of a field of this one is sure.
    */
   readonly elsewhere?: true;
 }
@@ -269,9 +270,9 @@ function developerNames(name: string): readonly string[] {
  * Whether a record can meet a condition of a query (decision record 0223), as far as its file says, or `undefined`
  * for a condition that is not read: one on a field whose file does not say that it is a text, a picklist or a
  * checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`. A
- * record whose file gives the field no value, or two values that differ, can meet any condition, and so can a record
- * that the source defines in a second place: what the field holds in the org is not known here. A record is left out
- * only where it is sure: where the field is to hold a text, a
+ * record whose file gives the field no value, two values that differ, or a value and none, can meet any condition on
+ * the field, and so can a record that the source defines in a second place, but one on its name: what the field holds
+ * in the org is not known here. A record is left out only where it is sure: where the field is to hold a text, a
  * record that holds another one however loosely it is compared, and where it is to hold none of some texts, a record
  * that holds exactly the first of what `held` gives.
  */

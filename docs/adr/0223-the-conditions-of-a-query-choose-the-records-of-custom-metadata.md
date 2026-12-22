@@ -71,9 +71,11 @@ choose the records, and any other condition keeps every record, as before.
      which no org hands out: which of them the org holds was not checked (`twice` of the reader of a record).
    - A record that the source defines in more than one place can meet any condition on a field, whatever the definition
      that is read gives the field (`elsewhere`, from `duplicates` of the resolution, which `analyseSnapshot` hands to
-     the analysis). Record [0214](0214-a-component-in-two-folders-is-read-from-one.md) reads the
-     definition whose path sorts first, and the org can hold another one. Both have the name of the record, so a
-     condition on `DeveloperName` still chooses.
+     the analysis). Record [0214](0214-a-component-in-two-folders-is-read-from-one.md) reads the definition whose path
+     sorts first, and the org can hold another one. Both have the name of the record, so a condition on `DeveloperName`
+     still chooses. The same holds of two records whose names differ only in case, of which the analysis reads the first
+     and refuses the second with `KEY_COLLISION`: Salesforce compares names without case (record
+     [0142](0142-names-that-differ-only-in-case-come-back-under-one-name.md)), so the two are one record to an org.
 
    The records that are left are the records the code reads, as those that `getInstance` names are (rule 2 of record
    0092): a field of a record gives the texts that they hold, each under the condition of record 0171. Where none is
@@ -89,10 +91,11 @@ choose the records, and any other condition keeps every record, as before.
      it, also as a loop of lists;
    - in a local variable of one record that is declared with the query and never assigned again, and in a constant of
      one record;
-   - in a local list or array that is declared with the query, is never assigned again and that its member only reads:
-     `size`, `isEmpty`, `get`, `contains`, `containsAll`, `indexOf`, an index, a loop through it, a copy of it and a DML
-     statement on it, which writes the records and puts no other in the list (`listsLetGo` of record 0180, asked so
-     that `add` and `addAll` let a list go);
+   - in a local list or array that is declared with the query, is never assigned again and that its member only reads,
+     as with `size`, `isEmpty`, `get`, `contains`, `containsAll`, `indexOf`, an index, a loop through it, a copy of
+     it, a comparison, a bind, `String.join` and a DML statement on it, which writes the records and puts no other in
+     the list: every use but those of the next paragraph (`listsLetGo` of record 0180, asked so that `add` and `addAll`
+     let a list go);
    - in a value of two ways, of `? :` or `??`, that are both such: the records of both.
 
    Anything else can hold any record of the type, as before: a list that its member adds to, removes from, sorts,
@@ -135,14 +138,15 @@ choose the records, and any other condition keeps every record, as before.
   the names four records hold: each comparison of point 2, on a text, a text area and a picklist, with a record that
   gives the field no value, one that gives it two and two that give it a value and none, a checkbox written as `0`, as
   `1` and in capitals, a record of a package by its name with and without the prefix, a prefix that holds a `_`, a text
-  with a character outside ASCII, and two spaces compared as one; a record that the source defines in a second place,
-  which stays whatever its fields hold, but for its name; the conditions that are left out beside one that is read,
-  and the clauses that give none; a name the snapshot lacks, alone, beside every name of the snapshot, and after `!=`,
-  where it names no record; 30 uses of a list, a set, a map, a constant and a member variable, of which four keep the
-  records: a list and an array that are only read, a list that is copied, and a loop of lists; a record alone, an
-  item, a value of two ways, also where one way is of no known type; a query in a text, whole, built of a local or a
-  constant, with a part that is not known, changed by a later round of a loop, and with a tab or a line end between
-  its quotes, each of which gives every record; and a condition in the code or with a bind, which is not read.
+  with a character outside ASCII, and two spaces compared as one; a record that the source defines in a second place, by
+  its name or by one that differs only in case, which stays whatever its fields hold, but for its name; the conditions
+  that are left out beside one that is read, and the clauses that give none; a name the snapshot lacks, alone, beside
+  every name of the snapshot, and after `!=`, where it names no record; 30 uses of a list, a set, a map, a constant and
+  a member variable, of which four keep the records: a list and an array that are only read, a list that is copied, and
+  a loop of lists; a record alone, an item, a value of two ways, also where one way is of no known type; a query in a
+  text, whole, built of a local or a constant, with a part that is not known, changed by a later round of a loop, and
+  with a tab or a line end between its quotes, each of which gives every record; and a condition in the code or with a
+  bind, which is not read.
 - A test of the analysis of a stored snapshot (`analyse.test.ts`) holds a class of the fixture project, written for
   the test, against a rule that a second folder defines once more: the rule is one the query can give.
 - The test of the reader holds the conditions of each form of clause, and the test of the two parsers holds 26 clauses

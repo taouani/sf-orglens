@@ -100,12 +100,13 @@ const fieldsRead = (
   members: readonly string[],
   more?: (source: ApexSource) => void,
   duplicates: readonly { type: string; fullName: string }[] = [],
+  errors: readonly string[] = [],
 ): Record<string, string[]> => {
   const source = written();
   more?.(source);
   source.apexClass('Sorter', ['public class Sorter {', ...members.map((line) => `    ${line}`), '}', ''].join('\n'));
   const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates });
-  expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+  expect(analysis.issues.flatMap((issue) => (issue.severity === 'error' ? [issue.code] : []))).toEqual(errors);
   const read: Record<string, string[]> = {};
   for (const component of analysis.components) {
     const method = /^ApexClass:sorter#method:([a-z0-9]+)\(/.exec(component.key)?.[1];
@@ -273,12 +274,19 @@ describe('the conditions of a query of a custom metadata type', () => {
       { type: 'CustomMetadata', fullName: 'Tint_Rule.Cold' },
       { type: 'Flow', fullName: 'Tint_Rule.Mild' },
     ];
-    expect(fieldsRead(members, undefined, twice)).toEqual({
+    const kept = {
       warm: EVERY,
       cold: ['blue__c', 'grey__c'],
       lit: ['blue__c', 'grey__c', 'red__c'],
       named: ['red__c'],
-    });
+    };
+    expect(fieldsRead(members, undefined, twice)).toEqual(kept);
+    // A second record whose name differs only in case is the same record to Salesforce. The analysis reads the first
+    // and refuses the second, which is no duplicate of the resolution.
+    const lower = (source: ApexSource): void => {
+      record(source, 'cold', { Aim__c: 'Blue__c', Hue__c: 'warm' });
+    };
+    expect(fieldsRead(members, lower, [], ['KEY_COLLISION'])).toEqual(kept);
   });
 
   it('are those the clause joins with AND, also beside a condition that is not read', () => {
@@ -565,8 +573,9 @@ describe('the conditions of a query of a custom metadata type', () => {
   it('keep the fields of one record together, and leave a record of a package by its name without the prefix', () => {
     const read = fieldsRead(
       [
-        // `Warm` is the only record that is lit: its hue is the only one that is read with it.
-        `void pairs(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Aim__c, Hue__c FROM Tint_Rule__mdt WHERE Lit__c = true AND DeveloperName != 'Bare']) s.get(rule.Aim__c + rule.Hue__c); }`,
+        // The name is made of two fields of one record. `Stern` is lit and `Helm` is not.
+        `void pairs(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Fore__c, Aft__c FROM Tint_Rule__mdt WHERE Lit__c = true]) s.get(rule.Fore__c + rule.Aft__c); }`,
+        `void allpairs(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Fore__c, Aft__c FROM Tint_Rule__mdt]) s.get(rule.Fore__c + rule.Aft__c); }`,
         loop('packaged', "WHERE DeveloperName = 'Dusk'"),
         loop('unpackaged', "WHERE DeveloperName != 'Dusk'"),
         loop('dawn', "WHERE DeveloperName = 'Dawn'"),
@@ -575,12 +584,18 @@ describe('the conditions of a query of a custom metadata type', () => {
       (source) => {
         source.field('Swatch__c', 'Black__c', '<type>Text</type>');
         source.field('Swatch__c', 'White__c', '<type>Text</type>');
+        source.field('Tint_Rule__mdt', 'Fore__c', '<type>Text</type>');
+        source.field('Tint_Rule__mdt', 'Aft__c', '<type>Text</type>');
+        record(source, 'Stern', { Fore__c: 'Bla', Aft__c: 'ck__c', Lit__c: 'true' });
+        record(source, 'Helm', { Fore__c: 'Whi', Aft__c: 'te__c', Lit__c: 'false' });
         record(source, 'tints__Dusk', { Aim__c: 'Black__c' });
         // The prefix of a package can hold a single `_`.
         record(source, 'my_tints__Dawn', { Aim__c: 'White__c' });
       },
     );
-    expect(read['pairs']).toEqual([]);
+    // No name is made of the fields of two records, such as `Blate__c`.
+    expect(read['allpairs']).toEqual(['black__c', 'white__c']);
+    expect(read['pairs']).toEqual(['black__c']);
     expect(read['packaged']).toEqual(['black__c']);
     expect(read['unpackaged']).toEqual([...EVERY, 'white__c'].sort());
     expect(read['dawn']).toEqual(['white__c']);
