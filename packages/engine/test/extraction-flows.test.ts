@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { parentKey } from '../src/core/keys.ts';
@@ -670,7 +671,7 @@ describe('small flows that are written here', () => {
     ]);
   });
 
-  it('read what an action of another kind starts: a message, a quick action, a local action, a prompt template', () => {
+  it('read what an action of another kind starts: a message, a quick action, a local action, a template, a job', () => {
     const action = (name: string, target: string, type: string): string[] =>
       group('actionCalls', name, `<actionName>${target}</actionName>`, `<actionType>${type}</actionType>`);
     const analysis = analysed(
@@ -687,6 +688,9 @@ describe('small flows that are written here', () => {
         ...action('Of_Shine', 'shine:lamp', 'component'),
         ...action('No_Namespace', 'lamp', 'component'),
         ...action('Odd_Message', 'Not a name', 'outboundMessage'),
+        ...action('Run_Tally', 'Nightly_Tally', 'batchJobAction'),
+        ...action('Run_Other_Tally', 'Other_Tally', 'batchJobAction'),
+        ...action('Run_Odd_Tally', '0mJ000000000001', 'batchJobAction'),
       ],
       (source) => {
         // An outbound message is a part of the file of the workflow rules of its object, as an alert is.
@@ -714,6 +718,11 @@ describe('small flows that are written here', () => {
           xml('GenAiPromptTemplate', '<masterLabel>Summarise Invoice</masterLabel>'),
         );
         source.listed.push({ type: 'GenAiPromptTemplate', fullName: 'Summarise_Invoice', files: [template] });
+        const job = source.file(
+          'batchProcessJobDefinitions/Nightly_Tally.batchProcessJobDefinition-meta.xml',
+          xml('BatchProcessJobDefinition', '<masterLabel>Nightly Tally</masterLabel>'),
+        );
+        source.listed.push({ type: 'BatchProcessJobDefinition', fullName: 'Nightly_Tally', files: [job] });
       },
     );
     // The reference stands at the name of the message and of the action, behind the object.
@@ -739,10 +748,18 @@ describe('small flows that are written here', () => {
     expect(from(analysis, 'of_shine')).toEqual([]);
     expect(from(analysis, 'no_namespace')).toEqual([]);
     expect(from(analysis, 'odd_message')).toEqual([]);
+    // A batch job action runs the definition of a batch job of its name (decision record 0222).
+    expect(from(analysis, 'run_tally')).toEqual([
+      '60:21 references BatchProcessJobDefinition:nightly_tally [Nightly_Tally] action confirmed',
+    ]);
+    // One the snapshot does not hold, and one that is named in a form that is no name.
+    expect(from(analysis, 'run_other_tally')).toEqual(['65:21 references unresolved [Other_Tally] action confirmed']);
+    expect(from(analysis, 'run_odd_tally')).toEqual([]);
     expect(messages(analysis)).toEqual([
       `${FILE}, line 45: the element "actionName" holds "shine:lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
       `${FILE}, line 50: the element "actionName" holds "lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
       `${FILE}, line 55: the element "actionName" holds "Not a name", which is not read as a name.`,
+      `${FILE}, line 70: the element "actionName" holds "0mJ000000000001", which is not read as a name.`,
     ]);
   });
 
@@ -2054,5 +2071,14 @@ describe('the names the reader of flows knows', () => {
     expect(values('FlowTriggerType')).toEqual(expect.arrayContaining([...ON_RECORDS, ON_SCHEDULE]));
     expect(values('FlowProcessType')).toEqual(expect.arrayContaining([...PROCESS_ON_RECORDS]));
     expect(values('InvocableActionType')).toEqual(expect.arrayContaining([...STARTS.keys()]));
+  });
+
+  it('name, for what an action starts, a type of metadata the Salesforce library knows', () => {
+    const registry = new RegistryAccess();
+    for (const [action, starts] of STARTS) {
+      for (const type of [starts.type, ...(starts.orType === undefined ? [] : [starts.orType])]) {
+        expect(registry.getTypeByName(type).name, action).toBe(type);
+      }
+    }
   });
 });

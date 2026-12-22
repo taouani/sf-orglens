@@ -4,6 +4,9 @@
 - Date: 2026-12-10
 - Decisions: none (a known gap that work package 2 of the plan of the correctness gate reads, with the choices the
   author made in it, which the maintainer can strike)
+- Changed by: [0222](0222-a-flow-that-runs-a-batch-job-refers-to-its-definition.md), in its decision and its
+  consequences, as a choice of its author: an action of the type `batchJobAction` refers to the definition of the batch
+  job of its name
 
 ## Context
 

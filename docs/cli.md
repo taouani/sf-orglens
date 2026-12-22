@@ -592,8 +592,9 @@ reads objects, fields and validation rules: the names written in their XML, and 
 value and the condition of a rule. It reads flows too: every element and resource of a flow is a component of its own,
 named `<flow>.<element>`, with the fields and objects it reads, writes or names, in a value, in the name of a resource
 with a path, in a formula or in a merge field of a text, and what an action runs: a flow, an email alert, an outbound
-message, a quick action, an Aura or a Lightning web component and a prompt template (decision record
-[0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). The name of a screen action is a resource of
+message, a quick action, an Aura or a Lightning web component, a prompt template and the definition of a batch job
+(decision records [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
+[0222](adr/0222-a-flow-that-runs-a-batch-job-refers-to-its-definition.md)). The name of a screen action is a resource of
 its flow, which holds what the flow it runs gives back, also by its first 60 characters where it is longer (decision
 record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). A record variable and a
 transform that makes a record refer to the object they declare (decision record

@@ -195,6 +195,10 @@ describe('the verdict of a reference', () => {
       why: 'No rule covers how AuraDefinitionBundle names CustomObject ("attribute").',
     });
     const flow = element('Invoice_Review', 'Decide');
+    // A flow that runs a batch job has no line of its own, so the line of a flow for every way holds (decision record
+    // 0222). An outbound message it sends has one.
+    expect(judgeReference(DELETE, ref(flow, 'BatchProcessJobDefinition', 'action')).verdict).toBe('refused');
+    expect(judgeReference(DELETE, ref(flow, 'WorkflowOutboundMessage', 'action')).verdict).toBe('breaks');
     expect(judgeReference(DELETE, ref(flow, 'CustomField', 'text')).verdict).toBe('breaks');
     expect(judgeReference(DELETE, ref(flow, 'CustomField', 'formula')).verdict).toBe('refused');
     expect(judgeReference(DELETE, ref(flow, 'CustomField')).verdict).toBe('refused');

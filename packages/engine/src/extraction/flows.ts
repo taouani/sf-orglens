@@ -141,8 +141,10 @@ interface Starts {
  * quick action, a local action, which is an Aura component or a Lightning web component, or a prompt template
  * (decision record 0164). A step of an orchestration runs a flow, and so does the condition of a step that an
  * evaluation flow decides. Those three types are written as the author knows them, and no file here holds one, and
- * neither does the type `lwcComponent`, whose form of name is taken to be that of `component` `[unverified]`. An
- * action of any other type runs something of Salesforce, or is not read.
+ * neither does the type `lwcComponent`, whose form of name is taken to be that of `component` `[unverified]`. A
+ * batch job action runs the definition of a batch job of its name, which the Dependency API of a large org reported
+ * for each such flow (decision record 0222). An action of any other type runs something of Salesforce, or is not
+ * read.
  */
 export const STARTS: ReadonlyMap<string, Starts> = new Map<string, Starts>([
   ['apex', { type: 'ApexClass', kind: 'calls', invocable: true }],
@@ -156,6 +158,7 @@ export const STARTS: ReadonlyMap<string, Starts> = new Map<string, Starts>([
   ],
   ['lwcComponent', { type: 'LightningComponentBundle', kind: 'references', named: 'of-namespace' }],
   ['generatePromptResponse', { type: 'GenAiPromptTemplate', kind: 'references' }],
+  ['batchJobAction', { type: 'BatchProcessJobDefinition', kind: 'references' }],
   ['stepInteractive', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['stepBackground', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['evaluationFlow', { type: 'Flow', kind: 'calls', tier: 'probable' }],

@@ -480,10 +480,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   characters of its id and `NotFound`, names the class the org lists with that id, and so does a call of an Apex
   plugin. Where the org lists no class with that id, and in a repository, it names none, with `NAME_NOT_READ`
   (`CLASS_BY_ID` and `classIds` of the model, decision record 0202).
-  An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or
-  `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
-  object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web
-  component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record 0164).
+  An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent`, `generatePromptResponse` or
+  `batchJobAction` refers to what it runs, as an email alert does: an outbound message and a quick action of an
+  object by `Object.Name`, a global quick action, a prompt template and the definition of a batch job
+  (`BatchProcessJobDefinition`, which is not read itself) by their names, an Aura or a Lightning web component by
+  `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision records 0164 and 0222).
   The name of a screen action is a resource of its flow, which holds what the flow it runs gives back, of no known
   object, and so are its first 60 characters where it is longer, as other elements of a flow of a large org held it
   (decision record 0166). A flow whose file holds no element and no status, only settings, as Salesforce hands out a
