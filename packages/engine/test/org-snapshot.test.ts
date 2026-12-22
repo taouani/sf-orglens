@@ -1491,7 +1491,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'EmailFolder',
         'EmailTemplateFolder',
       ]);
-      expect(before.filter((about) => about.startsWith('EmailTemplate/'))).toEqual([
+      // The listings of different types and folders run side by side, so the order in which they reach the org is
+      // not one: what is asked is held, sorted. The second name alone is asked after the answer to the first.
+      expect(before.filter((about) => about.startsWith('EmailTemplate/')).sort()).toEqual([
         'EmailTemplate/Billing',
         'EmailTemplate/unfiled$public',
       ]);
@@ -1503,7 +1505,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.lightningFolders.add('Billing');
       const report = await snap(workspaceDir());
       const listings = metadata.calls.filter((call) => call.operation === 'listMetadata').map((call) => call.about);
-      expect(listings).toEqual(before);
+      expect([...listings].sort()).toEqual([...before].sort());
       expect(metadata.retrieves.flat().filter((member) => member.startsWith('EmailTemplate:'))).toEqual([
         'EmailTemplate:Billing',
         'EmailTemplate:Billing/Invoice_Lines_Summary',
