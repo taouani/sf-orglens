@@ -174,10 +174,12 @@ export async function takeInventory(
     if (type.inFolder) add(FOLDER_TYPE[type.name] ?? `${type.name}Folder`, 'folder', type.name);
   }
   // A type the org describes on its own is retrieved by its own name, also if another type names it as a part. A
-  // second name of a type of folders is none, also where the org describes it: its folders are of the first name.
+  // second name of a type of folders is none, also where the org describes it: its folders are of the first name,
+  // where the org describes that one, or a type that lies in its folders, in whatever order.
+  const describedNames = new Set(described.map((type) => type.name));
   for (const type of described) {
     const first = ANOTHER_NAME_OF.get(type.name);
-    if (first === undefined || !types.has(first)) add(type.name, 'top', null);
+    if (first === undefined || !(types.has(first) || describedNames.has(first))) add(type.name, 'top', null);
   }
   for (const type of described) {
     for (const child of type.children) add(child, 'part', type.name);
@@ -225,8 +227,10 @@ export async function takeInventory(
     let listed: ListedComponent[] = [];
     try {
       listed = await api.list(as, folder);
-      // Under its second name an org lists the folder of what is in no folder too. It is no component: under the
-      // first name no org lists it, and what lies in it is listed in any case.
+      // Under its second name an org lists the folder of what is in no folder too. What lies in it is listed in any
+      // case, and no retrieve hands the folder out: it is left out here, so that the second name adds no component
+      // that is listed and not handed out. Where an org lists it under the first name, as the test org does, that
+      // entry stays what it was.
       if (as !== type) {
         listed = listed.filter((item) => item.fullName !== UNFILED).map((item) => ({ ...item, type }));
       }

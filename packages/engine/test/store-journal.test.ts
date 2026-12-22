@@ -545,6 +545,7 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       listed('DocumentFolder', 'Inner'),
       // Salesforce remarks that it cannot find this folder, under the type of what it holds.
       listed('ReportFolder', 'Hidden'),
+      listed('EmailFolder', 'Mislaid'),
       // Two folders of this name come back: nothing says which one it is.
       listed('ReportFolder', 'Shared'),
     ]);
@@ -561,6 +562,7 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       member('Document', 'Inner/Notes'),
       member('DocumentFolder', 'Inner'),
       report('Hidden'),
+      member('EmailTemplate', 'Mislaid'),
       report('Shared'),
     ];
     const cameBack = [
@@ -587,10 +589,14 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       member('Document', 'Files/Inner/Notes'),
       member('DocumentFolder', 'Files/Inner'),
       folder('Finance/Hidden'),
+      member('EmailFolder', 'Mails/Mislaid'),
       folder('Finance/Shared'),
       folder('Finance/Quarterly/Shared'),
     ];
-    const retrieve = { asked, notFound: [report('Quarterly/Gone'), report('Hidden')] };
+    const retrieve = {
+      asked,
+      notFound: [report('Quarterly/Gone'), report('Hidden'), member('EmailTemplate', 'Mislaid')],
+    };
     expect(markRetrieved(store, id, cameBack, retrieve)).toEqual([
       { ...folder('Quarterly'), rule: 'folder-path' },
       { ...folder('Archive'), rule: 'folder-path' },
@@ -633,9 +639,12 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       'Finance/Quarterly/Twin',
     ]);
     expect(countInventory(store, id).get('Report')).toEqual({ listed: 10, retrieved: 5, unlisted: 4 });
-    for (const type of ['Dashboard', 'DashboardFolder', 'EmailTemplate', 'EmailFolder']) {
+    for (const type of ['Dashboard', 'DashboardFolder', 'EmailTemplate']) {
       expect(countInventory(store, id).get(type)).toEqual({ listed: 1, retrieved: 1, unlisted: 0 });
     }
+    expect(countInventory(store, id).get('EmailFolder')).toEqual({ listed: 2, retrieved: 1, unlisted: 1 });
+    expect(missingComponents(store, id, 'EmailFolder')).toEqual(['Mislaid']);
+    expect(unlistedComponents(store, id, 'EmailFolder')).toEqual(['Mails/Mislaid']);
     expect(cameBackAs(store, id, 'EmailTemplate')).toEqual([['Inner/Welcome', 'Mails/Inner/Welcome']]);
     expect(cameBackAs(store, id, 'EmailFolder')).toEqual([['Inner', 'Mails/Inner']]);
     for (const [type, name] of [

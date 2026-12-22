@@ -78,6 +78,12 @@ function folder(type: string, why: string): NameableType {
 
 /** A folder of reports or dashboards in a folder has the path of the folders around it in its name (record 0072). */
 const NESTED = 'A folder in a folder has the names of the folders around it in its own.';
+/**
+ * A folder of Lightning email templates can lie in another (decision record 0227). Whether its name then holds the
+ * folders around it was not measured, and it names its own type either way.
+ */
+const MAY_BE_NESTED =
+  'A folder of Lightning email templates can lie in another, so it names its own type, whatever its name then holds.';
 /** Of the other folders, the author does not know that one can lie in another, and does not rule it out. */
 const NOT_KNOWN = 'Whether a folder of this type can lie in another is not known here, so it names its own type.';
 
@@ -192,7 +198,7 @@ export const WHAT_A_TYPE_CAN_NAME: ReadonlyMap<string, NameableType> = new Map<s
     },
   ],
   ['DocumentFolder', folder('DocumentFolder', NOT_KNOWN)],
-  ['EmailFolder', folder('EmailFolder', NOT_KNOWN)],
+  ['EmailFolder', folder('EmailFolder', MAY_BE_NESTED)],
   [
     'GlobalValueSet',
     {

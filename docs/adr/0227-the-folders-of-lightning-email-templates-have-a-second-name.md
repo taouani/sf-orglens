@@ -9,6 +9,8 @@
   two names, and a folder of either is a folder of the first
 - Changes: [0072](0072-a-folder-in-a-folder-comes-back-under-its-whole-path.md), in one point: the rule holds for an
   email template and its folder too
+- Changes: [0115](0115-the-command-that-compares-two-snapshots.md), in one point: a component that an org listed and
+  did not hand out is found under the whole path of its folders also where it is an email template or its folder
 
 ## Context
 
@@ -27,8 +29,9 @@ The maintainer listed both on an org with the Salesforce CLI. The forms, without
 
 - Asked for `EmailTemplateFolder`, the org lists many times the folders it lists for `EmailFolder`. Each has an id of
   a folder, a file below `email/` and a name of one part, with no folder around it.
-- The same listing names the folder of what is in no folder, `unfiled$public`, without an id. Asked for `EmailFolder`,
-  no org was seen to list it.
+- The same listing names the folder of what is in no folder, `unfiled$public`, without an id. The test org names it
+  where it is asked for `EmailFolder` too: there it is a component that is listed and not handed out, a warning that
+  every snapshot of the test org holds (`docs/research/phase-0/real-org.md`, run 4).
 - Asked for `EmailTemplate` with one of those folders, the org lists the templates of it as it lists any, as
   `Folder/Name`, each with an id.
 
@@ -53,9 +56,10 @@ component of the first type.
    type that lies in such folders, it is a type as any other.
 3. **Where an org lists a folder under both names, the entry of the first one is kept**, with its id and its date. The
    templates of the folder are listed once.
-4. **The folder of what is in no folder is no component.** An org names it in the listing of the second name. It is
-   left out there: under the first name no org lists it, a retrieve is not known to hand it out, and what lies in it
-   is listed in any case.
+4. **The folder of what is in no folder is left out of the second listing.** No retrieve was seen to hand it out,
+   and what lies in it is listed in any case, so the second name adds no component that is listed and not handed out.
+   Where an org names it under the first name, as the test org does, that entry stays what it was. To leave it out
+   there too is a change of its own, which would hold for the folders of reports as well, and is not made here.
 5. **An org that says it does not know the second name has no such folder.** A refusal with the code `INVALID_TYPE`,
    with which an org says that it does not know a type or cannot use it, is no listing that failed, and leaves no
    issue: the name is the only way an org shows such folders, so an org that cannot use it has none.
@@ -65,10 +69,13 @@ component of the first type.
    (record [0046](0046-complete-over-the-logic-tier.md)): the org may have more templates than it listed.
 7. **An email template and its folder that come back under the whole path of their folders are the listed ones**, by
    the rule of record [0072](0072-a-folder-in-a-folder-comes-back-under-its-whole-path.md) and under its conditions,
-   which leave no other reading. A folder of Lightning email templates can lie in another, as a folder of reports
-   can, and a folder of Salesforce Classic cannot. That record left email templates out, since an org listed no
-   folder of them that could lie in one. Without the rule, each template in such a folder would be an error of the
-   snapshot, listed and not handed out, where an org hands it out as it hands out a report.
+   with what that record names as not done: of two folders of one name, a row stands for the one that comes back
+   first. A folder of Lightning email templates can lie in another, as a folder of reports can, and a folder of
+   Salesforce Classic cannot. That record left email templates out, since an org listed no folder of them that could
+   lie in one. Without the rule, each template in such a folder would be an error of the snapshot, listed and not
+   handed out, where an org hands it out as it hands out a report. `orglens compare` finds a component an org listed
+   and did not hand out under such a path too (`notHandedOut`, record
+   [0115](0115-the-command-that-compares-two-snapshots.md)).
 
 ## Consequences
 
@@ -91,6 +98,16 @@ component of the first type.
   out under the whole path, as it does a report, or does not find it by the listed name, was not seen. In the first
   case the rule of point 7 takes it, with the note `RETRIEVED_UNDER_ANOTHER_NAME`. In the second it is an error of
   the snapshot, listed and not handed out, and this record is to be changed by what an org shows.
+- Not measured: how a reference names a template in a folder that lies in another. An email alert, a quick action
+  and a flow name a template as `Folder/Name`. Where a snapshot holds the template under the whole path, such a
+  reference does not find it, and an answer about the template lacks what names it so.
+- Not measured: the date of a folder that an org lists under the second name. A refresh takes a folder of email
+  templates over where the org lists it with the id and the date it had (record
+  [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)), since run 60 of "Live org" saw the
+  date of a folder listed under the first name move. No reader reads the file of a folder.
+- Not measured: two folders of one name, one of each kind. Point 3 takes a folder that both listings name for one
+  folder and compares no id: the entry of the second listing is dropped. As far as is known, Salesforce gives a
+  folder of email templates a name no other one has, of either kind.
 - Not measured: what an org without Lightning email templates answers to the second name. Where it answers with a
   list without a folder, or with `INVALID_TYPE`, nothing changes for it. Where it refuses another way, its snapshot
   is partial, and a run of "Live org" shows which it is for the test org.

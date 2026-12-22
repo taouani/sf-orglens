@@ -2571,8 +2571,8 @@ the component or for the component it is part of:
 - `notRetrieved`: the org of the other side listed it and did not hand it out, such as a component of a managed
   package. It is found under the name the org listed and under the names it comes back with: a document without the
   ending of its file, something of person accounts under `PersonAccount`, a component of a package without its prefix,
-  and a report, a dashboard or a folder of them under a path that ends with the listed name. The file of custom labels
-  of an org that lists no label is not counted: it holds nothing;
+  and a report, a dashboard, an email template or a folder of them under a path that ends with the listed name. The
+  file of custom labels of an org that lists no label is not counted: it holds nothing;
 - `typeNotRead`: the other side did not list or read its type, because the org refused to list it, the configuration
   leaves it out or Salesforce never lists it;
 - `readErrors`: the other side has errors of its reading that name its type, such as a file of the type that could not

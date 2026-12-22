@@ -60,8 +60,9 @@ export interface RetrieveAsked {
  *   Salesforce library names it `Folder/name`.
  * - `person-account`: something of person accounts. The org lists it under the object `Account`, as
  *   `Account.thing`, and hands it out under the object `PersonAccount`, as `PersonAccount.thing`.
- * - `folder-path`: a report, a dashboard or a folder of them in a folder that lies in a folder. The org lists it
- *   without the outer folders, as `Sub/thing`, and hands it out under the whole path, as `Top/Sub/thing`.
+ * - `folder-path`: a report, a dashboard, an email template or a folder of them in a folder that lies in a folder.
+ *   The org lists it without the outer folders, as `Sub/thing`, and hands it out under the whole path, as
+ *   `Top/Sub/thing`.
  */
 export type OtherNameRule = 'prefix' | 'file-ending' | 'person-account' | 'folder-path';
 
@@ -237,10 +238,11 @@ export function heldUnderListedName(
  * - `person-account`: the name that came back starts with `PersonAccount.`, and the org lists the same name with
  *   `Account.` in that place. The retrieve asked for that listed name, or for no component of the type at all,
  *   as it is with a part, which comes with its parent.
- * - `folder-path`: the type is a report, a dashboard or a folder of them, and the org lists an end of the name that
- *   came back, behind one of its slashes: `Top/Sub/Monthly` is listed as `Sub/Monthly`, and the folder `Top/Sub` as
- *   `Sub`. For a report or a dashboard, the retrieve asked for that listed name. For a folder, which is asked for
- *   under the type of what it holds, the retrieve asked for no component of the type of the folder.
+ * - `folder-path`: the type is a report, a dashboard, an email template or a folder of them, and the org lists an end
+ *   of the name that came back, behind one of its slashes: `Top/Sub/Monthly` is listed as `Sub/Monthly`, and the
+ *   folder `Top/Sub` as `Sub`. For a report, a dashboard or an email template, the retrieve asked for that listed
+ *   name. For a folder, which is asked for under the type of what it holds, the retrieve asked for no component of
+ *   the type of the folder.
  *
  * And all of this holds:
  *
@@ -667,8 +669,8 @@ export function missingComponents(store: Store, snapshotId: number, type: string
  * (decision record 0115). Such a component can be held under the name the org lists it with, or under one of the
  * names of `OtherNameRule`: a document without the ending of its file, something of person accounts under
  * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard, an
- * email template or a folder of them under any path that ends with the listed name behind a slash. The types `leaveOut` names are left
- * out. A part is not found through the component it is part of: the caller asks for each.
+ * email template or a folder of them under any path that ends with the listed name behind a slash. The types
+ * `leaveOut` names are left out. A part is not found through the component it is part of: the caller asks for each.
  */
 export function notHandedOut(
   store: Store,
