@@ -83,8 +83,16 @@ export type Change =
 /** A change of a part of a text, made once the text of the part is known (`changedLater`). */
 export interface Later {
   readonly change: Change;
-  /** Where the part is less than the change takes away, the change goes over into what stands beside the part. */
-  readonly over?: true;
+  /**
+   * The characters beside the part that are a piece of the start or the end to take away, as `old` of `_old` behind the
+   * part: they stand there again where the part lacks the rest of it.
+   */
+  readonly back?: string;
+  /**
+   * Where the part is less than the change takes away, the change goes over into what stands beside the part. `taken`
+   * says that a later change took that away as if this one had left it whole.
+   */
+  readonly over?: true | 'taken';
 }
 
 type Piece = (
@@ -124,6 +132,11 @@ type Piece = (
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /**
+       * Nothing is left of a part whose white space is taken away at its start, its end or both, and there may be more to
+       * take away beside it, behind the part or in front of it (`trimmedBeside`).
+       */
+      readonly trims?: 'start' | 'end' | 'both';
       /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
       readonly own?: true;
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
@@ -654,7 +667,7 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
     const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece.spread);
     made = joined(made, madeLater(fill, piece.changed));
   }
-  return made;
+  return trimmedBeside(made);
 }
 
 /** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
@@ -1341,19 +1354,23 @@ export function usedAt(
   // record 0220).
   const fitted = new Map<string, ReturnType<typeof fitting>>();
   const given = new Map<Texts | undefined, Map<string, Texts>>();
-  const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined): Texts => {
+  const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined, text: Text): Texts => {
     const { spread, changed } = piece;
     const param = paramFor(piece);
     const place = param === undefined ? undefined : places[param];
-    const how = `${piece.of} ${String(param)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
+    // What a change takes from the text a call gives, once the list of a variable of the class gives less than the change
+    // takes away, is for the call to say: it is not known there because of what the call gives.
+    const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
+    const how = `${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
     // 0219).
-    const fill =
+    const made =
       from === undefined
         ? [holeText(at, piece.of)]
-        : givenAt(madeLater(spreadOf(from, spread), changed), spread === 'list' ? undefined : place, at);
+        : madeLater(spreadOf(from, spread), changed, edge === undefined ? undefined : places[edge]);
+    const fill = from === undefined || spread === 'list' ? made : givenAt(made, place, at);
     given.set(from, (given.get(from) ?? new Map<string, Texts>()).set(how, fill));
     return fill;
   };
@@ -1393,7 +1410,7 @@ export function usedAt(
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
       const enters = piece.param === undefined || stands === undefined || stands[piece.param] === true;
       const fill = enters ? from : undefined;
-      if (typeof piece.spread !== 'object') return fillOf(piece, fill);
+      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text);
       // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
       const between = piece.spread.between.flatMap((one) =>
         filled(
@@ -1402,7 +1419,7 @@ export function usedAt(
           at,
         ),
       );
-      return fillOf({ ...piece, spread: { between } }, fill);
+      return fillOf({ ...piece, spread: { between } }, fill, text);
     };
     const fills: (Texts | undefined)[] = [];
     for (const piece of text) {
@@ -1531,7 +1548,37 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
           : { k: 'hole', at, of: piece.of };
     made = made.map((start) => [...start, moved]);
   });
-  return made;
+  return trimmedBeside(made);
+}
+
+/** The first parameter of a text whose argument has a place. */
+const paramWithPlace = (text: Text, places: readonly (Pos | undefined)[]): number | undefined =>
+  text
+    .map((piece) => (piece.k === 'hole' ? paramFor(piece) : undefined))
+    .find((param) => param !== undefined && places[param] !== undefined);
+
+/**
+ * The texts once each part of them that a call or a variable of a class gives is there. A part of which `trim` left
+ * nothing (`trims`) is no text at all where what stands beside it holds no white space to take away there. Otherwise it
+ * stays a part that is not known, and so does one beside another part of which nothing is left.
+ */
+function trimmedBeside(texts: Texts): Texts {
+  const isTrimming = (piece: Piece): boolean => piece.k === 'hole' && piece.trims !== undefined;
+  if (!texts.some((text) => text.some(isTrimming))) return texts;
+  /** Whether nothing stands behind or in front of a part that `trim` can take white space from. */
+  const isDone = (beside: Text, white: RegExp): boolean => {
+    const next = beside.find((one) => one.k !== 'hole' || one.trims === undefined);
+    return next?.k === 'chars' ? next.text !== '' && !white.test(next.text) : next === undefined || next.item === true;
+  };
+  return texts.map((text) =>
+    text.map((piece, index): Piece => {
+      if (piece.k !== 'hole' || piece.trims === undefined) return piece;
+      const { trims, at, under: conditions } = piece;
+      if (trims !== 'end' && !isDone(text.slice(index + 1), /^\s/)) return piece;
+      if (trims !== 'start' && !isDone(text.slice(0, index).reverse(), /\s$/)) return piece;
+      return { k: 'chars', text: '', at, ...(conditions === undefined ? {} : { under: conditions }) };
+    }),
+  );
 }
 
 /**
@@ -1659,7 +1706,7 @@ function changedLater(piece: Piece, later: Later): Piece {
   // its backslash gets another one.
   const last = changed.findLastIndex((one) => typeof one.change !== 'string') + 1;
   const isKept = (one: Later, index: number): boolean =>
-    index < last || typeof change !== 'string' || change === 'escaped' || one.change !== change;
+    index < last || typeof change !== 'string' || change === 'escaped' || one.change !== change || one.over === 'taken';
   const all = [...changed.filter(isKept), later];
   // `trim` is one change, which takes white space from the start and from the end.
   const count = all.filter((one) => one.change !== 'trimmed-start').length;
@@ -1696,12 +1743,12 @@ function goesOver(whole: string | undefined, others: Text, atStart: boolean, mor
 
 /**
  * The text as a method of a text makes it: its characters changed, and each part that a call or a variable of a class
- * gives a text to change once it has it (`changedLater`). Where a start or an end to take away goes over from characters
- * into a part, it is not known what is left of them: a part that is not known stands there, beside one that a call gives.
- * `over` says that something stands beside the text that the change goes over into, where the text is less than it takes
- * away: the text is not known then.
+ * gives a text to change once it has it (`changedLater`). A start or an end to take away that goes over from characters
+ * into such a part is taken away once the part shows the rest of it (`back`), and into any other part it is not known what
+ * is left of the text there. `over` says that something stands beside the text that the change goes over into, where the
+ * text is less than it takes away: a part that is not known, at `place`, takes the place of the text then.
  */
-export function changedBy(text: Text, change: Change, over = false): Text {
+function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos): Text {
   switch (change) {
     case 'lower':
       return mapped(text, (chars) => chars.toLowerCase()).map((piece) => changedLater(piece, { change }));
@@ -1711,25 +1758,37 @@ export function changedBy(text: Text, change: Change, over = false): Text {
       return escaped(text).map((piece) => changedLater(piece, { change }));
   }
   const atStart = change === 'trimmed-start' || (typeof change === 'object' && 'start' in change);
+  const side = atStart ? ('start' as const) : ('end' as const);
   // The start or the end to take away. White space is taken away up to the first character that is none.
   const whole = typeof change === 'string' ? undefined : 'start' in change ? change.start : change.end;
+  const beside = (rest: Text, ...made: Piece[]): Text => (atStart ? [...made, ...rest] : [...rest, ...made]);
+  /** The text as it is, where it does not start or end so. */
+  const kept = (): Text => (back === '' ? text : beside(text, { k: 'chars', text: back, at: undefined }));
   const pieces = [...text];
   let left = whole;
   while (left !== '') {
     const edge = atStart ? pieces.shift() : pieces.pop();
     if (edge === undefined) {
-      const [unknown = []] = under([holeText(undefined, 'text')], conditionsOf(text));
-      return over ? unknown : left === undefined ? [] : text;
+      if (over === undefined) return left === undefined ? [] : kept();
+      const trims = left === undefined && over === true ? { trims: side } : {};
+      const [unknown = []] = under([[{ k: 'hole', at: place, of: 'text', ...trims }]], conditionsOf(text));
+      return unknown;
     }
-    const withEdge = (...made: Piece[]): Text => (atStart ? [...made, ...pieces] : [...pieces, ...made]);
     if (edge.k === 'hole') {
-      if (left !== whole) {
-        const unknown = unknownFor(edge);
-        return withEdge(...(!isGiven(edge) ? [unknown] : atStart ? [unknown, edge] : [edge, unknown]));
+      if (!isGiven(edge)) {
+        if (left !== undefined || (edge.trims !== undefined && over === 'taken')) {
+          return beside(pieces, unknownFor(edge));
+        }
+        // Nothing is left of the part, and `trim` goes on beside it at this side too.
+        const isBoth = over === true && edge.trims !== undefined && edge.trims !== side;
+        return beside(pieces, isBoth ? { ...edge, trims: 'both' } : edge);
       }
-      return withEdge(
-        changedLater(edge, { change, ...(goesOver(whole, pieces, atStart, over) ? { over: true } : {}) }),
-      );
+      const goes = goesOver(left, pieces, atStart, over !== undefined) ? { over: over ?? (true as const) } : {};
+      if (left === undefined || whole === undefined) return beside(pieces, changedLater(edge, { change, ...goes }));
+      // What was taken from the characters beside the part stands there again where the part lacks the rest of it.
+      const taken = atStart ? back + whole.slice(0, whole.length - left.length) : whole.slice(left.length) + back;
+      const rest: Change = atStart ? { start: left } : { end: left };
+      return beside(pieces, changedLater(edge, { change: rest, ...(taken === '' ? {} : { back: taken }), ...goes }));
     }
     const { length } = edge.text;
     let taken: number;
@@ -1738,21 +1797,58 @@ export function changedBy(text: Text, change: Change, over = false): Text {
       taken = Math.min(left.length, length);
       const from = atStart ? 0 : length - taken;
       const start = atStart ? 0 : left.length - taken;
-      if (edge.text.slice(from, from + taken) !== left.slice(start, start + taken)) return text;
+      if (edge.text.slice(from, from + taken) !== left.slice(start, start + taken)) return kept();
       left = atStart ? left.slice(taken) : left.slice(0, start);
     }
-    if (taken < length) return withEdge(...(atStart ? slice(edge, taken) : slice(edge, 0, length - taken)));
+    if (taken < length) {
+      pieces[atStart ? 'unshift' : 'push'](...(atStart ? slice(edge, taken) : slice(edge, 0, length - taken)));
+      break;
+    }
   }
-  return pieces;
+  return withTaken(pieces, atStart);
+}
+
+/**
+ * A text of which characters were taken away at its start or its end. A part that nothing but white space stands beside
+ * now may have had to take white space from what is gone, where `trim` left nothing of the part itself (`Later.over`).
+ */
+function withTaken(text: Text, atStart: boolean): Text {
+  const isEdge = (piece: Piece): boolean => piece.k === 'hole' || piece.text.trim() !== '';
+  const index = atStart ? text.findIndex(isEdge) : text.findLastIndex(isEdge);
+  const edge = text[index];
+  if (edge?.k !== 'hole' || edge.changed?.some((one) => one.over === true) !== true) return text;
+  const changed = edge.changed.map((one): Later => (one.over === true ? { ...one, over: 'taken' } : one));
+  return text.with(index, { ...edge, changed });
 }
 
 /** The texts as methods of a text make them, one after the other. */
 export const changedAs = (texts: Texts, changes: readonly Change[]): Texts =>
-  changes.reduce((made, change) => made.map((text) => changedBy(text, change)), texts);
+  changes.reduce((made, change) => made.map((text) => changedBy(text, { change })), texts);
 
-/** The texts that take the place of a part of a text, as the methods that change the part make them (`Later`). */
-export const madeLater = (texts: Texts, changed: readonly Later[] = []): Texts =>
-  changed.reduce((made, { change, over }) => made.map((text) => changedBy(text, change, over)), texts);
+/** Whether a text is empty or white space. */
+const isBlank = (text: Text): boolean => known(text)?.trim() === '';
+
+/**
+ * The texts that take the place of a part of a text, as the methods that change the part make them (`Later`). A part
+ * that is not known since the change goes over its edge stands at `place`. An end that is taken away can start with the
+ * white space a text starts with: a `trim` before it may have had to take that, where nothing stands in front, and then
+ * the end was not there. So what a later `trim` leaves of the text is not known. The same goes for a start.
+ */
+export const madeLater = (texts: Texts, changed: readonly Later[] = [], place?: Pos): Texts =>
+  changed.length === 0
+    ? texts
+    : texts.map((text) => {
+        let made = text;
+        let isGone = false;
+        for (const later of changed) {
+          const before = made;
+          made = changedBy(before, isGone && later.over === true ? { ...later, over: 'taken' } : later, place);
+          if (typeof later.change === 'object' && isBlank(made) && known(before) !== known(made)) {
+            isGone ||= 'end' in later.change ? /^\s/.test(later.change.end) : /\s$/.test(later.change.start);
+          }
+        }
+        return made;
+      });
 
 /** The text, with each piece of characters changed by `change`, which keeps its length. */
 function mapped(text: Text, change: (chars: string) => string): Text {

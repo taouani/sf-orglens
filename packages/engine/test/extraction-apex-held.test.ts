@@ -452,6 +452,36 @@ describe('a list or a set that a variable of a class holds', () => {
     });
   });
 
+  it('gives an item to put in front of the text a call gives, also where nothing is left of it', () => {
+    const of = (items: string, name: string, given: string): Record<string, string[]> =>
+      fieldsRead([
+        `private List<String> kept = new List<String>{ ${items} };`,
+        `void use(Swatch__c s, String p) { for (String one : kept) s.get(${name}); }`,
+        `void go(Swatch__c s) { use(s, ${given}); }`,
+      ]);
+    expect(of("'', 'x_'", '(one + p).trim()', "'Red__c'")).toEqual({ go: ['red'] });
+    expect(of("' '", '(one + p).trim()', "'Red__c'")).toEqual({ go: ['red'] });
+    expect(of("''", '(one + p).trim()', "' Red__c'")).toEqual({ go: [NOT_KNOWN] });
+    expect(
+      fieldsRead([
+        "private List<String> kept = new List<String>{ ' ', 'x' };",
+        "void both(Swatch__c s) { for (String a : kept) for (String b : kept) s.get((a + b).trim() + 'Red__c'); }",
+      ]),
+    ).toEqual({ both: ['red'] });
+    // An item of one variable made of two of another.
+    expect(
+      fieldsRead([
+        "private List<String> kept = new List<String>{ ' ' };",
+        'private List<String> made = new List<String>();',
+        'void fill() { for (String a : kept) for (String b : kept) made.add((a + b).trim()); }',
+        "void both(Swatch__c s) { for (String one : made) s.get(one.removeStart('x') + 'Red__c'); }",
+      ]),
+    ).toEqual({ both: ['red'] });
+    // What the item lacks of an end is taken from the text of the call, and the call says so.
+    expect(of("'', '_x'", "(p + one).removeEnd('_old')", "'Red__c_old'")).toEqual({ go: [NOT_KNOWN] });
+    expect(of("'', '_x'", "('S.' + p + one).removeEnd('_old')", "'Red__c'")).toEqual({ go: [NOT_KNOWN] });
+  });
+
   it('says that there are others where it holds more than are followed', () => {
     const many = (start: number, more: number): string =>
       `void put${String(start)}() { all.addAll(new List<String>{ ${Array.from({ length: more }, (_, at) => `'F${String(start + at)}'`).join(', ')} }); }`;

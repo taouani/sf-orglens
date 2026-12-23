@@ -15,8 +15,8 @@
  * the code of a failed signup where the library names one (`signupCode`), and whether the org was deleted. No name of
  * the Dev Hub, of the scratch org or of their users.
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrgSource } from '../../src/core/config/config.ts';
 import { loadCore } from '../../src/sources/library.ts';
@@ -387,6 +387,10 @@ export async function onScratchOrg(
  * step worked, or that session where the new login fails. The new login is made from a home folder that holds no login,
  * as the library saved one of the Dev Hub in the home folder of the step, and a login with the key refuses a user who
  * has one there.
+ *
+ * The file with the key that the library encrypts logins with is copied there first. Work that was not waited for uses
+ * the same home folder while this login runs. Where it logs in too, both would write that file, and one could read it
+ * when the other has only opened it: "Unexpected end of JSON input".
  */
 async function freshHub(
   log: PublicLog,
@@ -395,9 +399,11 @@ async function freshHub(
   home: string,
 ): Promise<OrgSession> {
   const before = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'] };
+  const key = join(homedir(), '.sfdx', 'key.json');
   process.env['HOME'] = home;
   process.env['USERPROFILE'] = home;
   try {
+    if (existsSync(key)) cpSync(key, join(home, '.sfdx', 'key.json'));
     const fresh = await connectToOrg(DEV_HUB, undefined, env);
     log.forbid(fresh.instanceUrl, fresh.orgId, fresh.orgId.slice(0, 15), fresh.username);
     return fresh;

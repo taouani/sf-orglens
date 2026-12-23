@@ -241,6 +241,12 @@ describe('the rounds of a loop', () => {
     inner.grew(start, added);
     expect(inner.after(added)).toBeUndefined();
     expect(inner.next(false).kept).toEqual(added);
+    // What it adds says no more where only the signs differ, and what it gives in its place is another text then.
+    const signs = joined(start, texts(', Red__c '));
+    const again = new Rounds(start, false, added);
+    again.grew(start, signs);
+    expect(again.after(signs)).toBeUndefined();
+    expect(new Rounds(start, false, added).after(signs)).toBe('given');
   });
 
   it('start with the comma alone where nothing else is new', () => {
