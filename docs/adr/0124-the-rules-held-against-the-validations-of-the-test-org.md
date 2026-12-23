@@ -4,6 +4,10 @@
 - Date: 2026-12-03
 - Decisions: none (builds part C of work package 5 of the Phase 4 plan, and point 3 of record 0107 for the lines the
   history covers, with the choices the author made in it, which the maintainer can strike)
+- Changed by: [0228](0228-page-layouts-are-read.md), in the open question: run 83 of "Live org" named the Aura component
+  `invoicePanel` in its refusal of the label, where the runs before it named `invoiceSummary`, so Salesforce does refuse
+  the label for it, and names only some of the components that refuse a delete. The line of a `merge-field` of an Aura
+  component is held. The formula of a field and that of a validation rule stay open
 
 ## Context
 

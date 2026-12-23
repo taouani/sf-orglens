@@ -738,7 +738,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(13);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(1059);
+      expect(org.references).toHaveLength(1062);
       // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
       // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
       // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark:
@@ -803,11 +803,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
       // the 2 record types, the field set and the 7 records of custom metadata, with 39, and the two email templates,
       // the report type and the quick action, with 32, the named credential, with the external credential it signs
-      // in with, the profile, the two permission sets, the muting permission set and the group, with 40, the
+      // in with, the profile, the two permission sets, the muting permission set and the group, with 43, the
       // application, with the page it assigns, the object of that page and its tab (decision record 0160), and the
       // page layout of the invoice, with the 23 references the answer key holds of it (decision record 0228). The
       // lookup of the field that only the layout names is one more.
-      const xml = { failedFiles: 0, references: 190, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      const xml = { failedFiles: 0, references: 193, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
       // the quick action: 82 names, 19, 12 and 1. Of the 144 references of flows, the other 125 are of the reader
       // of flows. One path of a flow is not followed.
@@ -841,7 +841,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 424,
-        references: 1059,
+        references: 1062,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 115, ...xml },
@@ -854,7 +854,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 414,
-        references: 1059,
+        references: 1062,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 113, ...xml },

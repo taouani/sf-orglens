@@ -649,8 +649,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
 - `orglens impact <component> --change delete` or `--change type:<type>` gives each result a verdict, `refused`,
   `breaks`, `unknown` or `reached` (`engines/rules.ts`, decision records 0107 and 0122). A result that refers to the
   component gets the strongest verdict of its references, each by the line of `RULES` for the change, its type (`Apex`
-  for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and
-  a reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
+  for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and a
+  reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
   (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
@@ -666,13 +666,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reference shows a call of the method, and `unknown` where the class can have the method from what the snapshot does
   not hold (`attrs.outside` of the call). A changed result of Apex of a removed variable or property is `reached` where
   no file of it in the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of
-  `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
-  `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
-  before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
-  of the history in runs 39, 51 and 55 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162 to
-  0164): no line contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it
-  shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that sends an
-  outbound message breaks when the message is deleted.
+  `api/changes.ts`, decision record 0153). Any other is judged as the rules say. `--fail-on refused|breaks|unknown` ends
+  the command with `3` where a result has that verdict or a stronger one, before any `5`, and the JSON stays as it is. A
+  test holds the rules against what the test org said of the validations of the history in runs 39, 51, 55 and 83 of
+  "Live org" (`rules-validations.test.ts`, decision records 0124, 0162 to 0164 and 0228): no line contradicts it.
+  Salesforce refuses the delete of a record type through the Metadata API and of the only page layout of an object,
+  whatever refers to it, which no answer says. An application refuses the delete of the Lightning page it assigns, and
+  lets a tab it shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that
+  sends an outbound message breaks when the message is deleted.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

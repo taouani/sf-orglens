@@ -92,6 +92,8 @@ const RUN_55_COMPONENT =
   'Run 55 of "Live org": Salesforce refused the delete of the Visualforce component in a check-only validation while the email template that holds it was in the org, and its problem named the template.';
 const RUN_55_MESSAGE =
   'Run 55 of "Live org": Salesforce took the delete of the outbound message in a check-only validation while the version of a flow that sends it was in the org.';
+const RUN_83_LAYOUT =
+  'Run 83 of "Live org": Salesforce took the change in a check-only validation while the page layout that shows the field so was in the org.';
 const DATES = ['Date', 'DateTime'];
 
 /**
@@ -379,7 +381,7 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A page layout shows it, and Salesforce takes it off the layout.',
-    source: GOES_ALONG,
+    source: RUN_83_LAYOUT,
   },
   {
     change: 'delete',
@@ -388,7 +390,7 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A related list of a page layout is sorted by it, and Salesforce takes it off the layout.',
-    source: GOES_ALONG,
+    source: RUN_83_LAYOUT,
   },
   {
     change: 'delete',
@@ -397,7 +399,7 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A page layout shows the related list it makes, and the list goes with it.',
-    source: GOES_ALONG,
+    source: RUN_83_LAYOUT,
   },
   {
     change: 'delete',
@@ -406,7 +408,7 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A page layout shows the record it leads to, and Salesforce takes it off the layout.',
-    source: GOES_ALONG,
+    source: RUN_83_LAYOUT,
   },
   // Permissions: the entry that names the component goes with it.
   ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
@@ -502,7 +504,7 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A page layout shows the field whatever its type.',
-    source: SAVED,
+    source: RUN_83_LAYOUT,
   },
   {
     change: 'type',

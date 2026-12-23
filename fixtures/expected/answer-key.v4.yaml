@@ -2194,10 +2194,10 @@ references:
           - { line: 15, match: Billing_Rule__mdt, kind: grants, to: CustomObject:billing_rule__mdt, via: permission }
           - { line: 20, match: Amount__c, kind: grants, to: CustomField:invoice__c.amount__c, via: permission, access: [read, edit] }
           - { line: 25, match: Due_Date__c, kind: grants, to: CustomField:invoice__c.due_date__c, via: permission, access: [read] }
-          - { line: 34, match: Invoice__c, kind: grants, to: CustomObject:invoice__c, via: permission, access: [create, read, edit] }
-          - { line: 39, match: InvoiceDetail, kind: grants, to: ApexPage:invoicedetail, via: permission }
-          - { line: 49, match: Standard_Invoice, kind: grants, to: RecordType:invoice__c.standard_invoice, via: permission, access: [visible, default] }
-          - { line: 53, match: Invoice__c, kind: grants, to: CustomTab:invoice__c, via: permission, access: [default-on] }
+          - { line: 45, match: Invoice__c, kind: grants, to: CustomObject:invoice__c, via: permission, access: [create, read, edit] }
+          - { line: 50, match: InvoiceDetail, kind: grants, to: ApexPage:invoicedetail, via: permission }
+          - { line: 60, match: Standard_Invoice, kind: grants, to: RecordType:invoice__c.standard_invoice, via: permission, access: [visible, default] }
+          - { line: 64, match: Invoice__c, kind: grants, to: CustomTab:invoice__c, via: permission, access: [default-on] }
 
 # What must never be reported: a reference to `not` that is located on this line of this file. A negative with
 # `until` holds for the analysers up to that phase only: its place is a reference that no analyser reads yet, and a
@@ -2327,10 +2327,10 @@ negatives:
   - { file: force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml, line: 3, match: Invoice_No_Create, not: MutingPermissionSet:invoice_no_create, why: The description of a group is text. }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 20, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 25, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 49, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 53, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 55, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 55, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 60, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 64, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
 # Places where the target cannot be known from the source. An analyser must say so, not stay silent and not guess.
 # One entry for each name whose target is not known.
 unknowns:

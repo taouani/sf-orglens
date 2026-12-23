@@ -41,14 +41,18 @@
 # `delete-layout` and `layout-fields` (decision record 0228).
 # Since decision record 0198, a Visualforce component is read, and the key holds `InvoiceLinesTable` with what the gate
 # reads: its first element, `apex:component`, names no controller, so it refers to nothing.
-# Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
-# changed. Three commits of version 4 have verdicts more here, of what version 5 adds: `delete-configuration` of the two
-# flows of decision record 0164, `delete-schema` of the class `InvoiceColumns` and of the page layout, and `change-type`
-# of the page layout. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off the 12 that the
-# analysis finds since the correctness gate: the 6 fields behind a standard relationship that no file of the project
-# describes, the field whose describe a member reaches through two local variables, and the 5 names in texts that a
-# query joins from a list, a constant list of another class or a list that the code fills in (decision record 0180). The
-# 2 left are what an analyser reports that does not follow such a list.
+# Everything of version 4 is here, entry for entry, and one file of the project that version 4 keys a reference of has
+# changed: the profile `Billing_Clerk` assigns the layout of the invoice, as the test org wrote it into the profile (run
+# 83 of "Live org"). Version 4 has its own entries of the profile at the lines they stand at now, and version 5 the
+# three assignments besides. The verdict of the profile for the delete of the layout is the one `unknown` of the key:
+# neither a run nor a document that was found says what becomes of the assignment. Three commits of version 4 have
+# verdicts more here, of what version 5 adds: `delete-configuration` of the two flows of decision record 0164,
+# `delete-schema` of the class `InvoiceColumns` and of the page layout, and `change-type` of the page layout. Of the 14
+# entries that version 4 marks as a stretch, version 5 takes the mark off the 12 that the analysis finds since the
+# correctness gate: the 6 fields behind a standard relationship that no file of the project describes, the field whose
+# describe a member reaches through two local variables, and the 5 names in texts that a query joins from a list, a
+# constant list of another class or a list that the code fills in (decision record 0180). The 2 left are what an
+# analyser reports that does not follow such a list.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -2485,10 +2489,13 @@ references:
           - { line: 15, match: Billing_Rule__mdt, kind: grants, to: CustomObject:billing_rule__mdt, via: permission }
           - { line: 20, match: Amount__c, kind: grants, to: CustomField:invoice__c.amount__c, via: permission, access: [read, edit] }
           - { line: 25, match: Due_Date__c, kind: grants, to: CustomField:invoice__c.due_date__c, via: permission, access: [read] }
-          - { line: 34, match: Invoice__c, kind: grants, to: CustomObject:invoice__c, via: permission, access: [create, read, edit] }
-          - { line: 39, match: InvoiceDetail, kind: grants, to: ApexPage:invoicedetail, via: permission }
-          - { line: 49, match: Standard_Invoice, kind: grants, to: RecordType:invoice__c.standard_invoice, via: permission, access: [visible, default] }
-          - { line: 53, match: Invoice__c, kind: grants, to: CustomTab:invoice__c, via: permission, access: [default-on] }
+          - { line: 29, match: Invoice__c-Invoice Layout, kind: references, to: "Layout:invoice__c-invoice layout", via: layout, note: "The layout the profile shows a record without a record type in. Version 5 adds it for the layout of the invoice (decision record 0228)." }
+          - { line: 32, match: Invoice__c-Invoice Layout, kind: references, to: "Layout:invoice__c-invoice layout", via: layout, note: "The layout for a record type. Version 5 adds it for the layout of the invoice (decision record 0228)." }
+          - { line: 36, match: Invoice__c-Invoice Layout, kind: references, to: "Layout:invoice__c-invoice layout", via: layout, note: "The layout for the other record type. Version 5 adds it for the layout of the invoice (decision record 0228)." }
+          - { line: 45, match: Invoice__c, kind: grants, to: CustomObject:invoice__c, via: permission, access: [create, read, edit] }
+          - { line: 50, match: InvoiceDetail, kind: grants, to: ApexPage:invoicedetail, via: permission }
+          - { line: 60, match: Standard_Invoice, kind: grants, to: RecordType:invoice__c.standard_invoice, via: permission, access: [visible, default] }
+          - { line: 64, match: Invoice__c, kind: grants, to: CustomTab:invoice__c, via: permission, access: [default-on] }
 
 # What must never be reported: a reference to `not` that is located on this line of this file. A negative with
 # `until` holds for the analysers up to that phase only: its place is a reference that no analyser reads yet, and a
@@ -2623,10 +2630,10 @@ negatives:
   - { file: force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml, line: 3, match: Invoice_No_Create, not: MutingPermissionSet:invoice_no_create, why: The description of a group is text. }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 20, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 25, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 49, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
-  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 53, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 55, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 55, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 60, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 64, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
   - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 99, match: NAME, not: CustomField:invoice_line__c.name, why: "A column that Salesforce names by a code. It shows the number of the line, but the code is no name of a field, so it is no reference (decision record 0228)." }
   - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 104, match: NAME, not: CustomField:invoice_line__c.name, why: "A column that Salesforce names by a code. It shows the number of the line, but the code is no name of a field, so it is no reference (decision record 0228)." }
   - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 106, match: Status__c, not: CustomField:invoice__c.status__c, why: "The status of the line. The layout is of the invoice, which has a field of the same name." }
@@ -3028,6 +3035,8 @@ changes:
   - commit: delete-layout
     removed:
       - "Layout:invoice__c-invoice layout"
+    verdicts:
+      - { of: "Layout:invoice__c-invoice layout", from: Profile:billing_clerk, verdict: unknown, why: "The profile assigns the layout. What becomes of the assignment when Salesforce deletes the layout was not shown: it refuses the delete of the only layout of an object." }
   - commit: layout-fields
     removed:
       - CustomField:invoice__c.replaces__c

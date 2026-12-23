@@ -97,6 +97,8 @@ const KEY_VIAS = [
   'related-list',
   'related-record',
   'layout-item',
+  // Version 5: the layout a profile assigns to the records of an object or of a record type.
+  'layout',
 ] as const;
 type KeyVia = (typeof KEY_VIAS)[number];
 
@@ -143,9 +145,10 @@ const HOWS = [
 const SHARINGS = ['with', 'without', 'inherited', 'none'] as const;
 /**
  * What Salesforce does with a component that refers to what a change deletes or changes the type of (record 0107):
- * it does not save the change, the component fails when it runs, or it does not break. The key has no `unknown`.
+ * it does not save the change, the component fails when it runs, or it does not break. `unknown` (version 5) where
+ * neither a run nor a document that was found says it.
  */
-const VERDICTS = ['refused', 'breaks', 'reached'] as const;
+const VERDICTS = ['refused', 'breaks', 'unknown', 'reached'] as const;
 
 /** A place in a file of the project: the word, and where it starts. Lines and columns start at 1. */
 interface KeyPlace {

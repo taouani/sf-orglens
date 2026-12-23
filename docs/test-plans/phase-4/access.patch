@@ -39,7 +39,7 @@ index 9752b95..2a53f7c 100644
          <editable>false</editable>
          <field>Account.Credit_Limit__c</field>
 diff --git a/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml b/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
-index 6f5f994..6a65751 100644
+index ab5c490..ab18c29 100644
 --- a/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
 +++ b/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
 @@ -16,7 +16,7 @@
@@ -51,7 +51,7 @@ index 6f5f994..6a65751 100644
          <field>Invoice__c.Amount__c</field>
          <readable>true</readable>
      </fieldPermissions>
-@@ -54,6 +54,10 @@
+@@ -65,6 +65,10 @@
          <visibility>DefaultOn</visibility>
      </tabVisibilities>
      <userLicense>Salesforce</userLicense>
