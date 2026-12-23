@@ -289,7 +289,10 @@ in its mini view, the lines of the invoice as a related list with its columns an
 invoices that replace the one it shows as another. Runs 48 and 50 of "Live org" deployed the first five, run 54 the next
 five, and run 58 `InvoiceLineTally` and `InvoiceAccountFilter`: the test org reports the field of the same name of the
 line for the first (decision record 0172), and nothing of the second. Run 59 deployed `BillingRuleRows` with the field
-and the two records, and run 61 `InvoiceColumns`. The layout and its two fields have not been deployed yet.
+and the two records, and run 61 `InvoiceColumns`. Run 83 deployed the layout and its two fields, and the test org handed
+the layout back as it is written. It assigns the layout to the profile `Billing_Clerk`, for records without a record
+type and for each of the two record types of an invoice, so the profile of the project holds these three assignments
+too.
 
 ## The answer key
 
@@ -682,7 +685,7 @@ files of each commit or writes the history into a Git repository with a branch f
   (version 5). `of` is the member. The verdict reads the second commit, as `orglens impact --base --head` does
   (decision record 0153), and `alone` says the verdict of the change asked about alone, where it differs.
 
-A verdict is one of three (decision record 0107):
+A verdict is one of four (decision record 0107):
 
 - `refused`: Salesforce does not save the change while the component refers to what it takes away. A deploy that
   deletes it or changes its type fails.
@@ -690,16 +693,17 @@ A verdict is one of three (decision record 0107):
   value.
 - `reached`: Salesforce saves the change, and the component still works, or Salesforce changes it along: the
   permission to a field that is deleted goes with the field.
+- `unknown` (version 5): neither a run nor a document that was found says what Salesforce does. One verdict is such:
+  that of the profile that assigns the layout `delete-layout` deletes.
 
-The key has no `unknown`. A commit of the history takes nothing away in a way of which the second commit cannot tell
-whether it still names it. Each verdict is what the documentation of Salesforce says, or what follows from how
-Salesforce checks a component when it is saved. The step "validate" of the workflow "Live org" validates, with a
-check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
-Salesforce names what holds it (`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the
-run and the key disagree, the key is corrected in the pull request that records the run. A check-only deploy cannot
-tell `breaks` from `reached`.
-These are the rules, by the change, the component that refers and the way it names its target. Each way a component
-names a target needs a rule: one that no rule covers would be `unknown`, and the check refuses it.
+A commit of the history takes nothing away in a way of which the second commit cannot tell whether it still names it.
+Each verdict is what the documentation of Salesforce says, or what follows from how Salesforce checks a component when
+it is saved. The step "validate" of the workflow "Live org" validates, with a check-only deploy, each component that a
+commit deletes or changes the type of, on its own, and the answer of Salesforce names what holds it
+(`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the run and the key disagree, the key
+is corrected in the pull request that records the run. A check-only deploy cannot tell `breaks` from `reached`. These
+are the rules, by the change, the component that refers and the way it names its target. Each way a component names a
+target needs a rule, also where the rule is that nothing is known: the check refuses one that no rule covers.
 
 On a delete:
 
@@ -717,12 +721,15 @@ On a delete:
   or in its JavaScript; an email template that names it in a merge field, which then stays empty.
 - `reached`: a report type that shows it as a column, which Salesforce takes out; a page layout that shows the field,
   sorts a related list by it, shows the related list it makes or the record it leads to, since Salesforce takes a field
-  off every layout that shows it, and a related list goes with its lookup field (no run has validated that yet); a
-  profile or a permission set that grants it, where the permission goes with it; a workflow rule that runs it as an
-  action, and a permission set group that holds it, a permission set or a muting permission set. In run 39 of "Live
-  org", Salesforce took such a delete in a check-only validation. The key reads that the rule or the group then loses
-  what the deleted component did and nothing else, as a profile loses the permission to a deleted field. That is not
-  verified: a check-only deploy cannot show it. A group without its muting permission set gives what the set took away.
+  off every layout that shows it, and a related list goes with its lookup field: run 83 of "Live org" took the deletes
+  of three such fields in check-only validations while the layout was in the org; a profile or a permission set that
+  grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set group
+  that holds it, a permission set or a muting permission set. In run 39 of "Live org", Salesforce took such a delete in
+  a check-only validation. The key reads that the rule or the group then loses what the deleted component did and
+  nothing else, as a profile loses the permission to a deleted field. That is not verified: a check-only deploy cannot
+  show it. A group without its muting permission set gives what the set took away.
+- `unknown`: a profile that assigns the layout. Salesforce refuses the delete of the only layout of an object, which run
+  83 showed, and what becomes of the assignment when it takes the delete of another was not shown.
 
 On a member that a changed class loses, read with the second commit (version 5): `reached` where the second commit
 changes the component so that it no longer names the member, or where it names a member of the same kind and name in
@@ -742,16 +749,17 @@ On the change of a type, which is that of a date to a text and that of a text to
 What Salesforce does: it refuses to delete a component that saved Apex or a version of a flow names, with the problem
 that the component is referenced elsewhere. That it does not change the type of a field that Apex or a flow names
 follows from how it compiles them against the types of the fields they name. Apex that builds a query as text is not
-checked when it is saved. The other rules are what follows from how Salesforce saves each kind of component, and the
-run on the test org measures them. An earlier version of this file named two help articles of Salesforce by number as
-the source of the first two rules. They could not be found again on 2 December 2026, and no rule rests on them.
-Run 39 of "Live org" (2 December 2026) validated the change of type and the deletes of the history, in 33
-validations. It contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group
-that holds a permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation
-showed.
-Run 55 (10 December 2026) made the 37 validations of the history again, while the org held the flows of decision record
-0164 and the Visualforce component of decision record 0163. It contradicted one rule, which said `refused` for a flow
-that sends an outbound message: it is `breaks` now. Section 6 of `docs/research/gate/test-org.md` says what it showed.
+checked when it is saved. The other rules are what follows from how Salesforce saves each kind of component, and the run
+on the test org measures them. An earlier version of this file named two help articles of Salesforce by number as the
+source of the first two rules. They could not be found again on 2 December 2026, and no rule rests on them. Run 39 of
+"Live org" (2 December 2026) validated the change of type and the deletes of the history, in 33 validations. It
+contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group that holds a
+permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation showed. Run 55 (10
+December 2026) made the 37 validations of the history again, while the org held the flows of decision record 0164 and
+the Visualforce component of decision record 0163. It contradicted one rule, which said `refused` for a flow that sends
+an outbound message: it is `breaks` now. Section 6 of `docs/research/gate/test-org.md` says what it showed. Run 83 (23
+December 2026) made the 42 validations of the history with the page layout, and contradicted no rule (section 21 of that
+note).
 
 What the history does not key:
 
@@ -767,6 +775,11 @@ What the history does not key:
   is not verified; for the flow, the words do not show the cause. The validations then say nothing of what refers to
   them: the subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of
   `Credit_Note`. The verdicts of the key for these stay as the rules give them.
+- What Salesforce refuses to delete whatever refers to it. A verdict is of what refers to a component. Of two components
+  that commits delete, the runs showed that Salesforce refuses the component itself: the record type `Credit_Note`, and
+  the layout of the invoice, which is the only one of its object. The tool that makes the validations knows the two
+  (`REFUSED_BY_ITSELF` in `packages/engine/test/live/validate-changes.ts`), and warns only where Salesforce takes such a
+  delete.
 - What refers to the Visualforce component `InvoiceLinesTable`: the commit `delete-component` takes the email template
   that holds it away with it, so the key has no verdict for the template. Run 55 of "Live org" validated the delete of
   the component alone, and Salesforce refused it with a problem that names the template. The rules of the engine have
@@ -877,18 +890,19 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 1,061 references (113 of Phase 1, 272 of Phase 2, 636 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 133 negatives and 9 unknowns, in 177 components,
-  the sharing of 40 classes and the modes of 13 statements, and 16 commits with 137 verdicts;
-- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
-  stretch mark of the 12 entries version 5 takes it off (decision record 0180). The Apex
-  part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
-  than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
-  version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
-  5 says about every file of version 4 and about each of its 8 commits what version 4 says, but for the verdicts of
-  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164). Each
-  comparison with version 5 leaves out the five references to the object of a record variable that version 5 adds to
-  files of Phase 2, which no older version holds, since no reader of an older phase read them (decision record 0196);
+- the numbers this page quotes are the numbers of the key: 1,064 references (113 of Phase 1, 272 of Phase 2, 636 of
+  Phase 3 and 43 of Phase 4, of which 37 grants), 2 of them stretch, 133 negatives and 9 unknowns, in 177 components,
+  the sharing of 40 classes and the modes of 13 statements, and 16 commits with 138 verdicts;
+- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the stretch
+  mark of the 12 entries version 5 takes it off (decision record 0180). The Apex part of versions 0 and 1 is that of
+  version 2. Versions 2 to 5 say nothing else about a file of fields or rules than version 1 does, versions 3 to 5 say
+  the same as version 2 about the entries of Phase 2 in the files that version 2 has, versions 4 and 5 say about every
+  file of version 3 what version 3 says, entry for entry, and version 5 says about every file of version 4 and about
+  each of its 8 commits what version 4 says, but for the verdicts of components that version 5 adds, which a commit of
+  version 4 can take away from (decision record 0164). Each comparison with version 5 leaves out the five references to
+  the object of a record variable that version 5 adds to files of Phase 2, which no older version holds, since no reader
+  of an older phase read them (decision record 0196), and the three to the layout that the profile assigns since the
+  project holds the layout (decision record 0228);
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the

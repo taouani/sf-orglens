@@ -5,7 +5,8 @@
  * Run 39 of "Live org" asked the test org to validate each of them without making it (`live/validate-changes.ts`,
  * section 5 of `docs/research/phase-4/real-org.md`), and run 51 those of the commits that came after it (section 4 of
  * `docs/research/gate/test-org.md`). Run 55 made every validation again, while the org held every component of the
- * fixture project (section 6 of that note). `SAID` holds what Salesforce answered, as the public log of the run says it:
+ * fixture project (section 6 of that note), and run 83 made them all and those of the page layout (section 21). `SAID`
+ * holds what Salesforce answered, as the public log of the run says it:
  * whether it would take the change, and which components of the fixture project that refer to what the validation takes
  * away its problems named. The test judges each reference of the key to what a validation takes away, from a component
  * the org still holds while the validation is made, by the rules, and holds the verdicts against the answer:
@@ -146,17 +147,17 @@ const SAID: readonly Said[] = [
     named: [component('EmailTemplate', 'Billing/Invoice_Lines_Summary')],
   },
   { title: 'the delete of EmailTemplate Billing/Invoice_Lines_Summary', answer: 'took' },
+  // Run 83, of the commits `delete-layout` and `layout-fields` (decision record 0228). "Cannot … the only …": the
+  // layout is the only one of its object, and Salesforce keeps one, whatever refers to it.
+  { title: 'the delete of Layout Invoice__c-Invoice Layout', answer: 'itself' },
+  { title: 'the change of CustomField Invoice__c.Footnote__c from Text to LongTextArea', answer: 'took' },
+  { title: 'the delete of CustomField Invoice__c.Replaces__c', answer: 'took' },
+  { title: 'the delete of CustomField Invoice__c.Status_Rank__c', answer: 'took' },
+  { title: 'the delete of CustomField Invoice_Line__c.Value_Text__c', answer: 'took' },
 ];
 
-/**
- * The commits of the history that came after run 55, whose validations no run measured yet: `delete-layout` deletes the
- * page layout of the invoice, and `layout-fields` deletes three fields that the layout shows and changes the type of a
- * fourth (decision record 0228). The step `validate` of "Live org" measures them.
- */
-const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-layout', 'layout-fields']);
-
 const key = loadAnswerKey();
-const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));
+const validations = historyValidations();
 
 /** A line of the rules, as the tests of the rules name it. */
 const lineOf = (rule: VerdictRule): string =>
@@ -253,8 +254,12 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
 describe('the rules against the validations of the test org', () => {
   it('has what the runs said of each validation of the history, in their order', () => {
     expect(SAID.map((said) => said.title)).toEqual(validations.map(validationTitle));
-    expect(SAID.filter((said) => said.answer === 'took')).toHaveLength(19);
+    expect(SAID.filter((said) => said.answer === 'took')).toHaveLength(23);
     expect(SAID.filter((said) => said.answer === 'refused')).toHaveLength(17);
+    // The tool that makes the validations knows the same two of which Salesforce refuses the component itself.
+    expect(SAID.map((said) => said.answer === 'itself')).toEqual(
+      validations.map((one) => one.refusedByItself !== null),
+    );
   });
 
   it('agrees with every line the validations hold (pass mark 7)', () => {
@@ -289,6 +294,10 @@ describe('the rules against the validations of the test org', () => {
       'delete FieldSet listed-field (any type) in part by 2',
       'delete Flow (any way) (any type) held by 14, 29, in part by 2, 10',
       'delete Flow action WorkflowOutboundMessage held by 20',
+      'delete Layout listed-field (any type) held by 40, 41, 42',
+      'delete Layout related-list (any type) held by 40',
+      'delete Layout related-record (any type) held by 40',
+      'delete Layout sort (any type) held by 42',
       'delete LightningComponentBundle import (any type) held by 5, 23, 27, in part by 2',
       'delete LightningComponentBundle tag (any type) held by 8',
       'delete NamedCredential credential (any type) in part by 31',
@@ -307,11 +316,11 @@ describe('the rules against the validations of the test org', () => {
       'type Apex soql (any type) in part by 1',
       'type CustomField formula (any type) in part by 1',
       'type Flow (any way) (any type) in part by 1',
+      'type Layout listed-field (any type) held by 39',
       'type WorkflowRule time (any type) in part by 1',
       'type WorkflowTask time (any type) in part by 1',
     ]);
-    // The lines that no validation holds, as record 0124 lists them. Those of a page layout are of record 0228: the
-    // layout of the fixture project came after run 55, so no validation of the test org has shown them yet.
+    // The lines that no validation holds, as record 0124 lists them.
     expect(RULES.map(lineOf).filter((line) => !holding.has(line))).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex type (any type)',
@@ -325,17 +334,12 @@ describe('the rules against the validations of the test org', () => {
       'delete EmailTemplate merge-field (any type)',
       'delete Flow text (any type)',
       'delete ReportType listed-field (any type)',
-      'delete Layout listed-field (any type)',
-      'delete Layout sort (any type)',
-      'delete Layout related-list (any type)',
-      'delete Layout related-record (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
       'type Apex text (any type)',
       'type EmailTemplate merge-field (any type)',
       'type FieldSet listed-field (any type)',
-      'type Layout listed-field (any type)',
       'type LightningComponentBundle attribute (any type)',
       'type WorkflowOutboundMessage listed-field (any type)',
       'type Profile permission (any type)',

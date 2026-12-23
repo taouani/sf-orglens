@@ -266,3 +266,33 @@ no layout, or that the project and its key are not changed, they say how it was 
   file does, so no reference is made of it, and the key has none. An answer about an object holds the layouts that show
   a field of it, also one of Salesforce, as a small repository written for it showed. A layout that shows no field of
   its object is not in that answer.
+
+## What run 83 showed
+
+Run 83 of "Live org" deployed the layout on 23 December 2026, read the test org with it and made the validations of the
+history (`docs/research/gate/test-org.md`, section 21). It answers what the section above says is not measured:
+
+- **Salesforce took the layout and hands it back as it is written.** The object had a layout of that name before, which
+  the deploy changed.
+- **Of the 16 pairs of the layout in the key, the Dependency API reports 9**: the page, each of the seven custom fields
+  of the invoice that a section or the mini view shows, and the field that makes the related list of the lines. It
+  reports none for a field of Salesforce, and none for the three fields that only a column of the related list names or
+  sorts it by. The analysis missed none of the 102 rows from layouts. The mock org of the tests now reports the 9. No
+  reason is made for a column: the org of work package 5 reported rows of fields that stand in one, and whether they
+  stood in a section too was not asked. Why that org reported none for some fields a layout shows stays open.
+- **The five lines of point 9 are held.** Salesforce would take the deletes of `Replaces__c`, `Status_Rank__c` and
+  `Invoice_Line__c.Value_Text__c` and the change of `Footnote__c` to a long text while the layout is in the org. They
+  have the run as their source now, and 23 of the 64 lines are held by no validation. A check-only deploy does not show
+  the layout after the change.
+- **Salesforce refuses the delete of the only layout of an object**, with the everyday words "Cannot … the only …"
+  `[my reading]`. That is of the layout itself and of nothing that refers to it, as the refusal of the delete of a
+  record type is, and an answer of OrgLens says neither (`docs/cli.md`). The tool that makes the validations knows the
+  two and warns of them no more.
+- **The org writes three assignments of the layout into the profile `Billing_Clerk`**, one without a record type and one
+  for each of the two record types of the invoice, as the author reads the count. The profile of the project and the key
+  hold them now. So the key has a component that refers to the layout which `delete-layout` deletes. No line of the
+  rules judges it: the profile is `unknown`, in the engine and in the key, which has this one verdict of the kind. What
+  Salesforce does with the assignment when it takes the delete of a layout, of an object with more than one, was not
+  measured, and no document that says it was found.
+
+The dates of change of a layout are still not measured: the step `dates` changes none.

@@ -1012,6 +1012,30 @@
       "why": null
     },
     {
+      "key": "Profile:billing_clerk",
+      "type": "Profile",
+      "name": "Billing_Clerk",
+      "file": "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Profile:billing_clerk",
+        "to": "Layout:invoice__c-invoice layout",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml",
+        "line": 29,
+        "column": 17
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "CustomField:invoice__c.grand_total__c",
       "type": "CustomField",
       "name": "Invoice__c.Grand_Total__c",

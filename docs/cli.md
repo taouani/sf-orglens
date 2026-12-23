@@ -2169,22 +2169,22 @@ reached  11       Salesforce refuses the change because of what this refers to.
 What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
-  what the test org showed (runs 39, 51 and 55 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in those runs, and no line contradicts it, but 28 of the 64 lines
-  are held by no validation (decision records
+  what the test org showed (runs 39, 51, 55 and 83 of "Live org"). A test holds them against what the test org said of
+  the validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 64
+  lines are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
   [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
   [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
-  [0228](adr/0228-page-layouts-are-read.md)). The five lines of a page layout are among them, until a run validates the
-  deletes and the change of type that the history has for the layout of the fixture project: a field that a layout
-  shows, sorts a related list by, makes a related list of or shows the record of goes off the layout with its delete,
-  and a field a layout shows keeps its place whatever its type. A button, a quick action, a page, an s-control or a
-  canvas app that a layout names has no line, so the layout is `unknown` for its delete, and so is a change of type of a
-  field that a list is sorted by, that makes a list or whose record the layout shows.
-- The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
-  whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
-  two types it does not convert. The answer does not say so.
+  [0228](adr/0228-page-layouts-are-read.md)). The five lines of a page layout are held since run 83: a field that a
+  layout shows, sorts a related list by, makes a related list of or shows the record of goes off the layout with its
+  delete, and a field a layout shows keeps its place whatever its type. A button, a quick action, a page, an s-control
+  or a canvas app that a layout names has no line, so the layout is `unknown` for its delete, and so is a change of type
+  of a field that a list is sorted by, that makes a list or whose record the layout shows. Nor has a page layout that a
+  profile assigns: the profile is `unknown` for the delete of the layout.
+- The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes whatever
+  refers to them, such as the delete of a record type through the Metadata API, the delete of the only page layout of an
+  object, or a change of type between two types it does not convert. The answer does not say so.
 - A component no one can delete, such as a standard field or object, is judged as any other: the answer does not say
   that Salesforce refuses its delete in any case.
 - A rule says nothing of the data of the org: a change of type that Salesforce takes can still lose values, and a

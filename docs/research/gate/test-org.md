@@ -845,3 +845,53 @@ To which types the 140 lead is not shown.
 1 each from a Lightning page, a version of a prompt and a custom link, the snapshot, its files, the comparison with the
 fixture project and every other number of the cross-check are those of run 81. The snapshot took 269.1 seconds and 419
 requests to the Metadata API, where that of run 81 took 345.2 and 434.
+
+## 21. Run 83: the page layout of the project in the test org, and its validations (record 0228)
+
+Run 83 ran the steps `deploy, read, access, dates and validate` on 23 December 2026 at 07:16 UTC, at the commit of pull
+request 309 (`102db2d`). It is the first run with the page layout `Invoice__c-Invoice Layout` in the fixture project.
+
+**The deploy** `[run 83]`. Salesforce counted 177 components, deployed 177 and found no errors: 2 are new in the org, 41
+were changed and 134 were as they were. The project gained three components since the last deploy, the two fields
+`Replaces__c` and `Footnote__c` and the layout. The org lists 168 layouts, as in runs 81 and 82. So Salesforce had made
+a layout of that name with the object, and the deploy changed it `[my reading]`.
+
+**The layout comes back as it is written** `[run 83]`. No difference between the 219 files of the project and those of
+the org is of the layout. 2 files differ where the table of defaults does not explain it: the text of the template
+`Invoice_Lines_Summary`, only in white space, as before, and the profile `Billing_Clerk`, to which the org adds 85
+entries `layoutAssignments`, of which the table explains 82, as entries of layouts the project does not define, and not
+the other 3. The log says of the 3 only that they lead to the layout of the invoice. The object has two record types, so
+they are the assignment without a record type and one for each of the two `[my reading]`. The profile and the key now
+hold the three.
+
+**The rows of the layout** `[run 83]`. 476 rows were compared, which are 474 pairs, 9 more than in run 82, and the 9 are
+of this layout. The analysis has all 102 pairs of the layouts, and it missed 0 of any type. Of the 16 pairs that the key
+has of the layout, the Dependency API reports these 9: the page `InvoiceDetail`, the seven custom fields of the invoice
+that a section or the mini view shows, among them `Replaces__c`, which makes a related list too, and the field
+`Invoice_Line__c.Invoice__c`, which makes the related list of the lines. It reports none for the four fields of
+Salesforce that the layout shows, as of any other type, and none for the three fields of the line that only the related
+list shows, as columns or to sort by. The org of work package 5 reported rows of fields that stand in such a column.
+Whether a section named them too was not asked, so no reason of its own is made for a column, and such a pair stays one
+of the reason `other` (143 pairs where run 82 had 140).
+
+**The validations** `[run 83]`. The step made 42 validations, of 10 commits, in 4 minutes. 33 ended as the key says, 7
+in part (1, 2, 3, 10, 27, 31 and 34) and 2 not as the key says (15 and 38). Those of the layout are the last five:
+
+- 39, the change of `Footnote__c` from a text to a long text, and 40 to 42, the deletes of `Replaces__c`,
+  `Status_Rank__c` and `Invoice_Line__c.Value_Text__c`: Salesforce would take each of them while the layout is in the
+  org. The layout shows the four fields, makes a related list of the second, shows the record it leads to, and sorts a
+  list by the last. So the five lines of the rules for a layout hold, and `reached` stays the verdict of each. A
+  validation does not show the layout after the delete.
+- 38, the delete of the layout: Salesforce would refuse it, with the everyday words "Cannot … the only …". I read that
+  it is the only layout of its object, and that Salesforce keeps one for every object, whatever refers to it
+  `[my reading]`. The key had nothing that refers to the layout. It now has the profile, with the verdict `unknown`:
+  what becomes of the assignment when Salesforce does delete a layout, of an object with more than one, is not shown.
+- 15, the delete of the record type `Credit_Note`: refused whatever refers to it, as in runs 39, 51 and 55.
+
+Validation 27, the delete of the custom permission, was refused as before, and its problems name no component of the
+project where those of runs 39 and 55 named one. The others of the first 37 answered as in run 55, which refused 14, 20
+and 36 as the rules say now. The step now knows of 15 and 38 that Salesforce refuses the component itself, says so, and
+warns of them only where it does not.
+
+**The dates** `[run 83]`. The dates of change moved as in run 63: for each type of the 29 changed components but the
+global value set, whose date did not move, and the types to which the org gives no date.

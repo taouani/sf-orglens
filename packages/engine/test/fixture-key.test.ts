@@ -173,6 +173,8 @@ const METADATA_VIA: ReadonlySet<string> = new Set([
   'related-list',
   'related-record',
   'layout-item',
+  // Version 5: the layout a profile assigns.
+  'layout',
 ]);
 
 /** The ways Apex names a target. */
@@ -311,6 +313,8 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
   'related-list': { in: ['relatedList'], within: ['Layout'] },
   'related-record': { in: ['relatedObjects'], within: ['Layout'] },
   'layout-item': { in: ['page'], within: ['layoutItems'] },
+  // Version 5: the layout a profile assigns to the records of an object or of a record type.
+  layout: { in: ['layout'], within: ['layoutAssignments'] },
 };
 
 /**
@@ -952,6 +956,8 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   CustomTab: ['metadata tab'],
   // A Visualforce email template holds a component of the project as a tag (decision record 0163).
   ApexComponent: ['metadata tag'],
+  // Version 5: a profile assigns a page layout.
+  Layout: ['metadata layout'],
   // Version 5: a flow runs a quick action, and an Aura component as a local action (record 0164).
   QuickAction: ['metadata action'],
   AuraDefinitionBundle: ['metadata action'],
@@ -1506,7 +1512,7 @@ describe('the answer key', () => {
       phase1: 113,
       phase2: 272,
       phase3: 636,
-      phase4: 40,
+      phase4: 43,
       grants: 37,
       stretch: 2,
       negatives: 133,
@@ -1514,7 +1520,7 @@ describe('the answer key', () => {
       sharing: 40,
       modes: 13,
       commits: 16,
-      verdicts: 137,
+      verdicts: 138,
     });
   });
 });
@@ -2101,8 +2107,8 @@ describe('the older versions of the answer key', () => {
 
   /**
    * The references that version 5 adds to files an older version keys, by the decision record that made the analysis
-   * read what they name. The files always held them, and no reader of an older phase read them: an older version stays
-   * as its phase was scored with it. Each says in its note that version 5 added it, by its record.
+   * read what they name, or that made the file hold them. An older version stays as its phase was scored with it. Each
+   * says in its note that version 5 added it, by its record.
    */
   const ADDED_TO_OLDER_FILES: Readonly<Record<string, readonly string[]>> = {
     // The object of a record variable.
@@ -2113,6 +2119,11 @@ describe('the older versions of the answer key', () => {
       'force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:159:21:references:CustomObject:invoice__c',
       'force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:167:21:references:CustomObject:invoice__c',
     ],
+    // The layout of the invoice, which the profile assigns since the project defines it.
+    '0228': [29, 32, 36].map(
+      (line) =>
+        `force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:${String(line)}:17:references:Layout:invoice__c-invoice layout`,
+    ),
   };
   const added = new Set(Object.values(ADDED_TO_OLDER_FILES).flat());
   /** Version 5 without the references it adds to the files of older versions. */
@@ -2292,8 +2303,9 @@ function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<Comp
  * (`type`), by the change, the type of the component, the way it names its target and, where it matters, the type of
  * the target. Classes and triggers are `Apex`. The most specific line holds; a line without the way holds for every
  * way of a flow, which the documentation covers as a whole. A component that refers more than once gets the strongest
- * verdict of its references. A reference that no line covers has no rule, which record 0107 calls `unknown`, and the
- * key has none. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
+ * verdict of its references. A reference that no line covers has no rule, which the test refuses. One line says
+ * `unknown`: no run and no documentation that was found says what becomes of a profile when a layout it assigns is
+ * deleted. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
  */
 const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdicts'][number]['verdict']>> = {
   'delete Apex call': 'refused',
@@ -2325,6 +2337,7 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'delete NamedCredential credential': 'refused',
   'delete PermissionSet permission': 'reached',
   'delete PermissionSetGroup group': 'reached',
+  'delete Profile layout': 'unknown',
   'delete Profile permission': 'reached',
   'delete QuickAction formula': 'refused',
   'delete ReportType listed-field': 'reached',
@@ -2364,7 +2377,7 @@ const sameMember = (one: ReturnType<typeof memberOfKey>, other: ReturnType<typeo
   return family(one.kind) === family(other.kind) && one.name === other.name;
 };
 
-const STRENGTH = ['reached', 'breaks', 'refused'] as const;
+const STRENGTH = ['reached', 'unknown', 'breaks', 'refused'] as const;
 
 describe('the history of the project', () => {
   // Answer key v5 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
@@ -2589,9 +2602,9 @@ describe('the history of the project', () => {
             ].find((one) => VERDICT_RULES[one] !== undefined);
             if (rule === undefined) wrong.push(`${change.commit}: no rule for ${kind} ${group} ${reference.via}`);
             else used.add(rule);
-            return rule === undefined ? 'unknown' : VERDICT_RULES[rule];
+            return (rule === undefined ? undefined : VERDICT_RULES[rule]) ?? 'unknown';
           });
-        const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one as (typeof STRENGTH)[number])))];
+        const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one)))];
         // The rules give the verdict of the change alone. Where the second commit no longer names what the change
         // takes away, or names a member of the same name in its place, the verdict is reached (version 5).
         if (strongest !== (verdict.alone ?? verdict.verdict))

@@ -439,9 +439,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // other (decision record 0196). The page layout of the gate added 5 and 23: itself, the two fields made for it
       // and the two standard fields only it names, and the layout in the answers about the 15 fields and the page it
       // names, about the two objects of those fields and, a step further, about three fields, a class and the object
-      // `Account` (decision record 0228).
+      // `Account` (decision record 0228). The profile that assigns the layout, as run 83 of "Live org" showed, added 0
+      // and 17: the profile behind the layout, in the answers about the layout, 14 fields and two objects that did not
+      // hold it before.
       expect(asked.size).toBe(419);
-      expect(results).toBe(2174);
+      expect(results).toBe(2191);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

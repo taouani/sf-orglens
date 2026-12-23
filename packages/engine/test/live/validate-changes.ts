@@ -6,7 +6,8 @@
  * components or change the type of a field. A commit that only changes classes, `change-members`, is not validated:
  * this tool sends no changed class (decision record 0153). The key says of each component that refers to what a commit
  * takes away whether Salesforce refuses the change because of it (`refused`), or saves it and the component breaks or
- * is only reached (`breaks`, `reached`), by rules taken from the documentation of Salesforce (decision record 0107).
+ * is only reached (`breaks`, `reached`), by rules taken from the documentation of Salesforce (decision record 0107), or
+ * that this is not known (`unknown`).
  * Salesforce itself is the proof of a rule: a deploy that is only validated (`checkOnly`) is checked as a deploy would
  * be, and Salesforce makes nothing of it.
  *
@@ -81,6 +82,8 @@ export interface Validation {
   readonly refusedBy: readonly KeyedComponent[];
   /** The components that the key says break or are only reached, and that refuse it nowhere. */
   readonly passedBy: readonly KeyedComponent[];
+  /** The components of which the key says that it is not known what happens to them (`unknown`). */
+  readonly unknownBy: readonly KeyedComponent[];
   /**
    * The components that refer to it by a reference of the key, and that the commit takes away as well. They have no
    * verdict, and are still in the org when the validation is made.
@@ -91,7 +94,25 @@ export interface Validation {
    * (`engines/rules.ts`): while the org holds them, Salesforce refuses the change made alone (decision record 0162).
    */
   readonly alsoRefusing: readonly KeyedComponent[];
+  /**
+   * Why Salesforce refuses the change whatever refers to the component, as an earlier run showed
+   * (`REFUSED_BY_ITSELF`), or `null`. The key says nothing of it: a verdict is of what refers to the component.
+   */
+  readonly refusedByItself: string | null;
 }
+
+/**
+ * What Salesforce refuses to delete whatever refers to it, with the reason as a run showed it. The words of the
+ * problems are not printed, so the reasons are read from the everyday words the step prints of them: "Cannot … record
+ * type … API" in runs 39, 51, 55 and 83, and "Cannot … the only …" in run 83.
+ */
+const REFUSED_BY_ITSELF: ReadonlyMap<ComponentKey, string> = new Map([
+  [
+    buildKey({ type: 'RecordType', fullName: 'Invoice__c.Credit_Note' }),
+    'the Metadata API does not delete a record type',
+  ],
+  [buildKey({ type: 'Layout', fullName: 'Invoice__c-Invoice Layout' }), 'it is the only page layout of its object'],
+]);
 
 /** The key of the component a key belongs to: itself, or the class of a method, or the flow of an element. */
 export function componentOf(of: ComponentKey): ComponentKey {
@@ -135,14 +156,14 @@ export function historyValidations(): Validation[] {
     const judged = (
       covers: readonly ComponentKey[],
       asked: ImpactChange,
-    ): Pick<Validation, 'refusedBy' | 'passedBy' | 'alsoBy' | 'alsoRefusing'> => {
+    ): Pick<Validation, 'refusedBy' | 'passedBy' | 'unknownBy' | 'alsoBy' | 'alsoRefusing'> => {
       const verdicts = change.verdicts.filter((verdict) => covers.includes(verdict.of));
-      const refusedBy = [
-        ...new Set(verdicts.filter((one) => one.verdict === 'refused').map((one) => componentOf(one.from))),
+      const judgedAs = (...wanted: readonly string[]): ComponentKey[] => [
+        ...new Set(verdicts.filter((one) => wanted.includes(one.verdict)).map((one) => componentOf(one.from))),
       ];
-      const passedBy = [...new Set(verdicts.map((one) => componentOf(one.from)))].filter(
-        (one) => !refusedBy.includes(one),
-      );
+      const refusedBy = judgedAs('refused');
+      const passedBy = judgedAs('breaks', 'reached').filter((one) => !refusedBy.includes(one));
+      const unknownBy = judgedAs('unknown').filter((one) => !refusedBy.includes(one) && !passedBy.includes(one));
       const alsoBy = new Set<ComponentKey>();
       const alsoRefusing = new Set<ComponentKey>();
       for (const reference of key.references) {
@@ -155,6 +176,7 @@ export function historyValidations(): Validation[] {
       return {
         refusedBy: refusedBy.sort().map(component),
         passedBy: passedBy.sort().map(component),
+        unknownBy: unknownBy.sort().map(component),
         alsoBy: [...alsoBy].sort().map(component),
         alsoRefusing: [...alsoRefusing].sort().map(component),
       };
@@ -169,6 +191,7 @@ export function historyValidations(): Validation[] {
         types: type,
         covers: [field],
         ...judged([field], { kind: 'type', to: type.to }),
+        refusedByItself: null,
       });
     }
 
@@ -211,6 +234,7 @@ export function historyValidations(): Validation[] {
         types: null,
         covers: covered,
         ...judged(covered, { kind: 'delete' }),
+        refusedByItself: members.map((one) => REFUSED_BY_ITSELF.get(one)).find((why) => why !== undefined) ?? null,
       });
     }
   }
@@ -449,9 +473,10 @@ const count = (n: number, one: string, many: string): string => `${String(n)} ${
 /**
  * How a validation compares with the key: `as` the key says; `unnamed` where Salesforce refuses what the key has a
  * component refuse, or what the commit takes away as well and the rules have refuse it (`alsoRefusing`), and its
- * problems name none of those components; `not` as the key says.
+ * problems name none of those components; `itself` where it refuses what an earlier run showed that it refuses whatever
+ * refers to it; `not` as the key says.
  */
-export type Agreement = 'as' | 'unnamed' | 'not';
+export type Agreement = 'as' | 'unnamed' | 'itself' | 'not';
 
 /**
  * What is printed of one validation once Salesforce has answered, and how it compares with the key. Salesforce
@@ -468,6 +493,7 @@ export function verdictLines(
 ): { lines: string[]; agreement: Agreement } {
   const refused = validation.refusedBy.length;
   const passed = validation.passedBy.length;
+  const unknown = validation.unknownBy.length;
   const keys = new Set(named.map((one) => one.key));
   const namedOf = (list: readonly KeyedComponent[]): KeyedComponent[] => list.filter((one) => keys.has(one.key));
   const namedRefusing = namedOf(validation.refusedBy);
@@ -481,19 +507,22 @@ export function verdictLines(
         (passed > 0 ? `, and ${count(passed, 'that breaks or is', 'that break or are')} only reached` : '')
       : passed > 0
         ? `the key has ${count(passed, 'component that refers', 'components that refer')} to it, and ${passed === 1 ? 'it breaks or is' : 'they break or are'} only reached`
-        : validation.alsoBy.length > 0
-          ? 'only what the commit takes away as well refers to it in the key'
-          : 'nothing refers to it in the key';
+        : unknown > 0
+          ? `the key has ${count(unknown, 'component that refers', 'components that refer')} to it, and does not know what happens to ${unknown === 1 ? 'it' : 'them'}`
+          : validation.alsoBy.length > 0
+            ? 'only what the commit takes away as well refers to it in the key'
+            : 'nothing refers to it in the key';
   const warningsOnly =
     outcome.failures.length > 0 && outcome.failures.every((failure) => failure.problemType === 'Warning');
 
   let agreement: Agreement = 'not';
   let answer: string;
   if (outcome.succeeded) {
-    if (refused === 0 && alsoRefusing === 0) agreement = 'as';
+    if (refused === 0 && alsoRefusing === 0 && validation.refusedByItself === null) agreement = 'as';
     answer = 'Salesforce would take it';
   } else if (outcome.state === 'Failed' && !warningsOnly) {
-    if (refused + alsoRefusing > 0 && namedPassing.length === 0)
+    if (validation.refusedByItself !== null) agreement = 'itself';
+    else if (refused + alsoRefusing > 0 && namedPassing.length === 0)
       agreement = namedRefusing.length + namedAlso.length > 0 ? 'as' : 'unnamed';
     answer = 'Salesforce would refuse it';
   } else if (outcome.state === 'Failed') {
@@ -501,8 +530,14 @@ export function verdictLines(
   } else {
     answer = 'Salesforce neither took nor refused it';
   }
-  const opening = { as: 'As the key says', unnamed: 'In part as the key says', not: 'Not as the key says' }[agreement];
-  const lines = [`${opening}: ${answer}, and ${keyed}.`];
+  const opening = {
+    as: 'As the key says',
+    unnamed: 'In part as the key says',
+    itself: 'As an earlier run showed',
+    not: validation.refusedByItself === null ? 'Not as the key says' : 'Not as an earlier run showed',
+  }[agreement];
+  const whatever = agreement === 'itself' ? ` whatever refers to it: ${String(validation.refusedByItself)}` : '';
+  const lines = [`${opening}: ${answer}${whatever}, and ${keyed}.`];
   if (validation.alsoBy.length > 0) {
     lines.push(
       `The commit also takes away ${count(validation.alsoBy.length, 'component that refers', 'components that refer')} to it, which the org still holds and which ${validation.alsoBy.length === 1 ? 'has' : 'have'} no verdict: ${listed(validation.alsoBy.map(said))}.` +
@@ -553,6 +588,7 @@ function summaryLines(agreements: readonly Agreement[], total: number, startedMs
   const numbers = (wanted: Agreement): string[] =>
     agreements.flatMap((agreement, index) => (agreement === wanted ? [String(index + 1)] : []));
   const unnamed = numbers('unnamed');
+  const itself = numbers('itself');
   const astray = numbers('not');
   const lines = [
     `Validations as the key says: ${String(numbers('as').length)} of ${String(total)}, in ${String(Math.round((Date.now() - startedMs) / 60_000))} minutes.`,
@@ -562,12 +598,17 @@ function summaryLines(agreements: readonly Agreement[], total: number, startedMs
       `In part as the key says: ${listed(unnamed)}. Salesforce would refuse ${unnamed.length === 1 ? 'it' : 'them'} as the key says, and the problems name none of the components that refuse ${unnamed.length === 1 ? 'it' : 'them'} in the key or by the rules.`,
     );
   }
+  if (itself.length > 0) {
+    lines.push(
+      `As an earlier run showed: ${listed(itself)}. Salesforce would refuse ${itself.length === 1 ? 'it' : 'them'} whatever refers to ${itself.length === 1 ? 'it' : 'them'}, which the key does not say.`,
+    );
+  }
   if (astray.length > 0) {
     lines.push(
       `::warning::${count(astray.length, 'validation', 'validations')} did not end as the key says: ${listed(astray)}. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).`,
     );
   } else if (unnamed.length === 0 && agreements.length === total) {
-    lines.push('Every validation ended as the key says.');
+    lines.push(`Every ${itself.length > 0 ? 'other ' : ''}validation ended as the key says.`);
   }
   return lines;
 }
