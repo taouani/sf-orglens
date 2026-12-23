@@ -12,7 +12,8 @@ beforeAll(async () => {
   reader = await loadApexReader();
 });
 
-const MAP = 'Map<String, List<String>>';
+const LIST = 'List<String>';
+const MAP = `Map<String, ${LIST}>`;
 /** Reads the field of each name of a list. */
 const each = (list: string): string => `for (String name : ${list}) s.get(name);`;
 const TWICE = 'for (Integer i = 0; i < 2; i++)';
@@ -314,6 +315,7 @@ describe('a query text that a loop builds', () => {
         given: `String q; for (String f : ${items(4)}) { if (q == null) q = 'SELECT Id'; else q += ', ' + f; } ${FROM}`,
         counted: `String q = null; for (Integer i = 0; i < 9; i++) { if (i == 0) q = 'SELECT Id'; else if (i == 1) q += ', Red__c'; else q += ', Blue__c'; } ${FROM}`,
         ternary: `String q = ''; for (String f : ${items(4)}) q = q == '' ? 'SELECT Id' : q + ', ' + f; ${FROM}`,
+        reversed: `String q = ''; for (String f : ${items(4)}) q = q != '' ? q + ', ' + f : 'SELECT Id'; ${FROM}`,
         // Through another variable, a method of the text and the methods of `String`.
         other: `String q = 'SELECT Id'; for (String f : ${items(4)}) { String had = q; q = had + ', ' + f; } ${FROM}`,
         front: `String q = 'Id'; for (String f : ${items(4)}) { q = f + ', ' + q; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
@@ -333,6 +335,7 @@ describe('a query text that a loop builds', () => {
       given: FOUR,
       counted: ['blue', 'red'],
       ternary: FOUR,
+      reversed: FOUR,
       other: FOUR,
       front: FOUR,
       trimmed: FOUR,
@@ -560,6 +563,76 @@ describe('a text that a loop makes', () => {
       pattern: ['blue', 'red'],
       item: ['blue', 'red'],
     });
+  });
+
+  it('is changed again in each round, as far as the rounds are read, and is then not known (decision record 0237)', () => {
+    const TWO = "String p = 'Red__c_x_x';";
+    const LONG = "String p = 'Red__c_x_x_x_x_x';";
+    expect(
+      fieldsRead({
+        whiles: `${TWO} while (p.endsWith('_x')) p = p.removeEnd('_x'); s.get(p);`,
+        counted: `${TWO} ${TWICE} { p = p.removeEnd('_x'); } s.get(p);`,
+        read: `${TWO} for (Integer i = 0; i < 3; i++) { s.get(p); p = p.removeEnd('_x'); }`,
+        does: `${TWO} do { p = p.removeEnd('_x'); } while (p.endsWith('_x')); s.get(p);`,
+        chosen: `${TWO} ${TWICE} { p = p.endsWith('_x') ? p.removeEnd('_x') : p; } s.get(p);`,
+        leaves: `${TWO} while (true) { if (p.endsWith('_x')) p = (String) p.removeEnd('_x'); else break; } s.get(p);`,
+        nested: `${TWO} ${TWICE} { ${TWICE} p = p.removeEnd('_x'); } s.get(p);`,
+        // Through another variable, which each round declares, and where another one keeps what each round made.
+        through: `${TWO} ${TWICE} { String t = p.removeEnd('_x'); p = t; } s.get(p);`,
+        noted: `${TWO} String log = ''; ${TWICE} { p = p.removeEnd('_x'); log = log + p + ','; } s.get(p);`,
+        kept: `${TWO} ${LIST} all = new ${LIST}(); ${TWICE} { p = p.removeEnd('_x'); all.add(p); } ${each('all')}`,
+        escaped: `${TWO} ${TWICE} { p = String.escapeSingleQuotes(p).removeEnd('_x'); } s.get(p);`,
+        // What another variable puts in its place, which is on no way round.
+        outside: `String p = 'Blue__c'; String k = 'Red__c_x'; while (${SOME}) { if (s.Id != null) p = k + '_x'; p = p.removeEnd('_x'); } s.get(p);`,
+        // What more rounds make than are read.
+        more: `${LONG} while (p.endsWith('_x')) p = p.removeEnd('_x'); s.get(p);`,
+        // What changes nothing more is as it was after one round.
+        same: `String p = ' Red__c'; ${TWICE} p = p.trim().toLowerCase(); s.get(p);`,
+      }),
+    ).toEqual({
+      ...{ whiles: ['red'], counted: ['red'], read: ['red'], does: ['red'], chosen: ['red'], leaves: ['red'] },
+      ...{
+        nested: ['red'],
+        escaped: ['red'],
+        outside: ['blue', 'red'],
+        through: ['red'],
+        noted: ['red'],
+        kept: ['red'],
+        more: [NOT_KNOWN],
+        same: [NOT_KNOWN, 'red'],
+      },
+    });
+  });
+
+  it('is changed so where a call gives it too, and the method says that more rounds can change it further', () => {
+    const ends = "while (p.endsWith('_x')) p = p.removeEnd('_x');";
+    expect(
+      fieldsReadBy(reader, [
+        `void use(Swatch__c s, String p) { ${ends} s.get(p); }`,
+        "void go(Swatch__c s) { use(s, 'Red__c_x_x'); }",
+        `void ask(String p) { ${TWICE} { p = p.trim(); } Database.query(p); }`,
+        "void put() { ask(' SELECT Blue__c FROM Swatch__c '); }",
+      ]),
+    ).toEqual({ use: [NOT_KNOWN], go: ['red'], put: ['blue'] });
+  });
+
+  it('is put together as before where a round changes it and adds to it', () => {
+    const names = `new List<String>{ ${['Red__c', 'Blue__c', 'Green__c', 'Grey__c', 'Name', 'Id', 'OwnerId', 'CreatedById'].map((name) => `'${name}'`).join(', ')} }`;
+    const all = ['blue', 'green', 'grey', 'red'];
+    expect(
+      fieldsRead({
+        after: `String q = 'SELECT Id'; for (String f : ${names}) { q += ', ' + f + ' '; q = q.trim(); } ${query('q')}`,
+        before: `String q = 'SELECT Id'; for (String f : ${names}) { q = q.removeEnd(','); q += ', ' + f + ','; } ${query("q.removeEnd(',')")}`,
+        through: `String q = 'SELECT Id'; for (String f : ${names}) { String t = q.trim(); q = t + ', ' + f + ' '; } ${query('q')}`,
+      }),
+    ).toEqual({ after: all, before: all, through: all });
+    // What two rounds make one name of is said to be not known once, and not where each of them puts its part too.
+    const two = "new List<String>{ 'Red__c', 'Blue__c' }";
+    const analysis = analysisOf(reader, [
+      `void go(Swatch__c s) { String k = ''; for (String f : ${two}) { k += f; k += '_'; k = k.removeEnd('_'); s.get(k); } }`,
+    ]);
+    const made = analysis.components.flatMap(({ references }) => references);
+    expect(made.filter(({ confidence }) => confidence === 'possible')).toHaveLength(1);
   });
 
   it('is used where a query or a search in brackets binds what the code makes of it', () => {

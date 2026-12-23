@@ -809,6 +809,17 @@ function isCopy(expr: Expr): boolean {
   return expr.kind === 'name' || partsOfText(expr).length === 0;
 }
 
+/** Whether an expression puts something to a text of a variable that it takes, and does not only change it, as `trim`. */
+function putsTo(expr: Expr): boolean {
+  if (isCopy(expr)) return false;
+  if (expr.kind === 'cast') return putsTo(expr.expr);
+  if (expr.kind === 'ternary') return putsTo(expr.then) || putsTo(expr.else);
+  if (expr.kind !== 'call') return true;
+  // `String.escapeSingleQuotes(text)` changes the text it is handed, any other method the text it is called on.
+  const [of] = folded(expr.target) === 'string' ? (expr.args.length === 1 ? expr.args : []) : [expr.target];
+  return of === undefined || putsTo(of);
+}
+
 /** Whether an expression can be a text that none of the names in `own` stands in, on some way of a condition. */
 function canBeAnew(expr: Expr, own: { has(name: Expr): boolean }): boolean {
   if (expr.kind === 'ternary') return canBeAnew(expr.then, own) || canBeAnew(expr.else, own);
@@ -830,13 +841,15 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     readonly by: Expr;
     readonly of: ReturnType<typeof partsOfText>;
     readonly copy: boolean;
+    readonly adds: boolean;
+    readonly puts: boolean;
   }[] = [];
   /** The variables that the loop declares. */
   const declared = new Set<string>();
   const into = new Map<string, Set<string>>();
   const make = (to: string, by: Expr, right: Expr, adds: boolean): void => {
     const of = partsOfText(right);
-    makes.push({ to, by, of, copy: !adds && isCopy(right) });
+    makes.push({ to, by, of, copy: !adds && isCopy(right), adds, puts: adds || putsTo(right) });
     if (adds) into.set(to, (into.get(to) ?? new Set()).add(to));
     for (const { name } of of) {
       const from = folded(name) ?? '';
@@ -867,6 +880,19 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     reached.set(name, all);
     return all;
   };
+  /**
+   * Whether nothing is put to the text of a variable on any way on which it comes round to the variable again. Then a
+   * round gives the variable another text, which the next one changes again (decision record 0237).
+   */
+  const isOnlyChanged = (to: string, source: string): boolean => {
+    // Every variable that the text of `to` comes to, and whose own text comes to `source`, is on a way round.
+    const isRound = (one: string): boolean =>
+      (one === to || from(to).has(one)) && (one === source || from(one).has(source));
+    // What `+=` puts something to is what the variable holds, which no name in what is put stands for.
+    return !makes.some(
+      (one) => one.puts && isRound(one.to) && (one.adds || one.of.some(({ name }) => isRound(folded(name) ?? ''))),
+    );
+  };
   const own = new Map<Expr, boolean>();
   const adds = new Set<Expr>();
   for (const { to, by, of } of makes) {
@@ -874,7 +900,7 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     for (const { name, plain } of of) {
       const source = folded(name) ?? '';
       // The text of the variable goes round to this name again.
-      if (!from(to).has(source)) continue;
+      if (!from(to).has(source) || isOnlyChanged(to, source)) continue;
       own.set(name, plain && source === to);
       if (by.kind === 'assign') adds.add(by);
     }
