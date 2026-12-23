@@ -336,10 +336,10 @@ describe('the analysis of the fixture project', () => {
       // 113 references of fields and rules, 141 of flows (5 of them of record variables, decision record 0196), 33 of
       // workflow rules, 39 of record types, a field set and records of custom metadata, 33 of two email templates, a
       // report type and a quick action, 12 of a Lightning web component, 9 of the Aura components: without the reader
-      // of Apex, no method of a controller is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of
+      // of Apex, no method of a controller is known, 4 of the two Visualforce pages, 1 of the named credential, 43 of
       // the profile, the permission sets, their group and the muting permission set, 3 of the application and 23 of
       // the page layout.
-      expect(written).toMatchObject({ components: 245, references: 451 });
+      expect(written).toMatchObject({ components: 245, references: 454 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
