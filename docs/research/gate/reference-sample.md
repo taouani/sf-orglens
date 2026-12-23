@@ -10,7 +10,7 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 
 ## In short
 
-- **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 29,264
+- **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 29,285
   that the analysis reports for the eight codebases of `fixtures/corpora.toml`, were read one by one against the source:
   300 are right, 191 of them at `confirmed`, 103 at `probable` and 6 at `possible` `[read]`. At least three are less
   precise than they could be: the analysis says that a member reads or refers to some field of an object, where the code
@@ -38,6 +38,8 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 - **Record 0228 moved one reference of the sample**, a read of a standard field in Apex, for one of a page layout that
   shows a standard field. Both are right. The 30 for the second reader stay the same references, 6 of them one number
   lower (section "Record 0228") `[run]`.
+- **Record 0234 moved nothing in the sample**: the 21 references it adds come after the last one that their kind took
+  (section "Record 0234") `[run]`.
 - **The check of the sample of Phase 3 had fallen behind.** Record 0180 added 13 references that its draw did not hold,
   and its test failed where the codebases are downloaded, which CI does not do. They are listed in the test now, each
   read and right, and the test passes again, as do the counts of NPSP in the test of the codebases, which they moved
@@ -86,15 +88,15 @@ and 50 in a method `[run]`.
 | Kind | Apex Recipes | Nebula Logger | NPSP | PMM | V4S | Outbound Funds | Coral Cloud | EDA | All |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `standard-field` | 805 | 1,393 | 14,794 | 852 | 1,631 | 213 | 222 | 5,696 | 25,606 |
-| `name-in-text` | 54 | 106 | 2,086 | 52 | 205 | 4 | 9 | 661 | 3,177 |
+| `name-in-text` | 54 | 106 | 2,107 | 52 | 205 | 4 | 9 | 661 | 3,198 |
 | `lookup` | 8 | 17 | 77 | 26 | 10 | 15 | 6 | 69 | 228 |
 | `roll-up-summary` | 0 | 23 | 6 | 0 | 29 | 9 | 7 | 0 | 74 |
 | `inactive-rule` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | `lookup-filter` | 0 | 0 | 5 | 4 | 2 | 0 | 0 | 0 | 11 |
 | `field-token` | 5 | 249 | 1,243 | 291 | 29 | 40 | 1 | 27 | 1,885 |
-| Of any kind | 837 | 1,741 | 17,000 | 1,159 | 1,854 | 265 | 243 | 6,165 | 29,264 |
+| Of any kind | 837 | 1,741 | 17,021 | 1,159 | 1,854 | 265 | 243 | 6,165 | 29,285 |
 
-One of the 29,264 stands twice at its place with the same target and is drawn once. The one inactive rule is
+One of the 29,285 stands twice at its place with the same target and is drawn once. The one inactive rule is
 `Plugins_are_not_supported` of the custom metadata type `LoggerPlugin__mdt` of Nebula Logger.
 
 ## The draw
@@ -120,13 +122,13 @@ verdicts taken over and 210 empty `[run]`.
 | Kind | `confirmed` | `probable` | `possible` | In the sample | In the codebases |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `standard-field` | 4 | 60 | 0 | 64 | 25,606 |
-| `name-in-text` | 0 | 58 | 6 | 64 | 3,177 |
+| `name-in-text` | 0 | 58 | 6 | 64 | 3,198 |
 | `lookup` | 65 | 0 | 0 | 65 | 228 |
 | `roll-up-summary` | 65 | 0 | 0 | 65 | 74 |
 | `inactive-rule` | 1 | 0 | 0 | 1 | 1 |
 | `lookup-filter` | 11 | 0 | 0 | 11 | 11 |
 | `field-token` | 46 | 19 | 0 | 65 | 1,885 |
-| References | 191 | 103 | 6 | 300 | 29,264 |
+| References | 191 | 103 | 6 | 300 | 29,285 |
 
 35 references are of two kinds: 17 standard fields in a text, 17 tokens of a standard field and one standard field of a
 lookup filter. By codebase: NPSP 126, EDA 42, Nebula Logger 40, V4S 40, PMM 23, Outbound Funds 14, Coral Cloud 9 and
@@ -170,7 +172,7 @@ object exists; number 255 is a field of a lookup filter that is not active, whic
 What the sample says and does not say:
 
 - With 103 references at `probable` and 6 at `possible`, a share of 0 wrong rests on few references. A kind that is rare
-  in the codebases is over-represented on purpose, so the sample does not say how the 29,264 divide.
+  in the codebases is over-represented on purpose, so the sample does not say how the 29,285 divide.
 - The draw gives a share to each kind, not to a reader or a way. 60 of the 64 standard fields are of Apex at `probable`.
   The sample holds no reference of a formula (65 standard fields in the codebases) or of a flow (15), one of the 842 of
   a page layout, one of the 27 of markup and 5 of JavaScript.
@@ -407,6 +409,15 @@ sample and that one went out. `pnpm run corpora:gate draw` gives the sample of t
 - **What a layout shows through a field it does not name is no part of the sample.** The 7 references of the way
   `related-record` to the field through which a related list shows a column of another object lead to custom fields,
   and are of none of the seven kinds `[run]`.
+
+## Record 0234
+
+Record 0234 lets a call say of a query what the method that runs it does not say. It adds 21 references of the kind
+`name-in-text` in NPSP, all `possible` and to the object of a query of which some fields are not known, and takes none
+away. The codebases hold 29,285 references of the seven kinds now, 3,198 of them names in texts `[run]`. None of the 21
+ranks before the last reference that its kind took, so the sample and the 30 of the second reader stay as they were:
+`extraction-corpora-gate-sample.test.ts` holds it `[run]`. The 21 were read, and all are right `[read]`. They are listed
+in [since-the-draw.tsv](../phase-3/since-the-draw.tsv), since the sample of Phase 3 was drawn without them.
 
 ## What was corrected
 

@@ -17,12 +17,14 @@
   [0173](0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md), in rules 1 and 4: a condition can also be on a
   parameter of the type `Boolean`, `true`, `false`, `null` and a constant of one rule a way out at a call, and a call
   into a method of a group that calls each other rules out no way, also of a text; and
-  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 5: a value of more than 16
-  texts keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form; and
+  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 5: a value of more than 16 texts
+  keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form;
   [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md), in rule 4: a local variable that is
   declared with a value the code writes and never assigned again rules a way out at a call, an argument that can be
   `null` in one of the ways of a condition rules none out, and only an argument that is a parameter of the caller, not
-  one whose text is that parameter, moves the conditions to it
+  one whose text is that parameter, moves the conditions to it; and
+  [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in rule 4: a member that is reported reads a use
+  of a method again only in the ways that its own calls take
 
 ## Context
 

@@ -8,6 +8,8 @@
 - Changes: [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2, and
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in point 3: where a call makes more texts of what a
   method does than are followed, it says that there are others
+- Changed by: [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 6: the two faults of
+  queries are corrected
 
 ## Context
 
