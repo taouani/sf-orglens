@@ -20,7 +20,8 @@
   [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 5: a value of more than 16
   texts keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form; and
   [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md), in rule 4: a local variable that is
-  declared with a value the code writes and never assigned again rules a way out at a call
+  declared with a value the code writes and never assigned again rules a way out at a call, and an argument that can be
+  `null` in one of the ways of a condition rules none out
 
 ## Context
 

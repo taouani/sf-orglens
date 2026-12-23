@@ -106,6 +106,7 @@ import {
   under,
   type Composed,
   type Condition,
+  type GivenValues,
   type HoleOf,
   type Text,
   type Texts,
@@ -791,9 +792,10 @@ function declaredAnew(bodies: readonly (Stmt | Expr | undefined)[]): Set<string>
   return names;
 }
 
-/** Whether an expression is `null`, also cast: `(List<String>) null`. */
+/** Whether an expression is `null`, also cast: `(List<String>) null`, and also on both ways of a condition. */
 function isNullLiteral(expr: Expr): boolean {
   if (expr.kind === 'cast') return isNullLiteral(expr.expr);
+  if (expr.kind === 'ternary') return isNullLiteral(expr.then) && isNullLiteral(expr.else);
   return expr.kind === 'literal' && foldName(expr.text) === 'null';
 }
 
@@ -1581,6 +1583,9 @@ class Resolver implements ApexResolver {
   private readonly workOpen: ComponentKey[] = [];
   private readonly workOpenSet = new Set<ComponentKey>();
   private readonly callsItself = new Set<ComponentKey>();
+  /** The members of a group that calls each other that are worked out again, and those that were (`workAgain`). */
+  private readonly workingAgain = new Set<ComponentKey>();
+  private doneAgain: ComponentKey[] = [];
   /** The members whose code makes a call of a name, by the folded name: `<init>` for a constructor. */
   private callers: Map<string, ComponentKey[]> | undefined;
   /**
@@ -1593,7 +1598,7 @@ class Resolver implements ApexResolver {
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
   /** The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`). */
-  private readonly givenValues = new Map<string, readonly string[] | null>();
+  private readonly givenValues = new Map<string, GivenValues>();
   /**
    * While the references of a query, a search or a DML statement are read: how it runs, where the code says so, and
    * `undefined` outside one (decision record 0130).
@@ -1824,8 +1829,8 @@ class Resolver implements ApexResolver {
    * What a member does, as its callers need it: the texts it gives back, what it does with a text that holds a
    * parameter, and the methods it calls. Worked out once, without reporting anything. `undefined` while it is worked
    * out, for a member that calls itself on the way. Members that call each other are worked out again once `work`
-   * found them all, each without what the others do (`looping`), so that what they do does not depend on which of them
-   * was worked out first.
+   * found them all, without what the others do with a text they are handed (`looping`), so that what they do does not
+   * depend on which of them was worked out first (`workAgain`).
    */
   private work(key: ComponentKey): Worked | undefined {
     const known = this.works.get(key);
@@ -1840,6 +1845,11 @@ class Resolver implements ApexResolver {
     const member = this.members.get(key);
     if (member === undefined) return undefined;
     this.works.set(key, 'working');
+    if (this.workingAgain.has(key)) {
+      const again = this.workOnce(key);
+      this.doneAgain.push(key);
+      return again;
+    }
     const index = this.workOrder.size;
     this.workOrder.set(key, { index, low: index });
     this.workOpen.push(key);
@@ -1860,21 +1870,42 @@ class Resolver implements ApexResolver {
     if (caller !== undefined && order !== undefined) this.lower(caller, order.low);
     if (order !== undefined && order.low === order.index) {
       const group = this.close(key, this.callsItself.has(key));
-      if (group.length > 1) {
-        for (const one of group) {
-          const again = this.members.get(one);
-          if (again === undefined) continue;
-          // Worked out again as the caller of what it calls, so that a call is put down to the member that makes it.
-          this.workPath.push(one);
-          try {
-            this.works.set(one, this.workOut(one, again));
-          } finally {
-            this.workPath.pop();
-          }
-        }
-      }
+      if (group.length > 1) this.workAgain(group);
     }
     return this.works.get(key) as Worked;
+  }
+
+  /**
+   * Works the members of a group that calls each other out again, now that `looping` holds them all, so that nothing
+   * hangs on which of them was asked about first: once as if that were the first of them by its key, and then twice in
+   * the order in which each was done, so that one that was read before the others finds what they give back, and what
+   * they give back of it.
+   */
+  private workAgain(group: readonly ComponentKey[]): void {
+    const sorted = [...group].sort();
+    for (const one of sorted) {
+      this.works.delete(one);
+      this.workingAgain.add(one);
+    }
+    const done: ComponentKey[] = [];
+    this.doneAgain = done;
+    for (const one of sorted) this.work(one);
+    for (const one of sorted) this.workingAgain.delete(one);
+    for (const one of [...done, ...done]) this.workOnce(one);
+  }
+
+  /** Works a member out as the caller of what it calls, so that a call is put down to the member that makes it. */
+  private workOnce(key: ComponentKey): Worked | undefined {
+    const member = this.members.get(key);
+    if (member === undefined) return undefined;
+    this.workPath.push(key);
+    try {
+      const worked = this.workOut(key, member);
+      this.works.set(key, worked);
+      return worked;
+    } finally {
+      this.workPath.pop();
+    }
   }
 
   /** Reads a member to work out what its callers need of it. */
@@ -3719,9 +3750,11 @@ class Resolver implements ApexResolver {
       case 'literal':
         return ['null', 'true', 'false'].includes(foldName(expr.text));
       case 'binary':
-        return expr.op.trim() === '+' && this.exact(expr.left) && this.exact(expr.right);
+        // `'a' + null` is a text of Apex that the texts do not show.
+        return expr.op.trim() === '+' && [expr.left, expr.right].every((one) => this.exact(one) && !isNullLiteral(one));
       case 'ternary':
-        return this.exact(expr.then) && this.exact(expr.else);
+        // `flag ? 'a' : null`: the texts do not say that it can be `null` (decision record 0230).
+        return this.exact(expr.then) && this.exact(expr.else) && isNullLiteral(expr.then) === isNullLiteral(expr.else);
       case 'name':
       case 'dot':
         return this.literal(expr);
@@ -4127,10 +4160,12 @@ class Resolver implements ApexResolver {
         const left = this.ev(expr.left, expr.op === '=' ? 'write' : 'both');
         const texts = this.assignText(expr, left, right);
         if (expr.op !== '=') return texts === undefined ? right : { type: prim('string'), texts };
-        // What an assignment gives is the list the variable now holds, which a second name would share.
+        // What an assignment gives is the list the variable now holds, which a second name would share: what is done with
+        // it by one name is not seen by the other (decision records 0180 and 0230).
         const value = this.given(right, left.type);
         const { list, ...rest } = value;
-        return list === undefined ? value : rest;
+        const given = list === undefined ? value : rest;
+        return { ...given, type: Resolver.unnamed(given.type) };
       }
       case 'binary': {
         const left = this.ev(expr.left);
@@ -5840,9 +5875,9 @@ class Resolver implements ApexResolver {
       if (params !== undefined && this.schema.letting(object, { field: { text: field }, holds, ofBoolean })) {
         asked.push(params);
       }
-      const values = 'param' in to ? this.valuesOfParam(to.param) : to.values;
+      const { values, all } = 'param' in to ? this.valuesOfParam(to.param) : { values: to.values, all: true };
       // A record that holds one of several values meets `!=` with another of them.
-      if (values !== undefined && (holds || new Set(values).size === 1)) {
+      if (all && (holds || new Set(values).size === 1)) {
         conditions.push({ field: { text: field }, holds, values, ofBoolean });
       }
     }
@@ -5860,40 +5895,43 @@ class Resolver implements ApexResolver {
     return { names: left ?? this.schema.recordNames(object), asked };
   }
 
-  /** The values the calls of the method that is reported give a parameter, where every call and each value is known. */
-  private valuesOfParam(param: number): readonly string[] | undefined {
-    const { method, quiet } = this.context;
-    return quiet || method === undefined ? undefined : this.valuesGiven(method, param);
+  /** What the calls of the method that is reported give a parameter of it (`valuesGiven`). */
+  private valuesOfParam(param: number): GivenValues {
+    const { method } = this.context;
+    return method === undefined ? { values: [], all: false } : this.valuesGiven(method, param);
   }
 
   /**
-   * The values that the calls of a method give a parameter of it, where every call is one of the snapshot (`covered`) and
-   * gives a value that the code writes, or a parameter of the member that calls, of which the same holds (decision record
-   * 0230). `undefined` where one does not.
+   * The values that the calls of a method give a parameter of it (decision record 0230): what the code writes, and what
+   * the calls of the member that calls give, where that hands on a parameter of its own. `all` where every call is one of
+   * the snapshot (`covered`) and gives such a value, also of each member whose parameter is handed on.
    */
-  private valuesGiven(method: MethodInfo, param: number): readonly string[] | undefined {
-    const id = `${method.key} ${String(param)}`;
-    const kept = this.givenValues.get(id);
-    if (kept !== undefined) return kept ?? undefined;
-    const find = (): readonly string[] | undefined => {
-      if (!this.covered(method)) return undefined;
-      const values = new Set<string>();
-      for (const key of this.callersOf(method.name)) {
-        const given = this.work(key)?.calls.get(method)?.[param];
+  private valuesGiven(method: MethodInfo, param: number): GivenValues {
+    const id = (of: MethodInfo, index: number): string => `${of.key} ${String(index)}`;
+    const kept = this.givenValues.get(id(method, param));
+    if (kept !== undefined) return kept;
+    const values = new Set<string>();
+    let all = true;
+    // Members can hand a parameter on to each other in a circle: each parameter is asked about once.
+    const asked = new Set([id(method, param)]);
+    const open = [{ method, param }];
+    for (const one of open) {
+      if (!this.covered(one.method)) all = false;
+      for (const key of this.callersOf(one.method.name)) {
+        const given = this.work(key)?.calls.get(one.method)?.[one.param];
         if (given === undefined) continue;
-        if (given.unknown) return undefined;
+        if (given.unknown) all = false;
         for (const value of given.values) values.add(value);
+        const caller = given.params.size === 0 ? undefined : this.methodOf(key);
         for (const index of given.params) {
-          const caller = this.methodOf(key);
-          const more = caller === undefined ? undefined : this.valuesGiven(caller, index);
-          if (more === undefined) return undefined;
-          for (const value of more) values.add(value);
+          if (caller === undefined || asked.has(id(caller, index))) continue;
+          asked.add(id(caller, index));
+          open.push({ method: caller, param: index });
         }
       }
-      return values.size === 0 ? undefined : [...values];
-    };
-    const found = find();
-    this.givenValues.set(id, found ?? null);
+    }
+    const found = { values: [...values], all };
+    this.givenValues.set(id(method, param), found);
     return found;
   }
 

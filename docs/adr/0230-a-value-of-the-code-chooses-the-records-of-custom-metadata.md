@@ -10,7 +10,9 @@
   condition that compares a field with a value the code writes, or with a parameter, chooses the records too, and the
   records that a method gives back are those its queries give; and
   [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rule 4: a local variable that is declared
-  with a value the code writes and never assigned again rules a way of a method out at a call
+  with a value the code writes and never assigned again rules a way of a method out at a call, and a text that can be
+  `null` rules none out; and [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 5: methods that
+  call each other are worked out again in an order of their own
 
 ## Context
 
@@ -62,8 +64,10 @@ without it.
      ASCII can be equal to any. A record that can meet the condition whatever the parameter is, such as one that gives
      the field no value, sets none.
    - A query that asks for a record by the `DeveloperName` a parameter holds gives a text that is not known where a call
-     names a record that the snapshot lacks. A call whose value is not known gives none: it reads the texts of every
-     record, as before.
+     names a record that the snapshot lacks, also where another call is not known. A call whose value is not known gives
+     none: it reads the texts of every record, as before.
+   - Members that hand a parameter on to each other in a circle, or a method that hands it to itself, get the values
+     that the calls from outside the circle give.
    - In a method that is reported, a text that a call of its own gives back under a condition on a parameter is left out
      where all its calls are known and none of them lets the condition hold. This holds of the conditions of record 0170
      too.
@@ -75,7 +79,10 @@ without it.
    method that can run for it, with the value it gives in the place of the parameter: a value of point 2 chooses, a
    parameter of the caller is kept for the calls of the caller, and of anything else every record that the other
    conditions leave stays. It gets any record of the type where one of the methods gives any, where a method calls
-   itself, also through others, and where code outside the snapshot can override it.
+   itself, also through others, where one has no body, as the method of an interface or an abstract one, and where code
+   outside the snapshot can override it. A list that a statement also assigns to a variable, as in
+   `return cache = [SELECT ...];`, is held by two names, and what is done by one of them is not seen by the other: it
+   gives any record too.
 
 6. **A local variable that holds one value** (point 2) rules a way of a method out at a call, as a literal text does.
    Rule 4 of record 0170 took no variable for one, since a variable can be `null` or a text that a loop builds. One that
@@ -87,42 +94,63 @@ without it.
    [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A method is now worked out outside the statement
    that asks for it. The analysis before this record had the fault too, and a test holds the right place now.
 
-8. **Not done.**
-   - `IN :kinds`, of a list or a set, and the other comparisons with a bind that point 1 leaves out.
-   - A bind in a query that the code runs from a text: such a query gives every record of the type (point 5 of record
-     0223).
-   - A list of the records that is handed to a method, kept in a member variable, a set or a map, or changed: every
-     record of the type.
-   - `getInstance(name)` with a parameter: every record of the type, as before.
-   - A condition that the code checks itself, as `if (rule.Kind__c != kind) continue;`.
-   - A value that the code gives and that is known by its text alone, such as a variable that is assigned twice or the
-     variable of a loop through a list of literal texts.
-   - The other points of the list in record 0223.
+8. **A text that can be `null`.** `flag ? 'a' : null` can be `null`, and `'a' + null` is a text that the resolver does
+   not show. Neither rules a way of a method out at a call, nor chooses a record. Record 0170 took the first for the
+   text alone, and lost the names of the ways that `null` takes.
+
+9. **Methods that call each other** (record 0091) are worked out again, once they are all found, in an order of their
+   own: as if the first of them by its key had been asked about first, and then twice more in the order in which they
+   were done. What they give back no longer hangs on the order in which the class declares them. A method that gives
+   records back is a link of such a circle now, as one that gives a text back was: a text that is handed round it is a
+   `possible` reference to its object at the method that uses it, as record 0091 has it, and no name at the call.
+
+10. **Not done.**
+
+- `IN :kinds`, of a list or a set, and the other comparisons with a bind that point 1 leaves out.
+- A bind in a query that the code runs from a text: such a query gives every record of the type (point 5 of record
+  0223).
+- A list of the records that is handed to a method, kept in a member variable, a set or a map, or changed: every
+  record of the type.
+- `getInstance(name)` with a parameter: every record of the type, as before.
+- A condition that the code checks itself, as `if (rule.Kind__c != kind) continue;`.
+- A value that the code gives and that is known by its text alone, such as a variable that is assigned twice or the
+  variable of a loop through a list of literal texts.
+- The other points of the list in record 0223.
 
 ## Consequences
 
-- The tests of record 0223 hold the forms on the same four records (`extraction-apex-conditions.test.ts`): 34 conditions
-  with a bind, of which 14 choose; 16 methods that are handed the value, by one call, two, through another method, by a
-  call that is not known, with `null`, from outside the snapshot, by nobody and by themselves; the records that 15
-  methods give back, one, a list, a local list, through another method, by two ways, by two methods that can run for one
-  call, and not where the list is changed, where one way gives any record, where a global class can be extended and
-  where methods call each other; the texts that a method gives back of a record, by a value that is written loosely,
-  that holds a letter with a mark, that names a record the snapshot lacks and that is `null`; and a text that two
-  records hold. Two expectations of record 0223 changed on purpose: a bind of a constant and of a local variable, and a
-  list that a method gives back, choose now.
-- 40 mutants of the rules were run against the tests of Apex. The tests catch all but two: one that drops the flag of a
-  condition from what tells conditions apart, where the condition that is kept is the narrower of the two in every order
-  the resolver makes them, and one that sets a condition on a part that is not known either way.
+- The tests of record 0223 hold the forms on the same four records (`extraction-apex-conditions.test.ts`): 36 conditions
+  with a bind, of which 14 choose; 19 methods and a constructor that are handed the value, by one call, two, through
+  another method, by a call that is not known, with `null`, from outside the snapshot, by nobody and by themselves; the
+  records that 17 methods give back, one, a list, a local list, through another method, by two ways, by two methods that
+  can run for one call, and not where the list is changed or held by two names, where one way gives any record, where
+  the method of an interface has no body, where a global class can be extended and where methods call each other; the
+  texts that a method gives back of a record, by a value that is written loosely, that holds a letter with a mark, that
+  names a record the snapshot lacks and that is or can be `null`; a text that two records hold; and methods that call
+  each other, declared in every order. Two expectations of record 0223 changed on purpose: a bind of a constant and of a
+  local variable, and a list that a method gives back, choose now.
+- 54 mutants of the rules were run against the tests of Apex. The tests catch all but three: one that drops the flag of
+  a condition from what tells conditions apart, where the condition that is kept is the narrower of the two in every
+  order the resolver makes them, one that sets a condition on a part that is not known either way, and one that works
+  methods that call each other out in the order in which they were found.
+- 12,000 random classes, with up to seven methods that ask for records by literals, constants, variables and parameters
+  and hand each other values, flags, texts, records and lists, were analysed, each also with its methods in the opposite
+  order, and held against what the code does, which the tool that writes the classes works out by itself. None gave
+  another answer in the other order. In three, one or two methods lack a field that they hand to a method of a circle
+  (point 9), and that method says `possible`. The tool is not kept.
 - The test of the reader holds the conditions that are kept apart, and the test of the two parsers holds 13 clauses
   against the second parser, as text and in a class.
 - The references and the issues of the eight public codebases were held line by line against those before this record:
-  none of 292,958 lines moved. NPSP and EDA hold conditions of this form on custom metadata: with a constant or a local
-  variable in their tests, and with a parameter in the methods that read the mappings and the checklists of the one and
-  the products of the other. No name that their code reads comes from those records. So the tests are the proof, and
-  nothing of the org of the maintainer's changes until the two records that follow this one are built, except where a
-  class reads the records of a kind without a map.
+  of 292,958 lines no reference moved, and 14 warnings of a query builder in PMM, whose methods call each other, say in
+  other words what is not known of a query (point 9). NPSP and EDA hold conditions of this form on custom metadata: with
+  a constant or a local variable in their tests, and with a parameter in the methods that read the mappings and the
+  checklists of the one and the products of the other. No name that their code reads comes from those records. So the
+  tests are the proof, and nothing of the org of the maintainer's changes until the two records that follow this one are
+  built, except where a class reads the records of a kind without a map.
 - An answer about the delete of a field no longer holds a method that asks for the records of another kind. Where a
   record is left out that the org gives the query, a reference is missed: a record is left out only where the code
   writes the value and the file of the record holds another one.
 - `mark` of a statement can move to the word it is about (point 7).
+- The time of an analysis does not grow: a class with 100 calls that each ask for one of 1,000 records by its name takes
+  3.4 s, where it took 4.6 s.
 - No output changes its shape.

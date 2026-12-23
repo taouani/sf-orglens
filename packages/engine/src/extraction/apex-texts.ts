@@ -403,16 +403,18 @@ const bare = (text: Text): Text => text.map(unconditioned);
 const keyOf = (text: Text): string =>
   JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
 
+/** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
+const CONDITION_KEYS = new WeakMap<Condition, string>();
+
 /** What tells conditions apart, whatever the order of their properties. */
-export const conditionKey = (condition: Condition): string =>
-  JSON.stringify([
-    condition.param,
-    condition.record === true,
-    condition.is,
-    condition.values,
-    condition.folded,
-    condition.asked === true,
-  ]);
+export function conditionKey(condition: Condition): string {
+  const written = CONDITION_KEYS.get(condition);
+  if (written !== undefined) return written;
+  const { param, record, is, values, folded, asked } = condition;
+  const key = JSON.stringify([param, record === true, is, values, folded, asked === true]);
+  CONDITION_KEYS.set(condition, key);
+  return key;
+}
 
 /** What a condition is on: a parameter, or a variable that holds a record. */
 const subjectOf = (condition: Condition): string =>
@@ -1213,15 +1215,26 @@ function handedOn(given: Texts): number | undefined {
 }
 
 /**
- * The texts that the calls of the method that is reported can make, of those made under conditions on a parameter of it
- * (decision record 0230). `given` says every value the calls give a parameter, or that they are not known: then the text
- * of a record that the snapshot does not hold is not made, as no call is known to ask for one.
+ * The values that the calls of a method give a parameter of it, as far as they are known, and whether every value is
+ * (`all`, decision record 0230).
  */
-export const asCalled = (texts: Texts, given: (param: number) => readonly string[] | undefined): Texts =>
+export interface GivenValues {
+  readonly values: readonly string[];
+  readonly all: boolean;
+}
+
+/**
+ * The texts that the calls of the method that is reported can make, of those made under conditions on a parameter of it
+ * (decision record 0230). `given` says what the calls give a parameter. Where not every value is known, only the text of
+ * a record that the snapshot does not hold is left out, unless a call names such a record.
+ */
+export const asCalled = (texts: Texts, given: (param: number) => GivenValues): Texts =>
   texts.filter((text) =>
     conditionsOf(text).every((condition) => {
-      const values = given(condition.param);
-      if (values === undefined) return condition.is || condition.asked !== true;
+      // A condition on a variable that holds a record is on no parameter (decision record 0171).
+      if (condition.record === true) return true;
+      const { values, all } = given(condition.param);
+      if (!all && (condition.is || condition.asked !== true)) return true;
       return values.some((value) => holdsFor(condition, value));
     }),
   );
