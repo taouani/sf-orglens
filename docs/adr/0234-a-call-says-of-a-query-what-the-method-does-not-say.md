@@ -112,15 +112,16 @@ names, of a name that several rounds put together.
 - `extraction-apex-split.test.ts` holds each form of the context, with one method, with a second one between the two,
   and in searches; an empty text; names that stay the method's; ways that no call takes; parts that are not known; the
   place of a name; the words of `WITH`; and paths that are not followed.
-- 16,400 random programs, each a query or a search that is cut into parts that a method, a call or a method between them
+- 19,700 random programs, each a query or a search that is cut into parts that a method, a call or a method between them
   gives, some of them with a part that nobody knows, were run through the analysis and held against the same query
   written whole or against a run of the program: each name is named, or the class says that some are not known. A name
-  that nothing in the query stands for is claimed by four of them, each a name that a method writes whole at the end of
-  a part, as described above. Of 1,500 of such programs that are cut at any character and hold paths through
-  relationships, subqueries and `TYPEOF`, the analysis had lost names without a word in 513.
+  that the program does not read is claimed in 250 of them. Those that were looked at are names that a method writes
+  itself: whole at the end or the start of a part, as described above, or on a way that none of its calls takes. Of
+  1,500 of such programs that are cut at any character and hold paths through relationships, subqueries and `TYPEOF`,
+  the analysis had lost names without a word in 437, and it had claimed such a name in 70, where it does so in 72 now.
 - In 4,500 more programs, the ways of a query hang on a text and a flag that up to two methods hand on. Each name that a
   run reads is named, and each name and each mode that a call or a method between names is one of a run. Of 1,500 of
-  them, the analysis had named a mode that no run has in 29.
+  them, the analysis had named a mode that no run has in 21.
 - Sixty-seven faults were put into the change, and the tests catch fifty-six. The other eleven change nothing that the
   author could make visible.
 - NPSP, the largest of the public codebases, is analysed in 14 to 15 seconds where it took 13 to 14. A method that puts
