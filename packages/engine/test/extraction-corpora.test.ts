@@ -521,7 +521,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 201,
+      text: 205,
       token: 322,
       type: 1022,
     },
@@ -1190,7 +1190,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   npsp: { written: 507, metadata: 74, built: 1101, possible: 279, pathsNotFollowed: 1470 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 75 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 46, pathsNotFollowed: 197 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 197 },
 };
 
 /**

@@ -1745,7 +1745,8 @@ interface Context {
    * are of the method, which reports them, unless `all` says that what the caller gives makes them its own. `cut` is
    * where the part stands that stands for the texts that are left out (decision record 0233), which no call of the
    * caller gives, also where a parameter of the caller stands there. `said` is what the method says of the query or the
-   * search that is read again: what else stands at the call is the caller's too (decision record 0234).
+   * search that is read again: what else stands at the call is the caller's too (decision record 0234). `unread` is set
+   * while a text of it is not read as one: who gives characters of it says so, since what it gives is lost with it.
    */
   replay?:
     | {
@@ -1753,6 +1754,7 @@ interface Context {
         all: boolean;
         readonly cut?: string | undefined;
         readonly said?: ReadonlySet<string> | undefined;
+        unread?: boolean;
       }
     | undefined;
   /** The checks of the access of the user to an object the member makes, by the folded name of the object. */
@@ -3662,15 +3664,15 @@ class Resolver implements ApexResolver {
     }
     const { replay } = this.context;
     if (replay === undefined || !samePlace(at, replay.at)) return false;
-    return replay.said === undefined ? !replay.all : replay.said.has(what());
+    return replay.said === undefined || replay.unread === true ? !replay.all : replay.said.has(what());
   }
 
   /**
    * What `read` says of a query or a search at `sink` whose texts are `texts`, instead of reporting it. What has no place
    * in the code stands at the sink, but not a parameter that a call gives a text, which has none in a member that is
    * worked out for its callers: `read` is given a sink that is nowhere, and what is said there is not the member's, as
-   * the field `'SELECT ' + name + …` reads. The member says nothing of a text that none of its calls makes, as it is
-   * reported (`asCalled`).
+   * the field `'SELECT ' + name + …` reads. A text that none of its calls makes counts for nothing (`asCalled`): the
+   * member is reported without it where another method gives the text back.
    */
   private sayingOf(texts: Texts, sink: Name, read: (texts: Texts, sink: Name) => void): ReadonlySet<string> {
     const outer = this.saying;
@@ -7330,6 +7332,7 @@ class Resolver implements ApexResolver {
    * (decision record 0232): the code can put it together with what is missing, as `', Status__c'` that a loop adds.
    */
   private namesNotRead(texts: readonly ParsedText[], kind: 'soql' | 'sosl', sink: Name): void {
+    const { replay } = this.context;
     const read = new Set(
       texts.flatMap((one) => (one.read === undefined ? [] : namesIn(one.put).map(({ word }) => word))),
     );
@@ -7337,6 +7340,7 @@ class Resolver implements ApexResolver {
       const name = query === undefined ? namesIn(put).find(({ word }) => !read.has(word)) : undefined;
       if (name === undefined) continue;
       this.own(text);
+      if (replay !== undefined) replay.unread = true;
       this.reading(text);
       this.textNotRead(name.at, sink, kind, put.filled.length > 0);
     }
@@ -7481,9 +7485,12 @@ class Resolver implements ApexResolver {
       const read = new Set<string>();
       const counts = new Map<string, number>();
       for (const use of uses) {
-        const made = use.slots.map((slot) =>
-          slot === undefined ? undefined : usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands),
-        );
+        const made = use.slots.map((slot) => {
+          if (slot === undefined) return undefined;
+          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands);
+          // The member that is reported makes a text only where one of its own calls does (decision record 0170).
+          return ctx.uses === undefined ? asCalled(texts, (param) => this.valuesOfParam(param)) : texts;
+        });
         // What stands for the texts that are left out stands at an argument, which the caller reports.
         const isCut = made.some((slot) => slot !== undefined && leavesOut(slot));
         const place = isCut ? (Resolver.placeGiven(use.slots, given, args, counts) ?? at.at) : undefined;
@@ -7622,7 +7629,7 @@ class Resolver implements ApexResolver {
               : kind === 'map'
                 ? this.mapGiven(value, arg, given)
                 : kind === 'string' || kind === 'boolean'
-                  ? Resolver.handed(this.textsOf(value, arg), arg, call)
+                  ? Resolver.handed(this.flagHanded(arg) ?? this.textsOf(value, arg), arg, call)
                   : undefined;
         given.push(texts);
       });
@@ -7630,6 +7637,12 @@ class Resolver implements ApexResolver {
     // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
     // its ways.
     return { given, stands, shown: this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg)) };
+  }
+
+  /** A flag of the member that it hands on as it is, whose calls choose the ways in turn, as of a text (`Shown`). */
+  private flagHanded(arg: Expr): Texts | undefined {
+    const flag = arg.kind === 'name' ? this.paramOf(arg, 'boolean') : undefined;
+    return flag === undefined ? undefined : [argText('boolean', flag)];
   }
 
   /**
@@ -7938,6 +7951,7 @@ class Resolver implements ApexResolver {
     // it. Of a query, everything is the caller's that the method does not say itself (decision record 0234).
     const { replay } = this.context;
     this.own(parsed.read === undefined ? text : []);
+    if (replay !== undefined) replay.unread = parsed.read === undefined;
     this.reading(text);
     if (parsed.read === undefined) {
       // A text that is not read as a query: the object after `FROM`, where it is known, is read with what is not

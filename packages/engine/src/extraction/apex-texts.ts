@@ -329,19 +329,27 @@ const MODE_WORD = /user_mode|system_mode|security_enforced/gi;
  * record 0234). A word that a method the member calls wrote has its place already.
  */
 export function marked(texts: Texts, file: string): Texts {
-  const marksOf = (piece: Piece): readonly Mark[] => {
-    if (piece.k !== 'chars' || piece.marks !== undefined) return [];
-    return [...piece.text.matchAll(MODE_WORD)].flatMap(({ index }) => {
-      const at = placeIn(piece, index);
-      return at === undefined ? [] : [{ index, at, file }];
-    });
-  };
   return texts.map((text) => {
-    const marks = text.map(marksOf);
-    if (marks.every((of) => of.length === 0)) return text;
+    // A word can be written in several pieces: each part that is not known stands for a character of no word.
+    const starts: number[] = [];
+    let source = '';
+    for (const piece of text) {
+      starts.push(source.length);
+      source += piece.k === 'chars' ? piece.text : ' ';
+    }
+    const marks = new Map<number, Mark[]>();
+    for (const { index } of source.matchAll(MODE_WORD)) {
+      const of = starts.findLastIndex((start) => start <= index);
+      const piece = text[of];
+      if (piece?.k !== 'chars' || piece.marks !== undefined) continue;
+      const within = index - (starts[of] ?? 0);
+      const at = placeIn(piece, within);
+      if (at !== undefined) marks.set(of, [...(marks.get(of) ?? []), { index: within, at, file }]);
+    }
+    if (marks.size === 0) return text;
     return text.map((piece, index) => {
-      const of = marks[index] ?? [];
-      return piece.k !== 'chars' || of.length === 0 ? piece : { ...piece, marks: of };
+      const of = marks.get(index);
+      return piece.k !== 'chars' || of === undefined ? piece : { ...piece, marks: of };
     });
   });
 }

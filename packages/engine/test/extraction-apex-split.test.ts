@@ -111,7 +111,7 @@ describe('a query that a method and its call write together', () => {
         "private void between(String p) { use('Red__c ' + p); }",
         "void any() { between('!='); }",
       ]),
-    ).toEqual({ use: [NOT_KNOWN], any: ['green', 'red'] });
+    ).toEqual({ use: [NOT_KNOWN], between: [NOT_KNOWN], any: ['green', 'red'] });
   });
 
   it('says of a name with two parts that are not known who does not know it', () => {
@@ -147,6 +147,19 @@ describe('a query that a method and its call write together', () => {
         ]),
       ).toEqual({ use: [NOT_KNOWN, 'blue', 'grey'], any: ['green', 'red'] });
     }
+    // Of a text that no one can read, the call says so, and of the other what the method does not.
+    const none = "'SELECT Grey__c FROM Swatch__c WHERE ' + p";
+    for (const [one, other] of [
+      [not, none],
+      [none, not],
+    ]) {
+      const members = [
+        `private void use(Boolean first, String p) { String query = ${String(one)}; if (first) query = ${String(other)};`,
+        'Database.query(query); }',
+        "void any(Boolean first) { use(first, '='); }",
+      ];
+      expect(fieldsReadBy(reader, members)).toEqual({ use: [NOT_KNOWN, 'grey'], any: [NOT_KNOWN, 'green', 'red'] });
+    }
   });
 
   it('leaves to the method what only the method does not know', () => {
@@ -172,22 +185,72 @@ describe('a query that a method and its call write together', () => {
     ).toEqual({ use: [NOT_KNOWN, 'green'] });
   });
 
-  it('says of a text that is no query where the method does not know it, and not at each call too', () => {
+  it('says of a text that is no query where the method does not know it, and at a call that gives a part of it', () => {
     const { issues } = analysisOf(reader, [
       "private void use(Swatch__c s, String p) { Database.query('SELECT ' + p + s.Name + ' WHERE = 1'); }",
-      "void any(Swatch__c s) { use(s, ''); }",
+      "void any(Swatch__c s) { use(s, 'Red__c'); }",
     ]);
-    expect(issues).toMatchObject([{ code: 'PATH_NOT_FOLLOWED', details: { line: 2, column: 76 } }]);
-    // Of a query of a known object, the reference to the object says it.
-    const { components } = analysisOf(reader, [
-      'private void use(Swatch__c s, String p) {',
-      "Database.query('SELECT Red__c FROM Swatch__c WHERE Green__c ' + p + s.Name + ' null'); }",
-      "void any(Swatch__c s) { use(s, 'IN'); }",
+    expect(issues).toMatchObject([
+      { code: 'PATH_NOT_FOLLOWED', details: { line: 2, column: 76 } },
+      { code: 'PATH_NOT_FOLLOWED', details: { line: 3, column: 25 } },
     ]);
-    const said = components.flatMap(({ references }) =>
-      references.filter(({ confidence }) => confidence === 'possible'),
-    );
-    expect(said).toMatchObject([{ to: 'CustomObject:swatch__c', location: { line: 3, column: 71 } }]);
+    // So it is of one text of a value of which another is read, in whatever order the code makes them.
+    const not = "'SELECT Red__c FROM Swatch__c WHERE Green__c ' + p + ' 1'";
+    const can = "'SELECT Grey__c FROM Swatch__c WHERE Green__c = null' + p";
+    for (const [one, other] of [
+      [not, can],
+      [can, not],
+    ]) {
+      const ways = [
+        `private void use(Boolean first, String p) { String query = ${String(one)};`,
+        `if (first) query = ${String(other)}; Database.query(query); }`,
+        "void any(Boolean first, Swatch__c s) { use(first, ' LIMIT 1' + s.Name); }",
+      ];
+      expect(analysisOf(reader, ways).issues.map(({ details }) => details?.['line'])).toEqual([one === not ? 2 : 3, 4]);
+    }
+  });
+
+  it('says at the call that what it gives is in no query, also where the method names the object', () => {
+    /** Where each `possible` reference stands. */
+    const unsure = (members: readonly string[]): unknown[] =>
+      analysisOf(reader, members).components.flatMap(({ references }) =>
+        references.flatMap(({ to, confidence, location }) =>
+          confidence === 'possible' ? [[to, location?.line, location?.column]] : [],
+        ),
+      );
+    const ways = [
+      "private void use(String k, String p) { String v = ''; if (k == 'a') v = 'WHERE Red__c ';",
+      "Database.query('SELECT Red__c FROM Swatch__c ' + v + p); }",
+    ];
+    // The method can read its query on the other way, and no one reads what this call gives.
+    expect(unsure([...ways, "void any() { use('a', '= {0} AND Green__c = {1}'); }"])).toEqual([
+      ['CustomObject:swatch__c', 4, 14],
+    ]);
+    expect(unsure([...ways, "void any() { use('b', 'WHERE Green__c = null'); }"])).toEqual([]);
+    // The method cannot read its query at all without what a call gives, and one of two calls gives nothing readable.
+    const alone =
+      "private void use(String p) { Database.query('SELECT Red__c FROM Swatch__c WHERE Green__c ' + p + ' 1'); }";
+    expect(unsure([alone, "void any() { use('= +5 AND Red__c ='); }", "void more() { use('='); }"])).toEqual([
+      ['CustomObject:swatch__c', 3, 14],
+      ['CustomObject:swatch__c', 2, 65],
+    ]);
+  });
+
+  it('says nothing at a call of a way that only other calls of a method between the two take', () => {
+    const between = (of: string): string => `private void between(${of} k) { use(k, ' LIMIT 1'); }`;
+    const byText = [
+      "private String of(String k) { if (k == 'a') return 'Red__c'; return 'Blue__c'; }",
+      "private void use(String k, String p) { Database.query('SELECT ' + of(k) + ' FROM Swatch__c' + p); }",
+      between('String'),
+    ];
+    expect(fieldsReadBy(reader, [...byText, "void any() { between('b'); }"])).toEqual({ use: ['blue'] });
+    expect(fieldsReadBy(reader, [...byText, "void any() { between('a'); }"])).toEqual({ use: ['red'] });
+    const byFlag = [
+      "private void use(Boolean k, String p) { String q = 'SELECT Red__c FROM Swatch__c'; if (k) q += ' WITH USER_MODE';",
+      'Database.query(q + p); }',
+      between('Boolean'),
+    ];
+    expect(Object.keys(fieldsReadBy(reader, [...byFlag, 'void any() { between(false); }']))).toEqual(['use']);
   });
 
   it('says at the call that the text is no query, where the call gives what the method does not know', () => {
@@ -659,6 +722,19 @@ describe('how a query runs that a method and its call write together', () => {
     const quoted =
       "'SELECT Id FROM Swatch__c WHERE Green__c = \\'with user_mode\\' AND Red__c ' + p + ' null WITH USER_MODE'";
     expect(runs(quoted, "'!='")).toEqual([at(138), at(138), at(138)]);
+    // A word that the method writes in two pieces stands where the first one starts.
+    expect(runs("'SELECT Red__c FROM Swatch__c WHERE Green__c ' + p + ' null WITH USER_' + 'MODE'", "'!='")).toEqual([
+      at(110),
+      at(110),
+      at(110),
+    ]);
+    expect(runs("'SELECT Red__c FROM Swatch__c WITH USER_' + 'MODE' + p", "' LIMIT 1'")).toEqual([]);
+    // Nor is the name of a field that holds the word.
+    const named = "'SELECT Red__c FROM Swatch__c WITH USER_MODE ORDER BY User_Mode__c' + p";
+    expect(runs(named, "', Green__c'")).toEqual([at(80)]);
+    // Where a part of the call can stand in the word, only the call makes it.
+    const made = ['user-mode', { line: 3, column: 14 }];
+    expect(runs("'SELECT Red__c FROM Swatch__c WITH USER_' + p + 'MODE'", "''")).toEqual([made, made]);
   });
 });
 
