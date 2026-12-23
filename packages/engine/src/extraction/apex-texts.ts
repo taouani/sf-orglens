@@ -531,6 +531,9 @@ function holdsFor(condition: Condition, value: string): boolean {
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
 
+/** Whether the texts are the first of more than are followed. */
+export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
+
 /** Characters that metadata holds, as the text of a field of a record of a custom metadata type. */
 const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === true;
 
@@ -992,10 +995,17 @@ export function either(all: readonly Texts[]): Texts {
 }
 
 /**
+ * What a call says of the texts of an argument: `whole` where they are every text it can be, and never one that is not
+ * known (decision record 0170), and `handed` where it is a parameter of the caller, as it is (decision record 0230).
+ * Nothing where it can be a text they do not show, such as `null`.
+ */
+export type Shown = 'whole' | 'handed' | undefined;
+
+/**
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
- * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `exact` says of each
- * argument whether its texts are every text it can be, and never one that is not known: only such an argument rules a
- * way of the method out (decision record 0170). `stands`, where it is given, says of each argument whether its texts
+ * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `shown` says of each
+ * argument what its texts show: only one that they show whole rules a way of the method out (decision record 0170), and
+ * for one that is a parameter of the caller its calls choose in turn. `stands`, where it is given, says of each argument whether its texts
  * stand in the text, or whether it only chooses the ways, as a flag that a use of a method is read again with (decision
  * record 0173), and leaves a part that is not known.
  */
@@ -1003,7 +1013,7 @@ export function usedAt(
   texts: Texts,
   at: Pos,
   args: readonly (Texts | undefined)[] = [],
-  exact: readonly boolean[] = [],
+  shown: readonly Shown[] = [],
   stands?: readonly boolean[],
 ): Texts {
   // What a call makes of the conditions of a text depends on those conditions alone, and what it gives a parameter on
@@ -1031,16 +1041,16 @@ export function usedAt(
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): Use | undefined => {
     const conditions = onParameters(text);
-    if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, exact));
+    if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
     const fills = text.map((piece) => {
       if (piece.k !== 'hole' || piece.param === undefined) return undefined;
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
-      const shown = stands === undefined || stands[piece.param] === true;
+      const enters = stands === undefined || stands[piece.param] === true;
       return fillOf(
         piece,
-        !shown ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param],
+        !enters ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param],
       );
     });
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
@@ -1158,7 +1168,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
 /**
  * What a call that gives `args` makes of the conditions of a text that a method gives back (decision record 0170):
  * `null` where the call cannot make the text, as where it gives a parameter a value that a condition rules out, which
- * only an argument whose texts are every text it can be does (`exact`). Otherwise, by parameter, the texts the call
+ * only an argument whose texts are every text it can be does (`whole`). Otherwise, by parameter, the texts the call
  * gives it that the conditions let through, `undefined` where none of them does and the argument can be another text
  * all the same, and the conditions on a parameter of the caller that the call gives as it is. A condition on a
  * parameter the call gives nothing known of says nothing.
@@ -1166,7 +1176,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
 function fitting(
   text: Text,
   args: readonly (Texts | undefined)[],
-  exact: readonly boolean[],
+  shown: readonly Shown[],
 ): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
   // A condition on a variable that holds a record is the method's own: the call has no such variable, and a text it
   // gives back was made of the fields of one record already (decision record 0171).
@@ -1180,7 +1190,8 @@ function fitting(
   for (const [param, all] of byParam) {
     const given = args[param];
     if (given === undefined) continue;
-    const sure = exact[param] === true;
+    const sure = shown[param] === 'whole';
+    const of = shown[param] === 'handed' ? handedOn(given) : undefined;
     // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record.
     const lacking = all.some((condition) => condition.asked === true && !condition.is);
     // A call that gives `null`, and no text, gives none of the values.
@@ -1188,7 +1199,7 @@ function fitting(
       if (lacking || (sure && all.some((condition) => condition.is))) return null;
       continue;
     }
-    if (lacking && !sure && handedOn(given) === undefined) return null;
+    if (lacking && !sure && of === undefined) return null;
     const through = given.filter((one) => all.every((condition) => holds(condition, one)));
     if (through.length === 0) {
       // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
@@ -1198,16 +1209,12 @@ function fitting(
       continue;
     }
     fits.set(param, through);
-    const of = handedOn(given);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
   }
   return { args: fits, under: caller };
 }
 
-/**
- * The parameter of the caller that an argument is as it is, and not changed by a method of a text: the calls of the
- * caller choose in turn.
- */
+/** The parameter of the caller whose text is the only text of an argument. */
 function handedOn(given: Texts): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;

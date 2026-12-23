@@ -754,6 +754,20 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       `void lit(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) lit(s, lit); }`,
       `void there(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); back(s, lit); }`,
       `void back(Swatch__c s, Boolean lit) { there(s, lit); }`,
+      // A method is given what its caller is given and what others give it, whichever of the two is read first.
+      loop('nearer', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void on(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); nearer(s, lit); onward(s, lit); onwardboth(s, lit); }`,
+      loop('onward', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      loop('onwardboth', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void onany(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); onwardany(s, lit); }`,
+      loop('onwardany', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void ons(Swatch__c s) { on(s, true); onwardboth(s, false); onany(s, s.IsDeleted); onwardany(s, true); }`,
+      // Nothing says what methods that only call each other are given, and they say nothing of what they give another.
+      `void hither(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); thither(s, lit); apart(s, lit); wide(s, lit); }`,
+      loop('apart', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      loop('wide', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void aparts(Swatch__c s) { apart(s, true); wide(s, true); }`,
+      `void thither(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); hither(s, lit); }`,
       `void turned(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) turned(s, !lit); }`,
       `class Rounds { Rounds(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) new Rounds(s, lit); } }`,
       `void flags(Swatch__c s) { lit(s, true); back(s, false); turned(s, true); new Rounds(s, true); }`,
@@ -782,6 +796,18 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       lit: ['grey__c', 'red__c'],
       there: ['blue__c', 'green__c', 'grey__c'],
       back: [],
+      nearer: ['grey__c', 'red__c'],
+      on: ['grey__c', 'red__c'],
+      onward: ['grey__c', 'red__c'],
+      onwardboth: EVERY,
+      onany: EVERY,
+      onwardany: EVERY,
+      ons: [],
+      apart: ['grey__c', 'red__c'],
+      wide: ['grey__c', 'red__c'],
+      aparts: [],
+      hither: EVERY,
+      thither: EVERY,
       turned: EVERY,
       flags: [],
       withnull: EVERY,
@@ -1045,6 +1071,203 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
     for (const name of ['ofa', 'ofb', 'ofc', 'ofd', 'ofe']) {
       expect([name, circle[name]]).toEqual([name, [NOT_KNOWN, ...EVERY]]);
     }
+  });
+
+  it('takes an argument for the parameter of its caller only where it is that parameter', () => {
+    const handing = (name: string, argument: string, before = ''): string =>
+      `private void ${name}(Swatch__c s, String hue, Boolean flag) { ${before} s.get(way(${argument})); }`;
+    const names = ['asitis', 'oflocal', 'ornull', 'nulled', 'maybeset', 'withnull', 'fromlist', 'fromcall'];
+    const read = fieldsRead([
+      `private String way(String hue) { if (hue == 'warm') return 'Red__c'; return 'Blue__c'; }`,
+      `private String orNull(String hue, Boolean flag) { if (flag) return null; return hue; }`,
+      handing('asItIs', 'hue'),
+      handing('ofLocal', 'same', 'final String same = hue;'),
+      // Each of these can be `null`, which the texts of the argument do not show.
+      handing('orNull', 'flag ? hue : null'),
+      handing('nulled', 'same', 'String same = hue; if (flag) same = null;'),
+      handing('maybeSet', 'same', 'String same; if (flag) same = hue;'),
+      handing('withNull', 'hue + null'),
+      handing('fromList', 'same', 'for (String same : new List<String>{ hue, null })'),
+      handing('fromCall', 'orNull(hue, flag)'),
+      `void calls(Swatch__c s, Boolean flag) { ${names.map((name) => `${name}(s, 'warm', flag);`).join(' ')} }`,
+      // The same in a method that stands between, for a text it gives back and for one it uses.
+      `private String between(String hue, Boolean flag) { return way(flag ? hue : null); }`,
+      `private void put(Swatch__c s, String hue, String name) { if (hue == 'warm') return; s.get(name); }`,
+      `private void puts(Swatch__c s, String hue, Boolean flag) { put(s, flag ? hue : null, 'Green__c'); }`,
+      `void byBetween(Swatch__c s, Boolean flag) { s.get(between('warm', flag)); puts(s, 'warm', flag); }`,
+    ]);
+    const both = ['blue__c', 'red__c'];
+    expect(read).toEqual({
+      ...Object.fromEntries(['way', 'between', 'put', 'calls', 'bybetween'].map((name) => [name, []])),
+      ...Object.fromEntries(names.map((name) => [name, both])),
+      asitis: ['red__c'],
+      oflocal: ['red__c'],
+      bybetween: both,
+      puts: ['green__c'],
+    });
+  });
+
+  it('rules out no way of a method that calls itself, whatever the call gives it', () => {
+    const read = fieldsRead([
+      `private String aim(String hue) { if (hue == '') return aim('warm'); if (hue == 'warm') return 'Red__c'; return 'Blue__c'; }`,
+      `private String handed(String hue) { return aim(hue); }`,
+      `private void fill(Swatch__c s, String hue) { s.get(aim(hue)); }`,
+      `private void fillBy(Swatch__c s, String hue) { s.get(handed(hue)); }`,
+      `void calls(Swatch__c s) { fill(s, ''); fillBy(s, ''); s.get(handed('')); }`,
+    ]);
+    const both = [NOT_KNOWN, 'blue__c', 'red__c'];
+    expect(read).toEqual({ aim: [], handed: [], fill: both, fillby: both, calls: both });
+  });
+
+  it('keeps the names of methods that put their own texts together again and again', () => {
+    // Each time the two are worked out, the second gives back every text of the first with every other one: soon more
+    // than are followed, of which the name that the code writes is the last.
+    const read = fieldsRead([
+      `private String one(Integer count) { if (count == 0) return two(count); return 'Red__c'; }`,
+      `private String two(Integer count) { return one(count) + one(count); }`,
+      `private String leaf(Integer count) { if (count == 0) return both(count); return count == 1 ? 'Blue__c' : 'Green__c'; }`,
+      `private String both(Integer count) { return leaf(count) + '.' + leaf(count); }`,
+      `void ofone(Swatch__c s) { s.get(one(1)); }`,
+      `void ofleaf(Swatch__c s) { s.get(leaf(1)); }`,
+    ]);
+    expect(read['ofone']).toEqual(expect.arrayContaining([NOT_KNOWN, 'red__c']));
+    expect(read['ofleaf']).toEqual([NOT_KNOWN, 'blue__c', 'green__c']);
+  });
+
+  /** A class whose code is read before that of `Sorter`, and asks about a method of it first. */
+  const asks = (method: string): ((source: ApexSource) => void) => {
+    const code = `Swatch__c s = new Swatch__c(); s.get(Sorter.${method});`;
+    return (source) => {
+      source.apexClass('Earliest', `public class Earliest { public static void run() { ${code} } }\n`);
+    };
+  };
+
+  /**
+   * Two methods that call each other. Which `pick` runs hangs on a text that they give back: it is known where `turn` is
+   * asked about first, and not where `again` is, as when the two are worked out again. Another `pick` can run then.
+   */
+  const circle = [
+    `public static String again(Swatch__c s, String hue) { if (hue == 'x') return turn(s, 'y'); return 'Swatch__c'; }`,
+    `public static String turn(Swatch__c s, String hue) { pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), 'Red__c'); return 'Blue__c'; }`,
+    `private static void pick(Swatch__c s, String name) { s.get(name); }`,
+  ];
+
+  it('gives the same for methods that call each other whichever of them is asked about first', () => {
+    // Each time the two are worked out, the texts they give back are longer.
+    const members = [
+      `public static String first(Integer count) { return count == 1 ? 'Red__c' : 'x' + second(count); }`,
+      `public static String second(Integer count) { return count == 2 ? 'Blue__c' : 'y' + first(count); }`,
+      `void reads(Swatch__c s) { s.get(first(1)); s.get(second(1)); }`,
+    ];
+    const longer = ['x', 'yx', 'xyx', 'yxyx', 'xyxyx', 'yxyxyx'].flatMap((start) => [
+      `${start}Blue__c`,
+      `${start.replaceAll('x', '-').replaceAll('y', 'x').replaceAll('-', 'y')}Red__c`,
+    ]);
+    const inFirst = (method: string): Record<string, string[]> =>
+      fieldsRead(members, (source) => {
+        for (const name of longer) source.field('Swatch__c', name, '<type>Text</type>');
+        asks(`${method}(1)`)(source);
+      });
+    const read = inFirst('first');
+    expect(read['reads']).toEqual(expect.arrayContaining([NOT_KNOWN, 'blue__c', 'red__c', 'xblue__c', 'yred__c']));
+    expect(inFirst('second')).toEqual(read);
+  });
+
+  it('takes a method into the circle that is found to call back only when the circle is worked out again', () => {
+    const inEach = (more: readonly string[], methods: readonly string[]): Record<string, string[]>[] =>
+      methods.map((method) => fieldsRead([...circle, ...more], asks(`${method}(s, 'z')`)));
+    const readers = ['again', 'turn'].map((name) => `void of${name}(Swatch__c s) { s.get(${name}(s, 'z')); }`);
+    const same = { again: [], ofagain: expect.anything() as unknown, ofturn: ['blue__c'] };
+    // The second `pick` is in a circle of its own.
+    const own = [
+      `private static void pick(Account s, String name) { s.get(name); other(s, name); }`,
+      `private static void other(Account s, String name) { if (name == 'x') pick(s, 'y'); }`,
+      ...readers,
+    ];
+    for (const read of inEach(own, ['again', 'turn'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], other: [] });
+    }
+    // It calls back into the circle.
+    const back = [
+      `private static String pick(Account t, String name) { return turn(new Swatch__c(), name); }`,
+      `void ofpick(Swatch__c s) { s.get(pick(new Account(), 'z')); }`,
+      ...readers,
+    ];
+    for (const read of inEach(back, ['again', 'turn'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], ofpick: ['blue__c'] });
+    }
+    // It calls one that is still being worked out, since it called the circle: they are one circle then.
+    const outer = [
+      `private static String outset(Swatch__c s, String hue) { s.get(turn(s, hue)); return hue == 'x' ? 'Green__c' : 'Grey__c'; }`,
+      `private static void pick(Account t, String name) { put(new Swatch__c(), name); }`,
+      `private static void put(Swatch__c s, String name) { s.get(outset(s, name)); }`,
+      ...readers,
+    ];
+    for (const read of inEach(outer, ['again', 'turn', 'outset'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], put: ['green__c', 'grey__c'], outset: ['blue__c'] });
+    }
+    // The circle gives back what that one does, which is not known until all of them are worked out together.
+    const giving = [
+      `public static String again(Swatch__c s, String hue) { if (hue == 'x') return begin(s, 'y'); return 'Swatch__c'; }`,
+      `public static String begin(Swatch__c s, String hue) { return turn(s, hue); }`,
+      `public static String turn(Swatch__c s, String hue) { return pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), hue); }`,
+      `private static String pick(Swatch__c s, String hue) { return 'Blue__c'; }`,
+      `private static String pick(Account t, String hue) { return outset(new Swatch__c(), hue); }`,
+      // It reaches the circle through one method, and then again through another.
+      `public static String outset(Swatch__c s, String hue) { s.get(near(s, hue)); s.get(far(s, hue)); return hue == 'x' ? 'Green__c' : 'Grey__c'; }`,
+      `private static String near(Swatch__c s, String hue) { return begin(s, hue); }`,
+      `private static String far(Swatch__c s, String hue) { return begin(s, hue); }`,
+      `void ofnear(Swatch__c s) { s.get(near(s, 'z')); }`,
+      `void offar(Swatch__c s) { s.get(far(s, 'z')); }`,
+      `void ofturn(Swatch__c s) { s.get(turn(s, 'z')); }`,
+    ];
+    const three = ['blue__c', 'green__c', 'grey__c'];
+    for (const method of ['again', 'begin', 'turn', 'outset']) {
+      const { ofnear, offar, ofturn } = fieldsRead(giving, asks(`${method}(s, 'z')`));
+      expect({ method, ofnear, offar, ofturn }).toEqual({ method, ofnear: three, offar: three, ofturn: three });
+    }
+  });
+
+  it('keeps what a circle does where working it out again fails', () => {
+    // The other `pick` starts more calls than the resolver can follow, so what asks first about the circle is not read.
+    const count = 1500;
+    const steps = Array.from({ length: count }, (_, index) => {
+      const next = index + 1 === count ? '' : `step${String(index + 1)}(name);`;
+      return `private static void step${String(index)}(String name) { ${next} }`;
+    });
+    const source = written();
+    asks("turn(s, 'z')")(source);
+    const readers = `void ofturn(Swatch__c s) { s.get(turn(s, 'z')); }`;
+    const pick = `private static void pick(Account t, String name) { step0(name); }`;
+    source.apexClass('Sorter', `public class Sorter {\n${[...circle, pick, ...steps, readers].join('\n')}\n}\n`);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    const read = (key: string): (string | null)[] =>
+      analysis.components.find((one) => one.key.startsWith(key))?.references.map((one) => one.to) ?? [];
+    expect(analysis.issues.some((issue) => issue.code === 'ANALYSIS_FAILED')).toBe(true);
+    expect(read('ApexClass:earliest#method:run(')).toEqual([]);
+    expect(read('ApexClass:sorter#method:ofturn(')).toContain('CustomField:swatch__c.blue__c');
+  });
+
+  it('works a circle out again that is longer than a call can be deep', () => {
+    const count = 600;
+    const step = (index: number): string => `step${String(index).padStart(3, '0')}`;
+    const all = Array.from({ length: count }, (_, index) => index);
+    const read = fieldsRead(
+      [
+        ...all.map(
+          (index) =>
+            `public static String ${step(index)}(Integer n) { if (n == 1) return 'Red__c'; return ${index + 1 === count ? 'whorl' : step(index + 1)}(n); }`,
+        ),
+        `public static String whorl(Integer n) { ${all.map((index) => `if (n == ${String(index)}) ${step(count - 1 - index)}(n);`).join(' ')} return 'Blue__c'; }`,
+        `void ofwhorl(Swatch__c s) { s.get(whorl(1)); }`,
+        `void ofstep(Swatch__c s) { s.get(step100(1)); }`,
+      ],
+      // `whorl` asks about the last step first, so no step asks about one that is not known yet. By the keys, the first
+      // step comes first, and asks about every other one.
+      asks('whorl(1)'),
+    );
+    expect(read['ofwhorl']).toEqual(['blue__c']);
+    expect(read['ofstep']).toEqual(['blue__c', 'red__c']);
   });
 
   it('goes with a text that several records hold where the call asks for one of them', () => {

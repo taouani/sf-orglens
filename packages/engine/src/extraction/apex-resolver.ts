@@ -87,6 +87,7 @@ import {
   holdsParam,
   holePlaces,
   holeText,
+  isCutShort,
   joined,
   known,
   literalText,
@@ -108,6 +109,7 @@ import {
   type Condition,
   type GivenValues,
   type HoleOf,
+  type Shown,
   type Text,
   type Texts,
 } from './apex-texts.ts';
@@ -1277,6 +1279,8 @@ interface Local {
   readonly map?: FollowedMap;
   /** Never assigned again and declared with a value that `Resolver.literal` takes: it holds that value. */
   readonly literal?: true;
+  /** Never assigned again and declared with a parameter that the method never assigns: the place of the parameter. */
+  readonly handed?: number;
 }
 
 /**
@@ -1505,6 +1509,8 @@ export type TextReader = Pick<ApexReader, 'parseQuery' | 'parseSearch'>;
 
 class Resolver implements ApexResolver {
   private readonly members = new Map<ComponentKey, MemberInfo>();
+  /** The methods and the constructors, by their keys. */
+  private readonly methods = new Map<ComponentKey, MethodInfo>();
   private readonly classes = new Map<string, ClassInfo>();
   /** Every class, interface, enum and trigger, also an inner one. */
   private readonly all: ClassInfo[] = [];
@@ -1583,9 +1589,8 @@ class Resolver implements ApexResolver {
   private readonly workOpen: ComponentKey[] = [];
   private readonly workOpenSet = new Set<ComponentKey>();
   private readonly callsItself = new Set<ComponentKey>();
-  /** The members of a group that calls each other that are worked out again, and those that were (`workAgain`). */
-  private readonly workingAgain = new Set<ComponentKey>();
-  private doneAgain: ComponentKey[] = [];
+  /** The members that each member asked `work` about, by the key of the member (`workAgain`). */
+  private readonly asksAbout = new Map<ComponentKey, Set<ComponentKey>>();
   /** The members whose code makes a call of a name, by the folded name: `<init>` for a constructor. */
   private callers: Map<string, ComponentKey[]> | undefined;
   /**
@@ -1597,8 +1602,14 @@ class Resolver implements ApexResolver {
   private aliases: Map<string, Set<string>> | undefined;
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
-  /** The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`). */
-  private readonly givenValues = new Map<string, GivenValues>();
+  /**
+   * The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`), with
+   * whether every call gives one, and the parameters that were asked about for them.
+   */
+  private readonly givenValues = new Map<
+    string,
+    { readonly given: GivenValues; readonly sure: boolean; readonly asked: ReadonlySet<string> }
+  >();
   /**
    * While the references of a query, a search or a DML statement are read: how it runs, where the code says so, and
    * `undefined` outside one (decision record 0130).
@@ -1698,21 +1709,20 @@ class Resolver implements ApexResolver {
         const open =
           holder.kind === 'interface' ||
           member.modifiers.some((one) => one === 'virtual' || one === 'abstract' || one === 'override');
-        holder.methods.set(name, [
-          ...(holder.methods.get(name) ?? []),
-          {
-            key,
-            owner: holder,
-            name,
-            sub: nameOfKey(key),
-            params: member.params,
-            returns: member.returns,
-            static: member.static,
-            open: open && !member.static && !member.ctor,
-            modifiers: member.modifiers,
-            annotations: member.annotations,
-          },
-        ]);
+        const method: MethodInfo = {
+          key,
+          owner: holder,
+          name,
+          sub: nameOfKey(key),
+          params: member.params,
+          returns: member.returns,
+          static: member.static,
+          open: open && !member.static && !member.ctor,
+          modifiers: member.modifiers,
+          annotations: member.annotations,
+        };
+        holder.methods.set(name, [...(holder.methods.get(name) ?? []), method]);
+        this.methods.set(key, method);
       }
     }
   }
@@ -1749,8 +1759,7 @@ class Resolver implements ApexResolver {
   ): void {
     const { part, holder } = member;
     const { syntax } = part;
-    const method =
-      syntax.kind === 'method' ? [...holder.methods.values()].flat().find((one) => one.key === key) : undefined;
+    const method = this.methods.get(key);
     const params =
       syntax.kind === 'method'
         ? new Set(syntax.member.params.map((one) => foldName(one.name.text)))
@@ -1835,6 +1844,7 @@ class Resolver implements ApexResolver {
   private work(key: ComponentKey): Worked | undefined {
     const known = this.works.get(key);
     const caller = this.workPath.at(-1);
+    if (caller !== undefined) this.asksAbout.set(caller, (this.asksAbout.get(caller) ?? new Set()).add(key));
     if (known !== undefined) {
       // A call of a member whose group is still open: the caller is in that group.
       const order = this.workOrder.get(key);
@@ -1845,64 +1855,116 @@ class Resolver implements ApexResolver {
     const member = this.members.get(key);
     if (member === undefined) return undefined;
     this.works.set(key, 'working');
-    if (this.workingAgain.has(key)) {
-      const again = this.workOnce(key);
-      this.doneAgain.push(key);
-      return again;
-    }
     const index = this.workOrder.size;
-    this.workOrder.set(key, { index, low: index });
+    const order = { index, low: index };
+    this.workOrder.set(key, order);
     this.workOpen.push(key);
     this.workOpenSet.add(key);
-    this.workPath.push(key);
-    let worked: Worked;
     try {
-      worked = this.workOut(key, member);
+      this.workOnce(key, member);
     } catch (error) {
       // A fault of the resolver: the member and its open group are taken as calling each other.
       this.close(key, true);
       throw error;
-    } finally {
-      this.workPath.pop();
     }
-    this.works.set(key, worked);
-    const order = this.workOrder.get(key);
-    if (caller !== undefined && order !== undefined) this.lower(caller, order.low);
-    if (order !== undefined && order.low === order.index) {
+    if (order.low === order.index) {
       const group = this.close(key, this.callsItself.has(key));
       if (group.length > 1) this.workAgain(group);
     }
+    if (caller !== undefined) this.lower(caller, order.low);
     return this.works.get(key) as Worked;
   }
 
   /**
    * Works the members of a group that calls each other out again, now that `looping` holds them all, so that nothing
-   * hangs on which of them was asked about first: once as if that were the first of them by its key, and then twice in
-   * the order in which each was done, so that one that was read before the others finds what they give back, and what
-   * they give back of it.
+   * hangs on which of them was asked about first. Each is worked out three times, in an order that hangs on their keys
+   * and calls alone (`inOrder`): first without what those after it do, and then with what each did the time before, so
+   * that one that comes before the others finds what they give back, and what they give back of it.
    */
   private workAgain(group: readonly ComponentKey[]): void {
-    const sorted = [...group].sort();
-    for (const one of sorted) {
-      this.works.delete(one);
-      this.workingAgain.add(one);
+    const members = new Set(group);
+    const before = new Map(group.map((one) => [one, this.works.get(one)]));
+    const open = this.workOpen.length;
+    const met = this.workOrder.size;
+    try {
+      for (let grown = true; grown;) {
+        for (const one of members) this.works.set(one, 'working');
+        const order = this.inOrder(members);
+        for (const one of [...order, ...order, ...order]) {
+          const member = this.members.get(one);
+          if (member !== undefined) this.workOnce(one, member);
+        }
+        grown = this.takeIn(members, [...this.workOrder.keys()].slice(met));
+      }
+    } catch (error) {
+      // A fault of the resolver costs the member that is read, and no other: the group stays as it was.
+      for (const [one, worked] of before) if (worked !== undefined) this.works.set(one, worked);
+      throw error;
     }
-    const done: ComponentKey[] = [];
-    this.doneAgain = done;
-    for (const one of sorted) this.work(one);
-    for (const one of sorted) this.workingAgain.delete(one);
-    for (const one of [...done, ...done]) this.workOnce(one);
+    // A member that was met now can reach one that is still being worked out: then the whole group is of that one's.
+    const reaching = this.workOpen.slice(open).map((one) => this.workOrder.get(one)?.low ?? 0);
+    if (reaching.length === 0) return;
+    for (const one of members) {
+      this.lower(one, Math.min(...reaching));
+      if (this.workOpenSet.has(one)) continue;
+      this.workOpen.push(one);
+      this.workOpenSet.add(one);
+    }
   }
 
-  /** Works a member out as the caller of what it calls, so that a call is put down to the member that makes it. */
-  private workOnce(key: ComponentKey): Worked | undefined {
-    const member = this.members.get(key);
-    if (member === undefined) return undefined;
+  /**
+   * Takes into a group those of the members `met` that call back into it, also through others of them, and says whether
+   * there is one. What a member of the group gives back can choose a method that no call was known to run before.
+   */
+  private takeIn(group: Set<ComponentKey>, met: readonly ComponentKey[]): boolean {
+    const size = group.size;
+    for (let before = -1; before !== group.size;) {
+      before = group.size;
+      for (const one of met) if ([...(this.asksAbout.get(one) ?? [])].some((key) => group.has(key))) group.add(one);
+    }
+    for (const one of group) this.looping.add(one);
+    return group.size > size;
+  }
+
+  /**
+   * The members of a group in the order in which they are done where each is worked out after what it calls, from the
+   * first of them by its key on. Not by one member calling the next: a group can be longer than the stack is deep.
+   */
+  private inOrder(group: ReadonlySet<ComponentKey>): ComponentKey[] {
+    const callsOf = (key: ComponentKey): ComponentKey[] =>
+      [...(this.asksAbout.get(key) ?? [])].filter((one) => group.has(one));
+    const done: ComponentKey[] = [];
+    const met = new Set<ComponentKey>();
+    for (const start of [...group].sort()) {
+      const path = met.has(start) ? [] : [{ key: start, calls: callsOf(start).values() }];
+      met.add(start);
+      for (let at = path.at(-1); at !== undefined; at = path.at(-1)) {
+        const next = at.calls.next();
+        if (next.done === true) {
+          done.push(at.key);
+          path.pop();
+        } else if (!met.has(next.value)) {
+          met.add(next.value);
+          path.push({ key: next.value, calls: callsOf(next.value).values() });
+        }
+      }
+    }
+    return done;
+  }
+
+  /**
+   * Works a member out as the caller of what it calls, so that a call is put down to the member that makes it. Methods
+   * that put what each other gives back together make many more texts each time: where they are more than are followed,
+   * those of the time before stay, since the names that the code writes could be among those left out.
+   */
+  private workOnce(key: ComponentKey, member: MemberInfo): void {
+    const before = this.works.get(key);
     this.workPath.push(key);
     try {
       const worked = this.workOut(key, member);
-      this.works.set(key, worked);
-      return worked;
+      const earlier = before === undefined || before === 'working' ? null : before.gives;
+      const cut = worked.gives !== null && isCutShort(worked.gives) && earlier !== null && !isCutShort(earlier);
+      this.works.set(key, cut ? { ...worked, gives: earlier } : worked);
     } finally {
       this.workPath.pop();
     }
@@ -2658,7 +2720,7 @@ class Resolver implements ApexResolver {
    * Declares a local variable. One that is never assigned again keeps the type of the value it starts with, and the
    * variable of a loop (`loop`) that its body does not assign that of the items it goes through.
    */
-  private bind(name: Name, declared: Type, init?: Value, loop = false, literal = false): Local {
+  private bind(name: Name, declared: Type, init?: Value, loop = false, start?: Expr): Local {
     const folded = foldName(name.text);
     const once = loop || (this.context.assigned.get(folded) ?? 0) === 0;
     const stripped = init?.stripped !== undefined && once ? { stripped: init.stripped } : {};
@@ -2704,7 +2766,7 @@ class Resolver implements ApexResolver {
       ...(depth > 0 ? { depth } : {}),
       ...(followed ? { followed } : {}),
       ...(map === undefined ? {} : { map }),
-      ...(literal && once ? { literal } : {}),
+      ...(start !== undefined && once ? this.startsAs(start, declared) : {}),
     };
     const local: Local =
       init !== undefined && once
@@ -2717,6 +2779,14 @@ class Resolver implements ApexResolver {
       for (const [key, list] of pairs) this.context.texts.set(Resolver.listOf(map, key), list);
     }
     return local;
+  }
+
+  /** What a variable that is never assigned again holds, of the value `start` it is declared with. */
+  private startsAs(start: Expr, declared: Type): Pick<Local, 'literal' | 'handed'> {
+    if (this.literal(start)) return { literal: true };
+    const type = declared.k === 'prim' && (declared.name === 'string' || declared.name === 'boolean');
+    const handed = type && start.kind === 'name' ? this.paramOf(start, declared.name) : undefined;
+    return handed === undefined ? {} : { handed };
   }
 
   /** The variable of the list of a key of a map whose lists are followed, made where the map has none yet. */
@@ -3728,12 +3798,15 @@ class Resolver implements ApexResolver {
     return ofFlag === undefined ? undefined : { param: ofFlag, values: [flag] };
   }
 
-  /** The place in the list of parameters of a parameter of a type, of the method that is read, that it never assigns. */
+  /**
+   * The place in the list of parameters of a parameter of a type, of the method that is read, that it never assigns, or
+   * of the one a variable is declared with, where the method never assigns that either.
+   */
   private paramOf(name: Extract<Expr, { kind: 'name' }>, type: 'string' | 'boolean'): number | undefined {
     const folded = foldName(name.name.text);
     const local = this.lookup(folded);
     if (local?.type.k !== 'prim' || local.type.name !== type || this.context.assigned.has(folded)) return undefined;
-    return this.context.params?.get(local);
+    return local.handed ?? this.context.params?.get(local);
   }
 
   /**
@@ -3761,6 +3834,16 @@ class Resolver implements ApexResolver {
       default:
         return false;
     }
+  }
+
+  /**
+   * What the texts of an argument show of it (`Shown`). A parameter counts as handed on only where the argument is the
+   * parameter: `flag ? kind : null` has the text of `kind` alone, and can be `null` (decision record 0230).
+   */
+  private shown(arg: Expr): Shown {
+    if (this.exact(arg)) return 'whole';
+    if (arg.kind !== 'name') return undefined;
+    return (this.paramOf(arg, 'string') ?? this.paramOf(arg, 'boolean')) === undefined ? undefined : 'handed';
   }
 
   /**
@@ -3855,7 +3938,7 @@ class Resolver implements ApexResolver {
             declared,
             one.init === undefined ? undefined : this.given(this.ev(one.init), declared),
             false,
-            one.init !== undefined && this.literal(one.init),
+            one.init,
           );
           // A variable of a primitive type that is not given a value is `null`, which names nothing.
           if (one.init === undefined && declared.k === 'prim') this.context.texts.set(local, []);
@@ -5417,12 +5500,13 @@ class Resolver implements ApexResolver {
       const arg = args[index];
       return arg === undefined ? undefined : this.textsOf(value, arg);
     });
-    const exact = args.map((arg) => this.exact(arg));
+    const shown = args.map((arg) => this.shown(arg));
     const texts: Texts[] = [];
     for (const one of run) {
       const template = this.template(one);
       if (template === undefined) return { type };
-      const made = usedAt(template, at.at, given, this.looping.has(one.key) ? [] : exact);
+      // A method that calls itself was worked out without what it does then: a call chooses none of its ways.
+      const made = usedAt(template, at.at, given, this.looping.has(one.key) ? [] : shown);
       texts.push(this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param)));
     }
     return { type, texts: eitherText(texts) };
@@ -5908,21 +5992,33 @@ class Resolver implements ApexResolver {
    */
   private valuesGiven(method: MethodInfo, param: number): GivenValues {
     const id = (of: MethodInfo, index: number): string => `${of.key} ${String(index)}`;
-    const kept = this.givenValues.get(id(method, param));
-    if (kept !== undefined) return kept;
+    const start = id(method, param);
+    const kept = this.givenValues.get(start);
+    if (kept !== undefined) return kept.given;
     const values = new Set<string>();
-    let all = true;
+    let sure = true;
     // Members can hand a parameter on to each other in a circle: each parameter is asked about once.
-    const asked = new Set([id(method, param)]);
+    const asked = new Set([start]);
     const open = [{ method, param }];
     for (const one of open) {
-      if (!this.covered(one.method)) all = false;
+      const known = this.givenValues.get(id(one.method, one.param));
+      if (known?.asked.has(start) === true) {
+        // Each hands the parameter on to the other: the calls give both the same.
+        this.givenValues.set(start, known);
+        return known.given;
+      }
+      if (known !== undefined) {
+        for (const value of known.given.values) values.add(value);
+        sure &&= known.sure;
+        continue;
+      }
+      sure &&= this.covered(one.method);
       for (const key of this.callersOf(one.method.name)) {
         const given = this.work(key)?.calls.get(one.method)?.[one.param];
         if (given === undefined) continue;
-        if (given.unknown) all = false;
+        if (given.unknown) sure = false;
         for (const value of given.values) values.add(value);
-        const caller = given.params.size === 0 ? undefined : this.methodOf(key);
+        const caller = given.params.size === 0 ? undefined : this.methods.get(key);
         for (const index of given.params) {
           if (caller === undefined || asked.has(id(caller, index))) continue;
           asked.add(id(caller, index));
@@ -5930,15 +6026,10 @@ class Resolver implements ApexResolver {
         }
       }
     }
-    const found = { values: [...values], all };
-    this.givenValues.set(id(method, param), found);
-    return found;
-  }
-
-  /** The method or the constructor of a key. */
-  private methodOf(key: ComponentKey): MethodInfo | undefined {
-    const holder = this.members.get(key)?.holder;
-    return holder === undefined ? undefined : [...holder.methods.values()].flat().find((one) => one.key === key);
+    // Members that only call each other give nothing: they are read as one that nobody calls.
+    const given = { values: [...values], all: sure && values.size > 0 };
+    this.givenValues.set(start, { given, sure, asked });
+    return given;
   }
 
   /**
@@ -6551,12 +6642,12 @@ class Resolver implements ApexResolver {
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
       });
-      const exact = this.looping.has(one.key) ? [] : args.map((arg) => this.exact(arg));
+      const shown = this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg));
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
         const slots = use.slots.map((slot) =>
-          slot === undefined ? undefined : usedAt(slot, at.at, given, exact, strings),
+          slot === undefined ? undefined : usedAt(slot, at.at, given, shown, strings),
         );
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };

@@ -254,12 +254,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   values whose conditions rule each other out, and a call reads such a text unless an argument that is every text it
   can be, a literal text, `null` or such a constant, rules the conditions out. A variable does only where it is declared
   with such a value and never assigned again (decision record 0230), since any other can be `null` or a text a loop
-  builds, and a `catch` runs under the conditions around its `try` (decision record 0170). A
+  builds, and a `catch` runs under the conditions around its `try` (decision record 0170). A condition moves to the
+  calls of the caller only where the argument is a parameter of the caller, or a variable declared with it and never
+  assigned again (`shown`). A
   `Boolean` parameter the method never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with
   `true`, `false` or a constant of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such
   a constant chooses the ways of what the method gives back and, where the method has a `String` parameter, of what it
   does with it, in whose text the flag stands as a part that is not known. A call into a method of a group that calls
-  each other rules out no way of it (decision record 0173).
+  each other rules out no way of it (decision record 0173). Such a group is worked out again once it is found, in an
+  order of its own, and a method that is met only then and calls back joins it (`workAgain`, decision record 0230).
   `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
