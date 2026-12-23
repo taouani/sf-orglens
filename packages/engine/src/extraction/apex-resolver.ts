@@ -5144,8 +5144,8 @@ class Resolver implements ApexResolver {
         const own = expr.left.kind === 'name' && right.texts !== undefined && texts !== undefined;
         const value = this.given(own ? { ...right, texts } : right, left.type);
         if (left.held !== undefined) this.giveHeld(left.held, value, anchor(expr.left));
-        const { list, pairs, held, ...rest } = value;
-        const given = list === undefined && pairs === undefined && held === undefined ? value : rest;
+        const { list, pairs, ...rest } = value;
+        const given = list === undefined && pairs === undefined ? value : rest;
         return { ...given, type: Resolver.unnamed(given.type) };
       }
       case 'binary': {
@@ -5289,7 +5289,7 @@ class Resolver implements ApexResolver {
   private member(member: VarInfo, name: Name, access: Access): Value {
     const value = this.valueOf(member, name, access);
     const held = value.list === undefined && value.keeps === undefined ? this.heldVar(member) : undefined;
-    if (held === undefined || this.isAside()) return value;
+    if (held === undefined) return value;
     const list = held.map ? undefined : this.heldLists(held.id, undefined, () => undefined, undefined);
     return { ...value, held, ...(list === undefined || list === null ? {} : { list }) };
   }
@@ -7969,7 +7969,10 @@ class Resolver implements ApexResolver {
         syntax.kind === 'method' ? syntax.member.params.map((one) => [foldName(one.name.text), one.type]) : [],
       );
       const handed = this.handedOn(member.holder, new Set(params.keys()));
-      for (const name of listsLetGo(bodiesOf(syntax), true, true, handed, false, params, { types, classes })) {
+      // A variable of the class hides a class of its name, as a variable of the member does.
+      const inFront = new Set([...classes].filter((one) => this.findVar(member.holder, one) === undefined));
+      const own = { types, classes: inFront };
+      for (const name of listsLetGo(bodiesOf(syntax), true, true, handed, false, params, own)) {
         letGo.add(name);
       }
     }
@@ -8221,8 +8224,18 @@ class Resolver implements ApexResolver {
         of !== undefined && paramOfKey(of) !== undefined ? undefined : [heldList(one, of)];
       for (const { sink, name, slots } of uses) {
         if (sink.k !== 'put' || (isCovered && (ofUnit || isStatic(sink.variable)))) continue;
+        // What none of the calls that are known makes is put there by none (`asCalled`).
         const [keys, list = NOTHING] = slots.map((slot) =>
-          slot === undefined ? undefined : usedAt(slot, name.at, [], [], undefined, asHeld),
+          slot === undefined
+            ? undefined
+            : usedAt(
+                asCalled(slot, (param) => this.valuesGiven(method, param)),
+                name.at,
+                [],
+                [],
+                undefined,
+                asHeld,
+              ),
         );
         for (const one of keys ?? [undefined])
           all.get(sink.variable)?.puts.push({ variable: sink.variable, key: one, list });

@@ -31,8 +31,8 @@ maintainer's org that has this form. This record is the third part.
    - It is no property, it is not `global`, and it has no annotation but `@TestVisible`: a page, a flow or code that the
      snapshot does not hold can fill the others.
    - The code of its file uses it only as records 0180, 0217, 0219 and 0231 follow a list or a map of a member, by its
-     name, after `this.` or after the name of its class. `clear`, `remove`, `removeAll`, `retainAll` and `sort` do not
-     let it go here (point 2).
+     name, after `this.` or after the name of its class, where no variable has that name too. `clear`, `remove`,
+     `removeAll`, `retainAll` and `sort` do not let it go here (point 2).
    - Code of another file only reads it. What another file does is asked by the name: where it changes a list of that
      name after a dot, as in `one.names.add(name)`, or hands one on, the variable is not followed, and nor is it where a
      class that extends its class uses the name. A private variable that no test can see is not asked about.
@@ -93,8 +93,17 @@ maintainer's org that has this form. This record is the third part.
 
 - `extraction-apex-held.test.ts` holds each of the points. A test of record 0180 that said that a constant list other
   code adds to is not known now has the two fields.
-- RANDOM
-- FAULTS
-- CORPORA
+- 20,000 random classes keep the names of fields in lists, sets and maps of their class, and fill them in declarations,
+  constructors, methods and calls of another file, 5,000 of them also with names that nothing knows. A small interpreter
+  ran each many times. The analysis lost no name that a run reads without saying that some are not known, and gave no
+  member a name that no order of the members gives it. In 1,028 of the classes a member says that names are not known
+  where a run reads one that the code writes.
+- 70 deliberate faults were put into the change one at a time. The tests catch 67. The other three change nothing that
+  could be made visible.
+- Of the eight public codebases, seven do not move. In NPSP, two classes name 22 fields, `probable`, where 5 `possible`
+  references to an object stood, and each of the 22 is right (`docs/research/phase-3/since-the-draw.tsv`). Three
+  warnings are new there, of relationships that no file defines. The analysis of NPSP takes 15.0 seconds where it took
+  14.3 to 14.4. One reference of the sample of the gate moved, and the note of the sample says which
+  (`docs/research/gate/reference-sample.md`).
 - The fixture project keeps no list in a variable of a class that its code fills: key v5 does not change. No org was
   asked. Whether the class of the maintainer's org is read whole with this is not verified: it needs the next part too.

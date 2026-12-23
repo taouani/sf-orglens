@@ -69,6 +69,8 @@ describe('a list or a set that a variable of a class holds', () => {
           'Set<String> copied;',
           'List<String> other = new List<String>();',
           'public void take(String name) { all.add(name); }',
+          'List<String> chosen = new List<String>();',
+          "public void pick(String kind) { if (kind == 'warm') chosen.add('Red__c'); else chosen.add('Blue__c'); }",
           'static List<String> shared = new List<String>();',
           'public static void share(String name) { shared.add(name); }',
           'void hand(String name) { onward(name); }',
@@ -81,11 +83,12 @@ describe('a list or a set that a variable of a class holds', () => {
           read('ofsome', 'some'),
           read('ofcopied', 'copied'),
           read('ofother', 'other'),
+          read('ofchosen', 'chosen'),
         ],
         {
           Deeper: [
             'public class Deeper {',
-            "    void go(Sorter one) { one.take('Blue__c'); Sorter.share('Blue__c'); }",
+            "    void go(Sorter one) { one.take('Blue__c'); one.pick('cold'); Sorter.share('Blue__c'); }",
             '}',
           ],
         },
@@ -97,6 +100,8 @@ describe('a list or a set that a variable of a class holds', () => {
       ofsome: ['green'],
       ofcopied: ['grey'],
       ofother: ['red'],
+      // Of what no call makes, no object holds anything.
+      ofchosen: ['blue'],
     });
   });
 
@@ -216,6 +221,38 @@ describe('a list or a set that a variable of a class holds', () => {
     ];
     // The list of another object of that name: which one is not told apart, so neither is followed.
     expect(fieldsRead(hides)).toEqual({ ofheld: [NOT_KNOWN] });
+    // What a method of a package does with the list it is given, no code of the snapshot shows.
+    const handsOn = (variable: string, param: string): string[] => [
+      'class Chest { public pack.Filler shared; }',
+      'static List<String> shared = new List<String>();',
+      "List<String> held = new List<String>{ 'Red__c' };",
+      variable,
+      `void put(${param}) { sorter.shared.addAll(held); }`,
+      read('ofheld', 'held'),
+    ];
+    expect(fieldsRead(handsOn('', 'Chest sorter'))).toEqual({ ofheld: [NOT_KNOWN] });
+    expect(fieldsRead(handsOn('Chest sorter;', ''))).toEqual({ ofheld: [NOT_KNOWN] });
+  });
+
+  it('holds nothing more after null, and what a method put in it before an exception left it', () => {
+    expect(
+      fieldsRead([
+        'List<String> late = null;',
+        `${MAP} lists = null;`,
+        'List<String> left = new List<String>();',
+        "void go() { late = new List<String>{ 'Red__c' }; }",
+        `void key() { lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } }; }`,
+        'void out() { late = null; this.lists = null; }',
+        'void fill(List<String> names, Boolean more) {',
+        "    names.add('Green__c');",
+        "    if (more) { names.add('Blue__c'); throw new DmlException(); }",
+        '}',
+        'void run(Boolean more) { try { fill(left, more); } catch (Exception e) { } }',
+        read('oflate', 'late'),
+        read('ofkey', "lists.get('a')"),
+        read('ofleft', 'left'),
+      ]),
+    ).toEqual({ oflate: ['red'], ofkey: ['red'], ofleft: ['blue', 'green'] });
   });
 
   it('is known whatever the order in which the code stands: a copy, a key, a name in parts', () => {
@@ -231,8 +268,8 @@ describe('a list or a set that a variable of a class holds', () => {
         "void fill() { for (String kind : kinds) lists.put(kind, new List<String>{ 'Blue__c' }); }",
         read('ofparts', 'parts'),
         'List<String> parts = new List<String>();',
-        "void part() { for (String one : halves) parts.add(one + '__c'); }",
-        "List<String> halves = new List<String>{ 'Grey' };",
+        "void part() { for (String one : stems) parts.add(one + '__c'); }",
+        "List<String> stems = new List<String>{ 'Grey' };",
       ]),
     ).toEqual({ ofcopy: ['red'], ofkey: ['blue'], ofparts: ['grey'] });
   });
@@ -367,6 +404,19 @@ describe('a map of texts to lists that a variable of a class holds', () => {
         read('ofb', "lists.get('b')"),
       ]),
     ).toEqual({ ofa: ['red'], ofb: ['blue'] });
+    // No known call makes the method put a list there, so a call reads nothing by the key.
+    expect(
+      fieldsRead(
+        [
+          `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } };`,
+          "public void stow(String kind) { if (kind == 'warm') lists.put('b', new List<String>{ 'Blue__c' }); }",
+          'void use(Swatch__c s, String key) { for (String name : lists.get(key)) s.get(name); }',
+          "void ofa(Swatch__c s) { use(s, 'a'); }",
+          "void ofb(Swatch__c s) { use(s, 'b'); }",
+        ],
+        { Deeper: ['public class Deeper {', "    void go(Sorter one) { one.stow('cold'); }", '}'] },
+      ),
+    ).toEqual({ ofa: ['red'] });
     // Nothing that a key without a list would give is put into another list.
     expect(
       fieldsRead([
@@ -557,6 +607,13 @@ describe('a variable of a class that other code can fill', () => {
         Chest: ['public class Chest { public List<String> hidden = new List<String>(); }'],
       }),
     ).toEqual({ ...known, ofopen: [NOT_KNOWN], ofshared: [NOT_KNOWN], ofhanded: [NOT_KNOWN], oftested: [NOT_KNOWN] });
+    // Also of a class that extends one that extends it.
+    expect(
+      fieldsRead(members, {
+        Straw: ['public virtual class Straw extends Sorter { }'],
+        Husks: ['public class Husks extends Straw { void go(String name) { handed.add(name); } }'],
+      }),
+    ).toEqual({ ...known, ofhanded: [NOT_KNOWN] });
   });
 
   it('is not followed where it is a property, global or offered by an annotation', () => {
