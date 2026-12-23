@@ -920,6 +920,15 @@ describe('a text of Apex', () => {
     ]);
   });
 
+  it('is not known where nothing is left of a part that is given without a place, and white space can have gone', () => {
+    const at = { line: 7, column: 1 };
+    const param = holeText(undefined, 'text', 0);
+    const written: Text = [...param, ...param, ...literalText(at, 'Red')];
+    const [cut = []] = changedAs(changedAs([written], ['trimmed-start', 'trimmed-end']), [{ end: ' Red' }]);
+    // Java leaves `Red`: `trim` takes the white space that the end starts with.
+    expect(usedAt([cut], at, [[literalText(at, ' ')]]).map(known)).toEqual([undefined]);
+  });
+
   it('stands at the argument beside an item of a variable of which a change leaves nothing', () => {
     const at = { line: 7, column: 1 };
     const places = [
@@ -930,9 +939,7 @@ describe('a text of Apex', () => {
     const texts = [0, 1].map((param): Text => [...item, ...holeText(undefined, 'text', param)]);
     const given = [[literalText({ line: 1, column: 1 }, ' Red')], [literalText({ line: 1, column: 1 }, ' Blue')]];
     const made = usedAt(changedAs(texts, ['trimmed-start']), at, given, [], undefined, () => [listOf([[]])], places);
-    expect(made.map(([first]) => first)).toEqual(
-      places.map((place) => ({ k: 'hole', at: place, of: 'text', trims: 'start' })),
-    );
+    expect(made.map(([first]) => first)).toEqual(places.map((place) => ({ k: 'hole', at: place, of: 'text' })));
   });
 
   it('places a part that a branch does not know where the value enters a text', () => {
