@@ -14,7 +14,9 @@
   a loop holds at most 16 forms of texts, and at most 1,024 texts of one form, so it holds each item that a record of
   custom metadata gives a list, also of a list of more than 15 of them; and
   [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 1, 2 and 7: a method that adds to the list it
-  is handed is followed too, the list then holds what the method adds, and a map of lists is handed on as a list is
+  is handed is followed too, the list then holds what the method adds, and a map of lists is handed on as a list is; and
+  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 4: a later round of a loop is
+  read, so a list that it changes gives the items it holds then, and no longer also a part that is not known
 
 ## Context
 

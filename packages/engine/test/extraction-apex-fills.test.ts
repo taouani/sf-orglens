@@ -1,58 +1,19 @@
 /**
  * A method that adds to a list, or to the lists of a map, that it is handed: what the caller holds after the call, and
- * what a method makes of a map it is handed (decision record 0231). Every test asks which fields of `Swatch__c` a
- * method reads by a name in a text.
+ * what a method makes of a map it is handed (decision record 0231).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
-import { ApexSource } from './helpers/written-source.ts';
+import { fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
 
 let reader: ApexReader;
 beforeAll(async () => {
   reader = await loadApexReader();
 });
 
-/** What a method reads besides, where a text it reads a field by is not known. */
-const NOT_KNOWN = '(a field that is not known)';
-
-/**
- * The fields of `Swatch__c` that each method of a class reads by a name in a text, by the name of the method, those of
- * a class besides `Sorter` with the name of the class in front. A method that reads none is left out.
- */
-const fieldsRead = (
-  members: readonly string[],
-  more: Readonly<Record<string, readonly string[]>> = {},
-): Record<string, string[]> => {
-  const source = new ApexSource();
-  source.object('Swatch__c', '<label>Swatch</label>');
-  for (const field of ['Red__c', 'Blue__c', 'Green__c', 'Grey__c'])
-    source.field('Swatch__c', field, '<type>Text</type>');
-  source.object('Tint_Rule__mdt', '<label>Tint Rule</label>');
-  for (const field of ['Of__c', 'Aim__c', 'Hue__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
-  source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c', Hue__c: 'warm' });
-  source.metadataRecord('Tint_Rule', 'Cold', { Of__c: 'Swatch__c', Aim__c: 'Blue__c', Hue__c: 'cold' });
-  source.metadataRecord('Tint_Rule', 'Mild', { Of__c: 'Account', Aim__c: 'Green__c', Hue__c: 'warm' });
-  source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
-  for (const [name, lines] of Object.entries(more)) source.apexClass(name, [...lines, ''].join('\n'));
-  const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
-  expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
-  const read: Record<string, string[]> = {};
-  for (const component of analysis.components) {
-    const [, holder, method] = /^ApexClass:([a-z]+)#method:([a-z0-9]+)\(/.exec(component.key) ?? [];
-    if (holder === undefined || method === undefined) continue;
-    const fields = component.references.flatMap((reference) => {
-      if (reference.attrs?.['via'] !== 'text') return [];
-      // A text that is not known is a `possible` reference to the object.
-      if (reference.to === 'CustomObject:swatch__c' && reference.confidence === 'possible') return [NOT_KNOWN];
-      const field = /^CustomField:swatch__c\.(.+)__c$/.exec(reference.to ?? '')?.[1];
-      return field === undefined ? [] : [field];
-    });
-    if (fields.length > 0) read[holder === 'sorter' ? method : `${holder}.${method}`] = [...new Set(fields)].sort();
-  }
-  return read;
-};
+const fieldsRead = (members: readonly string[], more?: Readonly<Record<string, readonly string[]>>) =>
+  fieldsReadBy(reader, members, more);
 
 const MAP = 'Map<String, List<String>>';
 /** Reads the field of each name of a list. */
@@ -230,7 +191,7 @@ describe('a method that adds to a list it is handed', () => {
           `for (Integer i = 0; i < 2; i++) { ${each('all')} show(s, all); } for (String one : new List<String>{ 'x', 'y' }) show(s, all);`,
           "'Grey__c'",
         ),
-        // A later round reads what this one adds, which is not known where the loop is read once.
+        // A later round reads what this one adds (decision record 0232).
         'void later(Swatch__c s) {',
         '    List<String> all = new List<String>();',
         "    for (String one : new List<String>{ 'Red__c', 'Blue__c' }) {",
@@ -239,7 +200,7 @@ describe('a method that adds to a list it is handed', () => {
         '    }',
         '}',
       ]),
-    ).toEqual({ rounds: ['blue', 'red'], anew: ['blue', 'red'], shown: ['grey'], later: [NOT_KNOWN] });
+    ).toEqual({ rounds: ['blue', 'red'], anew: ['blue', 'red'], shown: ['grey'], later: ['blue', 'red'] });
   });
 
   it('leaves what the rounds of a loop did before the one in which the method ends', () => {
@@ -432,12 +393,14 @@ describe('an exception that leaves a method that is handed a list or a map', () 
         `static void adds(List<String> into, Swatch__c s) { if (s.Name == null) { into.add('Red__c'); ${FAIL} } into.add('Blue__c'); }`,
         list('added', tried('adds(all, s);')),
         list('notadded', 'adds(all, s);'),
-        // In a later round of a loop, the code goes on with what an exception leaves too, as where the statements of the
-        // method stand in the loop: whether the exception leaves the loop is not looked at.
+        // An exception that leaves the loop leaves the code after it too. One that a clause in the loop takes does not.
         `static void addOr(${MAP} into, Swatch__c s) { if (s.Name == null) { into.get('a').add('Red__c'); ${FAIL} } into.get('a').add('Green__c'); }`,
         `void inside(Swatch__c s) { ${MAP} lists = new ${MAP}(); ${tried(
           `for (Integer i = 0; i < 2; i++) { if (lists.containsKey('a')) addOr(lists, s); else lists.${BLUE} } ${each("lists.get('a')")}`,
         )} }`,
+        `void taken(Swatch__c s) { ${MAP} lists = new ${MAP}(); for (Integer i = 0; i < 2; i++) { ${tried(
+          `if (lists.containsKey('a')) addOr(lists, s); else lists.${BLUE}`,
+        )} } ${each("lists.get('a')")} }`,
         // Of two lists, the method added to one by then.
         `static void apart(List<String> one, List<String> two, Swatch__c s) { if (s.Name == null) { one.add('Red__c'); ${FAIL} } two.add('Blue__c'); }`,
         list('first', tried('apart(all, new List<String>(), s);')),
@@ -452,7 +415,8 @@ describe('an exception that leaves a method that is handed a list or a map', () 
       surely: ['red'],
       added: ['blue', 'red'],
       notadded: ['blue'],
-      inside: ['blue', 'green', 'red'],
+      inside: ['blue', 'green'],
+      taken: ['blue', 'green', 'red'],
       first: ['red'],
       second: ['blue'],
     });
@@ -788,7 +752,7 @@ describe('a method that adds to the lists of a map it is handed', () => {
     });
   });
 
-  it('says that a list is not known that a later round copies from a key the call adds to', () => {
+  it('copies in a later round what the call added to the other key by then', () => {
     expect(
       fieldsRead([
         `static void copy(${MAP} into) {`,
@@ -803,7 +767,7 @@ describe('a method that adds to the lists of a map it is handed', () => {
           "'b'",
         ),
       ]),
-    ).toEqual({ once: ['blue'], twice: [NOT_KNOWN, 'blue'] });
+    ).toEqual({ once: ['blue'], twice: ['blue', 'red'] });
   });
 
   it('reads at each call what a method makes of the lists of a map it is handed', () => {
@@ -843,8 +807,8 @@ describe('a method that adds to the lists of a map it is handed', () => {
       further: ['blue'],
       before: ['blue'],
       query: ['green'],
-      soon: [NOT_KNOWN],
-      sooner: [NOT_KNOWN, 'grey'],
+      soon: ['red'],
+      sooner: ['grey', 'red'],
       unknown: [NOT_KNOWN],
     });
   });

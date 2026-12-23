@@ -244,6 +244,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0229](0229-a-lightning-email-template-names-objects-by-name-and-an-asset-file.md)  | A Lightning email template names an object by its name, and a template names an asset file in its body                   | Accepted                                                               |            |
 | [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)          | A value that the code gives a query chooses the records of custom metadata                                               | Accepted                                                               |            |
 | [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)                       | A method adds to a list or a map of lists of texts that it is handed                                                     | Accepted                                                               |            |
+| [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md)                | A loop is read again with what an earlier round left                                                                     | Accepted                                                               |            |
 
 ## Writing a record
 

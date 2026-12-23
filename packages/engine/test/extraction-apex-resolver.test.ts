@@ -5610,7 +5610,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('reads a list a method copies, keeps the rule of 0091 for a list it changes, and minds a later round (decision record 0219)', () => {
+  it('reads a list a method copies, keeps the rule of 0091 for a list it changes, and reads a later round (decision records 0219 and 0232)', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Cinder',
@@ -5679,9 +5679,9 @@ describe('the resolver of Apex', () => {
       // A call by the name of the class and one on `this` hand on a list the member follows.
       'cinder#method:named() 25:45 reads CustomField:invoice__c.amount__c probable',
       'cinder#method:named() 26:45 reads CustomField:invoice__c.status__c probable',
-      // A later round of the loop around goes through more items: the variable is also a text that is not known.
+      // A later round of the loop around goes through the items that a round adds, too.
       'cinder#method:nested() 31:46 reads CustomField:invoice__c.amount__c probable',
-      'cinder#method:nested() 33:67 reads CustomObject:invoice__c possible',
+      'cinder#method:nested() 34:21 reads CustomField:invoice__c.status__c probable',
       'cinder#method:run() 19:43 reads CustomField:invoice__c.amount__c probable',
       'cinder#method:run() 21:33 reads CustomField:invoice__c.status__c probable',
       'cinder#method:scan(list<string>) 8:47 reads CustomField:invoice__c.name probable',
@@ -5692,7 +5692,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('reports at the call a list the caller does not follow, and a list a later round changes (decision record 0219)', () => {
+  it('reports at the call a list the caller does not follow, and the items a later round finds (decision records 0219 and 0232)', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Ash',
@@ -5802,16 +5802,16 @@ describe('the resolver of Apex', () => {
     expect(byMember(analysis)).toEqual([
       // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
       'ash#ctor:(list<string>) 3:90 reads CustomObject:invoice__c possible',
-      // A copy of a list that a loop around the loop adds to: a later round goes through more items.
+      // A copy of a list that a loop around the loop adds to: a later round goes through its items too.
       'ash#method:copied() 29:46 reads CustomField:invoice__c.amount__c probable',
-      'ash#method:copied() 31:85 reads CustomObject:invoice__c possible',
+      'ash#method:copied() 32:21 reads CustomField:invoice__c.status__c probable',
       // A list the caller does not follow, or lets go before the call, is a part that is not known where the call
       // gives it, which the caller reports. A list the call gives as `null` holds no item: `none` reports nothing.
       'ash#method:described(invoice__c) 10:22 reads CustomObject:invoice__c possible',
       'ash#method:printed(invoice__c) 15:22 reads CustomObject:invoice__c possible',
-      // A call in a loop that adds to the list after it hands on the items of the first round and more.
+      // A call in a loop that adds to the list after it hands on in a later round what the loop added by then.
       'ash#method:rounds(invoice__c) 22:46 reads CustomField:invoice__c.amount__c probable',
-      'ash#method:rounds(invoice__c) 24:26 reads CustomObject:invoice__c possible',
+      'ash#method:rounds(invoice__c) 25:21 reads CustomField:invoice__c.status__c probable',
       // Code outside the snapshot can override an overriding method of a global class too.
       'porch#method:call() 6:48 reads CustomObject:invoice__c possible',
       'porch#method:call() 6:65 reads CustomObject:invoice__c probable',
@@ -5851,7 +5851,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('minds the lists of a map a later round changes, not a list each round makes anew (decision record 0219)', () => {
+  it('finds in a later round what a list of a map holds by then, not a list each round makes anew (decision records 0219 and 0232)', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Kettle',
@@ -5890,13 +5890,13 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A list of a map that the loop adds to after the call, or after a loop through it: a later round has more items.
+      // A list of a map that the loop adds to after the call, or after a loop through it: a later round finds the item too.
       'kettle#method:bykey(invoice__c) 7:105 reads CustomField:invoice__c.amount__c probable',
-      'kettle#method:bykey(invoice__c) 9:28 reads CustomObject:invoice__c possible',
+      'kettle#method:bykey(invoice__c) 10:38 reads CustomField:invoice__c.status__c probable',
       // A list the loop makes anew in each round has the items of the first, and `null`, also cast, holds none.
       'kettle#method:fresh(list<invoice__c>) 22:50 reads CustomField:invoice__c.amount__c probable',
       'kettle#method:through(invoice__c) 14:105 reads CustomField:invoice__c.amount__c probable',
-      'kettle#method:through(invoice__c) 16:71 reads CustomObject:invoice__c possible',
+      'kettle#method:through(invoice__c) 17:38 reads CustomField:invoice__c.status__c probable',
     ]);
   });
 

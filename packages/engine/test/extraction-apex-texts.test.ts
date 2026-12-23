@@ -27,7 +27,10 @@ import {
   MOST_PIECES,
   MOST_TEXTS,
   nameIn,
+  ofChanging,
   ofEveryRound,
+  ofGrowing,
+  ofRounds,
   paramList,
   placed as placedAt,
   reshaped,
@@ -136,6 +139,51 @@ describe('a text of Apex', () => {
     // Where the member is reported, the list is a parameter its calls may give, as a text of the parameter is.
     expect(separated([argList(0)], comma).map(shown)).toEqual(['?']);
     expect(itemsOf([argList(1)])).toEqual([argText('text', 1)]);
+  });
+
+  it('is, in a later round of a loop, what the rounds before it left, where that can name more (decision record 0232)', () => {
+    const at = (column: number, value: string): Text => literalText({ line: 1, column }, value);
+    const [red, blue, comma] = [at(1, 'Red__c'), at(20, 'Blue__c'), at(40, ', ')];
+    // A text that the loop gives a variable: another one, and none where it is the one before or holds no word.
+    expect(ofChanging([red], [red, blue])).toEqual([red, blue]);
+    expect(ofChanging([red], [red])).toBeUndefined();
+    expect(ofChanging([at(1, '')], [comma])).toBeUndefined();
+    expect(ofChanging([red], [comma, blue])).toEqual([red, blue]);
+    // The same characters under a condition are another text, and so are the same at another place.
+    const warm: Condition = { param: 0, is: true, values: ['warm'], folded: false };
+    expect(ofChanging(under([red], [warm]), [red])).toHaveLength(1);
+    expect(ofChanging([red], [at(30, 'Red__c')])).toHaveLength(2);
+    // Of a text the loop only adds to, one more word: not the same word after itself. A dot is of the word.
+    const pair = joined([red], joined([comma], [red]));
+    expect(ofGrowing([red], [red, ...pair])).toBeUndefined();
+    expect(ofGrowing([red], [red, ...joined([red], joined([comma], [blue]))])).toHaveLength(2);
+    expect(ofGrowing([red, blue], joined([red], joined([at(50, '.')], [blue])))).toHaveLength(3);
+    expect(ofGrowing([red], under([red], [warm]))).toHaveLength(1);
+    // A part that is not known is a word, or a part of the one it stands in.
+    expect(ofGrowing([red], [holeText({ line: 1, column: 60 }, 'text')])).toHaveLength(2);
+    // More texts than are followed are more too.
+    const many = Array.from({ length: MOST_TEXTS }, (_, index) => at(100 * (index + 1), `F${String(index)}__c`));
+    expect(ofChanging(many, [red])?.map(known)).toHaveLength(MOST_TEXTS);
+  });
+
+  it('is, in a later round of a loop, a list with each item that the rounds before it added once (decision record 0232)', () => {
+    const at = (column: number, value: string): Text => literalText({ line: 1, column }, value);
+    const [red, blue] = [at(1, 'Red__c'), at(20, 'Blue__c')];
+    const names = (list: readonly Text[] | undefined): (string | undefined)[][] | undefined =>
+      list?.map((way) => itemsOf([way]).map((item) => known(item)));
+    const none: Text[] = [[]];
+    const one = appended(none, [red]);
+    // The ways a list can be are one: which items stand together changes no name.
+    const both = ofRounds(one, appended(one, [blue]));
+    expect(names(both)).toEqual([['Red__c', 'Blue__c']]);
+    expect(names(ofRounds(none, either([one, appended(none, [blue])])))).toEqual([['Red__c', 'Blue__c']]);
+    // The items are the same after another round, in whatever order and however often it adds them.
+    expect(ofRounds(both ?? [], appended(appended(none, [blue]), [blue]))).toBeUndefined();
+    expect(names(appended(both ?? [], [red, blue]))).toEqual([['Red__c', 'Blue__c']]);
+    expect(names(appended(both ?? [], [at(30, 'Grey__c')]))).toEqual([['Red__c', 'Blue__c', 'Grey__c']]);
+    // A way that is made under a condition stays one of its own.
+    const warm: Condition = { param: 0, is: true, values: ['warm'], folded: false };
+    expect(names(ofRounds(one, under(appended(none, [blue]), [warm])))).toEqual([['Red__c'], ['Blue__c']]);
   });
 
   it('stands where a member uses it, when it is a constant or what a method gives, with what the call gives', () => {

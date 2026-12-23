@@ -323,9 +323,21 @@ const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && pie
  * with `ITEM` before each of its items, so that an empty text is a list of no item and `[ITEM]` one of an empty item.
  */
 export function appended(list: Texts, item: Texts): Texts {
-  return joined(
-    list,
-    distinct(item).map((text): Text => [ITEM, ...text]),
+  const items = distinct(item);
+  const after = (ways: Texts, more: Texts): Texts =>
+    joined(
+      ways,
+      more.map((text): Text => [ITEM, ...text]),
+    );
+  if (!list.some((way) => HELD_ITEMS.has(way))) return after(list, items);
+  // A list of a later round that holds the item already is as it was: a round adds no name to it that way.
+  const keys = items.map(itemKey);
+  return distinct(
+    list.flatMap((way) => {
+      const held = HELD_ITEMS.get(way);
+      const more = held === undefined ? items : items.filter((_, index) => !held.has(keys[index] ?? ''));
+      return [...(more.length < items.length ? [way] : []), ...(more.length > 0 ? after([way], more) : [])];
+    }),
   );
 }
 
@@ -353,6 +365,91 @@ function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[
   }
   const [before = [], ...items] = parts;
   return { before, items };
+}
+
+/** What tells a text apart, such as an item of a list, with the conditions it is made under. */
+const itemKey = (item: Text): string => JSON.stringify([keyOf(item), conditionsOf(item).map(conditionKey).sort()]);
+
+/** The items of each way of a list that `ofRounds` gave, by `itemKey`. */
+const HELD_ITEMS = new WeakMap<Text, ReadonlySet<string>>();
+
+/**
+ * A list of texts as a later round of a loop can find it: `before`, what an earlier round found, with every item that
+ * the rounds until now put in it, `after` (decision record 0232). The ways that are made under the same conditions are
+ * one, with each item once: which items go together, and how often, changes no name. Gives nothing where `before` holds
+ * all of it.
+ */
+export function ofRounds(before: Texts, after: Texts): Texts | undefined {
+  const [held, all] = [waysOf(before), waysOf([...before, ...after])];
+  const count = (ways: ReturnType<typeof waysOf>): number =>
+    [...ways.values()].reduce((sum, way) => sum + 1 + way.items.size, 0);
+  if (count(all) === count(held)) return undefined;
+  return distinct(
+    [...all.values()].map(({ start, items }) => {
+      const way = [...start, ...[...items.values()].flatMap((item) => [ITEM, ...item])];
+      HELD_ITEMS.set(way, new Set(items.keys()));
+      return way;
+    }),
+  );
+}
+
+/**
+ * A text as a later round of a loop can find it: `ofRounds` of a text. One that holds no word, such as a comma that
+ * stands before every item but the first, does not count: it names nothing.
+ */
+export function ofChanging(before: Texts, after: Texts): Texts | undefined {
+  const held = new Set(before.map(itemKey));
+  const more = after.filter((text) => !held.has(itemKey(text)) && wordsOf(text).length > 0);
+  return more.length === 0 ? undefined : either([before, more]);
+}
+
+/**
+ * A text that a loop only adds to, as a later round can find it: `ofRounds` of such a text (decision record 0232). It
+ * grows with every round, and names nothing more once it holds no word that an earlier round did not.
+ */
+export function ofGrowing(before: Texts, after: Texts): Texts | undefined {
+  const held = new Set(before.flatMap(wordsOf));
+  return after.flatMap(wordsOf).every((word) => held.has(word)) ? undefined : either([before, after]);
+}
+
+/**
+ * The words of a text, such as `Owner.Name`, each with the places of its characters and the conditions of the text. A
+ * part that is not known belongs to the word it stands in.
+ */
+function wordsOf(text: Text): string[] {
+  const conditions = conditionsOf(text).map(conditionKey).sort().join();
+  const words: string[] = [];
+  let word = '';
+  const end = (): void => {
+    if (word !== '') words.push(`${word}${conditions}`);
+    word = '';
+  };
+  for (const piece of bare(text)) {
+    if (piece.k === 'hole') word += JSON.stringify(piece);
+    else {
+      const line = String(piece.at?.line);
+      for (let index = 0; index < piece.text.length; index += 1) {
+        const character = piece.text.charAt(index);
+        if (!/[\w.]/.test(character)) end();
+        else word += `${character}${line}:${String(piece.columns?.[index] ?? piece.at?.column)} `;
+      }
+    }
+  }
+  end();
+  return words;
+}
+
+/** The ways of a list, those under the same conditions as one, with the items of each by `itemKey`. */
+function waysOf(list: Texts): Map<string, { readonly start: Text; readonly items: Map<string, Text> }> {
+  const ways = new Map<string, { readonly start: Text; readonly items: Map<string, Text> }>();
+  for (const text of list) {
+    const { before: start, items } = partsOf(text);
+    const key = JSON.stringify([start, conditionsOf(text).map(conditionKey).sort()]);
+    const way = ways.get(key) ?? { start, items: new Map<string, Text>() };
+    for (const item of items) way.items.set(itemKey(item), item);
+    ways.set(key, way);
+  }
+  return ways;
 }
 
 /**
