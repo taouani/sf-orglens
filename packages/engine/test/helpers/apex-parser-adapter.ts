@@ -156,6 +156,7 @@ import {
 } from '@apexdevtools/apex-parser';
 import type {
   ApexReader,
+  BoundCondition,
   Condition,
   Declared,
   Declarator,
@@ -510,8 +511,11 @@ function literalText(value: ValueContext): string | undefined {
   return text === undefined || text.includes('\\') ? undefined : text;
 }
 
-/** One condition of a `WHERE`, where it compares a field named alone with texts or with `TRUE` or `FALSE`. */
-function conditionOf(ctx: FieldExpressionContext): Condition | undefined {
+/**
+ * One condition of a `WHERE`, where it compares a field named alone with texts, with `TRUE` or `FALSE` or with what an
+ * expression of the code gives.
+ */
+function conditionOf(ctx: FieldExpressionContext): Condition | BoundCondition | undefined {
   const names = all(one(ctx, FieldNameContext), SoqlIdContext);
   const [only] = names;
   const value = one(ctx, ValueContext);
@@ -522,6 +526,8 @@ function conditionOf(ctx: FieldExpressionContext): Condition | undefined {
     const holds = operator === '=';
     const flag = literalOf(value, ApexLexer.BooleanLiteral);
     if (flag !== undefined) return { field, holds, values: [flag.toLowerCase()], ofBoolean: true };
+    const bind = one(value, BoundExpressionContext);
+    if (bind !== undefined) return { field, holds, bind: expression(one(bind, ExpressionContext)) };
     const text = literalText(value);
     return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
   }
@@ -548,30 +554,35 @@ function unwrapped(ctx: WhereConditionalExpressionContext): WhereConditionalExpr
 /**
  * The conditions of a `WHERE` that every record of the query meets (decision record 0223), as the reader of the
  * engine gives them: its only condition, or those it joins with `AND`, with brackets around one condition or around
- * the whole clause read as if they were not there.
+ * the whole clause read as if they were not there. Those that compare a field with what the code gives are apart.
  */
-function conditionsOf(ctx: QueryContext | SubQueryContext): Condition[] {
+function conditionsOf(ctx: QueryContext | SubQueryContext): Pick<Query, 'conditions' | 'bound'> {
+  const conditions: Condition[] = [];
+  const bound: BoundCondition[] = [];
   let clause = one(one(ctx, WhereClauseContext), WhereLogicalExpressionContext);
   let joined: WhereConditionalExpressionContext[] = [];
   while (clause !== undefined) {
     const said = words(clause);
-    if (said.includes('not') || said.includes('or')) return [];
+    if (said.includes('not') || said.includes('or')) return { conditions, bound };
     joined = all(clause, WhereConditionalExpressionContext).map(unwrapped);
     const [only] = joined;
     // Brackets around the whole clause.
     clause = joined.length === 1 ? one(only, WhereLogicalExpressionContext) : undefined;
   }
-  return joined.flatMap((part) => {
+  for (const part of joined) {
     const compared = one(one(part, WhereFieldExpressionContext), FieldExpressionContext);
     const condition = compared === undefined ? undefined : conditionOf(compared);
-    return condition === undefined ? [] : [condition];
-  });
+    if (condition === undefined) continue;
+    if ('bind' in condition) bound.push(condition);
+    else conditions.push(condition);
+  }
+  return { conditions, bound };
 }
 
 function query(ctx: QueryContext | SubQueryContext | undefined): Query {
   const parts = emptyParts();
   if (ctx === undefined) {
-    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [] };
+    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [], bound: [] };
   }
   const fromList = one(ctx, FromNameListContext);
   const alias = one(fromList, SoqlIdContext);
@@ -582,7 +593,7 @@ function query(ctx: QueryContext | SubQueryContext | undefined): Query {
     ...parts,
     gives: givesOf(ctx),
     mode: modeOf(ctx),
-    conditions: conditionsOf(ctx),
+    ...conditionsOf(ctx),
   };
 }
 

@@ -455,6 +455,25 @@ describe('how a statement of Apex runs', () => {
     ]);
   });
 
+  it('marks such a word also of a method that is worked out while a statement of another is read (record 0230)', () => {
+    // Whether the calls of `a` give it all it is given is asked while its query is read, and that reads `b`, which
+    // calls it. Whether those of `b` do is asked while the query of `a` is read again for the call, and that reads `c`.
+    expect(
+      modes(
+        "    void a(String f) { Database.query('SELECT ' + f + ' FROM Invoice__c WITH USER_MODE'); }",
+        "    void b(String f) { a(f); Database.query('SELECT ' + f + ' FROM Invoice__c WITH USER_MODE'); }",
+        "    void c(String f) { b(f); Database.query('SELECT ' + f + ' FROM Invoice__c WITH USER_MODE'); }",
+        '    void d() {',
+        "        c('Amount__c');",
+        '    }',
+      ).filter((one) => one.startsWith('6:')),
+    ).toEqual([
+      '6:12 reads CustomField:invoice__c.amount__c user user-mode 2:78',
+      '6:12 reads CustomField:invoice__c.amount__c user user-mode 3:84',
+      '6:12 reads CustomField:invoice__c.amount__c user user-mode 4:84',
+    ]);
+  });
+
   it('takes a search that Search runs with AccessLevel, and a check of each object it returns', () => {
     expect(
       modes(

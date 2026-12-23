@@ -259,6 +259,11 @@ export interface Query {
    * nothing here, and neither does a clause that joins its conditions with `OR` or starts with `NOT`.
    */
   readonly conditions: readonly Condition[];
+  /**
+   * Those of the same conditions that compare the field by `=`, `!=` or `<>` with what an expression of the code gives,
+   * as `Kind__c = :kind` (decision record 0230).
+   */
+  readonly bound: readonly BoundCondition[];
 }
 
 /** A condition of a `WHERE` on one field of the object of the query, with what it compares the field with. */
@@ -273,6 +278,14 @@ export interface Condition {
   readonly values: readonly string[];
   /** Whether the value is `TRUE` or `FALSE`, and no text. */
   readonly ofBoolean: boolean;
+}
+
+/** A condition of a `WHERE` that compares a field with what an expression of Apex after a colon gives. */
+export interface BoundCondition {
+  readonly field: Name;
+  /** Whether the field is to hold the value (`=`) or not (`!=`, `<>`). */
+  readonly holds: boolean;
+  readonly bind: Expr;
 }
 
 export interface TypeOf {

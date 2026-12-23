@@ -1094,9 +1094,12 @@ known where a record gives it a value of no type. Its type in the code stays not
 methods of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are read as of a
 text (decision record 0224). Where a query in brackets gives the records, they are those that can meet the conditions of
 its `WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal
-value (decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)). A query in
-a text, and any other condition, gives every record. Such a name is `probable` at most, and a part of a text that is not
-known is a `possible` reference to its object. A name that no file of the snapshot, no description of the org and no
+value (decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)), or by `=`
+or `!=` with a value the code writes elsewhere or hands the method, as `WHERE Kind__c = :kind`. The records that a
+method gives back are then those that the call asks for (decision record
+[0230](adr/0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)). A query in a text, and any other
+condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
+reference to its object. A name that no file of the snapshot, no description of the org and no
 object of the model of the standard objects defines, and an object that not every org has, are `probable`. So is what
 the code reads of a record behind a relationship that can lead to several objects, such as `Owner` of a case, which is
 taken for the one the short lists name where the model names it among them, and is not followed otherwise (decision
