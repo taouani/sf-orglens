@@ -87,6 +87,7 @@ import {
   argList,
   argText,
   charsBeside,
+  cutAtCall,
   holdsParam,
   itemKey,
   holePlaces,
@@ -99,6 +100,7 @@ import {
   mapped,
   movedTo,
   nameIn,
+  placeBeside,
   placed,
   reshaped,
   separated,
@@ -7356,9 +7358,14 @@ class Resolver implements ApexResolver {
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
-        const slots = use.slots.map((slot) =>
+        const made = use.slots.map((slot) =>
           slot === undefined ? undefined : usedAt(slot, at.at, given, shown, stands),
         );
+        // A part that stands for the texts that are not followed is the call's to report, and not the method's.
+        const place = placeBeside(made, at.at);
+        const slots = made.map((slot) => (slot === undefined || place === undefined ? slot : cutAtCall(slot, place)));
+        // Where a parameter of the caller stands there, it is not known whatever a call gives the parameter.
+        if (place !== undefined && slots.some((slot, index) => slot !== made[index])) ctx.blocked?.add(placeKey(place));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
         if (ctx.uses !== undefined) {

@@ -279,6 +279,19 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
+/** The first place in texts that is not `at`. */
+export const placeBeside = (all: readonly (Texts | undefined)[], at: Pos): Pos | undefined => {
+  for (const texts of all) {
+    for (const text of texts ?? []) {
+      const beside = text.find(
+        ({ at: place }) => place !== undefined && !(place.line === at.line && place.column === at.column),
+      );
+      if (beside !== undefined) return beside.at;
+    }
+  }
+  return undefined;
+};
+
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
   piece.at === undefined && (piece.k === 'chars' || (piece.param === undefined && piece.item !== true));
@@ -1076,6 +1089,17 @@ export function either(all: readonly Texts[]): Texts {
   // A value that every way leaves as it was is that value: it is not told apart again (decision record 0220).
   if (first !== undefined && TOLD_APART.has(first) && all.every((one) => one === first)) return first;
   return distinct(all.flat());
+}
+
+/**
+ * What a call makes of the texts of a method (`usedAt`), where it gives more of them than are followed: the part that is
+ * not known, which stands for the others and has no place, is the call's to report. It stands at `place`, where the call
+ * gives a text.
+ */
+export function cutAtCall(texts: Texts, place: Pos): Texts {
+  const isCut = (piece: Piece): boolean => piece.k === 'hole' && loose(piece);
+  if (!texts.some((text) => text.some(isCut))) return texts;
+  return texts.map((text) => text.map((piece) => (isCut(piece) ? { ...piece, at: place } : piece)));
 }
 
 /**
