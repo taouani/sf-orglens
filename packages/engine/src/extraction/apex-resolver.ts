@@ -104,6 +104,7 @@ import {
   literalText,
   loosened,
   marked,
+  MOST_TEXTS,
   movedTo,
   nameIn,
   placed,
@@ -537,7 +538,8 @@ const OF_STATEMENTS: ReadonlySet<string> = new Set(['soql', 'sosl', 'dml', 'text
 
 /**
  * The texts that name the object of a token or a describe, where they are not one name that is known, as a parameter of
- * a method: a field that a text names of it is one of each object that can go with that text (decision record 0238).
+ * a method, or where the code can give it more than one object: a field that a text names of it is one of each object
+ * that can go with that text (decision record 0238). Everything but a field asks for `object`.
  */
 interface NamedObject {
   readonly named?: Texts;
@@ -563,6 +565,15 @@ const byText = (type: { readonly ofText?: true }): { readonly ofText?: true } =>
 
 /** What names the object of a token or a describe, to give on to what is made from it (decision record 0238). */
 const byName = ({ named }: NamedObject): NamedObject => (named === undefined ? {} : { named });
+
+/** The types of what the describe of an object leads to, of which a text can name the object. */
+type OfObject = Extract<Type, NamedObject & { readonly k: 'objectToken' | 'describe' | 'fields' | 'fieldMap' }>;
+const isOfObject = (type: Type): type is OfObject =>
+  type.k === 'objectToken' || type.k === 'describe' || type.k === 'fields' || type.k === 'fieldMap';
+
+/** Each text that names the object of a token or a describe: also one name that is known, and what is not known. */
+const namesOfObject = ({ object, named }: OfObject): Texts =>
+  named ?? [object === undefined ? holeText(undefined, 'text') : [{ k: 'chars', text: object, at: undefined }]];
 
 /** Whether only a text names the object of a record, a list of records, a token or a describe (decision record 0157). */
 const textOnly = (type: Type): boolean =>
@@ -4037,7 +4048,7 @@ class Resolver implements ApexResolver {
     at?: { readonly a: Expr; readonly b: Expr },
     conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
   ): Value {
-    const type = this.eitherType(a.type, b.type);
+    const type = this.eitherType(a.type, b.type, conditions);
     // A text where either is one: what the other is not known of stands where it is. Each is made under the conditions
     // of its way (decision record 0170).
     const texts =
@@ -4057,10 +4068,15 @@ class Resolver implements ApexResolver {
   /**
    * The type of a value of one of two types: where one is `null`, the other. Of two objects of classes, the closest
    * class or interface both are of, as `Shape` of `flag ? new Square() : new Circle()`. Of an object of a class and
-   * a value of another type, or of no known type, the class is not known. Otherwise the first type that says
+   * a value of another type, or of no known type, the class is not known. Of two tokens or describes, the texts that
+   * name the object of either, each under the conditions of its way (`NamedObject`). Otherwise the first type that says
    * something.
    */
-  private eitherType(a: Type, b: Type): Type {
+  private eitherType(
+    a: Type,
+    b: Type,
+    conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
+  ): Type {
     if (isNull(a)) return b;
     if (isNull(b)) return a;
     if (a.k === 'instance' && b.k === 'instance') {
@@ -4085,31 +4101,44 @@ class Resolver implements ApexResolver {
     if (b.k === 'record' && b.names !== undefined) return a.k === 'record' ? a : { k: 'record', object: b.object };
     // A list of such records, as a query gives it (decision record 0223), holds the records of both ways.
     if (a.k === 'list' && b.k === 'list' && (Resolver.ofNamed(a.of) || Resolver.ofNamed(b.of))) {
-      return { ...a, of: this.eitherType(a.of, b.of) };
+      return { ...a, of: this.eitherType(a.of, b.of, conditions) };
     }
     const chosen = says(a) ? a : b;
     const other = chosen === a ? b : a;
     // Where the other way names the same object in the code, the code says which object it is (decision record 0157).
-    const named = textOnly(chosen) && !textOnly(other) && Resolver.objectOf(other) === Resolver.objectOf(chosen);
+    const isWritten = textOnly(chosen) && !textOnly(other) && Resolver.objectOf(other) === Resolver.objectOf(chosen);
     // The type of one way says nothing of the records the other way gives.
-    return Resolver.unnamed(named ? textMarked(chosen, false) : chosen);
-  }
-
-  /** Whether a type is of a record of a custom metadata type that is one of some named records. */
-  private static ofNamed(type: Type): boolean {
-    return type.k === 'record' && type.names !== undefined;
+    const type = Resolver.unnamed(isWritten ? textMarked(chosen, false) : chosen);
+    if (!isOfObject(type) || !isOfObject(a) || !isOfObject(b) || a.k !== b.k) return type;
+    if (a.named === undefined && b.named === undefined && a.object === b.object) return type;
+    return {
+      ...type,
+      named: eitherText([under(namesOfObject(a), conditions[0]), under(namesOfObject(b), conditions[1])]),
+    };
   }
 
   /**
-   * A type without the names of the records of a custom metadata type that a list or a map of it holds: what holds
-   * the list or the map can be given other records where the resolver does not see it (decision record 0223). A
-   * record alone keeps its names.
+   * Whether a type is of a record of a custom metadata type that is one of some named records, or of a token or a
+   * describe of an object the code names.
+   */
+  private static ofNamed(type: Type): boolean {
+    if (type.k === 'record') return type.names !== undefined;
+    return isOfObject(type) && (type.named !== undefined || type.object !== undefined);
+  }
+
+  /**
+   * A type without the names of the records of a custom metadata type that a list or a map of it holds: what holds the
+   * list or the map can be given other records where the resolver does not see it (decision record 0223). A record
+   * alone keeps its names. For the same reason a describe in a list can be of another object too (decision record 0238).
    */
   private static unnamed(type: Type, inside = false): Type {
     if (type.k === 'record') {
       if (!inside) return type;
       const { names, asked, ...rest } = type;
       return names === undefined && asked === undefined ? type : rest;
+    }
+    if (isOfObject(type)) {
+      return inside ? { ...type, named: eitherText([namesOfObject(type), [holeText(undefined, 'text')]]) } : type;
     }
     if (type.k === 'list') {
       const of = Resolver.unnamed(type.of, true);
@@ -6869,10 +6898,12 @@ class Resolver implements ApexResolver {
       this.atSink({ k: 'fieldMap', object }, sink, [texts]);
       return this.namedToken(texts, object, sink);
     }
-    // The two are one text for a call that reads the name again: what ties them in the method is the method's.
-    const pairs = pairsOf(named, texts);
-    this.atSink({ k: 'fieldOf' }, sink, [pairs]);
-    return this.namedTokenOf(pairs, sink);
+    // The two are one text for a call that reads the name again: what ties them in the method is the method's. The pairs
+    // of each object are texts of their own, so that as many fields are followed as of one object.
+    const objects = named.length > MOST_TEXTS ? [named] : named.map((one): Texts => [one]);
+    const pairs = objects.map((one) => pairsOf(one, texts));
+    for (const one of pairs) this.atSink({ k: 'fieldOf' }, sink, [one]);
+    return this.namedTokenOf(pairs.flat(), sink);
   }
 
   /**
@@ -6880,7 +6911,8 @@ class Resolver implements ApexResolver {
    * call that reads the names again, and gives a part of either of the two, reports the field.
    */
   private namedTokenOf(pairs: Texts, sink: Name): Value {
-    const found: Value[] = [];
+    // Each field once: two texts can name one object.
+    const found = new Map<string, Value>();
     for (const [first, second] of pairs.map(pairOf)) {
       const object = nameIn(first);
       const field = nameIn(second);
@@ -6889,7 +6921,10 @@ class Resolver implements ApexResolver {
       this.reading(second);
       if ('name' in field) {
         const name = Resolver.named(field.name, sink);
-        if ('name' in object) found.push(this.fieldToken(object.name.text, name, false, 'text'));
+        if ('name' in object) {
+          const field = foldName(`${object.name.text}.${name.text}`);
+          found.set(field, this.fieldToken(object.name.text, name, false, 'text'));
+        }
         // Where the object is a parameter of the member, its calls say what they give.
         else if (!this.silent(object.unknown ?? sink.at)) this.fieldNotKnown(name);
       } else if ('name' in object) {
@@ -6898,8 +6933,8 @@ class Resolver implements ApexResolver {
         this.possible(at ?? sink.at, 'references', object.name.text);
       } else if (!this.methodSays(field.unknown)) this.nameNotKnown(field.unknown, sink, 'field');
     }
-    const [only] = found;
-    return found.length === 1 && only !== undefined
+    const [only] = found.values();
+    return found.size === 1 && only !== undefined
       ? only
       : { type: { k: 'fieldToken', object: undefined, field: undefined, described: false } };
   }
@@ -7280,11 +7315,13 @@ class Resolver implements ApexResolver {
       const texts = item ?? [holeText(sink.at, 'text')];
       this.atSink({ k: 'object' }, sink, [texts]);
       objects.push(...this.objectsNamed(texts, sink));
-      // Which of several items a describe is of is not known.
-      if (value.items?.length === 1) named = Resolver.namesOf(texts);
+      named = Resolver.namesOf(texts);
     }
+    // Which of several items a describe is of is not known.
+    const isOne = value.items?.length === 1;
+    if (!isOne) named = {};
     const [only] = objects;
-    const object = objects.length === 1 ? only : undefined;
+    const object = isOne && objects.length === 1 ? only : undefined;
     // Only the texts name the object (decision record 0157).
     return { type: { k: 'list', of: textMarked({ k: 'describe', object, ...named }, true), coll: 'list' } };
   }

@@ -194,6 +194,8 @@ describe('a field of an object that a text names', () => {
     expect(kinds("b ? 'Swatch__c' : UserInfo.getName()", "'Red__c'")).toEqual([
       ['writes', 'CustomField:swatch__c.red__c'],
     ]);
+    // Two texts that name one object lead to one field.
+    expect(kinds("b ? 'Swatch__c' : 'SWATCH__C'", "'Red__c'")).toEqual([['writes', 'CustomField:swatch__c.red__c']]);
     expect(kinds("b ? 'Swatch__c' : 'Tile__c'", "'Red__c'")).toEqual([
       ['references', 'CustomField:swatch__c.red__c'],
       ['references', 'CustomField:tile__c.red__c'],
@@ -207,6 +209,104 @@ describe('a field of an object that a text names', () => {
         "void go() { use('Swatch__c'); }",
       ]),
     ).toEqual({ go: ['swatch', 'swatch.red'] });
+  });
+});
+
+describe('a field of one of two objects', () => {
+  const GO = "void go(Boolean b) { use(b, 'Swatch__c'); }";
+  const TOKEN = 'Schema.getGlobalDescribe().get(o)';
+
+  it.each([
+    ['tokens', `(b ? ${TOKEN} : Tile__c.SObjectType).getDescribe().fields.getMap()`],
+    ['tokens, the known one first', `(b ? Tile__c.SObjectType : ${TOKEN}).getDescribe().fields.getMap()`],
+    ['tokens, one where the other is `null`', `(${TOKEN} ?? Tile__c.SObjectType).getDescribe().fields.getMap()`],
+    ['describes', `(b ? ${TOKEN}.getDescribe() : Schema.SObjectType.Tile__c).fields.getMap()`],
+    ['maps of fields', `(b ? ${MAP} : Schema.SObjectType.Tile__c.fields.getMap())`],
+    [
+      'lists of describes',
+      `(b ? Schema.describeSObjects(new String[]{ o }) : Schema.describeSObjects(new String[]{ 'Tile__c' }))[0].fields.getMap()`,
+    ],
+  ])('is one of each that the code can take: %s', (_, map) => {
+    const { go = [], use = [] } = namedBy([`void use(Boolean b, String o) { ${map}.get('Red__c'); }`, GO]);
+    expect(go).toEqual(['swatch', 'swatch.red']);
+    expect(use.filter((one) => one !== 'tile')).toEqual(['none.red']);
+  });
+
+  it('is one of each of two tokens that the code writes, and of one where the other is not known', () => {
+    const FIELD = ".getDescribe().fields.getMap().get('Red__c')";
+    expect(namedBy([`void go(Boolean b) { (b ? Tile__c.SObjectType : Swatch__c.SObjectType)${FIELD}; }`])).toEqual({
+      go: ['none.red', 'swatch.red'],
+    });
+    expect(
+      namedBy([`void go(Boolean b, SObject r) { (b ? Swatch__c.SObjectType : r.getSObjectType())${FIELD}; }`]),
+    ).toEqual({
+      go: ['! red', 'swatch.red'],
+    });
+    expect(namedBy([`void go(Boolean b) { (b ? Swatch__c.SObjectType : null)${FIELD}; }`])).toEqual({
+      go: ['swatch.red'],
+    });
+  });
+
+  it('is of the way that the call takes', () => {
+    const use = `void use(String o) { (o == 'Tile__c' ? Tile__c.SObjectType : ${TOKEN}).getDescribe().fields.getMap().get('Brim__c'); }`;
+    expect(namedBy([use, "void go() { use('Tile__c'); }"])).toEqual({ use: ['tile.brim'] });
+    expect(namedBy([use, "void go() { use('Swatch__c'); }"])).toEqual({
+      go: ['none.brim', 'swatch'],
+      use: ['tile.brim'],
+    });
+    const list = (name: string): string => `Schema.describeSObjects(new String[]{ ${name} })`;
+    const lists = `void use(String o) { (o == 'Tile__c' ? ${list("'Tile__c'")} : ${list('o')})[0].fields.getMap().get('Brim__c'); }`;
+    expect(namedBy([lists, "void go() { use('Tile__c'); }"])).toEqual({ use: ['tile', 'tile.brim'] });
+  });
+
+  it('follows as many fields of each object as of one', () => {
+    const names = Array.from({ length: 10 }, (_, index) => `k == ${String(index)} ? 'Pale${String(index)}__c' : `);
+    const read = namedBy([
+      `void use(Integer k, String o) { ${MAP.replace('get(o)', "get(k == 0 ? 'Tile__c' : o)")}.get(${names.join('')}'Red__c'); }`,
+      "void go(Integer k) { use(k, 'Swatch__c'); }",
+    ]);
+    expect(read['go']).toHaveLength(12);
+    expect(read['go']).toContain('swatch.red');
+    expect(read['use']).toHaveLength(12);
+    expect(read['use']).toContain('none.red');
+  });
+});
+
+describe('a list of describes', () => {
+  const LIST = 'List<Schema.DescribeSObjectResult> all = Schema.describeSObjects(new String[]{ o });';
+  const GO = "void go() { use('Swatch__c'); }";
+
+  it('holds the object that the text names where the code only reads it', () => {
+    expect(
+      namedBy([
+        `void use(String o) { ${LIST} for (Schema.DescribeSObjectResult one : all) one.fields.getMap().get('Red__c'); all[0].fields.getMap().get('Blue__c'); }`,
+        GO,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.blue', 'swatch.red'] });
+  });
+
+  it.each([
+    ['adds to it', 'all.addAll(others());'],
+    ['sets an item of it', 'all[0] = Schema.SObjectType.Tile__c;'],
+    ['hands it on', 'keep(all);'],
+  ])('can hold another object too where the code %s', (_, changes) => {
+    const FIELD = "all[0].fields.getMap().get('Red__c');";
+    expect(namedBy([`void use(String o) { ${LIST} ${changes} ${FIELD} }`, GO])).toEqual({
+      go: ['swatch', 'swatch.red'],
+      use: ['! red'],
+    });
+    expect(namedBy([`void go() { ${LIST.replace('{ o }', "{ 'Swatch__c' }")} ${changes} ${FIELD} }`])).toEqual({
+      go: ['! red', 'swatch', 'swatch.red'],
+    });
+  });
+
+  it('does not say which of several objects one of its describes is of', () => {
+    expect(
+      namedBy([
+        "void use(String o) { Schema.describeSObjects(new List<String>{ 'Swatch__c', o })[1].fields.getMap().get('Brim__c'); }",
+        "void go() { use('Tile__c'); }",
+      ]),
+    ).toEqual({ go: ['tile'], use: ['! brim', 'swatch'] });
   });
 });
 
