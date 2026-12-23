@@ -604,6 +604,33 @@ describe('a text that a loop makes', () => {
     });
   });
 
+  it('is changed again where only signs are taken away, or a word that is no name', () => {
+    expect(
+      fieldsRead({
+        commas: `String p = 'Red__c, Blue__c,,'; while (p.endsWith(',')) p = p.removeEnd(','); ${query("'SELECT ' + p")}`,
+        inside: `String p = 'Red__c, Blue__c,,'; ${TWICE} { ${TWICE} p = p.removeEnd(','); } ${query("'SELECT ' + p")}`,
+        words: `String p = 'Red__c_x DESC DESC'; ${TWICE} p = p.removeEnd(' DESC'); s.get(p.removeEnd('_x'));`,
+      }),
+    ).toEqual({ commas: ['blue', 'red'], inside: ['blue', 'red'], words: [NOT_KNOWN, 'red'] });
+  });
+
+  it('is changed again where the other way of a condition puts a text together of other variables', () => {
+    const TWO = "String p = 'Red__c_x_x'; String k = 'Blue__c';";
+    const read = (way: string): string => `${TWO} ${TWICE} { p = ${way}; } s.get(p);`;
+    expect(
+      fieldsRead({
+        joined: read("s.Id == null ? p.removeEnd('_x') : k + ''"),
+        first: read("s.Id == null ? k + '' : p.removeEnd('_x')"),
+        whole: read("(s.Id == null ? k + '_x_x' : p).removeEnd('_x')"),
+        list: read(`s.Id == null ? p.removeEnd('_x') : String.join(new ${LIST}{ k, '' }, '')`),
+        format: read(`s.Id == null ? p.removeEnd('_x') : String.format('{0}', new ${LIST}{ k })`),
+      }),
+    ).toEqual({
+      ...{ joined: ['blue', 'red'], first: ['blue', 'red'], whole: ['blue', 'red'] },
+      ...{ list: ['blue', 'red'], format: ['blue', 'red'] },
+    });
+  });
+
   it('is changed so where a call gives it too, and the method says that more rounds can change it further', () => {
     const ends = "while (p.endsWith('_x')) p = p.removeEnd('_x');";
     expect(
@@ -624,8 +651,18 @@ describe('a text that a loop makes', () => {
         after: `String q = 'SELECT Id'; for (String f : ${names}) { q += ', ' + f + ' '; q = q.trim(); } ${query('q')}`,
         before: `String q = 'SELECT Id'; for (String f : ${names}) { q = q.removeEnd(','); q += ', ' + f + ','; } ${query("q.removeEnd(',')")}`,
         through: `String q = 'SELECT Id'; for (String f : ${names}) { String t = q.trim(); q = t + ', ' + f + ' '; } ${query('q')}`,
+        cast: `String q = 'SELECT Id'; for (String f : ${names}) q = ((String) q) + ', ' + f; ${query('q')}`,
+        trimmed: `String q = 'SELECT Id'; for (String f : ${names}) q = q.trim() + ', ' + f; ${query('q')}`,
+        escaped: `String q = 'SELECT Id'; for (String f : ${names}) q = String.escapeSingleQuotes(q) + ', ' + f; ${query('q')}`,
+        chosen: `String q; for (String f : ${names}) q = (q != null ? q : 'Id') + ', ' + f; ${query("'SELECT ' + q")}`,
+        other: `String q; for (String f : ${names}) q = (q == null ? 'Id' : q) + ', ' + f; ${query("'SELECT ' + q")}`,
+        listed: `String q = 'SELECT Id'; for (String f : ${names}) q = String.join(new ${LIST}{ q, f }, ', '); ${query('q')}`,
+        pattern: `String q = 'SELECT Id{0}'; for (String f : ${names}) q = String.format(q, new ${LIST}{ ', ' + f + '{0}' }); ${query("q.removeEnd('{0}')")}`,
       }),
-    ).toEqual({ after: all, before: all, through: all });
+    ).toEqual({
+      ...{ after: all, before: all, through: all },
+      ...{ cast: all, trimmed: all, escaped: all, chosen: all, other: all, listed: all, pattern: all },
+    });
     // What two rounds make one name of is said to be not known once, and not where each of them puts its part too.
     const two = "new List<String>{ 'Red__c', 'Blue__c' }";
     const analysis = analysisOf(reader, [
