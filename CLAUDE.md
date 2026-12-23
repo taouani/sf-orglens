@@ -243,10 +243,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   can change the list (`handling`, `itemsOf`, decision record 0219). A method may also add to such a list, or fill a map
   of lists that it is handed, by the ways of record 0217, where the call is a statement of its own: it is worked out
   once, and the caller's list then holds what the parameter holds where the method ends, with the texts the call gives,
-  and a `try` around the call also what it holds where an exception leaves the method (`fill`, `Context.ends`,
-  `Context.stops`, decision record 0231). A key that is a parameter is followed only where it is the only key the method
-  uses. A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
-  known. What a method of the
+  and a `try` around the call also what it holds where an exception leaves the method (`fill`, `leftIn`, decision record
+  0231). A clause of a `try` and the block after `finally` are read from every place where the block can be left: before
+  a variable or a key gets another value, at a `throw` and at a `return` (`Context.stops`). A key that is a parameter is
+  followed only where it is the only key the method uses. A part that is not known is a `possible` reference to its
+  object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
   snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
   and the call reports the names its own characters make (decision record 0091). A method that only calls of the
   snapshot reach,

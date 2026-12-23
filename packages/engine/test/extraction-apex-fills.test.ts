@@ -283,12 +283,6 @@ describe('a method that adds to a list it is handed', () => {
     });
     expect(lost(["static List<String> fill(List<String> into) { into.add('Red__c'); return into; }"])).toEqual({ go });
     expect(lost(["static void fill(List<String> into) { into.add('Red__c'); System.debug(into); }"])).toEqual({ go });
-    // What `finally` adds is there whichever way the method ends, which is not followed.
-    expect(
-      lost([
-        "static void fill(List<String> into) { try { into.add('Red__c'); return; } finally { into.add('Blue__c'); } }",
-      ]),
-    ).toEqual({ go });
     // One list under two names.
     expect(
       lost(
@@ -438,7 +432,8 @@ describe('an exception that leaves a method that is handed a list or a map', () 
         `static void adds(List<String> into, Swatch__c s) { if (s.Name == null) { into.add('Red__c'); ${FAIL} } into.add('Blue__c'); }`,
         list('added', tried('adds(all, s);')),
         list('notadded', 'adds(all, s);'),
-        // The code of the block goes on only with what the method did where it ended, also in a later round of a loop.
+        // In a later round of a loop, the code goes on with what an exception leaves too, as where the statements of the
+        // method stand in the loop: whether the exception leaves the loop is not looked at.
         `static void addOr(${MAP} into, Swatch__c s) { if (s.Name == null) { into.get('a').add('Red__c'); ${FAIL} } into.get('a').add('Green__c'); }`,
         `void inside(Swatch__c s) { ${MAP} lists = new ${MAP}(); ${tried(
           `for (Integer i = 0; i < 2; i++) { if (lists.containsKey('a')) addOr(lists, s); else lists.${BLUE} } ${each("lists.get('a')")}`,
@@ -457,7 +452,7 @@ describe('an exception that leaves a method that is handed a list or a map', () 
       surely: ['red'],
       added: ['blue', 'red'],
       notadded: ['blue'],
-      inside: ['blue', 'green'],
+      inside: ['blue', 'green', 'red'],
       first: ['red'],
       second: ['blue'],
     });
@@ -520,6 +515,144 @@ describe('an exception that leaves a method that is handed a list or a map', () 
       assigned: ['red'],
       round: ['blue', 'grey', 'red'],
     });
+  });
+});
+
+describe('a try that a return leaves, or that has a block after finally', () => {
+  const FAIL = "throw new AuraHandledException('x');";
+  const DEBUG = 'catch (Exception e) { System.debug(e); }';
+  const RED = "put('a', new List<String>{ 'Red__c' });";
+  const BLUE = "put('a', new List<String>{ 'Blue__c' });";
+  const GREY = "'Grey__c'";
+  const text = (name: string, body: string): string =>
+    `void ${name}(Swatch__c s) { String f = 'Grey__c'; ${body} s.get(f); }`;
+
+  it('gives a clause what a statement did before a return, as a statement between them can fail', () => {
+    expect(
+      fieldsRead([
+        "static void fill(List<String> into) { into.add('Red__c'); }",
+        list('call', `try { if (s.Name == null) { fill(all); insert s; return; } } ${DEBUG}`, GREY),
+        list('inline', `try { if (s.Name == null) { all.add('Red__c'); insert s; return; } } ${DEBUG}`, GREY),
+        map('key', `try { if (s.Name == null) { lists.${RED} insert s; return; } lists.${BLUE} } ${DEBUG}`),
+        text('text', `try { if (s.Name == null) { f = 'Blue__c'; insert s; return; } } ${DEBUG}`),
+        // Each way of the block gives back.
+        list(
+          'ways',
+          `try { if (s.Name == null) { all.add('Red__c'); insert s; return; } else { all.add('Blue__c'); insert s; return; } } ${DEBUG}`,
+          GREY,
+        ),
+        // In a method that is handed the list and reads it.
+        'static void within(List<String> into, Swatch__c s) {',
+        `    try { if (s.Name == null) { into.add('Red__c'); insert s; return; } } ${DEBUG} ${each('into')}`,
+        '}',
+        `void hand(Swatch__c s) { List<String> all = new List<String>{ ${GREY} }; within(all, s); }`,
+      ]),
+    ).toEqual({
+      call: ['grey', 'red'],
+      inline: ['grey', 'red'],
+      key: ['blue', 'red'],
+      text: ['blue', 'grey'],
+      ways: ['blue', 'grey', 'red'],
+      within: ['red'],
+      hand: ['grey'],
+    });
+  });
+
+  it('gives a clause what a text was before a statement inside another gave it a new one', () => {
+    expect(
+      fieldsRead([
+        text('nested', `try { if (s.Name == null) { f = 'Blue__c'; insert s; f = 'Green__c'; } } ${DEBUG}`),
+        text('after', "if (s.Name == null) { f = 'Blue__c'; insert s; f = 'Green__c'; }"),
+      ]),
+    ).toEqual({ nested: ['blue', 'green', 'grey'], after: ['green', 'grey'] });
+  });
+
+  it('reads the block after finally from every way the statement can end', () => {
+    const last = (body: string, then: string): string => `try { ${body} } finally { ${then} }`;
+    const READ = each('all');
+    const reads = (name: string, body: string): string =>
+      `void ${name}(Swatch__c s) { List<String> all = new List<String>{ ${GREY} }; ${body} }`;
+    expect(
+      fieldsRead([
+        reads('replaced', last("all.add('Red__c'); insert s; all = new List<String>{ 'Blue__c' };", READ)),
+        reads('thrown', last(`if (s.Name == null) { all.add('Red__c'); ${FAIL} }`, READ)),
+        reads('returned', last("if (s.Name == null) { all.add('Red__c'); return; }", READ)),
+        reads('clause', `try { insert s; } catch (Exception e) { all.add('Red__c'); throw e; } finally { ${READ} }`),
+        reads('taken', `try { insert s; } catch (Exception e) { all.add('Red__c'); } finally { ${READ} }`),
+        // Where the block always ends the code, a condition after `finally` still has its two ways.
+        reads('ended', last('return;', `if (s.Name == null) all.add('Red__c'); ${READ}`)),
+      ]),
+    ).toEqual({
+      replaced: ['blue', 'grey', 'red'],
+      thrown: ['grey', 'red'],
+      returned: ['grey', 'red'],
+      clause: ['grey', 'red'],
+      taken: ['grey', 'red'],
+      ended: ['grey', 'red'],
+    });
+  });
+
+  it('goes on after finally with what the statement left where it ended, and with what the block did', () => {
+    const last = (body: string, then: string): string => `try { ${body} } finally { ${then} }`;
+    expect(
+      fieldsRead([
+        text('kept', last("f = 'Blue__c'; insert s; f = 'Green__c';", 'System.debug(s);')),
+        text('changed', last("f = 'Blue__c'; insert s;", "f = 'Green__c';")),
+        // A key that only an exception leaves is not there after the statement.
+        map(
+          'lacks',
+          `${last(`if (s.Name == null) { lists.${RED} ${FAIL} }`, 'System.debug(s);')} lists.put('b', null);`,
+        ),
+        // An exception takes what the block did with it, and so does a `return`.
+        list('thrown', `try { ${last(`all.add('Red__c'); ${FAIL}`, "all.add('Blue__c');")} } ${DEBUG}`, GREY),
+        list('untouched', `try { ${last(`all.add('Red__c'); ${FAIL}`, 'System.debug(s);')} } ${DEBUG}`, GREY),
+        list(
+          'returned',
+          `try { if (s.Name == null) { ${last('insert s; return;', "all.add('Blue__c');")} } } ${DEBUG}`,
+          GREY,
+        ),
+        `static void fill(List<String> into) { ${last("into.add('Red__c'); return;", "into.add('Blue__c');")} }`,
+        list('filled', 'fill(all);'),
+        'static void either(List<String> into, Swatch__c s) {',
+        `    if (s.Name == null) { ${last("into.add('Red__c'); return;", "into.add('Blue__c');")} } into.add('Green__c');`,
+        '}',
+        list('gaveback', 'either(all, s);'),
+        // The code goes on only where the block does.
+        text('quit', `if (s.Name == null) { ${last("f = 'Blue__c';", 'return;')} }`),
+        'static void unless(List<String> into, Swatch__c s, String kind) {',
+        `    ${last('insert s;', "if (kind == 'x') return;")} into.add('Red__c');`,
+        '}',
+        list('ofx', "unless(all, s, 'x');", GREY),
+        list('ofy', "unless(all, s, 'y');", GREY),
+      ]),
+    ).toEqual({
+      kept: ['green'],
+      changed: ['green'],
+      lacks: [NOT_KNOWN],
+      thrown: ['blue', 'grey', 'red'],
+      untouched: ['grey', 'red'],
+      returned: ['blue', 'grey'],
+      filled: ['blue', 'red'],
+      gaveback: ['blue', 'green', 'red'],
+      quit: ['grey'],
+      ofx: ['grey'],
+      ofy: ['grey', 'red'],
+    });
+  });
+
+  it('finds in a later round of a loop what a method did before an exception that a clause takes', () => {
+    const ADD_OR = `static void addOr(${MAP} into, Swatch__c s) { if (s.Name == null) { into.get('a').add('Red__c'); ${FAIL} } }`;
+    const twice = (body: string): string => `for (Integer i = 0; i < 2; i++) { ${body} }`;
+    const first = (of: string): string => `if (!${of}.containsKey('a')) ${of}.${BLUE}`;
+    expect(
+      fieldsRead([
+        ADD_OR,
+        map('around', twice(`try { addOr(lists, s); } ${DEBUG} ${first('lists')}`)),
+        map('outside', `try { ${twice(`addOr(lists, s); ${first('lists')}`)} } ${DEBUG}`),
+        `static void outer(${MAP} into, Swatch__c s) { ${twice(`try { addOr(into, s); } ${DEBUG} ${first('into')}`)} }`,
+        map('handed', 'outer(lists, s);'),
+      ]),
+    ).toEqual({ around: ['blue', 'red'], outside: ['blue', 'red'], handed: ['blue', 'red'] });
   });
 });
 
@@ -754,6 +887,28 @@ describe('a method that adds to the lists of a map it is handed', () => {
       kept: [NOT_KNOWN],
       onvalue: [NOT_KNOWN],
     });
+  });
+
+  it('knows no list where the method asks for one key before a parameter gives a list to what can be the same key', () => {
+    const go = (body: string, read: string): string[] => [
+      ...STOW,
+      `static void addTo(${MAP} into, String key) { into.get(key).add('Red__c'); }`,
+      'private void go(Swatch__c s, String key, String other) {',
+      `    ${MAP} lists = new ${MAP}();`,
+      `    for (Integer i = 0; i < 2; i++) { ${body} }`,
+      `    ${each(`lists.get(${read})`)}`,
+      '}',
+      "void start(Swatch__c s) { go(s, 'a', 'a'); }",
+    ];
+    const adds = (key: string, other: string): string =>
+      `if (lists.get(${key}) != null) lists.get(${key}).add('Red__c'); else lists.put(${other}, new List<String>{ 'Blue__c' });`;
+    const none = { go: [NOT_KNOWN] };
+    expect(fieldsRead(go(adds("'a'", 'key'), 'key'))).toEqual(none);
+    expect(fieldsRead(go(adds('key', "'a'"), "'a'"))).toEqual(none);
+    expect(fieldsRead(go(adds('key', 'other'), 'other'))).toEqual(none);
+    expect(fieldsRead(go("addTo(lists, 'a'); stow(lists, key, 'Blue__c');", 'key'))).toEqual(none);
+    // One key alone is followed.
+    expect(fieldsRead(go(adds('key', 'key'), 'key'))).toEqual({ go: ['blue', 'red'] });
   });
 
   it('leaves what any method can leave that can run for the call', () => {

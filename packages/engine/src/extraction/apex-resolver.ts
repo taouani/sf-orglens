@@ -780,42 +780,6 @@ function mapsChanged(bodies: readonly (Stmt | Expr | undefined)[], handed: Hande
   return changed;
 }
 
-/** The blocks after `finally` in a body. */
-function finallyBlocks(body: Stmt): Stmt[] {
-  const found: Stmt[] = [];
-  const visit = (stmt: Stmt | undefined): void => {
-    if (stmt === undefined) return;
-    switch (stmt.kind) {
-      case 'block':
-        stmt.stmts.forEach(visit);
-        return;
-      case 'if':
-        visit(stmt.then);
-        visit(stmt.else);
-        return;
-      case 'for':
-      case 'foreach':
-      case 'while':
-        visit(stmt.body);
-        return;
-      case 'try':
-        visit(stmt.block);
-        for (const clause of stmt.catches) visit(clause.block);
-        if (stmt.finally !== undefined) found.push(stmt.finally);
-        return;
-      case 'switch':
-        for (const when of stmt.whens) visit(when.block);
-        return;
-      case 'runas':
-        visit(stmt.block);
-        return;
-      default:
-    }
-  };
-  visit(body);
-  return found;
-}
-
 /** The variables a body declares with a new list, set or map, which each round of a loop around it makes again. */
 function declaredAnew(bodies: readonly (Stmt | Expr | undefined)[]): Set<string> {
   const names = new Set<string>();
@@ -1319,6 +1283,8 @@ interface Left {
 interface Way {
   readonly texts: Map<Local, Texts | undefined>;
   readonly under: readonly Condition[];
+  /** By a `return`. No `catch` takes that, and a `finally` runs after it. */
+  readonly returns?: boolean;
 }
 
 /**
@@ -1446,6 +1412,8 @@ interface FollowedMap {
    * that is read is named by the parameter (`keyOfParam`), and is then the only one (decision record 0231).
    */
   readonly lists: Map<string, Local>;
+  /** Every key the code was found to use, also one that holds no list. */
+  readonly keys: Set<string>;
   /** Its texts are `WHOLE` while the code adds only to lists of keys it knows, and nothing once it does not. */
   readonly whole: Local;
   /** The type of a list of the map. */
@@ -1541,12 +1509,11 @@ interface Context {
   readonly filled: Set<Expr>;
   /** Where a member is worked out for its callers: what it leaves in each parameter that it fills (`Worked.fills`). */
   readonly fills?: Map<number, Left>;
-  /** Where a method that fills a parameter gives back before its end (decision record 0231). */
-  readonly ends?: Way[];
   /**
-   * Where an exception can leave the code that is read, in the block of a `try` or in a method that fills a parameter: at
-   * a `throw`, at a call that can end so, and before a statement that gives a list, or a key of a map, another list. What
-   * any other statement does is in what the variables hold after it.
+   * Where the code that is read can be left before its end, in a `try` or in a method that fills a parameter (decision
+   * record 0231): at a `return`, and by an exception at a `throw`, at a call that can end so, and before a statement that
+   * gives a variable, or a key of a map, another value. What any other statement does is in what the variables hold
+   * after it.
    */
   stops?: Way[] | undefined;
   /** The method that is read and reported, whose parameters of the type `String` its calls give. */
@@ -1984,7 +1951,7 @@ class Resolver implements ApexResolver {
         });
         const fills =
           method === undefined ? [] : [...indexes].filter(([, index]) => this.handling(method, index) === 'fills');
-        if (work !== undefined && fills.length > 0) this.ctx = { ...this.context, ends: [], stops: [] };
+        if (work !== undefined && fills.length > 0) this.ctx = { ...this.context, stops: [] };
         this.stmt(declared.body);
         if (work !== undefined && fills.length > 0) this.leftIn(fills, work.fills);
         break;
@@ -2199,8 +2166,9 @@ class Resolver implements ApexResolver {
    * holds where the method ends, and where an exception leaves it.
    */
   private leftIn(fills: readonly (readonly [Local, number])[], into: Map<number, Left>): void {
-    const { ends = [], stops = [], ended } = this.context;
-    const all = ended === true ? ends : [...ends, this.here()];
+    const ways = this.context.stops ?? [];
+    const stops = ways.filter((way) => way.returns !== true);
+    const ends = [...ways.filter((way) => way.returns === true), ...(this.context.ended === true ? [] : [this.here()])];
     const untouched = (filled: Filled): boolean =>
       filled !== null &&
       ('list' in filled ? [filled.list] : [...filled.lists.values()]).every((list) =>
@@ -2212,7 +2180,7 @@ class Resolver implements ApexResolver {
     fills.forEach(([local, index], at) => {
       into.set(index, {
         // A method that never ends otherwise ends by an exception.
-        ended: Resolver.filledIn(local, all.length === 0 ? stops : all),
+        ended: Resolver.filledIn(local, ends.length === 0 ? stops : ends),
         stopped: known ? stopped[at] : undefined,
       });
     });
@@ -2243,6 +2211,12 @@ class Resolver implements ApexResolver {
   /** Notes that an exception can leave the code where it stands (`Context.stops`). */
   private stopsHere(): void {
     this.context.stops?.push(this.here());
+  }
+
+  /** Notes that a `return` leaves the code where it stands (`Context.stops`). */
+  private returnsHere(): void {
+    if (this.context.ended !== true) this.context.stops?.push({ ...this.here(), returns: true });
+    this.context.ended = true;
   }
 
   /** What the variables hold where the code stands. */
@@ -2387,8 +2361,7 @@ class Resolver implements ApexResolver {
    * a map where it does so with each list that `get` gives. It fills the list or the map (decision record 0231) where it
    * also adds to it, in the ways that are followed of a list or a map that a member declares (records 0180 and 0217):
    * `add` and `addAll`, `put` of a new list, and a call that fills it. An assignment to the parameter leaves what the
-   * call gives as it is, and what the parameter then holds is not followed. Neither is what a `finally` adds, which runs
-   * after the `return` that ends the method.
+   * call gives as it is, and what the parameter then holds is not followed.
    */
   private handling(method: MethodInfo, index: number): Handling {
     const known = this.handled.get(method);
@@ -2425,8 +2398,7 @@ class Resolver implements ApexResolver {
       listsLetGo([stmt], adds, ofMap, asked, false, params).has(name);
     const changes = (stmt: Stmt): boolean => (ofMap ? mapsChanged([stmt], asked).has(name) : letsGo(stmt, false));
     if (assignments([body]).has(name) || letsGo(body, !ofMap)) return undefined;
-    if (!changes(body)) return 'reads';
-    return finallyBlocks(body).some(changes) ? undefined : 'fills';
+    return changes(body) ? 'fills' : 'reads';
   }
 
   /**
@@ -3001,6 +2973,7 @@ class Resolver implements ApexResolver {
         ? undefined
         : {
             lists: new Map(),
+            keys: new Set(),
             whole: { type: OTHER },
             list: declared.value,
             later: new Map(),
@@ -3828,7 +3801,8 @@ class Resolver implements ApexResolver {
     // text of any record the variables of the loop hold (decision record 0171).
     const from = this.context.loops?.[local.depth ?? 0];
     const texts = made === undefined || from === undefined ? made : ofEveryRound(made, from);
-    if (local.followed === true) this.stopsHere();
+    // A statement before this one can fail, and then the variable holds what it held.
+    if (this.context.texts.get(local) !== texts) this.stopsHere();
     this.context.texts.set(local, texts);
     return texts;
   }
@@ -3880,21 +3854,99 @@ class Resolver implements ApexResolver {
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
     ctx.rounds = [...(aroundRounds ?? []), changedInRounds(bodies, ctx.handed)];
-    const ends = ctx.ends?.length ?? 0;
+    const before = ctx.stops?.length ?? 0;
     try {
       run();
       for (const map of later) this.addedLater(map);
-      // A method that ends in a loop can end in a later round, with what the rounds before it did. What an exception
-      // leaves in a later round is in what the loop leaves, which stays, or is noted before it is replaced (`stops`).
-      const inside = ctx.ends?.slice(ends) ?? [];
+      // A `return` in a loop can end a later round, with what the rounds before it did. What an exception leaves in a
+      // later round is in what the loop leaves, which stays, or is noted before it is replaced (`stops`).
+      const inside = ctx.stops?.slice(before).filter((way) => way.returns === true) ?? [];
       if (inside.length > 0) {
-        ctx.ends?.push({ texts: new Map(ctx.texts), under: Resolver.common(inside.map((way) => way.under)) });
+        const under = Resolver.common(inside.map((way) => way.under));
+        ctx.stops?.push({ texts: new Map(ctx.texts), under, returns: true });
       }
     } finally {
       ctx.loops = around;
       ctx.later = aroundLater;
       ctx.rounds = aroundRounds;
     }
+  }
+
+  /**
+   * Reads a `try`. Its block can stop at any statement, and a `catch` runs from where it stopped: from what the variables
+   * hold before the block, or after any statement of it that does not end it, or where a statement inside those can
+   * stop (`Context.stops`). So a clause runs under the conditions on parameters around the statement only, and what
+   * follows under those that every way that goes on has (decision record 0170).
+   */
+  private tried(stmt: Extract<Stmt, { kind: 'try' }>): void {
+    const ctx = this.context;
+    const ended = ctx.ended === true;
+    const around = ctx.under ?? [];
+    const outer = ctx.stops;
+    const own = (way: Way): readonly Condition[] => way.under.slice(around.length);
+    const merged = (ways: readonly Way[]): Map<Local, Texts | undefined> =>
+      Resolver.merged(
+        ways.map((way) => way.texts),
+        ways.map(own),
+      );
+    const stops: Way[] = [];
+    ctx.stops = stops;
+    const between: Way[] = [{ texts: new Map(ctx.texts), under: around }];
+    this.inScope(() => {
+      for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
+        this.stmt(inner);
+        if (ctx.ended === true) break;
+        between.push({ texts: new Map(ctx.texts), under: around });
+      }
+    });
+    const goesOn: Way[] = ctx.ended === true ? [] : [this.here()];
+    const caught = merged([...between, ...stops]);
+    for (const clause of stmt.catches) {
+      ctx.texts = new Map(caught);
+      ctx.ended = ended;
+      ctx.under = around;
+      this.inScope(() => {
+        this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
+        this.stmt(clause.block);
+      });
+      if (!ctx.ended) goesOn.push(this.here());
+    }
+    ctx.stops = outer;
+    const after = goesOn.length === 0 ? caught : Resolver.merged(goesOn.map((way) => way.texts));
+    ctx.texts = after;
+    ctx.ended = ended;
+    ctx.under = around;
+    // An exception that no clause takes leaves the statement, and so do one that a clause throws and a `return`.
+    if (stmt.finally === undefined) outer?.push(...stops);
+    else this.lastly(stmt.finally, merged([...goesOn, ...stops]), stops, after);
+    ctx.ended = ctx.ended || goesOn.length === 0;
+    ctx.under = [...around, ...Resolver.common(goesOn.map(own)), ...own(this.here())];
+  }
+
+  /**
+   * Reads the block after `finally`, which runs whichever way the statement ends: from `before`, what the variables hold
+   * after any of them. What it does is done also where the code was `left` before. The code that goes on finds `after`,
+   * with what the block changed.
+   */
+  private lastly(
+    block: Stmt,
+    before: ReadonlyMap<Local, Texts | undefined>,
+    left: readonly Way[],
+    after: ReadonlyMap<Local, Texts | undefined>,
+  ): void {
+    const ctx = this.context;
+    ctx.texts = new Map(before);
+    this.stmt(block);
+    const { texts } = ctx;
+    const changed = [...texts.keys()].filter((local) => texts.get(local) !== before.get(local));
+    if (changed.length === 0) ctx.stops?.push(...left);
+    else {
+      for (const returns of [false, true]) {
+        if (left.some((way) => (way.returns === true) === returns)) ctx.stops?.push({ ...this.here(), returns });
+      }
+    }
+    ctx.texts = new Map(after);
+    for (const local of changed) ctx.texts.set(local, texts.get(local));
   }
 
   /** Reads an expression of one way of a condition, under the conditions of that way. */
@@ -4301,8 +4353,7 @@ class Resolver implements ApexResolver {
         return;
       case 'return': {
         if (stmt.expr === undefined) {
-          if (this.context.ended !== true) this.context.ends?.push(this.here());
-          this.context.ended = true;
+          this.returnsHere();
           return;
         }
         const value = this.given(this.ev(stmt.expr), this.context.returns);
@@ -4314,8 +4365,7 @@ class Resolver implements ApexResolver {
           if (texts === undefined) gives.unknown = true;
           else for (const text of under(texts, this.context.under ?? [])) gives.texts.push(text);
         }
-        if (this.context.ended !== true) this.context.ends?.push(this.here());
-        this.context.ended = true;
+        this.returnsHere();
         return;
       }
       case 'throw':
@@ -4323,54 +4373,9 @@ class Resolver implements ApexResolver {
         this.stopsHere();
         this.context.ended = true;
         return;
-      case 'try': {
-        // A block can stop at any statement, and a clause runs from where it stopped: from the texts before it, or
-        // after any statement of it that does not end it, or where a statement inside those can stop (`Context.stops`). So
-        // a clause runs under the conditions on parameters around the statement only, and what follows under those that
-        // every way that goes on has (decision record 0170).
-        const ctx = this.context;
-        const ended = ctx.ended === true;
-        const around = ctx.under ?? [];
-        const outer = ctx.stops;
-        const stops: Way[] = [];
-        ctx.stops = stops;
-        const after = [{ texts: new Map(ctx.texts), under: around }];
-        this.inScope(() => {
-          for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
-            this.stmt(inner);
-            if (ctx.ended === true) break;
-            after.push({ texts: new Map(ctx.texts), under: around });
-          }
-        });
-        ctx.stops = outer;
-        // An exception that no clause takes goes on, and so does one that a clause throws again.
-        outer?.push(...stops);
-        const own = (): readonly Condition[] => (ctx.under ?? []).slice(around.length);
-        const all = [...after, ...stops];
-        const caught = Resolver.merged(
-          all.map((way) => way.texts),
-          all.map((way) => way.under.slice(around.length)),
-        );
-        const ends = ctx.ended === true ? [] : [{ texts: ctx.texts, under: own() }];
-        for (const clause of stmt.catches) {
-          ctx.texts = new Map(caught);
-          ctx.ended = ended;
-          ctx.under = around;
-          this.inScope(() => {
-            this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
-            this.stmt(clause.block);
-          });
-          if (!ctx.ended) ends.push({ texts: ctx.texts, under: own() });
-        }
-        ctx.ended = ended || ends.length === 0;
-        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends.map((way) => way.texts));
-        // `finally` runs whichever way the statement ends.
-        const common = Resolver.common(ends.map((way) => way.under));
-        ctx.under = around;
-        this.stmt(stmt.finally);
-        ctx.under = [...around, ...common, ...own()];
+      case 'try':
+        this.tried(stmt);
         return;
-      }
       case 'switch': {
         // A value of a `when` is a literal, which names nothing, also where it is a value of a picklist, or a value
         // of the enum that the switch is on, which is written alone.
@@ -5478,8 +5483,8 @@ class Resolver implements ApexResolver {
    */
   private keysIn(map: FollowedMap, ways: readonly KeyWay[] | null): readonly KeyWay[] | null {
     if (ways === null || !isWhole(this.context.texts.get(map.whole))) return null;
-    const keys = new Set([...map.lists.keys(), ...ways.map((way) => way.key)]);
-    return keys.size > 1 && [...keys].some((one) => paramOfKey(one) !== undefined) ? null : ways;
+    for (const way of ways) map.keys.add(way.key);
+    return map.keys.size > 1 && [...map.keys].some((one) => paramOfKey(one) !== undefined) ? null : ways;
   }
 
   /**
@@ -7133,7 +7138,7 @@ class Resolver implements ApexResolver {
         const alone = run.size === 1;
         if (known.length === 0 || known.length < all.length) this.lose(local);
         else if (local.map === undefined) this.fillList(local, at, index, known, alone);
-        else this.fillMap(local.map, at, index, known, alone, how === 'ended');
+        else this.fillMap(local.map, at, index, known, alone);
         for (const [one, list] of ctx.texts) if (list !== texts.get(one)) out.set(one, list);
       }
     } finally {
@@ -7172,22 +7177,12 @@ class Resolver implements ApexResolver {
     else this.holdList(local, list.length === 0 ? before : list);
   }
 
-  /**
-   * What methods make of the lists of a map of the member, which each is handed as its parameter `index`. `goesOn`: the
-   * code goes on after the call.
-   */
-  private fillMap(
-    map: FollowedMap,
-    at: Name,
-    index: number,
-    all: readonly Leaves[],
-    alone: boolean,
-    goesOn: boolean,
-  ): void {
+  /** What methods make of the lists of a map of the member, which each is handed as its parameter `index`. */
+  private fillMap(map: FollowedMap, at: Name, index: number, all: readonly Leaves[], alone: boolean): void {
     if (!isWhole(this.context.texts.get(map.whole))) return;
     const made = new Map<string, Texts[]>();
     const later: (() => void)[] = [];
-    const frames = goesOn ? (this.context.later?.slice(map.depth ?? 0) ?? []) : [];
+    const frames = this.context.later?.slice(map.depth ?? 0) ?? [];
     let stops = false;
     for (const { what, given, shown, stands } of all) {
       if (!('lists' in what)) continue;
@@ -7220,7 +7215,7 @@ class Resolver implements ApexResolver {
       }
     }
     // An exception can leave the method before it gives a key another list.
-    if (stops && goesOn) this.stopsHere();
+    if (stops) this.stopsHere();
     for (const [key, lists] of made) {
       const list = eitherText(lists);
       if (isLong(list)) {

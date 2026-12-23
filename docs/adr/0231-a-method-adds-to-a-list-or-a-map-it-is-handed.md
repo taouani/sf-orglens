@@ -37,10 +37,9 @@ the three parts that record names.
      reads it, or that fills it where the call is a statement of its own.
 
    Anything else lets the parameter go, as before: `remove`, `clear`, `add` at a place of the list, an assignment to it,
-   `return` of it, a variable that keeps it, a call of something the snapshot does not hold, and a change of it in a
-   block after `finally`. Which method a call runs, and that every method of the snapshot of its name and number of
-   arguments has to agree, is as point 2 of record 0219 says. Where some of them only read the parameter and others fill
-   it, they fill it.
+   `return` of it, a variable that keeps it, and a call of something the snapshot does not hold. Which method a call
+   runs, and that every method of the snapshot of its name and number of arguments has to agree, is as point 2 of record
+   0219 says. Where some of them only read the parameter and others fill it, they fill it.
 
    The caller lets its list or map go by the same rules. So a call that fills is followed only as a statement of its
    own, as `put` is (record 0217): it then runs where the statement runs. In `fields.containsKey(key) || load(fields)`
@@ -73,23 +72,27 @@ the three parts that record names.
    map of the caller holds there. Where it holds none, the method does nothing with it, as `get` gives `null`.
 
 5. **A key that is a parameter** can be any other key. So a method that uses such a key follows the map only where that
-   is the only key it uses: with another one beside it, whether both are the same key is not known, and no list of the
-   map is.
+   is the only key it uses: with another one beside it, also one that `get` found no list of, whether both are the same
+   key is not known, and no list of the map is.
 
 6. **Where the names stand.** The characters that the call gives stand where the caller writes them. The characters that
    the method adds are reported by the caller too, at the place where it uses the list, such as `rec.get(f)` or the text
    of a query: as those of a constant or of a text that a method gives back.
 
-7. **Three faults of the analysis before it** that this work met are corrected here:
+7. **Four faults of the analysis before it** that this work met are corrected here:
    - `Map<String, List<String>> own = other = new Map<String, List<String>>{ ... };` gave the map two names, and what
      was done by one of them was not seen by the other. Neither is followed now, as record 0230 says of a list of
      records.
    - `addAll` on a parameter that is a list let the list it copies go, where `addAll` on a list that the body declares
      copies the items. It copies them now too.
    - A clause of a `try` runs from what the variables hold before or after a statement of the block, and missed what a
-     statement inside another one did: in `try { if (late) { names.add('Status__c'); throw e; } } catch ...`, the list
-     held nothing after the `try`. It now runs from the places of point 2 as well: at a `throw`, and before a list or a
-     key of a map is given another list.
+     statement inside another one did: in `try { if (late) { names.add('Status__c'); insert log; return; } } catch ...`,
+     the list held nothing after the `try`. The clause now runs from the places of point 2 as well: at a `throw` and at
+     a `return`, and before a variable or a key of a map is given another value.
+   - The block after `finally` was read from where the statement ends without an exception, where it has such an end. It
+     is read from every way that leads to it now, also a `return`. What it does is done too where an exception or a
+     `return` leaves the statement, and the code after it finds what the statement leaves where it ends, with what the
+     block changed.
 
 8. **Not built here.** The variables of a class, which the third part takes in; a call that fills and whose value is
    used; a constructor that fills what it is handed, and a call on a value; a map that the code writes out at the call,
@@ -101,25 +104,30 @@ the three parts that record names.
 
    One limit of point 3 of record 0217 now holds for these calls too, without a word of it: a `String.join` in a loop,
    before the call that adds to the list, misses what an earlier round added. So does a text that a later round of a
-   loop reads, or that a `break` leaves, whatever changes it. That is a fault of its own, which comes next.
+   loop reads, or that a `break` or a `continue` leaves, also in a method that fills what it is handed. That is a fault
+   of its own, which comes next.
 
 ## Consequences
 
-- The test `extraction-apex-fills.test.ts` holds each of the points: 25 tests, among them the two forms of point 1, the
-  ways that let a parameter go, one call for each, what an exception leaves, and a map that a method fills from the
-  records of a kind of custom metadata, in the form of the class of the maintainer's org.
-- 65 deliberate faults were put into the code, one at a time. The tests catch 58 of them. The other seven change no
-  answer: each is in a check that another one makes too, or only makes the analysis keep a list twice.
-- 16,500 random programs were held against 60 or 80 runs of each: methods that fill lists and maps with ways, loops,
-  `try`, early ends, exceptions and calls of each other. Two tools made them, one of them written by the reviewer of the
-  change. No name that a run reads lacks where the analysis says that it knows all. Earlier runs, and the review, found
-  faults of the first form of this change, which is corrected: a call behind `||`, an exception that goes through a
-  method, two parameters filled by one call, a copy from key to key in a loop, and an end inside a loop. The programs
-  leave out the forms with a known limit: a `String.join` in a loop, and `addAll` in a loop of a list that a statement
-  after it adds to, which misses what a later round copies (point 3 of record 0217). Three in ten of the names the
-  analysis gives are read by none of the runs: in the six programs that were read by hand, they stand behind a `get` of
-  `null` that ends the method, in a `catch` that nothing leads to, in a list that a `try` replaces, or behind a
-  `containsKey`, which is no condition here. The tools are not part of the change.
+- The test `extraction-apex-fills.test.ts` holds each of the points: 31 tests, among them the two forms of point 1, the
+  ways that let a parameter go, one call for each, what an exception leaves, what a `return` and a `finally` do in a
+  `try`, and a map that a method fills from the records of a kind of custom metadata, in the form of the class of the
+  maintainer's org.
+- 79 deliberate faults were put into the code, one at a time. The tests catch 70 of them. The other nine change no
+  answer: each is in a check that another one makes too, or only makes the analysis keep a list twice or work it out
+  once more.
+- 21,000 random programs were held against runs of each: methods that fill lists and maps, with ways, loops, `try`,
+  `finally`, early ends, exceptions, overrides and calls of each other. Three tools made them, two of them written by
+  the reviewers of the change. The third takes every way through a program, where any `insert` can fail. No name that a
+  run reads lacks where the analysis says that it knows all. Earlier programs, and two reviews, found ten faults of the
+  first forms of this change, which are corrected, among them a call behind `||`, an exception that goes through a
+  method, two parameters filled by one call, a copy from key to key in a loop, an end inside a loop, and a parameter
+  that is a key beside another key that holds no list yet. The programs leave out the forms with a known limit: `break`
+  and `continue`, a `String.join` in a loop, and `addAll` in a loop of a list that a statement after it adds to, which
+  misses what a later round copies (point 3 of record 0217). About three in ten of the names the analysis gives are read
+  by none of the runs: in the six programs that were read by hand, they stand behind a `get` of `null` that ends the
+  method, in a `catch` that nothing leads to, in a list that a `try` replaces, or behind a `containsKey`, which is no
+  condition here. The tools are not part of the change.
 - On the eight public codebases, nothing moves. A search of their text finds ten methods that add to a list of texts
   they are handed, and one that is handed a map of such lists. Each caller lets the list go in another way too, most by
   giving it back, or the method keeps a list of the map in a variable. So the tests and the random programs are the
