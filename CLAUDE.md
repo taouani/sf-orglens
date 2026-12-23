@@ -168,108 +168,106 @@ packages/cli   the `orglens` binary                            imports only `@sf
   class is a call, which the resolver reads. A test class, its members and a test method carry `test` in their
   attributes. A class whose code is `(hidden)`, or that has no file of code, is not analysed, with the warning
   `APEX_NO_CODE`.
-- What the code of a member reads and writes is read by the resolver of Apex (`extraction/apex-resolver.ts`,
-  decision record 0087), once every class and trigger was read: the fields of records, also through relationships,
-  the variables and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`.
-  A name is a local or a parameter, then a member of its class, of a class it extends or around it, then a class,
-  then an object. Each name of an object or a field is checked against the files and the descriptions of the snapshot
+- What the code of a member reads and writes is read by the resolver of Apex (`extraction/apex-resolver.ts`, decision
+  record 0087), once every class and trigger was read: the fields of records, also through relationships, the variables
+  and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`. A name is a local
+  or a parameter, then a member of its class, of a class it extends or around it, then a class, then an object. Each
+  name of an object or a field is checked against the files and the descriptions of the snapshot
   (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org lists
   by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
   model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
   `unresolved`, with `FIELD_NOT_DESCRIBED`. After them comes the model of the standard objects that the engine ships
   (`api/standard-model.ts`, decision record 0187): of an object no description of the org describes, a field the model
   holds is checked where no file defines it, a relationship it holds with one object leads there, one to several leads
-  where the short lists say, where the model names that object, and what is read of such a record is `probable` at
-  most (`guessed`), and a child relationship it names refers to its lookup field, which it checks where it holds the
-  child object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it.
-  A name it holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists
-  say, as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188).
-  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe, or was
-  asked to describe only because a flow reads it and did not (decision record 0207), and, where it gave its list,
-  lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
-  `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
-  followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
-  in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
-  to the lookup field behind it, and a search reads the objects it returns and their fields (decision record 0088),
-  with the `via` `soql` or `sosl`. A subquery through a child relationship of no known object, the fields after
-  `ELSE` of a `TYPEOF` and `FIELDS(ALL)` leave `PATH_NOT_FOLLOWED` too. A call of a method of the snapshot `calls` the
-  method that the declared type of what it is made on, its name and the number and the types of its arguments choose,
-  and is `probable` to each override that the class of the value can reach and wherever the types do not tell the
-  methods apart. A `new` of a class calls the constructor its arguments choose, or the class where it declares none,
-  a call into a class whose code is not read refers to the class with `attrs.method`, and a value of an enum that the
-  code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a method it does
-  not declare with that name and number of arguments refers to the class with `attrs.method` too, where the code can
-  name it so and is not of it (decision record 0143). Such a call of the class's own code, one on a value of a class of
-  the snapshot or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor the class declares
-  fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method and the number
-  of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method every value, every exception or
-  an enum has can run for it (`missing`) and the class is of the namespace of the code. A type written with `System.` is
-  never a class of the snapshot (decision record 0152). Where something the snapshot does not hold can give the class
-  the method, a class that the class or one it extends extends, but `Exception`, or for an abstract class or an
-  interface an interface too, the reference has `attrs.outside`, and a `new` or a `super(...)` of a class that declares
-  no constructor, with more arguments than such a class takes, none or two for what may be an exception, is kept too
-  (decision record 0153). A variable or a constant that code reads or sets through a class whose code is not read reads
-  or writes the class, and so does one that code names by the name of a class of the snapshot that declares no variable
-  or property of the name, nor a class it extends, where nothing follows it, the code can name the class so and is not
-  of it, and the name of the class is no variable the code can have from a class the snapshot does not show, which holds
-  for a call of a method the class does not declare too (decision record 0200). `Label.Name`, `Label.ns.Name` and
-  `Page.Name` refer to the custom label and the Visualforce page, with the `via` `token`, unless code of the name
-  `Label` or `Page` hides the namespace, and the file of a lookup field says where it leads only where it names the
-  object or is a hierarchy field: otherwise the description of the org does, and the short lists only where it does not
-  name the relationship (decision record 0136).
-  A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, with the `via` `new`, and
-  `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`, with the `via` `token` (decision record
-  0183).
-  A text that a query or a search of `Database` or `Search` runs,
-  that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
-  `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
-  DML on records whose object only such a text names, as those of `Database.query` or of `getSObject` with a text,
-  writes the object `probable` at most too, unless the code names the object in the declared type of what holds them,
-  in a cast or in the other way of a condition (decision record 0157).
-  The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
-  give back, and puts each name where its characters stand in the code. `String.join` reads the items of a list or a
-  set of texts that the code writes out at the call, of a constant of a class that no code of the snapshot changes or
-  hands on, and of one that a member declares with a value and only fills in with `add` and `addAll` or gives another
-  with `=` (`listsLetGo`); the names of an item that the member does not write as a literal stand where the joined text
-  enters another (`loosened` and `placed`, decision record 0180). It reads the same of the lists of a map of texts to
-  lists of texts that a member declares with a value and fills by key with `get` and `add` or with `put`: each key is a
-  text the code shows it can be, under its conditions, so an item goes in the list of the key its own record of custom
-  metadata names, where the key is read from that record (`mapsLetGo`, decision record 0217). A list, a set or an array
-  of texts that a method of the snapshot only reads is read again at each call of it, with the list the call gives: a
-  call of such a method by its name alone, on `this` or on a class of the snapshot does not let the list go, where every
-  method of that name and number of arguments only reads it (a constructor and a virtual or overriding method of a
-  global class do not count), a list the caller does not follow is a part that is not known at the call, and a loop
-  through a list that is followed gives its variable each item (`handling`, `itemsOf`, decision record 0219). Where a
-  call makes more texts of what the method does than are followed, it says that there are others (`othersAt`, decision
-  record 0233). A method may also add to such a list, or fill a map of lists that it is handed, by the ways of record
-  0217, where the call is a statement of its own: it is worked out once, and the caller's list then holds what the
-  parameter holds where the method ends, with the texts the call gives, and a `try` around the call also what it holds
-  where an exception leaves the method (`fill`, `leftIn`, decision record 0231). A clause of a `try` and the block after
-  `finally` are read from every place where the block can be left: before a variable or a key gets another value, at a
-  `throw`, a `return`, a `break` and a `continue` (`Context.stops`). The body of a loop is read again, up to four times,
-  as long as a text, a list or a map that the loop uses starts a round with more than the rounds before found (`loop`).
-  What a round adds to a text or a list stands after what the variable held before the loop or is given in it, and never
-  after what an earlier round added, so nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A
-  path or a key that several rounds build, as `path += part + '.'` does, holds a part that is not known. A name of a
-  text that is no query, where another text of the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED`
-  (`namesNotRead`, decision record 0232). A key that is a parameter is followed only where it is the only key the method
-  uses. A list of texts, or a map of texts to such lists, that a variable of a class keeps holds every item that the
-  code of the file of the class puts in it, in whatever order its members run, where only that code changes it, in the
-  ways that are followed of a list of a member: no property, not `global`, and no annotation but `@TestVisible`
-  (`heldVar`, `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`,
-  `removeEnd` and the like make of a parameter or of an item of such a variable is made once its text is there
-  (`changedBy`), and what they take away can go over into what stands beside it, which is then not known. A part that is
-  not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method
-  of the snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call
-  gives, and the call reports the names its own characters make (decision record 0091). Of a query or a search it
-  reports what the method does not report itself, each name with how the query runs and each warning, which the analysis
-  asks of the method (`sayingOf`, decision record 0234). A method that only calls of the snapshot reach, and no call on
-  a value of no known class can reach, says nothing of such a parameter, but still of what it does not know itself; a
-  method that calls itself, also through others, keeps what it says. A call on a value reaches no static method, a call
-  of no known class reaches a private one only from code of the same outermost class, unless it is `@TestVisible`, and a
-  value of a type the resolver does not find is of a class of the snapshot only where one extends or implements a type
-  of that name or has that name (decision record 0156). A text that a method makes or gives back in a way of a condition
-  on a `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`,
+  where the short lists say, where the model names that object, and what is read of such a record is `probable` at most
+  (`guessed`), and a child relationship it names refers to its lookup field, which it checks where it holds the child
+  object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it. A name
+  it holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists say,
+  as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188). A Git source gets every object of it,
+  and a snapshot of an org only those the org was not asked to describe, or was asked to describe only because a flow
+  reads it and did not (decision record 0207), and, where it gave its list, lists, never `AggregateResult` and `Name`. A
+  `__r` name nothing defines is guessed as its lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list
+  is a child relationship that is not followed. A relationship of no known end and DML on records of no known object
+  leave `PATH_NOT_FOLLOWED`. A query in brackets reads its object and every field it names, also in a subquery through a
+  child relationship, which refers to the lookup field behind it, and a search reads the objects it returns and their
+  fields (decision record 0088), with the `via` `soql` or `sosl`. A subquery through a child relationship of no known
+  object, the fields after `ELSE` of a `TYPEOF` and `FIELDS(ALL)` leave `PATH_NOT_FOLLOWED` too. A call of a method of
+  the snapshot `calls` the method that the declared type of what it is made on, its name and the number and the types of
+  its arguments choose, and is `probable` to each override that the class of the value can reach and wherever the types
+  do not tell the methods apart. A `new` of a class calls the constructor its arguments choose, or the class where it
+  declares none, a call into a class whose code is not read refers to the class with `attrs.method`, and a value of an
+  enum that the code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a
+  method it does not declare with that name and number of arguments refers to the class with `attrs.method` too, where
+  the code can name it so and is not of it (decision record 0143). Such a call of the class's own code, one on a value
+  of a class of the snapshot or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor the
+  class declares fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method
+  and the number of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method every value, every
+  exception or an enum has can run for it (`missing`) and the class is of the namespace of the code. A type written with
+  `System.` is never a class of the snapshot (decision record 0152). Where something the snapshot does not hold can give
+  the class the method, a class that the class or one it extends extends, but `Exception`, or for an abstract class or
+  an interface an interface too, the reference has `attrs.outside`, and a `new` or a `super(...)` of a class that
+  declares no constructor, with more arguments than such a class takes, none or two for what may be an exception, is
+  kept too (decision record 0153). A variable or a constant that code reads or sets through a class whose code is not
+  read reads or writes the class, and so does one that code names by the name of a class of the snapshot that declares
+  no variable or property of the name, nor a class it extends, where nothing follows it, the code can name the class so
+  and is not of it, and the name of the class is no variable the code can have from a class the snapshot does not show,
+  which holds for a call of a method the class does not declare too (decision record 0200). `Label.Name`,
+  `Label.ns.Name` and `Page.Name` refer to the custom label and the Visualforce page, with the `via` `token`, unless
+  code of the name `Label` or `Page` hides the namespace, and the file of a lookup field says where it leads only where
+  it names the object or is a hierarchy field: otherwise the description of the org does, and the short lists only where
+  it does not name the relationship (decision record 0136). A `new` of `DataWeaveScriptResource.Name` refers to the
+  DataWeave resource, with the `via` `new`, and `Object__Share.RowCause.Reason__c` to the sharing reason
+  `Object__c.Reason__c`, with the `via` `token` (decision record 0183). A text that a query or a search of `Database` or
+  `Search` runs, that `get`, `put` or `getSObject` of a record, the map of fields of a describe,
+  `Schema.getGlobalDescribe()` or `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at
+  most (decision record 0090). DML on records whose object only such a text names, as those of `Database.query` or of
+  `getSObject` with a text, writes the object `probable` at most too, unless the code names the object in the declared
+  type of what holds them, in a cast or in the other way of a condition (decision record 0157). The resolver follows how
+  a member builds the text, with its constants and the texts that methods of the snapshot give back, and puts each name
+  where its characters stand in the code. `String.join` reads the items of a list or a set of texts that the code writes
+  out at the call, of a constant of a class that no code of the snapshot changes or hands on, and of one that a member
+  declares with a value and only fills in with `add` and `addAll` or gives another with `=` (`listsLetGo`); the names of
+  an item that the member does not write as a literal stand where the joined text enters another (`loosened` and
+  `placed`, decision record 0180). It reads the same of the lists of a map of texts to lists of texts that a member
+  declares with a value and fills by key with `get` and `add` or with `put`: each key is a text the code shows it can
+  be, under its conditions, so an item goes in the list of the key its own record of custom metadata names, where the
+  key is read from that record (`mapsLetGo`, decision record 0217). A list, a set or an array of texts that a method of
+  the snapshot only reads is read again at each call of it, with the list the call gives: a call of such a method by its
+  name alone, on `this` or on a class of the snapshot does not let the list go, where every method of that name and
+  number of arguments only reads it (a constructor and a virtual or overriding method of a global class do not count), a
+  list the caller does not follow is a part that is not known at the call, and a loop through a list that is followed
+  gives its variable each item (`handling`, `itemsOf`, decision record 0219). Where a call makes more texts of what the
+  method does than are followed, it says that there are others (`othersAt`, decision record 0233). A method may also add
+  to such a list, or fill a map of lists that it is handed, by the ways of record 0217, where the call is a statement of
+  its own: it is worked out once, and the caller's list then holds what the parameter holds where the method ends, with
+  the texts the call gives, and a `try` around the call also what it holds where an exception leaves the method (`fill`,
+  `leftIn`, decision record 0231). A clause of a `try` and the block after `finally` are read from every place where the
+  block can be left: before a variable or a key gets another value, at a `throw`, a `return`, a `break` and a `continue`
+  (`Context.stops`). The body of a loop is read again, up to four times, as long as a text, a list or a map that the
+  loop uses starts a round with more than the rounds before found (`loop`). What a round adds to a text or a list stands
+  after what the variable held before the loop or is given in it, and never after what an earlier round added, so
+  nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A path or a key that several rounds build,
+  as `path += part + '.'` does, holds a part that is not known. A name of a text that is no query, where another text of
+  the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED` (`namesNotRead`, decision record 0232). A key that
+  is a parameter is followed only where it is the only key the method uses. A list of texts, or a map of texts to such
+  lists, that a variable of a class keeps holds every item that the code of the file of the class puts in it, in
+  whatever order its members run, where only that code changes it, in the ways that are followed of a list of a member:
+  no property, not `global`, and no annotation but `@TestVisible` (`heldVar`, `HeldVariables` of
+  `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`, `removeEnd` and the like make of a
+  parameter or of an item of such a variable is made once its text is there (`changedBy`), also of an end of which the
+  code writes a part beside it. Where they take away more than the text holds, the text is not known, but where that is
+  white space and none stands beside it (`trimmedBeside`). A part that is not known is a `possible` reference to its
+  object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does with a text it is
+  handed as a `String` is read again at each call of it, with the text the call gives, and the call reports the names
+  its own characters make (decision record 0091). Of a query or a search it reports what the method does not report
+  itself, each name with how the query runs and each warning, which the analysis asks of the method (`sayingOf`,
+  decision record 0234). A method that only calls of the snapshot reach, and no call on a value of no known class can
+  reach, says nothing of such a parameter, but still of what it does not know itself; a method that calls itself, also
+  through others, keeps what it says. A call on a value reaches no static method, a call of no known class reaches a
+  private one only from code of the same outermost class, unless it is `@TestVisible`, and a value of a type the
+  resolver does not find is of a class of the snapshot only where one extends or implements a type of that name or has
+  that name (decision record 0156). A text that a method makes or gives back in a way of a condition on a `String`
+  parameter it never assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`,
   `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of values whose conditions
   rule each other out, and a call reads such a text unless an argument that is every text it can be, a literal text,
   `null` or such a constant, rules the conditions out. A variable does only where it is declared with such a value and

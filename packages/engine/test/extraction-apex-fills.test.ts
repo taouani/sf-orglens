@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
-import { fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
+import { analysisOf, fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
 
 let reader: ApexReader;
 beforeAll(async () => {
@@ -617,6 +617,28 @@ describe('a try that a return leaves, or that has a block after finally', () => 
         map('handed', 'outer(lists, s);'),
       ]),
     ).toEqual({ around: ['blue', 'red'], outside: ['blue', 'red'], handed: ['blue', 'red'] });
+  });
+
+  it('leaves each name that is not known of a list where the code uses it, also behind a call that fills the list', () => {
+    const analysis = analysisOf(reader, [
+      "void fill(List<String> l) { l.add('Red__c'); }",
+      'void use(List<String> names, Swatch__c s) {',
+      '    fill(names);',
+      '    for (String n : names) {',
+      '        HttpRequest r = new HttpRequest();',
+      "        r.setEndpoint('callout:' + n);",
+      '        Type.forName(n);',
+      "        Database.query('SELECT Id FROM ' + n);",
+      '        s.get(n);',
+      '    }',
+      '}',
+    ]);
+    expect(analysis.issues.map(({ code }) => code)).toEqual(new Array(3).fill('PATH_NOT_FOLLOWED'));
+    expect(analysis.issues.map(({ details }) => details?.['line'])).toEqual([7, 8, 9]);
+    const possible = analysis.components.flatMap(({ references }) =>
+      references.filter(({ to, confidence }) => to === 'CustomObject:swatch__c' && confidence === 'possible'),
+    );
+    expect(possible.map(({ location }) => location?.line)).toEqual([10]);
   });
 });
 

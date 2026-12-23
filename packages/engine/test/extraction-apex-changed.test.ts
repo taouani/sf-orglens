@@ -80,11 +80,34 @@ describe('a text that a method changes', () => {
     ).toEqual({ go: ['red'] });
   });
 
+  it('is another text as an item of a list than as the list in one text, in a loop too', () => {
+    expect(
+      fieldsRead([
+        `void use(Swatch__c s, List<String> names) {
+          for (String first : names) {
+            String a = first;
+            String b = 'Blue__c';
+            for (Integer i = 0; i < 9; i++) { b = a; a = String.join(names, ''); }
+            s.get(b);
+          }
+        }`,
+        "void go(Swatch__c s) { use(s, new List<String>{ 'Red', '__c' }); }",
+      ]),
+    ).toEqual({ go: [NOT_KNOWN, 'red'], use: ['blue'] });
+  });
+
   it('is another text than the one that is not changed, in a loop too', () => {
     // The third round reads by what the first one made of the parameter.
     expect(
       fieldsRead([
         "void use(Swatch__c s, String p) { String t = p; String u = p; for (Integer i = 0; i < 3; i++) { s.get(t); t = u; u = p.removeEnd('_x'); } }",
+        "void go(Swatch__c s) { use(s, 'Red__c_x'); }",
+      ]),
+    ).toEqual({ go: ['red'] });
+    // So does it where another change made the text before.
+    expect(
+      fieldsRead([
+        "void use(Swatch__c s, String p) { String t = p; String u = p.removeEnd('_y'); for (Integer i = 0; i < 3; i++) { s.get(t); t = u; u = p.removeEnd('_x'); } }",
         "void go(Swatch__c s) { use(s, 'Red__c_x'); }",
       ]),
     ).toEqual({ go: ['red'] });
@@ -112,13 +135,120 @@ describe('a text that a method changes', () => {
 
   it('is not known in the method where no call can say it, as where it is changed more often than is followed', () => {
     expect(readOf(often('p', 9), "'Red__c'")).toEqual({ use: [NOT_KNOWN] });
-    expect(readOf("(p + 'c').removeEnd('__c')", "'Red__'")).toEqual({ use: [NOT_KNOWN] });
+  });
+
+  it.each([
+    ["(p + 'old').removeEnd('_old')", "'Red__c_'"],
+    ["(p + 'c').removeEnd('.c')", "'Red__'"],
+    ["('S' + p).removeStart('S.')", "'.Red__c'"],
+    ["('R' + p).removeStart('R.')", "'ed__c'"],
+    ["(p + 'OLD').toLowerCase().removeEnd('_old')", "'RED__C_'"],
+  ])('loses an end or a start of which the call gives a part, and keeps it otherwise: %s of %s', (name, given) => {
+    expect(readOf(name, given)).toEqual({ go: ['red'] });
+    expect(readThrough(name, 'q', given)).toEqual({ go: ['red'] });
+  });
+
+  it('names nothing in a query that a part of an end stands behind', () => {
+    const members = (given: string): string[] => [
+      "void use(String p) { Database.query('SELECT ' + (p + '_old').removeEnd('__old') + ' FROM Swatch__c'); }",
+      `void go() { use(${given}); }`,
+    ];
+    expect(fieldsRead(members("'Red__c'"))).toEqual({});
+    expect(fieldsRead(members("'Red__c_'"))).toEqual({ go: ['red'] });
+  });
+
+  it('is known beside an empty text, where nothing beside that is white space', () => {
+    const both = (p: string, q: string, after = "''"): Record<string, string[]> =>
+      fieldsRead([
+        `void use(Swatch__c s, String p, String q) { s.get((p + q).trim() + ${after}); }`,
+        `void go(Swatch__c s) { use(s, ${p}, ${q}); }`,
+      ]);
+    expect(both("'Red__c'", "''")).toEqual({ go: ['red'] });
+    expect(both("' '", "'Red__c '")).toEqual({ go: ['red'] });
+    expect(both("' Red__c'", "' '")).toEqual({ go: ['red'] });
+    expect(both("''", "' '", "'Red__c'")).toEqual({ go: ['red'] });
+    expect(readOf("(p + ' ').trim() + 'Red__c'", "''")).toEqual({ go: ['red'] });
+    expect(readOf("(p + 'x').trim().removeEnd('x') + 'Red__c'", "''")).toEqual({ go: ['red'] });
+    expect(
+      fieldsRead([
+        "void use(Swatch__c s, String p, String q) { s.get((p + q + '_x').trim().removeEnd('_x')); }",
+        "void go(Swatch__c s) { use(s, '', 'Red__c'); }",
+      ]),
+    ).toEqual({ go: ['red'] });
+    // The end takes away what the white space stood in front of.
+    expect(
+      fieldsRead([
+        "void use(Swatch__c s, String p, String q) { s.get((p + q).trim().removeEnd(' Red__c') + 'Blue__c'); }",
+        "void go(Swatch__c s) { use(s, ' ', ' Red__c'); }",
+      ]),
+    ).toEqual({ go: [NOT_KNOWN] });
+    expect(
+      fieldsRead([
+        "static void put(List<String> all, String p, String q) { all.add((p + q).trim()); all.add('x'); }",
+        'void go(Swatch__c s) {',
+        '    List<String> all = new List<String>();',
+        "    put(all, ' ', '');",
+        "    for (String one : all) s.get(one + 'Red__c');",
+        '}',
+      ]),
+    ).toEqual({ go: ['red'] });
+    // White space on both sides of an empty text can go: one is taken away before the other text is there.
+    expect(readOf("('Red__c ' + (p + ' ').trim()).trim()", "''")).toEqual({ go: [NOT_KNOWN] });
+    expect(readOf("('Red__c' + (p + ' ').trim()).trim()", "''")).toEqual({ go: ['red'] });
+    // The white space in front of the empty text is no part of what `trim` changes.
+    expect(
+      fieldsRead([
+        "void use(String p) { Database.query('SELECT Id, ' + (p + ' ').trim() + 'Red__c FROM Swatch__c'); }",
+        "void go() { use(''); }",
+      ]),
+    ).toEqual({ go: ['red'] });
+    expect(both("'Red__c '", "''")).toEqual({ go: [NOT_KNOWN] });
+    // An end is taken away after the white space, also of what stood beside the empty text.
+    expect(readOf("('Red__c_x' + p).trim().removeEnd('_x')", "' '")).toEqual({ go: [NOT_KNOWN] });
+    // The space in front of the name goes with the end here, though it was white space at the start before.
+    expect(readOf("(p + ' Red__c').trim().removeEnd(' Red__c') + 'Blue__c'", "''")).toEqual({ go: [NOT_KNOWN] });
+    expect(readThrough("(p + ' Red__c').trim().removeEnd(' Red__c') + 'Blue__c'", 'q', "''")).toEqual({
+      go: [NOT_KNOWN],
+    });
+    expect(readThrough("('x' + (p.trim() + ' Red__c').trim()).removeStart('x')", "' ' + q", "''")).toEqual({
+      go: [NOT_KNOWN],
+    });
+    expect(readOf("(p + ' Red__c').trim().removeEnd('Red__c').trim() + 'Blue__c'", "''")).toEqual({ go: [NOT_KNOWN] });
+  });
+
+  it('does not know what a later `trim` leaves of a text that an end took whole after a `trim` of another', () => {
+    // The first `trim` takes the space of `q` as well, where `p` is empty: the end is not there then.
+    const use = (end: string, given: string): Record<string, string[]> =>
+      fieldsRead([
+        `void use(Swatch__c s, String p, String q) { s.get(('Red_' + (p + q).trim().removeEnd('${end}')).trim()); }`,
+        `void go(Swatch__c s) { use(s, ${given}); }`,
+      ]);
+    expect(use(' _c', "'', ' _c'")).toEqual({ go: [NOT_KNOWN] });
+    expect(use(' _c', "' ', '  _c'")).toEqual({ go: [NOT_KNOWN] });
+    expect(use('_c', "'_c', '_c'")).toEqual({ go: ['red'] });
+    // The same at the start: the first `trim` takes the space behind the start where `q` is empty.
+    const useOfStart = (given: string): Record<string, string[]> =>
+      fieldsRead([
+        "void use(Swatch__c s, String p, String q) { s.get(((p + q).trim().removeStart('S. ') + 'Red__c').trim()); }",
+        `void go(Swatch__c s) { use(s, ${given}); }`,
+      ]);
+    expect(useOfStart("'S. ', ''")).toEqual({ go: [NOT_KNOWN] });
+    expect(useOfStart("'S.  ', ' '")).toEqual({ go: [NOT_KNOWN] });
+    expect(readThrough("(p + ' ').trim().removeStart('S.  ').trim() + 'Red__c'", "'S. ' + q", "'  '")).toEqual({
+      go: [NOT_KNOWN],
+    });
+  });
+
+  it('keeps white space that goes over into what stands beside it, where a later `trim` finds nothing there', () => {
+    const name = (after: string): string => `(p + ' Blue').trim().removeEnd(' Blue').trim() + ${after}`;
+    expect(readOf(name("'__c'"), "' '")).toEqual({ go: [NOT_KNOWN] });
+    expect(readOf(name("'Red__c'"), "' x'")).toEqual({});
   });
 
   it('is not known where a method between the two makes it of its own parameter', () => {
     // The method between them says so where no call of it can, and its call where it can.
-    expect(readThrough("p.removeEnd('__c')", "q + 'c'", "'Red__c__'")).toEqual({ mid: [NOT_KNOWN] });
-    expect(readThrough("p.removeStart('S.')", "'S' + q", "'.Red__c'")).toEqual({ mid: [NOT_KNOWN] });
+    expect(readThrough("p.removeEnd('__c')", "q + 'c'", "'Red__c__'")).toEqual({ go: ['red'] });
+    expect(readThrough("p.removeStart('S.')", "'S' + q", "'.Red__c'")).toEqual({ go: ['red'] });
     expect(readThrough(often('p', 9), 'q', "'Red__c'")).toEqual({ use: [NOT_KNOWN] });
     expect(readThrough(often('p', 8), "q.removeEnd('a')", "'Red__c'")).toEqual({ mid: [NOT_KNOWN] });
     expect(readThrough("('Red__c ' + p).trim()", 'q', "' '")).toEqual({ go: [NOT_KNOWN] });
