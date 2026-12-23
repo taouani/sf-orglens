@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Decisions: none (the maintainer chose on 23 December 2026 to build rules for the two cases, which left most of the
+- Decisions: none (the maintainer chose on 23 December 2026 to build rules for the two cases, which were most of the
   results without a verdict in an answer about an org of the maintainer's that work package 5 of the correctness gate
   (`docs/plans/correctness-gate.md`) looked at; the verdicts are the author's choice, which the maintainer can strike)
 - Changes: [0122](0122-the-verdicts-of-a-change.md), in the table of the rules, which gets one line, and in what a
