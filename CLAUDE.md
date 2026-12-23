@@ -246,8 +246,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the method (`fill`, `leftIn`, decision record 0231). A clause of a `try` and the block after `finally` are read from
   every place where the block can be left: before a variable or a key gets another value, at a `throw`, a `return`, a
   `break` and a `continue` (`Context.stops`). The body of a loop is read again, up to four times, as long as a text, a
-  list or a map that the loop uses starts a round with more than an earlier one found (`loop`, `laterStart`, decision
-  record 0232). A key that is a parameter is followed only where it is the only key the method uses. A part that is not
+  list or a map that the loop uses starts a round with more than the rounds before found (`loop`), and what its rounds
+  add to a text or a list is put together once, in the order of the code (`Rounds` of `extraction/apex-loops.ts`). A
+  name of a text that is no query, where another text of the same value is one that lacks the name, is a
+  `PATH_NOT_FOLLOWED` (`namesNotRead`, decision record 0232). A key that is a parameter is followed only where it is the only key the method uses. A part that is not
   known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of
   the snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call
   gives, and the call reports the names its own characters make (decision record 0091). A method that only calls of the

@@ -5970,17 +5970,15 @@ describe('the resolver of Apex', () => {
       numbered(tallies).map((index) => `${at} reads CustomField:invoice__c.tally${index}__c probable`);
     const sorted = (lines: string[]): string[] => [...lines].sort();
     // The list of each key holds the field of each record that names the key, and of no other: the text of a record
-    // goes with the key the same record names. The two lists are in one query, which makes more pairs than are held
-    // each against each: each field is read in a text all the same, beside a part that is not known where the list of
-    // the other key enters the text, which is a `possible` reference to the object it is read of.
+    // goes with the key the same record names. The two lists are in one query, which would make more pairs of a field
+    // of one and of the other than are held each against each. A list that a loop adds to is one text with every item
+    // (decision record 0232), so there is no pair to make, and nothing that is not known.
     expect(sorted(of('send(id)'))).toEqual(
       sorted([
         ...tally('7:51'),
-        '7:51 reads CustomObject:invoice__c possible',
         '7:66 reads CustomObject:invoice__c probable',
         '7:66 references CustomField:invoice__c.account__c probable',
         ...glow('7:103'),
-        '7:103 reads CustomObject:account possible',
         '7:133 reads CustomObject:account probable',
       ]),
     );
@@ -6001,19 +5999,14 @@ describe('the resolver of Apex', () => {
     );
     // A field of a record beside a long list that no record ties it to, in a query of the object the same record
     // names: the field is read on the object of its record alone, and each field of the list on each of the objects,
-    // where a file defines it there. Where the field or the list enters the text, a part that is not known stands for
-    // the pairs that are not made.
+    // where a file defines it there.
     expect(sorted(of('own()'))).toEqual(
       sorted([
         ...glow('26:57'),
         ...tally('26:57'),
-        '26:57 reads CustomObject:account possible',
-        '26:57 reads CustomObject:invoice__c possible',
         ...glow('26:86'),
         ...tally('26:86'),
         ...numbered(glows + tallies).map(() => '26:86 reads null probable'),
-        '26:86 reads CustomObject:account possible',
-        '26:86 reads CustomObject:invoice__c possible',
         '26:116 reads CustomObject:account probable',
         '26:116 reads CustomObject:invoice__c probable',
       ]),
@@ -6061,15 +6054,13 @@ describe('the resolver of Apex', () => {
       );
     });
     const found = byMember(analysis);
-    // Each field of both lists is read, the last as the first, beside a part that is not known where the other list
-    // enters the text, which is a `possible` reference to the object of the query.
+    // Each field of both lists is read, the last as the first: a list that a loop adds to is one text with every item
+    // (decision record 0232).
     expect(found.filter((one) => one.includes('#method:lists()') && !one.includes(' null '))).toEqual([
       'trivet#method:lists() 9:61 reads CustomField:invoice__c.glow0__c probable',
       `trivet#method:lists() 9:61 reads CustomField:invoice__c.glow${last}__c probable`,
-      'trivet#method:lists() 9:61 reads CustomObject:invoice__c possible',
       'trivet#method:lists() 9:93 reads CustomField:invoice__c.tally0__c probable',
       `trivet#method:lists() 9:93 reads CustomField:invoice__c.tally${last}__c probable`,
-      'trivet#method:lists() 9:93 reads CustomObject:invoice__c possible',
       'trivet#method:lists() 9:115 reads CustomObject:invoice__c probable',
     ]);
     // Two fields of one record are more pairs than are held each against each too: they go together by record
@@ -6091,7 +6082,7 @@ describe('the resolver of Apex', () => {
   });
 
   it('puts what stands for the texts of a field beside a text of a record that holds nothing in the field (decision record 0220)', () => {
-    // A list of the texts of a field, and the field of each record again beside it, on the object the record names.
+    // The field of each record, and the field of each record again beside it, on the object the second record names.
     // The record `Odd` names an object of its own and holds nothing in the field.
     const read = (records: number): string[] => {
       const last = String(records - 1);
@@ -6114,10 +6105,9 @@ describe('the resolver of Apex', () => {
           code(
             'public class Sconce {',
             '    static void each() {',
-            '        List<String> names = new List<String>();',
-            '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) names.add(row.Field__c);',
-            '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
-            "            System.debug(Database.query('SELECT ' + String.join(names, ',') + ',' + row.Field__c + ' FROM ' + row.Home__c));",
+            '        for (Beacon__mdt other : Beacon__mdt.getAll().values())',
+            '            for (Beacon__mdt row : Beacon__mdt.getAll().values())',
+            "                System.debug(Database.query('SELECT ' + other.Field__c + ',' + row.Field__c + ' FROM ' + row.Home__c));",
             '    }',
             '}',
           ),
@@ -6128,42 +6118,42 @@ describe('the resolver of Apex', () => {
     const named = (lines: readonly string[]): string[] => lines.filter((one) => !one.includes(' null '));
     const notResolved = (lines: readonly string[]): string[] =>
       lines.filter((one) => one.includes(' null ')).map((one) => one.slice(0, one.indexOf(' reads')));
-    // Few records are held each against each: no text is made of the list, the field of one record and the object of
-    // another, so nothing is read on the object of the record that holds nothing in the field.
+    // Few records are held each against each: no text is made of the field of one record and the object of another, so
+    // nothing is read on the object of the record that holds nothing in the field.
     const few = read(5);
     expect(named(few)).toEqual([
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow4__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow4__c probable',
-      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 5:63 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 5:63 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 5:84 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 5:84 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 5:110 reads CustomObject:invoice__c probable',
     ]);
     expect(notResolved(few)).toEqual([
-      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:65'),
-      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:89'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 5:63'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 5:84'),
     ]);
-    // More pairs than are held each against each: each text of the list goes beside what stands for the texts of the
-    // field, which is under no condition on the record, and so with the object of the record that holds nothing in
-    // the field too. The names of the list are read on that object, with a `possible` reference to it where the field
+    // More pairs than are held each against each: each text of the first goes beside what stands for the texts of the
+    // second, which is under no condition on the record, and so with the object of the record that holds nothing in
+    // the field too. The names of the first are read on that object, with a `possible` reference to it where the field
     // stands. Each with each reads nothing there. The code makes that text when it runs, with `null` where the field
     // stands.
     const many = read(40);
     expect(named(many)).toEqual([
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow39__c probable',
-      'sconce#method:each() 6:65 reads CustomField:wick__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomObject:invoice__c possible',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow39__c probable',
-      'sconce#method:each() 6:89 reads CustomObject:invoice__c possible',
-      'sconce#method:each() 6:89 reads CustomObject:wick__c possible',
-      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
-      'sconce#method:each() 6:115 reads CustomObject:wick__c probable',
+      'sconce#method:each() 5:63 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 5:63 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 5:63 reads CustomField:wick__c.glow0__c probable',
+      'sconce#method:each() 5:63 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 5:84 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 5:84 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 5:84 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 5:84 reads CustomObject:wick__c possible',
+      'sconce#method:each() 5:110 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 5:110 reads CustomObject:wick__c probable',
     ]);
-    // The fields no file defines: those of the list on either object, and those of the field on the first.
+    // The fields no file defines: those of the first on either object, and those of the second on the invoice.
     expect(notResolved(many)).toEqual([
-      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 6:65'),
-      ...Array.from({ length: 38 }, () => 'sconce#method:each() 6:89'),
+      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 5:63'),
+      ...Array.from({ length: 38 }, () => 'sconce#method:each() 5:84'),
     ]);
   });
 

@@ -11,7 +11,9 @@
   gave every record of the type
 - Changed by: [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md), in points 1, 4 and 6: a
   condition that compares a field with a value the code writes, or with a parameter whose value the calls give, chooses
-  the records too, and the records that a method gives back are those its queries give
+  the records too, and the records that a method gives back are those its queries give; and
+  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 5: a loop is no longer read as if it
+  ran once, but what its rounds add is put together in one text, so its conditions are still not read
 
 ## Context
 

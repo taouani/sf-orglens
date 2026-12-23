@@ -14,8 +14,9 @@
   constant list that no code changes or hands on, and of a list a member declares with a value and only fills in; and
   [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 2: a value is followed as at
   most 16 forms of texts, and as at most 1,024 texts of one form, which differ only in what metadata holds; and
-  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in rule 3: the body of a loop is read again, up
-  to four times, where a later round can find more, and `break` and `continue` leave it with what the variables hold
+  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in rules 3 and 4: the body of a loop is read
+  again, up to four times, where a later round can find more, what its rounds add is put together, `break` and
+  `continue` leave it with what the variables hold, and a part that is not known before a dot is a relationship
 
 ## Context
 
