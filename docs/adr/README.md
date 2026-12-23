@@ -245,6 +245,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)          | A value that the code gives a query chooses the records of custom metadata                                               | Accepted                                                               |            |
 | [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)                       | A method adds to a list or a map of lists of texts that it is handed                                                     | Accepted                                                               |            |
 | [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md)                | A loop is read again with what an earlier round left                                                                     | Accepted                                                               |            |
+| [0236](0236-a-record-type-loses-the-values-of-a-deleted-field.md)                   | A record type loses the values of a deleted field, and markup breaks with what it holds                                  | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -2089,7 +2089,7 @@ What is not done, and what a user should know:
   to be analysed. It is complete only where no warning of the analysis bears on it: of the component, of something it
   contains, of a result, or of an element of a flow of the answer.
 - The text output is one table, sorted by depth and then by key, and with `--change` by verdict first. It is not grouped
-  by type or by depth.
+  by type or by depth: only a line above it counts the direct results by type.
 - An answer can be large: a field that much of an org rests on can have tens of thousands of results.
   `--depth` and `--min-confidence` make it smaller, `--limit` lists only the first results, and `--no-calls` leaves
   out of the text what is reached through a call.
@@ -2150,15 +2150,18 @@ reached  11       Salesforce refuses the change because of what this refers to.
   Records [0122](adr/0122-the-verdicts-of-a-change.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
   [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
-  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
-  [0228](adr/0228-page-layouts-are-read.md) list every line with its source. A result that refers in several ways gets
-  the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then `reached`.
+  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md), [0228](adr/0228-page-layouts-are-read.md)
+  and [0236](adr/0236-a-record-type-loses-the-values-of-a-deleted-field.md) list every line with its source. A result
+  that refers in several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then
+  `reached`.
 - **What is found through another result** gets its verdict from that one, the nearer end of its reference. Behind a
   result Salesforce refuses the change for, the change is not made, so it is `reached`. Behind one that still works, it
-  is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`), and is
-  `unknown` otherwise. Behind one of which no rule says, it is `unknown`. A result shows one reference, the most certain
-  way it was found by. Where its depth found it in more ways, through several results, it gets the strongest verdict
-  of all of them: a method that calls a method Salesforce refuses the delete for and another that breaks `breaks`.
+  is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`) and where its
+  markup holds it as a tag, and is `unknown` otherwise (decision record
+  [0236](adr/0236-a-record-type-loses-the-values-of-a-deleted-field.md)). Behind one of which no rule says, it is
+  `unknown`. A result shows one reference, the most certain way it was found by. Where its depth found it in more ways,
+  through several results, it gets the strongest verdict of all of them: a method that calls a method Salesforce refuses
+  the delete for and another that breaks `breaks`.
 - **A class, a flow or a constructor** gets the strongest verdict of its own references and ways, of the member,
   element or initialiser it is listed with, and of the members, elements and inner classes it holds that are results
   of its depth or a nearer one.
@@ -2182,7 +2185,7 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   what the test org showed (runs 39, 51, 55 and 83 of "Live org"). A test holds them against what the test org said of
-  the validations of the history of the fixture project in those runs, and no line contradicts it, but 22 of the 64
+  the validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 65
   lines are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
