@@ -87,13 +87,15 @@ maintainer's org that has this form. This record is the third part.
    `String.escapeSingleQuotes` make of a parameter or of an item of such a variable was read as if they changed nothing:
    a key that a method puts in small letters stood in the map as the call gives it. Now a part of a text keeps what is
    done with it, and that is done once the text is there: where a call gives it, or where the variable is read
-   (`changedBy`). Eight such changes of one part are followed. A name that a method makes of a text of which nothing is
-   left, as `prefix.trim() + 'Red__c'` where a call gives a space, is the call's to report, as with an empty text that
-   the call gives as it is. What is taken away can go over the edge of such a part: from characters beside it into what
-   the call gives, or, where the call gives less than is taken away, on into what stands beside the part. It is not
-   known what is left of the text there. The call says so, or the method where no call can say it, and the names of a
-   query in front of that place stay known. A warning now names what the code looks for, as `invoice__c` where a method
-   puts the name in small letters.
+   (`changedBy`). Eight such changes of one part are followed. The rounds of a loop (record
+   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md)) tell the text that was changed from the one
+   that was not, and the list of one variable from that of another. A name that a method makes of a text of which
+   nothing is left, as `prefix.trim() + 'Red__c'` where a call gives a space, is the call's to report, as with an empty
+   text that the call gives as it is. What is taken away can go over the edge of such a part: from characters beside it
+   into what the call gives, or, where the call gives less than is taken away, on into what stands beside the part. It
+   is not known what is left of the text there. The call says so, or the method where no call can say it, and the names
+   of a query in front of that place stay known. A warning now names what the code looks for, as `invoice__c` where a
+   method puts the name in small letters.
 
 9. **Not built here.** These uses say that the list is not known, as before: another name for the list
    (`List<String> other = names`), also for a list of the map; the variable of an object that a call gives, as in
@@ -126,7 +128,7 @@ maintainer's org that has this form. This record is the third part.
 - 32,000 more random classes hand texts through one or two methods that put them together and change them, with parts
   that are empty, that are half of an end or that nothing knows. Every name that a call makes was held against the
   analysis, also one that no field has: it lost none without saying so, and claimed none that no call makes.
-- 124 deliberate faults were put into the change one at a time. The tests catch 121. The other three change nothing that
+- 126 deliberate faults were put into the change one at a time. The tests catch 123. The other three change nothing that
   could be made visible.
 - Of the eight public codebases, seven do not move. In NPSP, two classes name 22 fields, `probable`, where 5 `possible`
   references to an object stood, and each of the 22 is right (`docs/research/phase-3/since-the-draw.tsv`). Three

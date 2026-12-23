@@ -80,6 +80,16 @@ describe('a text that a method changes', () => {
     ).toEqual({ go: ['red'] });
   });
 
+  it('is another text than the one that is not changed, in a loop too', () => {
+    // The third round reads by what the first one made of the parameter.
+    expect(
+      fieldsRead([
+        "void use(Swatch__c s, String p) { String t = p; String u = p; for (Integer i = 0; i < 3; i++) { s.get(t); t = u; u = p.removeEnd('_x'); } }",
+        "void go(Swatch__c s) { use(s, 'Red__c_x'); }",
+      ]),
+    ).toEqual({ go: ['red'] });
+  });
+
   /** A text changed this many times, each time in another way. */
   const often = (name: string, times: number): string =>
     `${name}${Array.from({ length: times }, (_, index) => `.removeEnd('${String(index)}')`).join('')}`;

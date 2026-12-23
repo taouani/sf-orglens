@@ -568,6 +568,22 @@ describe('a map of texts to lists that a variable of a class holds', () => {
     ).toEqual({ go: ['grey', 'red'], two: ['blue'], any: [NOT_KNOWN] });
   });
 
+  it('gives it the lists that two maps hold under one key, also where the rounds of a loop hand them on', () => {
+    expect(
+      fieldsRead([
+        `${MAP} warm = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } };`,
+        `${MAP} cold = new ${MAP}{ 'a' => new List<String>{ 'Blue__c' } };`,
+        'void use(Swatch__c s, String key) {',
+        "    String now = 'Grey__c'; String next = 'Grey__c'; String last = 'Grey__c';",
+        '    for (String name : warm.get(key)) next = name;',
+        '    for (String name : cold.get(key)) last = name;',
+        '    for (Integer i = 0; i < 3; i++) { s.get(now); now = next; next = last; }',
+        '}',
+        "void go(Swatch__c s) { use(s, 'a'); }",
+      ]),
+    ).toEqual({ use: ['grey'], go: ['blue', 'red'] });
+  });
+
   it('gives each way of a text the list of the key that the way is made for', () => {
     expect(
       fieldsRead([
