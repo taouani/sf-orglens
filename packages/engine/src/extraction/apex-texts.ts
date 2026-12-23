@@ -363,6 +363,10 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
+/** Whether a part of a text, also one that is not known, stands somewhere other than `at`. */
+export const standsBeside = (text: Text, at: Pos): boolean =>
+  text.some((piece) => piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column));
+
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
   piece.at === undefined &&
@@ -1009,6 +1013,20 @@ export function joined(a: Texts, b: Texts): Texts {
   }
   return one ? alike(made.texts) : distinct(made.texts);
 }
+
+/** What stands between two texts that are read together (`pairsOf`), which no text of Apex holds. */
+const BETWEEN: Piece = { k: 'chars', text: '\u0000', at: undefined };
+const isBetween = (piece: Piece): boolean => piece.k === 'chars' && piece.text === BETWEEN.text;
+
+/**
+ * Each text of `a` with each text of `b` that it can go together with, as `joined` puts them together (decision record
+ * 0238): not two that are made under conditions that rule each other out.
+ */
+export const pairsOf = (a: Texts, b: Texts): (readonly [Text, Text])[] =>
+  joined(joined(a, [[BETWEEN]]), b).map((text) => {
+    const index = text.findIndex(isBetween);
+    return index < 0 ? [text, text] : [text.slice(0, index), text.slice(index + 1)];
+  });
 
 /** Texts that are known to differ, and to be of no more forms and no more of a form than are followed. */
 function alike(texts: readonly Text[]): Texts {

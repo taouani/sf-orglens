@@ -1,0 +1,322 @@
+/**
+ * A field that a text names of an object whose describe another text named, as a call that gives a method the names of
+ * both (decision record 0238).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { analyseSource } from '../src/extraction/analyse.ts';
+import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { ApexSource } from './helpers/written-source.ts';
+
+let reader: ApexReader;
+beforeAll(async () => {
+  reader = await loadApexReader();
+});
+
+/** Where a warning stands, as `line:column`. */
+const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined): string => {
+  const { line, column } = (details ?? {}) as { readonly line?: number; readonly column?: number };
+  return `${String(line)}:${String(column)}`;
+};
+
+/**
+ * What each method of a class names by a text, by the name of the method: `swatch.red` a field, `swatch` an object,
+ * `swatch.?` a field of it that is not known, `none.pale` a field that the object lacks, and after `!` what was not
+ * followed: the names, or `?` where none is known. `beside` adds the place where it stands, or the step that finds it.
+ */
+const namedBy = (members: readonly string[], beside?: 'place' | 'step'): Record<string, string[]> => {
+  const source = new ApexSource();
+  for (const [object, fields] of Object.entries({
+    Swatch__c: ['Red__c', 'Blue__c'],
+    Tile__c: ['Brim__c', 'Crest__c'],
+  })) {
+    source.object(object, '<label>Label</label>');
+    for (const field of fields) source.field(object, field, '<type>Text</type>');
+  }
+  source.object('Tint_Rule__mdt', '<label>Tint Rule</label>');
+  for (const field of ['Of__c', 'Aim__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
+  source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c' });
+  source.metadataRecord('Tint_Rule', 'Edge', { Of__c: 'Tile__c', Aim__c: 'Brim__c' });
+  source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
+  const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
+  const named: Record<string, string[]> = {};
+  const add = (key: string, what: string, at: string, step = ''): void => {
+    const method = /#(?:method:)?([a-z0-9]+)/.exec(key)?.[1] ?? key;
+    (named[method] ??= []).push(beside === 'place' ? `${what} at ${at}` : beside === 'step' ? `${what} ${step}` : what);
+  };
+  for (const { key, references } of analysis.components) {
+    for (const { to, toNameRaw, attrs, confidence, location } of references) {
+      if (attrs?.['via'] !== 'text') continue;
+      const [, object = '', field] = /^Custom(?:Object|Field):([a-z]+)__c(?:\.([a-z]+)__c)?$/.exec(to ?? '') ?? [];
+      const what =
+        to === null
+          ? `none.${toNameRaw.toLowerCase().replace('__c', '')}`
+          : field !== undefined
+            ? `${object}.${field}`
+            : `${object}${confidence === 'possible' ? '.?' : ''}`;
+      add(key, what, `${String(location?.line)}:${String(location?.column)}`, attrs['step'] as string);
+    }
+  }
+  for (const { componentKey, details } of analysis.issues) {
+    const names = details?.['notFollowed'] as readonly string[] | undefined;
+    const what = names === undefined || names.length === 0 ? '?' : names.join(', ').toLowerCase().replaceAll('__c', '');
+    add(componentKey ?? '', `! ${what}`, placeOf(details));
+  }
+  return Object.fromEntries(Object.entries(named).map(([method, what]) => [method, [...new Set(what)].sort()]));
+};
+
+/** The ways the code gets the map of the fields of an object that the text `o` names. */
+const MAPS = [
+  'Schema.getGlobalDescribe().get(o).getDescribe().fields.getMap()',
+  'Schema.describeSObjects(new List<String>{ o })[0].fields.getMap()',
+  'Schema.describeSObjects(new String[]{ o })[0].fields.getMap()',
+  'Schema.describeSObjects(new String[]{ o })[0].getSObjectType().getDescribe().fields.getMap()',
+];
+const [MAP = ''] = MAPS;
+
+describe('a field of an object that a text names', () => {
+  it.each(MAPS)('is one of the object that a call gives: %s', (map) => {
+    expect(
+      namedBy([
+        `void use(String o) { Map<String, Schema.SObjectField> all = ${map}; all.get('Red__c').getDescribe(); }`,
+        "void go() { use('Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+    expect(
+      namedBy([
+        `void use(String o, String f) { ${map}.get(f).getDescribe(); }`,
+        "void go() { use('Swatch__c', 'Red__c'); use('Tile__c', 'Brim__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+  });
+
+  it('stands where the call gives its name, or at the call that gives only the object', () => {
+    expect(
+      namedBy(
+        [`void use(String o, String f) { ${MAP}.get(f); }`, "void go() { use('Swatch__c', 'Red__c'); }"],
+        'place',
+      ),
+    ).toEqual({ go: ['swatch at 3:18', 'swatch.red at 3:31'] });
+    expect(
+      namedBy([`void use(String o) { ${MAP}.get('Red__c'); }`, "void go() { use('Swatch__c'); }"], 'place'),
+    ).toEqual({
+      go: ['swatch at 3:18', 'swatch.red at 3:13'],
+    });
+  });
+
+  it('is found through a method that hands the object on', () => {
+    expect(
+      namedBy([
+        `void use(String o, String f) { ${MAP}.get(f); }`,
+        "void mid(String o) { use(o + '__c', 'Red__c'); }",
+        "void go() { mid('Swatch'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+  });
+
+  it('is found through what the texts of a list and of records of custom metadata name', () => {
+    const use = `void use(String o, List<String> all) { Map<String, Schema.SObjectField> map1 = ${MAP}; for (String f : all) map1.get(f).getDescribe(); }`;
+    expect(namedBy([use, "void go() { use('Swatch__c', new List<String>{ 'Red__c', 'Blue__c' }); }"])).toEqual({
+      go: ['swatch', 'swatch.blue', 'swatch.red'],
+    });
+    // The object of a record goes with the field of the same record.
+    expect(
+      namedBy([
+        `void use(String o, String f) { ${MAP}.get(f); }`,
+        'void go() { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c FROM Tint_Rule__mdt]) use(rule.Of__c, rule.Aim__c); }',
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+    // Its step is that of the name of the field.
+    expect(
+      namedBy(
+        [
+          `void use(String o, String f) { ${MAP}.get(f); }`,
+          "void go() { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = 'Swatch__c']) use('Swatch__c', rule.Aim__c); }",
+        ],
+        'step',
+      ),
+    ).toEqual({ go: ['swatch built', 'swatch.red metadata'] });
+    // What the method reads itself of a record is the call's, which gives the object.
+    expect(
+      namedBy([
+        `void use(String o) { for (Tint_Rule__mdt rule : [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = 'Swatch__c']) ${MAP}.get(rule.Aim__c); }`,
+        "void go() { use('Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+  });
+
+  it('is one of each object that the texts of the code name, where the two can go together', () => {
+    expect(namedBy([`void go(Boolean b) { String o = b ? 'Swatch__c' : 'Tile__c'; ${MAP}.get('Red__c'); }`])).toEqual({
+      go: ['none.red', 'swatch', 'swatch.red', 'tile'],
+    });
+    // One way of a condition on a parameter gives the one object, and the other way the other.
+    expect(
+      namedBy([
+        `void go(Boolean b) { String o = b ? 'Swatch__c' : 'Tile__c'; String f = b ? 'Red__c' : 'Brim__c'; ${MAP}.get(f); }`,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+  });
+
+  it('is of the call only where the call gives the object or the field', () => {
+    const choice = "void use(Boolean b, String given) { String o = b ? 'Tile__c' : given;";
+    expect(namedBy([`${choice} ${MAP}.get('Brim__c'); }`, "void go(Boolean b) { use(b, 'Swatch__c'); }"])).toEqual({
+      go: ['none.brim', 'swatch'],
+      use: ['tile', 'tile.brim'],
+    });
+    expect(
+      namedBy([`${choice} ${MAP}.get(UserInfo.getName()); }`, "void go(Boolean b) { use(b, 'Swatch__c'); }"]),
+    ).toEqual({ go: ['swatch', 'swatch.?'], use: ['! ?', 'tile', 'tile.?'] });
+  });
+
+  it('is written by a record that is given its token, where it is one field', () => {
+    const kinds = (o: string, field: string): (string | null)[][] => {
+      const source = new ApexSource();
+      source.object('Swatch__c', '<label>Label</label>');
+      for (const name of ['Red__c', 'Blue__c']) source.field('Swatch__c', name, '<type>Text</type>');
+      source.object('Tile__c', '<label>Label</label>');
+      source.field('Tile__c', 'Red__c', '<type>Text</type>');
+      const code = `void go(Boolean b, SObject r) { String o = ${o}; r.put(${MAP}.get(${field}), 'x'); }`;
+      source.apexClass('Sorter', ['public class Sorter {', code, '}', ''].join('\n'));
+      return analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] })
+        .components.flatMap(({ references }) => references)
+        .filter(({ to }) => to?.startsWith('CustomField:') === true)
+        .map(({ kind, to }) => [kind, to]);
+    };
+    expect(kinds("b ? 'Swatch__c' : UserInfo.getName()", "'Red__c'")).toEqual([
+      ['writes', 'CustomField:swatch__c.red__c'],
+    ]);
+    expect(kinds("b ? 'Swatch__c' : 'Tile__c'", "'Red__c'")).toEqual([
+      ['references', 'CustomField:swatch__c.red__c'],
+      ['references', 'CustomField:tile__c.red__c'],
+    ]);
+  });
+
+  it('is one of the object that the text named when the describe was made', () => {
+    expect(
+      namedBy([
+        `void use(String o) { Map<String, Schema.SObjectField> all = ${MAP}; o = 'Tile__c'; all.get('Red__c').getDescribe(); }`,
+        "void go() { use('Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+  });
+});
+
+describe('what is not known of the object or of the field', () => {
+  it('is one of the texts that name the object: the field is one of the other, and is not followed too', () => {
+    expect(
+      namedBy([`void go(Boolean b) { String o = b ? 'Swatch__c' : UserInfo.getName(); ${MAP}.get('Red__c'); }`]),
+    ).toEqual({ go: ['! ?', '! red', 'swatch', 'swatch.red'] });
+    // An empty text names no object.
+    expect(namedBy([`void go() { String o = ''; ${MAP}.get('Red__c'); }`])).toEqual({ go: ['! ?', '! red'] });
+  });
+
+  it('are the objects beyond the first of many', () => {
+    const names = Array.from({ length: 20 }, (_, index) => `'Swatch${String(index)}__c'`).join(', ');
+    expect(
+      namedBy([`void go() { for (String o : new List<String>{ 'Swatch__c', ${names} }) ${MAP}.get('Red__c'); }`])['go'],
+    ).toEqual(expect.arrayContaining(['! ?', '! red', 'swatch', 'swatch.red']));
+  });
+
+  it('is the object of a call: the field is not followed', () => {
+    const use = `void use(String o, String f) { ${MAP}.get(f); }`;
+    expect(namedBy([use, "void go() { use(UserInfo.getName(), 'Red__c'); }"])).toEqual({ go: ['! ?', '! red'] });
+    expect(namedBy([`void use(String o) { ${MAP}.get('Red__c'); }`, 'void go() { use(UserInfo.getName()); }'])).toEqual(
+      { go: ['! ?', '! red'] },
+    );
+  });
+
+  it('is the field of a call: it is one of the object', () => {
+    const use = `void use(String o, String f) { ${MAP}.get(f); }`;
+    expect(namedBy([use, "void go() { use('Swatch__c', UserInfo.getName()); }"], 'place')).toEqual({
+      go: ['swatch at 3:18', 'swatch.? at 3:39'],
+    });
+    expect(namedBy([use, 'void go() { use(UserInfo.getName(), UserInfo.getName()); }'])).toEqual({ go: ['! ?'] });
+  });
+
+  it('is the field of the method: the call says of which object it is one', () => {
+    expect(
+      namedBy([`void use(String o) { ${MAP}.get(UserInfo.getName()); }`, "void go() { use('Swatch__c'); }"], 'place'),
+    ).toEqual({ go: ['swatch at 3:18', 'swatch.? at 3:18'], use: ['! ? at 2:99'] });
+    // Where the call does not know the object, it says that, and nothing of the field.
+    expect(
+      namedBy(
+        [`void use(String o) { ${MAP}.get(UserInfo.getName()); }`, 'void go() { use(UserInfo.getName()); }'],
+        'place',
+      ),
+    ).toEqual({ go: ['! ? at 3:26'], use: ['! ? at 2:99'] });
+  });
+
+  it('is the object of the method: the field is not followed where the call gives it, and else in the method', () => {
+    const map = MAP.replace('get(o)', 'get(UserInfo.getName())');
+    expect(namedBy([`void use(String f) { ${map}.get(f); }`, "void go() { use('Red__c'); }"])).toEqual({
+      go: ['! red'],
+      use: ['! ?'],
+    });
+    expect(namedBy([`void use(String f) { ${map}.get('Red__c'); }`, "void go() { use('Red__c'); }"])).toEqual({
+      use: ['! ?', '! red'],
+    });
+  });
+
+  it('is said by a method that code outside the snapshot can call too', () => {
+    expect(
+      namedBy([
+        `@AuraEnabled public static void use(String o) { ${MAP}.get('Red__c'); }`,
+        "void go() { use('Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'], use: ['! ?', '! red'] });
+  });
+
+  it('is which of several objects a describe is of', () => {
+    expect(
+      namedBy([
+        "void go() { Schema.describeSObjects(new List<String>{ 'Swatch__c', 'Tile__c' })[0].fields.getMap().get('Red__c'); }",
+      ]),
+    ).toEqual({ go: ['! red', 'swatch', 'tile'] });
+    expect(
+      namedBy([
+        "void use(String a, String b) { Schema.describeSObjects(new List<String>{ a, b })[0].fields.getMap().get('Red__c'); }",
+        "void go() { use('Swatch__c', 'Tile__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'tile'], use: ['! red'] });
+  });
+});
+
+describe('a list or a map that has the name of the fields of a describe', () => {
+  const read = (all: string): string =>
+    `Map<String, Schema.SObjectField> map1 = ${MAP}; for (String f : ${all}) map1.get(f).getDescribe();`;
+
+  it('is followed as one of any other name', () => {
+    expect(
+      namedBy([
+        `void use(List<String> fields, String o) { ${read('fields')} }`,
+        "void go() { use(new List<String>{ 'Red__c' }, 'Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+    expect(
+      namedBy([
+        `void go() { String o = 'Swatch__c'; List<String> fields = new List<String>{ 'Red__c' }; ${read('fields')} }`,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+    expect(
+      namedBy([
+        `void go() { String o = 'Swatch__c'; Map<String, List<String>> fields = new Map<String, List<String>>{ 'k' => new List<String>{ 'Red__c' } }; ${read("fields.get('k')")} }`,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+    expect(
+      namedBy([
+        "List<String> fields = new List<String>{ 'Red__c' };",
+        `void go() { String o = 'Swatch__c'; ${read('fields')} }`,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
+  });
+
+  it('is not followed where the code hands it on as a variable of another object', () => {
+    expect(
+      namedBy([
+        "List<String> fields = new List<String>{ 'Red__c' };",
+        'static void fill(Sorter other) { Filler.fill(other.fields); }',
+        `void go() { String o = 'Swatch__c'; ${read('fields')} }`,
+      ]),
+    ).toEqual({ go: ['swatch', 'swatch.?'] });
+  });
+});

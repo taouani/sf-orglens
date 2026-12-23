@@ -260,12 +260,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   no annotation but `@TestVisible` (`heldVar`, `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). What
   `toLowerCase`, `trim`, `removeEnd` and the like make of a parameter or of an item of such a variable is made once its
   text is there (`changedBy`), and what they take away can go over into what stands beside it, which is then not known.
-  A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
-  known. What a method of the snapshot does with a text it is handed as a `String` is read again at each call of it,
-  with the text the call gives, and the call reports the names its own characters make (decision record 0091). Of a
-  query or a search it reports what the method does not report itself, each name with how the query runs and each
-  warning, which the analysis asks of the method (`sayingOf`, decision record 0234). A method that only calls of the
-  snapshot reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of
+  A token or a describe of an object that a text names keeps the texts that name it, and a field that `getMap().get`
+  takes from it is one of each object its text can go with, also where a call gives the two (`NamedObject`, `pairsOf`,
+  decision record 0238). A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that
+  says what is not known. What a method of the snapshot does with a text it is handed as a `String` is read again at
+  each call of it, with the text the call gives, and the call reports the names its own characters make (decision record
+  0091). Of a query or a search it reports what the method does not report itself, each name with how the query runs and
+  each warning, which the analysis asks of the method (`sayingOf`, decision record 0234). A method that only calls of
+  the snapshot reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of
   what it does not know itself; a method that calls itself, also through others, keeps what it says. A call on a value
   reaches no static method, a call of no known class reaches a private one only from code of the same outermost class,
   unless it is `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where
