@@ -2167,7 +2167,8 @@ reached  15       Salesforce refuses the change because of what this refers to.
   [0236](adr/0236-a-record-type-loses-the-values-of-a-deleted-field.md)). Behind one of which no rule says, it is
   `unknown`. A result shows one reference, the most certain way it was found by. Where its depth found it in more ways,
   through several results, it gets the strongest verdict of all of them: a method that calls a method Salesforce refuses
-  the delete for and another that breaks `breaks`.
+  the delete for and another that breaks `breaks`. What is found farther from the component does not count: a component
+  that names a deleted field itself, and also holds one that breaks, is judged by its own reference to the field.
 - **A class, a flow or a constructor** gets the strongest verdict of its own references and ways, of the member,
   element or initialiser it is listed with, and of the members, elements and inner classes it holds that are results
   of its depth or a nearer one.

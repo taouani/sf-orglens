@@ -283,6 +283,36 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     ]);
   });
 
+  it('judges it so for a change of type too, but not by what is found farther than the component itself', () => {
+    const store = newStore();
+    const field = buildKey({ type: 'CustomField', fullName: 'Parcel__c.Weight__c' });
+    const reader = buildKey({ type: 'ApexClass', fullName: 'ParcelReader' });
+    const inner = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBadge' });
+    const outer = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBoard' });
+    const naming = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelNaming' });
+    const how = (target: ComponentKey, kind: Reference['kind'], via: string) => (from: ComponentKey) =>
+      to(target, 3, { kind, origin: 'parser:xml', attrs: { via } })(from);
+    graphOf(
+      [
+        holds(field),
+        holds(reader, how(field, 'reads', 'text')),
+        holds(inner, how(reader, 'calls', 'text')),
+        holds(outer, how(inner, 'references', 'tag')),
+        // It names the field itself, in a way no rule covers, and holds the one that breaks as well: it is found by the
+        // first, and judged by that (decision record 0236).
+        holds(naming, how(field, 'references', 'unheard-of'), how(inner, 'references', 'tag')),
+      ],
+      store,
+    );
+    const { results } = impactOf(store, 'repo', field, { change: { kind: 'type', to: 'Text' } });
+    expect(results.map(({ key, depth, verdict }) => [key, depth, verdict])).toEqual([
+      [reader, 1, 'breaks'],
+      [naming, 1, 'unknown'],
+      [inner, 2, 'breaks'],
+      [outer, 3, 'breaks'],
+    ]);
+  });
+
   it('keeps the shortest path, also when a longer one is more certain', () => {
     const graph = graphOf([holds(A), holds(B, to(A)), holds(X, tier(A, 'possible'), to(B))]);
     expect(outline(walk(graph, A))).toEqual([
