@@ -1604,6 +1604,8 @@ interface Filled {
   readonly named: boolean;
   /** It stands for the texts of a value beyond the first of them (decision record 0233). */
   readonly others: boolean;
+  /** It is a parameter of the member that is read and reported, which its calls give. */
+  readonly arg: boolean;
 }
 
 export interface Composed {
@@ -1762,11 +1764,11 @@ export function composed(text: Text): Composed {
       }
       return;
     }
-    // The characters up to the next part that is not known.
+    // The characters up to the next part that is not known, after those that follow this one at once.
     let after = '';
     for (const next of text.slice(index + 1)) {
-      if (next.k === 'hole') break;
-      after += next.text;
+      if (next.k === 'chars') after += next.text;
+      else if (after !== '') break;
     }
     const { filler, named } = fillerOf(
       piece,
@@ -1782,9 +1784,74 @@ export function composed(text: Text): Composed {
       quoted,
       named,
       others: piece.others === true,
+      arg: piece.arg !== undefined,
     });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });
   return { source, places, filled };
+}
+
+/** A text that a call makes, as the method that is called reads it without the call (`withoutGiven`). */
+export interface WithoutGiven {
+  /** The text, put together with a part that is not known for what the call gives. */
+  readonly source: string;
+  /**
+   * Where the call gives a part of a name of the text that starts at `offset`, or something that the method takes for a
+   * part of it. `undefined` for a name that stands whole in what the method writes.
+   */
+  readonly partOf: (offset: number, length: number) => Pos | undefined;
+}
+
+/**
+ * A text that a call at `at` makes and `put` puts together, as the method that is called reads it: what stands at the
+ * call is the method's, and a part that is not known stands for what the call gives, also for an empty text (decision
+ * record 0234). `undefined` where the call gives nothing of the text.
+ */
+export function withoutGiven(text: Text, put: Composed, at: Pos): WithoutGiven | undefined {
+  const isOwn = ({ at: place }: Piece): boolean => place?.line === at.line && place.column === at.column;
+  const own: Piece[] = [];
+  // The part of `own` that each part of the text is, and where the call gives what a part of `own` stands for.
+  const indexes: number[] = [];
+  const givenAt = new Map<number, Pos>();
+  for (const piece of text) {
+    if (isOwn(piece)) own.push(piece);
+    else if (!givenAt.has(own.length - 1)) {
+      own.push({ k: 'hole', at: piece.at, of: 'text' });
+      givenAt.set(own.length - 1, piece.at ?? at);
+    }
+    indexes.push(isOwn(piece) ? own.length - 1 : -1);
+  }
+  if (givenAt.size === 0) return undefined;
+  const { source, filled: fillers } = composed(own);
+  const holes = fillers.values();
+  const parts: { readonly start: number; readonly end: number; readonly at: Pos | undefined }[] = [];
+  own.forEach((piece, index) => {
+    const start = parts.at(-1)?.end ?? 0;
+    const end = piece.k === 'chars' ? start + piece.text.length : (holes.next().value?.end ?? start);
+    parts.push({ start, end, at: givenAt.get(index) });
+  });
+  // Where each character of the text stands in the source of the method.
+  const offsets: (number | undefined)[] = [];
+  const filled = put.filled.values();
+  text.forEach((piece, index) => {
+    const start = parts[indexes[index] ?? -1]?.start;
+    const filler = piece.k === 'hole' ? filled.next().value : undefined;
+    const length = piece.k === 'chars' ? piece.text.length : (filler?.end ?? 0) - (filler?.start ?? 0);
+    for (let one = 0; one < length; one += 1) offsets.push(start === undefined ? undefined : start + one);
+  });
+  const partOf = (offset: number, length: number): Pos | undefined => {
+    for (let one = offset; one < offset + length; one += 1) if (offsets[one] === undefined) return put.places[one];
+    const from = offsets[offset] ?? 0;
+    const to = (offsets[offset + length - 1] ?? 0) + 1;
+    const isWord = (one: number): boolean => /\w/.test(source.charAt(one));
+    return parts.find(
+      (part) =>
+        part.at !== undefined &&
+        ((part.start > from && part.end < to) ||
+          (part.end > part.start && part.end === from) ||
+          (part.end > part.start && part.start === to && isWord(to))),
+    )?.at;
+  };
+  return { source, partOf };
 }

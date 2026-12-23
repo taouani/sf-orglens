@@ -13,6 +13,8 @@
 - Changed by: [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md), in rule 1: a field that
   no file of the snapshot defines is read as texts too, the values that the files of the records give the type
   `xsd:string`, and its type in the code stays not known
+- Changed by: [0234](0234-a-call-names-what-it-gives-a-part-of-in-a-query.md), in rule 5: a name of a query that the method and
+  an empty text make together is the caller's too
 
 ## Context
 

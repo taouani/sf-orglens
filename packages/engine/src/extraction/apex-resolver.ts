@@ -106,6 +106,7 @@ import {
   startsAsGiven,
   trimmed,
   usedAt,
+  withoutGiven,
   ofEveryRound,
   OTHERS,
   othersAt,
@@ -1741,9 +1742,11 @@ interface Context {
    * While a use of a text of a method that is called is read again at the call, at `at`: the names that stand there
    * are of the method, which reports them, unless `all` says that what the caller gives makes them its own. `cut` is
    * where the part stands that stands for the texts that are left out (decision record 0233), which no call of the
-   * caller gives, also where a parameter of the caller stands there.
+   * caller gives, also where a parameter of the caller stands there. `every` says of the text that is read that the
+   * method cannot read it without what the call gives, so that the caller reports every name of it (decision record
+   * 0234).
    */
-  replay?: { readonly at: Pos; all: boolean; readonly cut?: string | undefined } | undefined;
+  replay?: { readonly at: Pos; all: boolean; readonly cut?: string | undefined; every?: boolean } | undefined;
   /** The checks of the access of the user to an object the member makes, by the folded name of the object. */
   checks?: { readonly object: string; readonly at: Pos }[];
 }
@@ -1942,6 +1945,8 @@ class Resolver implements ApexResolver {
   private readonly handled = new Map<MethodInfo, Map<number, Handling>>();
   /** How many questions of `handlingOf` were asked. */
   private asked = 0;
+  /** The texts put together that were asked whether they are read as a query or a search (`isRead`). */
+  private readonly sourcesRead = new Map<string, boolean>();
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
   /**
@@ -7808,7 +7813,23 @@ class Resolver implements ApexResolver {
     const { replay } = this.context;
     if (replay === undefined || object === undefined) return run();
     const before = replay.all;
-    replay.all = !samePlace(object.at, replay.at);
+    replay.all = replay.every === true || !samePlace(object.at, replay.at);
+    try {
+      return run();
+    } finally {
+      replay.all = before;
+    }
+  }
+
+  /**
+   * While a use is read again at a call: what `run` reads is of the caller too where the caller gives one of `names`,
+   * as the relationship in front of a field, which says what object the field is of (decision record 0234).
+   */
+  private behind<T>(names: readonly Name[], run: () => T): T {
+    const { replay } = this.context;
+    if (replay === undefined || names.every((name) => samePlace(name.at, replay.at))) return run();
+    const before = replay.all;
+    replay.all = true;
     try {
       return run();
     } finally {
@@ -7829,6 +7850,18 @@ class Resolver implements ApexResolver {
     return { text, put, whole, read };
   }
 
+  /** Whether a text is read as a query or a search. */
+  private isRead(source: string, kind: 'soql' | 'sosl'): boolean {
+    const key = `${kind} ${source}`;
+    let read = this.sourcesRead.get(key);
+    if (read === undefined) {
+      const parsed = kind === 'soql' ? this.reader?.parseQuery(source) : this.reader?.parseSearch(source);
+      read = parsed !== undefined;
+      this.sourcesRead.set(key, read);
+    }
+    return read;
+  }
+
   /**
    * The names of a text of a query or a search. `read` holds the places of the parts that are not known of each text
    * of the same value that was read, and is `undefined` where none was.
@@ -7845,7 +7878,12 @@ class Resolver implements ApexResolver {
     const none: Type = kind === 'soql' ? { k: 'list', of: records } : { k: 'list', of: { k: 'list', of: records } };
     const first = text.find((piece) => piece.at !== undefined)?.at;
     // Read again at a call, a text that is not read as a query is the caller's where the call gives characters of
-    // it, and what a query reads is the caller's where the caller names its object (`owning`).
+    // it. What a query reads is the caller's where the caller names its object (`owning`), and where the method cannot
+    // read the query without what the call gives (decision record 0234).
+    const { replay } = this.context;
+    const method = replay === undefined || parsed.read === undefined ? undefined : withoutGiven(text, put, replay.at);
+    const every = method !== undefined && !this.isRead(method.source, kind);
+    if (replay !== undefined) replay.every = every;
     this.own(parsed.read === undefined ? text : []);
     this.reading(text);
     if (parsed.read === undefined) {
@@ -7855,13 +7893,15 @@ class Resolver implements ApexResolver {
       // not known of it is not known of a text that was read.
       const object = kind === 'soql' && !whole ? Resolver.objectAfterFrom(put) : undefined;
       // What stands for the texts that are left out is in no text that is read (decision record 0233).
-      const covered =
-        !whole &&
-        read !== undefined &&
-        put.filled.every((one) => !one.others && one.at !== undefined && read.has(placeKey(one.at)));
-      if (object !== undefined) this.possible(object.at, 'reads', object.name);
+      const isRead = (one: Composed['filled'][number]): boolean =>
+        !one.others && one.at !== undefined && read?.has(placeKey(one.at)) === true;
+      const covered = !whole && read !== undefined && put.filled.every(isRead);
+      // What is said stands at the first part that is not known, and not at a parameter, of which the calls say what
+      // they give, nor at the object, where a reference of another text can stand (decision record 0234).
+      const left = put.filled.find((one) => !one.arg && !isRead(one) && !this.methodSays(one.at));
+      if (object !== undefined) this.possible(left?.at ?? object.at, 'reads', object.name);
       else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
-      else if (!covered) this.textNotRead(put.filled[0]?.at ?? first, sink, kind, put.filled.length > 0);
+      else if (!covered) this.textNotRead(left?.at ?? put.filled[0]?.at ?? first, sink, kind, put.filled.length > 0);
       return none;
     }
     const { read: query } = parsed;
@@ -7871,10 +7911,16 @@ class Resolver implements ApexResolver {
     // A name that a part that is not known stands in, as `ns + '__Field__c'`, stands for that part.
     const place = (at: Pos, length: number): Pos => {
       const offset = at.column - 1;
-      const hole = put.filled.findIndex(
-        (one, index) => holes[index] !== undefined && offset < one.end && offset + length > one.start,
-      );
-      return holes[hole] ?? put.places[offset] ?? sink.at;
+      const isIn = (index: number): boolean => {
+        const one = put.filled[index];
+        return one !== undefined && offset < one.end && offset + length > one.start;
+      };
+      // Where a name holds a parameter and something else that is not known, no call gives the whole name.
+      const parts = holes.flatMap((one, index) => (one !== undefined && isIn(index) ? [index] : []));
+      const hole = parts.find((index) => put.filled[index]?.arg !== true) ?? parts[0] ?? -1;
+      const start = holes[hole] ?? put.places[offset] ?? sink.at;
+      // A name of which the call gives a part is the caller's, and stands where that part does.
+      return (hole < 0 && this.methodSays(start) ? method?.partOf(offset, length) : undefined) ?? start;
     };
     const outer = { holes: this.holes, met: this.met, binds: this.textBinds };
     this.holes = new Set(holes.filter((one) => one !== undefined));
@@ -8071,7 +8117,7 @@ class Resolver implements ApexResolver {
       return;
     }
     const prefixes = [query.alias, foldName(object)];
-    for (const path of query.fields) this.fieldPath(object, Resolver.unprefixed(path, prefixes));
+    for (const path of query.fields) this.fieldPath(object, path, prefixes);
     for (const every of query.everyField) this.everyField(object, every);
     this.ofQuery(undefined, () => {
       for (const child of query.children) this.childQuery(object, child, prefixes);
@@ -8088,20 +8134,31 @@ class Resolver implements ApexResolver {
     return path.length > 1 && first !== undefined && prefixes.includes(foldName(first.text)) ? path.slice(1) : path;
   }
 
-  /** A path from a record of `object`, as `Account__r.Tier__c`: each name but the last is a relationship. */
-  private fieldPath(object: string, path: FieldPath): Value {
-    let value: Value = { type: { k: 'record', object } };
+  /**
+   * A path from a record of `object`, as `Account__r.Tier__c`, with or without one of `prefixes` in front: each name
+   * but the last is a relationship.
+   */
+  private fieldPath(object: string, written: FieldPath, prefixes: readonly (string | undefined)[] = []): void {
+    const path = Resolver.unprefixed(written, prefixes);
+    const [prefix] = written;
+    let value: Value | undefined = { type: { k: 'record', object } };
     for (const [index, name] of path.entries()) {
-      if (this.isHole(name)) {
-        // `'SELECT Account__r.' + field + ' FROM Invoice__c'`: a field of the object the path leads to.
-        const { type } = value;
-        if (type.k === 'record' && type.object !== undefined) this.possible(name.at, 'reads', type.object);
-        else this.nameNotKnown(name.at, name, 'field');
-        return VALUE;
-      }
-      value = this.dot(value, name, 'read', index < path.length - 1);
+      const from: Value = value;
+      const before =
+        path === written || prefix === undefined ? path.slice(0, index) : [prefix, ...path.slice(0, index)];
+      value = this.behind(before, () => this.pathStep(from, name, index < path.length - 1));
+      if (value === undefined) return;
     }
-    return value;
+  }
+
+  /** The next name of a path, after `from`. `undefined` where it stands for a part that is not known. */
+  private pathStep(from: Value, name: Name, more: boolean): Value | undefined {
+    if (!this.isHole(name)) return this.dot(from, name, 'read', more);
+    // `'SELECT Account__r.' + field + ' FROM Invoice__c'`: a field of the object the path leads to.
+    const { type } = from;
+    if (type.k === 'record' && type.object !== undefined) this.possible(name.at, 'reads', type.object);
+    else this.nameNotKnown(name.at, name, 'field');
+    return undefined;
   }
 
   /** The names of paths of a text that was read, without the parts of it that are not known. */
@@ -8153,7 +8210,9 @@ class Resolver implements ApexResolver {
       this.add(name, 'references', found.field, this.named, { object: found.object });
       this.notDescribed(name, found.field, found.object);
       this.add(name, 'reads', this.schema.object(found.object), this.named);
-      this.queried(child, found.object);
+      this.behind(child.from, () => {
+        this.queried(child, found.object);
+      });
       return;
     }
     if (name !== undefined) {
@@ -8199,6 +8258,13 @@ class Resolver implements ApexResolver {
     // names fields of its object.
     const named = [...typeOf.relationship, ...typeOf.whens.map((when) => when.object)];
     if (this.holes.size > 0 && named.some((name) => this.holes.has(name.at))) return;
+    this.behind(named, () => {
+      this.typeOfKnown(object, typeOf, prefixes);
+    });
+  }
+
+  /** A `TYPEOF` whose relationship and objects are known. */
+  private typeOfKnown(object: string, typeOf: TypeOf, prefixes: readonly (string | undefined)[]): void {
     const path = Resolver.unprefixed(typeOf.relationship, prefixes);
     let value: Value = { type: { k: 'record', object } };
     for (const name of path) value = this.dot(value, name, 'read', true);
@@ -8251,7 +8317,7 @@ class Resolver implements ApexResolver {
             return;
           }
           this.add(object, 'reads', this.schema.object(object.text), this.named);
-          for (const path of fields) this.fieldPath(object.text, Resolver.unprefixed(path, [foldName(object.text)]));
+          for (const path of fields) this.fieldPath(object.text, path, [foldName(object.text)]);
         });
       });
     }

@@ -17,7 +17,8 @@
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in rules 3 and 4: the body of a loop is read
   again, up to four times, where a later round can find more, `break` and `continue` leave it with what the variables
   hold, a part that is not known before a dot is a relationship, and a name in a text that is no query, beside texts
-  that are read, gives a warning
+  that are read, gives a warning; and [0234](0234-a-call-names-what-it-gives-a-part-of-in-a-query.md), in rule 4: what fills a part that is not known
+  hangs on the characters that follow it and any other such part that follows it at once
 
 ## Context
 
