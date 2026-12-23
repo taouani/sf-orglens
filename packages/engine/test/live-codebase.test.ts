@@ -692,21 +692,27 @@ describe('the step "codebases"', () => {
     expect(readdirSync(options.tmp)).toEqual([]);
   });
 
-  it('logs in again for the delete with the key the library has, which other work can read meanwhile', async () => {
-    const { orgs } = standIns();
+  it('gives the second login to the Dev Hub the key file of the library before it logs in', async () => {
+    const { orgs, asked } = standIns();
     const { log } = collected();
-    const files = ['key.json', 'alias.json'];
-    /** What the library keeps in the home folder of the step, and in the one of the second login. */
-    const kept: string[][] = [];
+    /** The key file of the home folder at each login with the key of the Dev Hub. */
+    const keys: (string | null)[] = [];
+    const file = (): string => join(homedir(), '.sfdx', 'key.json');
+    hub.intercept = (request) => {
+      if (request.path === '/services/oauth2/token')
+        keys.push(existsSync(file()) ? readFileSync(file(), 'utf8') : null);
+      return undefined;
+    };
+    let kept: string | undefined;
     const remove: ScratchOrgs['remove'] = (session, username) => {
-      for (const home of [homedir(), join(homedir(), '..', 'later')])
-        kept.push(files.map((file) => readFileSync(join(home, '.sfdx', file), 'utf8')));
+      kept = readFileSync(file(), 'utf8');
       return orgs.remove(session, username);
     };
     await crossCheckCodebase(log, 'billing-sfdx', stepOptions({ ...orgs, remove }));
     expect(log.failed).toBe(false);
-    expect(kept[0]?.map((text) => text.length > 0)).toEqual([true, true]);
-    expect(kept[1]).toEqual(kept[0]);
+    expect(keys).toEqual([null, kept]);
+    // The second login worked: the delete was asked for with a session of its own.
+    expect(asked.sessions[1]).not.toBe(asked.sessions[0]);
   });
 
   it('fails where the analysis missed a reference Salesforce reports, and names it as a pair of the codebase', async () => {

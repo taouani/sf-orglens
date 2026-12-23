@@ -388,9 +388,9 @@ export async function onScratchOrg(
  * as the library saved one of the Dev Hub in the home folder of the step, and a login with the key refuses a user who
  * has one there.
  *
- * The files that the library writes where a home folder lacks them, its key and its list of aliases, are copied there.
- * Work that was not waited for uses the same home folder from here on. Where it logs in at the same time, both would
- * write those files at once, and one could read a file that the other has only opened: "Unexpected end of JSON input".
+ * The file with the key that the library encrypts logins with is copied there first. Work that was not waited for uses
+ * the same home folder while this login runs. Where it logs in too, both would write that file, and one could read it
+ * when the other has only opened it: "Unexpected end of JSON input".
  */
 async function freshHub(
   log: PublicLog,
@@ -399,13 +399,11 @@ async function freshHub(
   home: string,
 ): Promise<OrgSession> {
   const before = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'] };
-  const kept = join(homedir(), '.sfdx');
+  const key = join(homedir(), '.sfdx', 'key.json');
   process.env['HOME'] = home;
   process.env['USERPROFILE'] = home;
   try {
-    for (const file of ['key.json', 'alias.json']) {
-      if (existsSync(join(kept, file))) cpSync(join(kept, file), join(home, '.sfdx', file));
-    }
+    if (existsSync(key)) cpSync(key, join(home, '.sfdx', 'key.json'));
     const fresh = await connectToOrg(DEV_HUB, undefined, env);
     log.forbid(fresh.instanceUrl, fresh.orgId, fresh.orgId.slice(0, 15), fresh.username);
     return fresh;
