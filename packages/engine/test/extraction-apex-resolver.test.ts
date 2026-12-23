@@ -2902,11 +2902,14 @@ describe('the resolver of Apex', () => {
       // Items that are not known stand where the list enters the query, as the list did before.
       '19:70 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '19:88 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      // A constant list that other code adds to, a list handed to a method and a sorted list are not followed.
+      // A constant list that other code adds to is not followed.
       '20:72 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '20:95 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      '23:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      // A list holds what a method adds that it is handed to (decision record 0231).
+      '21:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '23:66 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
       '23:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      // A sorted list is not followed.
       '26:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '26:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
     ]);
@@ -5372,10 +5375,11 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A list the code hands on, or that another name holds, can change unseen, and is not followed.
+      // A list that another name holds can change unseen, and is not followed.
       'bins#method:aliased() 38:68 reads CustomObject:invoice__c possible',
       'bins#method:aliased() 38:102 reads CustomObject:invoice__c probable',
-      'bins#method:handed() 32:68 reads CustomObject:invoice__c possible',
+      // A method that does nothing with the map it is handed leaves it as it is (decision record 0231).
+      'bins#method:handed() 30:105 reads CustomField:invoice__c.amount__c probable',
       'bins#method:handed() 32:102 reads CustomObject:invoice__c probable',
       // A list the code writes out, which a branch adds to: each item where the code writes it.
       'bins#method:literal(boolean) 20:105 reads CustomField:invoice__c.amount__c probable',
@@ -5582,11 +5586,13 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A method that adds to the list, keeps it or assigns to its parameter lets it go, and so does a call on a
-      // value, also on a variable named like the class: what the list holds is then not known, and the query reads
-      // its object `possible`.
-      'kindle#method:added() 12:48 reads CustomObject:invoice__c possible',
+      // A list holds what a method adds that it is handed to (decision record 0231).
+      'kindle#method:added() 10:45 reads CustomField:invoice__c.amount__c probable',
+      'kindle#method:added() 12:48 reads CustomField:invoice__c.status__c probable',
       'kindle#method:added() 12:65 reads CustomObject:invoice__c probable',
+      // A method that keeps the list or assigns to its parameter lets it go, and so does a call on a value, also on a
+      // variable named like the class: what the list holds is then not known, and the query reads its object
+      // `possible`.
       'kindle#method:held() 17:48 reads CustomObject:invoice__c possible',
       'kindle#method:held() 17:65 reads CustomObject:invoice__c probable',
       'kindle#method:onvalue() 27:48 reads CustomObject:invoice__c possible',

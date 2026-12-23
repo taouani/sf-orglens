@@ -77,6 +77,7 @@ import {
   escaped,
   formatted,
   heldPlaces,
+  handedOn,
   heldText,
   isLiteral,
   itemsOf,
@@ -97,6 +98,7 @@ import {
   placed,
   reshaped,
   separated,
+  startsAsGiven,
   trimmed,
   usedAt,
   ofEveryRound,
@@ -107,8 +109,10 @@ import {
   under,
   type Composed,
   type Condition,
+  type Given,
   type GivenValues,
   type HoleOf,
+  type ListsGiven,
   type Shown,
   type Text,
   type Texts,
@@ -410,6 +414,8 @@ interface Value {
    * list of each key (decision record 0217).
    */
   readonly pairs?: ReadonlyMap<string, Texts>;
+  /** Of a map that is a parameter of the method that is read: the list of each key as the call gives it (record 0231). */
+  readonly start?: (key: string) => Text;
   /** A map whose lists the member follows (decision record 0217). */
   readonly map?: FollowedMap;
   /**
@@ -420,7 +426,7 @@ interface Value {
     readonly of: FollowedMap;
     readonly lists: readonly InMap[] | null;
     /** The keys the key can be that hold no list, each with the conditions under which it is that key. */
-    readonly missing?: readonly { readonly key: string; readonly under: readonly Condition[] }[];
+    readonly missing?: readonly KeyWay[];
   };
   /**
    * The key of the variable of a class this is, where code of the snapshot fills it with the map of every object of
@@ -433,6 +439,18 @@ interface Value {
    */
   readonly stripped?: Stripped;
 }
+
+/** A key that a text can be, and the conditions under which it is that key. */
+interface KeyWay {
+  readonly key: string;
+  readonly under: readonly Condition[];
+}
+
+/** The key of a map that is a parameter of the method that is read, as the call gives it (decision record 0231). */
+const keyOfParam = (param: number): string => `\u0000${String(param)}`;
+
+/** The parameter that a key of a map is, or `undefined` for a key that the code knows. */
+const paramOfKey = (key: string): number | undefined => (key.startsWith('\u0000') ? Number(key.slice(1)) : undefined);
 
 /** The list of one key of a map whose lists are followed, and the conditions under which `get` gives it. */
 interface InMap {
@@ -731,7 +749,17 @@ const CHANGES_A_MAP: ReadonlySet<string> = new Set(['clear', 'put', 'putall', 'r
  * each round.
  */
 function changedInRounds(bodies: readonly (Stmt | Expr | undefined)[], handed: HandedOn | undefined): Set<string> {
-  const changed = listsLetGo(bodies, false, false, handed);
+  const changed = new Set([...listsLetGo(bodies, false, false, handed), ...mapsChanged(bodies, handed)]);
+  for (const fresh of declaredAnew(bodies)) changed.delete(fresh);
+  return changed;
+}
+
+/**
+ * The maps a body changes, by folded name: with a method of the map, with `add` on one of its lists, or by a call that
+ * adds to a map it is handed (decision record 0231).
+ */
+function mapsChanged(bodies: readonly (Stmt | Expr | undefined)[], handed: HandedOn | undefined): Set<string> {
+  const changed = new Set<string>();
   const holder = (expr: Expr | undefined): string | undefined =>
     expr?.kind === 'name' || expr?.kind === 'dot' ? foldName(expr.name.text) : undefined;
   for (const body of bodies) {
@@ -740,13 +768,15 @@ function changedInRounds(bodies: readonly (Stmt | Expr | undefined)[], handed: H
       const method = foldName(expr.name.text);
       const map = holder(expr.target);
       if (map !== undefined && CHANGES_A_MAP.has(method)) changed.add(map);
+      expr.args.forEach((arg, index) => {
+        if (arg.kind === 'name' && handed?.(expr, index, () => false) === 'fills') changed.add(foldName(arg.name.text));
+      });
       const { target } = expr;
       if (target?.kind !== 'call' || foldName(target.name.text) !== 'get' || READS_A_LIST.has(method)) return;
       const ofMap = holder(target.target);
       if (ofMap !== undefined) changed.add(ofMap);
     });
   }
-  for (const fresh of declaredAnew(bodies)) changed.delete(fresh);
   return changed;
 }
 
@@ -888,10 +918,11 @@ const isNewList = (expr: Expr | undefined): boolean =>
  * The names of a body that it uses as a list or a set in a way that can change its items unseen (decision record 0180),
  * by folded name: any use but by a method that only reads it, as the list `String.join` is given, the list a loop goes
  * through, the list a `new` list or set copies, a bind of a query and an operand of an operator, and, where `adds` is
- * true, `add` and `addAll` with one argument and an assignment to the name. A list that such a name holds can be
- * changed, or handed on and changed, where the resolver does not see it, so its items are not followed. The use of a
- * name that holds no list says nothing, so this is only ever too careful. Where `gives` is true, `return` of a list
- * only reads it (decision record 0230).
+ * true, `add` and `addAll` with one argument, an assignment to the name, and a call, as a statement of its own, that only
+ * adds to the list it is handed by its name alone (decision record 0231). A list that such a name holds can be changed,
+ * or handed on and changed, where the resolver does not see it, so its items are not followed. The use of a name that
+ * holds no list says nothing, so this is only ever too careful. Where `gives` is true, `return` of a list only reads it
+ * (decision record 0230). `params` are the types of the parameters of the body, by folded name.
  */
 function listsLetGo(
   bodies: readonly (Stmt | Expr | undefined)[],
@@ -899,13 +930,20 @@ function listsLetGo(
   maps = false,
   handed?: HandedOn,
   gives = false,
+  params: ReadonlyMap<string, TypeRef> = new Map(),
 ): Set<string> {
   const names = new Set<string>();
-  /** The lists, sets and arrays the body that is walked declares (`declaredAs`). */
+  /** The lists, sets and arrays the body that is walked declares (`declaredAs`), with those among the parameters. */
   let lists = new Set<string>();
   /**
+   * The call that is the statement that is walked. Any other call can be one that does not run, as in
+   * `m.isEmpty() || load(m)`, or run after its list was read, as in `show(names, load(names))`.
+   */
+  let whole: Expr | undefined;
+  /**
    * The variables the body declares around the statement that is walked, by folded name, from the outermost block:
-   * whether each is a map. A name that no block declares is of a parameter, a variable of the class or a class.
+   * whether each is a map. A name that no block declares is of a variable of the class or a class, or of a parameter
+   * that `params` does not name.
    */
   let scopes: Map<string, boolean>[] = [];
   const declared = (folded: string): boolean => scopes.some((scope) => scope.has(folded));
@@ -990,13 +1028,25 @@ function listsLetGo(
         const follows =
           adds && named !== undefined && (method === 'add' || method === 'addall') && expr.args.length === 1;
         use(expr.target, READS_A_LIST.has(method) || follows || onString ? 'read' : 'kept');
-        // `addAll` of a list or a set the body declares copies the items of the list it is given, and `String.join`
-        // reads those of its first argument. `addAll` of anything else can keep what it is given.
+        // `addAll` of a list or a set the body declares or is handed copies the items of the list it is given, and
+        // `String.join` reads those of its first argument. `addAll` of anything else can keep what it is given.
         const copies = method === 'addall' && expr.args.length === 1 && named !== undefined && lists.has(named);
-        // A method of the snapshot that only reads a list it is handed (decision record 0219).
+        // A method of the snapshot that only reads a list it is handed (decision record 0219), or only adds to it: that
+        // is followed of a list, or a map, that a statement hands on by its name alone, and once (decision record 0231).
         expr.args.forEach((arg, index) => {
-          const reads = copies || (onString && method === 'join' && index === 0) || handed?.(expr, index, declared);
-          use(arg, reads === true ? 'read' : 'kept');
+          if (copies || (onString && method === 'join' && index === 0)) {
+            use(arg, 'read');
+            return;
+          }
+          const how = handed?.(expr, index, declared);
+          const name = arg.kind === 'name' ? foldName(arg.name.text) : undefined;
+          const fills =
+            how === 'fills' &&
+            expr === whole &&
+            (adds || maps) &&
+            name !== undefined &&
+            expr.args.every((other) => other === arg || !mentions(other, name));
+          use(arg, how === 'reads' || fills ? 'read' : 'kept');
         });
         return;
       }
@@ -1094,6 +1144,7 @@ function listsLetGo(
           use(expr.args[1], 'read');
           return;
         }
+        whole = expr;
         use(expr, 'read');
         return;
       }
@@ -1169,7 +1220,8 @@ function listsLetGo(
   for (const body of bodies) {
     if (body === undefined) continue;
     lists = isExpr(body) ? new Set() : declaredAs(body, isList);
-    scopes = [new Map<string, boolean>()];
+    for (const [name, type] of params) if (isList(type)) lists.add(name);
+    scopes = [new Map([...params].map(([name, type]) => [name, isMap(type)]))];
     if (isExpr(body)) use(body, 'kept');
     else statement(body);
   }
@@ -1177,8 +1229,8 @@ function listsLetGo(
 }
 
 /**
- * A question of `allRead` that is open (decision record 0219): the method, its number of arguments and the place of the
- * list, the place of the question in the order they were asked, the first place of an open question it reaches, the
+ * A question of `handlingOf` that is open (decision record 0219): the method, its number of arguments and the place of
+ * the list, the place of the question in the order they were asked, the first place of an open question it reaches, the
  * answer so far, and whether it asked itself.
  */
 interface OpenList {
@@ -1187,19 +1239,81 @@ interface OpenList {
   readonly index: number;
   readonly at: number;
   low: number;
-  reads: boolean;
+  how: Handling;
   self?: boolean;
 }
 
 /**
- * Whether a call only reads the list it is given as its argument `index`, which the method of the snapshot it calls says
- * (decision record 0219). `declared` says whether the body declares a variable of a folded name where the call stands.
+ * What the method of a parameter does with a list, or a map of lists, that a call hands it: it only reads it (decision
+ * record 0219), or it also adds to it, in ways the resolver follows (decision record 0231). `undefined`: anything else.
+ */
+type Handling = 'reads' | 'fills' | undefined;
+
+/** The one of several answers that says the least of what is done with a list. */
+const leastOf = (answers: readonly Handling[]): Handling =>
+  answers.length === 0 || answers.includes(undefined) ? undefined : answers.includes('fills') ? 'fills' : 'reads';
+
+/**
+ * What a call does with the list or the map it is given as its argument `index`, as the method of the snapshot it calls
+ * says (decision records 0219 and 0231). `declared` says whether the body declares a variable of a folded name where the
+ * call stands.
  */
 type HandedOn = (
   call: Extract<Expr, { kind: 'call' }>,
   index: number,
   declared: (folded: string) => boolean,
-) => boolean;
+) => Handling;
+
+/**
+ * What a method leaves in a list or a map it is handed and fills (decision record 0231): the list, or the list of each
+ * key it can change, with the list the call gives where the parameter stands. `null` where that is not known.
+ */
+type Filled = { readonly list: Texts } | { readonly lists: ReadonlyMap<string, Texts> } | null;
+
+/**
+ * What a method leaves in such a list or map where it ends, and where an exception leaves it, `undefined` where it did
+ * nothing to it by then: a `catch` around the call goes on with that.
+ */
+interface Left {
+  readonly ended: Filled;
+  readonly stopped: Filled | undefined;
+}
+
+/** The texts of the variables where the code can leave what is read, and the conditions on parameters there. */
+interface Way {
+  readonly texts: Map<Local, Texts | undefined>;
+  readonly under: readonly Condition[];
+  /** By a `return`. No `catch` takes that, and a `finally` runs after it. */
+  readonly returns?: boolean;
+}
+
+/**
+ * The most pieces of a list, as a call leaves it, that is followed. Methods that each call the one before twice double
+ * the items at each call.
+ */
+const MOST_ADDED = 4096;
+const isLong = (list: Texts): boolean => list.some((text) => text.length > MOST_ADDED);
+
+/** What a call gives the parameters of a method (`Resolver.givenTo`). */
+interface GivenArgs {
+  readonly given: readonly (Given | undefined)[];
+  /** What each argument shows of the conditions of the method (`Shown`). */
+  readonly shown: readonly Shown[];
+  /** Whether each parameter stands in a text of the method. */
+  readonly stands: readonly boolean[];
+}
+
+/** What a method leaves in a list or a map it fills, with what the call gives it. */
+interface Leaves extends GivenArgs {
+  readonly what: NonNullable<Filled>;
+}
+
+/** A list or a map of a member that a call hands to methods that fill it, as their parameter `index`. */
+interface Handed {
+  readonly local: Local;
+  readonly index: number;
+  readonly fillers: readonly MethodInfo[];
+}
 
 /** Whether a type, as the code writes it, is of a list, a set or an array. */
 const isList = (type: TypeRef): boolean => type.array > 0 || /^(?:list|set)$/i.test(type.name);
@@ -1279,6 +1393,11 @@ interface Local {
   readonly map?: FollowedMap;
   /** Never assigned again and declared with a value that `Resolver.literal` takes: it holds that value. */
   readonly literal?: true;
+  /**
+   * Of the list of a key of a map that is a parameter (`FollowedMap.start`): the list the call gives, which the variable
+   * holds until the method gives the key another (decision record 0231).
+   */
+  readonly given?: Texts;
   /** Never assigned again and declared with a parameter that the method never assigns: the place of the parameter. */
   readonly handed?: number;
 }
@@ -1288,8 +1407,13 @@ interface Local {
  * the list of each key, which is followed as a list is, and one whose texts say whether every key is known.
  */
 interface FollowedMap {
-  /** By the key, as the code writes it: a key of a map of texts counts the case. */
+  /**
+   * By the key, as the code writes it: a key of a map of texts counts the case. A key that is a parameter of the method
+   * that is read is named by the parameter (`keyOfParam`), and is then the only one (decision record 0231).
+   */
   readonly lists: Map<string, Local>;
+  /** Every key the code was found to use, also one that holds no list. */
+  readonly keys: Set<string>;
   /** Its texts are `WHOLE` while the code adds only to lists of keys it knows, and nothing once it does not. */
   readonly whole: Local;
   /** The type of a list of the map. */
@@ -1300,6 +1424,8 @@ interface FollowedMap {
    * loop can find a list that a statement after it gives the key, so the list a loop leaves can hold what they add.
    */
   readonly later: Map<string, ((list: Texts) => Texts)[]>;
+  /** Of a map that is a parameter of the method that is read: the list of each key as the call gives it (record 0231). */
+  readonly start?: (key: string) => Text;
 }
 
 /** What `FollowedMap.whole` holds while every key the code uses is known. */
@@ -1379,6 +1505,17 @@ interface Context {
   readonly unknownCalls?: Set<string>;
   /** Where a member is worked out for its callers: the uses it keeps, each once (`Resolver.keep`). */
   readonly kept?: Set<string>;
+  /** The arguments whose list or map a call filled, until the call was read (`Resolver.fill`). */
+  readonly filled: Set<Expr>;
+  /** Where a member is worked out for its callers: what it leaves in each parameter that it fills (`Worked.fills`). */
+  readonly fills?: Map<number, Left>;
+  /**
+   * Where the code that is read can be left before its end, in a `try` or in a method that fills a parameter (decision
+   * record 0231): at a `return`, and by an exception at a `throw`, at a call that can end so, and before a statement that
+   * gives a variable, or a key of a map, another value. What any other statement does is in what the variables hold
+   * after it.
+   */
+  stops?: Way[] | undefined;
   /** The method that is read and reported, whose parameters of the type `String` its calls give. */
   readonly method?: MethodInfo;
   /** The places where such a parameter enters a text. */
@@ -1459,6 +1596,8 @@ interface Worked {
    * front (`.name/2`) where the call is made on a value, which can run no static method (`unknownCall`).
    */
   readonly unknownCalls: ReadonlySet<string>;
+  /** What the method leaves in each list or map it is handed and fills, by the place of the parameter (record 0231). */
+  readonly fills: ReadonlyMap<number, Left>;
 }
 
 /** The modifiers of access of a member, folded. One without any is private. */
@@ -1560,20 +1699,22 @@ class Resolver implements ApexResolver {
   /** While the fields a field set shows are read: they are names that metadata holds. */
   private ofMetadata = false;
   /**
-   * Whether every method of the snapshot of a folded name and a number of arguments only reads a list it is given at a
-   * place, by `name/arity/index` (`allRead`, decision record 0219).
+   * What the methods of the snapshot of a folded name and a number of arguments do with a list they are given at a place,
+   * by `name/arity/index` (`handlingOf`, decision record 0219).
    */
-  private readonly readLists = new Map<string, boolean>();
+  private readonly handlings = new Map<string, Handling>();
   /**
-   * The questions of `allRead` that are open: the place of each in the order they were asked, the first place of an
+   * The questions of `handlingOf` that are open: the place of each in the order they were asked, the first place of an
    * open question that it or a question it asked reaches, and the answer so far (Tarjan's algorithm).
    */
   private readonly openLists = new Map<string, OpenList>();
-  /** The open questions of `allRead`, in the order they were asked. */
+  /** The open questions of `handlingOf`, in the order they were asked. */
   private readonly openOrder: string[] = [];
-  /** The questions of `allRead` that are being worked out, the last asked last. */
+  /** The questions of `handlingOf` that are being worked out, the last asked last. */
   private readonly asking: string[] = [];
-  /** How many questions of `allRead` were asked. */
+  /** What each method does with a list or a map it is handed, by the place of the parameter (`handling`). */
+  private readonly handled = new Map<MethodInfo, Map<number, Handling>>();
+  /** How many questions of `handlingOf` were asked. */
   private asked = 0;
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
@@ -1755,16 +1896,15 @@ class Resolver implements ApexResolver {
   private read(
     key: ComponentKey,
     member: MemberInfo,
-    work: Required<Pick<Context, 'gives' | 'uses' | 'calls' | 'unknownCalls' | 'kept'>> | undefined,
+    work: Required<Pick<Context, 'gives' | 'uses' | 'calls' | 'unknownCalls' | 'kept' | 'fills'>> | undefined,
   ): void {
     const { part, holder } = member;
     const { syntax } = part;
     const method = this.methods.get(key);
-    const params =
-      syntax.kind === 'method'
-        ? new Set(syntax.member.params.map((one) => foldName(one.name.text)))
-        : new Set<string>();
-    const handed = this.handedOn(holder, params);
+    const params = new Map(
+      syntax.kind === 'method' ? syntax.member.params.map((one) => [foldName(one.name.text), one.type]) : [],
+    );
+    const handed = this.handedOn(holder, new Set(params.keys()));
     const enter = (bodies: readonly (Stmt | Expr | undefined)[], returns?: TypeRef): void => {
       this.ctx = {
         from: key,
@@ -1773,13 +1913,14 @@ class Resolver implements ApexResolver {
         assigned: assignments(bodies),
         changed: recordsChanged(bodies),
         handed,
-        letGo: listsLetGo(bodies, true, false, handed),
-        mapsLetGo: listsLetGo(bodies, false, true, handed),
+        letGo: listsLetGo(bodies, true, false, handed, false, params),
+        mapsLetGo: listsLetGo(bodies, false, true, handed, false, params),
         bodies,
         quiet: work !== undefined,
         returns: this.resolveType(returns, holder),
         scope: { vars: new Map(), parent: undefined },
         texts: new Map(),
+        filled: new Set(),
         ...(work ?? (method === undefined ? {} : { method, args: new Set<string>(), blocked: new Set<string>() })),
       };
     };
@@ -1797,16 +1938,22 @@ class Resolver implements ApexResolver {
         this.ctx = { ...this.context, params: indexes };
         declared.params.forEach((param, index) => {
           const type = this.resolveType(param.type, holder);
-          // A list of texts that the method only reads is the list each call gives (decision record 0219).
-          const list = method !== undefined && this.readsOnly(method, index);
-          const given = work === undefined ? argList(index) : paramList(index);
-          const local = this.bind(param.name, type, list ? { type, list: [given] } : undefined);
+          // A list of texts that the method only reads or fills starts as the list each call gives (decision records
+          // 0219 and 0231), and so does the list of each key of a map of such lists.
+          const list = method !== undefined && this.handling(method, index) !== undefined;
+          const start = (key?: string): Text => (work === undefined ? argList(index, key) : paramList(index, key));
+          const given = type.k === 'map' ? { type, pairs: new Map<string, Texts>(), start } : { type, list: [start()] };
+          const local = this.bind(param.name, type, list ? given : undefined);
           indexes.set(local, index);
           if (list) return;
           if (work !== undefined) this.context.texts.set(local, [holeText(undefined, Resolver.holeOf(type), index)]);
           else if (type.k === 'prim' && type.name === 'string') this.context.texts.set(local, [argText('text', index)]);
         });
+        const fills =
+          method === undefined ? [] : [...indexes].filter(([, index]) => this.handling(method, index) === 'fills');
+        if (work !== undefined && fills.length > 0) this.ctx = { ...this.context, stops: [] };
         this.stmt(declared.body);
+        if (work !== undefined && fills.length > 0) this.leftIn(fills, work.fills);
         break;
       }
       case 'property': {
@@ -1978,6 +2125,7 @@ class Resolver implements ApexResolver {
       calls: new Map<MethodInfo, GivenTo[]>(),
       unknownCalls: new Set<string>(),
       kept: new Set<string>(),
+      fills: new Map<number, Left>(),
     };
     const outer = {
       ...{ ctx: this.ctx, named: this.named, holes: this.holes, met: this.met },
@@ -2009,7 +2157,72 @@ class Resolver implements ApexResolver {
       uses: working.uses,
       calls: working.calls,
       unknownCalls: working.unknownCalls,
+      fills: working.fills,
     };
+  }
+
+  /**
+   * Notes what the method that was read leaves in each parameter it fills (decision record 0231): what the parameter
+   * holds where the method ends, and where an exception leaves it.
+   */
+  private leftIn(fills: readonly (readonly [Local, number])[], into: Map<number, Left>): void {
+    const ways = this.context.stops ?? [];
+    const stops = ways.filter((way) => way.returns !== true);
+    const ends = [...ways.filter((way) => way.returns === true), ...(this.context.ended === true ? [] : [this.here()])];
+    const untouched = (filled: Filled): boolean =>
+      filled !== null &&
+      ('list' in filled ? [filled.list] : [...filled.lists.values()]).every((list) =>
+        list.every((text) => text.length === 1 && startsAsGiven(text)),
+      );
+    const stopped = stops.length === 0 ? [] : fills.map(([local]) => Resolver.filledIn(local, stops));
+    // What an exception leaves is noted of all the parameters or of none: they go together.
+    const known = !stopped.every(untouched);
+    fills.forEach(([local, index], at) => {
+      into.set(index, {
+        // A method that never ends otherwise ends by an exception.
+        ended: Resolver.filledIn(local, ends.length === 0 ? stops : ends),
+        stopped: known ? stopped[at] : undefined,
+      });
+    });
+  }
+
+  /** What a parameter that a method fills holds after any of several ways. */
+  private static filledIn(local: Local, ways: readonly Way[]): Filled {
+    const after = Resolver.merged(
+      ways.map((way) => way.texts),
+      ways.map((way) => way.under),
+    );
+    const { map } = local;
+    if (map === undefined) {
+      const list = after.get(local);
+      return list === undefined ? null : { list };
+    }
+    if (!isWhole(after.get(map.whole))) return null;
+    const lists = new Map<string, Texts>();
+    for (const [key, one] of map.lists) {
+      if (!after.has(one)) continue;
+      const list = after.get(one);
+      if (list === undefined) return null;
+      lists.set(key, list);
+    }
+    return { lists };
+  }
+
+  /** Notes that an exception can leave the code where it stands (`Context.stops`). */
+  private stopsHere(): void {
+    this.context.stops?.push(this.here());
+  }
+
+  /** Notes that a `return` leaves the code where it stands (`Context.stops`). */
+  private returnsHere(): void {
+    if (this.context.ended !== true) this.context.stops?.push({ ...this.here(), returns: true });
+    this.context.ended = true;
+  }
+
+  /** What the variables hold where the code stands. */
+  private here(): Way {
+    const { texts, under: conditions = [] } = this.context;
+    return { texts: new Map(texts), under: conditions };
   }
 
   /** The earliest member of an open group that a member being worked out reaches. */
@@ -2042,12 +2255,12 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether a call only reads a list it is given (decision record 0219): a call of a method by its name alone or on
-   * `this`, where the class, or for a name alone a class around it, declares a method of that name and number of
-   * arguments, or on a class of the snapshot that declares one, and every method of the snapshot of that name and number
-   * of arguments only reads a list it is given there (`readsOnly`). A call on anything else, such as a value, can run a
-   * method that the snapshot does not hold, and a name that a variable, a parameter or a variable of the class holds is
-   * no class. `params` are the folded names of the parameters of the member that makes the call.
+   * What a call does with a list it is given (decision records 0219 and 0231), as every method of the snapshot of its
+   * name and number of arguments does it (`handling`): of a call of a method by its name alone or on `this`, where the
+   * class, or for a name alone a class around it, declares a method of that name and number of arguments, or on a class
+   * of the snapshot that declares one. A call on anything else, such as a value, can run a method that the snapshot does
+   * not hold, and a name that a variable, a parameter or a variable of the class holds is no class. `params` are the
+   * folded names of the parameters of the member that makes the call.
    */
   private handedOn(holder: ClassInfo, params: ReadonlySet<string>): HandedOn {
     return (call, index, declared) => {
@@ -2062,42 +2275,42 @@ class Resolver implements ApexResolver {
       } else if (target.kind === 'this') near = declares(holder);
       else if (target.kind === 'name') {
         const folded = foldName(target.name.text);
-        if (declared(folded) || params.has(folded) || this.findVar(holder, folded) !== undefined) return false;
+        if (declared(folded) || params.has(folded) || this.findVar(holder, folded) !== undefined) return undefined;
         const found = this.findClass([target.name.text], holder);
         near = found !== undefined && !isOpaque(found) && declares(found);
       }
-      return near && this.allRead(name, arity, index);
+      return near ? this.handlingOf(name, arity, index) : undefined;
     };
   }
 
   /**
-   * Whether every method of the snapshot of a folded name and a number of arguments only reads the list it is given as
-   * its argument `index` (decision record 0219). Questions that ask each other, also through others, are answered
-   * together: each is taken not to read until what the others answer shows that it does, so that methods that hand the
-   * list on to each other let it go, and the answers are the same whichever question was asked first.
+   * What the methods of the snapshot of a folded name and a number of arguments do with the list they are given as their
+   * argument `index` (decision records 0219 and 0231): the least that one of them says. Questions that ask each other,
+   * also through others, are answered together: each is taken to say nothing until what the others answer shows what it
+   * does, so that methods that hand the list on to each other let it go, and the answers are the same whichever question
+   * was asked first.
    */
-  private allRead(name: string, arity: number, index: number): boolean {
+  private handlingOf(name: string, arity: number, index: number): Handling {
     const key = `${name}/${String(arity)}/${String(index)}`;
-    const known = this.readLists.get(key);
-    if (known !== undefined) return known;
+    if (this.handlings.has(key)) return this.handlings.get(key);
     const open = this.openLists.get(key);
     if (open !== undefined) {
       if (this.asking.at(-1) === key) open.self = true;
       this.reaches(open.at);
-      return open.reads;
+      return open.how;
     }
-    const question: OpenList = { name, arity, index, at: this.asked, low: this.asked, reads: false };
+    const question: OpenList = { name, arity, index, at: this.asked, low: this.asked, how: undefined };
     this.asked += 1;
     this.openLists.set(key, question);
     this.openOrder.push(key);
     this.asking.push(key);
     try {
-      question.reads = this.everyReads(question);
+      question.how = this.everyHandling(question);
     } finally {
       this.asking.pop();
     }
     this.reaches(question.low);
-    if (question.low < question.at) return question.reads;
+    if (question.low < question.at) return question.how;
     // The first question of a group that asks each other: its answers rise until none changes.
     const group = this.openOrder.splice(this.openOrder.indexOf(key)).map((one) => this.openLists.get(one));
     for (let changed = group.length > 1 || question.self === true; changed;) {
@@ -2105,73 +2318,87 @@ class Resolver implements ApexResolver {
       for (const one of group) {
         if (one === undefined) continue;
         this.asking.push(`${one.name}/${String(one.arity)}/${String(one.index)}`);
-        let reads: boolean;
+        let how: Handling;
         try {
-          reads = this.everyReads(one);
+          how = this.everyHandling(one);
         } finally {
           this.asking.pop();
         }
-        changed ||= reads !== one.reads;
-        one.reads = reads;
+        changed ||= how !== one.how;
+        one.how = how;
       }
     }
     for (const one of group) {
       if (one === undefined) continue;
       const done = `${one.name}/${String(one.arity)}/${String(one.index)}`;
-      this.readLists.set(done, one.reads);
+      this.handlings.set(done, one.how);
       this.openLists.delete(done);
     }
-    return question.reads;
+    return question.how;
   }
 
-  /** Notes that the question of `allRead` being worked out reaches the open question at a place. */
+  /** Notes that the question of `handlingOf` being worked out reaches the open question at a place. */
   private reaches(at: number): void {
     const asking = this.asking.at(-1);
     const open = asking === undefined ? undefined : this.openLists.get(asking);
     if (open !== undefined) open.low = Math.min(open.low, at);
   }
 
-  /**
-   * Whether every method of a question of `allRead` only reads the list. Each is asked, so that the questions a
-   * question asks do not hang on the answers.
-   */
-  private everyReads(question: OpenList): boolean {
-    const reads = this.all
-      .flatMap((cls) => cls.methods.get(question.name) ?? [])
-      .filter((one) => one.params.length === question.arity)
-      .map((one) => this.readsOnly(one, question.index));
-    return reads.length > 0 && reads.every(Boolean);
+  /** What the methods of a question of `handlingOf` do. Each is asked, so that the questions asked do not hang on it. */
+  private everyHandling(question: OpenList): Handling {
+    return leastOf(
+      this.all
+        .flatMap((cls) => cls.methods.get(question.name) ?? [])
+        .filter((one) => one.params.length === question.arity)
+        .map((one) => this.handling(one, question.index)),
+    );
   }
 
   /**
-   * Whether a method only reads the list of texts it is given as its parameter `index` (decision record 0219): its body
-   * uses the parameter only in ways that read a list, as `String.join`, a loop through it, a method that only reads a
-   * list or a call that only reads it, and not with `add`, `addAll` or `=` (`listsLetGo`).
+   * What a method does with the list of texts, or the map of texts to such lists, that it is given as its parameter
+   * `index`. It only reads a list (decision record 0219) where its body uses the parameter only in ways that read one,
+   * as `String.join`, a loop through it, a method that only reads a list or a call that only reads it, and it only reads
+   * a map where it does so with each list that `get` gives. It fills the list or the map (decision record 0231) where it
+   * also adds to it, in the ways that are followed of a list or a map that a member declares (records 0180 and 0217):
+   * `add` and `addAll`, `put` of a new list, and a call that fills it. An assignment to the parameter leaves what the
+   * call gives as it is, and what the parameter then holds is not followed.
    */
-  private readsOnly(method: MethodInfo, index: number): boolean {
-    if (method.builtin === true) return false;
+  private handling(method: MethodInfo, index: number): Handling {
+    const known = this.handled.get(method);
+    if (known?.has(index) === true) return known.get(index);
+    const how = this.handles(method, index);
+    // While questions are open, their answers can still rise.
+    if (this.asking.length === 0) {
+      this.handled.set(method, (known ?? new Map<number, Handling>()).set(index, how));
+    }
+    return how;
+  }
+
+  /** Works out `handling`. */
+  private handles(method: MethodInfo, index: number): Handling {
+    if (method.builtin === true) return undefined;
     // A constructor is not read so. Code outside the snapshot can override a virtual or an overriding method of a global
     // class, and the override can keep the list.
-    if (method.name === '<init>' || (method.open && Resolver.globalAround(method.owner))) return false;
+    if (method.name === '<init>' || (method.open && Resolver.globalAround(method.owner))) return undefined;
     const member = this.members.get(method.key);
     const syntax = member?.part.syntax;
-    if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return false;
+    if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return undefined;
     const param = syntax.member.params[index];
     const type = this.paramType(method, index);
-    if (param === undefined || type.k !== 'list' || type.coll === undefined || !Resolver.holdsTexts(type.of)) {
-      return false;
-    }
-    const names = new Set(syntax.member.params.map((one) => foldName(one.name.text)));
+    if (param === undefined || !(Resolver.isListOfTexts(type) || Resolver.isMapOfLists(type))) return undefined;
+    const params = new Map(syntax.member.params.map((one) => [foldName(one.name.text), one.type]));
     const name = foldName(param.name.text);
-    const handed = this.handedOn(member.holder, names);
+    const handed = this.handedOn(member.holder, new Set(params.keys()));
     // Only a call that can be handed the list bears on it: the others are not asked about.
-    const letGo = listsLetGo(
-      [syntax.member.body],
-      false,
-      false,
-      (call, at, declared) => mentions(call.args[at], name) && handed(call, at, declared),
-    );
-    return !letGo.has(name);
+    const asked: HandedOn = (call, at, declared) =>
+      mentions(call.args[at], name) ? handed(call, at, declared) : undefined;
+    const { body } = syntax.member;
+    const ofMap = type.k === 'map';
+    const letsGo = (stmt: Stmt, adds: boolean): boolean =>
+      listsLetGo([stmt], adds, ofMap, asked, false, params).has(name);
+    const changes = (stmt: Stmt): boolean => (ofMap ? mapsChanged([stmt], asked).has(name) : letsGo(stmt, false));
+    if (assignments([body]).has(name) || letsGo(body, !ofMap)) return undefined;
+    return changes(body) ? 'fills' : 'reads';
   }
 
   /**
@@ -2731,23 +2958,13 @@ class Resolver implements ApexResolver {
     // A list or a set that the member declares with a value and does nothing with that can change its items unseen
     // (decision record 0180).
     const followed =
-      init !== undefined &&
-      !loop &&
-      declared.k === 'list' &&
-      declared.coll !== undefined &&
-      Resolver.holdsTexts(declared.of) &&
-      this.context.letGo?.has(folded) === false;
+      init !== undefined && !loop && Resolver.isListOfTexts(declared) && this.context.letGo?.has(folded) === false;
     // A map of texts to lists of texts that the member declares with a value and uses only in ways that change no list
     // unseen (decision record 0217): a variable of its own for the list of each key.
     const pairs =
       init?.pairs !== undefined &&
       !loop &&
-      declared.k === 'map' &&
-      declared.key.k === 'prim' &&
-      declared.key.name === 'string' &&
-      declared.value.k === 'list' &&
-      declared.value.coll !== undefined &&
-      Resolver.holdsTexts(declared.value.of) &&
+      Resolver.isMapOfLists(declared) &&
       this.context.mapsLetGo?.has(folded) === false
         ? init.pairs
         : undefined;
@@ -2756,10 +2973,12 @@ class Resolver implements ApexResolver {
         ? undefined
         : {
             lists: new Map(),
+            keys: new Set(),
             whole: { type: OTHER },
             list: declared.value,
             later: new Map(),
             ...(depth > 0 ? { depth } : {}),
+            ...(init?.start === undefined ? {} : { start: init.start }),
           };
     const placed = {
       ...(numbered ? { subject: this.subjects } : {}),
@@ -2793,7 +3012,11 @@ class Resolver implements ApexResolver {
   private static listOf(map: FollowedMap, key: string): Local {
     const known = map.lists.get(key);
     if (known !== undefined) return known;
-    const local: Local = { type: map.list, followed: true, ...(map.depth === undefined ? {} : { depth: map.depth }) };
+    const local: Local = {
+      ...{ type: map.list, followed: true },
+      ...(map.depth === undefined ? {} : { depth: map.depth }),
+      ...(map.start === undefined ? {} : { given: [map.start(key)] }),
+    };
     map.lists.set(key, local);
     return local;
   }
@@ -3436,6 +3659,18 @@ class Resolver implements ApexResolver {
     return type.k === 'prim' && (type.name === 'string' || type.name === 'object');
   }
 
+  /** Whether a type is of a list, a set or an array of texts, whose items are followed (decision record 0180). */
+  private static isListOfTexts(type: Type): boolean {
+    return type.k === 'list' && type.coll !== undefined && Resolver.holdsTexts(type.of);
+  }
+
+  /** Whether a type is of a map of texts to lists of texts, whose lists are followed (decision record 0217). */
+  private static isMapOfLists(type: Type): type is Extract<Type, { k: 'map' }> {
+    return (
+      type.k === 'map' && type.key.k === 'prim' && type.key.name === 'string' && Resolver.isListOfTexts(type.value)
+    );
+  }
+
   /** What a part of a text that is not known is, by the type of the value. */
   private static holeOf(type: Type): HoleOf {
     if (type.k !== 'prim') return 'text';
@@ -3451,16 +3686,7 @@ class Resolver implements ApexResolver {
   private textsOf(value: Value, expr: Expr): Texts {
     const at = Resolver.placeOf(expr);
     if (value.texts === undefined) return [holeText(at, Resolver.holeOf(value.type))];
-    const texts = placed(value.texts, at);
-    // Where a parameter that the calls may give enters a text, the method says nothing that its calls say, unless
-    // something else that is not known enters there too.
-    const { args, blocked } = this.context;
-    if (args !== undefined && blocked !== undefined) {
-      const places = holePlaces(texts);
-      for (const place of places.args) args.add(placeKey(place));
-      for (const place of places.others) blocked.add(placeKey(place));
-    }
-    return texts;
+    return this.marked(placed(value.texts, at));
   }
 
   /**
@@ -3475,7 +3701,14 @@ class Resolver implements ApexResolver {
     const unknown = holeText(at, 'text');
     const list = value.list ?? (isNull(value.type) || isNullLiteral(arg) ? [[]] : undefined);
     const known = list === undefined ? [unknown] : placed(list, at);
-    const texts = value.list !== undefined && this.laterRound(arg) ? distinct([...known, unknown]) : known;
+    return this.marked(value.list !== undefined && this.laterRound(arg) ? distinct([...known, unknown]) : known);
+  }
+
+  /**
+   * Notes where a parameter that the calls may give enters texts, and where something else that is not known does: the
+   * method says nothing there that its calls say (`Context.args`, `Context.blocked`).
+   */
+  private marked(texts: Texts): Texts {
     const { args, blocked } = this.context;
     if (args !== undefined && blocked !== undefined) {
       const places = holePlaces(texts);
@@ -3568,6 +3801,8 @@ class Resolver implements ApexResolver {
     // text of any record the variables of the loop hold (decision record 0171).
     const from = this.context.loops?.[local.depth ?? 0];
     const texts = made === undefined || from === undefined ? made : ofEveryRound(made, from);
+    // A statement before this one can fail, and then the variable holds what it held.
+    if (this.context.texts.get(local) !== texts) this.stopsHere();
     this.context.texts.set(local, texts);
     return texts;
   }
@@ -3619,14 +3854,99 @@ class Resolver implements ApexResolver {
     ctx.loops = [...(around ?? []), this.subjects + 1];
     ctx.later = [...(aroundLater ?? []), later];
     ctx.rounds = [...(aroundRounds ?? []), changedInRounds(bodies, ctx.handed)];
+    const before = ctx.stops?.length ?? 0;
     try {
       run();
       for (const map of later) this.addedLater(map);
+      // A `return` in a loop can end a later round, with what the rounds before it did. What an exception leaves in a
+      // later round is in what the loop leaves, which stays, or is noted before it is replaced (`stops`).
+      const inside = ctx.stops?.slice(before).filter((way) => way.returns === true) ?? [];
+      if (inside.length > 0) {
+        const under = Resolver.common(inside.map((way) => way.under));
+        ctx.stops?.push({ texts: new Map(ctx.texts), under, returns: true });
+      }
     } finally {
       ctx.loops = around;
       ctx.later = aroundLater;
       ctx.rounds = aroundRounds;
     }
+  }
+
+  /**
+   * Reads a `try`. Its block can stop at any statement, and a `catch` runs from where it stopped: from what the variables
+   * hold before the block, or after any statement of it that does not end it, or where a statement inside those can
+   * stop (`Context.stops`). So a clause runs under the conditions on parameters around the statement only, and what
+   * follows under those that every way that goes on has (decision record 0170).
+   */
+  private tried(stmt: Extract<Stmt, { kind: 'try' }>): void {
+    const ctx = this.context;
+    const ended = ctx.ended === true;
+    const around = ctx.under ?? [];
+    const outer = ctx.stops;
+    const own = (way: Way): readonly Condition[] => way.under.slice(around.length);
+    const merged = (ways: readonly Way[]): Map<Local, Texts | undefined> =>
+      Resolver.merged(
+        ways.map((way) => way.texts),
+        ways.map(own),
+      );
+    const stops: Way[] = [];
+    ctx.stops = stops;
+    const between: Way[] = [{ texts: new Map(ctx.texts), under: around }];
+    this.inScope(() => {
+      for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
+        this.stmt(inner);
+        if (ctx.ended === true) break;
+        between.push({ texts: new Map(ctx.texts), under: around });
+      }
+    });
+    const goesOn: Way[] = ctx.ended === true ? [] : [this.here()];
+    const caught = merged([...between, ...stops]);
+    for (const clause of stmt.catches) {
+      ctx.texts = new Map(caught);
+      ctx.ended = ended;
+      ctx.under = around;
+      this.inScope(() => {
+        this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
+        this.stmt(clause.block);
+      });
+      if (!ctx.ended) goesOn.push(this.here());
+    }
+    ctx.stops = outer;
+    const after = goesOn.length === 0 ? caught : Resolver.merged(goesOn.map((way) => way.texts));
+    ctx.texts = after;
+    ctx.ended = ended;
+    ctx.under = around;
+    // An exception that no clause takes leaves the statement, and so do one that a clause throws and a `return`.
+    if (stmt.finally === undefined) outer?.push(...stops);
+    else this.lastly(stmt.finally, merged([...goesOn, ...stops]), stops, after);
+    ctx.ended = ctx.ended || goesOn.length === 0;
+    ctx.under = [...around, ...Resolver.common(goesOn.map(own)), ...own(this.here())];
+  }
+
+  /**
+   * Reads the block after `finally`, which runs whichever way the statement ends: from `before`, what the variables hold
+   * after any of them. What it does is done also where the code was `left` before. The code that goes on finds `after`,
+   * with what the block changed.
+   */
+  private lastly(
+    block: Stmt,
+    before: ReadonlyMap<Local, Texts | undefined>,
+    left: readonly Way[],
+    after: ReadonlyMap<Local, Texts | undefined>,
+  ): void {
+    const ctx = this.context;
+    ctx.texts = new Map(before);
+    this.stmt(block);
+    const { texts } = ctx;
+    const changed = [...texts.keys()].filter((local) => texts.get(local) !== before.get(local));
+    if (changed.length === 0) ctx.stops?.push(...left);
+    else {
+      for (const returns of [false, true]) {
+        if (left.some((way) => (way.returns === true) === returns)) ctx.stops?.push({ ...this.here(), returns });
+      }
+    }
+    ctx.texts = new Map(after);
+    for (const local of changed) ctx.texts.set(local, texts.get(local));
   }
 
   /** Reads an expression of one way of a condition, under the conditions of that way. */
@@ -3652,7 +3972,8 @@ class Resolver implements ApexResolver {
   /**
    * The texts of the variables after one of several ways. A variable that a way does not know is a part that is not
    * known after that way, which stands where the variable is used, and a variable that no way knows is not known. A
-   * variable that a way changes is, after it, a text made under the conditions of that way (`conditions`).
+   * variable that a way changes is, after it, a text made under the conditions of that way (`conditions`). The list of
+   * a key of a map that is a parameter is, after a way that gave the key none, the one the call gives (`Local.given`).
    */
   private static merged(
     ways: readonly Map<Local, Texts | undefined>[],
@@ -3662,7 +3983,9 @@ class Resolver implements ApexResolver {
     const locals = new Set(ways.flatMap((way) => [...way.keys()]));
     for (const local of locals) {
       const known = ways.flatMap((way, index) =>
-        way.has(local) ? [{ texts: way.get(local), under: conditions[index] ?? [] }] : [],
+        way.has(local) || local.given !== undefined
+          ? [{ texts: way.has(local) ? way.get(local) : local.given, under: conditions[index] ?? [] }]
+          : [],
       );
       const unknown = [holeText(undefined, Resolver.holeOf(local.type))];
       const [first] = known;
@@ -4030,7 +4353,7 @@ class Resolver implements ApexResolver {
         return;
       case 'return': {
         if (stmt.expr === undefined) {
-          this.context.ended = true;
+          this.returnsHere();
           return;
         }
         const value = this.given(this.ev(stmt.expr), this.context.returns);
@@ -4042,50 +4365,17 @@ class Resolver implements ApexResolver {
           if (texts === undefined) gives.unknown = true;
           else for (const text of under(texts, this.context.under ?? [])) gives.texts.push(text);
         }
-        this.context.ended = true;
+        this.returnsHere();
         return;
       }
       case 'throw':
         this.ev(stmt.expr);
+        this.stopsHere();
         this.context.ended = true;
         return;
-      case 'try': {
-        // A block can stop at any statement, and a clause runs from where it stopped: from the texts before it, or
-        // after any statement of it that does not end it. So a clause runs under the conditions on parameters around
-        // the statement only, and what follows under those that every way that goes on has (decision record 0170).
-        const ctx = this.context;
-        const ended = ctx.ended === true;
-        const around = ctx.under ?? [];
-        const stops = [new Map(ctx.texts)];
-        this.inScope(() => {
-          for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
-            this.stmt(inner);
-            if (ctx.ended === true) break;
-            stops.push(new Map(ctx.texts));
-          }
-        });
-        const own = (): readonly Condition[] => (ctx.under ?? []).slice(around.length);
-        const caught = Resolver.merged(stops);
-        const ends = ctx.ended === true ? [] : [{ texts: ctx.texts, under: own() }];
-        for (const clause of stmt.catches) {
-          ctx.texts = new Map(caught);
-          ctx.ended = ended;
-          ctx.under = around;
-          this.inScope(() => {
-            this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
-            this.stmt(clause.block);
-          });
-          if (!ctx.ended) ends.push({ texts: ctx.texts, under: own() });
-        }
-        ctx.ended = ended || ends.length === 0;
-        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends.map((way) => way.texts));
-        // `finally` runs whichever way the statement ends.
-        const common = Resolver.common(ends.map((way) => way.under));
-        ctx.under = around;
-        this.stmt(stmt.finally);
-        ctx.under = [...around, ...common, ...own()];
+      case 'try':
+        this.tried(stmt);
         return;
-      }
       case 'switch': {
         // A value of a `when` is a literal, which names nothing, also where it is a value of a picklist, or a value
         // of the enum that the switch is on, which is written alone.
@@ -4191,8 +4481,11 @@ class Resolver implements ApexResolver {
         const subject = expr.target.kind === 'name' ? this.lookup(foldName(expr.target.name.text))?.subject : undefined;
         return this.dot(value, expr.name, access, step, subject, expr.target, followed);
       }
-      case 'call':
-        return this.invoke(expr);
+      case 'call': {
+        const value = this.invoke(expr);
+        this.notFilled(expr);
+        return value;
+      }
       case 'new':
         return this.construct(expr);
       case 'collection': {
@@ -4246,8 +4539,8 @@ class Resolver implements ApexResolver {
         // What an assignment gives is the list the variable now holds, which a second name would share: what is done with
         // it by one name is not seen by the other (decision records 0180 and 0230).
         const value = this.given(right, left.type);
-        const { list, ...rest } = value;
-        const given = list === undefined ? value : rest;
+        const { list, pairs, ...rest } = value;
+        const given = list === undefined && pairs === undefined ? value : rest;
         return { ...given, type: Resolver.unnamed(given.type) };
       }
       case 'binary': {
@@ -4391,6 +4684,7 @@ class Resolver implements ApexResolver {
         returns: declared,
         scope: { vars: new Map(), parent: undefined },
         texts: new Map(),
+        filled: new Set(),
       };
       try {
         const value = this.ev(member.init);
@@ -5095,7 +5389,7 @@ class Resolver implements ApexResolver {
     const unknown: Texts = [holeText(undefined, 'text')];
     const { texts } = this.context;
     const add = (local: Local, conditions: readonly Condition[], alone: boolean): void => {
-      const list = texts.get(local);
+      const list = texts.has(local) ? texts.get(local) : local.given;
       if (list === undefined) return;
       // Of a key of a map that the code can give another key, the item goes with that key only (decision record 0217).
       const item = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
@@ -5139,23 +5433,58 @@ class Resolver implements ApexResolver {
    * the key is not known, or the map lost a key, the list is not known.
    */
   private mapGet(map: FollowedMap, key: Value, part: Value): Value {
-    const { texts } = this.context;
-    const ways = isWhole(texts.get(map.whole)) ? Resolver.keysOf(key) : null;
+    const ways = this.keysIn(map, Resolver.keysOf(key.texts));
     if (ways === null) return { ...part, inMap: { of: map, lists: null } };
     const lists: InMap[] = [];
-    const missing: { readonly key: string; readonly under: readonly Condition[] }[] = [];
-    for (const { key: one, under: conditions } of ways) {
-      const local = map.lists.get(one);
-      if (local === undefined || texts.get(local) === undefined) missing.push({ key: one, under: conditions });
-      else lists.push({ local, under: conditions });
+    const missing: KeyWay[] = [];
+    for (const way of ways) {
+      if (this.canLack(map, way.key)) missing.push(way);
+      if (this.listOfKey(map, way.key) !== undefined) {
+        lists.push({ local: Resolver.listOf(map, way.key), under: way.under });
+      }
     }
     const list =
       lists.length === 0
         ? undefined
-        : eitherText(lists.map((one) => under(texts.get(one.local) ?? [], one.under))).filter((text) =>
+        : eitherText(ways.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under))).filter((text) =>
             canHold(conditionsOf(text)),
           );
     return { ...part, ...(list === undefined ? {} : { list }), inMap: { of: map, lists, missing } };
+  }
+
+  /**
+   * The list of a key of a map whose lists are followed, and that lost none: `undefined` where the map holds none. A map
+   * that is a parameter holds of every key the list the call gives (decision record 0231).
+   */
+  private listOfKey(map: FollowedMap, key: string): Texts | undefined {
+    const local = map.lists.get(key);
+    const { texts } = this.context;
+    if (local !== undefined && texts.has(local)) return texts.get(local);
+    return map.start === undefined ? undefined : [map.start(key)];
+  }
+
+  /**
+   * Whether a map holds no list of a key where the code stands. The map a call gives a parameter can hold none, so a key
+   * can lack a list in it as long as the method gave it none under any call (decision record 0231).
+   */
+  private canLack(map: FollowedMap, key: string): boolean {
+    const list = this.listOfKey(map, key);
+    if (list === undefined) return true;
+    return (
+      map.start !== undefined &&
+      list.every((text) => startsAsGiven(text) || conditionsOf(text).some((one) => one.record !== true))
+    );
+  }
+
+  /**
+   * The keys that a key can be, `ways`, in a map whose lists are followed, or `null` where one is not known or the map
+   * lost its lists. A key that is a parameter of the method can be any other, so it is followed only where it is the only
+   * key of the map (decision record 0231).
+   */
+  private keysIn(map: FollowedMap, ways: readonly KeyWay[] | null): readonly KeyWay[] | null {
+    if (ways === null || !isWhole(this.context.texts.get(map.whole))) return null;
+    for (const way of ways) map.keys.add(way.key);
+    return map.keys.size > 1 && [...map.keys].some((one) => paramOfKey(one) !== undefined) ? null : ways;
   }
 
   /**
@@ -5171,7 +5500,11 @@ class Resolver implements ApexResolver {
       const before = local === undefined ? undefined : texts.get(local);
       if (local === undefined || before === undefined) continue;
       let list = from === undefined ? before : ofEveryRound(before, from);
-      for (const add of adds) list = eitherText([list, add(list)]);
+      for (const add of adds) {
+        // Where the list is still the one a call gives, what the round added is in it already.
+        const put = map.start === undefined ? list : list.filter((text) => !startsAsGiven(text));
+        if (put.length > 0) list = eitherText([list, add(put)]);
+      }
       texts.set(local, list);
       // Done: a loop around this one, or a loop after it, adds them no more.
       map.later.delete(key);
@@ -5185,16 +5518,17 @@ class Resolver implements ApexResolver {
    */
   private mapPut(map: FollowedMap, key: Value, value: Value): void {
     const { texts } = this.context;
-    const ways = isWhole(texts.get(map.whole)) ? Resolver.keysOf(key) : null;
+    const ways = this.keysIn(map, Resolver.keysOf(key.texts));
     if (ways === null || value.list === undefined) {
       this.mapLost(map);
       return;
     }
     const alone = ways.length === 1 && ways[0]?.under.length === 0;
     const from = this.context.loops?.[map.depth ?? 0];
+    if (alone) this.stopsHere();
     for (const { key: one, under: conditions } of ways) {
+      const before = this.listOfKey(map, one);
       const local = Resolver.listOf(map, one);
-      const before = texts.get(local);
       const list = under(value.list, conditions).filter((text) => canHold(conditionsOf(text)));
       const put = alone || before === undefined ? list : eitherText([before, list]);
       texts.set(local, from === undefined ? put : ofEveryRound(put, from));
@@ -5208,12 +5542,16 @@ class Resolver implements ApexResolver {
     for (const local of map.lists.values()) if (texts.has(local)) texts.set(local, undefined);
   }
 
-  /** The keys a text can be, each with the conditions under which it is that key, or `null` where one is not known. */
-  private static keysOf(key: Value): { readonly key: string; readonly under: readonly Condition[] }[] | null {
-    if (key.texts === undefined || key.texts.length === 0) return null;
-    const ways: { readonly key: string; readonly under: readonly Condition[] }[] = [];
-    for (const text of key.texts) {
-      const one = known(text);
+  /**
+   * The keys that texts can be, each with the conditions under which it is that key, or `null` where one is not known. A
+   * parameter as the call gives it is a key too (`keyOfParam`).
+   */
+  private static keysOf(key: Texts | undefined): readonly KeyWay[] | null {
+    if (key === undefined || key.length === 0) return null;
+    const ways: KeyWay[] = [];
+    for (const text of key) {
+      const param = handedOn([text]);
+      const one = param === undefined ? known(text) : keyOfParam(param);
       if (one === undefined) return null;
       ways.push({ key: one, under: conditionsOf(text) });
     }
@@ -5487,7 +5825,10 @@ class Resolver implements ApexResolver {
       if (lists) this.asList(value);
     });
     for (const one of run) if (one.builtin !== true) this.noteCall(one, args);
-    if (args !== undefined) this.replay(at, run, values, args);
+    if (args !== undefined) {
+      this.replay(at, run, values, args);
+      this.fill(at, run, values, args);
+    }
     const [first] = chosen;
     if (first === undefined) return VALUE;
     const spelled = (one: MethodInfo): string => (one.returns === undefined ? '' : typeText(one.returns));
@@ -6616,38 +6957,19 @@ class Resolver implements ApexResolver {
     if (ctx.quiet && ctx.uses === undefined) return;
     for (const one of run) {
       if (one.builtin === true) continue;
-      const kinds = one.params.map((_, index) => {
-        const type = this.paramType(one, index);
-        // A list of texts that the method only reads, whose items it reads (decision record 0219). A list it can change
-        // is a part that is not known in the method, as it was before.
-        if (type.k === 'list') return this.readsOnly(one, index) ? 'list' : undefined;
-        return type.k === 'prim' ? type.name : undefined;
-      });
-      const strings = kinds.map((kind) => kind === 'string' || kind === 'list');
-      if (!strings.includes(true)) continue;
+      if (!this.kindsOf(one).some((kind) => Resolver.stands(kind))) continue;
       const worked = this.work(one.key);
       // What a method of a group that calls each other does is worked out without what the others do, and a method
       // that calls itself without what it does again: it says what it does not know of a text it is handed.
       if (worked === undefined || (ctx.uses !== undefined && this.looping.has(one.key))) continue;
       const { uses } = worked;
       if (uses.length === 0) continue;
-      // A flag the call gives chooses the ways of the method too, but stands in no text: what the method makes of it
-      // stays the method's to report (decision record 0173). A method of a group that calls each other was worked out
-      // without what the others do, so a call chooses none of its ways.
-      const given = values.map((value, index) => {
-        const arg = args[index];
-        const kind = kinds[index];
-        if (arg !== undefined && kind === 'list') return this.listGiven(value, arg);
-        return arg === undefined || (kind !== 'string' && kind !== 'boolean')
-          ? undefined
-          : Resolver.handed(this.textsOf(value, arg), arg);
-      });
-      const shown = this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg));
+      const { given, shown, stands } = this.givenTo(one, values, args);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
         const slots = use.slots.map((slot) =>
-          slot === undefined ? undefined : usedAt(slot, at.at, given, shown, strings),
+          slot === undefined ? undefined : usedAt(slot, at.at, given, shown, stands),
         );
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
@@ -6667,6 +6989,271 @@ class Resolver implements ApexResolver {
         }
       }
     }
+  }
+
+  /** What each parameter of a method is to its calls: a primitive type, a list or a map of lists it follows, or neither. */
+  private kindsOf(one: MethodInfo): readonly (string | undefined)[] {
+    return one.params.map((_, index) => {
+      const type = this.paramType(one, index);
+      // A list of texts that the method only reads or fills, whose items it reads (decision records 0219 and 0231). A
+      // list that it can change otherwise is a part that is not known in the method.
+      if (type.k === 'list' || type.k === 'map') return this.handling(one, index) === undefined ? undefined : type.k;
+      return type.k === 'prim' ? type.name : undefined;
+    });
+  }
+
+  /**
+   * Whether a parameter stands in a text of its method. A flag that a call gives chooses the ways of the method too, but
+   * stands in no text: what the method makes of it stays the method's to report (decision record 0173).
+   */
+  private static stands(kind: string | undefined): boolean {
+    return kind === 'string' || kind === 'list' || kind === 'map';
+  }
+
+  /**
+   * What a call gives the parameters of a method whose texts, lists and maps of lists the method follows, what each
+   * argument shows of the conditions of the method, and which parameters stand in a text of it.
+   */
+  private givenTo(one: MethodInfo, values: readonly Value[], args: readonly Expr[]): GivenArgs {
+    const kinds = this.kindsOf(one);
+    const stands = kinds.map((kind) => Resolver.stands(kind));
+    const given: (Given | undefined)[] = [];
+    if (stands.includes(true)) {
+      values.forEach((value, index) => {
+        const arg = args[index];
+        const kind = kinds[index];
+        given.push(
+          arg === undefined
+            ? undefined
+            : kind === 'list'
+              ? this.listGiven(value, arg)
+              : kind === 'map'
+                ? this.mapGiven(value, arg, given)
+                : kind === 'string' || kind === 'boolean'
+                  ? Resolver.handed(this.textsOf(value, arg), arg)
+                  : undefined,
+        );
+      });
+    }
+    // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
+    // its ways.
+    return { given, stands, shown: this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg)) };
+  }
+
+  /**
+   * The lists of a map as a call gives them to a parameter (decision record 0231): the list of a key, also of one that is
+   * another parameter of the method, as the call gives that. What is not known stands where the map is given.
+   */
+  private mapGiven(value: Value, arg: Expr, given: readonly (Given | undefined)[]): ListsGiven {
+    const at = Resolver.placeOf(arg);
+    const unknown: Texts = [holeText(at, 'text')];
+    const { map } = value;
+    const lists = map === undefined ? () => undefined : this.listsOf(map, given);
+    const more = this.laterRound(arg);
+    return (key) => {
+      const list = lists(key);
+      if (list === null) return more ? unknown : null;
+      const texts = list === undefined ? unknown : placed(list, at);
+      return this.marked(more ? distinct([...texts, ...unknown]) : texts);
+    };
+  }
+
+  /** The list of each key of a map whose lists are followed, as they are now, by the key as a method names it. */
+  private listsOf(map: FollowedMap, given: readonly (Given | undefined)[]): ListsGiven {
+    const found = new Map<string, Texts | null | undefined>();
+    return (key) => {
+      if (found.has(key)) return found.get(key);
+      const ways = this.keysIn(map, Resolver.keyGiven(key, given));
+      const held = ways?.filter((way) => this.listOfKey(map, way.key) !== undefined);
+      const lists = held?.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under));
+      const list = lists === undefined ? undefined : lists.length === 0 ? null : eitherText(lists);
+      found.set(key, list);
+      return list;
+    };
+  }
+
+  /** The keys that a key of a map is at a call: those the call gives, where the key is a parameter of the method. */
+  private static keyGiven(key: string, given: readonly (Given | undefined)[]): readonly KeyWay[] | null {
+    const param = paramOfKey(key);
+    if (param === undefined) return [{ key, under: [] }];
+    const texts = given[param];
+    return typeof texts === 'function' ? null : Resolver.keysOf(texts);
+  }
+
+  /**
+   * Notes what a call leaves in each list and each map of the member that it is handed and that the method fills
+   * (decision record 0231): what the method adds, with what the call gives it. Where several methods can run for the
+   * call, what any of them leaves.
+   */
+  private fill(at: Name, run: ReadonlySet<MethodInfo>, values: readonly Value[], args: readonly Expr[]): void {
+    const filled: Handed[] = [];
+    args.forEach((arg, index) => {
+      const local = arg.kind === 'name' ? this.lookup(foldName(arg.name.text)) : undefined;
+      if (local === undefined || (local.followed !== true && local.map === undefined)) return;
+      this.context.filled.add(arg);
+      const fillers = [...run].filter((one) => this.handling(one, index) !== 'reads');
+      if (run.size === 0 || fillers.length > 0) filled.push({ local, index, fillers });
+    });
+    if (filled.length === 0) return;
+    const ctx = this.context;
+    if (ctx.stops !== undefined) {
+      const stopped = this.leftBy('stopped', filled, at, run, values, args);
+      if (stopped !== undefined) ctx.stops.push({ texts: stopped, under: ctx.under ?? [] });
+    }
+    ctx.texts = this.leftBy('ended', filled, at, run, values, args) ?? ctx.texts;
+  }
+
+  /**
+   * What the variables hold after a call that fills lists and maps of the member, where the method ends, or where an
+   * exception leaves it, `undefined` where none does with something changed. Each is worked out from what the call finds,
+   * not from what it leaves in another.
+   */
+  private leftBy(
+    how: keyof Left,
+    filled: readonly Handed[],
+    at: Name,
+    run: ReadonlySet<MethodInfo>,
+    values: readonly Value[],
+    args: readonly Expr[],
+  ): Map<Local, Texts | undefined> | undefined {
+    const ctx = this.context;
+    const { texts } = ctx;
+    const out = new Map(texts);
+    let some = how === 'ended';
+    try {
+      for (const { local, index, fillers } of filled) {
+        const all: (Leaves | null)[] = [];
+        for (const one of fillers) {
+          // What a method of a group that calls each other hands on within the group is not known. Whether it is of one
+          // is known once it was worked out.
+          const worked = this.work(one.key);
+          const left = this.looping.has(one.key) ? undefined : worked?.fills.get(index);
+          const what = left === undefined ? null : left[how];
+          if (what !== undefined) all.push(what === null ? null : { what, ...this.givenTo(one, values, args) });
+        }
+        if (how === 'stopped' && all.length === 0) continue;
+        some = true;
+        ctx.texts = new Map(texts);
+        const known = all.filter((one) => one !== null);
+        const alone = run.size === 1;
+        if (known.length === 0 || known.length < all.length) this.lose(local);
+        else if (local.map === undefined) this.fillList(local, at, index, known, alone);
+        else this.fillMap(local.map, at, index, known, alone);
+        for (const [one, list] of ctx.texts) if (list !== texts.get(one)) out.set(one, list);
+      }
+    } finally {
+      ctx.texts = texts;
+    }
+    return some ? out : undefined;
+  }
+
+  /** No item of a list, and no list of a map, is known any more. */
+  private lose(local: Local): void {
+    if (local.map === undefined) this.context.texts.set(local, undefined);
+    else this.mapLost(local.map);
+  }
+
+  /** A call that a method was to fill a list or a map for, and that no method was found for: it is not known any more. */
+  private notFilled(call: Extract<Expr, { kind: 'call' }>): void {
+    call.args.forEach((arg, index) => {
+      if (arg.kind !== 'name' || this.context.filled.delete(arg)) return;
+      const local = this.lookup(foldName(arg.name.text));
+      if (local === undefined || (local.followed !== true && local.map === undefined)) return;
+      const declared = (folded: string): boolean => this.lookup(folded) !== undefined;
+      if (this.context.handed?.(call, index, declared) === 'fills') this.lose(local);
+    });
+  }
+
+  /** What methods make of a list of the member, which each is handed as its parameter `index`. */
+  private fillList(local: Local, at: Name, index: number, all: readonly Leaves[], alone: boolean): void {
+    const { texts } = this.context;
+    const before = texts.get(local);
+    if (before === undefined) return;
+    const made = all.map(({ what, given, shown, stands }) =>
+      'list' in what ? this.leaves(what.list, at, before, given, shown, stands) : before,
+    );
+    const list = eitherText(alone ? made : [before, ...made]);
+    if (isLong(list)) this.lose(local);
+    else this.holdList(local, list.length === 0 ? before : list);
+  }
+
+  /** What methods make of the lists of a map of the member, which each is handed as its parameter `index`. */
+  private fillMap(map: FollowedMap, at: Name, index: number, all: readonly Leaves[], alone: boolean): void {
+    if (!isWhole(this.context.texts.get(map.whole))) return;
+    const made = new Map<string, Texts[]>();
+    const later: (() => void)[] = [];
+    const frames = this.context.later?.slice(map.depth ?? 0) ?? [];
+    let stops = false;
+    for (const { what, given, shown, stands } of all) {
+      if (!('lists' in what)) continue;
+      for (const [key, list] of what.lists) {
+        const ways = this.keysIn(map, Resolver.keyGiven(key, given));
+        if (ways === null) {
+          this.mapLost(map);
+          return;
+        }
+        for (const way of ways) {
+          const before = this.listOfKey(map, way.key);
+          /** The list of the key after the call, where it is `own` before it. */
+          const after = (own: Texts | null): Texts =>
+            under(this.leaves(list, at, own, given, shown, stands), way.under).filter((text) =>
+              canHold(conditionsOf(text)),
+            );
+          const left = after(before ?? null);
+          const sure = alone && ways.length === 1 && way.under.length === 0 && left.length > 0;
+          const kept = made.get(way.key) ?? (sure || before === undefined ? [] : [before]);
+          stops ||= sure && !list.some((text) => startsAsGiven(text) && conditionsOf(text).length === 0);
+          made.set(way.key, [...kept, left]);
+          // The key can hold a list in a later round of a loop (`FollowedMap.later`).
+          if (frames.length > 0 && this.canLack(map, way.key)) {
+            later.push(() => {
+              map.later.set(way.key, [...(map.later.get(way.key) ?? []), after]);
+              for (const frame of frames) frame.add(map);
+            });
+          }
+        }
+      }
+    }
+    // An exception can leave the method before it gives a key another list.
+    if (stops) this.stopsHere();
+    for (const [key, lists] of made) {
+      const list = eitherText(lists);
+      if (isLong(list)) {
+        this.mapLost(map);
+        return;
+      }
+      if (list.length > 0) this.holdList(Resolver.listOf(map, key), list);
+    }
+    for (const note of later) note();
+  }
+
+  /**
+   * What a method leaves in a list, as a call at `at` that gives it `given` makes it. The list starts as `own`, what it
+   * holds at the call. Where the method reads it to make an item, it is as the call gives it, which a loop around the
+   * call can change.
+   */
+  private leaves(
+    list: Texts,
+    at: Name,
+    own: Texts | null,
+    given: readonly (Given | undefined)[],
+    shown: readonly Shown[],
+    stands: readonly boolean[],
+  ): Texts {
+    const start = given.length;
+    const from = list.map((text): Text => {
+      const [first, ...rest] = text;
+      return first?.k === 'hole' && startsAsGiven(text) ? [{ ...first, param: start }, ...rest] : text;
+    });
+    const all = [...given, () => own];
+    const made = loosened(usedAt(from, at.at, all, shown, [...stands, true]));
+    return this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param));
+  }
+
+  /** Gives a variable a list. One declared before a loop keeps what a round gives it into the next (`assignText`). */
+  private holdList(local: Local, list: Texts): void {
+    const from = this.context.loops?.[local.depth ?? 0];
+    this.context.texts.set(local, from === undefined ? list : ofEveryRound(list, from));
   }
 
   /**
