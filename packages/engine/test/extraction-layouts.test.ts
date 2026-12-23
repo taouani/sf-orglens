@@ -14,7 +14,9 @@ import type { AnalysedComponent } from '../src/extraction/analysed.ts';
 import { objectOfLayout } from '../src/extraction/layouts.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
+import type { SourceTree } from '../src/sources/tree.ts';
 import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
+import { historyTrees } from './helpers/fixture-history.ts';
 import { codes, key, Source, viaOf, xml } from './helpers/written-source.ts';
 
 /** The file of the layout of the fixture project. */
@@ -122,6 +124,21 @@ describe('the layout of the fixture project', () => {
       'CustomField:invoice__c.ownerid external',
     ]);
     expect(analysis.issues.filter((one) => one.componentKey === layout?.key)).toEqual([]);
+  });
+
+  it('has beside it, in the commit "layouts" of the history, one of the lines that names what the project holds', async () => {
+    const files = historyTrees().get('layouts') ?? new Map<string, Buffer>();
+    const tree: SourceTree = { files: [...files.keys()], read: (path) => files.get(path) ?? Buffer.alloc(0) };
+    const after = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components);
+    expect(told(after, 'Invoice_Line__c-Invoice Line Layout')).toEqual([
+      'reads CustomField:invoice_line__c.name listed-field 11 external',
+      'reads CustomField:invoice_line__c.invoice__c listed-field 15 resolved',
+      'reads CustomField:invoice_line__c.status__c listed-field 19 resolved',
+      'reads CustomField:invoice_line__c.quantity__c listed-field 25 resolved',
+      'reads CustomField:invoice_line__c.unit_price__c listed-field 29 resolved',
+    ]);
+    // The layout of the invoice changes, and names what it named.
+    expect(told(after)).toEqual(told(analysis));
   });
 });
 

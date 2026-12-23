@@ -822,3 +822,26 @@ the 93 rows, which no run did.
 it was 395, and described 348 where it was 347, with 8,069 fields where it was 8,027. The warnings `CODE_HIDDEN` are
 about 24 files where they were about 18. One reference of a flow to an object has two ways where it had one, and the
 analysis has 31 references of the kind `standard-object` where it had 30.
+
+## 20. Run 82: the rows of the layouts are compared (record 0228)
+
+Run 82 ran the step `read` on 22 December 2026 at 22:28 UTC, at the commit of pull request 305 (`3aac2e0`), the first
+with a reader of page layouts. The fixture project held no layout then.
+
+**The rows** `[run 82]`. 467 rows were compared where run 81 compared 374: the 93 more are the 93 rows of the layouts,
+which are 93 pairs. The analysis has all of them, 449 pairs where it had 356, and it missed 0. What the rows name is not
+shown, since the layouts are not of the fixture project. The org lists 168 layouts and handed out all of them, as
+before.
+
+**What Salesforce does not report** `[run 82]`. The analysis has 2,064 pairs more of the kind `standard-field`, 2,441
+where it had 377, and 140 of the kind `other`, of which it had none. They are of layouts, since nothing else changed in
+what is read `[my reading]`: so of about 2,300 pairs of a layout that the analysis has, the Dependency API reports 93.
+To which types the 140 lead is not shown.
+
+**The warnings** `[run 82]`. The analysis has 4 warnings `NAME_NOT_READ` where it had none, which are of layouts too
+`[my reading]`. The log does not say what they name.
+
+**What did not change** `[run 82]`. The 5 rows that are left of types that are not analysed, 2 from a lookup filter and
+1 each from a Lightning page, a version of a prompt and a custom link, the snapshot, its files, the comparison with the
+fixture project and every other number of the cross-check are those of run 81. The snapshot took 269.1 seconds and 419
+requests to the Metadata API, where that of run 81 took 345.2 and 434.

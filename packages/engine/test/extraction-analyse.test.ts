@@ -204,10 +204,9 @@ describe('the analysis of the fixture project', () => {
     // field set, 7 records of custom metadata, 2 email templates, a report type, a quick action, a named credential,
     // a profile, 2 permission sets, their group, a muting permission set, an application and a page layout. The two
     // objects without a file were not looked at. 35 of the fields and rules hold a formula or a
-    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 8
-    // flows have 60 elements. Both
-    // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
-    // each of the two Visualforce pages and the Visualforce component is a file of markup.
+    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 10
+    // flows have 66 elements. Both Lightning web components have JavaScript and a template, the Aura component has
+    // JavaScript and markup, and each of the two Visualforce pages and the Visualforce component is a file of markup.
     expect(analysis.work).toEqual([
       { origin: 'parser:xml', components: 113, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
@@ -335,7 +334,7 @@ describe('the analysis of the fixture project', () => {
         issues: analysis.issues,
       });
       // 113 references of fields and rules, 141 of flows (5 of them of record variables, decision record 0196), 33 of
-      // workflow rules, 33 of record types, a field set and records of custom metadata, 27 of an email template, a
+      // workflow rules, 39 of record types, a field set and records of custom metadata, 33 of two email templates, a
       // report type and a quick action, 12 of a Lightning web component, 9 of the Aura components: without the reader
       // of Apex, no method of a controller is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of
       // the profile, the permission sets, their group and the muting permission set, 3 of the application and 23 of

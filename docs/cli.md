@@ -1340,8 +1340,9 @@ field on the layout is not kept. `Layout` is among the types an answer counts as
 layout that the org lists and does not hand out is an error of the reading, and `exclude_types` of a source cannot leave
 the type out. An answer about a field holds the layouts that show it, and behind each layout the profiles that assign
 it. Of 168 layouts of the test org the Dependency API reported 93 rows, and the analysis has every one (run 82 of "Live
-org"). Which references of a layout it does not report is not known: a pair of a layout that no row reports is counted
-with the reason `standard-field` where it leads to a standard field, and `other` otherwise.
+org"). It reported no row for about 2,200 more references that the analysis has, most of them to standard fields: a pair
+of a layout that no row reports is counted with the reason `standard-field` where it leads to a standard field, and
+`other` otherwise.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of

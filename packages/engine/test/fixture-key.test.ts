@@ -1509,7 +1509,7 @@ describe('the answer key', () => {
       phase4: 40,
       grants: 37,
       stretch: 2,
-      negatives: 131,
+      negatives: 133,
       unknowns: 9,
       sharing: 40,
       modes: 13,

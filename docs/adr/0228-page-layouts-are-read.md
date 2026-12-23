@@ -220,30 +220,49 @@ Not done, and not known:
   request of its own, since it changes the project, its key and what the tools of the tests deploy.
 - **Lightning record pages, compact layouts and list views** are not read. They show fields too.
 
+## What run 82 showed
+
+Run 82 of "Live org" read the test org with this version on 22 December 2026, before the project held a layout. The 93
+rows from its layouts were compared, which are 93 pairs, and the analysis has every one. So point 10 no longer holds
+where it says that nothing was measured there. The analysis has about 2,300 pairs of the 168 layouts, and the Dependency
+API reported no row for the others: 2,064 to standard fields and 140 to something else, whose types the log does not
+show (`docs/research/gate/test-org.md`, section 20). The reasons `standard-field` and `other` stay.
+
 ## The layout of the fixture project
 
-A second pull request wrote a page layout into the fixture project, so two sentences above no longer hold: that no
-validation can hold the five lines because the project holds no layout (point 9), and that the project and its key are
-not changed (point 11).
+A second pull request wrote a page layout into the fixture project. Where the sections above say that the project holds
+no layout, or that the project and its key are not changed, they say how it was before.
 
 - **The layout.** `Invoice__c-Invoice Layout` shows fields of the invoice in two sections, four of them of Salesforce,
   and the Visualforce page `InvoiceDetail` in a third. Its mini view shows two fields, the lines as a related list and
   the record that a lookup field leads to. It has two related lists: the lines of the invoice, with three columns and
   one of them to sort by, and the invoices that replace the one it shows. Two fields came with it, which only the layout
   names: the lookup `Replaces__c` from an invoice to another and the text `Footnote__c`.
-- **The key.** Version 5 holds the 23 references of the layout, by hand, and four places where a name must not be taken
-  for something else: a column that Salesforce names by a code, the status of the line and that of the invoice, each in
-  the list of the other's name, and the lookup field that is named like the object.
+- **The key.** Version 5 holds the 23 references of the layout, by hand, and six places where a name must not be taken
+  for something else: the three columns that Salesforce names by a code, the status of the line and that of the invoice,
+  each in the list of the other's name, and the lookup field that is named like the object.
 - **The history.** Three commits: `layouts` adds a layout of the lines and changes the one of the invoice,
   `delete-layout` deletes that one, and `layout-fields` deletes three fields that it shows and makes a fourth a long
   text. With the two older commits that delete or change a field the layout shows, the key gives the layout six
   verdicts, each `reached`, and each of the five lines of point 9 has a case there.
-- **Not measured yet.** Whether Salesforce takes the layout as written, which of its pairs the Dependency API reports,
-  and what Salesforce answers to the five validations that the step `validate` makes of the two commits that delete or
-  change something. `rules-validations.test.ts` names the two commits as not measured, and the mock org of the tests
-  reports no row of the layout. Salesforce may refuse to delete the layout for a reason that no reference shows, as that
-  it is the only one of its object `[unverified]`: the key then has no verdict to correct. The step `dates` changes no
-  layout, so whether the date of change of one moves is not known, and a refresh retrieves every layout, as before.
+- **Not measured yet.** Whether Salesforce takes the layout as written, whether it hands it back so, which of its pairs
+  the Dependency API reports, and what Salesforce answers to the five validations that the step `validate` makes of the
+  two commits that delete or change something. `rules-validations.test.ts` names the two commits as not measured, and
+  the mock org of the tests reports no row of the layout. The step `dates` changes no layout, so whether the date of
+  change of one moves is not known, and a refresh retrieves every layout, as before.
+- **What the next run is expected to show of the profiles.** An org writes into a profile the layouts it assigns: 85
+  entries for `Billing_Clerk`, which the comparison explains as entries of components that the project does not define
+  (record [0117](0117-what-run-40-changes-in-the-comparison.md)). As far as is known, Salesforce makes a layout of the
+  name `Invoice__c-Invoice Layout` with the object, so one or more of the 85 name the layout that the project now
+  defines, and the profile will count as changed otherwise. Which entries they are, one for the object or one for each
+  of its record types too, the run shows, and they go into the profile and the key with it, as the user permissions of
+  the profile did. For the same reason nothing of the project refers to the layout that `delete-layout` deletes, but the
+  profiles of the org may: Salesforce may refuse the delete for them, or because the layout is the only one of its
+  object `[unverified]`. The run shows it, and the key takes what Salesforce says.
 - **What the layout does not hold**: a button, a link, a quick action, an s-control and a canvas app, a column of
   another object, and a related list of Salesforce. What Salesforce does with a layout that names one of the first five
   when it is deleted stays open. So does the delete of the page it holds, which no commit of the history makes.
+- **A layout does not refer to its object.** The name of a layout says whose records it shows, and no element of its
+  file does, so no reference is made of it, and the key has none. An answer about an object holds the layouts that show
+  a field of it, also one of Salesforce, as a small repository written for it showed. A layout that shows no field of
+  its object is not in that answer.

@@ -354,21 +354,21 @@ the files of fields and rules; `field` (plain field access, also of a member of 
 `token` (a field or object token, the object in front of one, or a describe call), `text` (a name that stands in text:
 a query built as a string, or `get` and `put` by name) and `declaration` in Apex. The files of Phase 2 have these more:
 
-| `via`          | Where the name stands                                                                                                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `object`       | The object of a record element, of a start block, of a choice set or of a record variable, and the object of the record or the recipient of a Visualforce email template.                            |
-| `record`       | The resource a record element writes or deletes (`inputReference`): the reference is to its object.                                                                                                  |
-| `path`         | A reference of a flow that is no merge field: `$Record.Account__r.Tier__c` in a condition, or the field an assignment element writes. Also the relationship a field update on a parent goes through. |
-| `merge-field`  | `{!...}` in a text: a message, a display text, a text template, the body of an email template.                                                                                                       |
-| `assignment`   | The field a record element of a flow sets by its name (`inputAssignments`), and the field a field update writes.                                                                                     |
-| `output`       | A field a query of a flow asks for or stores.                                                                                                                                                        |
-| `sort`         | The field a query or a choice set is sorted by.                                                                                                                                                      |
-| `time`         | The date field a scheduled path, a time trigger or the due date of a task counts from.                                                                                                               |
-| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task, a quick action, a local action, a prompt template.                           |
-| `template`     | The email template of an alert.                                                                                                                                                                      |
-| `listed-field` | A field in a list: of a field set, of an outbound message, of the recipients of an alert, of the picklists of a record type, of the values of a record of a custom metadata type.                    |
-| `value`        | A value of such a record in a field that is a relationship to the definition of a field or of an object.                                                                                             |
-| `record-of`    | The type a record of a custom metadata type is of.                                                                                                                                                   |
+| `via`          | Where the name stands                                                                                                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `object`       | The object of a record element, of a start block, of a choice set or of a record variable, and the object of the record or the recipient of a Visualforce email template.                                                   |
+| `record`       | The resource a record element writes or deletes (`inputReference`): the reference is to its object.                                                                                                                         |
+| `path`         | A reference of a flow that is no merge field: `$Record.Account__r.Tier__c` in a condition, or the field an assignment element writes. Also the relationship a field update on a parent goes through.                        |
+| `merge-field`  | `{!...}` in a text: a message, a display text, a text template, the body of an email template.                                                                                                                              |
+| `assignment`   | The field a record element of a flow sets by its name (`inputAssignments`), and the field a field update writes.                                                                                                            |
+| `output`       | A field a query of a flow asks for or stores.                                                                                                                                                                               |
+| `sort`         | The field a query, a choice set or a related list of a page layout is sorted by.                                                                                                                                            |
+| `time`         | The date field a scheduled path, a time trigger or the due date of a task counts from.                                                                                                                                      |
+| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task, a quick action, a local action, a prompt template.                                                  |
+| `template`     | The email template of an alert.                                                                                                                                                                                             |
+| `listed-field` | A field in a list: of a field set, of an outbound message, of the recipients of an alert, of the picklists of a record type, of the values of a record of a custom metadata type, of a page layout or a related list on it. |
+| `value`        | A value of such a record in a field that is a relationship to the definition of a field or of an object.                                                                                                                    |
+| `record-of`    | The type a record of a custom metadata type is of.                                                                                                                                                                          |
 
 `formula` is also the formula of a flow and of a workflow rule, `filter` also a line of a filter of a flow and a
 criteria line of a workflow rule, and `display-field` also the field a custom error of a flow is shown at. `text`
@@ -398,12 +398,15 @@ Version 4 has two more, for the files of permissions:
 | `permission` | The name of what an element of a profile, a permission set or a muting permission set gives access to, in its element. |
 | `group`      | A permission set or a muting permission set that a permission set group holds.                                         |
 
-Version 5 has two more, for the file of an application:
+Version 5 has five more, two for the file of an application and three for a page layout:
 
 | `via`             | Where the name stands                                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `action-override` | The page an application assigns in an override of an action of an object (`content`), and the object the override is for (`pageOrSobjectType`). |
 | `tab`             | A tab an application shows.                                                                                                                     |
+| `related-list`    | The lookup or master-detail field that makes a related list of a page layout (`relatedList`), after its object.                                 |
+| `related-record`  | A lookup field whose record the mini view of a page layout shows (`relatedObjects`).                                                            |
+| `layout-item`     | A Visualforce page in a section of a page layout (`page`).                                                                                      |
 
 ### What is keyed
 
@@ -875,7 +878,7 @@ analyser. It checks that:
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
 - the numbers this page quotes are the numbers of the key: 1,061 references (113 of Phase 1, 272 of Phase 2, 636 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 131 negatives and 9 unknowns, in 177 components,
+  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 133 negatives and 9 unknowns, in 177 components,
   the sharing of 40 classes and the modes of 13 statements, and 16 commits with 137 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
   stretch mark of the 12 entries version 5 takes it off (decision record 0180). The Apex
@@ -991,6 +994,9 @@ refuses each of the eighteen. What it cannot tell:
   permission set with a licence or that is activated in a session, a profile with layouts, login hours or ranges of IP
   addresses, and a group that holds a permission set of a managed package. The tests of the readers of work package 6
   hold what of these they read.
+- Of a page layout: a custom button or link, a quick action, an s-control, a canvas app, a page beside the feed or in a
+  console, a column of another object than the one its list shows, a related list of Salesforce, and a component that is
+  not read. The tests of the reader hold them.
 - Of sharing and checks: `with sharing` on a class that a class without a keyword extends, a check through
   `Schema.describeSObjects`, `UserRecordAccess` or a field's `isUpdateable()`, and `stripInaccessible` on records a
   statement gets from another method.
