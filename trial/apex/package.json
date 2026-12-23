@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@apexdevtools/apex-parser": "5.3.0",
-    "web-tree-sitter": "0.27.2",
+    "web-tree-sitter": "0.27.3",
     "web-tree-sitter-sfapex": "3.0.2"
   }
 }
