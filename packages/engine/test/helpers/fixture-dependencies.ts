@@ -43,8 +43,10 @@
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
  *
- * Of the page layout of the correctness gate, the mock reports nothing: no run has read the test org with the layout
- * of the project yet (decision record 0228).
+ * Of the page layout of the correctness gate, the mock reports what the test org reported in run 83 (decision record
+ * 0228, `docs/research/gate/test-org.md`, section 21): the page in a section, the custom fields of the invoice that a
+ * section or the mini view shows, the lookup field whose record the mini view shows, and the lookup or master-detail
+ * field that makes a related list, but no standard field and no column of a related list.
  *
  * The mock reports more than Salesforce does in two places that the engine treats as "not reported": the
  * formula of a rule that is not active, and the formula in a default value. A test that needs the difference
@@ -123,9 +125,20 @@ const reportedOfFlow = (reference: { readonly to: string; readonly via: string }
   reference.via !== 'text' &&
   !(reference.via === 'formula' && (reference.to.startsWith(SETTING) || reference.to.startsWith('CustomPermission:')));
 
+/**
+ * Of the references of a page layout in the key, those the test org reports, where their target is custom: not a field
+ * of another object that a related list shows as a column or is sorted by.
+ */
+const reportedOfLayout = (reference: { readonly from: string; readonly to: string; readonly via: string }): boolean => {
+  const object = reference.from.slice('Layout:'.length, reference.from.indexOf('-'));
+  const column = reference.via === 'listed-field' || reference.via === 'sort';
+  return !column || reference.to.startsWith(`CustomField:${object}.`);
+};
+
 /** Of the references of Phase 2 in the key, those the test org reports, where their target is custom. */
 const reportedOfPhase2 = (reference: { readonly from: string; readonly to: string; readonly via: string }): boolean =>
   (reference.from.startsWith('Flow:') && reportedOfFlow(reference)) ||
+  (reference.from.startsWith('Layout:') && reportedOfLayout(reference)) ||
   (reference.from.startsWith('WorkflowFieldUpdate:') && reference.via === 'formula') ||
   (reference.from.startsWith('CustomMetadata:') && reference.via === 'record-of') ||
   reference.from.startsWith('FieldSet:') ||

@@ -275,8 +275,9 @@ validation shows on the page **Deployment Status** of the org is expected and no
 The org must hold the fixture project as the repository has it, because the history starts from it. Each validation is
 compared with the answer key: Salesforce should refuse a change where the key has a component that refuses it, and take
 it where none does. The step says how many validations ended as the key says, ends with a warning for those that did
-not, and fails only when a validation could not be made. Where Salesforce and the key disagree, the key takes what
-Salesforce says, in the pull request that records the run.
+not, and fails only when a validation could not be made. Of two components it says apart that Salesforce refuses their
+delete whatever refers to them, as earlier runs showed: a record type, and the only page layout of an object. Where
+Salesforce and the key disagree, the key takes what Salesforce says, in the pull request that records the run.
 
 The step "access" (`packages/engine/test/live/measure-access.ts`) measures what decision record
 [0105](adr/0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md) chose: a snapshot reads profiles and

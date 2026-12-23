@@ -101,8 +101,8 @@ describe('the rules', () => {
     // Two of them are of the flows that run the quick action and send the outbound message that the commit
     // `delete-configuration` deletes (decision record 0164), and six of the page layout of the invoice: it shows
     // the field whose type `change-type` changes, the amount `delete-schema` deletes, and the four fields of the
-    // commit `layout-fields` (decision record 0228).
-    expect(held).toBe(137);
+    // commit `layout-fields` (decision record 0228). One is `unknown`, that of the profile that assigns the layout.
+    expect(held).toBe(138);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {

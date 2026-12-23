@@ -49,7 +49,7 @@ describe('the access components of the fixture project', () => {
   });
 
   it('finds every reference of the key, at its place, with what it gives, and no other', () => {
-    expect(keyed).toHaveLength(40);
+    expect(keyed).toHaveLength(43);
     expect(keyed.every((one) => one.phase === 4 && !one.stretch && one.tier === 'confirmed')).toBe(true);
     const wanted = keyed.map((one) =>
       [

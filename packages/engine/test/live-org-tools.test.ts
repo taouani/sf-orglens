@@ -2255,6 +2255,61 @@ describe('validating the changes of the history', () => {
     ).toBe(
       'Not as the key says: Salesforce answered with warnings only, as it does for a component the org does not hold, and the key has 5 components that refuse it.',
     );
+    // What Salesforce refuses to delete whatever refers to it, as earlier runs showed: a record type, and the only layout
+    // of an object, of whose profile the key does not know what happens (decision record 0228).
+    const recordType = byTitle.get('the delete of RecordType Invoice__c.Credit_Note');
+    const layout = byTitle.get('the delete of Layout Invoice__c-Invoice Layout');
+    if (recordType === undefined || layout === undefined) throw new Error('A validation is missing.');
+    expect(layout.unknownBy.map((one) => one.key)).toEqual(['Profile:billing_clerk']);
+    expect([layout.refusedBy, layout.passedBy]).toEqual([[], []]);
+    const refusedWith = (problem: string) => ({
+      succeeded: false,
+      state: 'Failed',
+      failures: [
+        { problem, problemType: 'Error' },
+        { problem: 'Mind that', problemType: 'Warning' },
+      ],
+    });
+    const ofRecordType = refusedWith('Cannot delete a record type through the API');
+    const ofLayout = refusedWith('Cannot delete the only layout');
+    expect(verdictLines(recordType, ofRecordType, [])).toEqual({
+      lines: [
+        'As an earlier run showed: Salesforce would refuse it whatever refers to it: the Metadata API does not delete a record type, and the key has 2 components that refer to it, and they break or are only reached.',
+        'The problems name 0 of the 2 that break or are only reached.',
+      ],
+      agreement: 'itself',
+    });
+    expect(verdictLines(layout, ofLayout, [])).toEqual({
+      lines: [
+        'As an earlier run showed: Salesforce would refuse it whatever refers to it: it is the only page layout of its object, and the key has 1 component that refers to it, and does not know what happens to it.',
+        'The problems name 0 of the 1 of which it does not know what happens to it.',
+      ],
+      agreement: 'itself',
+    });
+    // It takes the change, refuses it in other words, says nothing, or names a component that refers to it.
+    expect(verdictLines(layout, taken, [])).toEqual({
+      lines: [
+        'Not as an earlier run showed: Salesforce would take it, and the key has 1 component that refers to it, and does not know what happens to it.',
+      ],
+      agreement: 'not-itself',
+    });
+    for (const [validation, outcome] of [
+      [layout, ofRecordType],
+      [recordType, ofLayout],
+      [recordType, refused],
+      [recordType, { ...ofRecordType, failures: [...ofRecordType.failures, { problem: 'No', problemType: 'Error' }] }],
+    ] as const)
+      expect(verdictLines(validation, outcome, []).agreement).toBe('not-itself');
+    expect(verdictLines(layout, ofLayout, [component('Profile', 'Billing_Clerk')])).toEqual({
+      lines: [
+        'Not as an earlier run showed: Salesforce would refuse it, and the key has 1 component that refers to it, and does not know what happens to it.',
+        'The problems name 1 of the 1 of which it does not know what happens to it: Profile Billing_Clerk.',
+      ],
+      agreement: 'not-itself',
+    });
+    expect(verdictLines(recordType, ofRecordType, [component('Flow', 'Invoice_Review_Screen')]).agreement).toBe(
+      'not-itself',
+    );
     expect(verdictLines(label, taken, []).lines[0]).toBe(
       'Not as the key says: Salesforce would take it, and the key has 5 components that refuse it.',
     );
@@ -2507,19 +2562,20 @@ describe('validating the changes of the history', () => {
       'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: EmailTemplate Billing/Invoice_Lines_Summary. By the rules of the engine, EmailTemplate Billing/Invoice_Lines_Summary refuses it.',
       'The problems name 1 of the 1 that the rules have refuse it: EmailTemplate Billing/Invoice_Lines_Summary.',
     ]);
-    expect(lines.slice(-3)).toEqual([
+    expect(lines.slice(-4)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 25 of 42, in N minutes.',
+      'Validations as the key says: 23 of 42, in N minutes.',
       'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key or by the rules.',
       '::warning::15 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
+      '::warning::2 validations did not end as an earlier run showed: 15 and 38. Salesforce refused them then whatever refers to them (REFUSED_BY_ITSELF of validate-changes.ts). The note of the run is to say why, and that list takes what Salesforce says.',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);
   });
 
-  it('says so when every validation ends as the key says', async () => {
+  it('says so when every validation ends as the key says, and which ones Salesforce refuses for the component itself', async () => {
     // Salesforce refuses what the key has refused, with a problem that names a component that refuses it in the key,
-    // and takes the rest.
+    // and the two components it deletes in no case, in the words of the earlier runs. It takes the rest.
     const membersOf = (names: readonly string[]): string => [...names].sort().join(' ');
     const validations = historyValidations();
     const byMembers = new Map(
@@ -2538,23 +2594,27 @@ describe('validating the changes of the history', () => {
       // What the commit takes away as well and the rules have refuse it is still in the org (decision record 0162).
       const [refuser] = [...(validation?.refusedBy ?? []), ...(validation?.alsoRefusing ?? [])];
       const [member] = validation?.members ?? [];
-      return refuser === undefined || member === undefined
+      const itself = validation?.refusedByItself ?? null;
+      const inItsWords =
+        member?.type === 'Layout' ? 'Cannot delete the only one' : 'Cannot delete a record type by API';
+      return (refuser === undefined && itself === null) || member === undefined
         ? []
         : [
             {
               type: member.type,
               fullName: member.fullName,
               fileName: deleted === undefined ? 'objects/Invoice__c.object' : 'destructiveChanges.xml',
-              problem: `In use by ${refuser.fullName}`,
+              problem: itself === null ? `In use by ${refuser?.fullName ?? ''}` : inItsWords,
             },
           ];
     };
     const { log, text } = collected();
     await validateChanges(log, { env: environment(), pollMs: 5 });
     expect(log.failed).toBe(false);
-    expect(text().split('\n').slice(-2)).toEqual([
-      expect.stringMatching(/^Validations as the key says: 42 of 42, in \d+ minutes\.$/) as string,
-      'Every validation ended as the key says.',
+    expect(text().split('\n').slice(-3)).toEqual([
+      expect.stringMatching(/^Validations as the key says: 40 of 42, in \d+ minutes\.$/) as string,
+      'As an earlier run showed: 15 and 38. Salesforce would refuse them whatever refers to them, which the key does not say.',
+      'Every other validation ended as the key says.',
     ]);
   });
 
@@ -2997,7 +3057,7 @@ describe('measuring how the test org hands out access', () => {
       'Retrieve 2, every access component the org lists with every component they can give access to: 66 members of 12 types. After N s, the retrieve ended as Failed (LIMIT_EXCEEDED).',
     );
     expect(lines).toContain(
-      'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 15 entries in the repository. No file of it that can be read came back in retrieve 2.',
+      'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 18 entries in the repository. No file of it that can be read came back in retrieve 2.',
     );
     expect(lines.at(-1)).toBe(
       '::error::Retrieve 2 did not end as succeeded. So a measure is missing. The lines above say how.',
@@ -3968,7 +4028,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Rows that are not compared, from a component of a type that is not analysed: 0.',
       'Rows with an end that is no component the org listed: 0. Rows from a component the snapshot does not hold or that was not analysed: 0.',
       'Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: 0.',
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 374, which are 374 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
       // The merge field and the column of the page, and the expression of the Aura component (decision record 0100).
       '- not read  ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
       '- not read  ApexPage:invoicelist -> CustomObject:invoice__c',
@@ -3990,7 +4050,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
       '- only OrgLens  CustomApplication:billing -> FlexiPage:invoice_record_page',
-      'References of the analysis of kinds the API does not report: 269 (standard-field (76), permission (40), name-in-text (36), custom-metadata (23), workflow-rule (18), other (12), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 261 (standard-field (76), permission (41), name-in-text (36), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), other (3), controlling-field (2), credential (2), lookup (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,
@@ -4094,7 +4154,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const section = lines.slice(head, next).join('\n');
     // The pairs of the key for these entries, and how many of them the rows are.
     expect(section).toContain(
-      'The answer key holds 208 pairs of a component and a component it refers to for these entries. The Dependency API reports 92 of them.',
+      'The answer key holds 208 pairs of a component and a component it refers to for these entries. The Dependency API reports 101 of them.',
     );
     // The two pairs of a flow and the class of its action have entries of Phase 3 as well: the method, and the
     // variable of the action that the flow sets.
@@ -4115,13 +4175,14 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(section).toMatch(/^FieldSet +CustomField +5 +4$/m);
     expect(section).toMatch(/^record-of +7 +7$/m);
     // The fields the layout of an invoice shows, in its sections, its mini view and the columns of its related
-    // lists, are 14 more, and the mock org reports nothing of a layout (decision record 0228).
-    expect(section).toMatch(/^listed-field +53 +4$/m);
-    expect(section).toMatch(/^related-list +2 +0$/m);
-    expect(section).toMatch(/^related-record +1 +0$/m);
-    expect(section).toMatch(/^layout-item +1 +0$/m);
-    expect(section).toMatch(/^Layout +CustomField +15 +0$/m);
-    expect(section).toMatch(/^Layout +ApexPage +1 +0$/m);
+    // lists, are 14 more. Of the pairs of a layout, the mock org reports the 9 that the test org reported in run 83:
+    // the page and the custom fields, but not the columns of the related list (decision record 0228).
+    expect(section).toMatch(/^listed-field +53 +11$/m);
+    expect(section).toMatch(/^related-list +2 +2$/m);
+    expect(section).toMatch(/^related-record +1 +1$/m);
+    expect(section).toMatch(/^layout-item +1 +1$/m);
+    expect(section).toMatch(/^Layout +CustomField +15 +8$/m);
+    expect(section).toMatch(/^Layout +ApexPage +1 +1$/m);
     expect(section).toMatch(/^join +1 +0$/m);
     expect(section).toMatch(/^action +13 +8$/m);
     // By the type that refers and the kind of reference: the subflow and the actions of flows that start Apex, which
@@ -4158,7 +4219,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 367, which are 367 pairs of components. The analysis has 353 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 376, which are 376 pairs of components. The analysis has 362 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -4374,7 +4435,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       `Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: ${String(ofFlow.length + 1)}.`,
     );
     expect(output).toContain(
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 374, which are 374 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
     expect(output).toMatch(
       /^Read once more with every answer cut off at 30 rows: .+ the engine calls the reading whole\. /m,
@@ -4407,7 +4468,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     ]);
     // The org lists each flow with the id of its one version, so the rows are compared as where it names them.
     expect(output).toContain(
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 374, which are 374 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -4426,7 +4487,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(true);
     expect(output).toContain(
-      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 1.',
+      'Rows compared: 375, which are 375 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 1.',
     );
     expect(output).toContain(
       '- missed  ValidationRule:invoice__c.tax_rate_matches_code -> CustomField:invoice__c.amount__c',
@@ -4449,7 +4510,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(false);
     expect(output).toContain(
-      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 375, which are 375 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
     expect(output).toContain('- through a lookup  Flow:invoice_line_orphan -> CustomObject:invoice__c\n');
     expect(output).not.toContain('REFERENCE_MISSED');
@@ -4472,7 +4533,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(false);
     expect(output).toContain(
-      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 4 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
+      'Rows compared: 375, which are 375 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 4 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
     expect(output).toContain(
       '- not read  EmailTemplate:billing/invoice_lines_summary -> CustomField:invoice__c.status__c\n',
@@ -5181,7 +5242,7 @@ describe('reading an org that holds more than the fixture project', () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 368, which are 368 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 4 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 2.',
+      'Rows compared: 377, which are 377 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 4 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 2.',
     );
     // The pair to the type from the class of the org is counted, and neither end is named.
     expect(output).toContain(
@@ -5671,7 +5732,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'The rows with a component that is not of the fixture project, by type: ApexClass to CustomField 2, ApexClass to CustomObject 1, Flow to CustomField 1',
     );
     expect(output).toContain(
-      'The answer key holds 624 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
+      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
     );
     expect(output).toMatch(/^ApexClass +CustomField +\d+ +1$/m);
     expect(output).toMatch(/^ApexClass +CustomObject \(of Salesforce\) +\d+ +1$/m);
@@ -5687,7 +5748,7 @@ describe('asking the org what Salesforce knows about references', () => {
     // Every pair of the key has a line: the list is not cut off. The name of a layout holds a space.
     expect(
       output.split('\n').filter((line) => /^- (?:reported|by name|missing) {2,3}\S.* -> /.test(line)),
-    ).toHaveLength(624);
+    ).toHaveLength(625);
     expect(output).toContain('- missing   Layout:invoice__c-invoice layout -> ApexPage:invoicedetail  (layout-item)');
     // Two fields are named Status. The id says which one the row is about.
     expect(output).toContain('Pairs the Dependency API reports that the answer key does not hold: 3.');
@@ -6313,7 +6374,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'Different rows in all: 2037. 1 query was cut off or failed, so rows are missing, or may be.',
     );
     expect(output).toContain(
-      'The answer key holds 624 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
+      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
     );
     // The step does not fail for it, and says at its end that the answer is not whole.
     expect(output.split('\n').at(-1)).toMatch(/^::warning::What the Dependency API gave is not whole: /);
@@ -6767,7 +6828,7 @@ describe('a tool of the live-org workflow as a program', { timeout: 60_000 }, ()
       'Different rows in all: 0. No query was cut off or failed, and no answer shows that a row is missing.\n',
     );
     expect(probed.stdout).toContain(
-      'The answer key holds 624 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
+      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
     );
     expect(probed.stdout).toContain('Classes of the fixture project: 36. Found: 0. With a symbol table: 0.\n');
     expect(probed.code).toBe(0);
