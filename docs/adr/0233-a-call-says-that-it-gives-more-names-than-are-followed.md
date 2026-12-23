@@ -33,44 +33,46 @@ work package 5 found it.
 ## Decision
 
 1. **The call reports it.** The part that stands for the others is marked (`others`), and where a call makes texts of a
-   use of a method that hold it, it stands at an argument: the one that gives the most texts, or the list with the most
-   items, of those that stand in the use (`othersAt` of `extraction/apex-texts.ts`, `placeGiven` of the resolver). It is
-   then reported as any part that a call does not know: a `possible` reference to the object at that place, or a
-   `PATH_NOT_FOLLOWED` where no object is known.
+   use of a method that hold it, it stands at an argument: of those that stand in the use, the first that gives the most
+   texts, or the list with the most items, as far as they are followed (`othersAt` of `extraction/apex-texts.ts`,
+   `placeGiven` of the resolver). It is then reported as any part that a call does not know: a `possible` reference to
+   the object at that place, or a `PATH_NOT_FOLLOWED` where no object is known.
 2. **Beside a parameter of the caller.** Where that argument is a parameter of the method that calls, it is said there
    whatever the calls of that method give the parameter: they give only the parameter, and not the names that are left
-   out.
+   out. That holds for the use of which names are left out, and not for another one at the same call (`Context.replay`).
 3. **What the method does itself.** A method that writes more names than are followed in its own code, and puts a text
-   of a call before each, says so itself, as before, and the call says nothing of it. A method can also have fewer texts
-   where it is reported than its calls make of it, because what another method gives back to it is then only what its
-   calls can make of that (record [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)). It says that
-   there are others there too, where they were left out of what its calls read again (`leftOut`).
-4. **A query that cannot be read.** What is said of the text of a query that cannot be read with what is not known of it
-   stands at the first part of it that is not known and that no text of the same value that could be read holds. It
-   stood at the object of the query, or at the first part. So the call says it of the names that are left out, and a
-   method says nothing any more of a query that only lacks what its calls give: each call reads it with what it gives.
+   of a call before each, says so itself, as before, and the call says nothing of it. A name that the method writes
+   whole is the method's, so a call reads again only the names that hold what it gives (`callsPart`), and those of the
+   method take none of their places. A query is read whole, as before, and so are two texts that are read together.
+4. **A method that has fewer texts where it is reported.** What another method gives back to it is then only what its
+   calls can make of that (record [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)), so its calls
+   can leave out names of a use of which it leaves out none. It says once at the end that there are others there too
+   (`leftOut`, `sayLeftOut`).
 5. **The limit stays.** A list of more than 16 names that the code writes out is followed as its first 15, as point 4 of
    record [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md) says. `String.join` of a list
    makes one text of all its items and is not cut.
 6. **What stays as it was.** The part says that there are other names, and not which. Where code asks for a record of a
    custom metadata type by a name that is not known, or by more names than are followed, it is read as every record of
    the type (record [0092](0092-the-resolver-of-apex-reads-names-held-by-metadata.md)), and no reference says that the
-   code can ask for another record than those it names. A name in a query of which the method writes the first
-   characters and the call the others is still lost without a word: that is an older fault, which the review of this
-   change found, and gets a change of its own.
+   code can ask for another record than those it names. Two older faults of queries, which the reviews of this change
+   found, get a change of their own: a name of which the method writes the first characters and the call the others is
+   lost without a word, and so is what a method writes of a query that it cannot read without what the call gives, where
+   not even the object of the query is known to it.
 
 ## Consequences
 
 - `extraction-apex-many.test.ts` holds a list of 20 names written at the call, kept in a variable, in a map under a key
   the method writes and under one the call gives, put together with a text of the call, and handed on by a second
   method; 16 names, which are all read, and 17; a method that writes the names itself, or some of them before those of
-  the call; names beside parameters of the caller; a method that has fewer texts where it is reported; queries of which
-  a part is cut or that cannot be read; and the warnings with their lines. Seventeen faults were put into the change,
-  and the tests catch fourteen. The other three change nothing that is said: which of two arguments that give as many
-  names the place is of, and two conditions that no text meets.
+  the call; names beside parameters of the caller; two uses at one call, and the rounds of a loop; a method that has
+  fewer texts where it is reported; queries of which a part is cut; and the warnings with their lines. Twenty-seven
+  faults were put into the change, and the tests catch twenty-one. Of the other six, three move only the place between
+  two arguments, and three change nothing.
 - 12,160 random programs, each a chain of up to three methods that hand on names, lists and a map of up to 24 names,
   were run and held against the analysis: each name that a run reads is named, or the class says that some are not
   known. Of 6,080 of them, the analysis had lost names without a word in 804.
+- The analysis takes no longer: a class of 200 methods that each hand 200 names to one that reads them 50 times takes 10
+  seconds, as before.
 - On the eight public codebases, the analysis reports one reference and one warning more, and nothing else moves. A test
   of NPSP hands a method a set of more than 16 names of user permissions, and the call now has a `possible` reference to
   the permission set (`USER_UserService_TEST.cls`, line 398). A test of Volunteers for Salesforce hands

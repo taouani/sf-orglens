@@ -1709,8 +1709,12 @@ interface Context {
   readonly unknownCalls?: Set<string>;
   /** Where a member is worked out for its callers: the places in `uses` of those of one text (`Resolver.keep`). */
   readonly kept?: Map<string, readonly number[]>;
-  /** Where a member is worked out for its callers: the uses of texts of which some are left out (`Resolver.leftOut`). */
-  readonly cut?: Set<string>;
+  /**
+   * The uses of texts of which some are left out (`Resolver.leftOut`), and where the member is reported those of which
+   * none is.
+   */
+  readonly cut: Set<string>;
+  readonly whole?: Map<string, Use>;
   /** The arguments whose list or map a call filled, until the call was read (`Resolver.fill`). */
   readonly filled: Set<Expr>;
   /** Where a member is worked out for its callers: what it leaves in each parameter that it fills (`Worked.fills`). */
@@ -1735,9 +1739,11 @@ interface Context {
   readonly blocked?: Set<string>;
   /**
    * While a use of a text of a method that is called is read again at the call, at `at`: the names that stand there
-   * are of the method, which reports them, unless `all` says that what the caller gives makes them its own.
+   * are of the method, which reports them, unless `all` says that what the caller gives makes them its own. `cut` is
+   * where the part stands that stands for the texts that are left out (decision record 0233), which no call of the
+   * caller gives, also where a parameter of the caller stands there.
    */
-  replay?: { readonly at: Pos; all: boolean } | undefined;
+  replay?: { readonly at: Pos; all: boolean; readonly cut?: string | undefined } | undefined;
   /** The checks of the access of the user to an object the member makes, by the folded name of the object. */
   checks?: { readonly object: string; readonly at: Pos }[];
 }
@@ -2096,6 +2102,7 @@ class Resolver implements ApexResolver {
     this.issueIds = new Set();
     this.textRead = NO_TEXT_READ;
     this.read(key, member, undefined);
+    this.sayLeftOut(key);
     this.ctx = undefined;
     const references = [...this.found.values()].sort(
       (a, b) =>
@@ -2116,7 +2123,7 @@ class Resolver implements ApexResolver {
   private read(
     key: ComponentKey,
     member: MemberInfo,
-    work: Required<Pick<Context, 'gives' | 'uses' | 'calls' | 'unknownCalls' | 'kept' | 'fills'>> | undefined,
+    work: Required<Pick<Context, 'gives' | 'uses' | 'calls' | 'unknownCalls' | 'kept' | 'fills' | 'cut'>> | undefined,
   ): void {
     const { part, holder } = member;
     const { syntax } = part;
@@ -2141,7 +2148,8 @@ class Resolver implements ApexResolver {
         scope: { vars: new Map(), parent: undefined },
         texts: new Map(),
         filled: new Set(),
-        ...(work ?? (method === undefined ? {} : { method, args: new Set<string>(), blocked: new Set<string>() })),
+        cut: new Set(),
+        ...(work ?? (method === undefined ? {} : { method, args: new Set(), blocked: new Set(), whole: new Map() })),
       };
     };
     switch (syntax.kind) {
@@ -2841,13 +2849,14 @@ class Resolver implements ApexResolver {
    * reads what it is given there: the calls report what the text names, and the method nothing.
    */
   private silent(at: Pos): boolean {
-    const { args, blocked, method } = this.context;
+    const { args, blocked, method, replay } = this.context;
     const place = placeKey(at);
     return (
       args !== undefined &&
       method !== undefined &&
       args.has(place) &&
       blocked?.has(place) !== true &&
+      replay?.cut !== place &&
       this.covered(method)
     );
   }
@@ -5104,6 +5113,7 @@ class Resolver implements ApexResolver {
         scope: { vars: new Map(), parent: undefined },
         texts: new Map(),
         filled: new Set(),
+        cut: new Set(),
       };
       try {
         const value = this.ev(member.init);
@@ -7264,31 +7274,41 @@ class Resolver implements ApexResolver {
 
   /** Keeps what a member does with a text that holds a parameter, where the member is worked out for its callers. */
   private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[]): void {
-    this.leftOut(sink, name, slots);
+    this.leftOut({ sink, name, slots });
     if (this.context.uses !== undefined && slots.some((slot) => slot !== undefined && holdsParam(slot))) {
       this.keep({ sink, name, slots });
     }
   }
 
+  /** Notes whether some of the texts of a use are left out (decision record 0233), for `sayLeftOut`. */
+  private leftOut(use: Use): void {
+    const { sink, name, slots } = use;
+    const object = sink.k === 'field' || sink.k === 'relationship' ? sink.record.object : undefined;
+    const key = JSON.stringify([sink.k, object ?? ('object' in sink ? sink.object : undefined), name]);
+    if (slots.some((slot) => slot !== undefined && leavesOut(slot))) this.context.cut.add(key);
+    else this.context.whole?.set(key, use);
+  }
+
   /**
-   * Notes a use of texts of which some are left out, where the member is worked out for its callers. Where the member is
-   * reported, a text that a method gives back is only what its calls can make of it (`asCalled`), so fewer texts can be
-   * left out than its callers have of it, or none: the member then says that there are others (decision record 0233).
+   * Says that there are other texts where a member that was reported left none out of a use and its callers leave some
+   * out: where it is reported, a text that a method gives back is only what its calls can make of it (`asCalled`), so it
+   * can have fewer texts than its callers have of it (decision record 0233).
    */
-  private leftOut(sink: Sink, name: Name, slots: Use['slots']): void {
-    const { cut, method, quiet } = this.context;
-    const here = slots.some((slot) => slot !== undefined && leavesOut(slot));
-    if (cut !== undefined && here) cut.add(JSON.stringify([sink, name]));
-    if (quiet || here || method === undefined) return;
-    const worked = this.works.get(method.key);
-    if (worked === undefined || worked === 'working' || worked.cut.size === 0) return;
-    if (!worked.cut.has(JSON.stringify([sink, name]))) return;
-    const others = othersAt([OTHERS], name.at);
-    this.readSink(
-      sink,
-      name,
-      slots.map((slot) => (slot === undefined ? undefined : others)),
-    );
+  private sayLeftOut(key: ComponentKey): void {
+    // A type has no code of its own that is read, and only a method has callers.
+    const { cut, whole } = this.ctx ?? {};
+    const worked = this.works.get(key);
+    if (cut === undefined || whole === undefined || worked === undefined || worked === 'working') return;
+    for (const one of worked.cut) {
+      const use = cut.has(one) ? undefined : whole.get(one);
+      if (use === undefined) continue;
+      const others = othersAt([OTHERS], use.name.at);
+      this.readSink(
+        use.sink,
+        use.name,
+        use.slots.map((slot) => (slot === undefined ? undefined : others)),
+      );
+    }
   }
 
   /**
@@ -7386,17 +7406,19 @@ class Resolver implements ApexResolver {
       const { given, shown, stands } = this.givenTo(one, values, args, at.at);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
+      const counts = new Map<string, number>();
       for (const use of uses) {
         const made = use.slots.map((slot) =>
-          slot === undefined ? undefined : usedAt(slot, at.at, given, shown, stands),
+          slot === undefined ? undefined : usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands),
         );
-        const place = Resolver.placeGiven(use.slots, given, args) ?? at.at;
-        const slots = made.map((slot) => (slot === undefined ? undefined : othersAt(slot, place)));
-        // Where a parameter of the caller stands there, it is not known whatever a call gives the parameter.
-        if (slots.some((slot, index) => slot !== made[index])) ctx.blocked?.add(placeKey(place));
+        // What stands for the texts that are left out stands at an argument, which the caller reports.
+        const isCut = made.some((slot) => slot !== undefined && leavesOut(slot));
+        const place = isCut ? (Resolver.placeGiven(use.slots, given, args, counts) ?? at.at) : undefined;
+        const slots =
+          place === undefined ? made : made.map((slot) => (slot === undefined ? undefined : othersAt(slot, place)));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
-        this.leftOut(sink, name, slots);
+        this.leftOut({ sink, name, slots });
         if (ctx.uses !== undefined) {
           if (slots.some((slot) => slot !== undefined && holdsParam(slot))) this.keep({ sink, name, slots });
           continue;
@@ -7405,7 +7427,7 @@ class Resolver implements ApexResolver {
         if (read.has(key)) continue;
         read.add(key);
         const before = ctx.replay;
-        ctx.replay = { at: at.at, all: false };
+        ctx.replay = { at: at.at, all: false, cut: place === undefined ? undefined : placeKey(place) };
         try {
           this.readSink(sink, name, slots);
         } finally {
@@ -7415,19 +7437,37 @@ class Resolver implements ApexResolver {
     }
   }
 
-  /** Where a call gives the most texts to a parameter that stands in the texts of a use: the argument (record 0233). */
+  /**
+   * The texts of a use that a call can make something of: a name without a parameter is the method's, which reports it.
+   * Of a query, or of two texts that are read together, every text is read.
+   */
+  private static callsPart(use: Use, slot: Texts): Texts {
+    return use.sink.k === 'text' || use.slots.length > 1 ? slot : slot.filter((text) => holdsParam([text]));
+  }
+
+  /**
+   * The argument that gives the most texts to a parameter that stands in the texts of a use, or the list with the most
+   * items, and the first of those that give as many (decision record 0233). `counts` keeps how many each gives, for the
+   * other uses that the call reads again.
+   */
   private static placeGiven(
     slots: Use['slots'],
     given: readonly (Given | undefined)[],
     args: readonly Expr[],
+    counts: Map<string, number>,
   ): Pos | undefined {
     let place: Pos | undefined;
     let most = -1;
     for (const piece of slots.flatMap((slot) => slot ?? []).flat()) {
       if (piece.k !== 'hole' || piece.param === undefined) continue;
-      const all = given[piece.param];
-      const texts = typeof all === 'function' ? all(piece.key ?? '') : all;
-      const count = texts === undefined || texts === null ? 0 : itemsOf(texts).length;
+      const one = `${String(piece.param)} ${piece.key ?? ''}`;
+      let count = counts.get(one);
+      if (count === undefined) {
+        const all = given[piece.param];
+        const texts = typeof all === 'function' ? all(piece.key ?? '') : all;
+        count = texts === undefined || texts === null ? 0 : itemsOf(texts).length;
+        counts.set(one, count);
+      }
       const at = Resolver.placeOf(args[piece.param]);
       if (count <= most || at === undefined) continue;
       most = count;
@@ -7814,11 +7854,12 @@ class Resolver implements ApexResolver {
       // such as `WHERE` without a condition, where it holds a query as each other text does, adds nothing: what is
       // not known of it is not known of a text that was read.
       const object = kind === 'soql' && !whole ? Resolver.objectAfterFrom(put) : undefined;
-      // The first part that is not known and that no text that is read holds: what is said of the text stands there,
-      // so that a call says it of what it gives, such as of the texts that are left out (decision record 0233).
-      const left = put.filled.find((one) => one.others || one.at === undefined || read?.has(placeKey(one.at)) !== true);
-      const covered = !whole && read !== undefined && left === undefined;
-      if (object !== undefined) this.possible(left?.at ?? object.at, 'reads', object.name);
+      // What stands for the texts that are left out is in no text that is read (decision record 0233).
+      const covered =
+        !whole &&
+        read !== undefined &&
+        put.filled.every((one) => !one.others && one.at !== undefined && read.has(placeKey(one.at)));
+      if (object !== undefined) this.possible(object.at, 'reads', object.name);
       else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
       else if (!covered) this.textNotRead(put.filled[0]?.at ?? first, sink, kind, put.filled.length > 0);
       return none;

@@ -26,6 +26,13 @@ const notFollowed = (analysis: ReturnType<typeof analysisOf>): string[] =>
     .filter(({ code }) => code === 'PATH_NOT_FOLLOWED')
     .map(({ message }) => message.replace('classes/Sorter.cls, ', ''));
 
+/** The name of the method of a key. */
+const nameOf = (key: string): string => /#method:([a-z0-9]+)/.exec(key)?.[1] ?? key;
+
+/** A variable `one` that is one of `count` names without an ending, by the number `at`. */
+const textOf = (count: number): string =>
+  `String one = 'F0'; ${Array.from({ length: count - 1 }, (_, at) => `if (at == ${String(at)}) one = 'F${String(at + 1)}';`).join(' ')}`;
+
 const MAP = 'Map<String, List<String>>';
 const OF_LIST = 'private void ofList(Swatch__c s, List<String> names) { for (String name : names) s.get(name); }';
 const OF_BOTH =
@@ -72,7 +79,7 @@ describe('a call that gives a method more names than are followed', () => {
     ).toEqual({ between: [NOT_KNOWN], any: ['green'] });
   });
 
-  it('says so where the names of the method itself are the first', () => {
+  it('says so where the names of the method itself are the first, and not where only those are left out', () => {
     expect(
       fieldsReadBy(reader, [
         `private void besideOwn(Swatch__c s, List<String> more) {`,
@@ -87,7 +94,7 @@ describe('a call that gives a method more names than are followed', () => {
       ]),
     ).toEqual({
       besideown: ['grey'],
-      any: [NOT_KNOWN],
+      any: ['blue', 'red'],
       onefirst: [NOT_KNOWN, 'grey'],
       ofone: ['green'],
       ones: [NOT_KNOWN, 'red'],
@@ -148,6 +155,32 @@ describe('a call that gives a method more names than are followed', () => {
         "void any(Swatch__c s) { itself(s, 'Red__c', false); byCall(s, 'Blue__c', false); }",
       ]),
     ).toEqual({ itself: [NOT_KNOWN], bycall: [NOT_KNOWN] });
+    // Beside a use of another place, or of another object at the same place, of which names are left out in both.
+    const beside = [
+      marked,
+      `private void itself(Swatch__c s, String given, Boolean late) { ${start}`,
+      `    for (String one : ${listOf(20)}) s.get(one);`,
+      `    for (String one : ${names}) s.get(one);`,
+      '}',
+      'private void ofTwo(Swatch__c s, Tint_Rule__mdt rule, List<String> names, List<String> others) {',
+      '    for (String name : others) rule.get(name); for (String name : names) s.get(name);',
+      '}',
+      `private void byCall(Swatch__c s, Tint_Rule__mdt rule, String given, Boolean late) { ${start}`,
+      `    ofTwo(s, rule, ${names}, ${listOf(20)});`,
+      '}',
+      "void any(Swatch__c s, Tint_Rule__mdt rule) { itself(s, 'Red__c', false); byCall(s, rule, 'Blue__c', false); }",
+    ];
+    const possible = analysisOf(reader, beside).components.flatMap(({ key, references }) =>
+      references
+        .filter(({ confidence }) => confidence === 'possible')
+        .map(({ to, location }) => `${nameOf(key)}: ${String(to)} in line ${String(location?.line)}`),
+    );
+    expect(possible).toEqual([
+      'bycall: CustomObject:swatch__c in line 11',
+      'bycall: CustomObject:tint_rule__mdt in line 11',
+      'itself: CustomObject:swatch__c in line 4',
+      'itself: CustomObject:swatch__c in line 5',
+    ]);
   });
 
   it('says nothing of another use at the same call, of which every name is known', () => {
@@ -194,14 +227,115 @@ describe('a call that gives a method more names than are followed', () => {
     ).toEqual({ called: [NOT_KNOWN, 'red'] });
   });
 
-  it('leaves to the calls what is not known of a query that cannot be read without what they give', () => {
+  it('leaves what a method says of a query that it cannot read as it was', () => {
     expect(
       fieldsReadBy(reader, [
-        "private void ofOrder(List<String> all) { for (String one : all) Database.query('SELECT Id FROM Swatch__c ' + one + ' DESC'); }",
-        "void called() { ofOrder(new List<String>{ 'ORDER BY Red__c' }); }",
-        'void other(Swatch__c s) { ofOrder(new List<String>{ s.Name }); }',
+        "private void ofOrder(String one) { Database.query('SELECT Green__c FROM Swatch__c ' + one + ' DESC NULLS LAST'); }",
+        "private void ofSign(String sign) { Database.query('SELECT Green__c FROM Swatch__c WHERE Grey__c ' + sign + ' null'); }",
+        "void orders() { ofOrder('ORDER BY Red__c'); }",
+        "void signs() { ofSign('!='); }",
       ]),
-    ).toEqual({ called: ['red'], other: [NOT_KNOWN] });
+    ).toEqual({ oforder: [NOT_KNOWN], ofsign: [NOT_KNOWN], orders: ['red'] });
+  });
+
+  it('says it once of each use at a call, and not of one of which every name is known', () => {
+    const possible = (...members: string[]): string[] =>
+      analysisOf(reader, members).components.flatMap(({ key, references }) =>
+        references
+          .filter(({ confidence }) => confidence === 'possible')
+          .map(({ to, location }) => {
+            const line = members[(location?.line ?? 0) - 2] ?? '';
+            return `${nameOf(key)}: ${String(to)} at ${/^\w+/.exec(line.slice((location?.column ?? 0) - 1))?.[0] ?? '?'}`;
+          }),
+      );
+    // The record that a method reads two names of is one use to the key of neither.
+    const two =
+      'private void use(Swatch__c s, List<String> names, String one) { for (String name : names) s.get(name); s.get(one); }';
+    const call = `void any(Swatch__c s) { use(s, ${listOf(20)}, 'Green__c'); }`;
+    expect(possible(two, call)).toEqual(['any: CustomObject:swatch__c at List']);
+    expect(possible(call, two)).toEqual(['any: CustomObject:swatch__c at List']);
+    // An early round of a loop leaves out no name, and a later one does.
+    const rounds = [
+      'private void use(Swatch__c s, String first) {',
+      '    String name = first;',
+      `    for (String next : ${listOf(20)}) { s.get(name); name = next; }`,
+      '}',
+      "void any(Swatch__c s) { use(s, 'Green__c'); }",
+    ];
+    expect(possible(...rounds)).toEqual(['use: CustomObject:swatch__c at name']);
+    // Nine names and a parameter, of which the first use makes twenty names and the second ten.
+    const ends = "for (String end : new List<String>{ '__c', '1__c' }) s.get(one + end);";
+    const query = "Database.query('SELECT ' + one + '__c FROM Tint_Rule__mdt');";
+    const caller = [
+      `private void between(Swatch__c s, String name, Integer at) { ${textOf(9)} if (at == 9) one = name;`,
+      '    use(s, one); }',
+      "void any(Swatch__c s) { between(s, 'Hue', 1); }",
+    ];
+    for (const body of [ends + query, query + ends]) {
+      expect(possible(`private void use(Swatch__c s, String one) { ${body} }`, ...caller)).toEqual([
+        'between: CustomObject:swatch__c at one',
+      ]);
+    }
+  });
+
+  it('says it at the list of a map, where that gives the most names', () => {
+    const members = [
+      `private void use(Swatch__c s, String start, ${MAP} lists) {`,
+      "    for (String name : lists.get('b')) s.get(start + name);",
+      "    for (String name : lists.get('a')) s.get(start + name);",
+      '}',
+      'void any(Swatch__c s) {',
+      `    ${MAP} lists = new ${MAP}{ 'a' => ${listOf(20, 'en__c', 'y__c')}, 'b' => new List<String>{ 'en__c' } };`,
+      '    use(s,',
+      "        'Gre',",
+      '        lists);',
+      '}',
+    ];
+    const lines = analysisOf(reader, members).components.flatMap(({ references }) =>
+      references.filter(({ confidence }) => confidence === 'possible').map(({ location }) => location?.line),
+    );
+    expect(lines).toEqual([10]);
+  });
+
+  it('reads again the texts that a method alone writes only where they are read together with those of the call', () => {
+    // A text that is no query is no part of what the code runs, where another way of the same value is a query.
+    const query = [
+      'private void use(String clause, Boolean late) {',
+      "    String query = 'SELECT Red__c FROM Swatch__c'; if (late) query = 'WHERE ' + clause;",
+      '    Database.query(query);',
+      '}',
+      "void any(Boolean late) { use('Red__c = null', late); }",
+    ];
+    expect(notFollowed(analysisOf(reader, query))).toEqual([]);
+    // The space of the class is the method's, and its name the call's.
+    const { components } = analysisOf(
+      reader,
+      ["private void make(String name) { Type.forName('', name); }", "void any() { make('Mixer'); }"],
+      { Mixer: ['public class Mixer {}'] },
+    );
+    const uses = components.flatMap(({ key, references }) =>
+      references.filter(({ kind }) => kind === 'uses-type').map(({ to }) => `${nameOf(key)}: ${String(to)}`),
+    );
+    expect(uses).toEqual(['any: ApexClass:mixer']);
+  });
+
+  it('says so of a method that has more texts of a query for its calls, also where one of those has a mode', () => {
+    const marked =
+      "private String marked(String end, Boolean late) { return (late ? 'WHERE Name = null ' : 'WHERE Id = null ') + end; }";
+    for (const mode of ['', 'WITH USER_MODE ']) {
+      const analysis = analysisOf(reader, [
+        marked,
+        'private void itself(String given, Boolean late) {',
+        `    String end = given; if (late) end = '${mode}ORDER BY F98__c';`,
+        `    for (String one : new List<String>{ ${Array.from({ length: 12 }, (_, at) => `'ORDER BY F${String(at)}__c'`).join(', ')}, end, marked(end, late), 'ORDER BY F99__c' })`,
+        "        Database.query('SELECT Id FROM Swatch__c ' + one);",
+        '}',
+        "void any() { itself('ORDER BY Red__c', false); }",
+      ]);
+      expect(notFollowed(analysis)).toEqual([
+        'line 6: the text of the query is not known here, so what it reads was not followed.',
+      ]);
+    }
   });
 
   it('gives the warning of what the method does with the names, where the call gives them', () => {
