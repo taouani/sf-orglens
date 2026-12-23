@@ -99,8 +99,16 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
-      /** Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). */
+      /**
+       * Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). So of
+       * a variable of a class (`variable`), where the key can be a parameter of the member as well.
+       */
       readonly key?: string;
+      /**
+       * The list that a variable of a class holds, by the number of the variable, where a member is worked out for its
+       * callers (decision record 0233): what it holds is known once every member that fills it was worked out.
+       */
+      readonly variable?: number;
       readonly of: HoleOf;
     }
 ) & {
@@ -220,6 +228,23 @@ export const argList = (arg: number, key?: string): Text => [
   { k: 'hole', at: undefined, of: 'text', arg, spread: 'list', ...(key === undefined ? {} : { key }) },
 ];
 
+/** The list that a variable of a class holds, or the list of a key of a map that it holds (`Piece.variable`). */
+export const heldList = (variable: number, key?: string): Text => [
+  { k: 'hole', at: undefined, of: 'text', variable, spread: 'list', ...(key === undefined ? {} : { key }) },
+];
+
+/**
+ * What the list of a variable of a class is where a text is used (decision record 0233), of the variable of a number and
+ * of a key of it: `null` where the map holds no list of the key, and `undefined` where it is not known. `given` says
+ * what the call gives a parameter, which the key can be.
+ */
+export type HeldLists = (
+  variable: number,
+  key: string | undefined,
+  given: (param: number) => Given | undefined,
+  at: Pos | undefined,
+) => Texts | null | undefined;
+
 /** Whether a list of a map that is a parameter is the list that a call gives, with or without items after it. */
 export function startsAsGiven([first]: Text): boolean {
   return first?.k === 'hole' && first.spread === 'list';
@@ -233,9 +258,29 @@ export type ListsGiven = (key: string) => Texts | null | undefined;
 /** What a call gives a parameter: the texts it can be, the list it is, or the lists of a map. */
 export type Given = Texts | ListsGiven;
 
-/** Whether a text holds a parameter of a method, which a call gives. */
+/** The key of a map that is a parameter of the method that is read, as the call gives it (decision record 0231). */
+export const keyOfParam = (param: number): string => `\u0000${String(param)}`;
+
+/** The parameter that a key of a map is, or `undefined` for a key that the code knows. */
+export const paramOfKey = (key: string): number | undefined =>
+  key.startsWith('\u0000') ? Number(key.slice(1)) : undefined;
+
+/** The text that a key of a map is, which stands nowhere. */
+export const keyText = (key: string): Text => {
+  const param = paramOfKey(key);
+  return param === undefined ? [{ k: 'chars', text: key, at: undefined }] : holeText(undefined, 'text', param);
+};
+
+/** Whether a text holds a parameter of a method, which a call gives, also as the key of a map (`Piece.variable`). */
 export const holdsParam = (texts: Texts): boolean =>
-  texts.some((text) => text.some((piece) => piece.k === 'hole' && piece.param !== undefined));
+  texts.some((text) =>
+    text.some(
+      (piece) =>
+        piece.k === 'hole' &&
+        (piece.param !== undefined ||
+          (piece.variable !== undefined && piece.key !== undefined && paramOfKey(piece.key) !== undefined)),
+    ),
+  );
 
 /**
  * The places where a parameter of the member that is read entered the texts (`argText`, `args`), and those where
@@ -279,9 +324,23 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
+/** The first place in texts that is not `at`. */
+export const placeBeside = (all: readonly (Texts | undefined)[], at: Pos): Pos | undefined => {
+  for (const texts of all) {
+    for (const text of texts ?? []) {
+      const beside = text.find(
+        ({ at: place }) => place !== undefined && !(place.line === at.line && place.column === at.column),
+      );
+      if (beside !== undefined) return beside.at;
+    }
+  }
+  return undefined;
+};
+
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
-  piece.at === undefined && (piece.k === 'chars' || (piece.param === undefined && piece.item !== true));
+  piece.at === undefined &&
+  (piece.k === 'chars' || (piece.param === undefined && piece.variable === undefined && piece.item !== true));
 
 /**
  * The texts of a value as they enter a text at `at`: a part that a way of a branch did not know, which has no place
@@ -426,7 +485,7 @@ function spreadAs(piece: Piece, how: 'each' | { readonly between: Texts }): Piec
   if (piece.k !== 'hole') return piece;
   const { spread, ...rest } = piece;
   if (spread !== 'list') return piece;
-  return piece.param === undefined ? rest : { ...rest, spread: how };
+  return piece.param === undefined && piece.variable === undefined ? rest : { ...rest, spread: how };
 }
 
 /**
@@ -471,6 +530,54 @@ export function itemsOf(list: Texts): Texts {
   }
   return distinct(all);
 }
+
+/** What stands for a list in a text: the list, each of its items, or the text that `String.join` makes of it. */
+function spreadOf(list: Texts, spread: 'list' | 'each' | { readonly between: Texts } | undefined): Texts {
+  if (spread === undefined || spread === 'list') return list;
+  return spread === 'each' ? itemsOf(list) : separated(list, spread.between);
+}
+
+/** Whether a text holds the list of a variable of a class (`Piece.variable`). */
+export const holdsVariable = (text: Text): boolean =>
+  text.some((piece) => piece.k === 'hole' && piece.variable !== undefined);
+
+/** The variables of classes that a text holds lists of. */
+export const variablesIn = (text: Text): number[] =>
+  text.flatMap((piece) => (piece.k === 'hole' && piece.variable !== undefined ? [piece.variable] : []));
+
+/**
+ * The list that an item, or what stands before the items, is as a whole: the list of a variable of a class, or each of
+ * its items, with nothing beside it. So a list is copied into another, whatever it holds.
+ */
+export function variableAlone(text: Text): { readonly variable: number; readonly key: string | undefined } | undefined {
+  const [piece, more] = text;
+  if (more !== undefined || piece?.k !== 'hole' || piece.variable === undefined) return undefined;
+  return piece.spread === 'list' || piece.spread === 'each' ? { variable: piece.variable, key: piece.key } : undefined;
+}
+
+/** A way of a list, as what stands before its first item and its items (`partsOf`). */
+export const listParts: (text: Text) => { readonly before: Text; readonly items: readonly Text[] } = partsOf;
+
+/** A list that holds items, one after the other. */
+export const listOf = (items: readonly Text[]): Text => items.flatMap((item) => [ITEM, ...item]);
+
+/** A text with what the variables of classes hold where it holds their lists, and every other part as it is. */
+export function withHeld(text: Text, heldLists: HeldLists): Texts {
+  let made: Texts = [[]];
+  for (const piece of text) {
+    if (piece.k !== 'hole' || piece.variable === undefined) {
+      made = made.map((start) => [...start, piece]);
+      continue;
+    }
+    const list = heldLists(piece.variable, piece.key, () => undefined, undefined);
+    if (list === null) return [];
+    made = joined(made, list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece.spread));
+  }
+  return made;
+}
+
+/** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
+export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
 
 /** A piece without the conditions it is made under. */
 function unconditioned(piece: Piece): Piece {
@@ -1077,6 +1184,17 @@ export function either(all: readonly Texts[]): Texts {
 }
 
 /**
+ * What a call makes of the texts of a method (`usedAt`), where it gives more of them than are followed: the part that is
+ * not known, which stands for the others and has no place, is the call's to report. It stands at `place`, where the call
+ * gives a text.
+ */
+export function cutAtCall(texts: Texts, place: Pos): Texts {
+  const isCut = (piece: Piece): boolean => piece.k === 'hole' && loose(piece);
+  if (!texts.some((text) => text.some(isCut))) return texts;
+  return texts.map((text) => text.map((piece) => (isCut(piece) ? { ...piece, at: place } : piece)));
+}
+
+/**
  * What a call says of the texts of an argument: `whole` where they are every text it can be, and never one that is not
  * known (decision record 0170), and `handed` where it is a parameter of the caller, as it is (decision record 0230).
  * Nothing where it can be a text they do not show, such as `null`.
@@ -1097,6 +1215,7 @@ export function usedAt(
   args: readonly (Given | undefined)[] = [],
   shown: readonly Shown[] = [],
   stands?: readonly boolean[],
+  heldLists: HeldLists = () => undefined,
 ): Texts {
   // What a call makes of the conditions of a text depends on those conditions alone, and what it gives a parameter on
   // the argument and on the way the method reads it: each is worked out once, not for each text of many (decision
@@ -1110,15 +1229,17 @@ export function usedAt(
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
     // 0219).
-    const filled =
-      from === undefined || spread === undefined || spread === 'list'
-        ? from
-        : spread === 'each'
-          ? itemsOf(from)
-          : separated(from, spread.between);
-    const fill = filled ?? [holeText(at, piece.of)];
+    const fill = from === undefined ? [holeText(at, piece.of)] : spreadOf(from, spread);
     given.set(from, (given.get(from) ?? new Map<string, Texts>()).set(how, fill));
     return fill;
+  };
+  const lists = new Map<string, Texts | null | undefined>();
+  /** The list of a variable of a class (decision record 0233), worked out once where the call has no say in the key. */
+  const heldBy = (variable: number, key: string | undefined, argOf: (param: number) => Given | undefined) => {
+    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
+    const id = JSON.stringify([variable, key]);
+    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at));
+    return lists.get(id);
   };
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): Use | undefined => {
@@ -1127,14 +1248,21 @@ export function usedAt(
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
     const fills: (Texts | undefined)[] = [];
+    const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
     for (const piece of text) {
+      if (piece.k === 'hole' && piece.variable !== undefined) {
+        const from = heldBy(piece.variable, piece.key, argOf);
+        if (from === null) return undefined;
+        fills.push(fillOf(piece, from));
+        continue;
+      }
       if (piece.k !== 'hole' || piece.param === undefined) {
         fills.push(undefined);
         continue;
       }
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
       const enters = stands === undefined || stands[piece.param] === true;
-      const arg = fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
+      const arg = argOf(piece.param);
       const from = typeof arg === 'function' ? arg(piece.key ?? '') : arg;
       // The map the call gives holds no list of the key: `get` gives `null`, on which the method does nothing.
       if (from === null) return undefined;
