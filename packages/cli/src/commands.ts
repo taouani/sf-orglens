@@ -1510,9 +1510,9 @@ function byType(results: readonly ImpactReport['results'][number][]): string {
   return [...types]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([type, { whole, parts }]) => {
-      const [one, many] = PARTS.get(type) ?? ['part', 'parts'];
-      const ofParts = count(parts, one, many);
-      if (parts === 0) return `${String(whole)} ${type}`;
+      const names = PARTS.get(type);
+      if (names === undefined || parts === 0) return `${String(whole)} ${type}`;
+      const ofParts = count(parts, ...names);
       return whole === 0 ? `${ofParts} of ${type}` : `${String(whole)} ${type} with ${ofParts}`;
     })
     .join(', ');
@@ -1681,11 +1681,6 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
       `It refers to ${count(results.length, 'component', 'components')}, ${direct === results.length ? 'directly' : `to ${String(direct)} of them directly`}.`,
     );
   }
-  // Which types the nearest results are of, so that a few of one type are not missed in a long table.
-  const nearest = results.filter((result) => result.depth === 1);
-  if (new Set(nearest.map((result) => result.type)).size > 1) {
-    lines.push(`${limited ? 'Those it lists that are direct' : 'The direct ones'}, by type: ${byType(nearest)}.`);
-  }
   // What the change does to them, of all the answer found (decision record 0122).
   lines.push(...verdictLines(report));
   if (failOn !== undefined) lines.push(gateLine(failOn, breaching(report.verdicts, failOn)));
@@ -1784,6 +1779,12 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
     lines.push(
       'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
     );
+  }
+  // Which types the nearest results are of, so that a few of one type are not missed in a long table. It stands after
+  // the lines above, whose "of them" is of every result.
+  const nearest = results.filter((result) => result.depth === 1);
+  if (new Set(nearest.map((result) => result.type)).size > 1) {
+    lines.push(`${limited ? 'Those it lists that are direct' : 'The direct ones'}, by type: ${byType(nearest)}.`);
   }
   if (shown.length > 1) {
     lines.push(
@@ -1951,7 +1952,7 @@ function notCoveredLines(
     }
     if (notListed.some(({ type }) => type === 'EmailTemplate')) {
       lines.push(
-        'Salesforce does not hand out an email template in the private folder of a user. Look at such a template in Salesforce, or move it to a public or shared folder and take a new snapshot.',
+        'One reason for an email template can be that it is in the private folder of a user, which Salesforce does not hand out: look at it in Salesforce, or move it to a public or shared folder and take a new snapshot. Another can be that an earlier version of OrgLens took the snapshot, which did not ask for every folder: a new snapshot holds the template then.',
       );
     }
   }

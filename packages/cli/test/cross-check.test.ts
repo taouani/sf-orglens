@@ -540,7 +540,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
 type Key = Engine.ImpactReport['notCovered']['notListed'][number]['refersTo'];
 /** The line below the components the org did not list where one of them is an email template. */
 const PRIVATE_FOLDER =
-  'Salesforce does not hand out an email template in the private folder of a user. Look at such a template in Salesforce, or move it to a public or shared folder and take a new snapshot.';
+  'One reason for an email template can be that it is in the private folder of a user, which Salesforce does not hand out: look at it in Salesforce, or move it to a public or shared folder and take a new snapshot. Another can be that an earlier version of OrgLens took the snapshot, which did not ask for every folder: a new snapshot holds the template then.';
 const PARCEL = 'CustomObject:parcel__c' as Key;
 const WEIGHT = 'CustomField:parcel__c.weight__c' as Key;
 

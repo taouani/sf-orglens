@@ -2,10 +2,10 @@ What refers to CustomField:invoice_line__c.quantity__c (Invoice_Line__c.Quantity
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 55 components refer to it, 26 of them directly.
-The direct ones, by type: 5 ApexClass with 6 members, 2 members of ApexTrigger, 1 CustomField, 1 CustomMetadata, 3 Flow with 3 elements, 1 Layout, 1 PermissionSet, 1 QuickAction, 1 ReportType, 1 ValidationRule.
 3 of them are tests, in 1 test class, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The direct ones, by type: 5 ApexClass with 6 members, 2 members of ApexTrigger, 1 CustomField, 1 CustomMetadata, 3 Flow with 3 elements, 1 Layout, 1 PermissionSet, 1 QuickAction, 1 ReportType, 1 ValidationRule.
 The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                                          TEST  CONFIDENCE  KIND        REFERS TO                                                                    WHERE
