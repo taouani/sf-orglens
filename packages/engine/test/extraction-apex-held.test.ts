@@ -150,6 +150,32 @@ describe('a list or a set that a variable of a class holds', () => {
     });
   });
 
+  it('is filled by its name with the class in front too, but not by that of a variable that hides the class', () => {
+    expect(
+      fieldsRead([
+        'static List<String> all = new List<String>();',
+        `static ${MAP} lists = new ${MAP}();`,
+        'static List<String> filled = new List<String>();',
+        "static void put() { Sorter.all.add('Red__c'); Sorter.lists.put('a', new List<String>{ 'Blue__c' }); }",
+        "static void more() { Inner.names.addAll(Sorter.all); Inner.names.add('Grey__c'); fill(Sorter.filled); }",
+        "static void fill(List<String> names) { names.add('Green__c'); }",
+        'class Inner { static Set<String> names = new Set<String>(); }',
+        read('ofall', 'all'),
+        read('oflists', "Sorter.lists.get('a')"),
+        read('ofinner', 'Inner.names'),
+        read('offilled', 'filled'),
+      ]),
+    ).toEqual({ ofall: ['red'], oflists: ['blue'], ofinner: ['grey', 'red'], offilled: ['green'] });
+    const hides = [
+      'class Chest { List<String> held = new List<String>(); }',
+      "List<String> held = new List<String>{ 'Red__c' };",
+      "void put(Chest sorter) { sorter.held.add('Blue__c'); }",
+      read('ofheld', 'held'),
+    ];
+    // The list of another object of that name: which one is not told apart, so neither is followed.
+    expect(fieldsRead(hides)).toEqual({ ofheld: [NOT_KNOWN] });
+  });
+
   it('keeps an item that a member takes out, since another member can run before', () => {
     expect(
       fieldsRead([

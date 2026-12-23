@@ -1143,7 +1143,8 @@ const isNewList = (expr: Expr | undefined): boolean =>
  * or handed on and changed, where the resolver does not see it, so its items are not followed. The use of a name that
  * holds no list says nothing, so this is only ever too careful. Where `gives` is true, `return` of a list only reads it
  * (decision record 0230). `params` are the types of the parameters of the body, by folded name. `own` are the types of
- * the variables of the class that are asked about (decision record 0235): `this.names` is one of them too.
+ * the variables of the classes of the file that are asked about, and the names of those classes (decision record 0235):
+ * `this.names` and `Pricing.names` are of them too.
  */
 function listsLetGo(
   bodies: readonly (Stmt | Expr | undefined)[],
@@ -1152,12 +1153,9 @@ function listsLetGo(
   handed?: HandedOn,
   gives = false,
   params: ReadonlyMap<string, TypeRef> = new Map(),
-  own?: ReadonlyMap<string, TypeRef>,
+  own?: { readonly types: ReadonlyMap<string, TypeRef>; readonly classes: ReadonlySet<string> },
 ): Set<string> {
   const names = new Set<string>();
-  /** `this.names` as `names`, where the variables of the class are asked about. */
-  const plain = <T extends Expr | undefined>(expr: T): T | Extract<Expr, { kind: 'name' }> =>
-    own !== undefined && expr?.kind === 'dot' && expr.target.kind === 'this' ? { kind: 'name', name: expr.name } : expr;
   /** The lists, sets and arrays the body that is walked declares (`declaredAs`), with those among the parameters. */
   let lists = new Set<string>();
   /**
@@ -1172,6 +1170,14 @@ function listsLetGo(
    */
   let scopes: ReadonlyMap<string, TypeRef>[] = [];
   const declared = (folded: string): boolean => scopes.some((scope) => scope.has(folded));
+  /** `this.names` and `Pricing.names` as `names`, where the variables of the classes of the file are asked about. */
+  const plain = <T extends Expr | undefined>(expr: T): T | Extract<Expr, { kind: 'name' }> => {
+    if (own === undefined || expr?.kind !== 'dot') return expr;
+    const { target, name } = expr;
+    const of = target.kind === 'name' ? foldName(target.name.text) : undefined;
+    const isOwn = target.kind === 'this' || (of !== undefined && own.classes.has(of) && !declared(of));
+    return isOwn ? { kind: 'name', name } : expr;
+  };
   const declare = (name: Name, type: TypeRef): void => {
     const scope = new Map(scopes.at(-1)).set(foldName(name.text), type);
     scopes.splice(-1, 1, scope);
@@ -1465,8 +1471,8 @@ function listsLetGo(
   for (const body of bodies) {
     if (body === undefined) continue;
     lists = isExpr(body) ? new Set() : declaredAs(body, isList);
-    for (const [name, type] of [...(own ?? []), ...params]) if (isList(type)) lists.add(name);
-    scopes = [...(own === undefined ? [] : [own]), params];
+    for (const [name, type] of [...(own?.types ?? []), ...params]) if (isList(type)) lists.add(name);
+    scopes = [...(own === undefined ? [] : [own.types]), params];
     if (isExpr(body)) use(body, 'kept');
     else statement(body);
   }
@@ -2606,14 +2612,7 @@ class Resolver implements ApexResolver {
       const name = foldName(call.name.text);
       const arity = call.args.length;
       if (name === 'addall' && arity === 1 && call.target !== undefined) {
-        const onto = folded(call.target);
-        const ofThis = call.target.kind === 'dot' && call.target.target.kind === 'this';
-        const hidden = !ofThis && onto !== undefined && (declared(onto) || params.has(onto));
-        const variable = ofThis
-          ? this.findVar(holder, foldName(call.target.name.text), false)
-          : onto === undefined || hidden
-            ? undefined
-            : this.findVar(holder, onto);
+        const variable = this.varNamed(call.target, holder, (one) => declared(one) || params.has(one));
         if (variable !== undefined && isList(variable.type)) return 'reads';
       }
       const declares = (cls: ClassInfo): boolean =>
@@ -3122,6 +3121,22 @@ class Resolver implements ApexResolver {
       if (found !== undefined) return found;
     }
     return undefined;
+  }
+
+  /**
+   * The variable of a class that `names`, `this.names` or `Pricing.names` is in the code of `cls`. `hidden` says whether
+   * a variable of the member or a parameter has a name.
+   */
+  private varNamed(expr: Expr, cls: ClassInfo, hidden: (folded: string) => boolean): VarInfo | undefined {
+    if (expr.kind !== 'name' && expr.kind !== 'dot') return undefined;
+    const name = foldName(expr.name.text);
+    if (expr.kind === 'name') return hidden(name) ? undefined : this.findVar(cls, name);
+    if (expr.target.kind === 'this') return this.findVar(cls, name, false);
+    if (expr.target.kind !== 'name') return undefined;
+    const of = foldName(expr.target.name.text);
+    if (hidden(of) || this.findVar(cls, of) !== undefined) return undefined;
+    const named = this.findClass([of], cls);
+    return named === undefined || isOpaque(named) ? undefined : this.findVar(named, name, false);
   }
 
   private *supers(cls: ClassInfo): Generator<ClassInfo> {
@@ -7896,14 +7911,12 @@ class Resolver implements ApexResolver {
   /** A call that a method was to fill a list or a map for, and that no method was found for: it is not known any more. */
   private notFilled(call: Extract<Expr, { kind: 'call' }>): void {
     call.args.forEach((arg, index) => {
-      const ofThis = arg.kind === 'dot' && arg.target.kind === 'this';
-      if ((arg.kind !== 'name' && !ofThis) || this.context.filled.delete(arg)) return;
-      const folded = foldName(arg.name.text);
-      const local = ofThis ? undefined : this.lookup(folded);
-      const variable = local === undefined ? this.findVar(this.context.cls, folded, !ofThis) : undefined;
+      if ((arg.kind !== 'name' && arg.kind !== 'dot') || this.context.filled.delete(arg)) return;
+      const declared = (one: string): boolean => this.lookup(one) !== undefined;
+      const local = arg.kind === 'name' ? this.lookup(foldName(arg.name.text)) : undefined;
+      const variable = this.varNamed(arg, this.context.cls, declared);
       const held = variable === undefined ? undefined : this.heldVar(variable);
       if (held === undefined && local?.followed !== true && local?.map === undefined) return;
-      const declared = (one: string): boolean => this.lookup(one) !== undefined;
       if (this.context.handed?.(call, index, declared) !== 'fills') return;
       if (local !== undefined) this.lose(local);
       else if (held !== undefined) this.putNotKnown(held, call.name);
@@ -7932,9 +7945,11 @@ class Resolver implements ApexResolver {
   private heldOf(unit: UnitInfo): ReadonlyMap<VarInfo, HeldVar> {
     const found = new Map<VarInfo, HeldVar>();
     const asked = new Map<VarInfo, boolean>();
-    const own = new Map<string, TypeRef>();
+    const types = new Map<string, TypeRef>();
+    const classes = new Set<string>();
     for (const cls of this.all) {
       if (cls.unit !== unit || cls.kind !== 'class') continue;
+      classes.add(foldName(nameOfKey(cls.key)));
       for (const [name, member] of cls.vars) {
         if (member.field === undefined || !(isList(member.type) || isMap(member.type))) continue;
         const type = this.resolveType(member.type, cls);
@@ -7944,7 +7959,7 @@ class Resolver implements ApexResolver {
         const { modifiers, annotations } = member.field;
         if (modifiers.includes('global') || annotations.some((one) => one !== 'testvisible')) continue;
         asked.set(member, map);
-        own.set(name, member.type);
+        types.set(name, member.type);
       }
     }
     if (asked.size === 0) return found;
@@ -7957,7 +7972,9 @@ class Resolver implements ApexResolver {
         syntax.kind === 'method' ? syntax.member.params.map((one) => [foldName(one.name.text), one.type]) : [],
       );
       const handed = this.handedOn(member.holder, new Set(params.keys()));
-      for (const name of listsLetGo(bodiesOf(syntax), true, true, handed, false, params, own)) letGo.add(name);
+      for (const name of listsLetGo(bodiesOf(syntax), true, true, handed, false, params, { types, classes })) {
+        letGo.add(name);
+      }
     }
     for (const [member, map] of asked) {
       const name = foldName(this.shortName(member));
