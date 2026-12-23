@@ -80,16 +80,45 @@ describe('a later round of a loop', () => {
       inner: ['blue', 'red'],
       longer: ['blue', 'red'],
     });
+    // Only the code after the loop reads the variable.
+    const after = "for (String f : new List<String>{ 'Red__c', 'Blue__c' })";
+    expect(
+      fieldsRead({
+        turned: `${start} { f = g; g = h; h = f; } s.get(f);`,
+        put: `${start} { f = g; g = h; h = f + ''; } s.get(f);`,
+        before: `String q = 'Id'; String had = 'Id'; ${after} { had = q; q = had + ', ' + f; } ${read('had')}`,
+        own: `String q = 'Id'; ${after} { String had = q; q = had + ', ' + f; } ${read('q')}`,
+      }),
+    ).toEqual({
+      turned: ['blue', 'green', 'red'],
+      put: ['blue', 'green', 'red'],
+      before: ['blue', 'red'],
+      own: ['blue', 'red'],
+    });
   });
 
   it('keeps nothing of a variable that each round makes anew', () => {
     expect(
-      fieldsRead({
-        text: `${TWICE} { String f = 'Red__c'; s.get(f); f = 'Blue__c'; }`,
-        list: `${TWICE} { List<String> all = new List<String>{ 'Red__c' }; ${each('all')} all.add('Blue__c'); }`,
-        given: `String f = 'Grey__c'; ${TWICE} { f = 'Red__c'; s.get(f); f = 'Blue__c'; }`,
-      }),
-    ).toEqual({ text: ['red'], list: ['red'], given: ['red'] });
+      fieldsRead(
+        {
+          text: `${TWICE} { String f = 'Red__c'; s.get(f); f = 'Blue__c'; }`,
+          list: `${TWICE} { List<String> all = new List<String>{ 'Red__c' }; ${each('all')} all.add('Blue__c'); }`,
+          given: `String f = 'Grey__c'; ${TWICE} { f = 'Red__c'; s.get(f); f = 'Blue__c'; }`,
+          // Nor of what the round before added to it.
+          added: `String q = 'Id'; ${TWICE} { q = 'Red__c'; Database.query('SELECT ' + q + ' FROM Swatch__c'); q += ', Blue__c'; }`,
+          put: `${MAP} lists = new ${MAP}(); ${TWICE} { lists.put('a', new List<String>{ 'Red__c' }); ${each("lists.get('a')")} lists.get('a').add('Blue__c'); }`,
+          called: `${MAP} lists = new ${MAP}(); ${TWICE} { start(lists); ${each("lists.get('a')")} lists.get('a').add('Blue__c'); }`,
+        },
+        `static void start(${MAP} into) { into.put('a', new List<String>{ 'Red__c' }); }`,
+      ),
+    ).toEqual({
+      text: ['red'],
+      list: ['red'],
+      given: ['red'],
+      added: ['red'],
+      put: ['red'],
+      called: ['red'],
+    });
   });
 
   it('finds what the rounds before it left one after the other, as far as they are read', () => {
@@ -98,7 +127,13 @@ describe('a later round of a loop', () => {
       const hand = names.slice(1).map((name, index) => `v${String(index)} = ${name};`);
       return `${names.map((name) => `String ${name} = 'Red__c';`).join(' ')} for (Integer i = 0; i < 9; i++) { s.get(v0); ${hand.join(' ')} v${String(length - 1)} = '${last}'; }`;
     };
-    expect(fieldsRead({ one: chain(1, 'Blue__c'), two: chain(2, 'Blue__c'), three: chain(3, 'Blue__c') })).toEqual({
+    expect(
+      fieldsRead({
+        one: chain(1, 'Blue__c'),
+        two: chain(2, 'Blue__c'),
+        three: chain(3, 'Blue__c'),
+      }),
+    ).toEqual({
       one: ['blue', 'red'],
       two: ['blue', 'red'],
       // The last round that is read finds the name, and does not know that no later one finds more.
@@ -112,6 +147,7 @@ describe('a later round of a loop', () => {
       return `${names.map((name) => `${type} ${name} = ${none};`).join(' ')} for (Integer i = 0; i < 9; i++) { ${read} ${hand.join(' ')} d = ${last}; }`;
     };
     const list = 'new List<String>()';
+    const four = ['a', 'b', 'c', 'd'].map((name) => `List<String> ${name} = ${list};`).join(' ');
     expect(
       fieldsRead({
         many: chain(6, 'Blue__c'),
@@ -123,9 +159,22 @@ describe('a later round of a loop', () => {
           "new List<String>{ 'Blue__c' }",
           each('a'),
         ),
-        added: `List<String> a = ${list}; List<String> b = ${list}; List<String> c = ${list}; List<String> d = ${list}; for (Integer i = 0; i < 9; i++) { ${each('a')} a.addAll(b); b.addAll(c); c.addAll(d); d.add('Blue__c'); }`,
+        added: `${four} for (Integer i = 0; i < 9; i++) { ${each('a')} a.addAll(b); b.addAll(c); c.addAll(d); d.add('Blue__c'); }`,
       }),
-    ).toEqual({ many: [NOT_KNOWN, 'red'], texts: [NOT_KNOWN], lists: [NOT_KNOWN], added: [NOT_KNOWN] });
+    ).toEqual({
+      many: [NOT_KNOWN, 'red'],
+      texts: [NOT_KNOWN],
+      lists: [NOT_KNOWN],
+      added: [NOT_KNOWN],
+    });
+    expect(
+      fieldsRead(
+        {
+          called: `${four} for (Integer i = 0; i < 9; i++) { ${each('a')} addAllTo(a, b); addAllTo(b, c); addAllTo(c, d); d.add('Blue__c'); }`,
+        },
+        'static void addAllTo(List<String> into, List<String> more) { into.addAll(more); }',
+      ),
+    ).toEqual({ called: [NOT_KNOWN] });
   });
 
   it('finds in a list and in a map what the rounds before it added', () => {
@@ -141,12 +190,18 @@ describe('a later round of a loop', () => {
           put: `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } }; ${TWICE} { ${each("lists.get('a')")} lists.put('a', new List<String>{ 'Blue__c' }); }`,
           copied: `List<String> all = new List<String>{ 'Red__c' }; List<String> more = new List<String>(); ${TWICE} { ${each('more')} more.addAll(all); all.add('Blue__c'); }`,
           // A list the loop gives a variable between two rounds.
+          // One that is not known before the loop, and none at all.
+          unknown: `List<String> all = names(); ${TWICE} { ${each('all')} all = new List<String>{ 'Blue__c' }; }`,
+          none: `List<String> all = null; ${TWICE} { if (all != null) ${each('all')} all = new List<String>{ 'Blue__c' }; }`,
           swapped: `List<String> all = new List<String>{ 'Red__c' }; ${TWICE} { if (${SOME}) all.add('Blue__c'); else all = new List<String>{ 'Green__c' }; } ${each('all')}`,
         },
         'static void addThis(List<String> into, String name) { into.add(name); }',
         `static void show(Swatch__c s, List<String> of) { ${each('of')} }`,
+        'static List<String> names() { return null; }',
       ),
     ).toEqual({
+      unknown: [NOT_KNOWN, 'blue'],
+      none: [NOT_KNOWN, 'blue'],
       joined: ['blue', 'red'],
       called: ['blue', 'red'],
       handed: ['blue', 'red'],
@@ -157,10 +212,25 @@ describe('a later round of a loop', () => {
     });
   });
 
+  it('runs only where the round before it does not end the method', () => {
+    const run = `static void run(Swatch__c s, String kind, String f, String g) { do { s.get(f); if (kind != 'more') return; f = g; } while (${SOME}); }`;
+    expect(
+      fieldsRead(
+        {
+          more: "run(s, 'more', 'Red__c', 'Blue__c');",
+          once: "run(s, 'one', 'Red__c', 'Blue__c');",
+        },
+        run,
+      ),
+    ).toEqual({ more: ['blue', 'red'], once: ['red'] });
+  });
+
   it('starts a method that ends in a loop with what the rounds before left', () => {
     expect(
       fieldsRead(
-        { go: `List<String> all = new List<String>(); fill(all, s); ${each('all')}` },
+        {
+          go: `List<String> all = new List<String>(); fill(all, s); ${each('all')}`,
+        },
         `static void fill(List<String> into, Swatch__c s) { String f = 'Red__c'; ${TWICE} { into.add(f); if (${SOME}) return; f = 'Blue__c'; } }`,
       ),
     ).toEqual({ go: ['blue', 'red'] });
@@ -188,7 +258,15 @@ describe('a query text that a loop builds', () => {
         start: `String q = ''; for (String f : ${items(6)}) q = (q == '' ? 'SELECT ' : q + ', ') + f; ${FROM}`,
         end: `String q = 'SELECT '; for (String f : ${items(6)}) q = q + f + ','; q = q.removeEnd(','); ${FROM}`,
       }),
-    ).toEqual({ comma: FOUR, empty: FOUR, first: FOUR, blank: FOUR, ways: FOUR, start: FOUR, end: FOUR });
+    ).toEqual({
+      comma: FOUR,
+      empty: FOUR,
+      first: FOUR,
+      blank: FOUR,
+      ways: FOUR,
+      start: FOUR,
+      end: FOUR,
+    });
   });
 
   it('holds what each round adds to what the rounds before gave it', () => {
@@ -202,9 +280,15 @@ describe('a query text that a loop builds', () => {
         // A part of what the text was: of the name, and of the text with the name as it was.
         part: `String f = 'NotRed__c'; ${TWICE} { s.get(f); f = f.removeStart('Not'); }`,
         whole: `String f = 'Red__c DESC'; ${TWICE} { s.get(f); f = f.removeEnd(' DESC'); }`,
+        // The start of the query is given after the first name was added.
+        late: `String q = ''; String start = ''; String more = ', Red__c'; ${TWICE} { q += more; Database.query(start + q + ' FROM Swatch__c'); start = 'SELECT Id'; more = ', Blue__c'; }`,
         both: `String f = 'Red__c DESC'; ${TWICE} { s.get(f); if (${SOME}) f += ' '; else f = f.removeEnd(' DESC'); }`,
+        // The value of the assignment is what the variable holds after it.
+        value: `String q = 'SELECT Id'; ${TWICE} { Database.query((q = q + ', Red__c') + ' FROM Swatch__c'); }`,
       }),
     ).toEqual({
+      value: ['red'],
+      late: ['blue', 'red'],
       ways: ['blue', 'red'],
       by: ['blue', 'red'],
       sum: ['blue', 'red'],
@@ -264,13 +348,30 @@ describe('a query text that a loop builds', () => {
       // `AND` and not `WHERE` before the name of the later rounds.
       where: `String q = 'SELECT Id FROM Swatch__c'; ${TWICE} { ${query} if (i == 0) q += ' WHERE Blue__c != null'; else q += ' AND Red__c = null'; }`,
     };
-    expect(fieldsRead(ways)).toEqual({ pieces: [NOT_KNOWN], fused: [NOT_KNOWN], where: ['blue'] });
+    expect(fieldsRead(ways)).toEqual({
+      pieces: [NOT_KNOWN],
+      fused: [NOT_KNOWN],
+      where: ['blue'],
+    });
     for (const body of Object.values(ways)) {
       const { issues } = analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]);
       expect(issues.map(({ code }) => code)).toContain('PATH_NOT_FOLLOWED');
     }
+    // Nor of what two rounds add to a list, with `add` or by a method.
+    const added = (add: string): string =>
+      `List<String> all = new List<String>(); for (String p : ${list('SELECT Red__c', 'FROM Swatch__c')}) ${add} Database.query(String.join(all, ' '));`;
+    expect(
+      fieldsRead(
+        { list: added('all.add(p);'), called: added('addThis(all, p);') },
+        'static void addThis(List<String> into, String name) { into.add(name); }',
+      ),
+    ).toEqual({ list: [NOT_KNOWN], called: [NOT_KNOWN] });
     // Two names without anything between them are no name.
-    expect(fieldsRead({ names: `String q = 'SELECT '; for (String f : ${items(2)}) q += f; ${FROM}` })).toEqual({
+    expect(
+      fieldsRead({
+        names: `String q = 'SELECT '; for (String f : ${items(2)}) q += f; ${FROM}`,
+      }),
+    ).toEqual({
       names: ['blue', 'red'],
     });
   });
@@ -278,7 +379,8 @@ describe('a query text that a loop builds', () => {
   it('does not grow from round to round, however the rounds add to it', () => {
     const inTwo = (body: string): string => `${TWICE} { for (String f : ${items(4)}) { ${body} } }`;
     const last = "Database.query('SELECT Id' + q + ' FROM Swatch__c');";
-    // Each of these doubles the text in a round. What a round adds that holds the text itself is not followed further.
+    // Each of these doubles the text in a round. What a round adds that holds the text itself is not followed further,
+    // and two variables that grow by each other are read as far as the rounds go.
     expect(
       fieldsRead({
         itself: `String q = ''; ${inTwo("q += q + ', ' + f;")} ${last}`,
@@ -286,7 +388,12 @@ describe('a query text that a loop builds', () => {
         either: `String q = ''; ${inTwo(`q = q + ', ' + f + (${SOME} ? q : '');`)} ${last}`,
         list: `List<String> all = new List<String>(); ${inTwo("all.add(f); all.add(String.join(all, ', '));")} Database.query('SELECT ' + String.join(all, ', ') + ' FROM Swatch__c');`,
       }),
-    ).toEqual({ itself: FOUR, both: FOUR, either: FOUR, list: [NOT_KNOWN, ...FOUR] });
+    ).toEqual({
+      itself: FOUR,
+      both: [NOT_KNOWN, ...FOUR],
+      either: FOUR,
+      list: [NOT_KNOWN, ...FOUR],
+    });
   });
 
   it('is followed so as a list of its parts too, after each list that the loop gives in its place', () => {
@@ -298,7 +405,12 @@ describe('a query text that a loop builds', () => {
         given: `List<String> p = new List<String>{ 'SELECT Red__c', 'FROM Swatch__c' }; ${TWICE} { ${joined} p = new List<String>{ 'SELECT Blue__c', 'FROM Swatch__c' }; }`,
         path: `List<String> p = new List<String>{ 'Red__c' }; ${TWICE} { Database.query('SELECT ' + String.join(p, '.') + ' FROM Swatch__c'); p = new List<String>{ 'Owner', 'Name' }; }`,
       }),
-    ).toEqual({ added: ['blue', 'red'], else: ['blue', 'red'], given: ['blue', 'red'], path: ['red'] });
+    ).toEqual({
+      added: ['blue', 'red'],
+      else: ['blue', 'red'],
+      given: ['blue', 'red'],
+      path: ['red'],
+    });
   });
 
   it('is read whole where a part before a dot is not known, as the relationship of a path', () => {
@@ -354,7 +466,10 @@ describe('a query text that a loop builds', () => {
       given: `String q = 'SELECT Id'; ${TWICE} { if (${SOME}) q = 'SELECT Hue__c'; ${some('Red', 'Blue')} } ${FROM}`,
       and: `String q = 'SELECT Id'; ${some('Red', 'Blue')} q += ' FROM Swatch__c'; ${TWICE} { if (i == 0) q += ' WHERE '; else q += ' AND '; q += 'Grey__c = null'; } Database.query(q);`,
     };
-    expect(fieldsRead(ways)).toEqual({ given: ['blue', 'red'], and: ['blue', 'grey', 'red'] });
+    expect(fieldsRead(ways)).toEqual({
+      given: ['blue', 'red'],
+      and: ['blue', 'grey', 'red'],
+    });
     for (const body of Object.values(ways)) {
       expect(analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]).issues).toEqual([]);
     }
@@ -369,7 +484,11 @@ describe('a query text that a loop builds', () => {
         part: `String q; String by = 'Red__c'; for (String f : new List<String>{ ${others} }) { if (q == null) q = 'SELECT ' + by + ', ' + f; else q += ', ' + f; by = 'Blue__c'; } ${FROM}`,
         cut: `String q = 'SELECT Id'; String by = 'Red__c'; for (String f : ${items(9)}) { q += ', ' + by + ', ' + f; by = 'Blue__c'; } ${FROM}`,
       }),
-    ).toEqual({ lone: [NOT_KNOWN, ...FOUR], part: [NOT_KNOWN, 'blue', 'red'], cut: [NOT_KNOWN, ...FOUR] });
+    ).toEqual({
+      lone: [NOT_KNOWN, ...FOUR],
+      part: [NOT_KNOWN, 'blue', 'red'],
+      cut: [NOT_KNOWN, ...FOUR],
+    });
   });
 
   it('says so where a condition on a parameter is one of more than parts are put together under', () => {
@@ -460,6 +579,8 @@ describe('a round that a break or a continue leaves', () => {
         // Of a list that is gone through, and of a condition that holds without end.
         items: `String f = 'Red__c'; for (String one : new List<String>{ 'Blue__c', 'Grey__c' }) { f = one; break; } s.get(f);`,
         endless: `String f = 'Red__c'; while (true) { f = 'Blue__c'; if (${SOME}) break; f = 'Grey__c'; } s.get(f);`,
+        // A key that only the way of the `break` gives a list says nothing of a later round.
+        key: `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } }; ${TWICE} { if (${SOME}) { lists.put('b', new List<String>{ 'Blue__c' }); break; } ${each("lists.get('a')")} lists.get('a').add('Green__c'); }`,
       }),
     ).toEqual({
       stops: ['blue', 'grey', 'red'],
@@ -471,7 +592,17 @@ describe('a round that a break or a continue leaves', () => {
       once: ['blue', 'grey'],
       items: ['blue', 'grey', 'red'],
       endless: ['blue', 'grey', 'red'],
+      key: ['green', 'red'],
     });
+  });
+
+  it('leaves an exception what the rounds before added too', () => {
+    const add = `q += more; if (${SOME}) throw new DmlException(); more = ', Blue__c';`;
+    expect(
+      fieldsRead({
+        thrown: `String q = 'Id'; String more = ', Red__c'; try { if (${SOME}) { ${TWICE} { ${add} } return; } } catch (DmlException e) { Database.query('SELECT ' + q + ' FROM Swatch__c'); }`,
+      }),
+    ).toEqual({ thrown: ['blue', 'red'] });
   });
 
   it('leaves the loop that it stands in, and no other', () => {

@@ -13,8 +13,6 @@
   [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in point 3, and
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in point 4: a list of texts and the variable of a
   loop through one are followed within the same limits
-- Changed by: [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 4 and 5: a list to which a
-  loop adds the field of each record is one text with every item, so two such lists in one query make no pairs
 
 ## Context
 

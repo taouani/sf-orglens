@@ -13,7 +13,7 @@
   condition that compares a field with a value the code writes, or with a parameter whose value the calls give, chooses
   the records too, and the records that a method gives back are those its queries give; and
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 5: a loop is no longer read as if it
-  ran once, but what its rounds add is put together in one text, so its conditions are still not read
+  ran once, but what two of its rounds add stands in no text together, so the conditions are still not read
 
 ## Context
 

@@ -17,6 +17,7 @@ import {
   escaped,
   formatted,
   heldText,
+  holePlaces,
   holeText,
   itemsOf,
   joined,
@@ -147,6 +148,8 @@ describe('a text of Apex', () => {
     const place = { line: 1, column: 20 };
     const [own] = placedAt([[...OWN, ...red]], place);
     expect(ownIn(own ?? [])).toMatchObject({ at: place });
+    // It is no part that is not known.
+    expect(holePlaces([own ?? []])).toEqual({ args: [], others: [] });
   });
 
   it('stands at the argument where a call gives what the same call gave back (decision record 0232)', () => {

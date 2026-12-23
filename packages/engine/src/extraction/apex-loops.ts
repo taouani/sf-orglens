@@ -342,8 +342,8 @@ export class Rounds {
     const start = this.start ?? [holeText(undefined, 'text')];
     const before = new Set(start.map(itemKey));
     // The body of a loop can run not at all, and then the variable holds what it held.
-    const anew = given.filter((way) => !before.has(itemKey(way)));
-    return { own: distinct(only ? anew : [...start, ...anew]), kept: ways.filter((way) => this.isAdded(way)) };
+    const fresh = given.filter((way) => !before.has(itemKey(way)));
+    return { own: distinct(only ? fresh : [...start, ...fresh]), kept: ways.filter((way) => this.isAdded(way)) };
   }
 
   /** What the loop leaves, where its last round left `texts` besides what the rounds before it did. */

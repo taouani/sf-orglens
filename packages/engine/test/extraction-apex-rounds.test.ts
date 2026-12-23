@@ -84,6 +84,9 @@ describe('what a loop makes besides what is known', () => {
     expect(isSaid(red, warm[0] ?? [])).toBe(true);
     expect(isSaid(warm, red[0] ?? [])).toBe(false);
     expect(isSaid(warm, under(texts('SELECT Red__c'), [COLD])[0] ?? [])).toBe(false);
+    // The same text of the code under both conditions is one that holds whatever the parameter is.
+    const [same = []] = texts('Red__c');
+    expect(besides(under([same], [WARM]), under([same], [COLD]), false)).toEqual([same]);
     // A call can give a list that makes no query of the first text.
     const withList: Texts = joined(texts('SELECT Red__c, '), separated([paramList(0)], texts(', ')));
     expect(isSaid(withList, text('SELECT Red__c'))).toBe(false);
@@ -95,6 +98,7 @@ describe('what a loop makes besides what is known', () => {
     const kept = list('Red__c', 'Blue__c');
     expect(isSaid(kept, list('Blue__c')[0] ?? [], true)).toBe(true);
     expect(isSaid(kept, list('Green__c')[0] ?? [], true)).toBe(false);
+    expect(isSaid(list('SELECT Id', 'Red__c'), list('Red__c')[0] ?? [], true)).toBe(true);
     const cut = besides([...texts('Red__c'), OTHERS], texts('Blue__c'), false);
     expect(words(cut)).toEqual(['Red__c', 'Blue__c', '?']);
     expect(isCutShort(cut)).toBe(true);
@@ -129,6 +133,13 @@ describe('what an assignment makes of a text', () => {
     ]);
     // `SELECT Blue__c` is gone once something is added to it: only what the rounds before made still holds its names.
     expect(words(grown(given, parts, texts('SELECT Id, Red__c, Green__c'), false))).toEqual(['SELECT Red__c, Blue__c']);
+    // They stand in the order of the texts and then of the parts, whichever was chosen first.
+    expect(words(grown(texts('SELECT Id', 'Id'), adds(', Red__c', ', Blue__c'), [], false))).toEqual([
+      'SELECT Id, Red__c',
+      'SELECT Id, Blue__c',
+      'Id, Red__c',
+      'Id, Blue__c',
+    ]);
     // What is cut short already is made as it is.
     expect(grown([...given, OTHERS], parts, [], false)).toHaveLength(12);
   });
@@ -158,6 +169,11 @@ describe('what an assignment makes of a text', () => {
     const own: Texts = [...under(texts('SELECT Id'), [WARM]), ...under(texts('SELECT Red__c'), [COLD])];
     const parts = joined([OWN], under(texts(', Blue__c'), [WARM]));
     expect(words(grown(own, parts, undefined, false))).toEqual(['SELECT Id, Blue__c']);
+    expect(words(grown(own, parts, [], false))).toEqual(['SELECT Id, Blue__c']);
+    const front: Texts = under([[...text('Blue__c, '), ...OWN]], [WARM]);
+    expect(
+      words(grown([...under(texts('Id'), [WARM]), ...under(texts('Red__c'), [COLD])], front, undefined, false)),
+    ).toEqual(['Blue__c, Id']);
   });
 });
 
@@ -174,7 +190,16 @@ describe('the rounds of a loop', () => {
     expect(one.after([given, added, ...second])).toBe('added');
     expect(one.next(false).kept).toEqual([added, ...second]);
     expect(one.after([given, ...second])).toBeUndefined();
-    expect(words(one.ends([given, ...second]))).toEqual(['SELECT Id', ', Red__c', '', 'SELECT Id, Red__c']);
+    // What the loop gives it is added to in a later round, also where what it added says the same.
+    expect(one.after(texts('SELECT Id, Red__c'))).toBe('given');
+    expect(one.next(false).own).toHaveLength(3);
+    expect(words(one.ends([given, ...second]))).toEqual([
+      'SELECT Id',
+      ', Red__c',
+      '',
+      'SELECT Id, Red__c',
+      'SELECT Id, Red__c',
+    ]);
   });
 
   it('are no more where they only make again what is known, before the loop or in a loop around it', () => {
@@ -202,6 +227,10 @@ describe('the rounds of a loop', () => {
     expect(name.isBare()).toBe(false);
     expect(new Rounds(undefined, false).isBare()).toBe(false);
     expect(new Rounds(start, true).isBare()).toBe(false);
+    const grew = new Rounds(start, false);
+    grew.grew(start, [sign]);
+    grew.after([sign]);
+    expect(grew.isBare()).toBe(false);
   });
 
   it('know nothing of what one of them leaves that is not known', () => {

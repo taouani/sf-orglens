@@ -807,15 +807,13 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     readonly of: ReturnType<typeof partsOfText>;
     readonly copy: boolean;
   }[] = [];
+  /** The variables that the loop declares. */
+  const declared = new Set<string>();
   const into = new Map<string, Set<string>>();
-  /** The variables that are given more than the text of a variable, each with those whose text goes into it so. */
-  const puts = new Map<string, Set<string>>();
   const make = (to: string, by: Expr, right: Expr, adds: boolean): void => {
     const of = partsOfText(right);
     makes.push({ to, by, of, copy: !adds && isCopy(right) });
     if (adds) into.set(to, (into.get(to) ?? new Set()).add(to));
-    const more = isCopy(right) ? [] : of.map(({ name }) => folded(name) ?? '');
-    if (adds || more.length > 0) puts.set(to, new Set([...(puts.get(to) ?? []), ...(adds ? [to] : []), ...more]));
     for (const { name } of of) {
       const from = folded(name) ?? '';
       into.set(from, (into.get(from) ?? new Set()).add(to));
@@ -824,7 +822,10 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
   for (const body of bodies) {
     eachStmt(body, (stmt) => {
       if (stmt.kind !== 'local') return;
-      for (const one of stmt.vars) if (one.init !== undefined) make(foldName(one.name.text), one.init, one.init, false);
+      for (const { name, init } of stmt.vars) {
+        declared.add(foldName(name.text));
+        if (init !== undefined) make(foldName(name.text), init, init, false);
+      }
     });
     eachExpr(body, (expr) => {
       const left = expr.kind === 'assign' ? folded(expr.left) : undefined;
@@ -842,20 +843,14 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     reached.set(name, all);
     return all;
   };
-  const rounds = new Map<string, ReadonlySet<string>>();
-  /** The variables whose text goes round to a variable again, where one of them is given more than the text of another. */
-  const round = (name: string): ReadonlySet<string> => {
-    const all = rounds.get(name) ?? new Set([...from(name)].filter((one) => from(one).has(name)));
-    rounds.set(name, all);
-    return [...all].some((one) => [...(puts.get(one) ?? [])].some((of) => all.has(of))) ? all : new Set();
-  };
   const own = new Map<Expr, boolean>();
   const adds = new Set<Expr>();
   for (const { to, by, of } of makes) {
     if (by.kind === 'assign' && by.op.trim() !== '=') adds.add(by);
     for (const { name, plain } of of) {
       const source = folded(name) ?? '';
-      if (!round(to).has(source)) continue;
+      // The text of the variable goes round to this name again.
+      if (!from(to).has(source)) continue;
       own.set(name, plain && source === to);
       if (by.kind === 'assign') adds.add(by);
     }
@@ -896,15 +891,15 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
       if (folded(expr.target) === 'string' && LOOKS_AT.has(method)) for (const arg of expr.args) aside.add(arg);
     });
   }
-  // A variable that the loop uses, and that is given the text of another one, is given what earlier rounds added to that
-  // one too: so the other one is used.
+  // A variable that the loop uses, or that the code after the loop can use, is given what earlier rounds added to the
+  // variable whose text it is given: so the loop uses that one, unless each round makes it anew.
   for (let changed = true; changed;) {
     changed = false;
     for (const { to, by, of, copy } of makes) {
-      if (!used.has(to)) continue;
+      if (!used.has(to) && declared.has(to)) continue;
       for (const { name } of of) {
         const source = folded(name) ?? '';
-        if (source === to || !own.delete(name)) continue;
+        if (source === to || (!used.has(to) && declared.has(source)) || !own.delete(name)) continue;
         used.add(source);
         changed = true;
       }
@@ -4109,7 +4104,6 @@ class Resolver implements ApexResolver {
     const ctx = this.context;
     const around = { loops: ctx.loops, building: ctx.building };
     const start: ReadonlyMap<Local, Texts | undefined> = new Map(ctx.texts);
-    const conditions = ctx.under ?? [];
     const rounds = new Map<Local, InRounds>();
     const before = (local: Local): Texts | undefined => (start.has(local) ? start.get(local) : local.given);
     const of = (local: Local): InRounds => {
@@ -4136,8 +4130,6 @@ class Resolver implements ApexResolver {
             if (!goesOn.has(local)) return false;
             const known = start.has(local) || local.given !== undefined;
             if (known && goesOn.get(local) === before(local)) return false;
-            // A list that is not known before the loop is followed by none of its statements.
-            if (known && before(local) === undefined && local.followed === true) return false;
             const more = of(local).rounds.after(goesOn.get(local));
             return more !== undefined && (does.used.has(name) || (more === 'given' && does.regiven.has(name)));
           });
@@ -4160,7 +4152,6 @@ class Resolver implements ApexResolver {
           }
         }
         ctx.texts = next;
-        ctx.under = conditions;
         // What this round left is in what the next one leaves.
         ctx.stops?.splice(noted);
       }
@@ -7374,7 +7365,7 @@ class Resolver implements ApexResolver {
   /**
    * What a call gives the parameters of a method whose texts, lists and maps of lists the method follows, what each
    * argument shows of the conditions of the method, and which parameters stand in a text of it. `call` is the place of a
-   * call that reads the uses of the method again: nothing that it gives stands there (`movedTo`).
+   * call that reads the uses of the method again: no text that it gives stands there (`movedTo`).
    */
   private givenTo(one: MethodInfo, values: readonly Value[], args: readonly Expr[], call?: Pos): GivenArgs {
     const kinds = this.kindsOf(one);
@@ -7392,24 +7383,14 @@ class Resolver implements ApexResolver {
               : kind === 'map'
                 ? this.mapGiven(value, arg, given)
                 : kind === 'string' || kind === 'boolean'
-                  ? Resolver.handed(this.textsOf(value, arg), arg)
+                  ? Resolver.handed(this.textsOf(value, arg), arg, call)
                   : undefined;
-        given.push(call === undefined ? texts : Resolver.givenAt(texts, call, arg));
+        given.push(texts);
       });
     }
     // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
     // its ways.
     return { given, stands, shown: this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg)) };
-  }
-
-  /** What a call at `call` gives a parameter, none of which stands at the call (`movedTo`). */
-  private static givenAt(given: Given | undefined, call: Pos, arg: Expr | undefined): Given | undefined {
-    const at = Resolver.placeOf(arg);
-    if (typeof given !== 'function') return given && movedTo(given, call, at);
-    return (key) => {
-      const list = given(key);
-      return list && movedTo(list, call, at);
-    };
   }
 
   /**
@@ -7653,11 +7634,14 @@ class Resolver implements ApexResolver {
 
   /**
    * The texts a call gives a parameter. An empty text keeps a mark where the call gives it, an empty piece of
-   * characters, so that a name the method makes of it is the caller's, as of any other text the call gives.
+   * characters, so that a name the method makes of it is the caller's, as of any other text the call gives. What stands
+   * at the call itself, `call`, stands at the argument (`movedTo`).
    */
-  private static handed(texts: Texts, arg: Expr): Texts {
+  private static handed(texts: Texts, arg: Expr, call: Pos | undefined): Texts {
     const at = Resolver.placeOf(arg);
-    return at === undefined ? texts : texts.map((text) => (text.length === 0 ? [{ k: 'chars', text: '', at }] : text));
+    if (at === undefined) return texts;
+    const marked = texts.map((text): Text => (text.length === 0 ? [{ k: 'chars', text: '', at }] : text));
+    return call === undefined ? marked : movedTo(marked, call, at);
   }
 
   /**
@@ -7763,9 +7747,9 @@ class Resolver implements ApexResolver {
     try {
       const moved = relocated(query, place);
       // The conditions of a query in a text say nothing of the records (decision record 0223): the text is one of
-      // those the code can build, and not always every one, since what the rounds of a loop add is put together once
-      // (decision record 0232), a part that is not known can hold a condition, or `OR` with one, and the text is put on
-      // one line to be read.
+      // those the code can build, and not always every one, since what two rounds of a loop add stands in no text
+      // together (decision record 0232), a part that is not known can hold a condition, or `OR` with one, and the text is
+      // put on one line to be read.
       const asked = kind === 'soql' ? { ...(moved as Query), conditions: [], bound: [] } : moved;
       const type = this.naming('text', () =>
         kind === 'soql' ? this.soql(asked as Query) : this.sosl(asked as Search),
