@@ -93,6 +93,8 @@ type Piece = (
       readonly item?: true;
       /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
       readonly own?: true;
+      /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
+      readonly others?: true;
       /**
        * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
        * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
@@ -278,19 +280,6 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
     (piece) =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
-
-/** The first place in texts that is not `at`. */
-export const placeBeside = (all: readonly (Texts | undefined)[], at: Pos): Pos | undefined => {
-  for (const texts of all) {
-    for (const text of texts ?? []) {
-      const beside = text.find(
-        ({ at: place }) => place !== undefined && !(place.line === at.line && place.column === at.column),
-      );
-      if (beside !== undefined) return beside.at;
-    }
-  }
-  return undefined;
-};
 
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
@@ -626,7 +615,7 @@ function holdsFor(condition: Condition, value: string): boolean {
 }
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
-export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
+export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];
 
 /** Whether the texts are the first of more than are followed. */
 export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
@@ -1091,15 +1080,18 @@ export function either(all: readonly Texts[]): Texts {
   return distinct(all.flat());
 }
 
+/** Whether some texts of a value are left out. */
+export const leavesOut = (texts: Texts): boolean =>
+  texts.some((text) => text.some((piece) => piece.k === 'hole' && piece.others === true));
+
 /**
- * What a call makes of the texts of a method (`usedAt`), where it gives more of them than are followed: the part that is
- * not known, which stands for the others and has no place, is the call's to report. It stands at `place`, where the call
- * gives a text.
+ * What a call makes of the texts of a method (`usedAt`), where some are left out: the part that stands for them has no
+ * place, and stands at `place`, where the call gives a text or a list (decision record 0233).
  */
-export function cutAtCall(texts: Texts, place: Pos): Texts {
-  const isCut = (piece: Piece): boolean => piece.k === 'hole' && loose(piece);
-  if (!texts.some((text) => text.some(isCut))) return texts;
-  return texts.map((text) => text.map((piece) => (isCut(piece) ? { ...piece, at: place } : piece)));
+export function othersAt(texts: Texts, place: Pos): Texts {
+  const isLeftOut = (piece: Piece): boolean => piece.k === 'hole' && piece.others === true && piece.at === undefined;
+  if (!texts.some((text) => text.some(isLeftOut))) return texts;
+  return texts.map((text) => text.map((piece) => (isLeftOut(piece) ? { ...piece, at: place } : piece)));
 }
 
 /**
@@ -1610,6 +1602,8 @@ interface Filled {
   readonly quoted: boolean;
   /** A name stands for it in the text, which can be a field or an object. */
   readonly named: boolean;
+  /** It stands for the texts of a value beyond the first of them (decision record 0233). */
+  readonly others: boolean;
 }
 
 export interface Composed {
@@ -1781,7 +1775,14 @@ export function composed(text: Text): Composed {
       after,
       `zzOrgLensHole${String(filled.length)}`,
     );
-    filled.push({ start: source.length, end: source.length + filler.length, at: piece.at, quoted, named });
+    filled.push({
+      start: source.length,
+      end: source.length + filler.length,
+      at: piece.at,
+      quoted,
+      named,
+      others: piece.others === true,
+    });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });

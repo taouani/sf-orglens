@@ -240,7 +240,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   method of that name and number of arguments only reads it (a constructor and a virtual or overriding method of a
   global class do not count), a list the caller does not follow is a part that is not known at the call, and a loop
   through a list that is followed gives its variable each item (`handling`, `itemsOf`, decision record 0219). Where a
-  call makes more texts of what the method does than are followed, it says that there are others (`cutAtCall`, decision
+  call makes more texts of what the method does than are followed, it says that there are others (`othersAt`, decision
   record 0233). A method may also add to such a list, or fill a map of lists that it is handed, by the ways of record
   0217, where the call is a statement of its own: it is worked out once, and the caller's list then holds what the
   parameter holds where the method ends, with the texts the call gives, and a `try` around the call also what it holds
