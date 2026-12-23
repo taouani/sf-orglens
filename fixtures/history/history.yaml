@@ -463,3 +463,36 @@ commits:
       - force-app/main/default/components/InvoiceLinesTable.component-meta.xml
       - force-app/main/default/email/Billing/Invoice_Lines_Summary.email
       - force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml
+
+  - name: layouts
+    parent: base
+    message: Add a layout of the lines, and make the page in the layout of an invoice higher
+    files: true
+    edit:
+      - file: force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml
+        old: <height>200</height>
+        new: <height>240</height>
+
+  - name: delete-layout
+    parent: base
+    message: Delete the layout of an invoice
+    delete:
+      - force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml
+
+  - name: layout-fields
+    parent: base
+    message: Delete three fields the layout of an invoice shows, and make the footnote a long text
+    delete:
+      - force-app/main/default/objects/Invoice__c/fields/Replaces__c.field-meta.xml
+      - force-app/main/default/objects/Invoice__c/fields/Status_Rank__c.field-meta.xml
+      - force-app/main/default/objects/Invoice_Line__c/fields/Value_Text__c.field-meta.xml
+    edit:
+      - file: force-app/main/default/objects/Invoice__c/fields/Footnote__c.field-meta.xml
+        old: |2
+              <length>80</length>
+              <required>false</required>
+              <type>Text</type>
+        new: |2
+              <length>32768</length>
+              <type>LongTextArea</type>
+              <visibleLines>3</visibleLines>

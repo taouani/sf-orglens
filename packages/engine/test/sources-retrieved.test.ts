@@ -114,6 +114,7 @@ describe('the files of a retrieve', () => {
         (path) => `Flow:${path.slice(path.lastIndexOf('/') + 1, -'.flow-meta.xml'.length)}`,
       ),
       'GlobalValueSet:Billing_Region',
+      'Layout:Invoice__c-Invoice Layout',
       'LightningComponentBundle:invoiceBadge',
       'LightningComponentBundle:invoiceSummary',
       'MutingPermissionSet:Invoice_No_Create',

@@ -59,26 +59,27 @@ These rules come from the maintainer and apply to every phase.
   assistant never approves a job in that environment, never reviews a deployment that waits there and never
   changes the environment, also where the access it works with would let it.
 - The fixture project is the only thing that is ever deployed to the test org, by a tool of the tests
-  (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of
-  the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and nothing else:
-  one flow of the project as a draft, so that the org holds an active version of it and a newer one. A second tool
-  sends 26 components of the project changed, one of each type of the project that a refresh could take over or that
-  gives access, and two fields, and then the same as the project holds them, so that the org holds the project as
-  before (`packages/engine/test/live/measure-dates.ts`, decision records 0106, 0174 and 0176). It sends the other
-  files of each as they are, of an object only the changed parts, and the files of the labels and of the workflow
-  rules of one object whole. A third tool sends 23 of them, all but the permission sets and their group, in the same
-  two deploys around two refreshes and two whole snapshots of the test org, and only where the org holds those 23 as
-  the project does (`packages/engine/test/live/refresh-org.ts`, decision records 0133, 0176 and 0177). A fourth tool
-  asks the test org to validate the deletes and the changes of type of the history of the project (`fixtures/history`)
-  without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce
-  checks such a deploy as it would one that is made, and makes nothing of it. Besides the fixture project, only the
-  public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a scratch org of its own, at the
-  commit and from the folders `fixtures/corpora.toml` names and without a change, by a tool that creates the org from
-  the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a snapshot of it and deletes it,
-  also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182). One more
-  scratch org is created, for the model of the standard objects: with the definition of this repository
-  `fixtures/standard-model/scratch-def.json`, by a tool that sends it nothing but the settings of the definition,
-  describes its objects and deletes it, also after a failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186).
+  (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of the
+  outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and nothing else: one
+  flow of the project as a draft, so that the org holds an active version of it and a newer one. A second tool sends 26
+  components of the project changed, one of each type of the project that a refresh could take over or that gives
+  access, but for a tab, a flow and a page layout, and two fields, and then the same as the project holds them, so that
+  the org holds the project as before (`packages/engine/test/live/measure-dates.ts`, decision records 0106, 0174 and
+  0176). It sends the other files of each as they are, of an object only the changed parts, and the files of the labels
+  and of the workflow rules of one object whole. A third tool sends 23 of them, all but the permission sets and their
+  group, in the same two deploys around two refreshes and two whole snapshots of the test org, and only where the org
+  holds those 23 as the project does (`packages/engine/test/live/refresh-org.ts`, decision records 0133, 0176 and 0177).
+  A fourth tool asks the test org to validate the deletes and the changes of type of the history of the project
+  (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
+  record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it. Besides the
+  fixture project, only the public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a
+  scratch org of its own, at the commit and from the folders `fixtures/corpora.toml` names and without a change, by a
+  tool that creates the org from the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a
+  snapshot of it and deletes it, also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records
+  0147 and 0182). One more scratch org is created, for the model of the standard objects: with the definition of this
+  repository `fixtures/standard-model/scratch-def.json`, by a tool that sends it nothing but the settings of the
+  definition, describes its objects and deletes it, also after a failure
+  (`packages/engine/test/live/describe-standard.ts`, decision record 0186).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -552,11 +553,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type not known are
   `NAME_NOT_READ`. `Layout` is in `analysis.types` and of the logic tier. A delete of a field that a layout shows, sorts
   a list by, makes a related list of or shows the record of is `reached`, and so is a change of type of a field it
-  shows; no line covers anything else a layout names. The fixture project holds no layout: the reader is held by its own
-  tests and, where the public codebases are downloaded, by a second opinion of each of their layouts, which gives each
-  name with what it names (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The
+  shows; no line covers anything else a layout names. The reader is held by the layout of the fixture project, by its
+  own tests and, where the public codebases are downloaded, by a second opinion of each of their layouts, which gives
+  each name with what it names (`namedBySecondOpinionOfALayout` and `LAYOUTS` of `extraction-corpora.test.ts`). The
   cross-check compares the rows of a layout, and counts a pair of a layout that no row reports with the reason
-  `standard-field` or `other`, since the test org measured nothing of it.
+  `standard-field` or `other`, since the test org reported 93 of about 2,300 such pairs in run 82 of "Live org".
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field

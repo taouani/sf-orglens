@@ -436,9 +436,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // class of one of the methods in three of those answers (decision record 0180). The five record variables whose
       // objects the analysis reads since the gate added 5 and 9: each in the answer about its object, and what refers
       // to the flow of two of them, the flow that starts one and the permission set and the group that grant the
-      // other (decision record 0196).
-      expect(asked.size).toBe(414);
-      expect(results).toBe(2151);
+      // other (decision record 0196). The page layout of the gate added 5 and 23: itself, the two fields made for it
+      // and the two standard fields only it names, and the layout in the answers about the 15 fields and the page it
+      // names, about the two objects of those fields and, a step further, about three fields, a class and the object
+      // `Account` (decision record 0228).
+      expect(asked.size).toBe(419);
+      expect(results).toBe(2174);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
@@ -841,8 +844,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // calls one of them. And the Lightning web component that imports the field, and the Aura component that loads
       // it with `force:recordData`. And beside the members, the 20 classes they are of, and the inner class one of
       // them is of (decision record 0098). And the profile and the two permission sets that grant the field, and the
-      // group that holds the two (decision record 0125).
-      expect(report.results).toHaveLength(105);
+      // group that holds the two (decision record 0125). And the page layout that shows it (decision record 0228).
+      expect(report.results).toHaveLength(106);
       // The error names no type, so nothing says that what is missing is of a type the answer does not cover.
       expect(report).toMatchObject({ complete: false, mayMiss: true, notCovered: { partial: [], readErrors: 1 } });
     });
@@ -860,7 +863,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them,
       // and 3 classes and an inner class of which only such members were found.
       expect(report.results.map((result) => result.key)).not.toContain('CustomField:invoice__c.total__c');
-      expect(report.results).toHaveLength(91);
+      expect(report.results).toHaveLength(92);
       expect(report).toMatchObject({
         complete: false,
         mayMiss: true,
@@ -1018,7 +1021,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.impact('fixture', AMOUNT);
       expect(report).toMatchObject({ complete: false, mayMiss: true });
       expect(report.notCovered.partial).toEqual([
-        { type: 'CustomField', listed: 66, retrieved: 60, listing: 'ok', readInPart: false },
+        { type: 'CustomField', listed: 68, retrieved: 62, listing: 'ok', readInPart: false },
       ]);
       // A type that is not analysed is named, in part or not. It is not something the answer claims to cover.
       expect(report.notCovered.notAnalysed).toContainEqual({
@@ -1580,8 +1583,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('fixture');
       const latest = await workspace.impact('fixture', AMOUNT);
       const first = await workspace.impact('fixture', AMOUNT, { snapshot: 1 });
-      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 101]);
-      expect([first.snapshot.id, first.results.length]).toEqual([1, 105]);
+      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 102]);
+      expect([first.snapshot.id, first.results.length]).toEqual([1, 106]);
       // The field is known to the first snapshot only.
       expect((await workspace.impact('fixture', 'Invoice__c.Late_Fee__c', { snapshot: 1 })).component.key).toBe(
         'CustomField:invoice__c.late_fee__c',
@@ -1727,7 +1730,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // It is the latest snapshot of the source, and the one that is named.
       expect(await failure(() => workspace.impact('fixture', AMOUNT))).toEqual(expected);
       expect(await failure(() => workspace.impact('fixture', AMOUNT, { snapshot: old }))).toEqual(expected);
-      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(105);
+      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(106);
     });
 
     it('refuses a source without a snapshot, and a snapshot that has not ended or was given up', async () => {

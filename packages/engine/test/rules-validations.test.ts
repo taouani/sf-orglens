@@ -148,8 +148,15 @@ const SAID: readonly Said[] = [
   { title: 'the delete of EmailTemplate Billing/Invoice_Lines_Summary', answer: 'took' },
 ];
 
+/**
+ * The commits of the history that came after run 55, whose validations no run measured yet: `delete-layout` deletes the
+ * page layout of the invoice, and `layout-fields` deletes three fields that the layout shows and changes the type of a
+ * fourth (decision record 0228). The step `validate` of "Live org" measures them.
+ */
+const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-layout', 'layout-fields']);
+
 const key = loadAnswerKey();
-const validations = historyValidations();
+const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));
 
 /** A line of the rules, as the tests of the rules name it. */
 const lineOf = (rule: VerdictRule): string =>
@@ -304,7 +311,7 @@ describe('the rules against the validations of the test org', () => {
       'type WorkflowTask time (any type) in part by 1',
     ]);
     // The lines that no validation holds, as record 0124 lists them. Those of a page layout are of record 0228: the
-    // fixture project holds no layout, so no validation of the test org has shown them.
+    // layout of the fixture project came after run 55, so no validation of the test org has shown them yet.
     expect(RULES.map(lineOf).filter((line) => !holding.has(line))).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex type (any type)',

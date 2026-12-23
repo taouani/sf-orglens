@@ -2,8 +2,8 @@ What refers to CustomField:invoice__c.due_date__c (Invoice__c.Due_Date__c), in s
 Each component is judged on the change of its type from Date to Text.
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-48 components refer to it, 27 of them directly.
-Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 26 still work.
+49 components refer to it, 28 of them directly.
+Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 27 still work.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -32,6 +32,7 @@ breaks   1      ApexClass:invoiceselector                                       
 breaks   1      ApexClass:invoiceselector#method:overdue()                                         probable    reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/classes/InvoiceSelector.cls:34
 reached  1      EmailTemplate:billing/invoice_overdue                                              confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/email/Billing/Invoice_Overdue.email:3
 reached  1      FieldSet:invoice__c.invoice_summary                                                confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml:5
+reached  1      Layout:invoice__c-invoice layout                                                   confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml:37
 reached  1      LightningComponentBundle:invoicesummary                                            probable    references  CustomField:invoice__c.due_date__c                                  force-app/main/default/lwc/invoiceSummary/invoiceSummary.html:5
 reached  1      Profile:billing_clerk                                                              confirmed   grants      CustomField:invoice__c.due_date__c                                  force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:25
 reached  1      WorkflowOutboundMessage:invoice__c.notify_ledger                                   confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:46
@@ -66,6 +67,7 @@ refused  2        A time counts from it, which only a date or a date and time ca
 breaks   4        Apex names it in a text, which nothing checks, and the code reads or compares it as of the old type.
 reached  1        A merge field shows the value as a text, whatever its type.
 reached  1        A field set lists the field whatever its type.
+reached  1        A page layout shows the field whatever its type.
 reached  1        The base component shows the field as what it is.
 reached  1        The permission stays.
 reached  1        The outbound message sends the value as what it is.

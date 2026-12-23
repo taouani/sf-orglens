@@ -1342,9 +1342,10 @@ record: its actions are read, and a field or a button of it is not followed, wit
 field on the layout is not kept. `Layout` is among the types an answer counts as read, and is of the logic tier, so a
 layout that the org lists and does not hand out is an error of the reading, and `exclude_types` of a source cannot leave
 the type out. An answer about a field holds the layouts that show it, and behind each layout the profiles that assign
-it. What the Dependency API reports of a layout was not measured on the test org, whose fixture project holds no layout:
-a pair of a layout that no row reports is counted with the reason `standard-field` where it leads to a standard field,
-and `other` otherwise.
+it. Of 168 layouts of the test org the Dependency API reported 93 rows, and the analysis has every one (run 82 of "Live
+org"). It reported no row for about 2,200 more references that the analysis has, most of them to standard fields: a pair
+of a layout that no row reports is counted with the reason `standard-field` where it leads to a standard field, and
+`other` otherwise.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
@@ -2173,12 +2174,12 @@ What is not done, and what a user should know:
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
   [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
   [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
-  [0228](adr/0228-page-layouts-are-read.md)). The five lines of a page layout are among them, since the fixture project
-  holds no layout: a field that a layout shows, sorts a related list by, makes a related list of or shows the record of
-  goes off the layout with its delete, and a field a layout shows keeps its place whatever its type. A button, a quick
-  action, a page, an s-control or a canvas app that a layout names has no line, so the layout is `unknown` for its
-  delete, and so is a change of type of a field that a list is sorted by, that makes a list or whose record the layout
-  shows.
+  [0228](adr/0228-page-layouts-are-read.md)). The five lines of a page layout are among them, until a run validates the
+  deletes and the change of type that the history has for the layout of the fixture project: a field that a layout
+  shows, sorts a related list by, makes a related list of or shows the record of goes off the layout with its delete,
+  and a field a layout shows keeps its place whatever its type. A button, a quick action, a page, an s-control or a
+  canvas app that a layout names has no line, so the layout is `unknown` for its delete, and so is a change of type of a
+  field that a list is sorted by, that makes a list or whose record the layout shows.
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.

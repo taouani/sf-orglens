@@ -200,7 +200,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(kept.map((one) => one.name)).toEqual(OBJECTS);
         const invoice = kept.find((one) => one.name === 'Invoice__c');
         // A lookup with the object it points at and its relationship, a field that is none, and the child
-        // relationship that the lookup of the line names. Labels and the values of picklists are not kept.
+        // relationships that the lookup of the line and the lookup to the invoice an invoice replaces name. Labels
+        // and the values of picklists are not kept.
         expect(invoice?.fields.find((field) => field.name === 'Account__c')).toEqual({
           name: 'Account__c',
           type: 'reference',
@@ -215,6 +216,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         });
         expect(invoice?.childRelationships).toEqual([
           { relationshipName: 'Lines__r', childSObject: 'Invoice_Line__c', field: 'Invoice__c' },
+          { relationshipName: 'Replaced_By__r', childSObject: 'Invoice__c', field: 'Replaces__c' },
         ]);
         // What the store holds is what the reading kept, and nothing of the rest of an answer.
         const stored = store.all('SELECT description FROM snapshot_object_description WHERE snapshot_id = 1');

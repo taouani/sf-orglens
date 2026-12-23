@@ -534,7 +534,7 @@ describe('the step "codebases"', () => {
     expect(log.failed, text()).toBe(false);
     const lines = timeless(text()).split('\n');
     expect(lines.slice(0, 13)).toEqual([
-      `The codebase billing-sfdx at the commit ${of.commit.slice(0, 12)}, from force-app: 174 components in 145 files of a zip file, API version 65.0.`,
+      `The codebase billing-sfdx at the commit ${of.commit.slice(0, 12)}, from force-app: 177 components in 146 files of a zip file, API version 65.0.`,
       'The definition of its scratch org, config/project-scratch-def.json, asks for the edition Developer, 1 feature and settings of 1 kind.',
       'After N s: logged in to the Dev Hub, with API version 66.0.',
       'After N s: the library reports the stage "prepare request" of the creation of the scratch org.',
@@ -544,12 +544,12 @@ describe('the step "codebases"', () => {
       'After N s: the library reports the stage "done" of the creation of the scratch org.',
       'After N s: the scratch org is created and logged in to, with API version 66.0.',
       'The deploy of the codebase billing-sfdx ended as Succeeded after N seconds.',
-      'Components of the codebase billing-sfdx: 174. Salesforce counted 95, deployed 95 and found errors in 0.',
-      'Of the components Salesforce accepted, 47 are new in the org, 48 were changed, and 0 were as they are.',
+      'Components of the codebase billing-sfdx: 177. Salesforce counted 96, deployed 96 and found errors in 0.',
+      'Of the components Salesforce accepted, 48 are new in the org, 48 were changed, and 0 were as they are.',
       'After N s: the codebase billing-sfdx is in the scratch org. No Apex test was run.',
     ]);
     expect(lines).toContain(
-      'Components of the codebase billing-sfdx: 174. Listed by the scratch org: 174. Retrieved: 174.',
+      'Components of the codebase billing-sfdx: 177. Listed by the scratch org: 177. Retrieved: 177.',
     );
     expect(lines.at(-1)).toBe('After N s: the scratch org is deleted.');
     expect(text()).toContain('missed 0.');

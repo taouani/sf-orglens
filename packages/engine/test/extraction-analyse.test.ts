@@ -74,11 +74,11 @@ describe('the analysis of the fixture project', () => {
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
     // components, the Aura component, the Visualforce pages, the named credential, the profile, the permission sets,
-    // their group, the muting permission set and the application say is measured in their files.
+    // their group, the muting permission set, the application and the page layout say is measured in their files.
     references = analysis.components
       .filter(
         (one) =>
-          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
+          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication|Layout):/.test(
             one.key,
           ),
       )
@@ -95,7 +95,7 @@ describe('the analysis of the fixture project', () => {
     );
     expect(elements).toHaveLength(66);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(242);
+    expect(analysis.components).toHaveLength(245);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -109,9 +109,9 @@ describe('the analysis of the fixture project', () => {
   it('finds every reference of the key for a field or a rule, where the key says, and no other', () => {
     // Phase 1 of the key is what fields and validation rules say. Everything else in it is of a later phase.
     const keyed = answers.references.filter((one) => one.phase === 1);
-    expect(keyed.filter((one) => XML_VIAS.includes(one.via))).toHaveLength(30);
+    expect(keyed.filter((one) => XML_VIAS.includes(one.via))).toHaveLength(31);
     expect(keyed.filter((one) => one.via === 'formula')).toHaveLength(82);
-    expect(keyed).toHaveLength(112);
+    expect(keyed).toHaveLength(113);
     // Version 4 of the key called four of them a stretch. All four are found, and version 5 calls none so.
     expect(keyed.filter((one) => one.stretch)).toHaveLength(0);
     expect(references.map(idOf).sort()).toEqual(keyed.map((one) => `${one.id} ${one.via}`).sort());
@@ -200,16 +200,15 @@ describe('the analysis of the fixture project', () => {
     expect(analysis.issues.map((issue) => `${issue.code} ${String(issue.componentKey)}`)).toEqual([
       'PATH_NOT_FOLLOWED Flow:invoice_after_save#element:check_result',
     ]);
-    // 6 objects, 59 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
-    // field set, 5 records of custom metadata, an email template, a report type, a quick action, a named credential,
-    // a profile, 2 permission sets, their group, a muting permission set and an application. The two objects without
-    // a file were not looked at. 35 of the fields and rules hold a formula or a
-    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 8
-    // flows have 60 elements. Both
-    // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
-    // each of the two Visualforce pages and the Visualforce component is a file of markup.
+    // 6 objects, 62 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
+    // field set, 7 records of custom metadata, 2 email templates, a report type, a quick action, a named credential,
+    // a profile, 2 permission sets, their group, a muting permission set, an application and a page layout. The two
+    // objects without a file were not looked at. 35 of the fields and rules hold a formula or a
+    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 10
+    // flows have 66 elements. Both Lightning web components have JavaScript and a template, the Aura component has
+    // JavaScript and markup, and each of the two Visualforce pages and the Visualforce component is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 110, failedFiles: 0 },
+      { origin: 'parser:xml', components: 113, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
@@ -264,7 +263,7 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|ApexComponent|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|ApexComponent|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication|Layout):/.test(
           one.key,
         ),
     );
@@ -334,12 +333,13 @@ describe('the analysis of the fixture project', () => {
         work: analysis.work,
         issues: analysis.issues,
       });
-      // 112 references of fields and rules, 141 of flows (5 of them of record variables, decision record 0196), 33 of
-      // workflow rules, 33 of record types, a field set and records of custom metadata, 27 of an email template, a
+      // 113 references of fields and rules, 141 of flows (5 of them of record variables, decision record 0196), 33 of
+      // workflow rules, 39 of record types, a field set and records of custom metadata, 33 of two email templates, a
       // report type and a quick action, 12 of a Lightning web component, 9 of the Aura components: without the reader
       // of Apex, no method of a controller is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of
-      // the profile, the permission sets, their group and the muting permission set, and 3 of the application.
-      expect(written).toMatchObject({ components: 242, references: 427 });
+      // the profile, the permission sets, their group and the muting permission set, 3 of the application and 23 of
+      // the page layout.
+      expect(written).toMatchObject({ components: 245, references: 451 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
@@ -360,6 +360,11 @@ describe('the analysis of the fixture project', () => {
         'Flow:invoice_before_save#element:flow-start reads formula parser:formula',
         'Flow:invoice_purge_void#element:flow-start reads filter parser:flow',
         'Flow:invoice_sent_process#element:formula_myrule_1 reads formula parser:formula',
+        // The page layout: in a section, in its mini view, and as a column of the list of the invoices that replace
+        // the one it shows.
+        'Layout:invoice__c-invoice layout reads listed-field parser:xml',
+        'Layout:invoice__c-invoice layout reads listed-field parser:xml',
+        'Layout:invoice__c-invoice layout reads listed-field parser:xml',
         // A Lightning web component, whose template shows the field in a form.
         'LightningComponentBundle:invoicesummary references attribute parser:markup',
         // The permission set that lets a user read the field.
