@@ -121,8 +121,8 @@ names, of a name that several rounds put together.
 - In 4,500 more programs, the ways of a query hang on a text and a flag that up to two methods hand on. Each name that a
   run reads is named, and each name and each mode that a call or a method between names is one of a run. Of 1,500 of
   them, the analysis had named a mode that no run has in 29.
-- Sixty faults were put into the change, and the tests catch fifty-one. The other nine change nothing that the author
-  could make visible.
+- Sixty-seven faults were put into the change, and the tests catch fifty-six. The other eleven change nothing that the
+  author could make visible.
 - NPSP, the largest of the public codebases, is analysed in 14 to 15 seconds where it took 13 to 14. A method that puts
   a query of 254 fields together on 16 ways, called 300 times with a part of it, takes 11 seconds where it took 10, and
   the calls name what they had left out.
