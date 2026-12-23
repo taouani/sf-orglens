@@ -429,7 +429,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 2125,
+      text: 2126,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -525,7 +525,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 205 },
+    issues: { PATH_NOT_FOLLOWED: 206 },
   },
   'outbound-funds': {
     components: 841,
@@ -1187,10 +1187,10 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 183, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 423 },
   'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
-  npsp: { written: 507, metadata: 74, built: 1101, possible: 257, pathsNotFollowed: 1466 },
+  npsp: { written: 507, metadata: 74, built: 1101, possible: 258, pathsNotFollowed: 1466 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 196 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 197 },
 };
 
 /**

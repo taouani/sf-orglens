@@ -93,6 +93,8 @@ type Piece = (
       readonly item?: true;
       /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
       readonly own?: true;
+      /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
+      readonly others?: true;
       /**
        * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
        * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
@@ -613,7 +615,7 @@ function holdsFor(condition: Condition, value: string): boolean {
 }
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
-export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
+export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];
 
 /** Whether the texts are the first of more than are followed. */
 export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
@@ -1076,6 +1078,20 @@ export function either(all: readonly Texts[]): Texts {
   // A value that every way leaves as it was is that value: it is not told apart again (decision record 0220).
   if (first !== undefined && TOLD_APART.has(first) && all.every((one) => one === first)) return first;
   return distinct(all.flat());
+}
+
+/** Whether some texts of a value are left out. */
+export const leavesOut = (texts: Texts): boolean =>
+  texts.some((text) => text.some((piece) => piece.k === 'hole' && piece.others === true));
+
+/**
+ * What a call makes of the texts of a method (`usedAt`), where some are left out: the part that stands for them has no
+ * place, and stands at `place`, where the call gives a text or a list (decision record 0233).
+ */
+export function othersAt(texts: Texts, place: Pos): Texts {
+  const isLeftOut = (piece: Piece): boolean => piece.k === 'hole' && piece.others === true && piece.at === undefined;
+  if (!texts.some((text) => text.some(isLeftOut))) return texts;
+  return texts.map((text) => text.map((piece) => (isLeftOut(piece) ? { ...piece, at: place } : piece)));
 }
 
 /**
@@ -1586,6 +1602,8 @@ interface Filled {
   readonly quoted: boolean;
   /** A name stands for it in the text, which can be a field or an object. */
   readonly named: boolean;
+  /** It stands for the texts of a value beyond the first of them (decision record 0233). */
+  readonly others: boolean;
 }
 
 export interface Composed {
@@ -1757,7 +1775,14 @@ export function composed(text: Text): Composed {
       after,
       `zzOrgLensHole${String(filled.length)}`,
     );
-    filled.push({ start: source.length, end: source.length + filler.length, at: piece.at, quoted, named });
+    filled.push({
+      start: source.length,
+      end: source.length + filler.length,
+      at: piece.at,
+      quoted,
+      named,
+      others: piece.others === true,
+    });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });
