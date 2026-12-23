@@ -6,6 +6,7 @@ The answer is not complete: 3 types are not analysed yet, and 4 types are read o
 That is 1 more than --limit 4: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 2 of them are tests, in 1 test class, and TEST marks them.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND   REFERS TO                                           WHERE
 1      ApexClass:standardpricing                                            no    confirmed   calls  ApexClass:invoicepricing#method:round(integer)      force-app/main/default/classes/StandardPricing.cls:19
