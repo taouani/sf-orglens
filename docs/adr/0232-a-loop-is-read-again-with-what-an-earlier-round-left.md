@@ -158,7 +158,9 @@ corrected.
 - On the eight public codebases every one of 292,958 lines of components, references and warnings is as it was.
 - The public codebases are analysed in the same time as before, about 30 seconds for all eight. A loop is read up to
   four times, so made-up methods that do nothing but build texts in loops take longer: most of them two to four times as
-  long and less than a second, a loop with 200 conditions that each give or add a text 2.9 seconds where it took 1.7,
-  and the worst that was found, 200 such conditions with an `else` in two nested loops, 4.0 seconds where it took 0.1.
+  long and less than a second. The worst that were found hold 200 conditions with an `else`: where each gives a variable
+  a text or adds to it, in two nested loops, 3.3 seconds where it took 0.1, and where each adds to a list that every
+  loop reads, 1 second in one loop, 2 in two and 11 in five, where it took 0.5. The keys of texts are kept now, which
+  made these cases up to three times as fast.
 - The fixture project holds no name that only a later round finds: key v5 does not change.
 - Not verified on an org.

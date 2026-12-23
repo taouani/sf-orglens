@@ -372,29 +372,25 @@ function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[
   return { before, items };
 }
 
-/** What tells a text apart, with the conditions it is made under. */
-export const itemKey = (text: Text): string =>
-  JSON.stringify([textKey(text), conditionsOf(text).map(conditionKey).sort()]);
-
-/** The keys of texts and of pieces that were asked for. Nothing changes a text once it is made. */
+/** The keys of texts that were asked for. Nothing changes a text once it is made. */
+const ITEM_KEYS = new WeakMap<Text, string>();
 const TEXT_KEYS = new WeakMap<Text, string>();
-const PIECE_KEYS = new WeakMap<Piece, string>();
 
-/** What tells a text apart, whatever the conditions it is made under. */
-export function textKey(text: Text): string {
-  const written = TEXT_KEYS.get(text);
+/** What tells a text apart, with the conditions it is made under. */
+export function itemKey(text: Text): string {
+  const written = ITEM_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = text.map(pieceKey).join('\n');
-  TEXT_KEYS.set(text, key);
+  const key = JSON.stringify([textKey(text), conditionsOf(text).map(conditionKey).sort()]);
+  ITEM_KEYS.set(text, key);
   return key;
 }
 
-/** What tells a piece of a text apart, whatever the conditions it is made under. */
-function pieceKey(piece: Piece): string {
-  const written = PIECE_KEYS.get(piece);
+/** What tells a text apart: its pieces, whatever the conditions it is made under. */
+export function textKey(text: Text): string {
+  const written = TEXT_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = JSON.stringify(unconditioned(piece));
-  PIECE_KEYS.set(piece, key);
+  const key = JSON.stringify(bare(text));
+  TEXT_KEYS.set(text, key);
   return key;
 }
 
@@ -478,12 +474,18 @@ function unconditioned(piece: Piece): Piece {
   return conditions === undefined ? piece : rest;
 }
 
-/** A text without the conditions of its pieces. */
-const bare = (text: Text): Text => text.map(unconditioned);
+/** The texts without the conditions of their pieces that were asked for: a value that is cut again asks for them again. */
+const BARE = new WeakMap<Text, Text>();
 
-/** What tells texts apart: their pieces, without the conditions under which they are made. */
-const keyOf = (text: Text): string =>
-  JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
+/** A text without the conditions of its pieces. */
+function bare(text: Text): Text {
+  if (text.every((piece) => piece.under === undefined)) return text;
+  const known = BARE.get(text);
+  if (known !== undefined) return known;
+  const without = text.map(unconditioned);
+  BARE.set(text, without);
+  return without;
+}
 
 /** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
 const CONDITION_KEYS = new WeakMap<Condition, string>();
@@ -623,31 +625,31 @@ const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === 
  * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
  * metadata holds and without the conditions. The texts that the records of a custom metadata type hold in one field,
  * read at one place, are of one form, with whatever stands around them. A text that holds no such characters is alone
- * of its form. `key` is what tells the text apart (`keyOf`).
+ * of its form. `key` is what tells the text apart (`textKey`).
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
     ? JSON.stringify(text.map((piece) => (isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece))))
     : key;
 
-/** What tells the texts of one value apart (`keyOf`), and their forms (`formOf`). */
+/** What tells the texts of one value apart (`textKey`), and their forms (`formOf`). */
 interface Telling {
   readonly keyOf: (text: Text) => string;
   readonly formOf: (text: Text, key: string) => string;
 }
 
 /** The texts of a value of few are told apart by their pieces as they are written. */
-const WRITTEN: Telling = { keyOf, formOf };
+const WRITTEN: Telling = { keyOf: textKey, formOf };
 
 /**
  * What tells the texts of a value of many apart (decision record 0220). Such texts are made of the same pieces for the
  * most part, as the texts that follow one another after each of what the records of a type hold: each piece is read
- * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `keyOf`
+ * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `textKey`
  * gives them the same key, and two forms where `formOf` gives them the same form. The numbers hold for the texts that
  * are read with them, and for no others.
  */
 class Numbered implements Telling {
-  /** The number of each piece that differs, by what `keyOf` writes of it. */
+  /** The number of each piece that differs, by what `textKey` writes of it. */
   private readonly numbers = new Map<string, number>();
   /** The number of each piece that was read, without its conditions. */
   private readonly pieces = new Map<Piece, number>();
