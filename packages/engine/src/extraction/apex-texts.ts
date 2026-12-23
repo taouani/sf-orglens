@@ -60,6 +60,13 @@ export const isPlain = (text: string): boolean => !/\P{ASCII}/u.test(text);
 const canEqual = (text: string, others: readonly string[]): boolean =>
   !isPlain(text) || others.some((other) => !isPlain(other) || loosely(other) === loosely(text));
 
+/** A word of a mode, as `USER_MODE` after `WITH`: which character starts it, and where the code writes that one. */
+export interface Mark {
+  readonly index: number;
+  readonly at: Pos;
+  readonly file: string;
+}
+
 type Piece = (
   | {
       readonly k: 'chars';
@@ -70,6 +77,11 @@ type Piece = (
       readonly columns?: readonly number[];
       /** Characters that a field of a record of custom metadata holds (decision record 0093). */
       readonly held?: true;
+      /**
+       * The words of a mode among the characters, with the place in the code where the first character of each stands,
+       * which a use of a text keeps where a call moves its characters (`marked`).
+       */
+      readonly marks?: readonly Mark[];
     }
   | {
       readonly k: 'hole';
@@ -93,6 +105,8 @@ type Piece = (
       readonly item?: true;
       /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
       readonly own?: true;
+      /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
+      readonly others?: true;
       /**
        * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
        * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
@@ -324,19 +338,6 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
-/** The first place in texts that is not `at`. */
-export const placeBeside = (all: readonly (Texts | undefined)[], at: Pos): Pos | undefined => {
-  for (const texts of all) {
-    for (const text of texts ?? []) {
-      const beside = text.find(
-        ({ at: place }) => place !== undefined && !(place.line === at.line && place.column === at.column),
-      );
-      if (beside !== undefined) return beside.at;
-    }
-  }
-  return undefined;
-};
-
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
   piece.at === undefined &&
@@ -350,6 +351,53 @@ const loose = (piece: Piece): boolean =>
 export function placed(texts: Texts, at: Pos | undefined): Texts {
   if (at === undefined || !texts.some((text) => text.some(loose))) return texts;
   return texts.map((text) => text.map((piece) => (loose(piece) ? { ...piece, at } : piece)));
+}
+
+/**
+ * The texts with those parameters only that `stands` says a call gives a text for: any other, as a number or an `Id`, is
+ * a part that the member does not know, whatever a call gives (decision record 0234).
+ */
+export function withParams(texts: Texts, stands: readonly boolean[]): Texts {
+  return texts.map((text) =>
+    text.map((piece) => {
+      if (piece.k !== 'hole' || piece.param === undefined || stands[piece.param] === true) return piece;
+      const { k, at, of } = piece;
+      return { k, at, of };
+    }),
+  );
+}
+
+const MODE_WORD = /user_mode|system_mode|security_enforced/gi;
+
+/**
+ * The texts of a query or a search as a use of a member of `file` keeps them for its calls: the words of a mode in them
+ * keep where the member writes them, since every other character stands at the call that reads the use again (decision
+ * record 0234). A word that a method the member calls wrote has its place already.
+ */
+export function marked(texts: Texts, file: string): Texts {
+  return texts.map((text) => {
+    // A word can be written in several pieces: each part that is not known stands for a character of no word.
+    const starts: number[] = [];
+    let source = '';
+    for (const piece of text) {
+      starts.push(source.length);
+      source += piece.k === 'chars' ? piece.text : ' ';
+    }
+    const marks = new Map<number, Mark[]>();
+    for (const { index } of source.matchAll(MODE_WORD)) {
+      const of = starts.findLastIndex((start) => start <= index);
+      const piece = text[of];
+      if (piece?.k !== 'chars' || piece.marks !== undefined) continue;
+      const within = index - (starts[of] ?? 0);
+      const at = placeIn(piece, within);
+      if (at !== undefined) marks.set(of, [...(marks.get(of) ?? []), { index: within, at, file }]);
+    }
+    if (marks.size === 0) return text;
+    return text.map((piece, index) => {
+      const of = marks.get(index);
+      return piece.k !== 'chars' || of === undefined ? piece : { ...piece, marks: of };
+    });
+  });
 }
 
 /**
@@ -431,29 +479,25 @@ function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[
   return { before, items };
 }
 
-/** What tells a text apart, with the conditions it is made under. */
-export const itemKey = (text: Text): string =>
-  JSON.stringify([textKey(text), conditionsOf(text).map(conditionKey).sort()]);
-
-/** The keys of texts and of pieces that were asked for. Nothing changes a text once it is made. */
+/** The keys of texts that were asked for. Nothing changes a text once it is made. */
+const ITEM_KEYS = new WeakMap<Text, string>();
 const TEXT_KEYS = new WeakMap<Text, string>();
-const PIECE_KEYS = new WeakMap<Piece, string>();
 
-/** What tells a text apart, whatever the conditions it is made under. */
-export function textKey(text: Text): string {
-  const written = TEXT_KEYS.get(text);
+/** What tells a text apart, with the conditions it is made under. */
+export function itemKey(text: Text): string {
+  const written = ITEM_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = text.map(pieceKey).join('\n');
-  TEXT_KEYS.set(text, key);
+  const key = JSON.stringify([textKey(text), conditionsOf(text).map(conditionKey).sort()]);
+  ITEM_KEYS.set(text, key);
   return key;
 }
 
-/** What tells a piece of a text apart, whatever the conditions it is made under. */
-function pieceKey(piece: Piece): string {
-  const written = PIECE_KEYS.get(piece);
+/** What tells a text apart: its pieces, whatever the conditions it is made under. */
+export function textKey(text: Text): string {
+  const written = TEXT_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = JSON.stringify(unconditioned(piece));
-  PIECE_KEYS.set(piece, key);
+  const key = JSON.stringify(bare(text));
+  TEXT_KEYS.set(text, key);
   return key;
 }
 
@@ -585,12 +629,18 @@ function unconditioned(piece: Piece): Piece {
   return conditions === undefined ? piece : rest;
 }
 
-/** A text without the conditions of its pieces. */
-const bare = (text: Text): Text => text.map(unconditioned);
+/** The texts without the conditions of their pieces that were asked for: a value that is cut again asks for them again. */
+const BARE = new WeakMap<Text, Text>();
 
-/** What tells texts apart: their pieces, without the conditions under which they are made. */
-const keyOf = (text: Text): string =>
-  JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
+/** A text without the conditions of its pieces. */
+function bare(text: Text): Text {
+  if (text.every((piece) => piece.under === undefined)) return text;
+  const known = BARE.get(text);
+  if (known !== undefined) return known;
+  const without = text.map(unconditioned);
+  BARE.set(text, without);
+  return without;
+}
 
 /** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
 const CONDITION_KEYS = new WeakMap<Condition, string>();
@@ -718,7 +768,7 @@ function holdsFor(condition: Condition, value: string): boolean {
 }
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
-export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
+export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];
 
 /** Whether the texts are the first of more than are followed. */
 export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
@@ -730,31 +780,31 @@ const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === 
  * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
  * metadata holds and without the conditions. The texts that the records of a custom metadata type hold in one field,
  * read at one place, are of one form, with whatever stands around them. A text that holds no such characters is alone
- * of its form. `key` is what tells the text apart (`keyOf`).
+ * of its form. `key` is what tells the text apart (`textKey`).
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
     ? JSON.stringify(text.map((piece) => (isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece))))
     : key;
 
-/** What tells the texts of one value apart (`keyOf`), and their forms (`formOf`). */
+/** What tells the texts of one value apart (`textKey`), and their forms (`formOf`). */
 interface Telling {
   readonly keyOf: (text: Text) => string;
   readonly formOf: (text: Text, key: string) => string;
 }
 
 /** The texts of a value of few are told apart by their pieces as they are written. */
-const WRITTEN: Telling = { keyOf, formOf };
+const WRITTEN: Telling = { keyOf: textKey, formOf };
 
 /**
  * What tells the texts of a value of many apart (decision record 0220). Such texts are made of the same pieces for the
  * most part, as the texts that follow one another after each of what the records of a type hold: each piece is read
- * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `keyOf`
+ * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `textKey`
  * gives them the same key, and two forms where `formOf` gives them the same form. The numbers hold for the texts that
  * are read with them, and for no others.
  */
 class Numbered implements Telling {
-  /** The number of each piece that differs, by what `keyOf` writes of it. */
+  /** The number of each piece that differs, by what `textKey` writes of it. */
   private readonly numbers = new Map<string, number>();
   /** The number of each piece that was read, without its conditions. */
   private readonly pieces = new Map<Piece, number>();
@@ -1183,15 +1233,18 @@ export function either(all: readonly Texts[]): Texts {
   return distinct(all.flat());
 }
 
+/** Whether some texts of a value are left out. */
+export const leavesOut = (texts: Texts): boolean =>
+  texts.some((text) => text.some((piece) => piece.k === 'hole' && piece.others === true));
+
 /**
- * What a call makes of the texts of a method (`usedAt`), where it gives more of them than are followed: the part that is
- * not known, which stands for the others and has no place, is the call's to report. It stands at `place`, where the call
- * gives a text.
+ * What a call makes of the texts of a method (`usedAt`), where some are left out: the part that stands for them has no
+ * place, and stands at `place`, where the call gives a text or a list (decision record 0233).
  */
-export function cutAtCall(texts: Texts, place: Pos): Texts {
-  const isCut = (piece: Piece): boolean => piece.k === 'hole' && loose(piece);
-  if (!texts.some((text) => text.some(isCut))) return texts;
-  return texts.map((text) => text.map((piece) => (isCut(piece) ? { ...piece, at: place } : piece)));
+export function othersAt(texts: Texts, place: Pos): Texts {
+  const isLeftOut = (piece: Piece): boolean => piece.k === 'hole' && piece.others === true && piece.at === undefined;
+  if (!texts.some((text) => text.some(isLeftOut))) return texts;
+  return texts.map((text) => text.map((piece) => (isLeftOut(piece) ? { ...piece, at: place } : piece)));
 }
 
 /**
@@ -1247,26 +1300,44 @@ export function usedAt(
     if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
-    const fills: (Texts | undefined)[] = [];
     const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
-    for (const piece of text) {
-      if (piece.k === 'hole' && piece.variable !== undefined) {
-        const from = heldBy(piece.variable, piece.key, argOf);
-        if (from === null) return undefined;
-        fills.push(fillOf(piece, from));
-        continue;
-      }
-      if (piece.k !== 'hole' || piece.param === undefined) {
-        fills.push(undefined);
-        continue;
-      }
+    const listGiven = (param: number, key: string | undefined): Texts | null | undefined => {
+      const arg = argOf(param);
+      return typeof arg === 'function' ? arg(key ?? '') : arg;
+    };
+    /**
+     * What stands for a piece at the call: `undefined` where the piece is no parameter and no variable of a class, and
+     * `null` for a list that a map lacks.
+     */
+    const fillAt = (piece: Piece): Texts | null | undefined => {
+      if (piece.k !== 'hole' || (piece.param === undefined && piece.variable === undefined)) return undefined;
+      const from =
+        piece.variable !== undefined
+          ? heldBy(piece.variable, piece.key, argOf)
+          : piece.param === undefined
+            ? undefined
+            : listGiven(piece.param, piece.key);
+      // The map holds no list of the key: `get` gives `null`, on which the method does nothing.
+      if (from === null) return null;
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
-      const enters = stands === undefined || stands[piece.param] === true;
-      const arg = argOf(piece.param);
-      const from = typeof arg === 'function' ? arg(piece.key ?? '') : arg;
-      // The map the call gives holds no list of the key: `get` gives `null`, on which the method does nothing.
-      if (from === null) return undefined;
-      fills.push(fillOf(piece, enters ? from : undefined));
+      const enters = piece.param === undefined || stands === undefined || stands[piece.param] === true;
+      const fill = enters ? from : undefined;
+      if (typeof piece.spread !== 'object') return fillOf(piece, fill);
+      // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
+      const between = piece.spread.between.flatMap((one) =>
+        filled(
+          one,
+          one.map((part) => fillAt(part) ?? undefined),
+          at,
+        ),
+      );
+      return fillOf({ ...piece, spread: { between } }, fill);
+    };
+    const fills: (Texts | undefined)[] = [];
+    for (const piece of text) {
+      const fill = fillAt(piece);
+      if (fill === null) return undefined;
+      fills.push(fill);
     }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
     return { text, fills, under: fits.under, makes };
@@ -1379,7 +1450,11 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
     if (isAmongItems(index + 1)) return;
     const moved: Piece =
       piece.k === 'chars'
-        ? { k: 'chars', text: piece.text, at, ...(piece.held === undefined ? {} : { held: piece.held }) }
+        ? {
+            ...{ k: 'chars', text: piece.text, at },
+            ...(piece.held === undefined ? {} : { held: piece.held }),
+            ...(piece.marks === undefined ? {} : { marks: piece.marks }),
+          }
         : isItem(piece)
           ? ITEM
           : { k: 'hole', at, of: piece.of };
@@ -1712,6 +1787,10 @@ interface Filled {
   readonly quoted: boolean;
   /** A name stands for it in the text, which can be a field or an object. */
   readonly named: boolean;
+  /** It stands for the texts of a value beyond the first of them (decision record 0233). */
+  readonly others: boolean;
+  /** It is a parameter of the member that is read, which its calls give. */
+  readonly given: boolean;
 }
 
 export interface Composed {
@@ -1720,6 +1799,8 @@ export interface Composed {
   /** The place of each character of the text. */
   readonly places: readonly (Pos | undefined)[];
   readonly filled: readonly Filled[];
+  /** The words of a mode that a method wrote whose text is read at a call, by the character of the text each starts at. */
+  readonly marks: ReadonlyMap<number, Mark>;
 }
 
 /** The word that ends `before`, in lower case, or its last character that is no part of a word. */
@@ -1842,6 +1923,7 @@ export function composed(text: Text): Composed {
   let source = '';
   const places: (Pos | undefined)[] = [];
   const filled: Filled[] = [];
+  const marks = new Map<number, Mark>();
   let quoted = false;
   // In the braces after `FIND`, which the reader of the engine knows as a literal in quotes, as a search in brackets
   // writes it. Each character in them is a letter, so that none ends the literal.
@@ -1850,6 +1932,7 @@ export function composed(text: Text): Composed {
   let escaping = false;
   text.forEach((piece, index) => {
     if (piece.k === 'chars') {
+      for (const mark of piece.marks ?? []) marks.set(source.length + mark.index, mark);
       for (let at = 0; at < piece.text.length; at += 1) {
         const char = piece.text.charAt(at);
         places.push(placeIn(piece, at));
@@ -1870,11 +1953,11 @@ export function composed(text: Text): Composed {
       }
       return;
     }
-    // The characters up to the next part that is not known.
+    // The characters up to the next part that is not known, after those that follow this one at once.
     let after = '';
     for (const next of text.slice(index + 1)) {
-      if (next.k === 'hole') break;
-      after += next.text;
+      if (next.k === 'chars') after += next.text;
+      else if (after !== '') break;
     }
     const { filler, named } = fillerOf(
       piece,
@@ -1883,9 +1966,17 @@ export function composed(text: Text): Composed {
       after,
       `zzOrgLensHole${String(filled.length)}`,
     );
-    filled.push({ start: source.length, end: source.length + filler.length, at: piece.at, quoted, named });
+    filled.push({
+      start: source.length,
+      end: source.length + filler.length,
+      at: piece.at,
+      quoted,
+      named,
+      others: piece.others === true,
+      given: piece.arg !== undefined || piece.param !== undefined,
+    });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });
-  return { source, places, filled };
+  return { source, places, filled, marks };
 }

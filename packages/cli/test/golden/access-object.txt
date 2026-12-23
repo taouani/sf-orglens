@@ -5,7 +5,7 @@ No user is named: which users hold a profile or a permission set is kept in reco
 
 1 profile and 2 permission sets grant it:
 TYPE           NAME             ACCESS                                            WHERE
-Profile        Billing_Clerk    create, read, edit                                force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:34
+Profile        Billing_Clerk    create, read, edit                                force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:45
 PermissionSet  Invoice_Manager  create, read, edit, delete, view-all, modify-all  force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:65
 PermissionSet  Invoice_Viewer   read                                              force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml:54
 

@@ -239,25 +239,28 @@ packages/cli   the `orglens` binary                            imports only `@sf
   call of such a method by its name alone, on `this` or on a class of the snapshot does not let the list go, where every
   method of that name and number of arguments only reads it (a constructor and a virtual or overriding method of a
   global class do not count), a list the caller does not follow is a part that is not known at the call, and a loop
-  through a list that is followed gives its variable each item (`handling`, `itemsOf`, decision record 0219). A method
-  may also add to such a list, or fill a map of lists that it is handed, by the ways of record 0217, where the call is a
-  statement of its own: it is worked out once, and the caller's list then holds what the parameter holds where the
-  method ends, with the texts the call gives, and a `try` around the call also what it holds where an exception leaves
-  the method (`fill`, `leftIn`, decision record 0231). A clause of a `try` and the block after `finally` are read from
-  every place where the block can be left: before a variable or a key gets another value, at a `throw`, a `return`, a
-  `break` and a `continue` (`Context.stops`). The body of a loop is read again, up to four times, as long as a text, a
-  list or a map that the loop uses starts a round with more than the rounds before found (`loop`). What a round adds to
-  a text or a list stands after what the variable held before the loop or is given in it, and never after what an
-  earlier round added, so nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A path or a key
-  that several rounds build, as `path += part + '.'` does, holds a part that is not known. A name of a text that is no
-  query, where another text of the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED` (`namesNotRead`,
-  decision record 0232). A key that is a parameter is followed only where it is the only key the method uses. A part
-  that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What
-  a method of the snapshot does with a text it is handed as a `String` is read again at each call of it, with the text
-  the call gives, and the call reports the names its own characters make (decision record 0091). A method that only
-  calls of the snapshot reach,
-  and no call on a value of no known class can reach, says nothing of such a parameter, but still of what it does not
-  know itself; a method that calls itself, also through others, keeps what it says. A call on a value reaches no static
+  through a list that is followed gives its variable each item (`handling`, `itemsOf`, decision record 0219). Where a
+  call makes more texts of what the method does than are followed, it says that there are others (`othersAt`, decision
+  record 0233). A method may also add to such a list, or fill a map of lists that it is handed, by the ways of record
+  0217, where the call is a statement of its own: it is worked out once, and the caller's list then holds what the
+  parameter holds where the method ends, with the texts the call gives, and a `try` around the call also what it holds
+  where an exception leaves the method (`fill`, `leftIn`, decision record 0231). A clause of a `try` and the block after
+  `finally` are read from every place where the block can be left: before a variable or a key gets another value, at a
+  `throw`, a `return`, a `break` and a `continue` (`Context.stops`). The body of a loop is read again, up to four times,
+  as long as a text, a list or a map that the loop uses starts a round with more than the rounds before found (`loop`).
+  What a round adds to a text or a list stands after what the variable held before the loop or is given in it, and never
+  after what an earlier round added, so nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A
+  path or a key that several rounds build, as `path += part + '.'` does, holds a part that is not known. A name of a
+  text that is no query, where another text of the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED`
+  (`namesNotRead`, decision record 0232). A key that is a parameter is followed only where it is the only key the method
+  uses. A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
+  known. What a method of the snapshot does with a text it is handed as a `String` is read again at each call of it,
+  with the text the call gives, and the call reports the names its own characters make (decision record 0091). Of a
+  query or a search it reports what the method does not report itself, each name with how the query runs and each
+  warning, which the analysis asks of the method (`sayingOf`, decision record 0234). A method that only calls of the
+  snapshot reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of
+  what it does not know itself; a method that calls itself, also through others, keeps what it says. A call on a value
+  reaches no static
   method, a call of no known class reaches a private one only from code of the same outermost class, unless it is
   `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where one extends
   or implements a type of that name or has that name (decision record 0156). A text that a method makes or gives back
@@ -654,8 +657,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
 - `orglens impact <component> --change delete` or `--change type:<type>` gives each result a verdict, `refused`,
   `breaks`, `unknown` or `reached` (`engines/rules.ts`, decision records 0107 and 0122). A result that refers to the
   component gets the strongest verdict of its references, each by the line of `RULES` for the change, its type (`Apex`
-  for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and
-  a reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
+  for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and a
+  reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
   (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
@@ -671,13 +674,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reference shows a call of the method, and `unknown` where the class can have the method from what the snapshot does
   not hold (`attrs.outside` of the call). A changed result of Apex of a removed variable or property is `reached` where
   no file of it in the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of
-  `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
-  `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
-  before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
-  of the history in runs 39, 51 and 55 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162 to
-  0164): no line contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it
-  shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that sends an
-  outbound message breaks when the message is deleted.
+  `api/changes.ts`, decision record 0153). Any other is judged as the rules say. `--fail-on refused|breaks|unknown` ends
+  the command with `3` where a result has that verdict or a stronger one, before any `5`, and the JSON stays as it is. A
+  test holds the rules against what the test org said of the validations of the history in runs 39, 51, 55 and 83 of
+  "Live org" (`rules-validations.test.ts`, decision records 0124, 0162 to 0164 and 0228): no line contradicts it.
+  Salesforce refuses the delete of a record type through the Metadata API and of the only page layout of an object,
+  whatever refers to it, which no answer says. An application refuses the delete of the Lightning page it assigns, and
+  lets a tab it shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that
+  sends an outbound message breaks when the message is deleted.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

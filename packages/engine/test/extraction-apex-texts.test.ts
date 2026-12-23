@@ -936,8 +936,8 @@ describe('a text of Apex', () => {
     expect(put.places[0]).toEqual({ line: 1, column: 2 });
     expect(put.places[7]).toEqual({ line: 2, column: 7 });
     expect(put.filled).toEqual([
-      { start: 7, end: 21, at: { line: 2, column: 7 }, quoted: false, named: true },
-      { start: 35, end: 36, at: { line: 4, column: 3 }, quoted: false, named: false },
+      { start: 7, end: 21, at: { line: 2, column: 7 }, quoted: false, named: true, others: false, given: false },
+      { start: 35, end: 36, at: { line: 4, column: 3 }, quoted: false, named: false, others: false, given: false },
     ]);
   });
 

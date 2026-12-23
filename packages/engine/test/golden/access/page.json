@@ -23,7 +23,7 @@
       "name": "Billing_Clerk",
       "file": "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml",
       "access": null,
-      "line": 39,
+      "line": 50,
       "column": 19,
       "groups": [],
       "package": null
