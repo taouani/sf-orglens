@@ -6,6 +6,8 @@
   [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), with the choices the author made in it, which the maintainer can strike)
 - Changed by: [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md), in the point on a mode in a search: the reader repairs `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search, which Salesforce compiles, and the search runs as its mode says
 - Corrected by: part D of work package 7 of the [Phase 4 plan](../plans/phase-4.md), in point 5: the records that `getRecords()` gives are of the object of the records the call was handed, also without a cast. The record had left it out, and the count of the public codebases found DML on such records that wrote no object
+- Changed by: [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 7: a word of `WITH` that the
+  method writes is marked in its file also where the method cannot read the query without what the call gives
 
 ## Context
 

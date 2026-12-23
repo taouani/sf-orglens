@@ -18,7 +18,9 @@
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 4: a later round of a loop is
   read, so a list that it changes gives the items it holds then, and no longer also a part that is not known; and
   [0233](0233-a-call-says-that-it-gives-more-names-than-are-followed.md), in point 3: a call that gives a list of more
-  names than are followed says that there are others
+  names than are followed says that there are others; and
+  [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 3: a parameter in what `String.join`
+  puts between the items is what the call gives
 
 ## Context
 

@@ -256,11 +256,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   uses. A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
   known. What a method of the snapshot does with a text it is handed as a `String` is read again at each call of it,
   with the text the call gives, and the call reports the names its own characters make (decision record 0091). Of a
-  query or a search it reports each name of which it gives a part or that stands behind a relationship, an alias or an
-  object it gives, and every name where the method cannot read the query without what the call gives (`withoutGiven`,
-  `behind`, decision record 0234). A method that only calls of the snapshot reach, and no call on a value of no known
-  class can reach, says nothing of such a parameter, but still of what it does not
-  know itself; a method that calls itself, also through others, keeps what it says. A call on a value reaches no static
+  query or a search it reports each name and each warning that the method does not report itself, which the analysis
+  asks of the method (`sayingOf`, decision record 0234). A method that only calls of the snapshot reach, and no call on
+  a value of no known class can reach, says nothing of such a parameter, but still of what it does not know itself; a
+  method that calls itself, also through others, keeps what it says. A call on a value reaches no static
   method, a call of no known class reaches a private one only from code of the same outermost class, unless it is
   `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where one extends
   or implements a type of that name or has that name (decision record 0156). A text that a method makes or gives back
