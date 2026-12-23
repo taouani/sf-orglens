@@ -218,7 +218,7 @@ interface VarInfo {
 
 /**
  * A variable of a class that holds a list or a set of texts, or a map of texts to such lists, and that only the code of
- * the file of the class fills, in ways the resolver sees (decision record 0233).
+ * the file of the class fills, in ways the resolver sees (decision record 0235).
  */
 interface HeldVar {
   /** Its number, which stands for it in a text (`Piece.variable`). */
@@ -456,7 +456,7 @@ interface Value {
     readonly of: FollowedMap;
     readonly lists: readonly InMap[] | null;
   };
-  /** The variable of a class this is, where only the code of its class fills it (decision record 0233). */
+  /** The variable of a class this is, where only the code of its class fills it (decision record 0235). */
   readonly held?: HeldVar;
   /** What `get` of a map that such a variable holds gives: the list of the key, of which the texts are given. */
   readonly inHeld?: { readonly of: HeldVar; readonly key: Texts };
@@ -1105,7 +1105,7 @@ const READS_A_LIST: ReadonlySet<string> = new Set(['contains', 'containsall', 'g
 
 /**
  * The methods of a list or a set, and of a map, that take items out of it or put them in another order. What a variable
- * of a class holds is every item that any member puts in it, so they change nothing of it (decision record 0233).
+ * of a class holds is every item that any member puts in it, so they change nothing of it (decision record 0235).
  */
 const TAKES_OUT: ReadonlySet<string> = new Set(['clear', 'remove', 'removeall', 'retainall', 'sort']);
 
@@ -1138,7 +1138,7 @@ const isNewList = (expr: Expr | undefined): boolean =>
  * or handed on and changed, where the resolver does not see it, so its items are not followed. The use of a name that
  * holds no list says nothing, so this is only ever too careful. Where `gives` is true, `return` of a list only reads it
  * (decision record 0230). `params` are the types of the parameters of the body, by folded name. `own` are the types of
- * the variables of the class that are asked about (decision record 0233): `this.names` is one of them too.
+ * the variables of the class that are asked about (decision record 0235): `this.names` is one of them too.
  */
 function listsLetGo(
   bodies: readonly (Stmt | Expr | undefined)[],
@@ -1814,7 +1814,7 @@ type Sink =
   | { readonly k: 'credential' }
   /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
   | { readonly k: 'kept'; readonly variable: ComponentKey }
-  /** What the member puts into a variable of a class, by its number, under the key `of` of a map (record 0233). */
+  /** What the member puts into a variable of a class, by its number, under the key `of` of a map (record 0235). */
   | { readonly k: 'put'; readonly variable: number; readonly of?: string }
   /**
    * A query or a search, with the mode the method's call of `Database` or `Search` gives it, the nearest check of each
@@ -1871,7 +1871,7 @@ interface Worked {
   readonly unknownCalls: ReadonlySet<string>;
   /** What the method leaves in each list or map it is handed and fills, by the place of the parameter (record 0231). */
   readonly fills: ReadonlyMap<number, Left>;
-  /** What the member puts into variables of classes, where its calls have no say in it (decision record 0233). */
+  /** What the member puts into variables of classes, where its calls have no say in it (decision record 0235). */
   readonly puts: readonly Put[];
 }
 
@@ -2560,7 +2560,7 @@ class Resolver implements ApexResolver {
    * class, or for a name alone a class around it, declares a method of that name and number of arguments, or on a class
    * of the snapshot that declares one. A call on anything else, such as a value, can run a method that the snapshot does
    * not hold, and a name that a variable, a parameter or a variable of the class holds is no class. `addAll` of a list or
-   * a set that a variable of the class is copies the items of the list it is given (decision record 0233). `params` are
+   * a set that a variable of the class is copies the items of the list it is given (decision record 0235). `params` are
    * the folded names of the parameters of the member that makes the call.
    */
   private handedOn(holder: ClassInfo, params: ReadonlySet<string>): HandedOn {
@@ -7697,7 +7697,7 @@ class Resolver implements ApexResolver {
   // ------------------------------------------------------- the variables of classes
 
   /**
-   * The variable of a class whose items the resolver follows (decision record 0233): a list or a set of texts, or a map
+   * The variable of a class whose items the resolver follows (decision record 0235): a list or a set of texts, or a map
    * of texts to such lists, that only the code of the file of the class can change, in ways that are followed of a
    * variable of a member (decision records 0180, 0217 and 0231). `undefined` for any other.
    */
@@ -7917,7 +7917,7 @@ class Resolver implements ApexResolver {
 
   /**
    * Notes what a member puts into a variable of a class, under a key of a map where `key` is given (decision record
-   * 0233). What holds a parameter of the member, or is made under a condition on one, its calls say: it is kept for
+   * 0235). What holds a parameter of the member, or is made under a condition on one, its calls say: it is kept for
    * them, as any use of such a text.
    */
   private put(held: HeldVar, key: Texts | undefined, list: Texts | undefined, at: Name | undefined): void {
@@ -7944,7 +7944,9 @@ class Resolver implements ApexResolver {
   /**
    * Everything the code puts into a variable of a class, and whether it can hold something else too: what each member of
    * its file does, and each call of a method of the file that says what the method puts there. Where not every call of
-   * the method is known, what it puts there counts with what the calls say left open.
+   * the method is known, what it puts there counts with what the calls say left open. So it does where code of another
+   * file calls the method, unless the variable is static: each such call can be of another object, and what one object
+   * holds says nothing of what another one does.
    */
   private putsInto(variable: number): { readonly puts: readonly Put[]; readonly open: boolean } {
     const unit = this.heldById[variable]?.member.owner.unit;
@@ -7962,22 +7964,27 @@ class Resolver implements ApexResolver {
     for (const { id, member } of this.heldVars.get(unit)?.values() ?? []) {
       all.set(id, { puts: [], open: member.field?.static !== true && this.isOfJson(member.owner) });
     }
+    const isStatic = (variable: number): boolean => this.heldById[variable]?.member.field?.static === true;
+    const isOfUnit = (key: ComponentKey): boolean => this.members.get(key)?.holder.unit === unit;
     const queue = [...this.membersOf(unit)];
     const met = new Set<ComponentKey>();
     for (const key of queue) {
       if (met.has(key)) continue;
       met.add(key);
       const worked = this.work(key);
-      for (const put of worked?.puts ?? []) all.get(put.variable)?.puts.push(put);
+      const counts = (variable: number): boolean => all.has(variable) && (isOfUnit(key) || isStatic(variable));
+      for (const put of worked?.puts ?? []) if (counts(put.variable)) all.get(put.variable)?.puts.push(put);
       const method = this.methods.get(key);
-      const uses = worked?.uses.filter(({ sink }) => sink.k === 'put' && all.has(sink.variable)) ?? [];
+      const uses = worked?.uses.filter(({ sink }) => sink.k === 'put' && counts(sink.variable)) ?? [];
       if (uses.length === 0 || method === undefined) continue;
-      queue.push(...this.callersOf(method.name));
-      if (this.covered(method)) continue;
+      const callers = this.callersOf(method.name);
+      queue.push(...callers);
+      const isCovered = this.covered(method);
+      const ofUnit = callers.every((one) => isOfUnit(one) || this.work(one)?.calls.has(method) === false);
       const asHeld: HeldLists = (one, of) =>
         of !== undefined && paramOfKey(of) !== undefined ? undefined : [heldList(one, of)];
       for (const { sink, name, slots } of uses) {
-        if (sink.k !== 'put') continue;
+        if (sink.k !== 'put' || (isCovered && (ofUnit || isStatic(sink.variable)))) continue;
         const [keys, list = NOTHING] = slots.map((slot) =>
           slot === undefined ? undefined : usedAt(slot, name.at, [], [], undefined, asHeld),
         );

@@ -2902,8 +2902,9 @@ describe('the resolver of Apex', () => {
       // Items that are not known stand where the list enters the query, as the list did before.
       '19:70 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '19:88 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      // A constant list that other code adds to is not followed.
-      '20:72 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      // A constant list that only the code of its class adds to holds what any of it adds (decision record 0235).
+      '20:72 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '20:72 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
       '20:95 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
       // A list holds what a method adds that it is handed to (decision record 0231).
       '21:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',

@@ -1,6 +1,6 @@
 /**
  * What a variable of a class holds that only the code of its class fills: a list or a set of texts, or a map of texts
- * to such lists (decision record 0233).
+ * to such lists (decision record 0235).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
@@ -60,7 +60,7 @@ describe('a list or a set that a variable of a class holds', () => {
     });
   });
 
-  it('holds what the calls of a method give it, also from another file, and what they choose', () => {
+  it('holds what the calls of a method give it, of a static variable also from another file, and what they choose', () => {
     expect(
       fieldsRead(
         [
@@ -69,20 +69,31 @@ describe('a list or a set that a variable of a class holds', () => {
           'Set<String> copied;',
           'List<String> other = new List<String>();',
           'public void take(String name) { all.add(name); }',
+          'static List<String> shared = new List<String>();',
+          'public static void share(String name) { shared.add(name); }',
           'void hand(String name) { onward(name); }',
           "void onward(String name) { some.add(name + '__c'); }",
           'void copy(List<String> names) { copied = new Set<String>(names); copied.addAll(names); }',
           "void choose(String kind) { if (kind == 'warm') other.add('Red__c'); else other.add('Blue__c'); }",
-          "void go() { take('Red__c'); hand('Green'); copy(new List<String>{ 'Grey__c' }); choose('warm'); }",
+          "void go() { take('Red__c'); share('Red__c'); hand('Green'); copy(new List<String>{ 'Grey__c' }); choose('warm'); }",
           read('ofall', 'all'),
+          read('ofshared', 'shared'),
           read('ofsome', 'some'),
           read('ofcopied', 'copied'),
           read('ofother', 'other'),
         ],
-        { Deeper: ['public class Deeper {', "    void go(Sorter one) { one.take('Blue__c'); }", '}'] },
+        {
+          Deeper: [
+            'public class Deeper {',
+            "    void go(Sorter one) { one.take('Blue__c'); Sorter.share('Blue__c'); }",
+            '}',
+          ],
+        },
       ),
     ).toEqual({
-      ofall: ['blue', 'red'],
+      // Another file gives it to an object of its own, which can be another one than the object that reads it.
+      ofall: ['(a field that is not known)', 'red'],
+      ofshared: ['blue', 'red'],
       ofsome: ['green'],
       ofcopied: ['grey'],
       ofother: ['red'],

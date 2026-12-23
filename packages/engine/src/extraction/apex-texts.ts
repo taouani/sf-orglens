@@ -106,7 +106,7 @@ type Piece = (
       readonly key?: string;
       /**
        * The list that a variable of a class holds, by the number of the variable, where a member is worked out for its
-       * callers (decision record 0233): what it holds is known once every member that fills it was worked out.
+       * callers (decision record 0235): what it holds is known once every member that fills it was worked out.
        */
       readonly variable?: number;
       readonly of: HoleOf;
@@ -234,7 +234,7 @@ export const heldList = (variable: number, key?: string): Text => [
 ];
 
 /**
- * What the list of a variable of a class is where a text is used (decision record 0233), of the variable of a number and
+ * What the list of a variable of a class is where a text is used (decision record 0235), of the variable of a number and
  * of a key of it: `null` where the map holds no list of the key, and `undefined` where it is not known. `given` says
  * what the call gives a parameter, which the key can be.
  */
@@ -1234,7 +1234,7 @@ export function usedAt(
     return fill;
   };
   const lists = new Map<string, Texts | null | undefined>();
-  /** The list of a variable of a class (decision record 0233), worked out once where the call has no say in the key. */
+  /** The list of a variable of a class (decision record 0235), worked out once where the call has no say in the key. */
   const heldBy = (variable: number, key: string | undefined, argOf: (param: number) => Given | undefined) => {
     if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
     const id = JSON.stringify([variable, key]);

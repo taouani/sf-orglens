@@ -1,5 +1,5 @@
 /**
- * What the variables of classes hold (decision record 0233): a list or a set of texts, or a map of texts to such lists,
+ * What the variables of classes hold (decision record 0235): a list or a set of texts, or a map of texts to such lists,
  * that only the code of its class fills.
  *
  * A variable keeps what one member of the class puts into it while the others run, in an order that nothing says. So
