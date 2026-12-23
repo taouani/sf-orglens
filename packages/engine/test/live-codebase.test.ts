@@ -6,7 +6,7 @@
  * The fixture project stands in for the codebase, in a Git repository of the test.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -690,6 +690,29 @@ describe('the step "codebases"', () => {
     expect(lines.slice(late + 1)).toEqual(['After N s: the scratch org is deleted.']);
     expect(asked.removed).toHaveLength(1);
     expect(readdirSync(options.tmp)).toEqual([]);
+  });
+
+  it('gives the second login to the Dev Hub the key file of the library before it logs in', async () => {
+    const { orgs, asked } = standIns();
+    const { log } = collected();
+    /** The key file of the home folder at each login with the key of the Dev Hub. */
+    const keys: (string | null)[] = [];
+    const file = (): string => join(homedir(), '.sfdx', 'key.json');
+    hub.intercept = (request) => {
+      if (request.path === '/services/oauth2/token')
+        keys.push(existsSync(file()) ? readFileSync(file(), 'utf8') : null);
+      return undefined;
+    };
+    let kept: string | undefined;
+    const remove: ScratchOrgs['remove'] = (session, username) => {
+      kept = readFileSync(file(), 'utf8');
+      return orgs.remove(session, username);
+    };
+    await crossCheckCodebase(log, 'billing-sfdx', stepOptions({ ...orgs, remove }));
+    expect(log.failed).toBe(false);
+    expect(keys).toEqual([null, kept]);
+    // The second login worked: the delete was asked for with a session of its own.
+    expect(asked.sessions[1]).not.toBe(asked.sessions[0]);
   });
 
   it('fails where the analysis missed a reference Salesforce reports, and names it as a pair of the codebase', async () => {
