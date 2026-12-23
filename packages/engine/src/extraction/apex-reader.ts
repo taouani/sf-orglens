@@ -606,6 +606,10 @@ function statement(node: Node): Stmt {
     }
     case 'throw_statement':
       return { kind: 'throw', expr: expression(kids(node)[0]) };
+    case 'break_statement':
+      return { kind: 'break' };
+    case 'continue_statement':
+      return { kind: 'continue' };
     case 'run_as_statement':
       return { kind: 'runas', args: expressions(kids(field(node, 'user'))), block: block(one(node, 'block')) };
     default:

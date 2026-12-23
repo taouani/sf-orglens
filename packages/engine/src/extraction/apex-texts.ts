@@ -91,6 +91,8 @@ type Piece = (
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
+      readonly own?: true;
       /**
        * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
        * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
@@ -245,7 +247,8 @@ export function holePlaces(texts: Texts): { readonly args: Pos[]; readonly other
   const others: Pos[] = [];
   for (const text of texts) {
     for (const piece of text) {
-      if (piece.k === 'hole' && piece.at !== undefined) (piece.arg === undefined ? others : args).push(piece.at);
+      if (piece.k === 'hole' && piece.own !== true && piece.at !== undefined)
+        (piece.arg === undefined ? others : args).push(piece.at);
     }
   }
   return { args, others };
@@ -291,6 +294,17 @@ export function placed(texts: Texts, at: Pos | undefined): Texts {
 }
 
 /**
+ * The texts that a call at `from` is given, whose argument stands at `to`: what stands at the call, as what the same
+ * call gave back in an earlier round of a loop does, stands at the argument, and is not taken for what the method that
+ * is called says itself (decision record 0232).
+ */
+export function movedTo(texts: Texts, from: Pos, to: Pos | undefined): Texts {
+  const stands = ({ at }: Piece): boolean => at?.line === from.line && at.column === from.column;
+  if (to === undefined || !texts.some((text) => text.some(stands))) return texts;
+  return texts.map((text) => text.map((piece) => (stands(piece) ? { ...piece, at: to } : piece)));
+}
+
+/**
  * The texts of an item of a list as the list keeps them (decision record 0180): the characters of a literal of the
  * member that is read stay at their columns, and any other character, and a part that is not known that is no
  * parameter, loses its place, to stand where the text that `String.join` makes of the list enters another text.
@@ -323,11 +337,11 @@ const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && pie
  * with `ITEM` before each of its items, so that an empty text is a list of no item and `[ITEM]` one of an empty item.
  */
 export function appended(list: Texts, item: Texts): Texts {
-  return joined(
-    list,
-    distinct(item).map((text): Text => [ITEM, ...text]),
-  );
+  return joined(list, asItem(item));
 }
+
+/** The texts of an item, each as a list that holds it alone. */
+export const asItem = (item: Texts): Texts => distinct(item).map((text): Text => [ITEM, ...text]);
 
 /**
  * A list of texts with the items of the list `more` after its own (decision record 0180). A text of `more` that holds
@@ -335,8 +349,11 @@ export function appended(list: Texts, item: Texts): Texts {
  * (`distinct`), is one item that is not known.
  */
 export function appendedAll(list: Texts, more: Texts): Texts {
-  return joined(list, distinct(more).map(asItems));
+  return joined(list, asLists(more));
 }
+
+/** The ways of a list, each as it stands after the items of another list. */
+export const asLists = (more: Texts): Texts => distinct(more).map(asItems);
 
 /** A way of a list as it stands after the items of another list. */
 const asItems = (text: Text): Text => (text.length === 0 || isItem(text[0]) ? text : [ITEM, ...text]);
@@ -354,6 +371,47 @@ function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[
   const [before = [], ...items] = parts;
   return { before, items };
 }
+
+/** The keys of texts that were asked for. Nothing changes a text once it is made. */
+const ITEM_KEYS = new WeakMap<Text, string>();
+const TEXT_KEYS = new WeakMap<Text, string>();
+
+/** What tells a text apart, with the conditions it is made under. */
+export function itemKey(text: Text): string {
+  const written = ITEM_KEYS.get(text);
+  if (written !== undefined) return written;
+  const key = JSON.stringify([textKey(text), conditionsOf(text).map(conditionKey).sort()]);
+  ITEM_KEYS.set(text, key);
+  return key;
+}
+
+/** What tells a text apart: its pieces, whatever the conditions it is made under. */
+export function textKey(text: Text): string {
+  const written = TEXT_KEYS.get(text);
+  if (written !== undefined) return written;
+  const key = JSON.stringify(bare(text));
+  TEXT_KEYS.set(text, key);
+  return key;
+}
+
+/**
+ * Stands for the text of a variable in what an assignment in a loop gives the variable, as in `text = text + part`
+ * (decision record 0232), so that what the assignment adds is told from what the variable held.
+ */
+export const OWN: Text = [{ k: 'hole', at: undefined, of: 'text', own: true }];
+
+/** Where the text of the variable stands first in a text that an assignment makes of it (`OWN`). */
+export function ownIn(text: Text): { readonly at: Pos | undefined } | undefined {
+  return text.find((piece) => piece.k === 'hole' && piece.own === true);
+}
+
+/** The words of a query or a search that name nothing. */
+export const QUERY_WORDS: ReadonlySet<string> = new Set([
+  ...['all', 'and', 'asc', 'by', 'desc', 'else', 'end', 'excludes', 'false', 'fields', 'find', 'first', 'for', 'from'],
+  ...['group', 'having', 'in', 'includes', 'last', 'like', 'limit', 'not', 'null', 'nulls', 'offset', 'or', 'order'],
+  ...['returning', 'rows', 'scope', 'security_enforced', 'select', 'system_mode', 'then', 'true', 'typeof', 'update'],
+  ...['user_mode', 'using', 'when', 'where', 'with'],
+]);
 
 /**
  * A piece that stands before the items of a list, as it stands for what `how` makes of the list (decision record 0219):
@@ -416,12 +474,18 @@ function unconditioned(piece: Piece): Piece {
   return conditions === undefined ? piece : rest;
 }
 
-/** A text without the conditions of its pieces. */
-const bare = (text: Text): Text => text.map(unconditioned);
+/** The texts without the conditions of their pieces that were asked for: a value that is cut again asks for them again. */
+const BARE = new WeakMap<Text, Text>();
 
-/** What tells texts apart: their pieces, without the conditions under which they are made. */
-const keyOf = (text: Text): string =>
-  JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
+/** A text without the conditions of its pieces. */
+function bare(text: Text): Text {
+  if (text.every((piece) => piece.under === undefined)) return text;
+  const known = BARE.get(text);
+  if (known !== undefined) return known;
+  const without = text.map(unconditioned);
+  BARE.set(text, without);
+  return without;
+}
 
 /** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
 const CONDITION_KEYS = new WeakMap<Condition, string>();
@@ -549,7 +613,7 @@ function holdsFor(condition: Condition, value: string): boolean {
 }
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
-const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
+export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
 
 /** Whether the texts are the first of more than are followed. */
 export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
@@ -561,31 +625,31 @@ const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === 
  * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
  * metadata holds and without the conditions. The texts that the records of a custom metadata type hold in one field,
  * read at one place, are of one form, with whatever stands around them. A text that holds no such characters is alone
- * of its form. `key` is what tells the text apart (`keyOf`).
+ * of its form. `key` is what tells the text apart (`textKey`).
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
     ? JSON.stringify(text.map((piece) => (isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece))))
     : key;
 
-/** What tells the texts of one value apart (`keyOf`), and their forms (`formOf`). */
+/** What tells the texts of one value apart (`textKey`), and their forms (`formOf`). */
 interface Telling {
   readonly keyOf: (text: Text) => string;
   readonly formOf: (text: Text, key: string) => string;
 }
 
 /** The texts of a value of few are told apart by their pieces as they are written. */
-const WRITTEN: Telling = { keyOf, formOf };
+const WRITTEN: Telling = { keyOf: textKey, formOf };
 
 /**
  * What tells the texts of a value of many apart (decision record 0220). Such texts are made of the same pieces for the
  * most part, as the texts that follow one another after each of what the records of a type hold: each piece is read
- * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `keyOf`
+ * once and numbered, and a text is told by the numbers of its pieces. Two texts have the same numbers where `textKey`
  * gives them the same key, and two forms where `formOf` gives them the same form. The numbers hold for the texts that
  * are read with them, and for no others.
  */
 class Numbered implements Telling {
-  /** The number of each piece that differs, by what `keyOf` writes of it. */
+  /** The number of each piece that differs, by what `textKey` writes of it. */
   private readonly numbers = new Map<string, number>();
   /** The number of each piece that was read, without its conditions. */
   private readonly pieces = new Map<Piece, number>();
@@ -1612,7 +1676,8 @@ function fillerOf(
     return /[A-Za-z]_N_[A-Za-z_]*\s*:\s*$/i.test(before) ? value('0') : value(name);
   }
   const atEnd = after.trim() === '';
-  if (/^[A-Za-z0-9_]/.test(after)) return { filler: name, named: true };
+  // A part of a name, or the relationship in front of the dot of a path.
+  if (/^[A-Za-z0-9_.]/.test(after)) return { filler: name, named: true };
   if (/[A-Za-z0-9_]$/.test(before)) {
     if (SELECTED.test(before)) return { filler: `, ${name}`, named: true };
     if (atEnd && !NEEDS_MORE.has(word)) return { filler: '', named: true };

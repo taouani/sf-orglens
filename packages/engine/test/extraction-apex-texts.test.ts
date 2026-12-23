@@ -17,6 +17,7 @@ import {
   escaped,
   formatted,
   heldText,
+  holePlaces,
   holeText,
   itemsOf,
   joined,
@@ -27,7 +28,10 @@ import {
   MOST_PIECES,
   MOST_TEXTS,
   nameIn,
+  movedTo,
   ofEveryRound,
+  OWN,
+  ownIn,
   paramList,
   placed as placedAt,
   reshaped,
@@ -136,6 +140,32 @@ describe('a text of Apex', () => {
     // Where the member is reported, the list is a parameter its calls may give, as a text of the parameter is.
     expect(separated([argList(0)], comma).map(shown)).toEqual(['?']);
     expect(itemsOf([argList(1)])).toEqual([argText('text', 1)]);
+  });
+
+  it('says where the text of a variable stands in what it is given (decision record 0232)', () => {
+    const red = literalText({ line: 1, column: 1 }, 'Red__c');
+    expect(ownIn(red)).toBeUndefined();
+    const place = { line: 1, column: 20 };
+    const [own] = placedAt([[...OWN, ...red]], place);
+    expect(ownIn(own ?? [])).toMatchObject({ at: place });
+    // It is no part that is not known.
+    expect(holePlaces([own ?? []])).toEqual({ args: [], others: [] });
+  });
+
+  it('stands at the argument where a call gives what the same call gave back (decision record 0232)', () => {
+    const [call, arg] = [
+      { line: 4, column: 8 },
+      { line: 4, column: 20 },
+    ];
+    const own = literalText({ line: 2, column: 1 }, 'Red__c');
+    const back: Text = [...wordText(call, 'Blue__c'), ...holeText(call, 'text')];
+    const [moved, kept] = movedTo([back, own], call, arg);
+    expect(moved?.map(({ at }) => at)).toEqual([arg, arg]);
+    expect(kept).toEqual(own);
+    // Where nothing stands at the call, or the argument has no place, the texts are the same ones.
+    const texts = [own];
+    expect(movedTo(texts, call, arg)).toBe(texts);
+    expect(movedTo([back], call, undefined)).toEqual([back]);
   });
 
   it('stands where a member uses it, when it is a constant or what a method gives, with what the call gives', () => {

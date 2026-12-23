@@ -9,7 +9,10 @@
 - Changes: [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in point 8: a map of texts to lists of
   texts is followed where this record says so
 - Changed by: [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 1 and 5: a map handed by its name
-  to a method of the snapshot that only reads or fills it is still followed, and so is one that a method is handed
+  to a method of the snapshot that only reads or fills it is still followed, and so is one that a method is handed; and
+  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 3: a loop is read again where a later
+  round finds more in a list of the map, so the rule for an `add` that finds no list is gone, and a `String.join` in the
+  loop holds what an earlier round added after it
 
 ## Context
 

@@ -14,8 +14,10 @@
   texts is followed where that record says so; and [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in
   points 2 and 8: a call of a method of the snapshot that only reads a list does not let it go, and the variable of a
   loop through a list that is followed holds each item; and
-  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in point 3: a list is kept as at most
-  16 forms of texts, and as at most 1,024 texts of one form, as a list that a loop fills with a field of each record
+  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in point 3: a list is kept as at most 16
+  forms of texts, and as at most 1,024 texts of one form, as a list that a loop fills with a field of each record; and
+  [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 3: a loop is read again where a later
+  round finds more items in a list
 
 ## Context
 

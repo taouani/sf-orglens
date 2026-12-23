@@ -169,6 +169,7 @@ export type Stmt =
       readonly as: Name | undefined;
     }
   | { readonly kind: 'runas'; readonly args: readonly Expr[]; readonly block: Stmt }
+  | { readonly kind: 'break' | 'continue' }
   | { readonly kind: 'other' };
 
 /** One `when` of a `switch`. `when else` has neither a binding nor values. */

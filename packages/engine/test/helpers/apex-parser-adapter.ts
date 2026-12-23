@@ -27,6 +27,7 @@ import {
   AssignExpressionContext,
   BlockContext,
   BoundExpressionContext,
+  BreakStatementContext,
   CastExpressionContext,
   CatchClauseContext,
   ClassBodyContext,
@@ -36,6 +37,7 @@ import {
   ComparisonOperatorContext,
   CondExpressionContext,
   ConstructorDeclarationContext,
+  ContinueStatementContext,
   CreatedNameContext,
   CreatorContext,
   DeleteStatementContext,
@@ -779,6 +781,8 @@ function statement(wrapper: StatementContext | undefined): Stmt {
     const value = one(ctx, ExpressionContext);
     return { kind: 'return', expr: value === undefined ? undefined : expression(value) };
   }
+  if (ctx instanceof BreakStatementContext) return { kind: 'break' };
+  if (ctx instanceof ContinueStatementContext) return { kind: 'continue' };
   if (ctx instanceof ThrowStatementContext) return { kind: 'throw', expr: expression(one(ctx, ExpressionContext)) };
   if (ctx instanceof RunAsStatementContext) {
     return { kind: 'runas', args: expressions(one(ctx, ExpressionListContext)), block: block(one(ctx, BlockContext)) };

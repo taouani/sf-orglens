@@ -10,6 +10,8 @@
   adds to is followed too, and so is a call that hands such a list on; and
   [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md), in points 1 and 5: a map of lists that a method is
   handed is followed, and a call that hands it on does not let it go where the method only reads or fills it
+- Changed by: [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 8: what a later
+  round of a loop finds, and what a `break` or a `continue` leaves, is followed
 
 ## Context
 
