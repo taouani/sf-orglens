@@ -538,6 +538,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
 
 /** A key as an answer holds it. The engine hands keys out, and takes none that a client made. */
 type Key = Engine.ImpactReport['notCovered']['notListed'][number]['refersTo'];
+/** The line below the components the org did not list where one of them is an email template. */
+const PRIVATE_FOLDER =
+  'Salesforce does not hand out an email template in the private folder of a user. Look at such a template in Salesforce, or move it to a public or shared folder and take a new snapshot.';
 const PARCEL = 'CustomObject:parcel__c' as Key;
 const WEIGHT = 'CustomField:parcel__c.weight__c' as Key;
 
@@ -602,13 +605,14 @@ describe('the components the org did not list, which only the Dependency API nam
       'Salesforce reports 3 components that the org did not list and that refer to a component of the answer.',
     );
     const at = lines.findIndex((line) => line.startsWith('Salesforce reports that 3 components'));
-    expect(lines.slice(at - 1, at + 5)).toEqual([
+    expect(lines.slice(at - 1, at + 6)).toEqual([
       '',
       'Salesforce reports that 3 components the org did not list refer to a component of the answer. The snapshot does not hold them, so nothing of them was read and they are no results. Salesforce may report only a part of what such a component refers to:',
       'TYPE               NAME                 REFERS TO',
       'CustomApplication  Ledger               CustomObject:parcel__c',
       'EmailTemplate      Receipt_Note         CustomField:parcel__c.weight__c, and 1 more',
       'EmailTemplate      tint__Reminder_Note  CustomObject:parcel__c',
+      PRIVATE_FOLDER,
     ]);
     const json = await orglensJson(dir, ['impact', 'Parcel__c']);
     expect(json).toMatchObject({
@@ -616,12 +620,22 @@ describe('the components the org did not list, which only the Dependency API nam
       data: { complete: false, mayMiss: true, notCovered: engineState.notListed },
     });
 
+    // Only an email template can be in the private folder of a user.
+    engineState.notListed = {
+      notListed: [{ type: 'CustomApplication', name: 'Ledger', refersTo: PARCEL }],
+      notListedCutOff: [],
+    };
+    const application = (await orglens(dir, ['impact', 'Parcel__c'])).stdout.split('\n');
+    expect(application).toContain('CustomApplication  Ledger  CustomObject:parcel__c');
+    expect(application).not.toContain(PRIVATE_FOLDER);
+
     // One alone, in the singular, and that Salesforce may report more of its type.
     engineState.notListed = {
       notListed: [{ type: 'EmailTemplate', name: 'Receipt_Note', refersTo: PARCEL }],
       notListedCutOff: ['EmailTemplate'],
     };
     const one = (await orglens(dir, ['impact', 'Parcel__c'])).stdout.split('\n');
+    expect(one).toContain(PRIVATE_FOLDER);
     expect(one.find((line) => line.startsWith('The answer is not complete'))).toContain(
       'Salesforce reports 1 component that the org did not list and that refers to a component of the answer, and it may report more of them.',
     );
@@ -644,7 +658,8 @@ describe('the components the org did not list, which only the Dependency API nam
     const many = (await orglens(dir, ['impact', 'Parcel__c'])).stdout.split('\n');
     expect(many.filter((line) => line.startsWith('EmailTemplate  Note_'))).toHaveLength(50);
     expect(many).toContain('EmailTemplate  Note_49  CustomObject:parcel__c');
-    expect(many).toContain('3 more components: --json has all of them.');
+    const more = many.indexOf('3 more components: --json has all of them.');
+    expect(many[more + 1]).toBe(PRIVATE_FOLDER);
     expect((await orglensJson(dir, ['impact', 'Parcel__c'])).data).toMatchObject({
       notCovered: { notListed },
     });

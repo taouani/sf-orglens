@@ -2,9 +2,11 @@ What refers to CustomField:account.credit_limit__c (Account.Credit_Limit__c), in
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 27 components refer to it, 14 of them directly.
+The direct ones, by type: 3 ApexClass with 3 members, 1 CustomField, 1 CustomMetadata, 2 Flow with 2 elements, 1 PermissionSet, 1 ValidationRule.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                            TEST  PACKAGE  CONFIDENCE  KIND        REFERS TO                                               WHERE
 1      ApexClass:invoiceservice                                             no    none     confirmed   reads       CustomField:account.credit_limit__c                     force-app/main/default/classes/InvoiceService.cls:36

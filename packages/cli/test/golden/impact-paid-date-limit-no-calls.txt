@@ -2,11 +2,13 @@ What refers to CustomField:invoice__c.paid_date__c (Invoice__c.Paid_Date__c), in
 The answer is not complete: --limit 20 leaves out 8 of the 29 components it found, and 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 29 components refer to it. The answer lists 21, by depth and then by key, of which 17 refer to it directly, and leaves out 8.
+Those it lists that are direct, by type: 6 ApexClass with 6 members, 1 Flow with 1 element, 1 PermissionSet, 1 ValidationRule, 1 WorkflowRule.
 That is 1 more than --limit 20: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 2 of the 21 it lists are tests, in 1 test class, and TEST marks them.
 4 of the 21 it lists are reached through a call: on the chain the answer shows from each to the component, a call or a start of other code comes before the reference that names the component. --no-calls leaves them out of the table.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND    REFERS TO                            WHERE
 1      ApexClass:invoiceaccess                                                             no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceAccess.cls:27

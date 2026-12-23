@@ -1488,6 +1488,36 @@ function notListedByComponent(
   return [...components.values()];
 }
 
+/** What the text calls the parts of a component that an answer lists beside it, by the type of the component. */
+const PARTS: ReadonlyMap<string, readonly [one: string, many: string]> = new Map([
+  ['Flow', ['element', 'elements']],
+  ['ApexClass', ['member', 'members']],
+  ['ApexTrigger', ['member', 'members']],
+]);
+
+/**
+ * How many results there are of each type, by the name of the type: "2 ApexClass with 3 members, 1 Layout". The
+ * members of a class and the elements of a flow are counted apart from it, so that the numbers add up to the results.
+ */
+function byType(results: readonly ImpactReport['results'][number][]): string {
+  const types = new Map<string, { whole: number; parts: number }>();
+  for (const { type, key } of results) {
+    const counted = types.get(type) ?? { whole: 0, parts: 0 };
+    if (PARTS.has(type) && key.includes('#')) counted.parts += 1;
+    else counted.whole += 1;
+    types.set(type, counted);
+  }
+  return [...types]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([type, { whole, parts }]) => {
+      const [one, many] = PARTS.get(type) ?? ['part', 'parts'];
+      const ofParts = count(parts, one, many);
+      if (parts === 0) return `${String(whole)} ${type}`;
+      return whole === 0 ? `${ofParts} of ${type}` : `${String(whole)} ${type} with ${ofParts}`;
+    })
+    .join(', ');
+}
+
 /** The table of the results of an answer that the text shows, with the reference each is found by. */
 function resultsTable(shown: readonly ImpactReport['results'][number][], incoming: boolean): string[] {
   // The package of a result is shown where one the table shows is of a package, and whether it is a test where one is.
@@ -1651,6 +1681,11 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
       `It refers to ${count(results.length, 'component', 'components')}, ${direct === results.length ? 'directly' : `to ${String(direct)} of them directly`}.`,
     );
   }
+  // Which types the nearest results are of, so that a few of one type are not missed in a long table.
+  const nearest = results.filter((result) => result.depth === 1);
+  if (new Set(nearest.map((result) => result.type)).size > 1) {
+    lines.push(`${limited ? 'Those it lists that are direct' : 'The direct ones'}, by type: ${byType(nearest)}.`);
+  }
   // What the change does to them, of all the answer found (decision record 0122).
   lines.push(...verdictLines(report));
   if (failOn !== undefined) lines.push(gateLine(failOn, breaching(report.verdicts, failOn)));
@@ -1748,6 +1783,11 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
   if (fromParts.some((result) => !result.reference.from.startsWith('Flow:'))) {
     lines.push(
       'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
+    );
+  }
+  if (shown.length > 1) {
+    lines.push(
+      `The table is sorted by ${report.change === null ? 'depth and then by component' : 'verdict, the strongest first, then by depth and then by component'}.`,
     );
   }
   if (shown.length > 0) lines.push('', ...resultsTable(shown, incoming));
@@ -1907,6 +1947,11 @@ function notCoveredLines(
     if (shown.length < notListed.length) {
       lines.push(
         `${count(notListed.length - shown.length, 'more component', 'more components')}: --json has all of them.`,
+      );
+    }
+    if (notListed.some(({ type }) => type === 'EmailTemplate')) {
+      lines.push(
+        'Salesforce does not hand out an email template in the private folder of a user. Look at such a template in Salesforce, or move it to a public or shared folder and take a new snapshot.',
       );
     }
   }
