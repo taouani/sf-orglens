@@ -9,6 +9,9 @@
 - Changes: [0092](0092-the-resolver-of-apex-reads-names-held-by-metadata.md), in rules 2 and 6: a query of a custom
   metadata type gives the records of the snapshot that can meet the conditions of its `WHERE` that are read, where it
   gave every record of the type
+- Changed by: [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md), in points 1, 4 and 6: a
+  condition that compares a field with a value the code writes, or with a parameter whose value the calls give, chooses
+  the records too, and the records that a method gives back are those its queries give
 
 ## Context
 

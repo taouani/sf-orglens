@@ -201,6 +201,32 @@ describe('the two readers of Apex', () => {
     expect(lowered(engine, source, 'class')).toEqual(model);
   });
 
+  // Those of the same conditions that compare a field with what the code gives (decision record 0230).
+  it.each([
+    [1, 'Kind__c = :kind'],
+    [1, 'Kind__c != :kind'],
+    [1, 'Kind__c<>:kind'],
+    [1, '(Kind__c = :kind)'],
+    [2, "((Kind__c = :kind) AND Lit__c = true AND (Last__c = :C.LAST) AND Kind__c = 'a')"],
+    [2, 'Kind__c = :of(kind, 1)[0].Name AND Lit__c != :(kind == null ? true : false)'],
+    [1, "Kind__c = :'a' ORDER BY Kind__c LIMIT :n"],
+    [1, 'Kind__c = :kind.trim().toLowerCase() AND Kind__c LIKE :kind'],
+    [0, 'Kind__c IN :kinds AND Kind__c NOT IN :kinds AND Kind__c IN (:kind)'],
+    [0, 'Kind__c = :kind OR Lit__c = true'],
+    [0, 'NOT Kind__c = :kind'],
+    [0, '(Kind__c = :kind AND Lit__c = true) AND (NOT Kind__c = :kind)'],
+    [0, 'r.Kind__c = :kind AND toLabel(Kind__c) = :kind AND Step__c >= :n'],
+  ])('give the same %i conditions with a bind of WHERE %s', (count, where) => {
+    const text = `SELECT Id FROM Rule__mdt r WHERE ${where}`;
+    const query = engine.parseQuery(text);
+    expect(query?.bound).toHaveLength(count);
+    expect(query).toEqual(second.parseQuery(text));
+    const source = `class C { void m(String kind, List<String> kinds, Integer n) { Object o = [${text}]; } }`;
+    const model = lowered(second, source, 'class');
+    expect(model).toMatchObject({ problems: false });
+    expect(lowered(engine, source, 'class')).toEqual(model);
+  });
+
   it('read the same search from a text', () => {
     const text = "FIND 'Acme*' IN NAME FIELDS RETURNING Account(Name WHERE Tier__c = :tier), Invoice__c(Amount__c)";
     expect(engine.parseSearch(text)).toEqual(second.parseSearch(text));

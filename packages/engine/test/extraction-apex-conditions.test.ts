@@ -2,8 +2,9 @@
  * The conditions of a query of a custom metadata type choose the records whose texts the resolver of Apex follows
  * (decision record 0223). Every test asks which fields of `Swatch__c` a method reads by the names that the records of
  * `Tint_Rule__mdt` hold in `Aim__c`: `Warm` holds `Red__c`, `Cold` holds `Blue__c`, `Mild` holds `Green__c`, and
- * `Bare`, which gives no other field a value, holds `Grey__c`. The last tests are of a field of the type that no file
- * defines, which is read by what the file of each record says of its value (decision record 0224).
+ * `Bare`, which gives no other field a value, holds `Grey__c`. Then come the conditions that compare a field with what
+ * the code gives (decision record 0230). The last tests are of a field of the type that no file defines, which is read
+ * by what the file of each record says of its value (decision record 0224).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';
@@ -489,8 +490,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       nowayone: EVERY,
       constant: ['blue__c'],
       chosen: [],
-      // The type a method declares says nothing of the records it gives.
-      given: EVERY,
+      // The records a method gives back are those its query gives (decision record 0230).
+      given: ['blue__c', 'grey__c'],
     });
   });
 
@@ -553,16 +554,13 @@ describe('the conditions of a query of a custom metadata type', () => {
     });
   });
 
-  it('do not read a condition that the code checks itself, or one with a bind', () => {
+  it('do not read a condition that the code checks itself', () => {
     expect(
       fieldsRead([
         `void incode(Swatch__c s) { for (Tint_Rule__mdt rule : [${SELECT}]) { if (rule.Hue__c != 'cold') continue; s.get(rule.Aim__c); } }`,
         `void inbranch(Swatch__c s) { for (Tint_Rule__mdt rule : Tint_Rule__mdt.getAll().values()) if (rule.Hue__c == 'cold') s.get(rule.Aim__c); }`,
-        `static final String COLD = 'cold';`,
-        `void bound(Swatch__c s) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c = :COLD]) s.get(rule.Aim__c); }`,
-        `void boundlocal(Swatch__c s) { String hue = 'cold'; for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c = :hue]) s.get(rule.Aim__c); }`,
       ]),
-    ).toEqual({ incode: EVERY, inbranch: EVERY, bound: EVERY, boundlocal: EVERY });
+    ).toEqual({ incode: EVERY, inbranch: EVERY });
   });
 
   it('take a text with a character outside ASCII for one that can be equal to any text', () => {
@@ -616,6 +614,692 @@ describe('the conditions of a query of a custom metadata type', () => {
     expect(read['dawn']).toEqual(['white__c']);
     // The name with its prefix is not what `DeveloperName` holds, as far as is known: the record is kept all the same.
     expect(read['whole']).toEqual(['black__c']);
+  });
+});
+
+// What a condition of a query compares a field with, where that is no text of the query but what the code gives (decision
+// record 0230).
+describe('a condition with a bind of a query of a custom metadata type', () => {
+  it('chooses the records by a value that the code writes', () => {
+    /** A method that declares `value` first, where it is given, and reads the field each record of the query names. */
+    const by = (name: string, where: string, value = ''): string =>
+      `void ${name}(Swatch__c s) { ${value} for (Tint_Rule__mdt rule : [${SELECT} WHERE ${where}]) s.get(rule.Aim__c); }`;
+    expect(
+      fieldsRead(
+        [
+          `static final String COLD = 'cold';`,
+          `static final String BUILT = 'co' + 'ld';`,
+          `static final Boolean LIT = true;`,
+          `static final String FETCHED = Elsewhere.hue();`,
+          `static final Object ANY = 'cold';`,
+          `static final Id KEY = 'cold';`,
+          `static String open = 'cold';`,
+          by('constant', 'Hue__c = :COLD'),
+          by('ofclass', 'Hue__c = :Tints.WARM'),
+          by('built', 'Hue__c = :BUILT'),
+          by('plain', "Hue__c = :'cold'"),
+          by('loose', "Hue__c = :' COLD'"),
+          by('ways', "Hue__c = :(s == null ? 'cold' : 'none')"),
+          by('local', 'Hue__c = :hue', `String hue = 'cold';`),
+          by('oflocal', 'Hue__c = :hue', `String first = COLD; final String hue = first;`),
+          by('unequal', 'Hue__c != :COLD'),
+          by('angled', "Hue__c <> :'Cold'"),
+          by('unequalways', "Hue__c != :(s == null ? 'cold' : 'warm')"),
+          by('lit', 'Lit__c = :LIT'),
+          by('unlit', 'Lit__c != :lit', 'Boolean lit = TRUE;'),
+          by('named', "DeveloperName = :'Cold'"),
+          by('gone', "DeveloperName = :'Gone'"),
+          by('notgone', "DeveloperName != :'Gone'"),
+          by('beside', "Hue__c = :hue AND Lit__c = true AND Tone__c LIKE 'x%'", `String hue = 'warm';`),
+          // The value is not known, or can be `null`, or is none of the kind of the field.
+          by('again', 'Hue__c = :hue', `String hue = 'cold'; hue = 'warm';`),
+          by('later', 'Hue__c = :hue', `String hue; hue = 'cold';`),
+          by('nothing', 'Hue__c = :hue', `String hue = null;`),
+          by('fetched', 'Hue__c = :FETCHED'),
+          by('ofobject', 'Hue__c = :ANY'),
+          by('ofid', 'Hue__c = :KEY'),
+          by('member', 'Hue__c = :open'),
+          by('called', "Hue__c = :'cold'.trim()"),
+          by('lookup', 'Hue__c = :s.Name'),
+          by('wrongtext', "Lit__c = :'true'"),
+          by('wrongflag', 'Hue__c = :LIT'),
+          by('number', "Depth__c = :'1'"),
+          by('nofile', "Loose__c = :'x'"),
+          by('list', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'cold' };`),
+          by('setof', 'Hue__c IN :(new Set<String>{ COLD })'),
+          by('like', 'Hue__c LIKE :COLD'),
+          by('either', "Hue__c = :COLD OR Hue__c = 'warm'"),
+          by('not', 'NOT Hue__c = :COLD'),
+          `void intext(Swatch__c s) { String hue = 'cold'; for (Tint_Rule__mdt rule : Database.query('${SELECT} WHERE Hue__c = :hue')) s.get(rule.Aim__c); }`,
+        ],
+        (source) => {
+          source.apexClass('Tints', `public class Tints { public static final String WARM = 'warm'; }\n`);
+        },
+      ),
+    ).toEqual({
+      constant: ['blue__c', 'grey__c'],
+      ofclass: ['green__c', 'grey__c', 'red__c'],
+      built: ['blue__c', 'grey__c'],
+      plain: ['blue__c', 'grey__c'],
+      loose: ['blue__c', 'grey__c'],
+      ways: ['blue__c', 'grey__c'],
+      local: ['blue__c', 'grey__c'],
+      oflocal: ['blue__c', 'grey__c'],
+      unequal: ['green__c', 'grey__c', 'red__c'],
+      // Only a record that holds exactly the text is sure not to meet `!=`.
+      angled: EVERY,
+      // A record that holds one of the two values meets the condition where the code gives the other.
+      unequalways: EVERY,
+      lit: ['grey__c', 'red__c'],
+      unlit: ['blue__c', 'green__c', 'grey__c'],
+      named: ['blue__c'],
+      gone: [NOT_KNOWN],
+      notgone: EVERY,
+      beside: ['grey__c', 'red__c'],
+      again: EVERY,
+      later: EVERY,
+      nothing: EVERY,
+      fetched: EVERY,
+      ofobject: EVERY,
+      ofid: EVERY,
+      member: EVERY,
+      called: EVERY,
+      lookup: EVERY,
+      wrongtext: EVERY,
+      wrongflag: EVERY,
+      number: EVERY,
+      nofile: EVERY,
+      list: EVERY,
+      setof: EVERY,
+      like: EVERY,
+      either: EVERY,
+      not: EVERY,
+      intext: EVERY,
+    });
+  });
+
+  it('chooses them by what every call of the method gives its parameter', () => {
+    const HUE = 'WHERE Hue__c = :hue';
+    const read = fieldsRead([
+      loop('once', HUE, ', String hue'),
+      loop('twice', HUE, ', String hue'),
+      loop('unlike', 'WHERE Hue__c != :hue', ', String hue'),
+      loop('unliketwo', 'WHERE Hue__c != :hue', ', String hue'),
+      loop('flagged', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      loop('nested', HUE, ', String hue'),
+      loop('asked', 'WHERE DeveloperName = :name', ', String name'),
+      `private void through(Swatch__c s, String hue) { nested(s, hue); }`,
+      `void calls(Swatch__c s) {`,
+      `  once(s, 'cold');`,
+      `  twice(s, 'cold'); twice(s, 'none');`,
+      `  unlike(s, 'cold');`,
+      `  unliketwo(s, 'cold'); unliketwo(s, 'warm');`,
+      `  flagged(s, true);`,
+      `  through(s, 'cold');`,
+      `  asked(s, 'Warm'); asked(s, 'Gone');`,
+      `}`,
+      // A value is not known, the method assigns the parameter, code outside the snapshot or none calls it, or it calls
+      // itself.
+      loop('unsure', HUE, ', String hue'),
+      loop('withnull', HUE, ', String hue'),
+      `void changed(Swatch__c s, String hue) { hue = hue.trim(); for (Tint_Rule__mdt rule : [${SELECT} ${HUE}]) s.get(rule.Aim__c); }`,
+      `@AuraEnabled public static void offered(Swatch__c s, String hue) { for (Tint_Rule__mdt rule : [${SELECT} ${HUE}]) s.get(rule.Aim__c); }`,
+      loop('uncalled', HUE, ', String hue'),
+      `void again(Swatch__c s, String hue) { for (Tint_Rule__mdt rule : [${SELECT} ${HUE}]) s.get(rule.Aim__c); if (hue == null) again(s, hue); }`,
+      loop('unsuretoo', HUE, ', String hue'),
+      `void sure(Swatch__c s) { unsuretoo(s, 'cold'); throughany(s, 'cold'); }`,
+      // A record that nothing is known to ask for is none that the snapshot lacks.
+      loop('uncallednamed', 'WHERE DeveloperName = :name', ', String name'),
+      // A flag that a method hands to itself, also through another or as a constructor, is the one that the others give.
+      `void lit(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) lit(s, lit); }`,
+      `void there(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); back(s, lit); }`,
+      `void back(Swatch__c s, Boolean lit) { there(s, lit); }`,
+      // A method is given what its caller is given and what others give it, whichever of the two is read first.
+      loop('nearer', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void on(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); nearer(s, lit); onward(s, lit); onwardboth(s, lit); }`,
+      loop('onward', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      loop('onwardboth', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void onany(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); onwardany(s, lit); }`,
+      loop('onwardany', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void ons(Swatch__c s) { on(s, true); onwardboth(s, false); onany(s, s.IsDeleted); onwardany(s, true); }`,
+      // Nothing says what methods that only call each other are given, and they say nothing of what they give another.
+      `void hither(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); thither(s, lit); apart(s, lit); wide(s, lit); }`,
+      loop('apart', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      loop('wide', 'WHERE Lit__c = :lit', ', Boolean lit'),
+      `void aparts(Swatch__c s) { apart(s, true); wide(s, true); }`,
+      `void thither(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); hither(s, lit); }`,
+      `void turned(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) turned(s, !lit); }`,
+      `class Rounds { Rounds(Swatch__c s, Boolean lit) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Lit__c = :lit]) s.get(rule.Aim__c); if (s != null) new Rounds(s, lit); } }`,
+      `void flags(Swatch__c s) { lit(s, true); back(s, false); turned(s, true); new Rounds(s, true); }`,
+      loop('throughany', HUE, ', String hue'),
+      `public void open(Swatch__c s, String hue) { throughany(s, hue); }`,
+      `void others(Swatch__c s) {`,
+      `  unsure(s, 'cold'); unsure(s, s.Name); unsuretoo(s, s.Name);`,
+      `  withnull(s, 'cold'); withnull(s, null);`,
+      `  changed(s, 'cold'); offered(s, 'cold'); again(s, 'cold');`,
+      `}`,
+    ]);
+    expect(read).toEqual({
+      once: ['blue__c', 'grey__c'],
+      twice: ['blue__c', 'grey__c'],
+      unlike: ['green__c', 'grey__c', 'red__c'],
+      unliketwo: EVERY,
+      flagged: ['grey__c', 'red__c'],
+      nested: ['blue__c', 'grey__c'],
+      asked: [NOT_KNOWN, 'red__c'],
+      through: [],
+      calls: [],
+      unsure: EVERY,
+      unsuretoo: EVERY,
+      sure: [],
+      uncallednamed: EVERY,
+      lit: ['grey__c', 'red__c'],
+      there: ['blue__c', 'green__c', 'grey__c'],
+      back: [],
+      nearer: ['grey__c', 'red__c'],
+      on: ['grey__c', 'red__c'],
+      onward: ['grey__c', 'red__c'],
+      onwardboth: EVERY,
+      onany: EVERY,
+      onwardany: EVERY,
+      ons: [],
+      apart: ['grey__c', 'red__c'],
+      wide: ['grey__c', 'red__c'],
+      aparts: [],
+      hither: EVERY,
+      thither: EVERY,
+      turned: EVERY,
+      flags: [],
+      withnull: EVERY,
+      changed: EVERY,
+      offered: EVERY,
+      uncalled: EVERY,
+      again: EVERY,
+      throughany: EVERY,
+      open: [],
+      others: [],
+    });
+  });
+
+  it('chooses those that a method gives back by what the call gives it', () => {
+    const all = (call: string): string => `for (Tint_Rule__mdt rule : ${call}) s.get(rule.Aim__c);`;
+    const read = fieldsRead(
+      [
+        `List<Tint_Rule__mdt> fetch(String hue) { return [${SELECT} WHERE Hue__c = :hue]; }`,
+        `List<Tint_Rule__mdt> held(String hue) { List<Tint_Rule__mdt> rules = [${SELECT} WHERE Hue__c = :hue]; System.debug(rules.size()); return rules; }`,
+        `Tint_Rule__mdt one(String name) { return [${SELECT} WHERE DeveloperName = :name LIMIT 1]; }`,
+        `Tint_Rule__mdt first(String hue) { List<Tint_Rule__mdt> rules = [${SELECT} WHERE Hue__c = :hue]; if (rules.isEmpty()) return null; return rules[0]; }`,
+        `List<Tint_Rule__mdt> both(String hue, Boolean lit) { if (lit) return [${SELECT} WHERE Hue__c = :hue AND Lit__c = :lit]; return [${SELECT} WHERE Hue__c = :hue]; }`,
+        `List<Tint_Rule__mdt> through(String hue) { return fetch(hue); }`,
+        `Tint_Rule__mdt byName() { return Tint_Rule__mdt.getInstance('Cold'); }`,
+        `List<Tint_Rule__mdt> alsolit(String hue) { return [${SELECT} WHERE Lit__c = true AND Hue__c = :hue]; }`,
+        `void cold(Swatch__c s) { ${all("fetch('cold')")} }`,
+        `void warm(Swatch__c s) { ${all("fetch('warm')")} }`,
+        `void inlist(Swatch__c s) { List<Tint_Rule__mdt> rules = held('warm'); ${all('rules')} }`,
+        `void byone(Swatch__c s) { s.get(one('Warm').Aim__c); }`,
+        `void bygone(Swatch__c s) { s.get(one('Gone').Aim__c); }`,
+        `void byfirst(Swatch__c s) { s.get(first('cold').Aim__c); }`,
+        `void byboth(Swatch__c s) { ${all("both('cold', true)")} }`,
+        `void bythrough(Swatch__c s) { ${all("through('cold')")} }`,
+        `void byinstance(Swatch__c s) { s.get(byName().Aim__c); }`,
+        `void byalsolit(Swatch__c s) { ${all("alsolit('warm')")} }`,
+        // The value a call gives is a parameter of the member that calls, of which its own calls say what it is.
+        `void handed(Swatch__c s, String hue) { ${all('fetch(hue)')} }`,
+        `void hands(Swatch__c s) { handed(s, 'cold'); }`,
+        `void unknown(Swatch__c s) { ${all('fetch(s.Name)')} }`,
+        // What the list that is given back can hold is not known, or not every way gives back what a query chose.
+        `List<Tint_Rule__mdt> added(String hue) { List<Tint_Rule__mdt> rules = [${SELECT} WHERE Hue__c = :hue]; rules.add(null); return rules; }`,
+        `List<Tint_Rule__mdt> either(String hue) { if (hue == null) return Tint_Rule__mdt.getAll().values(); return [${SELECT} WHERE Hue__c = :hue]; }`,
+        `static List<Tint_Rule__mdt> cache;`,
+        `List<Tint_Rule__mdt> cached(String hue) { return cache = [${SELECT} WHERE Hue__c = :hue]; }`,
+        `void more() { cache.addAll([${SELECT}]); }`,
+        `void bycached(Swatch__c s) { List<Tint_Rule__mdt> rules = cached('cold'); more(); ${all('rules')} }`,
+        `void bycache(Swatch__c s) { List<Tint_Rule__mdt> rules = cache = [${SELECT} WHERE Hue__c = 'cold']; more(); ${all('rules')} }`,
+        `void byadded(Swatch__c s) { ${all("added('cold')")} }`,
+        `void byeither(Swatch__c s) { ${all("either('cold')")} }`,
+        `void byadding(Swatch__c s) { List<Tint_Rule__mdt> rules = held('warm'); rules.addAll(fetch('cold')); ${all('rules')} }`,
+        // Each method that can run for the call says what it gives.
+        `void ofshelf(Swatch__c s, Shelf shelf) { ${all("shelf.rules('cold')")} }`,
+        `void oftop(Swatch__c s, Shelf.Brim shelf) { ${all("shelf.rules('cold')")} }`,
+        `void ofopen(Swatch__c s, OpenShelf shelf) { ${all("shelf.rules('cold')")} }`,
+        `void ofledge(Swatch__c s, Ledge ledge) { ${all("ledge.rules('cold')")} }`,
+        // A method that calls itself, also through another.
+        `List<Tint_Rule__mdt> itself(String hue) { if (hue == 'none') return itself('cold'); return [${SELECT} WHERE Hue__c = :hue]; }`,
+        `List<Tint_Rule__mdt> there(String hue) { if (hue == 'none') back(hue); return [${SELECT} WHERE Hue__c = :hue]; }`,
+        `List<Tint_Rule__mdt> back(String hue) { return there(hue); }`,
+        `void byitself(Swatch__c s) { ${all("itself('cold')")} }`,
+        `void bythere(Swatch__c s) { ${all("there('cold')")} }`,
+        `void byback(Swatch__c s) { ${all("back('cold')")} }`,
+      ],
+      (source) => {
+        const rules = (head: string, where: string): string =>
+          `${head} List<Tint_Rule__mdt> rules(String hue) { return [${SELECT} WHERE ${where}]; }`;
+        source.apexClass(
+          'Shelf',
+          `public virtual class Shelf implements Ledge { ${rules('public virtual', 'Hue__c = :hue')} public class Brim extends Shelf { ${rules('public override', "DeveloperName = 'Warm'")} } }\n`,
+        );
+        // A method without a body says nothing of what it gives, though one that has a body runs for it.
+        source.apexClass('Ledge', `public interface Ledge { List<Tint_Rule__mdt> rules(String hue); }\n`);
+        // Code outside the snapshot can override a virtual method of a global class.
+        source.apexClass(
+          'OpenShelf',
+          `global virtual class OpenShelf { ${rules('global virtual', 'Hue__c = :hue')} }\n`,
+        );
+      },
+    );
+    expect(read).toEqual({
+      ...Object.fromEntries(
+        [
+          ...['fetch', 'held', 'one', 'first', 'both', 'through', 'byname', 'hands', 'added', 'either'],
+          ...['itself', 'there', 'back', 'alsolit', 'cached', 'more'],
+        ].map((name) => [name, []]),
+      ),
+      cold: ['blue__c', 'grey__c'],
+      warm: ['green__c', 'grey__c', 'red__c'],
+      inlist: ['green__c', 'grey__c', 'red__c'],
+      byone: ['red__c'],
+      bygone: [NOT_KNOWN],
+      byfirst: ['blue__c', 'grey__c'],
+      // Both ways ask for the hue, and only one for the flag.
+      byboth: ['blue__c', 'grey__c'],
+      bythrough: ['blue__c', 'grey__c'],
+      byinstance: ['blue__c'],
+      byalsolit: ['grey__c', 'red__c'],
+      bycached: EVERY,
+      bycache: EVERY,
+      handed: ['blue__c', 'grey__c'],
+      unknown: EVERY,
+      byadded: EVERY,
+      byeither: EVERY,
+      byadding: EVERY,
+      ofshelf: ['blue__c', 'grey__c', 'red__c'],
+      oftop: ['red__c'],
+      ofopen: EVERY,
+      ofledge: EVERY,
+      byitself: EVERY,
+      bythere: EVERY,
+      byback: EVERY,
+    });
+  });
+
+  it('goes with the text that a method gives back of a record, by what the call gives it', () => {
+    const read = fieldsRead([
+      `String aim(String hue) { return [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c; }`,
+      `String aimOf(String name) { Tint_Rule__mdt rule = [${SELECT} WHERE DeveloperName = :name LIMIT 1]; return rule.Aim__c; }`,
+      `String notOf(String name) { return [${SELECT} WHERE DeveloperName != :name LIMIT 1].Aim__c; }`,
+      `String litAim(Boolean lit) { return [${SELECT} WHERE Lit__c = :lit LIMIT 1].Aim__c; }`,
+      `String warmOnly(String hue) { if (hue == 'warm') return [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c; return 'Blue__c'; }`,
+      `void cold(Swatch__c s) { s.get(aim('cold')); }`,
+      `void loosely(Swatch__c s) { s.get(aim(' COLD')); }`,
+      `void marked(Swatch__c s) { s.get(aim('caf\u00e9')); }`,
+      `void named(Swatch__c s) { s.get(aimOf('Mild')); }`,
+      `void gone(Swatch__c s) { s.get(aimOf('Gone')); }`,
+      `void none(Swatch__c s) { s.get(aimOf(null)); }`,
+      `void any(Swatch__c s) { s.get(aimOf(s.Name)); }`,
+      `void namedloosely(Swatch__c s) { s.get(aimOf(' mild')); }`,
+      `void unnamed(Swatch__c s) { s.get(notOf('Mild')); }`,
+      `void unnamedgone(Swatch__c s) { s.get(notOf('Gone')); }`,
+      `void lit(Swatch__c s) { s.get(litAim(true)); }`,
+      `void warm(Swatch__c s) { s.get(warmOnly('warm')); }`,
+      `void other(Swatch__c s) { s.get(warmOnly('cold')); }`,
+      `void otherloosely(Swatch__c s) { s.get(warmOnly(' WARM')); }`,
+      // The text the code asks for is one that the query takes for that of two records.
+      `String spaced(String hue) { if (hue == ' warm') return [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c; return 'Blue__c'; }`,
+      `void byspaced(Swatch__c s) { s.get(spaced(' warm')); }`,
+      `String joined(String hue) { String name = hue == ' warm' ? [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c : 'Blue__'; return name + (hue == null ? 'x' : ''); }`,
+      `void byjoined(Swatch__c s) { s.get(joined(' warm')); }`,
+      // A variable that is declared with a value and never assigned again holds it, and any other can hold another one.
+      `void oflocal(Swatch__c s) { String hue = 'cold'; s.get(aim(hue)); }`,
+      `void ofgone(Swatch__c s) { String name = 'Gone'; s.get(aimOf(name)); }`,
+      `void ofchanged(Swatch__c s) { String hue = 'cold'; hue = 'none'; s.get(aim(hue)); }`,
+      // A parameter of the member that calls: only the calls that name a record the snapshot lacks give a text that is
+      // not known.
+      `void handed(Swatch__c s, String name) { s.get(aimOf(name)); }`,
+      `void hands(Swatch__c s) { handed(s, 'Cold'); }`,
+      `void handedgone(Swatch__c s, String name) { s.get(aimOf(name)); }`,
+      `void handsgone(Swatch__c s) { handedgone(s, 'Cold'); handedgone(s, 'Gone'); }`,
+      `void handedother(Swatch__c s, String name) { s.get(notOf(name)); }`,
+      `void handsother(Swatch__c s) { handedother(s, 'Cold'); }`,
+      `public void open(Swatch__c s, String name) { s.get(aimOf(name)); }`,
+      // The value can be `null`, or a text that is not shown.
+      `void ornull(Swatch__c s, Boolean flag) { s.get(notOf(flag ? 'Mild' : null)); }`,
+      `void nullor(Swatch__c s, Boolean flag) { s.get(warmOnly(flag ? null : 'warm')); }`,
+      `void litornull(Swatch__c s, Boolean flag) { s.get(litAim(flag ? true : null)); }`,
+      `void withnull(Swatch__c s) { s.get(warmOnly('warm' + null)); }`,
+      `void nulls(Swatch__c s, Boolean flag) { s.get(warmOnly(flag ? null : null)); }`,
+      `void nullsor(Swatch__c s, Boolean flag) { s.get(warmOnly(flag ? (s == null ? null : null) : 'warm')); }`,
+      // Not every call of the method is known, and one that is names a record the snapshot lacks: the method says so.
+      `void shared(Swatch__c s, String name, String end) { s.get(aimOf(name) + end); }`,
+      `void sharedgone(Swatch__c s) { shared(s, 'Gone', ''); }`,
+      `public void sharedopen(Swatch__c s, String name) { shared(s, name, ''); }`,
+    ]);
+    expect(read).toEqual({
+      ...Object.fromEntries(
+        [
+          ...['aim', 'aimof', 'notof', 'litaim', 'warmonly', 'hands', 'handsgone', 'handsother', 'spaced', 'joined'],
+          'sharedgone',
+        ].map((name) => [name, []]),
+      ),
+      cold: ['blue__c', 'grey__c'],
+      loosely: ['blue__c', 'grey__c'],
+      // How Salesforce compares the letter is not known here, so every record stays.
+      marked: EVERY,
+      named: ['green__c'],
+      gone: [NOT_KNOWN],
+      none: [],
+      any: EVERY,
+      namedloosely: ['green__c'],
+      unnamed: ['blue__c', 'grey__c', 'red__c'],
+      unnamedgone: EVERY,
+      lit: ['grey__c', 'red__c'],
+      warm: ['green__c', 'grey__c', 'red__c'],
+      other: ['blue__c'],
+      otherloosely: ['blue__c'],
+      byspaced: ['green__c', 'grey__c', 'red__c'],
+      byjoined: ['green__c', 'grey__c', 'red__c'],
+      oflocal: ['blue__c', 'grey__c'],
+      ofgone: [NOT_KNOWN],
+      ofchanged: EVERY,
+      handed: ['blue__c'],
+      handedgone: [NOT_KNOWN, 'blue__c'],
+      handedother: ['green__c', 'grey__c', 'red__c'],
+      open: EVERY,
+      ornull: EVERY,
+      nullor: EVERY,
+      litornull: EVERY,
+      withnull: EVERY,
+      nulls: ['blue__c'],
+      nullsor: EVERY,
+      shared: [NOT_KNOWN],
+      // The call gives the end of the name, though it is empty.
+      sharedopen: EVERY,
+    });
+  });
+
+  it('is not one on the record that a variable holds, whatever the number of the variable', () => {
+    // The first variable of the first method that is read has the number of the second parameter (record 0171).
+    expect(
+      fieldsRead([
+        `private void first(Tint_Rule__mdt rule, String hue, Swatch__c s) { s.get(same(rule.Aim__c)); }`,
+        `private String same(String text) { return text; }`,
+        `void calls(Swatch__c s) { first(null, 'cold', s); }`,
+      ]),
+    ).toEqual({ first: EVERY, same: [], calls: [] });
+  });
+
+  it('gives the same for methods that call each other in whatever order the class declares them', () => {
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    const inEach = (members: readonly string[]): Record<string, string[]>[] =>
+      orders.map((order) => fieldsRead(order.map((index) => members[index] ?? '')));
+    // The records that a method gives back, and the texts.
+    const records = inEach([
+      `private static Tint_Rule__mdt first(Swatch__c s) { s.get(second(s)); return [${SELECT} WHERE DeveloperName = 'Cold' LIMIT 1]; }`,
+      `private static String second(Swatch__c s) { return third(s); }`,
+      `private static String third(Swatch__c s) { return first(s).Aim__c; }`,
+    ]);
+    for (const one of records) expect(one).toEqual({ first: EVERY, second: [], third: [] });
+    const texts = inEach([
+      `private static String first(Swatch__c s, Integer count) { s.get(second(s, count)); return count > 1 ? 'Red__c' : second(s, count); }`,
+      `private static String second(Swatch__c s, Integer count) { return count > 2 ? 'Blue__c' : third(s, count); }`,
+      `private static String third(Swatch__c s, Integer count) { s.get(second(s, count)); return first(s, count); }`,
+    ]);
+    const both = [NOT_KNOWN, 'blue__c', 'red__c'];
+    for (const one of texts) expect(one).toEqual({ first: both, second: [], third: both });
+    // A text that is longer each time the methods call each other: a name is made after two calls, or after four.
+    const longer = inEach([
+      `private static String first(Integer count) { return count > 1 ? 'e__c' : 'lu' + second(count); }`,
+      `private static String second(Integer count) { return count > 2 ? 'B' + first(count) : first(count); }`,
+      `void reads(Swatch__c s) { s.get(second(1)); }`,
+    ]);
+    for (const one of longer) expect(one).toEqual({ first: [], second: [], reads: [NOT_KNOWN, 'blue__c'] });
+    // Five that call each other in a circle: each gives back what all of them name.
+    const circle = fieldsRead([
+      `private static String a(Integer count) { return count > 1 ? 'Red__c' : b(count); }`,
+      `private static String b(Integer count) { return count > 2 ? 'Blue__c' : c(count); }`,
+      `private static String c(Integer count) { return count > 3 ? 'Green__c' : d(count); }`,
+      `private static String d(Integer count) { return count > 4 ? 'Grey__c' : e(count); }`,
+      `private static String e(Integer count) { return count > 5 ? 'Grey__c' : a(count); }`,
+      ...['a', 'b', 'c', 'd', 'e'].map((name) => `void of${name}(Swatch__c s) { s.get(${name}(1)); }`),
+    ]);
+    for (const name of ['ofa', 'ofb', 'ofc', 'ofd', 'ofe']) {
+      expect([name, circle[name]]).toEqual([name, [NOT_KNOWN, ...EVERY]]);
+    }
+  });
+
+  it('takes an argument for the parameter of its caller only where it is that parameter', () => {
+    const handing = (name: string, argument: string, before = ''): string =>
+      `private void ${name}(Swatch__c s, String hue, Boolean flag) { ${before} s.get(way(${argument})); }`;
+    const names = ['asitis', 'oflocal', 'ornull', 'nulled', 'maybeset', 'withnull', 'fromlist', 'fromcall'];
+    const read = fieldsRead([
+      `private String way(String hue) { if (hue == 'warm') return 'Red__c'; return 'Blue__c'; }`,
+      `private String orNull(String hue, Boolean flag) { if (flag) return null; return hue; }`,
+      handing('asItIs', 'hue'),
+      handing('ofLocal', 'same', 'final String same = hue;'),
+      // Each of these can be `null`, which the texts of the argument do not show.
+      handing('orNull', 'flag ? hue : null'),
+      handing('nulled', 'same', 'String same = hue; if (flag) same = null;'),
+      handing('maybeSet', 'same', 'String same; if (flag) same = hue;'),
+      handing('withNull', 'hue + null'),
+      handing('fromList', 'same', 'for (String same : new List<String>{ hue, null })'),
+      handing('fromCall', 'orNull(hue, flag)'),
+      `void calls(Swatch__c s, Boolean flag) { ${names.map((name) => `${name}(s, 'warm', flag);`).join(' ')} }`,
+      // The same in a method that stands between, for a text it gives back and for one it uses.
+      `private String between(String hue, Boolean flag) { return way(flag ? hue : null); }`,
+      `private void put(Swatch__c s, String hue, String name) { if (hue == 'warm') return; s.get(name); }`,
+      `private void puts(Swatch__c s, String hue, Boolean flag) { put(s, flag ? hue : null, 'Green__c'); }`,
+      `void byBetween(Swatch__c s, Boolean flag) { s.get(between('warm', flag)); puts(s, 'warm', flag); }`,
+    ]);
+    const both = ['blue__c', 'red__c'];
+    expect(read).toEqual({
+      ...Object.fromEntries(['way', 'between', 'put', 'calls', 'bybetween'].map((name) => [name, []])),
+      ...Object.fromEntries(names.map((name) => [name, both])),
+      asitis: ['red__c'],
+      oflocal: ['red__c'],
+      bybetween: both,
+      puts: ['green__c'],
+    });
+  });
+
+  it('rules out no way of a method that calls itself, whatever the call gives it', () => {
+    const read = fieldsRead([
+      `private String aim(String hue) { if (hue == '') return aim('warm'); if (hue == 'warm') return 'Red__c'; return 'Blue__c'; }`,
+      `private String handed(String hue) { return aim(hue); }`,
+      `private void fill(Swatch__c s, String hue) { s.get(aim(hue)); }`,
+      `private void fillBy(Swatch__c s, String hue) { s.get(handed(hue)); }`,
+      `void calls(Swatch__c s) { fill(s, ''); fillBy(s, ''); s.get(handed('')); }`,
+    ]);
+    const both = [NOT_KNOWN, 'blue__c', 'red__c'];
+    expect(read).toEqual({ aim: [], handed: [], fill: both, fillby: both, calls: both });
+  });
+
+  it('keeps the names of methods that put their own texts together again and again', () => {
+    // Each time the two are worked out, the second gives back every text of the first with every other one: soon more
+    // than are followed, of which the name that the code writes is the last.
+    const read = fieldsRead([
+      `private String one(Integer count) { if (count == 0) return two(count); return 'Red__c'; }`,
+      `private String two(Integer count) { return one(count) + one(count); }`,
+      `private String leaf(Integer count) { if (count == 0) return both(count); return count == 1 ? 'Blue__c' : 'Green__c'; }`,
+      `private String both(Integer count) { return leaf(count) + '.' + leaf(count); }`,
+      `void ofone(Swatch__c s) { s.get(one(1)); }`,
+      `void ofleaf(Swatch__c s) { s.get(leaf(1)); }`,
+    ]);
+    expect(read['ofone']).toEqual(expect.arrayContaining([NOT_KNOWN, 'red__c']));
+    expect(read['ofleaf']).toEqual([NOT_KNOWN, 'blue__c', 'green__c']);
+  });
+
+  /** A class whose code is read before that of `Sorter`, and asks about a method of it first. */
+  const asks = (method: string): ((source: ApexSource) => void) => {
+    const code = `Swatch__c s = new Swatch__c(); s.get(Sorter.${method});`;
+    return (source) => {
+      source.apexClass('Earliest', `public class Earliest { public static void run() { ${code} } }\n`);
+    };
+  };
+
+  /**
+   * Two methods that call each other. Which `pick` runs hangs on a text that they give back: it is known where `turn` is
+   * asked about first, and not where `again` is, as when the two are worked out again. Another `pick` can run then.
+   */
+  const circle = [
+    `public static String again(Swatch__c s, String hue) { if (hue == 'x') return turn(s, 'y'); return 'Swatch__c'; }`,
+    `public static String turn(Swatch__c s, String hue) { pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), 'Red__c'); return 'Blue__c'; }`,
+    `private static void pick(Swatch__c s, String name) { s.get(name); }`,
+  ];
+
+  it('gives the same for methods that call each other whichever of them is asked about first', () => {
+    // Each time the two are worked out, the texts they give back are longer.
+    const members = [
+      `public static String first(Integer count) { return count == 1 ? 'Red__c' : 'x' + second(count); }`,
+      `public static String second(Integer count) { return count == 2 ? 'Blue__c' : 'y' + first(count); }`,
+      `void reads(Swatch__c s) { s.get(first(1)); s.get(second(1)); }`,
+    ];
+    const longer = ['x', 'yx', 'xyx', 'yxyx', 'xyxyx', 'yxyxyx'].flatMap((start) => [
+      `${start}Blue__c`,
+      `${start.replaceAll('x', '-').replaceAll('y', 'x').replaceAll('-', 'y')}Red__c`,
+    ]);
+    const inFirst = (method: string): Record<string, string[]> =>
+      fieldsRead(members, (source) => {
+        for (const name of longer) source.field('Swatch__c', name, '<type>Text</type>');
+        asks(`${method}(1)`)(source);
+      });
+    const read = inFirst('first');
+    expect(read['reads']).toEqual(expect.arrayContaining([NOT_KNOWN, 'blue__c', 'red__c', 'xblue__c', 'yred__c']));
+    expect(inFirst('second')).toEqual(read);
+  });
+
+  it('takes a method into the circle that is found to call back only when the circle is worked out again', () => {
+    const inEach = (more: readonly string[], methods: readonly string[]): Record<string, string[]>[] =>
+      methods.map((method) => fieldsRead([...circle, ...more], asks(`${method}(s, 'z')`)));
+    const readers = ['again', 'turn'].map((name) => `void of${name}(Swatch__c s) { s.get(${name}(s, 'z')); }`);
+    const same = { again: [], ofagain: expect.anything() as unknown, ofturn: ['blue__c'] };
+    // The second `pick` is in a circle of its own.
+    const own = [
+      `private static void pick(Account s, String name) { s.get(name); other(s, name); }`,
+      `private static void other(Account s, String name) { if (name == 'x') pick(s, 'y'); }`,
+      ...readers,
+    ];
+    for (const read of inEach(own, ['again', 'turn'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], other: [] });
+    }
+    // It calls back into the circle.
+    const back = [
+      `private static String pick(Account t, String name) { return turn(new Swatch__c(), name); }`,
+      `void ofpick(Swatch__c s) { s.get(pick(new Account(), 'z')); }`,
+      ...readers,
+    ];
+    for (const read of inEach(back, ['again', 'turn'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], ofpick: ['blue__c'] });
+    }
+    // It calls one that is still being worked out, since it called the circle: they are one circle then.
+    const outer = [
+      `private static String outset(Swatch__c s, String hue) { s.get(turn(s, hue)); return hue == 'x' ? 'Green__c' : 'Grey__c'; }`,
+      `private static void pick(Account t, String name) { put(new Swatch__c(), name); }`,
+      `private static void put(Swatch__c s, String name) { s.get(outset(s, name)); }`,
+      ...readers,
+    ];
+    for (const read of inEach(outer, ['again', 'turn', 'outset'])) {
+      expect(read).toEqual({ ...same, turn: ['red__c'], pick: [], put: ['green__c', 'grey__c'], outset: ['blue__c'] });
+    }
+    // The circle gives back what that one does, which is not known until all of them are worked out together.
+    const giving = [
+      `public static String again(Swatch__c s, String hue) { if (hue == 'x') return begin(s, 'y'); return 'Swatch__c'; }`,
+      `public static String begin(Swatch__c s, String hue) { return turn(s, hue); }`,
+      `public static String turn(Swatch__c s, String hue) { return pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), hue); }`,
+      `private static String pick(Swatch__c s, String hue) { return 'Blue__c'; }`,
+      `private static String pick(Account t, String hue) { return outset(new Swatch__c(), hue); }`,
+      // It reaches the circle through one method, and then again through another.
+      `public static String outset(Swatch__c s, String hue) { s.get(near(s, hue)); s.get(far(s, hue)); return hue == 'x' ? 'Green__c' : 'Grey__c'; }`,
+      `private static String near(Swatch__c s, String hue) { return begin(s, hue); }`,
+      `private static String far(Swatch__c s, String hue) { return begin(s, hue); }`,
+      `void ofnear(Swatch__c s) { s.get(near(s, 'z')); }`,
+      `void offar(Swatch__c s) { s.get(far(s, 'z')); }`,
+      `void ofturn(Swatch__c s) { s.get(turn(s, 'z')); }`,
+    ];
+    const three = ['blue__c', 'green__c', 'grey__c'];
+    for (const method of ['again', 'begin', 'turn', 'outset']) {
+      const { ofnear, offar, ofturn } = fieldsRead(giving, asks(`${method}(s, 'z')`));
+      expect({ method, ofnear, offar, ofturn }).toEqual({ method, ofnear: three, offar: three, ofturn: three });
+    }
+  });
+
+  it('keeps what a circle does where working it out again fails', () => {
+    // The other `pick` starts more calls than the resolver can follow, so what asks first about the circle is not read.
+    const count = 1500;
+    const steps = Array.from({ length: count }, (_, index) => {
+      const next = index + 1 === count ? '' : `step${String(index + 1)}(name);`;
+      return `private static void step${String(index)}(String name) { ${next} }`;
+    });
+    const source = written();
+    asks("turn(s, 'z')")(source);
+    const readers = `void ofturn(Swatch__c s) { s.get(turn(s, 'z')); }`;
+    const pick = `private static void pick(Account t, String name) { step0(name); }`;
+    source.apexClass('Sorter', `public class Sorter {\n${[...circle, pick, ...steps, readers].join('\n')}\n}\n`);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    const read = (key: string): (string | null)[] =>
+      analysis.components.find((one) => one.key.startsWith(key))?.references.map((one) => one.to) ?? [];
+    expect(analysis.issues.some((issue) => issue.code === 'ANALYSIS_FAILED')).toBe(true);
+    expect(read('ApexClass:earliest#method:run(')).toEqual([]);
+    expect(read('ApexClass:sorter#method:ofturn(')).toContain('CustomField:swatch__c.blue__c');
+  });
+
+  it('works a circle out again that is longer than a call can be deep', () => {
+    const count = 600;
+    const step = (index: number): string => `step${String(index).padStart(3, '0')}`;
+    const all = Array.from({ length: count }, (_, index) => index);
+    const read = fieldsRead(
+      [
+        ...all.map(
+          (index) =>
+            `public static String ${step(index)}(Integer n) { if (n == 1) return 'Red__c'; return ${index + 1 === count ? 'whorl' : step(index + 1)}(n); }`,
+        ),
+        `public static String whorl(Integer n) { ${all.map((index) => `if (n == ${String(index)}) ${step(count - 1 - index)}(n);`).join(' ')} return 'Blue__c'; }`,
+        `void ofwhorl(Swatch__c s) { s.get(whorl(1)); }`,
+        `void ofstep(Swatch__c s) { s.get(step100(1)); }`,
+      ],
+      // `whorl` asks about the last step first, so no step asks about one that is not known yet. By the keys, the first
+      // step comes first, and asks about every other one.
+      asks('whorl(1)'),
+    );
+    expect(read['ofwhorl']).toEqual(['blue__c']);
+    expect(read['ofstep']).toEqual(['blue__c', 'red__c']);
+  });
+
+  it('goes with a text that several records hold where the call asks for one of them', () => {
+    const read = fieldsRead(
+      [
+        `String aim(String hue) { return [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c; }`,
+        `String notAim(String hue) { return [${SELECT} WHERE Hue__c != :hue LIMIT 1].Aim__c; }`,
+        `void cold(Swatch__c s) { s.get(aim('cold')); }`,
+        `void warm(Swatch__c s) { s.get(aim('warm')); }`,
+        `void none(Swatch__c s) { s.get(aim('none')); }`,
+        `void cafe(Swatch__c s) { s.get(aim('cafe')); }`,
+        `void notcold(Swatch__c s) { s.get(notAim('cold')); }`,
+        `void notwarm(Swatch__c s) { s.get(notAim('warm')); }`,
+      ],
+      (source) => {
+        source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+        // `Cold` holds the same field, for another hue.
+        record(source, 'Anew', { Aim__c: 'Blue__c', Hue__c: 'warm' });
+        record(source, 'Dark', { Aim__c: 'Black__c', Hue__c: 'caf\u00e9' });
+      },
+    );
+    expect(read).toEqual({
+      aim: [],
+      notaim: [],
+      cold: ['black__c', 'blue__c', 'grey__c'],
+      warm: ['black__c', ...EVERY],
+      none: ['black__c', 'grey__c'],
+      cafe: ['black__c', 'grey__c'],
+      // `Anew` holds the field too, and is warm.
+      notcold: ['black__c', ...EVERY],
+      notwarm: ['black__c', 'blue__c', 'grey__c'],
+    });
   });
 });
 

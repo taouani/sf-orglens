@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
-import type { ApexReader, Expr, Member, Stmt, TypeDecl, Unit } from '../src/extraction/apex-syntax.ts';
+import type { ApexReader, Expr, Member, Query, Stmt, TypeDecl, Unit } from '../src/extraction/apex-syntax.ts';
 import { PROBES, probeSource, readApexFiles } from './helpers/apex-sources.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 
@@ -400,6 +400,37 @@ describe('the reader of Apex', () => {
       0,
       [['Paid']],
     ]);
+  });
+
+  it('keeps apart the conditions that compare a field with what the code gives (record 0230)', () => {
+    const query = (where: string): Query | undefined => reader.parseQuery(`SELECT Id FROM Rule__mdt WHERE ${where}`);
+    const read = (where: string): string[] | undefined =>
+      query(where)?.bound.map((one) => `${one.field.text} ${one.holds ? 'is' : 'is not'} ${one.bind.kind}`);
+    expect(read('Kind__c = :kind')).toEqual(['Kind__c is name']);
+    expect(read("Kind__c != :Kinds.OLD AND Lit__c = true AND Kind__c <> :('a' + b) AND (Kind__c=:of(1))")).toEqual([
+      'Kind__c is not dot',
+      'Kind__c is not binary',
+      'Kind__c is call',
+    ]);
+    // The conditions of a text or a flag beside them are where they were, and each bind is among those of the query.
+    const beside = query("Kind__c = :kind AND Kind__c = 'a' AND Last__c = :last.trim()");
+    expect(beside?.conditions.map((one) => one.values)).toEqual([['a']]);
+    expect(beside?.binds.map(shown)).toEqual(['kind', 'call']);
+    expect(beside?.bound.map((one) => [shown(one.bind), one.field.at.column])).toEqual([
+      ['kind', 32],
+      ['call', 70],
+    ]);
+    // Any other comparison with a bind, a field that is not named alone, and what `OR` or `NOT` joins give none.
+    expect(
+      read(
+        'Kind__c IN :kinds AND Kind__c NOT IN :kinds AND Kind__c LIKE :kind AND Step__c > :step AND ' +
+          'Kind__c IN (:kind) AND toLabel(Kind__c) = :kind AND r.Kind__c = :kind AND Parent__r.Kind__c = :kind AND ' +
+          '(Kind__c = :kind OR Lit__c = :lit) AND (Kind__c = :kind AND Lit__c = :lit) AND (NOT Kind__c = :kind)',
+      ),
+    ).toEqual([]);
+    expect(read('Kind__c = :kind OR Lit__c = :lit')).toEqual([]);
+    expect(read('NOT Kind__c = :kind')).toEqual([]);
+    expect(reader.parseQuery('SELECT Id FROM Rule__mdt')?.bound).toEqual([]);
   });
 
   it('says whether a query gives records, rows of aggregates or a number, and that an alias is no field', () => {

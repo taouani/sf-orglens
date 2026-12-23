@@ -242,6 +242,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md)         | The folders of Lightning email templates are listed under their second name                                              | Accepted                                                               |            |
 | [0228](0228-page-layouts-are-read.md)                                               | Page layouts are read                                                                                                    | Accepted                                                               |            |
 | [0229](0229-a-lightning-email-template-names-objects-by-name-and-an-asset-file.md)  | A Lightning email template names an object by its name, and a template names an asset file in its body                   | Accepted                                                               |            |
+| [0230](0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)          | A value that the code gives a query chooses the records of custom metadata                                               | Accepted                                                               |            |
 
 ## Writing a record
 

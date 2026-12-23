@@ -28,6 +28,7 @@
 import { buildKey, foldName } from '../core/keys.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
 import type { Condition } from './apex-syntax.ts';
+import { isPlain, loosely } from './apex-texts.ts';
 import {
   holdsText,
   isListedField,
@@ -180,12 +181,27 @@ export interface ApexSchema {
    * the snapshot has. `undefined` where the conditions leave out no record and name none that the snapshot lacks, or
    * the snapshot holds no record of the type.
    */
-  meeting(type: string, conditions: readonly Condition[]): readonly (string | null)[] | undefined;
+  meeting(type: string, conditions: readonly Asking[]): readonly (string | null)[] | undefined;
+  /** The names of the records of the custom metadata type `type` that the snapshot holds. */
+  recordNames(type: string): readonly string[];
+  /**
+   * For a condition of a query of the custom metadata type `type` that compares a field with a value the code is
+   * handed (decision record 0230): of a record, by its name, the values that the field holds as the query sees them.
+   * The query gives the record only where the code is handed one of them (`=`), or not where it is handed the first
+   * (`!=`). None, where the record can meet the condition whatever the code is handed. `undefined` where `meeting` does
+   * not read such a condition.
+   */
+  letting(type: string, condition: Omit<Asking, 'values'>): ((name: string) => readonly string[]) | undefined;
   /**
    * The field set `name` of the object `object`, and the path of each field it holds, which is `undefined` where the
    * snapshot does not hold the field set.
    */
   fieldSet(object: string, name: string): { readonly checked: Checked; readonly members?: readonly string[] };
+}
+
+/** What a condition of a query asks of a field: a condition of the query, or one with the value the code gives it. */
+export interface Asking extends Omit<Condition, 'field'> {
+  readonly field: Pick<Condition['field'], 'text'>;
 }
 
 interface Described {
@@ -250,19 +266,6 @@ function byName(descriptions: readonly ObjectDescription[]): Map<string, Describ
 /** The types of a field of a custom metadata type whose value a query compares as a text, folded. */
 const COMPARED_AS_TEXT: ReadonlySet<string> = new Set(['text', 'textarea', 'picklist']);
 
-/**
- * A text of letters, digits and signs of ASCII as a comparison of a query can take it for another: without the case
- * and the white space around it, and with one space for any white space in it. Salesforce compares texts without the
- * case. Whether it tells two texts apart that differ only in white space is not known here, so they are not.
- */
-const loosely = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
-
-/**
- * Whether every character of a text is of ASCII. How Salesforce compares any other character, such as a letter with a
- * mark, is not known here, so a text that holds one can be equal to any text.
- */
-const isPlain = (text: string): boolean => !/\P{ASCII}/u.test(text);
-
 /** The words that the file of a record writes for a checkbox that is set and for one that is not. */
 const CHECKBOX: ReadonlyMap<string, string> = new Map([
   ['true', 'true'],
@@ -281,28 +284,18 @@ function developerNames(name: string): readonly string[] {
 }
 
 /**
- * Whether a record can meet a condition of a query (decision record 0223), as far as its file says, or `undefined`
- * for a condition that is not read: one on a field whose file does not say that it is a text, a picklist or a
- * checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`. A
- * record whose file gives the field no value, two values that differ, or a value and none, can meet any condition on
- * the field, and so can a record that the source defines in a second place, but one on its name: what the field holds
- * in the org is not known here. A record is left out only where it is sure: where the field is to hold a text, a
- * record that holds another one however loosely it is compared, and where it is to hold none of some texts, a record
- * that holds exactly the first of what `held` gives.
+ * What the field of a condition of a query holds of a record, as the query sees it, and any other way to write it, or
+ * `undefined` for a condition that is not read: one on a field whose file does not say that it is a text, a picklist
+ * or a checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`.
+ * Nothing for a record whose file gives the field no value, two values that differ, or a value and none, and for one
+ * that the source defines in a second place, but of its name: what the field holds in the org is not known here.
  */
-function canMeet(condition: Condition, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
+function holding(
+  condition: Omit<Asking, 'values'>,
+  type: string | null,
+): ((record: MetadataRecord) => readonly string[]) | undefined {
   const field = foldName(condition.field.text);
   const kind = foldName(type ?? '');
-  const plain = condition.values.every(isPlain);
-  const wanted = new Set(condition.values.map(loosely));
-  /** `held`: what the field holds, as the query sees it, and any other way to write it. */
-  const can = (held: readonly string[]): boolean => {
-    const [first] = held;
-    if (first === undefined) return true;
-    if (!condition.holds) return !condition.values.includes(first);
-    if (!plain) return true;
-    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
-  };
   const valueOf = (record: MetadataRecord): readonly string[] => {
     const unsure = record.elsewhere === true || record.twice?.has(field) === true;
     const value = unsure ? undefined : record.values.get(field);
@@ -310,15 +303,35 @@ function canMeet(condition: Condition, type: string | null): ((record: MetadataR
   };
   if (condition.ofBoolean) {
     if (kind !== 'checkbox') return undefined;
-    return (record) => can(valueOf(record).flatMap((value) => CHECKBOX.get(value.toLowerCase()) ?? []));
+    return (record) => valueOf(record).flatMap((value) => CHECKBOX.get(value.toLowerCase()) ?? []);
   }
-  if (field === 'developername') return (record) => can(developerNames(record.name));
-  if (!COMPARED_AS_TEXT.has(kind)) return undefined;
-  return (record) => can(valueOf(record));
+  if (field === 'developername') return (record) => developerNames(record.name);
+  return COMPARED_AS_TEXT.has(kind) ? valueOf : undefined;
+}
+
+/**
+ * Whether a record can meet a condition of a query (decision record 0223), as far as its file says (`holding`), or
+ * `undefined` for a condition that is not read. A record is left out only where it is sure: where the field is to hold
+ * a text, a record that holds another one however loosely it is compared, and where it is to hold none of some texts,
+ * a record that holds exactly the first of what `holding` gives.
+ */
+function canMeet(condition: Asking, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
+  const heldBy = holding(condition, type);
+  if (heldBy === undefined) return undefined;
+  const plain = condition.values.every(isPlain);
+  const wanted = new Set(condition.values.map(loosely));
+  return (record) => {
+    const held = heldBy(record);
+    const [first] = held;
+    if (first === undefined) return true;
+    if (!condition.holds) return !condition.values.includes(first);
+    if (!plain) return true;
+    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
+  };
 }
 
 /** Whether a condition asks for a record by a `DeveloperName` that none of the records has. */
-function namesALackingRecord(condition: Condition, records: readonly MetadataRecord[]): boolean {
+function namesALackingRecord(condition: Asking, records: readonly MetadataRecord[]): boolean {
   if (!condition.holds || condition.ofBoolean || foldName(condition.field.text) !== 'developername') return false;
   const names = new Set(records.flatMap((record) => developerNames(record.name).map(loosely)));
   return condition.values.some((value) => isPlain(value) && !names.has(loosely(value)));
@@ -564,6 +577,16 @@ export function buildApexSchema(
       const lacking = conditions.some((condition) => namesALackingRecord(condition, records));
       if (left.length === records.length && !lacking) return undefined;
       return [...left.map((record) => record.name), ...(lacking ? [null] : [])];
+    },
+    recordNames: (type) => (held.records.get(foldName(type)) ?? []).map((record) => record.name),
+    letting: (type, condition) => {
+      const heldBy = holding(condition, model.facts(type, condition.field.text)?.type ?? null);
+      if (heldBy === undefined) return undefined;
+      const records = new Map(held.records.get(foldName(type))?.map((record) => [record.name, record]));
+      return (name) => {
+        const record = records.get(name);
+        return record === undefined ? [] : heldBy(record);
+      };
     },
     fieldSet: (object, name) => {
       const checked = componentOf(model, 'FieldSet', `${object}.${name}`);

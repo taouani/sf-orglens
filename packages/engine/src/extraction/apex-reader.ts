@@ -19,6 +19,7 @@ import { redactText } from '../core/redact.ts';
 import { cut } from './analysed.ts';
 import type {
   ApexReader,
+  BoundCondition,
   Condition,
   Declared,
   Declarator,
@@ -369,8 +370,11 @@ const literalText = (node: Node): string | undefined => {
   return text.includes('\\') ? undefined : text;
 };
 
-/** One condition of a `WHERE`, where it compares a field named alone with texts or with `TRUE` or `FALSE`. */
-function conditionOf(node: Node): Condition | undefined {
+/**
+ * One condition of a `WHERE`, where it compares a field named alone with texts, with `TRUE` or `FALSE` or with what an
+ * expression of the code gives.
+ */
+function conditionOf(node: Node): Condition | BoundCondition | undefined {
   const [left, word, right, ...more] = kids(node);
   const name = left?.type === 'field_identifier' ? kids(left) : [];
   const [only] = name;
@@ -384,6 +388,7 @@ function conditionOf(node: Node): Condition | undefined {
     if (right.type === 'boolean') {
       return { field, holds, values: [textOf(right).toLowerCase()], ofBoolean: true };
     }
+    if (right.type === 'bound_apex_expression') return { field, holds, bind: expression(kids(right)[0]) };
     const text = right.type === 'string_literal' ? literalText(right) : undefined;
     return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
   }
@@ -402,24 +407,30 @@ function conditionOf(node: Node): Condition | undefined {
 /**
  * The conditions of a `WHERE` that every record of the query meets (decision record 0223): its only condition, or
  * those it joins with `AND`. Brackets around one condition change nothing. A condition in brackets with others, after
- * `NOT` or joined with `OR` is not read.
+ * `NOT` or joined with `OR` is not read. Those that compare a field with what the code gives are apart (decision
+ * record 0230).
  */
-function conditionsOf(body: Node): Condition[] {
+function conditionsOf(body: Node): Pick<Query, 'conditions' | 'bound'> {
+  const conditions: Condition[] = [];
+  const bound: BoundCondition[] = [];
   // The grammar gives the clause one part. A clause of any other form gives no condition.
   const [clause, ...more] = kids(one(body, 'where_clause'));
-  if (clause === undefined || more.length > 0) return [];
+  if (clause === undefined || more.length > 0) return { conditions, bound };
   const joined =
     clause.type === 'and_expression' ? kids(clause) : clause.type === 'comparison_expression' ? [clause] : [];
-  return joined.flatMap((part) => {
+  for (const part of joined) {
     const condition = part.type === 'comparison_expression' ? conditionOf(part) : undefined;
-    return condition === undefined ? [] : [condition];
-  });
+    if (condition === undefined) continue;
+    if ('bind' in condition) bound.push(condition);
+    else conditions.push(condition);
+  }
+  return { conditions, bound };
 }
 
 function query(body: Node | undefined): Query {
   const parts = emptyParts();
   if (body === undefined) {
-    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [] };
+    return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined, conditions: [], bound: [] };
   }
   const from = kids(field(body, 'from_clause') ?? one(body, 'from_clause'))[0];
   const aliased = from?.type === 'storage_alias';
@@ -431,7 +442,7 @@ function query(body: Node | undefined): Query {
     ...parts,
     gives: givesOf(body),
     mode: modeOf(body),
-    conditions: conditionsOf(body),
+    ...conditionsOf(body),
   };
 }
 

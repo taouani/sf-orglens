@@ -204,7 +204,7 @@ describe('a text of Apex', () => {
     ];
     const given = (...names: string[]): Text[] => names.map((one) => literalText({ line: 9, column: 20 }, one));
     // An argument whose texts are every text it can be, as a literal.
-    const sure = [true];
+    const sure = ['whole'] as const;
     expect(usedAt(template, at, [given('INVOICE__C')], sure).map(known)).toEqual(['SELECT Status__c FROM INVOICE__C']);
     expect(usedAt(template, at, [given('Account')], sure).map(known)).toEqual(['SELECT Name FROM Account']);
     // Of several texts, each way takes those it can be made with.
@@ -225,11 +225,16 @@ describe('a text of Apex', () => {
     expect(unknown).toHaveLength(2);
     expect(usedAt(template, at).flatMap(conditionsOf)).toEqual([]);
     // A parameter of the caller handed on as it is: the conditions are on it, for the calls of the caller.
-    const handed = usedAt(template, at, [[holeText(undefined, 'text', 2)]]);
+    const asItIs = ['handed'] as const;
+    const handed = usedAt(template, at, [[holeText(undefined, 'text', 2)]], asItIs);
     expect(handed.map(conditionsOf)).toEqual([[{ ...invoice, param: 2 }], [{ ...other, param: 2 }]]);
-    expect(usedAt(template, at, [[argText('text', 1)]]).map(conditionsOf)[0]?.[0]).toEqual({ ...invoice, param: 1 });
+    const reported = usedAt(template, at, [[argText('text', 1)]], asItIs);
+    expect(reported.map(conditionsOf)[0]?.[0]).toEqual({ ...invoice, param: 1 });
+    // An argument that can be `null` too has the text of the parameter alone, and is not the parameter: the conditions
+    // go (decision record 0230).
+    expect(usedAt(template, at, [[holeText(undefined, 'text', 2)]]).flatMap(conditionsOf)).toEqual([]);
     // A parameter that a method of a text changed is no longer the parameter: the conditions go.
-    const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)]);
+    const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)], asItIs);
     expect(changed.flatMap(conditionsOf)).toEqual([]);
     expect(reshaped(literalText(at, 'Name'))).toEqual(literalText(at, 'Name'));
   });
@@ -258,14 +263,16 @@ describe('a text of Apex', () => {
     // A call has no variable of the method: what it gives back was made of one record, and goes with any other text.
     const gives = joined([field], [object]);
     expect(usedAt(gives, at, [], []).flatMap(conditionsOf)).toEqual([]);
-    expect(usedAt(gives, at, [[literalText(at, 'Line_Quantity')]], [true]).map(known)).toEqual(['Status__cInvoice__c']);
+    expect(usedAt(gives, at, [[literalText(at, 'Line_Quantity')]], ['whole']).map(known)).toEqual([
+      'Status__cInvoice__c',
+    ]);
     // Also where the number of the variable is that of a parameter the call gives a text that the record rules out.
     expect(
       usedAt(
         [heldText('Status__c', at, [of(0, 'Invoice_Status')])],
         at,
         [[literalText(at, 'Line_Quantity')]],
-        [true],
+        ['whole'],
       ).map(known),
     ).toEqual(['Status__c']);
     // A loop gives its variables another record at each round: a text that leaves it goes with any text, and the
@@ -697,12 +704,12 @@ describe('a text of Apex', () => {
         under([[...one, ...holeText(undefined, 'text', 1)]], [when(index < 150 ? 'Invoice' : 'Order')]),
       );
       const kind = (value: string): Text[] => [literalText(at, value)];
-      const chosen = usedAt(kinds.flat(), call, [kind('Invoice'), held(300, 'Tally')], [true, false]);
+      const chosen = usedAt(kinds.flat(), call, [kind('Invoice'), held(300, 'Tally')], ['whole', undefined]);
       expect(chosen.map(read)).toEqual([
         ...numbered(150, (index) => `Glow${String(index)}__c?`),
         ...numbered(300, (index) => `?Tally${String(index)}__c`),
       ]);
-      expect(usedAt(kinds.flat(), call, [kind('Account'), held(300, 'Tally')], [true, false])).toEqual([]);
+      expect(usedAt(kinds.flat(), call, [kind('Account'), held(300, 'Tally')], ['whole', undefined])).toEqual([]);
       // Once more texts are made than a value is followed as, the value is cut short.
       const forms = formsOf(8, 300, 'Glow').map((one): Text => [...one, ...holeText(undefined, 'text', 0)]);
       const most = usedAt(forms, call, [formsOf(8, 300, 'Tally')]);

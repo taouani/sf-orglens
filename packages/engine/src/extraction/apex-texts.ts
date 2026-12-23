@@ -27,6 +27,13 @@ export type HoleOf = 'number' | 'boolean' | 'date' | 'datetime' | 'text';
  * another.
  */
 export interface Condition {
+  /**
+   * A query of the method compares a field with the parameter (decision record 0230). `values` are what the field holds
+   * of the records that hold the text, and the parameter is one of them as a query takes two texts for one (`canEqual`).
+   * Where `is` is false, `values` are the names of every record of the snapshot, and the text is one of a record that
+   * the parameter names and the snapshot does not hold: it is made only where the parameter is known to be such a name.
+   */
+  readonly asked?: true;
   /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
   readonly param: number;
   /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
@@ -35,6 +42,23 @@ export interface Condition {
   readonly values: readonly string[];
   readonly folded: boolean;
 }
+
+/**
+ * A text of letters, digits and signs of ASCII as a comparison of a query can take it for another: without the case
+ * and the white space around it, and with one space for any white space in it. Salesforce compares texts without the
+ * case. Whether it tells two texts apart that differ only in white space is not known here, so they are not.
+ */
+export const loosely = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Whether every character of a text is of ASCII. How Salesforce compares any other character, such as a letter with a
+ * mark, is not known here, so a text that holds one can be equal to any text.
+ */
+export const isPlain = (text: string): boolean => !/\P{ASCII}/u.test(text);
+
+/** Whether a comparison of a query can take a text for one of some others. */
+const canEqual = (text: string, others: readonly string[]): boolean =>
+  !isPlain(text) || others.some((other) => !isPlain(other) || loosely(other) === loosely(text));
 
 type Piece = (
   | {
@@ -379,9 +403,18 @@ const bare = (text: Text): Text => text.map(unconditioned);
 const keyOf = (text: Text): string =>
   JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
 
+/** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
+const CONDITION_KEYS = new WeakMap<Condition, string>();
+
 /** What tells conditions apart, whatever the order of their properties. */
-export const conditionKey = (condition: Condition): string =>
-  JSON.stringify([condition.param, condition.record === true, condition.is, condition.values, condition.folded]);
+export function conditionKey(condition: Condition): string {
+  const written = CONDITION_KEYS.get(condition);
+  if (written !== undefined) return written;
+  const { param, record, is, values, folded, asked } = condition;
+  const key = JSON.stringify([param, record === true, is, values, folded, asked === true]);
+  CONDITION_KEYS.set(condition, key);
+  return key;
+}
 
 /** What a condition is on: a parameter, or a variable that holds a record. */
 const subjectOf = (condition: Condition): string =>
@@ -464,11 +497,13 @@ export function canHold(conditions: readonly Condition[]): boolean {
     const [first] = ins;
     if (first === undefined) continue;
     const exact = ins.every((condition) => !condition.folded);
+    // A value a query compares can be another as it takes two texts for one (decision record 0230).
+    const asked = ins.some((condition) => condition.asked === true);
     const fits = first.values.some((value) => {
       const folded = lower(value);
       return all.every((condition) => {
         const among = valuesOf(condition.values);
-        if (condition.is) return among.folded.has(folded);
+        if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
         const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
         return !same;
       });
@@ -481,13 +516,23 @@ export function canHold(conditions: readonly Condition[]): boolean {
 /** Whether a condition holds where its parameter is `text`: it does where the text is not known. */
 function holds(condition: Condition, text: Text): boolean {
   const value = known(text);
-  if (value === undefined) return true;
-  const same = condition.values.some((one) => (condition.folded ? lower(one) === lower(value) : one === value));
+  return value === undefined || holdsFor(condition, value);
+}
+
+/** Whether a condition can hold where a call gives its parameter a value. */
+function holdsFor(condition: Condition, value: string): boolean {
+  const same =
+    condition.asked === true
+      ? canEqual(value, condition.values)
+      : condition.values.some((one) => (condition.folded ? lower(one) === lower(value) : one === value));
   return condition.is === same;
 }
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
+
+/** Whether the texts are the first of more than are followed. */
+export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
 
 /** Characters that metadata holds, as the text of a field of a record of a custom metadata type. */
 const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === true;
@@ -950,10 +995,17 @@ export function either(all: readonly Texts[]): Texts {
 }
 
 /**
+ * What a call says of the texts of an argument: `whole` where they are every text it can be, and never one that is not
+ * known (decision record 0170), and `handed` where it is a parameter of the caller, as it is (decision record 0230).
+ * Nothing where it can be a text they do not show, such as `null`.
+ */
+export type Shown = 'whole' | 'handed' | undefined;
+
+/**
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
- * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `exact` says of each
- * argument whether its texts are every text it can be, and never one that is not known: only such an argument rules a
- * way of the method out (decision record 0170). `stands`, where it is given, says of each argument whether its texts
+ * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `shown` says of each
+ * argument what its texts show: only one that they show whole rules a way of the method out (decision record 0170), and
+ * for one that is a parameter of the caller its calls choose in turn. `stands`, where it is given, says of each argument whether its texts
  * stand in the text, or whether it only chooses the ways, as a flag that a use of a method is read again with (decision
  * record 0173), and leaves a part that is not known.
  */
@@ -961,7 +1013,7 @@ export function usedAt(
   texts: Texts,
   at: Pos,
   args: readonly (Texts | undefined)[] = [],
-  exact: readonly boolean[] = [],
+  shown: readonly Shown[] = [],
   stands?: readonly boolean[],
 ): Texts {
   // What a call makes of the conditions of a text depends on those conditions alone, and what it gives a parameter on
@@ -989,16 +1041,16 @@ export function usedAt(
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): Use | undefined => {
     const conditions = onParameters(text);
-    if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, exact));
+    if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
     const fills = text.map((piece) => {
       if (piece.k !== 'hole' || piece.param === undefined) return undefined;
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
-      const shown = stands === undefined || stands[piece.param] === true;
+      const enters = stands === undefined || stands[piece.param] === true;
       return fillOf(
         piece,
-        !shown ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param],
+        !enters ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param],
       );
     });
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
@@ -1116,7 +1168,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
 /**
  * What a call that gives `args` makes of the conditions of a text that a method gives back (decision record 0170):
  * `null` where the call cannot make the text, as where it gives a parameter a value that a condition rules out, which
- * only an argument whose texts are every text it can be does (`exact`). Otherwise, by parameter, the texts the call
+ * only an argument whose texts are every text it can be does (`whole`). Otherwise, by parameter, the texts the call
  * gives it that the conditions let through, `undefined` where none of them does and the argument can be another text
  * all the same, and the conditions on a parameter of the caller that the call gives as it is. A condition on a
  * parameter the call gives nothing known of says nothing.
@@ -1124,7 +1176,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
 function fitting(
   text: Text,
   args: readonly (Texts | undefined)[],
-  exact: readonly boolean[],
+  shown: readonly Shown[],
 ): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
   // A condition on a variable that holds a record is the method's own: the call has no such variable, and a text it
   // gives back was made of the fields of one record already (decision record 0171).
@@ -1138,12 +1190,16 @@ function fitting(
   for (const [param, all] of byParam) {
     const given = args[param];
     if (given === undefined) continue;
-    const sure = exact[param] === true;
+    const sure = shown[param] === 'whole';
+    const of = shown[param] === 'handed' ? handedOn(given) : undefined;
+    // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record.
+    const lacking = all.some((condition) => condition.asked === true && !condition.is);
     // A call that gives `null`, and no text, gives none of the values.
     if (given.length === 0) {
-      if (sure && all.some((condition) => condition.is)) return null;
+      if (lacking || (sure && all.some((condition) => condition.is))) return null;
       continue;
     }
+    if (lacking && !sure && of === undefined) return null;
     const through = given.filter((one) => all.every((condition) => holds(condition, one)));
     if (through.length === 0) {
       // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
@@ -1153,14 +1209,42 @@ function fitting(
       continue;
     }
     fits.set(param, through);
-    const [only] = given;
-    const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-    // A parameter of the caller handed on as it is, and not changed by a method of a text: its calls choose in turn.
-    const of = piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
   }
   return { args: fits, under: caller };
 }
+
+/** The parameter of the caller whose text is the only text of an argument. */
+function handedOn(given: Texts): number | undefined {
+  const [only] = given;
+  const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
+  return piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
+}
+
+/**
+ * The values that the calls of a method give a parameter of it, as far as they are known, and whether every value is
+ * (`all`, decision record 0230).
+ */
+export interface GivenValues {
+  readonly values: readonly string[];
+  readonly all: boolean;
+}
+
+/**
+ * The texts that the calls of the method that is reported can make, of those made under conditions on a parameter of it
+ * (decision record 0230). `given` says what the calls give a parameter. Where not every value is known, only the text of
+ * a record that the snapshot does not hold is left out, unless a call names such a record.
+ */
+export const asCalled = (texts: Texts, given: (param: number) => GivenValues): Texts =>
+  texts.filter((text) =>
+    conditionsOf(text).every((condition) => {
+      // A condition on a variable that holds a record is on no parameter (decision record 0171).
+      if (condition.record === true) return true;
+      const { values, all } = given(condition.param);
+      if (!all && (condition.is || condition.asked !== true)) return true;
+      return values.some((value) => holdsFor(condition, value));
+    }),
+  );
 
 /** The place of the character `index` of a piece of characters. */
 const placeIn = (piece: Extract<Piece, { k: 'chars' }>, index: number): Pos | undefined =>
