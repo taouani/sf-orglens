@@ -35,15 +35,20 @@
 # as a list of fields (decision record 0173). In four flows of Phase 2 it keys the object each of their five record
 # variables declares, which no reader of an older phase read (decision record 0196): no older version holds these five,
 # and the tests of the older versions hold version 5 without them.
+# It keys a page layout, `Invoice__c-Invoice Layout`, with two fields that only the layout names, `Replaces__c` and
+# `Footnote__c`: the fields it shows, a page in a section, two related lists with a column that a code of Salesforce
+# names, and the lookup field whose record its mini view shows. Three commits of the history are of it: `layouts`,
+# `delete-layout` and `layout-fields` (decision record 0228).
 # Since decision record 0198, a Visualforce component is read, and the key holds `InvoiceLinesTable` with what the gate
 # reads: its first element, `apex:component`, names no controller, so it refers to nothing.
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
-# changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
-# record 0164, which version 5 adds. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off
-# the 12 that the analysis finds since the correctness gate: the 6 fields behind a standard relationship that no file of
-# the project describes, the field whose describe a member reaches through two local variables, and the 5 names in texts
-# that a query joins from a list, a constant list of another class or a list that the code fills in (decision record
-# 0180). The 2 left are what an analyser reports that does not follow such a list.
+# changed. Three commits of version 4 have verdicts more here, of what version 5 adds: `delete-configuration` of the two
+# flows of decision record 0164, `delete-schema` of the class `InvoiceColumns` and of the page layout, and `change-type`
+# of the page layout. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off the 12 that the
+# analysis finds since the correctness gate: the 6 fields behind a standard relationship that no file of the project
+# describes, the field whose describe a member reaches through two local variables, and the 5 names in texts that a
+# query joins from a list, a constant list of another class or a list that the code fills in (decision record 0180). The
+# 2 left are what an analyser reports that does not follow such a list.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -165,6 +170,7 @@ components:
     - Invoice__c.Days_Overdue__c
     - Invoice__c.Due_Date__c
     - Invoice__c.External_Id__c
+    - Invoice__c.Footnote__c
     - Invoice__c.Grand_Total__c
     - Invoice__c.Is_Mine__c
     - Invoice__c.Is_My_Region__c
@@ -178,6 +184,7 @@ components:
     - Invoice__c.Paid_Date__c
     - Invoice__c.Parent_Account_Name__c
     - Invoice__c.Region__c
+    - Invoice__c.Replaces__c
     - Invoice__c.Status_Notice__c
     - Invoice__c.Status_Rank__c
     - Invoice__c.Status__c
@@ -280,6 +287,8 @@ components:
     - InvoiceLinesTable
   CustomApplication:
     - Billing
+  Layout:
+    - Invoice__c-Invoice Layout
   # The components below are targets. Nothing in them is analysed.
   CustomLabels:
     - CustomLabels
@@ -316,7 +325,9 @@ standard:
   - CustomField:contact.email
   - CustomField:contact.lastname
   - CustomField:event.whatid
+  - CustomField:invoice__c.createdbyid
   - CustomField:invoice__c.createddate
+  - CustomField:invoice__c.lastmodifiedbyid
   - CustomField:invoice__c.name
   - CustomField:invoice__c.ownerid
   - CustomField:invoice__c.recordtypeid
@@ -349,10 +360,8 @@ unreferenced:
   - CustomField:invoice__c.owner_label__c
   - CustomField:invoice__c.parent_account_name__c
   - CustomField:invoice__c.status_notice__c
-  - CustomField:invoice__c.status_rank__c
   - CustomField:invoice__c.unused_field__c
   - CustomField:invoice_line__c.account_owner_email__c
-  - CustomField:invoice_line__c.value_text__c
 
 references:
   # ------------------------------------------------------------------ Phase 1: fields and validation rules
@@ -641,6 +650,13 @@ references:
         refs:
           - { line: 4, match: Department, kind: reads, to: CustomField:user.department, via: formula, note: "A default value that is a formula." }
 
+  - file: force-app/main/default/objects/Invoice__c/fields/Replaces__c.field-meta.xml
+    phase: 1
+    members:
+      - from: CustomField:invoice__c.replaces__c
+        refs:
+          - { line: 7, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: lookup, note: A lookup to its own object. Version 5 adds the field for the layout of the invoice. }
+
   - file: force-app/main/default/objects/Invoice__c/fields/Status_Notice__c.field-meta.xml
     phase: 1
     members:
@@ -886,6 +902,36 @@ references:
           - { line: 5, match: Invoice_Record_Page, kind: references, to: FlexiPage:invoice_record_page, via: action-override, note: "The Lightning page the application assigns to the records of invoices (decision record 0160)." }
           - { line: 9, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: action-override, note: The object whose records the page shows. }
           - { line: 15, match: Invoice__c, kind: references, to: CustomTab:invoice__c, via: tab, note: The tab the application shows. }
+
+  # ------------------------------------------------------------------ Phase 2: a page layout, added in version 5
+  - file: force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml
+    phase: 2
+    members:
+      - from: "Layout:invoice__c-invoice layout"
+        refs:
+          - { line: 11, match: Name, kind: reads, to: CustomField:invoice__c.name, via: listed-field, note: "A field of Salesforce in a section. The layout is of the object its name starts with." }
+          - { line: 15, match: Account__c, kind: reads, to: CustomField:invoice__c.account__c, via: listed-field }
+          - { line: 19, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: listed-field, note: "The status of the invoice. The line has a field of the same name, which a related list below shows." }
+          - { line: 23, match: Replaces__c, kind: reads, to: CustomField:invoice__c.replaces__c, via: listed-field, note: "The lookup field as a field of a section. It makes a related list and a related record below." }
+          - { line: 29, match: OwnerId, kind: reads, to: CustomField:invoice__c.ownerid, via: listed-field }
+          - { line: 33, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: listed-field }
+          - { line: 37, match: Due_Date__c, kind: reads, to: CustomField:invoice__c.due_date__c, via: listed-field }
+          - { line: 41, match: Status_Rank__c, kind: reads, to: CustomField:invoice__c.status_rank__c, via: listed-field, note: "Nothing else in the project refers to this field." }
+          - { line: 45, match: Footnote__c, kind: reads, to: CustomField:invoice__c.footnote__c, via: listed-field, note: "Nothing else in the project refers to this field." }
+          - { line: 58, match: InvoiceDetail, kind: references, to: ApexPage:invoicedetail, via: layout-item, note: "A Visualforce page in a section." }
+          - { line: 74, match: CreatedById, kind: reads, to: CustomField:invoice__c.createdbyid, via: listed-field }
+          - { line: 80, match: LastModifiedById, kind: reads, to: CustomField:invoice__c.lastmodifiedbyid, via: listed-field }
+          - { line: 96, match: Name, kind: reads, to: CustomField:invoice__c.name, via: listed-field, note: "A field of the mini view." }
+          - { line: 97, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: listed-field, note: "A field of the mini view." }
+          - { line: 100, match: Invoice__c, kind: references, to: CustomField:invoice_line__c.invoice__c, via: related-list, note: "The related list of the mini view: the master-detail field of the line that makes it, named like the object it leads to." }
+          - { line: 105, match: Quantity__c, kind: reads, to: CustomField:invoice_line__c.quantity__c, via: listed-field, note: "A column of the related list of the lines: a field of the line." }
+          - { line: 106, match: Status__c, kind: reads, to: CustomField:invoice_line__c.status__c, via: listed-field, note: "The status of the line, not that of the invoice: the list shows lines." }
+          - { line: 107, match: Value_Text__c, kind: reads, to: CustomField:invoice_line__c.value_text__c, via: listed-field }
+          - { line: 108, match: Invoice__c, kind: references, to: CustomField:invoice_line__c.invoice__c, via: related-list, note: "The master-detail field of the line that makes the related list." }
+          - { line: 109, match: Value_Text__c, kind: reads, to: CustomField:invoice_line__c.value_text__c, via: sort, note: "The field the related list is sorted by." }
+          - { line: 114, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: listed-field, note: "The status of the invoice: this list shows the invoices that replace the one of the page." }
+          - { line: 115, match: Replaces__c, kind: references, to: CustomField:invoice__c.replaces__c, via: related-list, note: "The lookup field of the invoice to another invoice, which makes the related list." }
+          - { line: 117, match: Replaces__c, kind: references, to: CustomField:invoice__c.replaces__c, via: related-record, note: "The lookup field whose record the mini view shows." }
 
   # ------------------------------------------------------------------ Phase 2: workflow rules
   - file: force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml
@@ -2581,6 +2627,12 @@ negatives:
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 49, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 53, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 99, match: NAME, not: CustomField:invoice_line__c.name, why: "A column that Salesforce names by a code. It shows the number of the line, but the code is no name of a field, so it is no reference (decision record 0228)." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 104, match: NAME, not: CustomField:invoice_line__c.name, why: "A column that Salesforce names by a code. It shows the number of the line, but the code is no name of a field, so it is no reference (decision record 0228)." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 106, match: Status__c, not: CustomField:invoice__c.status__c, why: "The status of the line. The layout is of the invoice, which has a field of the same name." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 108, match: Invoice__c, not: CustomObject:invoice__c, why: "The master-detail field of the line, not the object of the layout." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 113, match: NAME, not: CustomField:invoice__c.name, why: "A column that Salesforce names by a code. It shows the number of the invoice, but the code is no name of a field, so it is no reference (decision record 0228)." }
+  - { file: "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml", line: 114, match: Status__c, not: CustomField:invoice_line__c.status__c, why: "The list shows invoices, through the lookup field of the invoice." }
 # Places where the target cannot be known from the source. An analyser must say so, not stay silent and not guess.
 # One entry for each name whose target is not known.
 unknowns:
@@ -2765,6 +2817,7 @@ changes:
       - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:get_invoice", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
       - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:review", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
       - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:save_invoice", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: A layout shows a text as it shows a date. }
       - { of: CustomField:invoice__c.due_date__c, from: LightningComponentBundle:invoicesummary, verdict: reached, why: The output field shows the field as what it is. }
       - { of: CustomField:invoice__c.due_date__c, from: Profile:billing_clerk, verdict: reached, why: The permission stays. }
       - { of: CustomField:invoice__c.due_date__c, from: WorkflowOutboundMessage:invoice__c.notify_ledger, verdict: reached, why: The outbound message sends it as a text. }
@@ -2819,6 +2872,7 @@ changes:
       - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:get_invoice", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
       - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:is_paid_now", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
       - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:save_invoice", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: "A layout shows it, and Salesforce takes a field off every layout that shows it." }
       - { of: CustomField:invoice__c.amount__c, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports it, and Salesforce does not delete what a module imports." }
       - { of: CustomField:invoice__c.amount__c, from: PermissionSet:invoice_manager, verdict: reached, why: The permission goes with it. }
       - { of: CustomField:invoice__c.amount__c, from: PermissionSet:invoice_viewer, verdict: reached, why: The permission goes with it. }
@@ -2966,3 +3020,23 @@ changes:
     removed:
       - ApexComponent:invoicelinestable
       - EmailTemplate:billing/invoice_lines_summary
+  - commit: layouts
+    added:
+      - "Layout:invoice_line__c-invoice line layout"
+    changed:
+      - { component: "Layout:invoice__c-invoice layout", what: The height of the page it holds. }
+  - commit: delete-layout
+    removed:
+      - "Layout:invoice__c-invoice layout"
+  - commit: layout-fields
+    removed:
+      - CustomField:invoice__c.replaces__c
+      - CustomField:invoice__c.status_rank__c
+      - CustomField:invoice_line__c.value_text__c
+    changed:
+      - { component: CustomField:invoice__c.footnote__c, type: { from: Text, to: LongTextArea }, what: "The type, and the length with it." }
+    verdicts:
+      - { of: CustomField:invoice__c.footnote__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: A layout shows a long text as it shows a text. }
+      - { of: CustomField:invoice__c.replaces__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: "A layout shows it, makes a related list of it and shows the record it leads to, and Salesforce takes a field off every layout with what the layout makes of it." }
+      - { of: CustomField:invoice__c.status_rank__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: "A layout shows it, and Salesforce takes a field off every layout that shows it." }
+      - { of: CustomField:invoice_line__c.value_text__c, from: "Layout:invoice__c-invoice layout", verdict: reached, why: "A related list of a layout shows it and is sorted by it, and Salesforce takes a field off every layout that shows it." }

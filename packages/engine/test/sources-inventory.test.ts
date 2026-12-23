@@ -988,6 +988,7 @@ describe('the inventory of the mock org', () => {
       // The mock org keeps a definition of every flow, as an org does.
       'FlowDefinition',
       'GlobalValueSet',
+      'Layout',
       'LightningComponentBundle',
       'MutingPermissionSet',
       'NamedCredential',

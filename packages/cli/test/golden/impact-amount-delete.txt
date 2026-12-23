@@ -2,8 +2,8 @@ What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snaps
 Each component is judged on the delete.
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-105 components refer to it, 75 of them directly.
-Salesforce refuses the delete because of 61 of them. 10 break, 32 still work, and of 2 no rule says what the delete does.
+106 components refer to it, 76 of them directly.
+Salesforce refuses the delete because of 61 of them. 10 break, 33 still work, and of 2 no rule says what the delete does.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -82,6 +82,7 @@ breaks   1      AuraDefinitionBundle:invoicepanel                               
 breaks   1      EmailTemplate:billing/invoice_overdue                                              no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/email/Billing/Invoice_Overdue.email:3
 unknown  2      WorkflowAlert:invoice__c.invoice_overdue_alert                                     no    confirmed   references  EmailTemplate:billing/invoice_overdue                                              force-app/main/default/workflows/Invoice__c.workflow-meta.xml:19
 unknown  3      Flow:invoice_after_save#element:send_overdue_alert                                 no    confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert                                     force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+reached  1      Layout:invoice__c-invoice layout                                                   no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml:33
 reached  1      PermissionSet:invoice_manager                                                      no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:30
 reached  1      PermissionSet:invoice_viewer                                                       no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml:28
 reached  1      Profile:billing_clerk                                                              no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:20
@@ -132,6 +133,7 @@ breaks   1        The markup names it in the text of an attribute, which nothing
 breaks   1        The template names it in a merge field, which nothing checks: the merge field stays empty.
 unknown  1        What it refers to breaks, and no rule says what that does to it.
 unknown  1        No rule says what the change does to what it refers to.
+reached  1        A page layout shows it, and Salesforce takes it off the layout.
 reached  3        The permission goes with it.
 reached  1        Salesforce takes the field out of the layout of the report type.
 reached  15       Salesforce refuses the change because of what this refers to.

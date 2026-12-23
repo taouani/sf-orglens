@@ -43,6 +43,9 @@
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
  *
+ * Of the page layout of the correctness gate, the mock reports nothing: no run has read the test org with the layout
+ * of the project yet (decision record 0228).
+ *
  * The mock reports more than Salesforce does in two places that the engine treats as "not reported": the
  * formula of a rule that is not active, and the formula in a default value. A test that needs the difference
  * takes rows out.

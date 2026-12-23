@@ -1,7 +1,7 @@
 What refers to CustomField:invoice_line__c.quantity__c (Invoice_Line__c.Quantity__c), in snapshot #1 of "fixture".
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-53 components refer to it, 25 of them directly.
+54 components refer to it, 26 of them directly.
 3 of them are tests, in 1 test class, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -28,6 +28,7 @@ DEPTH  COMPONENT                                                                
 1      Flow:invoice_recalculate#element:line_value                                        no    confirmed   reads       CustomField:invoice_line__c.quantity__c                                      force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml:201
 1      Flow:invoice_review_screen                                                         no    confirmed   writes      CustomField:invoice_line__c.quantity__c                                      force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:134
 1      Flow:invoice_review_screen#element:add_fee_line                                    no    confirmed   writes      CustomField:invoice_line__c.quantity__c                                      force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:134
+1      Layout:invoice__c-invoice layout                                                   no    confirmed   reads       CustomField:invoice_line__c.quantity__c                                      force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml:105
 1      PermissionSet:invoice_manager                                                      no    confirmed   grants      CustomField:invoice_line__c.quantity__c                                      force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:50
 1      QuickAction:invoice__c.new_line                                                    no    confirmed   writes      CustomField:invoice_line__c.quantity__c                                      force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml:5
 1      ReportType:invoices_with_lines                                                     no    confirmed   references  CustomField:invoice_line__c.quantity__c                                      force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml:38

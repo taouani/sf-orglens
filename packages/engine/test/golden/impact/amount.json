@@ -1516,6 +1516,30 @@
       "why": null
     },
     {
+      "key": "Layout:invoice__c-invoice layout",
+      "type": "Layout",
+      "name": "Invoice__c-Invoice Layout",
+      "file": "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Layout:invoice__c-invoice layout",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml",
+        "line": 33,
+        "column": 24
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "LightningComponentBundle:invoicesummary",
       "type": "LightningComponentBundle",
       "name": "invoiceSummary",

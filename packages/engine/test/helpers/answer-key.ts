@@ -92,6 +92,11 @@ const KEY_VIAS = [
   // Version 5: what an application assigns in an override of an action, and a tab it shows.
   'action-override',
   'tab',
+  // Version 5: what a page layout shows besides fields: the lookup field that makes a related list, the lookup field
+  // whose record the mini view shows, and a page in a section.
+  'related-list',
+  'related-record',
+  'layout-item',
 ] as const;
 type KeyVia = (typeof KEY_VIAS)[number];
 

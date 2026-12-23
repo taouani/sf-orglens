@@ -88,6 +88,7 @@ describe('the requests to the Metadata API', () => {
       'Flow',
       'FlowDefinition',
       'GlobalValueSet',
+      'Layout',
       'LightningComponentBundle',
       'MutingPermissionSet',
       'NamedCredential',

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Footnote__c</fullName>
+    <description>A line of text at the foot of the invoice. Only the layout of the invoice names it.</description>
+    <label>Footnote</label>
+    <length>80</length>
+    <required>false</required>
+    <type>Text</type>
+</CustomField>

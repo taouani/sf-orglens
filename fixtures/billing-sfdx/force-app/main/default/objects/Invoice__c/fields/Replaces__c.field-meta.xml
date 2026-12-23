@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Replaces__c</fullName>
+    <description>The invoice this one replaces. Only the layout of the invoice names it.</description>
+    <label>Replaces</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>Invoice__c</referenceTo>
+    <relationshipLabel>Replaced By</relationshipLabel>
+    <relationshipName>Replaced_By</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

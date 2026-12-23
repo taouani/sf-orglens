@@ -11,20 +11,22 @@
  * 2. It deploys the components of `CHANGES` changed, and lists the org again.
  * 3. It deploys them as the repository holds them, and lists the org a third time.
  *
- * `CHANGES` holds one component of each type of the project that a refresh could take over, and two fields. The five
- * of record 0106 are a class, a field of a custom object, a field of a standard object, a validation rule and a
- * Lightning web component. Record 0174 adds one of each other such type the project holds: a trigger, a Visualforce
- * page and component, an Aura component, an application, a label, a record of custom metadata, a custom permission,
- * an email template and its folder, an external and a named credential, a Lightning page, a global value set, a quick
- * action, a report type, a field update of workflow rules, and a profile, whose date step 3 of record 0150 needs.
- * Record 0176 adds the other three types that give access, for step 3: a permission set and a muting permission set,
- * which the group of the project holds, and the group. Code gets a comment, and metadata a changed description, label
- * or name. Four types are parts of the file of another, whose date a refresh goes by as well: the two fields, the
- * validation rule, the label and the field update. The project holds types with no such component: a tab, whose only
- * text is its motif, of which the values the org takes are not written down here; flows, since every deploy of a flow
- * leaves a version of it in the org; and the other parts of an object and of a file of workflow rules, rules, alerts,
- * tasks and outbound messages, which come with it. The step "refresh" sends the changes but the permission sets and
- * the group (`REFRESH_CHANGES`): a change of a set that a group holds makes Salesforce calculate the group again.
+ * `CHANGES` holds one component of each type of the project that a refresh could take over, but for the types named
+ * below, and two fields. The five of record 0106 are a class, a field of a custom object, a field of a standard object,
+ * a validation rule and a Lightning web component. Record 0174 adds one of each other such type the project holds: a
+ * trigger, a Visualforce page and component, an Aura component, an application, a label, a record of custom metadata, a
+ * custom permission, an email template and its folder, an external and a named credential, a Lightning page, a global
+ * value set, a quick action, a report type, a field update of workflow rules, and a profile, whose date step 3 of
+ * record 0150 needs. Record 0176 adds the other three types that give access, for step 3: a permission set and a muting
+ * permission set, which the group of the project holds, and the group. Code gets a comment, and metadata a changed
+ * description, label or name. Four types are parts of the file of another, whose date a refresh goes by as well: the
+ * two fields, the validation rule, the label and the field update. The project holds types with no such component: a
+ * tab, whose only text is its motif, of which the values the org takes are not written down here; flows, since every
+ * deploy of a flow leaves a version of it in the org; a page layout, which the project holds since decision record 0228
+ * and whose date was not measured, so that a refresh retrieves every layout; and the other parts of an object and of a
+ * file of workflow rules, rules, alerts, tasks and outbound messages, which come with it. The step "refresh" sends the
+ * changes but the permission sets and the group (`REFRESH_CHANGES`): a change of a set that a group holds makes
+ * Salesforce calculate the group again.
  *
  * What is sent: each component with the other files that are its own, as they are, for each object a file that holds
  * only its changed parts, and the files of the labels and of the workflow rules of `Invoice_Line__c` whole. The
