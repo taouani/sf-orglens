@@ -79,6 +79,36 @@ describe('what a loop makes besides what is known', () => {
     ).toBe(false);
   });
 
+  it('is a text that a word of another one stands for something else in, or that runs another way', () => {
+    expect(isSaid(texts("SELECT Id WHERE Name = 'Red__c'"), text('SELECT Red__c'))).toBe(false);
+    expect(isSaid(texts('SELECT Id WHERE Name = :Red__c'), text('SELECT Red__c'))).toBe(false);
+    expect(isSaid(texts('SELECT Name Red__c'), text('SELECT Red__c'))).toBe(false);
+    expect(isSaid(texts('SELECT Name, COUNT(Id) Red__c'), text('SELECT COUNT(Red__c)'))).toBe(false);
+    // The words in quotes, and the name of a variable, count as they are written.
+    expect(isSaid(texts("SELECT Red__c, Id WHERE Id = 'A'"), text("SELECT Red__c WHERE Id = 'A'"))).toBe(true);
+    expect(isSaid(texts("SELECT Red__c, Id WHERE Id = 'A'"), text("SELECT Red__c WHERE Id = 'a'"))).toBe(false);
+    // The access a query runs with, and rows of another type, both ways.
+    const [plain, user] = ['SELECT Red__c, Id FROM Swatch__c', 'SELECT Red__c, Id FROM Swatch__c WITH USER_MODE'];
+    expect(isSaid(texts(user), text('SELECT Id FROM Swatch__c'))).toBe(false);
+    expect(isSaid(texts(plain), text('SELECT Id FROM Swatch__c WITH USER_MODE'))).toBe(false);
+    expect(isSaid(texts(user), text('SELECT Id FROM Swatch__c with user_mode'))).toBe(true);
+    expect(isSaid(texts('SELECT COUNT(Id), Red__c FROM Swatch__c'), text('SELECT Red__c FROM Swatch__c'))).toBe(false);
+  });
+
+  it('is a text that can be a key or an address, unless it is one of them', () => {
+    expect(isSaid(texts('dark, red'), text('red'))).toBe(false);
+    expect(isSaid(texts('red'), text('RED'))).toBe(false);
+    expect(isSaid(texts('dark/red, blue'), text('dark/red'))).toBe(false);
+    expect(isSaid(texts('dark/red, blue'), text('red, blue'))).toBe(false);
+    for (const same of ['red', 'dark/red']) expect(isSaid(texts(same), text(same))).toBe(true);
+    expect(isSaid(under(texts('red'), [WARM]), text('red'))).toBe(false);
+    // More names than one are a part of a query.
+    expect(isSaid(texts('dark, red, blue'), text('red, BLUE'))).toBe(true);
+    // The items of a list are names apart.
+    const list = separated([paramList(0, undefined)], [[]]);
+    expect(list).toHaveLength(1);
+  });
+
   it('is a text that a call makes under fewer conditions, or whatever a parameter is', () => {
     const [red, warm] = [texts('SELECT Red__c'), under(texts('SELECT Red__c'), [WARM])];
     expect(isSaid(red, warm[0] ?? [])).toBe(true);
@@ -247,6 +277,47 @@ describe('the rounds of a loop', () => {
     const start = new Rounds(undefined, false);
     start.after(texts('Red__c'));
     expect(words(start.next(false).own)).toEqual(['?', 'Red__c']);
+  });
+
+  it('leave a part that is not known where several of them make one name of what they add', () => {
+    /** What the variable is after one round, and what a later one makes of it. */
+    const tied = (part: Text): (string | undefined)[][] => {
+      const start = texts('Id');
+      const rounds = new Rounds(start, false);
+      const made = grown(start, [part], undefined, false);
+      rounds.grew(start, made, [part]);
+      rounds.after(made);
+      return [words(rounds.ends(made)) ?? [], words(grown(start, [part], made, false)) ?? []];
+    };
+    for (const after of ['Owner.', '.Name', 'dark_', '_red', 'dark:', 'dark-', '#1', '|', '~x'])
+      expect(tied([...OWN, ...text(after)])).toEqual([
+        [`Id${after}`, '?'],
+        [`Id${after}`, '?'],
+      ]);
+    for (const front of ['Owner.', '.', 'dark_', '_'])
+      expect(tied([...text(front), ...OWN])).toEqual([
+        [`${front}Id`, '?'],
+        [`${front}Id`, '?'],
+      ]);
+    // Nothing of the kind stands between two parts of a query, in a variable that it binds, or in the path of an address.
+    for (const after of [', Red__c', ' AND Red__c = 1', ' = :', ':red', '/red', '&red=1', ' - ', 'Owner.Name'])
+      expect(tied([...OWN, ...text(after)])).toEqual([[`Id${after}`], [`Id${after}`]]);
+    // Nor is a text that takes the place of the other one tied to it, or an item of a list.
+    expect(tied(text('Owner.'))).toEqual([['Owner.'], ['Owner.']]);
+    const list = new Rounds([[]], true);
+    const items = joined([OWN], texts('Owner.'));
+    list.grew([[]], texts('Owner.'), items);
+    expect(words(list.ends(texts('Owner.')))).toEqual(['Owner.']);
+  });
+
+  it('start under the conditions of the way that goes on, and add nothing to what one of them added so', () => {
+    const start = texts('Id');
+    const rounds = new Rounds(start, false);
+    const [made, given] = [texts('Id, Red__c'), texts('Blue__c')];
+    rounds.grew(start, made);
+    expect(rounds.after([...made, ...given], [COLD])).toBe('given');
+    const { own, kept } = rounds.next(false);
+    expect([own, kept]).toEqual([[...start, ...under(given, [COLD])], under(made, [COLD])]);
   });
 
   it('leave one round as it is, and of more than are followed the first and what stands for the others', () => {

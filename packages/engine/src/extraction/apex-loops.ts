@@ -8,6 +8,7 @@
  */
 import {
   canHold,
+  type Condition,
   conditionKey,
   conditionsOf,
   distinct,
@@ -16,6 +17,7 @@ import {
   itemKey,
   joined,
   OTHERS,
+  OWN,
   QUERY_WORDS,
   type Text,
   type Texts,
@@ -25,15 +27,27 @@ import {
 
 /** What a text holds, as far as it tells whether other texts hold it too (`Held`). */
 interface Read {
+  /** Its characters, with a sign of its own for each part that is not known. */
+  readonly source: string;
   /** Its names, in lower case. A path such as `Owner.Name` is one name, and so is a part that a call gives. */
   readonly names: ReadonlySet<string>;
-  /** Those of them that hold a part that is not known: a call can give what makes no query of the text. */
+  /** Those of them, and of its marks, that hold a part that is not known: a call can give what makes no query of it. */
   readonly unknown: readonly string[];
   /** What it starts with, where that is no name, and the name after each `FROM`. */
   readonly start: string;
   readonly objects: readonly string[];
-  /** The words of the language of queries, the numbers and the signs in it, but what stands between two parts. */
+  /**
+   * The words of the language of queries, the numbers and the signs in it, but what stands between two parts, and what
+   * is no name of the query: a text in quotes, a variable after a colon and a second name of a part, as in `COUNT(Id) n`.
+   */
   readonly marks: ReadonlySet<string>;
+  /** The words that say how the query runs and what its rows are: they count in what holds a name as in what it holds. */
+  readonly way: string;
+  /**
+   * It is one word alone, or holds a sign that a query lacks: it can be a key or an address, and only the same characters
+   * say what it says. One that holds such a sign is one name.
+   */
+  readonly whole: boolean;
   /** It has more brackets of one kind than of the other. */
   readonly open: boolean;
   /** It is no query, whatever comes after it: a comma, an `AND` or an `OR` stands where its first part should. */
@@ -54,32 +68,40 @@ function readOf(text: Text): Read {
   const known = READ.get(text);
   if (known !== undefined) return known;
   const source = text
-    .map((piece) => (piece.k === 'chars' ? piece.text : piece.item === true ? '\n' : holeIn(piece)))
-    .join('')
-    .toLowerCase();
-  const names = new Set<string>();
+    .map((piece) => (piece.k === 'chars' ? piece.text : piece.item === true ? ITEM : holeIn(piece)))
+    .join('');
+  let names = new Set<string>();
   const objects: string[] = [];
   const marks = new Set<string>();
-  const words = source.match(/[\w.\uE000]+|[^\s\w.\uE000]/g) ?? [];
+  const words = source.match(WORDS) ?? [];
+  const way = new Set<string>();
   let depth = 0;
   words.forEach((word, index) => {
+    const before = words[index - 1] ?? '';
+    const lower = word.toLowerCase();
     if (word === '(') depth += 1;
     else if (word === ')') depth -= 1;
-    else if (isName(word)) {
-      names.add(word);
-      if (words[index - 1] === 'from') objects.push(word);
-    } else if (!BETWEEN.has(word)) marks.add(word);
+    else if (isName(word) && before !== ')' && !isName(before)) {
+      names.add(lower);
+      if (before.toLowerCase() === 'from') objects.push(lower);
+    } else if (!BETWEEN.has(lower)) marks.add(QUERY_WORDS.has(lower) ? lower : word);
+    if (WAYS.has(lower)) way.add(lower);
   });
   const [start = ''] = words;
+  const hasSign = words.some((word) => NO_QUERY.test(word));
+  if (hasSign) names = new Set([source]);
   const conditions = conditionsOf(text);
   const read: Read = {
+    source,
     names,
-    unknown: [...names].filter((name) => name.includes(HOLE)),
-    start: isName(start) ? '' : start,
+    unknown: [...names, ...marks].filter((name) => name.includes(HOLE)),
+    start: isName(start) || start === ITEM ? '' : start.toLowerCase(),
     objects,
     marks,
+    way: [...way].sort().join(' '),
+    whole: hasSign || words.length === 1,
     open: depth !== 0,
-    broken: /^\s*(?:select\s*)?(?:,|(?:and|or)\b)/.test(source),
+    broken: /^\s*(?:select\s*)?(?:,|(?:and|or)\b)/i.test(source),
     conditions: new Set(conditions.map(conditionKey)),
     canBe: conditions.length === 0 || canHold(conditions),
   };
@@ -87,10 +109,26 @@ function readOf(text: Text): Read {
   return read;
 }
 
-const isName = (word: string): boolean => /[a-z\uE000]/.test(word) && !QUERY_WORDS.has(word);
+/** Starts an item of a list. */
+const ITEM = '\uE001';
 
-/** What stands between two parts of a query. */
-const BETWEEN: ReadonlySet<string> = new Set([',', 'and', 'or']);
+/** A text in quotes, a variable after a colon, a name, a number or a word, and any other sign. */
+const WORDS = /'(?:[^'\\]|\\.)*'?|:\s*[\w.\uE000]+|[\w.\uE000]+|[^\s\w.\uE000]/g;
+
+/** A sign that stands in no query outside of quotes. */
+const NO_QUERY = /^[^\w\s.,()<>=!':\uE000\uE001]$/;
+
+const isName = (word: string): boolean =>
+  /^[\w.\uE000]*[a-z\uE000]/i.test(word) && !QUERY_WORDS.has(word.toLowerCase());
+
+/** What stands between two parts of a query, or between two items of a list. */
+const BETWEEN: ReadonlySet<string> = new Set([',', 'and', 'or', ITEM]);
+
+/** The words that say with which access a query runs, and those that make rows of another type. */
+const WAYS: ReadonlySet<string> = new Set([
+  ...['user_mode', 'system_mode', 'security_enforced'],
+  ...['avg', 'count', 'count_distinct', 'group', 'max', 'min', 'sum'],
+]);
 
 /** Whether every one of `some` is in `all`. */
 const within = (some: Iterable<string>, all: ReadonlySet<string>): boolean => {
@@ -112,7 +150,7 @@ class Held {
   add(text: Text): void {
     this.keys.add(itemKey(text));
     const read = readOf(text);
-    for (const name of read.names) {
+    for (const name of read.whole ? [read.source, ...read.names] : read.names) {
       const known = this.byName.get(name);
       if (known === undefined) this.byName.set(name, [read]);
       else known.push(read);
@@ -132,6 +170,11 @@ class Held {
     const read = readOf(text);
     // Which object a name of a query in a query, or of a search, is of depends on more than one word.
     if (read.names.size === 0 || read.objects.length > 1 || read.marks.has('find')) return false;
+    const { whole, source, conditions } = read;
+    if (whole) {
+      const same = this.byName.get(source)?.filter((one) => one.source === source);
+      return same?.some((one) => within(one.conditions, conditions)) === true;
+    }
     return [...read.names].every((name) => this.byName.get(name)?.some((one) => this.covers(one, read)) === true);
   }
 
@@ -140,9 +183,10 @@ class Held {
       (this.isList || one.start === other.start || BETWEEN.has(other.start)) &&
       one.objects.length === other.objects.length &&
       one.objects[0] === other.objects[0] &&
+      one.way === other.way &&
       (other.open || !one.open) &&
       (other.broken || !one.broken) &&
-      within(one.unknown, other.names) &&
+      one.unknown.every((name) => other.unknown.includes(name)) &&
       within(other.marks, one.marks) &&
       within(one.conditions, other.conditions)
     );
@@ -173,17 +217,41 @@ const put = (part: Text, way: Text): Text =>
     piece.k === 'hole' && piece.own === true ? (under([way], piece.under ?? [])[0] ?? []) : [piece],
   );
 
+/** What starts, or ends, with a sign that ties a name to the next one. */
+const TIES = /^[._|#~-]|(?:[._|#~-]|\w:)$/;
+
+/**
+ * Where a part that is added to a text makes one name with what an earlier round added, as `path + 'Parent.'` and
+ * `key + '_' + name` do, or the same in front of the text: the text of the variable with a part that is not known where
+ * that stands. Several rounds make one name of what they add, which none of them makes alone.
+ */
+function tiesOf(part: Text): Text[] {
+  const at = part.findIndex((piece) => piece.k === 'hole' && piece.own === true);
+  if (at === -1) return [];
+  const isTied = (pieces: Text): boolean =>
+    TIES.test(pieces.map((piece) => (piece.k === 'chars' ? piece.text : 'x')).join(''));
+  const between = holeText(undefined, 'text');
+  return [
+    ...(isTied(part.slice(0, at)) ? [[...between, ...OWN]] : []),
+    ...(isTied(part.slice(at + 1)) ? [[...OWN, ...between]] : []),
+  ];
+}
+
 /** The most texts that are looked at one by one: more are put together as they are (`joined`). */
 const MOST_CHOSEN = 1024;
 
 /**
- * What an assignment makes of `ways`, what a variable holds: each of `parts` with the text of the variable where the
+ * What an assignment makes of `ways`, what a variable holds: each of `added` with the text of the variable where the
  * part has `OWN`. In a later round, `kept` is what the earlier ones made so, which the variable holds too. Then a text
  * that says nothing that `kept` and the texts chosen before it do not say is left out, so that a loop that also gives
  * the variable a text of its own, as `if (q == null) q = f; else q += ', ' + f;` does, makes no text of every two names.
  * Of the texts of a kind that are all left out, the shortest stands for them, for what is added to it next.
  */
-export function grown(ways: Texts, parts: Texts, kept: Texts | undefined, isList: boolean): Texts {
+export function grown(ways: Texts, added: Texts, kept: Texts | undefined, isList: boolean): Texts {
+  const parts =
+    kept === undefined || isList
+      ? added
+      : [...added, ...added.flatMap((part) => tiesOf(part).map((tie) => put(part, tie)))];
   if (kept === undefined || ways.length < 2 || isCutShort(ways) || ways.length * parts.length > MOST_CHOSEN) {
     return made(ways, parts);
   }
@@ -240,8 +308,8 @@ function fewest(texts: readonly Placed[], kept: Texts, isList: boolean): Texts {
 
 /** Texts of one kind differ in their names alone, as far as what is added to them goes. */
 function kindOf(text: Text): string {
-  const { start, objects, marks, open, broken, conditions } = readOf(text);
-  return JSON.stringify([start, objects, [...marks].sort(), open, broken, [...conditions].sort()]);
+  const { start, objects, marks, way, open, broken, conditions } = readOf(text);
+  return JSON.stringify([start, objects, way, [...marks].sort(), open, broken, [...conditions].sort()]);
 }
 
 /** Each of `parts` with each of `ways` in it, or alone where it has no `OWN`, in their order. */
@@ -271,6 +339,8 @@ export class Rounds {
   private count = 0;
   /** A round can leave it so that nothing is known of it. */
   private lost = false;
+  /** Where several rounds make one name of what they add (`tiesOf`). */
+  private ties: Texts = [];
   private readonly start: Texts | undefined;
   private readonly beside: Texts;
   private readonly isList: boolean;
@@ -285,17 +355,19 @@ export class Rounds {
     this.isList = isList;
   }
 
-  /** Notes that the loop made `texts` by adding to `ways`. */
-  grew(ways: Texts, texts: Texts): void {
+  /** Notes that the loop made `texts` by adding `parts` to `ways`. */
+  grew(ways: Texts, texts: Texts, parts: Texts = []): void {
+    if (!this.isList) this.ties = distinct([...this.ties, ...parts.flatMap(tiesOf)]);
     const before = new Set(ways.map(textKey));
     for (const text of texts) if (!before.has(textKey(text))) this.added.add(textKey(text));
   }
 
   /**
-   * Takes what a round left, `undefined` where that is not known. Gives whether a later round starts with more: with
-   * more that it can add to (`given`), or only with more that an earlier round made by adding (`added`).
+   * Takes what a round left, `undefined` where that is not known, and the conditions under which the next one starts.
+   * Gives whether that one starts with more: with more that it can add to (`given`), or only with more that an earlier
+   * round made by adding (`added`).
    */
-  after(texts: Texts | undefined): 'given' | 'added' | undefined {
+  after(texts: Texts | undefined, conditions: readonly Condition[] = []): 'given' | 'added' | undefined {
     this.count += 1;
     if (texts === undefined) {
       const more = this.lost ? undefined : 'given';
@@ -308,7 +380,9 @@ export class Rounds {
     const start = new Set(this.start?.map(itemKey));
     const beside = heldIn(this.beside, this.isList);
     let more: 'given' | 'added' | undefined;
-    for (const way of texts) {
+    for (const left of texts) {
+      const [way = left] = under([left], conditions);
+      if (this.isAdded(left)) this.added.add(textKey(way));
       const key = itemKey(way);
       // What the loop gives in its place is added to in a later round, and what it made is not.
       if (this.ways.has(key) || (this.isAdded(way) ? held : heldGiven)?.has(way) === true) continue;
@@ -346,11 +420,16 @@ export class Rounds {
     return { own: distinct(only ? fresh : [...start, ...fresh]), kept: ways.filter((way) => this.isAdded(way)) };
   }
 
-  /** What the loop leaves, where its last round left `texts` besides what the rounds before it did. */
+  /**
+   * What the loop leaves, where its last round left `texts` besides what the rounds before it did, and what several
+   * rounds can tie into one name (`tiesOf`), with a part that is not known.
+   */
   ends(texts: Texts | undefined): Texts | undefined {
-    if (texts === undefined || this.count < 2) return texts;
-    if (this.lost) return this.isList ? undefined : distinct([...texts, holeText(undefined, 'text')]);
-    return besides([...this.ways.values()], texts, this.isList);
+    const lost = this.lost && this.count > 1;
+    if (texts === undefined || (lost && this.isList)) return undefined;
+    const all = lost || this.count < 2 ? texts : besides([...this.ways.values()], texts, this.isList);
+    if (!lost && this.ties.length === 0) return all;
+    return distinct([...all, ...made(this.start ?? [], this.ties), ...(lost ? [holeText(undefined, 'text')] : [])]);
   }
 
   private isAdded(way: Text): boolean {
