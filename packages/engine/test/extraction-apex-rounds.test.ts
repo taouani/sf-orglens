@@ -1,27 +1,31 @@
 /**
- * What the rounds of a loop make of one text or one list (decision record 0232): the parts that the loop adds are put
- * together once, after what it starts with.
+ * What the rounds of a loop make of one text or one list (decision record 0232): what a round adds is added to what the
+ * variable held before the loop and to what the loop gives it, and never to what an earlier round made by adding.
  */
 import { describe, expect, it } from 'vitest';
-import { type Added, Rounds, takeBack } from '../src/extraction/apex-loops.ts';
+import { anew, besides, grown, Rounds } from '../src/extraction/apex-loops.ts';
 import {
   appended,
   asItem,
   type Condition,
-  conditionsOf,
+  holeText,
+  isCutShort,
   joined,
   known,
   literalText,
   MOST_TEXTS,
+  OTHERS,
+  OWN,
+  paramList,
   separated,
   type Text,
   type Texts,
   under,
-  wordsOf,
 } from '../src/extraction/apex-texts.ts';
 
-/** A condition on the first parameter of a method: it is `warm`. */
+/** Conditions on the first parameter of a method: it is `warm`, and it is not. */
 const WARM: Condition = { param: 0, is: true, values: ['warm'], folded: false };
+const COLD: Condition = { ...WARM, is: false };
 
 let column = 0;
 /** A literal text of the code, each at a place of its own. */
@@ -31,216 +35,201 @@ const text = (value: string): Text => {
 };
 const texts = (...values: string[]): Texts => values.map(text);
 const words = (all: Texts | undefined): (string | undefined)[] | undefined => all?.map((one) => known(one) ?? '?');
+/** What a statement adds after the text of the variable. */
+const adds = (...values: string[]): Texts => joined([OWN], texts(...values));
 
-/** A loop that adds each of `parts`, in this order, to a text in every round, with what it is then. */
-function rounds(start: Texts | undefined, ...parts: Texts[]): { one: Rounds; run: (from: Texts) => Texts } {
-  const one = new Rounds(start, false, 0, []);
-  const run = (from: Texts): Texts => parts.reduce((held, part) => Rounds.grown([one], held, part, [], joined), from);
-  return { one, run };
-}
+describe('what a loop makes besides what is known', () => {
+  /** Whether `text` says nothing that `kept` do not say. */
+  const isSaid = (kept: Texts, one: Text, isList = false): boolean =>
+    besides(kept, [one], isList).length === kept.length;
 
-describe('the words of a text', () => {
-  it('are its names and paths, each with its places, its parts that are not known and its conditions', () => {
-    const path = text('Own__r.Red__c');
-    const field = text('Red__c');
-    expect(wordsOf(path)).toHaveLength(1);
-    expect(wordsOf([...text('SELECT '), ...path, ...text(', '), ...field])).toEqual([
-      expect.stringContaining('S'),
-      ...wordsOf(path),
-      ...wordsOf(field),
-    ]);
-    expect(wordsOf(text('Red__c'))).not.toEqual(wordsOf(field));
-    const [one = []] = under([field], [WARM]);
-    expect(wordsOf(one)).not.toEqual(wordsOf(field));
-  });
-});
-
-describe('the rounds of a loop that adds to a text', () => {
-  it('put each part after the start once, and give no more in a later round', () => {
-    const start = texts('SELECT Id');
-    const { one, run } = rounds(start, texts(', Red__c', ', Blue__c'));
-    const first = run(start);
-    expect(words(first)).toEqual(['SELECT Id, Red__c', 'SELECT Id, Blue__c']);
-    expect(one.after(first)).toBe(true);
-    const next = one.next() ?? [];
-    // The parts put together stand first, and the ways after them.
-    expect(words(next)).toEqual(['SELECT Id, Red__c, Blue__c', 'SELECT Id', 'SELECT Id, Red__c', 'SELECT Id, Blue__c']);
-    // The second round adds the same parts to texts that it started with: they stay as they are.
-    const second = run(next);
-    expect(second).toEqual(next);
-    expect(one.after(second)).toBe(false);
-    expect(words(one.ends(second))).toEqual(words(next));
+  it('is a text with a name that no other has, or one of another object', () => {
+    const kept = texts('SELECT Red__c, Blue__c FROM Swatch__c', 'SELECT Id FROM Account');
+    expect(isSaid(kept, text('SELECT Blue__c FROM Swatch__c'))).toBe(true);
+    expect(isSaid(kept, text('select  RED__C from swatch__c'))).toBe(true);
+    expect(isSaid(kept, text('SELECT Green__c FROM Swatch__c'))).toBe(false);
+    expect(isSaid(kept, text('SELECT Red__c FROM Account'))).toBe(false);
+    expect(isSaid(kept, text('SELECT Red__c'))).toBe(false);
+    // A path is one name, and so is a name with a part that is not known.
+    expect(isSaid(kept, text('SELECT Swatch__c.Red__c FROM Swatch__c'))).toBe(false);
+    expect(isSaid(kept, [...text('SELECT Red'), ...holeText(undefined, 'text'), ...text(' FROM Swatch__c')])).toBe(
+      false,
+    );
   });
 
-  it('put a part after a separator where two words would be one, and leave it out where the loop adds none', () => {
-    const start = texts('SELECT Id');
-    const apart = rounds(start, texts(', '), texts('Red__c', 'Blue__c', 'Aim__c'));
-    apart.one.after(apart.run(start));
-    expect(words(apart.one.next())).toContain('SELECT Id, Red__c, Blue__c, Aim__c');
-    // An `AND` stands between two conditions, in whichever order the code adds it, and not beside `WHERE` or at the end.
-    const filter = texts('SELECT Id FROM Swatch__c');
-    const conditions = texts('Red__c = 1', 'Blue__c = 1');
-    for (const [first, second] of [
-      [' WHERE ', ' AND '],
-      [' AND ', ' WHERE '],
-    ] as const) {
-      const both = rounds(filter, texts(first), texts(second), conditions);
-      both.one.after(both.run(filter));
-      expect(words(both.one.next())).toContain('SELECT Id FROM Swatch__c WHERE Red__c = 1 AND Blue__c = 1');
-    }
-    const last = rounds(filter, texts(' WHERE ('), conditions, texts(' OR '), texts(')'));
-    last.one.after(last.run(filter));
-    expect(words(last.one.next())).toContain('SELECT Id FROM Swatch__c WHERE (Red__c = 1 OR Blue__c = 1)');
-    // The comma that the code adds to an empty text stands there, and one that it adds only later does not.
-    const empty = texts('');
-    const leading = rounds(empty, texts(', '), texts('Red__c', 'Blue__c'));
-    leading.one.after(leading.run(empty));
-    expect(words(leading.one.next())?.[0]).toBe(', Red__c, Blue__c');
-    // A later round starts with the empty text again, and adds a part to it that the code adds after the comma.
-    leading.one.after(leading.run(leading.one.next() ?? []));
-    expect(words(leading.one.next())).not.toContain('Red__c, Blue__c');
-    const later = rounds(empty, texts('', ', '), texts('Red__c', 'Blue__c'));
-    later.one.after(later.run(empty));
-    expect(words(later.one.next())).toEqual(expect.arrayContaining([', Red__c, Blue__c', 'Red__c, Blue__c']));
-    const bare = rounds(empty, texts(', '));
-    bare.one.after(bare.run(empty));
-    expect(words(bare.one.next())).toEqual([', ']);
-    const fused = rounds(texts('SELECT '), texts('Red__c', 'Blue__c'));
-    fused.one.after(fused.run(texts('SELECT ')));
-    expect(words(fused.one.next())?.filter((one) => one?.includes('__c') === true && one.includes('__cB'))).toEqual([]);
-  });
-
-  it('leaves out a text that starts as no query, where what is put together holds every word of it', () => {
-    const start = texts('SELECT ');
-    const { one, run } = rounds(start, texts('Red__c', ', Red__c', ', Blue__c'));
-    const left = run(start);
-    one.after(left);
-    expect(words(one.ends(left))?.filter((way) => way?.startsWith('SELECT ,'))).toEqual([]);
-    const other = new Rounds(start, false, 0, []);
-    const given = texts('SELECT , Red__c');
-    other.after(given);
-    expect(words(other.ends(given))).toEqual(['SELECT , Red__c']);
-  });
-
-  it('starts with what a query starts with, wherever the code adds it', () => {
-    const { one, run } = rounds(texts(''), texts(', Red__c'), texts('SELECT Id'));
-    one.after(run(texts('')));
-    expect(words(one.next())).toContain('SELECT Id, Red__c');
-  });
-
-  it('are texts of their own under each condition on a parameter, and of a start the loop gives', () => {
-    const cold: Condition = { ...WARM, is: false };
-    const start = texts('SELECT Id');
-    const one = new Rounds(start, false, 0, []);
-    const [red, blue] = [texts(', Red__c'), texts(', Blue__c')];
-    const left = [...under(Rounds.grown([one], start, red, [WARM], joined), [WARM])];
-    left.push(...under(Rounds.grown([one], start, blue, [cold], joined), [cold]));
-    one.after([...left, ...texts('SELECT Name')]);
-    const next = one.next() ?? [];
-    expect(words(next)?.filter((way) => way?.includes('Red') === true && way.includes('Blue'))).toEqual([]);
-    expect(words(next)).toContain('SELECT Name, Red__c');
+  it('is a text that has more words of a query, or that is one where the others are none', () => {
+    expect(isSaid(texts('SELECT Red__c FROM Swatch__c'), text('SELECT Red__c FROM Swatch__c ORDER BY Red__c'))).toBe(
+      false,
+    );
+    expect(isSaid(texts('SELECT Id WHERE (Red__c = 1'), text('SELECT Id WHERE (Red__c = 1)'))).toBe(false);
+    expect(isSaid(texts('SELECT , Red__c'), text('SELECT Red__c'))).toBe(false);
+    expect(isSaid(texts('SELECT Red__c'), text('SELECT , Red__c'))).toBe(true);
+    // One starts with a word of the language or a sign, and the other with a name.
+    expect(isSaid(texts('Red__c DESC'), text('DESC Red__c'))).toBe(false);
+    // What starts with a comma, `AND` or `OR` stands after another part, as the name alone can.
+    expect(isSaid(texts('Red__c'), text(', Red__c'))).toBe(true);
+    expect(isSaid(texts(', Red__c'), text('Red__c'))).toBe(false);
+    expect(isSaid(texts(' WHERE Red__c = 1'), text(' AND Red__c = 1'))).toBe(true);
+    // A text without a name, a query in a query and a search are only said by themselves.
+    expect(isSaid(texts('SELECT Red__c'), text('SELECT '))).toBe(false);
+    const inner = 'SELECT Id, (SELECT Id FROM Lines__r) FROM Swatch__c';
+    expect(isSaid(texts(`${inner} LIMIT 1`), text(inner))).toBe(false);
     expect(
-      next.filter((way) => known(way)?.includes('Red') === true).every((way) => conditionsOf(way).length === 1),
-    ).toBe(true);
+      isSaid(texts('FIND :a IN ALL FIELDS RETURNING Contact(Id), Account'), text('FIND :a RETURNING Account')),
+    ).toBe(false);
   });
 
-  it('stand for more ways than are followed, with a word of each, and only then', () => {
-    const start = texts('SELECT Id', 'SELECT Name', 'SELECT Aim__c');
-    const few = texts(...Array.from({ length: MOST_TEXTS / 4 }, (_, index) => `, F${String(index)}__c`));
-    const many = [...few, ...texts(...Array.from({ length: MOST_TEXTS / 4 }, (_, index) => `, G${String(index)}__c`))];
-    expect(words(rounds(start, few).run(start))).toHaveLength(start.length * few.length);
-    const made = rounds(start, many).run(start);
-    expect(made.length).toBeLessThan(MOST_TEXTS);
-    for (const from of start) {
-      expect(words(made)).toContain(`${String(known(from))}${many.map((part) => String(known(part))).join('')}`);
-    }
-    // Some of the ways stay beside them, and no part that is not known.
-    expect(words(made)).toContain('SELECT Id, F0__c');
-    expect(words(made)).not.toContain('?');
-    // A part that is not known, which stands for others already, stays.
-    const cut = joined(start, joined(many, texts('')));
-    expect(words(rounds(start, texts(', ')).run(cut))).toContain('?');
+  it('is a text that a call makes under fewer conditions, or whatever a parameter is', () => {
+    const [red, warm] = [texts('SELECT Red__c'), under(texts('SELECT Red__c'), [WARM])];
+    expect(isSaid(red, warm[0] ?? [])).toBe(true);
+    expect(isSaid(warm, red[0] ?? [])).toBe(false);
+    expect(isSaid(warm, under(texts('SELECT Red__c'), [COLD])[0] ?? [])).toBe(false);
+    // A call can give a list that makes no query of the first text.
+    const withList: Texts = joined(texts('SELECT Red__c, '), separated([paramList(0)], texts(', ')));
+    expect(isSaid(withList, text('SELECT Red__c'))).toBe(false);
   });
 
-  it('starts a later round with what the round before gave a text that names nothing', () => {
-    // A comma that is an empty text in the first round alone.
-    const comma = new Rounds(texts(''), false, 0, []);
-    expect(comma.after(texts(', '))).toBe(true);
-    expect(words(comma.next())).toEqual([', ']);
-    expect(words(comma.ends(texts(', ')))).toEqual([', ', ', ']);
-    // A name is one that the text can still hold.
-    const start = texts('Red__c');
-    const name = new Rounds(start, false, 0, []);
-    name.after(texts(''));
-    expect(words(name.next())).toEqual(['Red__c', '']);
-  });
-
-  it('is not known once a round leaves it so, and says so once', () => {
-    const one = new Rounds(texts('Red__c'), false, 0, []);
-    expect(one.after(undefined)).toBe(true);
-    expect(one.next()).toBeUndefined();
-    expect(one.after(undefined)).toBe(false);
-    expect(one.ends(undefined)).toBeUndefined();
-    // A text that was not known before is a part that is not known, and one that is `null` is an empty text to `+`.
-    expect(words(new Rounds(undefined, false, 0, []).next())).toEqual(['?']);
-    const { one: none, run } = rounds([], texts('SELECT Id'), texts(', Red__c'));
-    none.after(run([]));
-    expect(words(none.next())).toContain('SELECT Id, Red__c');
-  });
-
-  it('takes back what a way adds that leaves the loop', () => {
-    const added: Added = [];
-    const start = texts('SELECT Id');
-    const one = new Rounds(start, false, 0, added);
-    Rounds.grown([one], start, texts(', Red__c'), [], joined);
-    const count = added.length;
-    const blue = texts(', Blue__c');
-    Rounds.grown([one], start, blue, [], joined);
-    takeBack(added, count);
-    one.after(start);
-    expect(words(one.next())).toEqual(['SELECT Id, Red__c', 'SELECT Id']);
-    // Another way that stays adds it again.
-    Rounds.grown([one], start, blue, [], joined);
-    expect(added).toHaveLength(2);
+  it('is told of lists by their names, whatever item is the first, and leaves what is not known at the end', () => {
+    const list = (...names: string[]): Texts =>
+      names.reduce<Texts>((all, name) => appended(all, asItem(texts(name))), [[]]);
+    const kept = list('Red__c', 'Blue__c');
+    expect(isSaid(kept, list('Blue__c')[0] ?? [], true)).toBe(true);
+    expect(isSaid(kept, list('Green__c')[0] ?? [], true)).toBe(false);
+    const cut = besides([...texts('Red__c'), OTHERS], texts('Blue__c'), false);
+    expect(words(cut)).toEqual(['Red__c', 'Blue__c', '?']);
+    expect(isCutShort(cut)).toBe(true);
   });
 });
 
-describe('the rounds of a loop that adds to a list', () => {
-  /** The items of each way of a list, with a comma between two. */
-  const names = (list: Texts | undefined): (string | undefined)[] | undefined =>
-    list?.map((way) => known(separated([way], [literalText({ line: 2, column: 1 }, ',')])[0] ?? []));
-
-  it('make one list with each item once, whatever the order and the number', () => {
-    const start: Texts = [[]];
-    const one = new Rounds(start, true, 0, []);
-    const [red, blue] = [texts('Red__c'), texts('Blue__c')];
-    const add = (list: Texts, item: Texts): Texts => Rounds.grown([one], list, asItem(item), [], joined);
-    const left = [...add(start, red), ...add(add(start, blue), red)];
-    expect(one.after(left)).toBe(true);
-    expect(names(one.next())).toContain('Red__c,Blue__c');
-    const next = one.next() ?? [];
-    expect(add(next, blue)).toEqual(next);
-    expect(names(add(next, texts('Grey__c')))).toContain('Red__c,Blue__c,Grey__c');
+describe('what an assignment makes of a text', () => {
+  it('is each text with each part, in the order of the parts, in the first round', () => {
+    expect(words(grown(texts('SELECT Id', ''), adds(', Red__c', ', Blue__c'), undefined, false))).toEqual([
+      'SELECT Id, Red__c',
+      'SELECT Id, Blue__c',
+      ', Red__c',
+      ', Blue__c',
+    ]);
+    // `text = text == '' ? name : text + ', ' + name`.
+    const both: Texts = [...texts('Red__c'), ...adds(', Red__c')];
+    expect(words(grown(texts('Id'), both, undefined, false))).toEqual(['Red__c', 'Id, Red__c']);
+    // The text can stand anywhere in what it is given, more than once too.
+    const [comma = []] = texts(', ');
+    expect(
+      words(grown(texts('Id'), [[...text('Red__c'), ...comma, ...OWN, ...comma, ...OWN]], undefined, false)),
+    ).toEqual(['Red__c, Id, Id']);
   });
 
-  it('is one list where it can be more ways than are followed', () => {
-    const start: Texts = [[]];
-    const one = new Rounds(start, true, 0, []);
-    const items = Array.from({ length: 3 * MOST_TEXTS }, (_, index) => `F${String(index)}__c`);
-    const left = items.flatMap((item) => Rounds.grown([one], start, asItem(texts(item)), [], joined));
-    one.after(left);
-    expect(names(one.ends(left))).toEqual([items.join(','), '']);
+  it('is in a later round as many texts as hold every name that the variable does not hold already', () => {
+    const given = texts('SELECT Id', 'SELECT Red__c', 'SELECT Blue__c');
+    const parts = adds(', Red__c', ', Blue__c', ', Green__c');
+    expect(words(grown(given, parts, [], false))).toEqual([
+      'SELECT Id, Red__c',
+      'SELECT Red__c, Blue__c',
+      'SELECT Blue__c, Green__c',
+    ]);
+    // `SELECT Blue__c` is gone once something is added to it: only what the rounds before made still holds its names.
+    expect(words(grown(given, parts, texts('SELECT Id, Red__c, Green__c'), false))).toEqual(['SELECT Red__c, Blue__c']);
+    // What is cut short already is made as it is.
+    expect(grown([...given, OTHERS], parts, [], false)).toHaveLength(12);
   });
 
-  it('keeps a list that the loop gives in its place, with what it adds after it', () => {
-    const start = appended([[]], texts('Red__c'));
-    const one = new Rounds(start, true, 0, []);
-    const given = appended([[]], texts('Blue__c'));
-    one.after([...given, ...Rounds.grown([one], start, asItem(texts('Grey__c')), [], joined)]);
-    expect(names(one.next())).toEqual(['Red__c,Grey__c', 'Red__c', 'Blue__c,Grey__c', 'Blue__c']);
-    // A list that is not known before the loop is not followed in it.
-    const lost = new Rounds(undefined, true, 0, []);
-    expect(lost.after(undefined)).toBe(false);
-    expect(lost.next()).toBeUndefined();
+  it('is one text of each kind where a later round makes nothing new, for what is added to it next', () => {
+    const given = [...under(texts('SELECT Id', 'SELECT Red__c'), [WARM]), ...under(texts('SELECT Id'), [COLD])];
+    const kept = texts('SELECT Id, Red__c, Blue__c');
+    expect(words(grown(given, adds(', Red__c', ', Blue__c'), kept, false))).toEqual([
+      'SELECT Id, Red__c',
+      'SELECT Id, Red__c',
+    ]);
+  });
+
+  it('is so too where it is made of the texts of other variables, and then the shortest of a kind stands', () => {
+    const kept = texts('SELECT Id, Red__c');
+    expect(words(anew(texts('SELECT Red__c', 'SELECT Id, Blue__c', 'SELECT Id'), kept, false))).toEqual([
+      'SELECT Id, Blue__c',
+    ]);
+    const [comma, id, red] = texts(', ', 'SELECT Id', 'Red__c');
+    const long: Text = [...(id ?? []), ...(comma ?? []), ...(red ?? [])];
+    expect(anew([long, id ?? []], kept, false)).toEqual([id]);
+    const cut: Texts = [...texts('SELECT Id', 'SELECT Red__c'), OTHERS];
+    expect(anew(cut, kept, false)).toBe(cut);
+  });
+
+  it('is made under the conditions of the text and of the part, where they can hold at once', () => {
+    const own: Texts = [...under(texts('SELECT Id'), [WARM]), ...under(texts('SELECT Red__c'), [COLD])];
+    const parts = joined([OWN], under(texts(', Blue__c'), [WARM]));
+    expect(words(grown(own, parts, undefined, false))).toEqual(['SELECT Id, Blue__c']);
+  });
+});
+
+describe('the rounds of a loop', () => {
+  it('start with what it was before and what the loop gives it, beside what the rounds made by adding', () => {
+    const start = texts('');
+    const one = new Rounds(start, false);
+    const [given = [], added = []] = texts('SELECT Id', ', Red__c');
+    one.grew(start, [added]);
+    expect(one.after([given, added, ...start])).toBe('given');
+    expect(one.next(false)).toEqual({ own: [...start, given], kept: [added] });
+    const second = joined([given], [added]);
+    one.grew([given], second);
+    expect(one.after([given, added, ...second])).toBe('added');
+    expect(one.next(false).kept).toEqual([added, ...second]);
+    expect(one.after([given, ...second])).toBeUndefined();
+    expect(words(one.ends([given, ...second]))).toEqual(['SELECT Id', ', Red__c', '', 'SELECT Id, Red__c']);
+  });
+
+  it('are no more where they only make again what is known, before the loop or in a loop around it', () => {
+    const start = texts('SELECT Id');
+    const same = new Rounds(start, false);
+    expect(same.after(start)).toBeUndefined();
+    const added = joined(start, texts(', Red__c'));
+    const inner = new Rounds(start, false, added);
+    inner.grew(start, added);
+    expect(inner.after(added)).toBeUndefined();
+    expect(inner.next(false).kept).toEqual(added);
+  });
+
+  it('start with the comma alone where nothing else is new', () => {
+    const start = texts('');
+    const comma = new Rounds(start, false);
+    const [sign = []] = texts(', ');
+    // The body can run not at all, and leaves what it was.
+    comma.after([sign, ...start]);
+    expect(comma.isBare()).toBe(true);
+    expect(comma.next(true).own).toEqual([sign]);
+    expect(comma.next(false).own).toEqual([...start, sign]);
+    const name = new Rounds(start, false);
+    name.after(texts('Red__c'));
+    expect(name.isBare()).toBe(false);
+    expect(new Rounds(undefined, false).isBare()).toBe(false);
+    expect(new Rounds(start, true).isBare()).toBe(false);
+  });
+
+  it('know nothing of what one of them leaves that is not known', () => {
+    const text = new Rounds(texts('SELECT Id'), false);
+    expect(text.after(undefined)).toBe('given');
+    expect(text.after(undefined)).toBeUndefined();
+    expect(text.next(false)).toEqual({ own: undefined, kept: [] });
+    expect(words(text.ends(texts('SELECT Red__c')))).toEqual(['SELECT Red__c', '?']);
+    const list = new Rounds([[]], true);
+    list.after(undefined);
+    list.after(texts('Red__c'));
+    expect(list.ends(texts('Red__c'))).toBeUndefined();
+    // What it is before the loop is not known, and what the loop gives it is.
+    const start = new Rounds(undefined, false);
+    start.after(texts('Red__c'));
+    expect(words(start.next(false).own)).toEqual(['?', 'Red__c']);
+  });
+
+  it('leave one round as it is, and of more than are followed the first and what stands for the others', () => {
+    const start = texts('SELECT Id');
+    const one = new Rounds(start, false);
+    const many = joined(start, texts(...Array.from({ length: MOST_TEXTS }, (_, index) => `, Tint${String(index)}__c`)));
+    one.grew(start, many);
+    one.after(many);
+    expect(one.ends(many)).toBe(many);
+    one.after(texts('SELECT Red__c'));
+    const left = one.ends(texts('SELECT Red__c')) ?? [];
+    expect(left).toHaveLength(MOST_TEXTS);
+    expect(isCutShort(left)).toBe(true);
   });
 });

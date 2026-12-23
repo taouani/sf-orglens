@@ -63,7 +63,7 @@ import type {
   TypeRef,
   When,
 } from './apex-syntax.ts';
-import { type Added, Rounds, takeBack } from './apex-loops.ts';
+import { anew, besides, grown, Rounds } from './apex-loops.ts';
 import {
   appended,
   asItem,
@@ -96,6 +96,7 @@ import {
   literalText,
   loosened,
   mapped,
+  movedTo,
   nameIn,
   placed,
   reshaped,
@@ -105,8 +106,9 @@ import {
   usedAt,
   ofEveryRound,
   OWN,
-  ownParts,
+  ownIn,
   paramList,
+  QUERY_WORDS,
   withoutEnd,
   withoutStart,
   wordText,
@@ -737,28 +739,131 @@ interface InLoop {
    * The variables whose value it uses, by folded name: not those it only compares, looks at, adds to or gives a value.
    */
   readonly used: ReadonlySet<string>;
-  /** Those it uses or adds to. */
+  /** Those it gives a value and adds to: a round adds to what an earlier one gave. */
+  readonly regiven: ReadonlySet<string>;
+  /** Those it uses, adds to or gives a value. */
   readonly followed: ReadonlySet<string>;
-  /** The names that start what an assignment gives the variable of the name, as `text` in `text = text + part`. */
-  readonly own: ReadonlySet<Expr>;
-}
-
-/** What a text starts with that an expression makes: the first part of a sum, on each way of a condition. */
-function startsOf(expr: Expr): Expr[] {
-  if (expr.kind === 'ternary') return [...startsOf(expr.then), ...startsOf(expr.else)];
-  return expr.kind === 'binary' && expr.op.trim() === '+' ? startsOf(expr.left) : [expr];
+  /** The assignments that make a text of the text the variable holds, also through other variables. */
+  readonly adds: ReadonlySet<Expr>;
+  /**
+   * The names that stand for that text. Where the assignment puts it together with others by `+`, `String.format` or
+   * `trim`, as `text = text + part` does, and the name is the one of its variable, `OWN` can stand for it (`true`).
+   */
+  readonly own: ReadonlyMap<Expr, boolean>;
 }
 
 const folded = (expr: Expr | undefined): string | undefined =>
   expr?.kind === 'name' ? foldName(expr.name.text) : undefined;
 
+/** The names of which an expression makes a text without a method of the snapshot, each as `InLoop.own` says. */
+function partsOfText(expr: Expr | undefined, plain = true): { readonly name: Expr; readonly plain: boolean }[] {
+  switch (expr?.kind) {
+    case 'name':
+      return [{ name: expr, plain }];
+    case 'ternary':
+      return [...partsOfText(expr.then, plain), ...partsOfText(expr.else, plain)];
+    case 'binary':
+      return expr.op.trim() === '+' ? [...partsOfText(expr.left, plain), ...partsOfText(expr.right, plain)] : [];
+    case 'cast':
+      return partsOfText(expr.expr, plain);
+    case 'collection':
+      return expr.elements.flatMap((element) => partsOfText(element, plain));
+    case 'call': {
+      const method = foldName(expr.name.text);
+      if (folded(expr.target) !== 'string') return partsOfText(expr.target, plain && method === 'trim');
+      return expr.args.flatMap((arg) => partsOfText(arg, plain && method === 'format'));
+    }
+    default:
+      return [];
+  }
+}
+
+/** Whether an expression puts nothing to the value of a variable: it is one as it stands, or holds none. */
+function isCopy(expr: Expr): boolean {
+  if (expr.kind === 'ternary') return isCopy(expr.then) && isCopy(expr.else);
+  if (expr.kind === 'cast') return isCopy(expr.expr);
+  return expr.kind === 'name' || partsOfText(expr).length === 0;
+}
+
+/** Whether an expression can be a text that none of the names in `own` stands in, on some way of a condition. */
+function canBeAnew(expr: Expr, own: { has(name: Expr): boolean }): boolean {
+  if (expr.kind === 'ternary') return canBeAnew(expr.then, own) || canBeAnew(expr.else, own);
+  if (expr.kind === 'binary') return canBeAnew(expr.left, own) && canBeAnew(expr.right, own);
+  if (expr.kind === 'cast') return canBeAnew(expr.expr, own);
+  return !partsOfText(expr).some(({ name }) => own.has(name));
+}
+
+const IN_LOOPS = new WeakMap<object, InLoop>();
+
+/** What the code of a loop does. `bodies` are its parts, which are of no other loop. */
 function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
+  const key = bodies.find((body) => body !== undefined);
+  const known = key === undefined ? undefined : IN_LOOPS.get(key);
+  if (known !== undefined) return known;
+  /** What each assignment makes its variable of, and what a variable that the loop declares starts with. */
+  const makes: {
+    readonly to: string;
+    readonly by: Expr;
+    readonly of: ReturnType<typeof partsOfText>;
+    readonly copy: boolean;
+  }[] = [];
+  const into = new Map<string, Set<string>>();
+  /** The variables that are given more than the text of a variable, each with those whose text goes into it so. */
+  const puts = new Map<string, Set<string>>();
+  const make = (to: string, by: Expr, right: Expr, adds: boolean): void => {
+    const of = partsOfText(right);
+    makes.push({ to, by, of, copy: !adds && isCopy(right) });
+    if (adds) into.set(to, (into.get(to) ?? new Set()).add(to));
+    const more = isCopy(right) ? [] : of.map(({ name }) => folded(name) ?? '');
+    if (adds || more.length > 0) puts.set(to, new Set([...(puts.get(to) ?? []), ...(adds ? [to] : []), ...more]));
+    for (const { name } of of) {
+      const from = folded(name) ?? '';
+      into.set(from, (into.get(from) ?? new Set()).add(to));
+    }
+  };
+  for (const body of bodies) {
+    eachStmt(body, (stmt) => {
+      if (stmt.kind !== 'local') return;
+      for (const one of stmt.vars) if (one.init !== undefined) make(foldName(one.name.text), one.init, one.init, false);
+    });
+    eachExpr(body, (expr) => {
+      const left = expr.kind === 'assign' ? folded(expr.left) : undefined;
+      if (expr.kind === 'assign' && left !== undefined) make(left, expr, expr.right, expr.op.trim() !== '=');
+    });
+  }
+  /** The variables whose text a variable goes into, however many statements are between them. */
+  const reached = new Map<string, ReadonlySet<string>>();
+  const from = (name: string): ReadonlySet<string> => {
+    const known = reached.get(name);
+    if (known !== undefined) return known;
+    const all = new Set(into.get(name));
+    // A set gives what is added to it while it is read.
+    for (const one of all) for (const to of into.get(one) ?? []) all.add(to);
+    reached.set(name, all);
+    return all;
+  };
+  const rounds = new Map<string, ReadonlySet<string>>();
+  /** The variables whose text goes round to a variable again, where one of them is given more than the text of another. */
+  const round = (name: string): ReadonlySet<string> => {
+    const all = rounds.get(name) ?? new Set([...from(name)].filter((one) => from(one).has(name)));
+    rounds.set(name, all);
+    return [...all].some((one) => [...(puts.get(one) ?? [])].some((of) => all.has(of))) ? all : new Set();
+  };
+  const own = new Map<Expr, boolean>();
+  const adds = new Set<Expr>();
+  for (const { to, by, of } of makes) {
+    if (by.kind === 'assign' && by.op.trim() !== '=') adds.add(by);
+    for (const { name, plain } of of) {
+      const source = folded(name) ?? '';
+      if (!round(to).has(source)) continue;
+      own.set(name, plain && source === to);
+      if (by.kind === 'assign') adds.add(by);
+    }
+  }
   const used = new Set<string>();
-  const grown = new Set<string>();
   const added = new Set<string>();
   const given = new Set<string>();
-  const own = new Set<Expr>();
-  const aside = new Set<Expr>();
+  const aside = new Set<Expr>(own.keys());
   for (const body of bodies) {
     eachExpr(body, (expr) => {
       const name = folded(expr);
@@ -768,16 +873,13 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
       }
       if (expr.kind === 'binary' && /^(?:[<>]=?|[=!]==?|<>)$/.test(expr.op.trim()))
         aside.add(expr.left).add(expr.right);
+      // A number that the loop counts, and the place of an item, are in no text.
+      if (expr.kind === 'unary') aside.add(expr.operand);
+      if (expr.kind === 'index') aside.add(expr.index);
       if (expr.kind === 'assign') {
         aside.add(expr.left);
         const left = folded(expr.left);
-        if (left === undefined) return;
-        const starts = expr.op.trim() === '=' ? startsOf(expr.right).filter((start) => folded(start) === left) : [];
-        for (const start of starts) {
-          aside.add(start);
-          own.add(start);
-        }
-        (starts.length > 0 || expr.op.trim() !== '=' ? grown : given).add(left);
+        if (left !== undefined) given.add(left);
       }
       if (expr.kind !== 'call' || expr.target === undefined) return;
       const method = foldName(expr.name.text);
@@ -794,9 +896,31 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
       if (folded(expr.target) === 'string' && LOOKS_AT.has(method)) for (const arg of expr.args) aside.add(arg);
     });
   }
-  // A round can add to a list that an earlier one gave the variable, or the key of a map, and that was not there before.
-  for (const name of given) if (added.has(name)) used.add(name);
-  return { used, followed: new Set([...used, ...grown, ...added]), own };
+  // A variable that the loop uses, and that is given the text of another one, is given what earlier rounds added to that
+  // one too: so the other one is used.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { to, by, of, copy } of makes) {
+      if (!used.has(to)) continue;
+      for (const { name } of of) {
+        const source = folded(name) ?? '';
+        if (source === to || !own.delete(name)) continue;
+        used.add(source);
+        changed = true;
+      }
+      if (copy && !of.some(({ name }) => own.has(name))) adds.delete(by);
+    }
+  }
+  const regiven = new Set([...given].filter((name) => added.has(name)));
+  const gives = new Set(
+    makes.flatMap(({ to, by }) =>
+      by.kind === 'assign' && by.op.trim() === '=' && canBeAnew(by.right, own) ? [to] : [],
+    ),
+  );
+  for (const { to, by } of makes) if (by.kind === 'assign' && adds.has(by) && gives.has(to)) regiven.add(to);
+  const does = { used, regiven, followed: new Set([...used, ...given, ...added]), own, adds };
+  if (key !== undefined) IN_LOOPS.set(key, does);
+  return does;
 }
 
 /**
@@ -865,14 +989,6 @@ function mapsChanged(bodies: readonly (Stmt | Expr | undefined)[], handed: Hande
   }
   return changed;
 }
-
-/** The words of a query or a search that name nothing. */
-const QUERY_WORDS: ReadonlySet<string> = new Set([
-  ...['all', 'and', 'asc', 'by', 'desc', 'else', 'end', 'excludes', 'false', 'fields', 'find', 'first', 'for', 'from'],
-  ...['group', 'having', 'in', 'includes', 'last', 'like', 'limit', 'not', 'null', 'nulls', 'offset', 'or', 'order'],
-  ...['returning', 'rows', 'scope', 'security_enforced', 'select', 'system_mode', 'then', 'true', 'typeof', 'update'],
-  ...['user_mode', 'using', 'when', 'where', 'with'],
-]);
 
 /** The words of a text that can name something, outside quotes, each with its place (decision record 0232). */
 function namesIn(put: Composed): { readonly word: string; readonly at: Pos | undefined }[] {
@@ -1499,15 +1615,28 @@ interface FollowedMap {
 /** What `FollowedMap.whole` holds while every key the code uses is known. */
 const WHOLE: Texts = [[]];
 
+/** No text at all. */
+const NOTHING: Texts = [];
+
 /** Whether a map whose lists are followed knows every key the code used (`FollowedMap.whole`). */
 const isWhole = (texts: Texts | undefined): boolean => texts?.every((text) => text.length === 0) === true;
 
 /** A loop that is read (decision record 0232). */
 interface Loop extends InLoop {
   /** What its rounds make of a variable, or of the list of a key of a map. */
-  readonly of: (local: Local) => Rounds;
-  readonly rounds: ReadonlyMap<Local, Rounds>;
-  readonly added: Added;
+  readonly of: (local: Local) => InRounds;
+  readonly rounds: ReadonlyMap<Local, InRounds>;
+  /** Whether a round after the first is read. */
+  later: boolean;
+}
+
+interface InRounds {
+  readonly rounds: Rounds;
+  /**
+   * Stands for the variable in `Context.texts` while a later round is read: what the rounds before made by adding to it,
+   * which the round adds nothing to. A statement that gives the variable another text or list takes it away.
+   */
+  readonly kept: Local;
 }
 
 interface Scope {
@@ -1551,10 +1680,6 @@ interface Context {
   texts: Map<Local, Texts | undefined>;
   /** Whether the statements that are read cannot go on after the place that is read: after `return` or `throw`. */
   ended?: boolean;
-  /** Where they cannot: how many of the loops of `building` that way stays in, all where it ends with `break`. */
-  staysIn?: number;
-  /** How many of the loops of `building` are around the `try` with a clause that the statements are in. */
-  caughtIn?: number | undefined;
   /** The parameters of the method that is read, by their variables, with their places in the list of parameters. */
   readonly params?: ReadonlyMap<Local, number>;
   /**
@@ -2291,7 +2416,6 @@ class Resolver implements ApexResolver {
   private leavesHere(by: Exclude<Way['by'], undefined>): void {
     if (this.context.ended !== true) this.context.stops?.push({ ...this.here(), by });
     this.context.ended = true;
-    this.context.staysIn = by === 'return' ? 0 : Infinity;
   }
 
   /** What the variables hold where the code stands. */
@@ -3852,15 +3976,17 @@ class Resolver implements ApexResolver {
     const op = expr.op.replace(/\s+/g, '');
     // `+=` puts texts together only on a text: on a number it adds.
     const onText = local.type.k === 'prim' ? local.type.name === 'string' : Resolver.isText(left);
+    const before = this.context.texts.get(local);
+    const own: Value = before === undefined ? left : { ...left, texts: before };
     const made =
       local.followed === true
         ? op === '='
           ? right.list
           : undefined
         : op === '='
-          ? this.withOwn(name, local, left, right.texts)
+          ? this.withOwn(expr, name, local, own, right.texts)
           : op === '+=' && onText
-            ? this.adds(name, local, this.joinable(left, expr.left), this.joinable(right, expr.right))
+            ? this.added(name, local, this.joinable(own, expr.left), joined([OWN], this.joinable(right, expr.right)))
             : undefined;
     // A variable declared before a loop keeps a text of one round into the next: what it gets in the loop goes with a
     // text of any record the variables of the loop hold (decision record 0171).
@@ -3868,27 +3994,74 @@ class Resolver implements ApexResolver {
     const texts = made === undefined || from === undefined ? made : ofEveryRound(made, from);
     // A statement before this one can fail, and then the variable holds what it held.
     if (this.context.texts.get(local) !== texts) this.stopsHere();
+    this.givenAnew(local, (loop) => loop.adds.has(expr));
     this.context.texts.set(local, texts);
-    return texts;
+    return this.held(local);
   }
 
-  /** The texts that `=` gives a variable, with its own text where they start with it (`ownText`). */
-  private withOwn(name: string, local: Local, left: Value, texts: Texts | undefined): Texts | undefined {
-    const { at, added, given } = ownParts(texts ?? []);
-    if (added.length === 0 || left.texts === undefined) return texts;
-    const own = this.marked(placed(left.texts.length === 0 ? [[]] : left.texts, at));
-    return eitherText([this.adds(name, local, own, added), given]);
+  /** The texts that `=` gives a variable, with its own text where `OWN` stands for it in them (`ownText`). */
+  private withOwn(expr: Expr, name: string, local: Local, own: Value, texts: Texts | undefined): Texts | undefined {
+    if (texts === undefined || own.texts === undefined) return texts;
+    const at = texts.map(ownIn).find((piece) => piece !== undefined);
+    if (at === undefined) {
+      const loops = this.loopsOf(name, local).filter((loop) => loop.adds.has(expr));
+      const more = loops.some((loop) => loop.later) ? anew(texts, this.keptOf(local), false) : texts;
+      for (const loop of loops) loop.of(local).rounds.grew(own.texts, more);
+      return more;
+    }
+    const ways = this.marked(placed(own.texts.length === 0 ? [[]] : own.texts, at.at));
+    return this.added(name, local, ways, texts);
   }
 
   /**
-   * What a variable holds, `ways`, with what the code adds to it after that, any of `parts`. In a loop, what its rounds
-   * add is put together once (`Rounds.grown`, decision record 0232). `name` is the variable, or the map whose list of a
-   * key it is.
+   * `ways`, what a variable holds, with what the code adds to it: any of `parts`, in which `OWN` stands for the
+   * variable, or that it is given in its place. In a later round of a loop nothing is added to what an earlier one made
+   * so (decision record 0232). `name` is the variable, or the map whose list of a key it is.
    */
-  private adds(name: string | undefined, local: Local, ways: Texts, parts: Texts): Texts {
+  private added(name: string | undefined, local: Local, ways: Texts, parts: Texts): Texts {
     const from = this.context.loops?.[local.depth ?? 0];
     const more = from === undefined ? parts : ofEveryRound(parts, from);
-    return Rounds.grown(this.roundsOf(name, local), ways, more, this.context.under ?? [], joined);
+    const loops = this.loopsOf(name, local);
+    const kept = loops.some((loop) => loop.later) ? this.keptOf(local) : undefined;
+    const texts = grown(ways, more, kept, local.followed === true);
+    const given = more.filter((text) => ownIn(text) === undefined);
+    for (const loop of loops) loop.of(local).rounds.grew([...ways, ...given], texts);
+    return texts;
+  }
+
+  /**
+   * A statement gives a variable another text or list: what the earlier rounds of a loop made by adding to it is gone,
+   * but of the loops in which the statement `adds` to it.
+   */
+  private givenAnew(local: Local, adds: (loop: Loop) => boolean = () => false): void {
+    const { texts, building = [] } = this.context;
+    for (const loop of building) {
+      const kept = loop.rounds.get(local)?.kept;
+      if (kept !== undefined && texts.has(kept) && !adds(loop)) texts.set(kept, NOTHING);
+    }
+  }
+
+  /** What the rounds before the one that is read made of a variable by adding to it (`InRounds.kept`). */
+  private keptOf(
+    local: Local,
+    texts: ReadonlyMap<Local, Texts | undefined> = this.context.texts,
+    building: readonly Loop[] = this.context.building ?? [],
+  ): Texts {
+    const all = building.flatMap((loop) => {
+      const kept = loop.rounds.get(local)?.kept;
+      const ways = kept === undefined ? undefined : texts.get(kept);
+      return ways === undefined || ways.length === 0 ? [] : [ways];
+    });
+    const [first = NOTHING] = all;
+    return all.length > 1 ? eitherText(all) : first;
+  }
+
+  /** What a variable holds, also what the rounds before the one that is read made of it. */
+  private held(local: Local): Texts | undefined {
+    const own = this.context.texts.get(local);
+    if (own === undefined) return undefined;
+    const kept = this.keptOf(local);
+    return kept.length === 0 ? own : besides(kept, own, local.followed === true);
   }
 
   /**
@@ -3903,10 +4076,8 @@ class Resolver implements ApexResolver {
     const ended = ctx.ended === true;
     const around = ctx.under ?? [];
     const after: { readonly texts: Map<Local, Texts | undefined>; readonly under: readonly Condition[] }[] = [];
-    let staysIn = 0;
     runs.forEach((run, index) => {
       const own = conditions[index] ?? [];
-      const added = ctx.building?.map((one) => one.added.length);
       ctx.texts = new Map(before);
       ctx.ended = ended;
       ctx.under = [...around, ...own];
@@ -3914,20 +4085,13 @@ class Resolver implements ApexResolver {
       // A way that returns or throws does not go on after the statement. One that goes on does so under the conditions
       // it was read under, and those that the statements in it add, as the branches of an `else if`.
       if (!ctx.ended) after.push({ texts: ctx.texts, under: (ctx.under ?? []).slice(around.length) });
-      const stays = ctx.ended ? (ctx.staysIn ?? 0) : Infinity;
-      staysIn = Math.max(staysIn, stays);
-      // What a way that leaves a loop adds to a text or a list is in no later round of it.
-      ctx.building?.slice(stays).forEach((loop, at) => {
-        takeBack(loop.added, added?.[stays + at] ?? 0);
-      });
     });
     ctx.ended = ended || after.length === 0;
-    ctx.staysIn = staysIn;
     ctx.under = [...around, ...Resolver.common(after.map((way) => way.under))];
     ctx.texts =
       after.length === 0
         ? before
-        : this.afterWays(
+        : Resolver.merged(
             after.map((way) => way.texts),
             after.map((way) => way.under),
           );
@@ -3938,53 +4102,60 @@ class Resolver implements ApexResolver {
    * before the loop gets in it drops the conditions on the records of the loop's variables (`assignText`, decision
    * record 0171).
    *
-   * The body is read again as long as a variable that it uses starts a round with more than the rounds before found, up
-   * to `MOST_ROUNDS` times (decision record 0232).
+   * The body is read again as long as a variable that it uses, or that it adds to what it gave it, starts a round with
+   * more than the rounds before found, up to `MOST_ROUNDS` times (decision record 0232).
    */
   private loop(bodies: readonly (Stmt | Expr | undefined)[], run: () => void): void {
     const ctx = this.context;
     const around = { loops: ctx.loops, building: ctx.building };
     const start: ReadonlyMap<Local, Texts | undefined> = new Map(ctx.texts);
     const conditions = ctx.under ?? [];
-    const rounds = new Map<Local, Rounds>();
-    const added: Added = [];
-    const of = (local: Local): Rounds => {
+    const rounds = new Map<Local, InRounds>();
+    const before = (local: Local): Texts | undefined => (start.has(local) ? start.get(local) : local.given);
+    const of = (local: Local): InRounds => {
       const known = rounds.get(local);
       if (known !== undefined) return known;
-      const isList = local.followed === true;
-      const before = start.has(local) ? start.get(local) : (local.given ?? []);
-      const made = new Rounds(before, isList, conditions.length, added);
+      const texts = start.has(local) || local.given !== undefined ? before(local) : [];
+      const beside = this.keptOf(local, start, around.building);
+      const made = { rounds: new Rounds(texts, local.followed === true, beside), kept: { type: OTHER } };
       rounds.set(local, made);
       return made;
     };
     const does = inLoop(bodies);
     ctx.loops = [...(around.loops ?? []), this.subjects + 1];
-    ctx.building = [...(around.building ?? []), { ...does, of, rounds, added }];
+    const loop: Loop = { ...does, of, rounds, later: false };
+    ctx.building = [...(around.building ?? []), loop];
     const noted = ctx.stops?.length ?? 0;
     try {
       for (let round = 1; ; round += 1) {
         const goesOn = this.until('break', run);
         if (goesOn === undefined) break;
-        const more = new Set<string>();
+        const more = new Map<string, readonly Local[]>();
         for (const name of does.followed) {
-          for (const local of this.partsOfVariable(name)) {
+          const locals = this.partsOfVariable(name).filter((local) => {
+            if (!goesOn.has(local)) return false;
             const known = start.has(local) || local.given !== undefined;
-            if (
-              !goesOn.has(local) ||
-              (known && goesOn.get(local) === (start.has(local) ? start.get(local) : local.given))
-            )
-              continue;
+            if (known && goesOn.get(local) === before(local)) return false;
             // A list that is not known before the loop is followed by none of its statements.
-            if (start.has(local) && start.get(local) === undefined && local.followed === true) continue;
-            if (of(local).after(goesOn.get(local)) && does.used.has(name)) more.add(name);
-          }
+            if (known && before(local) === undefined && local.followed === true) return false;
+            const more = of(local).rounds.after(goesOn.get(local));
+            return more !== undefined && (does.used.has(name) || (more === 'given' && does.regiven.has(name)));
+          });
+          if (locals.length > 0) more.set(name, locals);
         }
         if (more.size === 0 || round === MOST_ROUNDS) break;
+        // A round that starts with nothing more than a comma in place of an empty text finds the names that the first one
+        // did, so the empty text is not read again beside the comma.
+        const only = [...more.values()].flat().every((local) => of(local).rounds.isBare());
+        loop.later = true;
         const next = new Map(start);
-        for (const [local, one] of rounds) next.set(local, one.next());
+        for (const [local, one] of rounds) {
+          const { own, kept } = one.rounds.next(only && one.rounds.isBare());
+          next.set(local, own).set(one.kept, kept);
+        }
         // What the last round that is read finds can be more than what the rounds before it did, and what is made of it.
         if (round === MOST_ROUNDS - 1) {
-          for (const name of madeOf(bodies, more)) {
+          for (const name of madeOf(bodies, new Set(more.keys()))) {
             if (does.used.has(name)) for (const local of this.partsOfVariable(name)) this.widened(local, next);
           }
         }
@@ -3994,7 +4165,13 @@ class Resolver implements ApexResolver {
         ctx.stops?.splice(noted);
       }
       for (const [local, one] of rounds) {
-        if (ctx.texts.has(local)) ctx.texts.set(local, one.ends(ctx.texts.get(local)));
+        if (ctx.texts.has(local)) ctx.texts.set(local, one.rounds.ends(ctx.texts.get(local)));
+        ctx.texts.delete(one.kept);
+        for (const { texts } of ctx.stops?.slice(noted) ?? []) {
+          const [own, kept] = [texts.get(local), texts.get(one.kept)];
+          if (own !== undefined && kept !== undefined) texts.set(local, besides(kept, own, local.followed === true));
+          texts.delete(one.kept);
+        }
       }
       // A `return` in a loop can end a later round, with what the rounds before it did. What an exception leaves in a
       // later round is in what the loop leaves, which stays, or is noted before it is replaced (`stops`).
@@ -4025,12 +4202,12 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The rounds of the loops around the place that is read that follow a variable, `name` or a list of the map `name`. A
-   * loop that declares the variable makes another one in each round, and follows none.
+   * The loops around the place that is read that follow a variable, `name` or a list of the map `name`. A loop that
+   * declares the variable makes another one in each round, and does not follow it.
    */
-  private roundsOf(name: string | undefined, local: Local): Rounds[] {
+  private loopsOf(name: string | undefined, local: Local): Loop[] {
     const loops = this.context.building?.slice(local.depth ?? 0) ?? [];
-    return name === undefined ? [] : loops.filter((one) => one.followed.has(name)).map((one) => one.of(local));
+    return name === undefined ? [] : loops.filter((one) => one.followed.has(name));
   }
 
   /**
@@ -4052,9 +4229,10 @@ class Resolver implements ApexResolver {
     const goesOn = ctx.ended === true ? undefined : ctx.texts;
     const ways = stops.filter((way) => way.by === by);
     if (ways.length === 0) return goesOn;
-    if (goesOn !== undefined) ways.push(this.here());
+    // Where more texts are made of them than are followed, the ones that the whole of `run` made are the first.
+    if (goesOn !== undefined) ways.unshift(this.here());
     const own = ways.map((way) => way.under.slice(around.length));
-    ctx.texts = this.afterWays(
+    ctx.texts = Resolver.merged(
       ways.map((way) => way.texts),
       own,
     );
@@ -4080,17 +4258,16 @@ class Resolver implements ApexResolver {
     const ctx = this.context;
     const ended = ctx.ended === true;
     const around = ctx.under ?? [];
-    const { stops: outer, leavesOnly, caughtIn } = ctx;
+    const { stops: outer, leavesOnly } = ctx;
     const own = (way: Way): readonly Condition[] => way.under.slice(around.length);
     const merged = (ways: readonly Way[]): Map<Local, Texts | undefined> =>
-      this.afterWays(
+      Resolver.merged(
         ways.map((way) => way.texts),
         ways.map(own),
       );
     const stops: Way[] = [];
     ctx.stops = stops;
     ctx.leavesOnly = false;
-    if (stmt.catches.length > 0) ctx.caughtIn = ctx.building?.length ?? 0;
     const between: Way[] = [{ texts: new Map(ctx.texts), under: around }];
     this.inScope(() => {
       for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
@@ -4099,7 +4276,6 @@ class Resolver implements ApexResolver {
         between.push({ texts: new Map(ctx.texts), under: around });
       }
     });
-    ctx.caughtIn = caughtIn;
     const goesOn: Way[] = ctx.ended === true ? [] : [this.here()];
     const caught = merged([...between, ...stops]);
     for (const clause of stmt.catches) {
@@ -4114,7 +4290,7 @@ class Resolver implements ApexResolver {
     }
     ctx.stops = outer;
     ctx.leavesOnly = leavesOnly;
-    const after = goesOn.length === 0 ? caught : this.afterWays(goesOn.map((way) => way.texts));
+    const after = goesOn.length === 0 ? caught : Resolver.merged(goesOn.map((way) => way.texts));
     ctx.texts = after;
     ctx.ended = ended;
     ctx.under = around;
@@ -4122,7 +4298,6 @@ class Resolver implements ApexResolver {
     if (stmt.finally === undefined) outer?.push(...stops);
     else this.lastly(stmt.finally, merged([...goesOn, ...stops]), stops, after);
     ctx.ended = ctx.ended || goesOn.length === 0;
-    ctx.staysIn = Infinity;
     ctx.under = [...around, ...Resolver.common(goesOn.map(own)), ...own(this.here())];
   }
 
@@ -4175,12 +4350,10 @@ class Resolver implements ApexResolver {
    * known after that way, which stands where the variable is used, and a variable that no way knows is not known. A
    * variable that a way changes is, after it, a text made under the conditions of that way (`conditions`). The list of
    * a key of a map that is a parameter is, after a way that gave the key none, the one the call gives (`Local.given`).
-   * `few` gives what stands for more texts than are followed, if anything does.
    */
   private static merged(
     ways: readonly Map<Local, Texts | undefined>[],
     conditions: readonly (readonly Condition[])[] = [],
-    few?: (local: Local, texts: Texts) => Texts | undefined,
   ): Map<Local, Texts | undefined> {
     const out = new Map<Local, Texts | undefined>();
     const locals = new Set(ways.flatMap((way) => [...way.keys()]));
@@ -4194,24 +4367,9 @@ class Resolver implements ApexResolver {
       const [first] = known;
       const same = known.every((one) => one.texts === first?.texts);
       const all = known.map((one) => (same ? (one.texts ?? unknown) : under(one.texts ?? unknown, one.under)));
-      const texts = known.every((one) => one.texts === undefined) ? undefined : eitherText(all);
-      const stands = few !== undefined && texts !== undefined && isCutShort(texts) ? few(local, all.flat()) : undefined;
-      out.set(local, stands ?? texts);
+      out.set(local, known.every((one) => one.texts === undefined) ? undefined : eitherText(all));
     }
     return out;
-  }
-
-  /** `merged` in a loop: of a variable that has more texts than are followed, what the loop puts together stands for them. */
-  private afterWays(
-    ways: readonly Map<Local, Texts | undefined>[],
-    conditions?: readonly (readonly Condition[])[],
-  ): Map<Local, Texts | undefined> {
-    return Resolver.merged(ways, conditions, (local, texts) =>
-      this.context.building
-        ?.findLast((one) => one.rounds.has(local))
-        ?.rounds.get(local)
-        ?.few(texts, [], texts),
-    );
   }
 
   /**
@@ -4584,7 +4742,6 @@ class Resolver implements ApexResolver {
         this.ev(stmt.expr);
         this.stopsHere();
         this.context.ended = true;
-        this.context.staysIn = this.context.caughtIn ?? 0;
         return;
       case 'try':
         this.tried(stmt);
@@ -4809,21 +4966,27 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The text of a variable where an assignment in a loop starts with it, as in `text = text + part`: a mark, so that what
-   * the assignment adds is told from the text (`assignText`, decision record 0232).
+   * The text of a variable where an assignment in a loop makes a text of it again, as `text = text + part` does: what it
+   * held before the loop or was given in it, for which `OWN` stands where the assignment is one of the variable (`added`,
+   * decision record 0232).
    */
   private ownText(expr: Extract<Expr, { kind: 'name' }>): Value | undefined {
-    if (this.context.building?.some((one) => one.own.has(expr)) !== true) return undefined;
-    const local = this.lookup(foldName(expr.name.text));
+    const name = foldName(expr.name.text);
+    const local = this.context.building === undefined ? undefined : this.lookup(name);
     if (local?.type.k !== 'prim' || local.type.name !== 'string') return undefined;
-    return this.context.texts.get(local) === undefined ? undefined : { ...local, texts: [OWN] };
+    const plain = this.loopsOf(name, local)
+      .find((loop) => loop.own.has(expr))
+      ?.own.get(expr);
+    const texts = this.context.texts.get(local);
+    if (plain === undefined || texts === undefined) return undefined;
+    return { ...local, texts: plain ? [OWN] : texts };
   }
 
   private name(name: Name, access: Access): Value {
     const folded = foldName(name.text);
     const local = this.lookup(folded);
     if (local !== undefined) {
-      const texts = this.context.texts.get(local);
+      const texts = this.held(local);
       if (texts === undefined) return local;
       // The texts of a list that is followed are its items (decision record 0180).
       return local.followed === true ? { ...local, list: texts } : { ...local, texts };
@@ -5626,9 +5789,9 @@ class Resolver implements ApexResolver {
       const ways = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
       const from = this.context.loops?.[local.depth ?? 0];
       const item = from === undefined ? ways : ofEveryRound(ways, from);
-      const made = this.adds(name, local, list, items ? asLists(item) : asItem(loosened(item)));
-      const added = alone ? made : eitherText([list, made]);
-      texts.set(local, from === undefined ? added : ofEveryRound(added, from));
+      const made = this.added(name, local, list, joined([OWN], items ? asLists(item) : asItem(loosened(item))));
+      const all = alone ? made : eitherText([list, made]);
+      texts.set(local, from === undefined ? all : ofEveryRound(all, from));
     };
     if (inMap !== undefined) {
       if (inMap.lists === null) {
@@ -5669,12 +5832,13 @@ class Resolver implements ApexResolver {
 
   /**
    * The list of a key of a map whose lists are followed, and that lost none: `undefined` where the map holds none. A map
-   * that is a parameter holds of every key the list the call gives (decision record 0231).
+   * that is a parameter holds of every key the list the call gives (decision record 0231). `own` leaves out what earlier
+   * rounds of a loop made of it, which stays beside it (`hold`).
    */
-  private listOfKey(map: FollowedMap, key: string): Texts | undefined {
+  private listOfKey(map: FollowedMap, key: string, own = false): Texts | undefined {
     const local = map.lists.get(key);
     const { texts } = this.context;
-    if (local !== undefined && texts.has(local)) return texts.get(local);
+    if (local !== undefined && texts.has(local)) return own ? texts.get(local) : this.held(local);
     return map.start === undefined ? undefined : [map.start(key)];
   }
 
@@ -5705,10 +5869,11 @@ class Resolver implements ApexResolver {
     const from = this.context.loops?.[map.depth ?? 0];
     if (alone) this.stopsHere();
     for (const { key: one, under: conditions } of ways) {
-      const before = this.listOfKey(map, one);
+      const before = this.listOfKey(map, one, true);
       const local = Resolver.listOf(map, one);
       const list = under(value.list, conditions).filter((text) => canHold(conditionsOf(text)));
       const put = alone || before === undefined ? list : eitherText([before, list]);
+      if (alone) this.givenAnew(local);
       texts.set(local, from === undefined ? put : ofEveryRound(put, from));
     }
   }
@@ -7160,7 +7325,7 @@ class Resolver implements ApexResolver {
       if (worked === undefined || (ctx.uses !== undefined && this.looping.has(one.key))) continue;
       const { uses } = worked;
       if (uses.length === 0) continue;
-      const { given, shown, stands } = this.givenTo(one, values, args);
+      const { given, shown, stands } = this.givenTo(one, values, args, at.at);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
@@ -7208,9 +7373,10 @@ class Resolver implements ApexResolver {
 
   /**
    * What a call gives the parameters of a method whose texts, lists and maps of lists the method follows, what each
-   * argument shows of the conditions of the method, and which parameters stand in a text of it.
+   * argument shows of the conditions of the method, and which parameters stand in a text of it. `call` is the place of a
+   * call that reads the uses of the method again: nothing that it gives stands there (`movedTo`).
    */
-  private givenTo(one: MethodInfo, values: readonly Value[], args: readonly Expr[]): GivenArgs {
+  private givenTo(one: MethodInfo, values: readonly Value[], args: readonly Expr[], call?: Pos): GivenArgs {
     const kinds = this.kindsOf(one);
     const stands = kinds.map((kind) => Resolver.stands(kind));
     const given: (Given | undefined)[] = [];
@@ -7218,7 +7384,7 @@ class Resolver implements ApexResolver {
       values.forEach((value, index) => {
         const arg = args[index];
         const kind = kinds[index];
-        given.push(
+        const texts =
           arg === undefined
             ? undefined
             : kind === 'list'
@@ -7227,13 +7393,23 @@ class Resolver implements ApexResolver {
                 ? this.mapGiven(value, arg, given)
                 : kind === 'string' || kind === 'boolean'
                   ? Resolver.handed(this.textsOf(value, arg), arg)
-                  : undefined,
-        );
+                  : undefined;
+        given.push(call === undefined ? texts : Resolver.givenAt(texts, call, arg));
       });
     }
     // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
     // its ways.
     return { given, stands, shown: this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg)) };
+  }
+
+  /** What a call at `call` gives a parameter, none of which stands at the call (`movedTo`). */
+  private static givenAt(given: Given | undefined, call: Pos, arg: Expr | undefined): Given | undefined {
+    const at = Resolver.placeOf(arg);
+    if (typeof given !== 'function') return given && movedTo(given, call, at);
+    return (key) => {
+      const list = given(key);
+      return list && movedTo(list, call, at);
+    };
   }
 
   /**
@@ -7311,11 +7487,9 @@ class Resolver implements ApexResolver {
     args: readonly Expr[],
   ): Map<Local, Texts | undefined> | undefined {
     const ctx = this.context;
-    const { texts, building } = ctx;
+    const { texts } = ctx;
     const out = new Map(texts);
     let some = how === 'ended';
-    // What an exception leaves is in no later round of a loop that it leaves (`branches`).
-    if (how === 'stopped') ctx.building = building?.slice(0, ctx.caughtIn ?? 0);
     try {
       for (const { name, local, index, fillers } of filled) {
         const all: (Leaves | null)[] = [];
@@ -7339,7 +7513,6 @@ class Resolver implements ApexResolver {
       }
     } finally {
       ctx.texts = texts;
-      ctx.building = building;
     }
     return some ? out : undefined;
   }
@@ -7371,13 +7544,19 @@ class Resolver implements ApexResolver {
     );
     const list = eitherText(alone ? made : [before, ...made]);
     if (isLong(list)) this.lose(local);
-    else this.holdList(local, list.length === 0 ? before : list);
+    else
+      this.holdList(
+        local,
+        list.length === 0 ? before : list,
+        !alone || all.some(({ what }) => !('list' in what) || what.list.some(startsAsGiven)),
+      );
   }
 
   /** What methods make of the lists of a map of the member that each is handed. */
   private fillMap(name: string, map: FollowedMap, at: Name, all: readonly Leaves[], alone: boolean): void {
     if (!isWhole(this.context.texts.get(map.whole))) return;
     const made = new Map<string, Texts[]>();
+    const anew = new Set<string>();
     let stops = false;
     for (const one of all) {
       if (!('lists' in one.what)) continue;
@@ -7388,12 +7567,13 @@ class Resolver implements ApexResolver {
           return;
         }
         for (const way of ways) {
-          const before = this.listOfKey(map, way.key);
+          const before = this.listOfKey(map, way.key, true);
           const local = Resolver.listOf(map, way.key);
           const left = this.filledBy(name, local, list, at, before ?? null, one, way.under);
           const sure = alone && ways.length === 1 && way.under.length === 0 && left.length > 0;
           const kept = made.get(way.key) ?? (sure || before === undefined ? [] : [before]);
           stops ||= sure && !list.some((text) => startsAsGiven(text) && conditionsOf(text).length === 0);
+          if (sure && !list.some(startsAsGiven)) anew.add(way.key);
           made.set(way.key, [...kept, left]);
         }
       }
@@ -7406,14 +7586,14 @@ class Resolver implements ApexResolver {
         this.mapLost(map);
         return;
       }
-      if (list.length > 0) this.holdList(Resolver.listOf(map, key), list);
+      if (list.length > 0) this.holdList(Resolver.listOf(map, key), list, !anew.has(key));
     }
   }
 
   /**
    * What a call at `at` of a method that fills a list, `list`, makes of the one that a variable, or a key of the map
-   * `name`, holds before it, `own`, under some conditions. In a loop, what the method adds to the list is told from what it
-   * gives in its place (`adds`, decision record 0232).
+   * `name`, holds before it, `own`, under some conditions. In a loop, what the method makes by adding to the list is told
+   * from what it gives in its place (`Rounds.grew`, decision record 0232).
    */
   private filledBy(
     name: string,
@@ -7428,10 +7608,14 @@ class Resolver implements ApexResolver {
       under(this.leaves(of, at, before, given, shown, stands), conditions).filter((text) =>
         canHold(conditionsOf(text)),
       );
-    if (this.roundsOf(name, local).length === 0) return left(list, own);
+    const loops = this.loopsOf(name, local);
     const adds = list.filter(startsAsGiven);
-    const gives = list.filter((text) => !startsAsGiven(text));
-    return eitherText([this.adds(name, local, own ?? [], left(adds, [[]])), left(gives, own)]);
+    if (own !== null && loops.some((loop) => loop.later)) {
+      const gives = list.filter((text) => !startsAsGiven(text));
+      return eitherText([this.added(name, local, own, joined([OWN], left(adds, [[]]))), left(gives, own)]);
+    }
+    if (own !== null) for (const loop of loops) loop.of(local).rounds.grew(own, left(adds, own));
+    return left(list, own);
   }
 
   /**
@@ -7457,8 +7641,12 @@ class Resolver implements ApexResolver {
     return this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param));
   }
 
-  /** Gives a variable a list. One declared before a loop keeps what a round gives it into the next (`assignText`). */
-  private holdList(local: Local, list: Texts): void {
+  /**
+   * Gives a variable a list, which `adds` to the one it held or not (`givenAnew`). One declared before a loop keeps what a
+   * round gives it into the next (`assignText`).
+   */
+  private holdList(local: Local, list: Texts, adds: boolean): void {
+    if (!adds) this.givenAnew(local);
     const from = this.context.loops?.[local.depth ?? 0];
     this.context.texts.set(local, from === undefined ? list : ofEveryRound(list, from));
   }

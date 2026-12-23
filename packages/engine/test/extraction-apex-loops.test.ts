@@ -60,6 +60,28 @@ describe('a later round of a loop', () => {
     });
   });
 
+  it('finds what goes round through several variables, however a round adds to one of them', () => {
+    const read = (q: string): string => `Database.query('SELECT ' + ${q} + ' FROM Swatch__c');`;
+    const start = `String f = 'Red__c'; String g = 'Blue__c'; String h = 'Green__c'; ${TWICE}`;
+    expect(
+      fieldsRead({
+        copies: `${start} { if (${SOME}) f = g; g = h; s.get(f); if (${SOME}) h = f; f = 'Grey__c'; }`,
+        added: `${start} { if (${SOME}) f = g; g = h; s.get(f); if (${SOME}) h = f + ''; f = 'Grey__c'; }`,
+        // What a round adds to one is what the other one is given in the next.
+        given: `String q = 'Id'; String had; for (String f : new List<String>{ 'Red__c', 'Blue__c' }) { had = q; ${read('had')} q = had + ', ' + f; }`,
+        inner: `String q = 'Id'; for (String f : new List<String>{ 'Red__c', 'Blue__c' }) { String had = q; ${read('had')} q = had + ', ' + f; }`,
+        // The text of the two is longer in each round.
+        longer: `String q = 'Id'; String had = 'Id'; ${TWICE} { for (String f : new List<String>{ 'Red__c', 'Blue__c' }) { ${read('had')} had = q; q = had + ', ' + had + ', ' + f; } }`,
+      }),
+    ).toEqual({
+      copies: [NOT_KNOWN, 'blue', 'green', 'grey', 'red'],
+      added: [NOT_KNOWN, 'blue', 'green', 'grey', 'red'],
+      given: ['blue', 'red'],
+      inner: ['blue', 'red'],
+      longer: ['blue', 'red'],
+    });
+  });
+
   it('keeps nothing of a variable that each round makes anew', () => {
     expect(
       fieldsRead({
@@ -154,18 +176,19 @@ describe('a query text that a loop builds', () => {
   const FROM = "Database.query(q + ' FROM Swatch__c');";
   const FOUR = ['blue', 'green', 'grey', 'red'];
 
-  it('is as exact as with one round, where a later one only puts a comma or the names of two rounds together', () => {
+  it('is as exact as with one round, where a later one only puts a comma before the names', () => {
     expect(
       fieldsRead({
         // The variable that holds the comma is another text in a later round, and names nothing.
         comma: `String q = 'SELECT '; String comma = ''; for (String f : ${items(9)}) { q += comma + f; comma = ', '; } ${FROM}`,
+        empty: `String q = ''; String comma = ''; for (String f : ${items(9)}) { q = q + comma + f; comma = ','; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
         first: `String q; for (String f : ${items(6)}) { if (q == null) q = 'SELECT ' + f; else q += ', ' + f; } ${FROM}`,
         blank: `String q; for (String f : ${items(6)}) { if (String.isBlank(q)) q = 'SELECT ' + f; else q += ', ' + f; } ${FROM}`,
         ways: `String q = ''; for (String f : ${items(6)}) q = q == '' ? 'SELECT ' + f : q + ', ' + f; ${FROM}`,
         start: `String q = ''; for (String f : ${items(6)}) q = (q == '' ? 'SELECT ' : q + ', ') + f; ${FROM}`,
         end: `String q = 'SELECT '; for (String f : ${items(6)}) q = q + f + ','; q = q.removeEnd(','); ${FROM}`,
       }),
-    ).toEqual({ comma: FOUR, first: FOUR, blank: FOUR, ways: FOUR, start: FOUR, end: FOUR });
+    ).toEqual({ comma: FOUR, empty: FOUR, first: FOUR, blank: FOUR, ways: FOUR, start: FOUR, end: FOUR });
   });
 
   it('holds what each round adds to what the rounds before gave it', () => {
@@ -191,58 +214,82 @@ describe('a query text that a loop builds', () => {
     });
   });
 
-  it('is put together of the parts that the rounds add, in the order of the code, with a comma between two', () => {
-    const list = (...parts: string[]): string => `new List<String>{ ${parts.map((part) => `'${part}'`).join(', ')} }`;
-    const PIECES = list('SELECT Id', ' FROM Swatch__c', ' ORDER BY Red__c');
-    const query = 'Database.query(q);';
+  it('holds what a round adds after what the loop gave it, and after what it was before the loop', () => {
     expect(
       fieldsRead({
-        pieces: `String q = ''; for (String p : ${PIECES}) q += p; ${query}`,
-        nullfirst: `String q; for (String p : ${PIECES}) { if (q == null) q = p; else q += p; } ${query}`,
-        steps: `String q; for (Integer i = 0; i < 3; i++) { if (i == 0) q = 'SELECT Id'; else if (i == 1) q += ' FROM Swatch__c'; else q += ' ORDER BY Red__c'; } ${query}`,
         // The text of a later round is one that no name stood in, and then each name follows it.
         given: `String q; for (String f : ${items(4)}) { if (q == null) q = 'SELECT Id'; else q += ', ' + f; } ${FROM}`,
+        counted: `String q = null; for (Integer i = 0; i < 9; i++) { if (i == 0) q = 'SELECT Id'; else if (i == 1) q += ', Red__c'; else q += ', Blue__c'; } ${FROM}`,
         ternary: `String q = ''; for (String f : ${items(4)}) q = q == '' ? 'SELECT Id' : q + ', ' + f; ${FROM}`,
-        sum: `String q = ''; for (String f : ${items(4)}) q += q == '' ? 'SELECT Id' : ', ' + f; ${FROM}`,
-        first: `String q = ''; ${TWICE} { if (i == 0) q += 'SELECT Id'; else q += ', Blue__c'; } ${FROM}`,
-        other: `String q = ''; ${TWICE} { if (i != 0) q += ', Blue__c'; else q += 'SELECT Id'; } ${FROM}`,
+        // Through another variable, a method of the text and the methods of `String`.
+        other: `String q = 'SELECT Id'; for (String f : ${items(4)}) { String had = q; q = had + ', ' + f; } ${FROM}`,
+        front: `String q = 'Id'; for (String f : ${items(4)}) { q = f + ', ' + q; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
+        trimmed: `String q = 'SELECT Id'; for (String f : ${items(4)}) { q = (q + ', ' + f + ' ').trim(); } ${FROM}`,
+        format: `String q = 'SELECT Id'; for (String f : ${items(4)}) { q = String.format('{0}, {1}', new List<String>{ q, f }); } ${FROM}`,
         // The comma is a statement of its own, before a name or after it.
         before: `String q = 'SELECT '; for (String f : ${items(4)}) { if (q != 'SELECT ') q += ', '; q += f; } ${FROM}`,
         after: `String q = 'SELECT '; for (String f : ${items(4)}) { q += f; q += ', '; } q = q.removeEnd(', '); ${FROM}`,
-        inner: `String q = ''; if (${SOME}) q = ', Hue__c'; for (String f : ${items(4)}) { ${TWICE} { q = q + ', ' + f; q += ', '; q += f; } Database.query('SELECT Id' + q + ' FROM Swatch__c'); }`,
         // The text is empty before the loop, and stands after a name in the query, or after `SELECT`.
         leading: `String q = ''; for (String f : ${items(4)}) { q += ', '; q += f; } Database.query('SELECT Id' + q + ' FROM Swatch__c');`,
         left: `String f = 'Red__c'; String q = ''; ${TWICE} { if (${SOME}) { q += ', '; q += f; break; } } Database.query('SELECT Id' + q + ' FROM Swatch__c');`,
-        lone: `String q = ''; for (String f : ${items(9)}) { if (q != '') q += ', '; q += f; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
-        // Another order of the parts of a condition: `AND` and not `WHERE` before the names of the later rounds.
-        where: `String q = 'SELECT Id FROM Swatch__c'; ${TWICE} { ${query} if (i == 0) q += ' WHERE Blue__c != null'; else q += ' AND Red__c = null'; }`,
-        filters: `String q = 'SELECT Id FROM Swatch__c'; Integer n = 0; for (String f : ${items(9)}) { q += n > 0 ? ' AND ' : ' WHERE '; q += f + ' = null'; n++; } ${query}`,
-        clauses: `String q = 'SELECT '; ${TWICE} { if (i == 0) { for (String f : ${items(2)}) { q += f; q += ', '; } q += 'Id FROM Swatch__c WHERE Id != null'; } else { for (String f : ${items(9)}) { q += ' AND '; q += f + ' = null'; } } } ${query}`,
-        ors: `String q = 'SELECT Id FROM Swatch__c WHERE ('; for (String f : ${items(4)}) { q += f + ' = null OR '; } q = q.removeEnd(' OR ') + ')'; ${query}`,
+        lone: `String q = ''; for (String f : ${items(4)}) { if (q != '') q += ', '; q += f; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
+        filters: `String q = 'SELECT Id FROM Swatch__c'; Integer n = 0; for (String f : ${items(4)}) { q += n > 0 ? ' AND ' : ' WHERE '; q += f + ' = null'; n++; } Database.query(q);`,
+        ors: `String q = 'SELECT Id FROM Swatch__c WHERE ('; for (String f : ${items(4)}) { q += f + ' = null OR '; } q = q.removeEnd(' OR ') + ')'; Database.query(q);`,
       }),
     ).toEqual({
-      pieces: ['red'],
-      nullfirst: ['red'],
-      steps: ['red'],
       given: FOUR,
+      counted: ['blue', 'red'],
       ternary: FOUR,
-      sum: FOUR,
-      first: ['blue'],
-      other: ['blue'],
+      other: FOUR,
+      front: FOUR,
+      trimmed: FOUR,
+      format: FOUR,
       before: FOUR,
       after: FOUR,
-      inner: FOUR,
       leading: FOUR,
       left: ['red'],
       lone: FOUR,
-      where: ['blue', 'red'],
       filters: FOUR,
-      clauses: FOUR,
       ors: FOUR,
     });
   });
 
-  it('is put together so in a list of its parts too, after each list that the loop gives in its place', () => {
+  it('is not put together of what two rounds add, and says so', () => {
+    const list = (...parts: string[]): string => `new List<String>{ ${parts.map((part) => `'${part}'`).join(', ')} }`;
+    const PIECES = list('SELECT Id', ' FROM Swatch__c', ' ORDER BY Red__c');
+    const query = 'Database.query(q);';
+    const ways = {
+      pieces: `String q = ''; for (String p : ${PIECES}) q += p; ${query}`,
+      fused: `String q = ''; for (String p : ${list('SELECT Red', '__c', ' FROM Swatch__c')}) q += p; ${query}`,
+      // `AND` and not `WHERE` before the name of the later rounds.
+      where: `String q = 'SELECT Id FROM Swatch__c'; ${TWICE} { ${query} if (i == 0) q += ' WHERE Blue__c != null'; else q += ' AND Red__c = null'; }`,
+    };
+    expect(fieldsRead(ways)).toEqual({ pieces: [NOT_KNOWN], fused: [NOT_KNOWN], where: ['blue'] });
+    for (const body of Object.values(ways)) {
+      const { issues } = analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]);
+      expect(issues.map(({ code }) => code)).toContain('PATH_NOT_FOLLOWED');
+    }
+    // Two names without anything between them are no name.
+    expect(fieldsRead({ names: `String q = 'SELECT '; for (String f : ${items(2)}) q += f; ${FROM}` })).toEqual({
+      names: ['blue', 'red'],
+    });
+  });
+
+  it('does not grow from round to round, however the rounds add to it', () => {
+    const inTwo = (body: string): string => `${TWICE} { for (String f : ${items(4)}) { ${body} } }`;
+    const last = "Database.query('SELECT Id' + q + ' FROM Swatch__c');";
+    // Each of these doubles the text in a round. What a round adds that holds the text itself is not followed further.
+    expect(
+      fieldsRead({
+        itself: `String q = ''; ${inTwo("q += q + ', ' + f;")} ${last}`,
+        both: `String q = ''; String w = ''; ${inTwo("w += q + ', ' + f; q += w;")} ${last}`,
+        either: `String q = ''; ${inTwo(`q = q + ', ' + f + (${SOME} ? q : '');`)} ${last}`,
+        list: `List<String> all = new List<String>(); ${inTwo("all.add(f); all.add(String.join(all, ', '));")} Database.query('SELECT ' + String.join(all, ', ') + ' FROM Swatch__c');`,
+      }),
+    ).toEqual({ itself: FOUR, both: FOUR, either: FOUR, list: [NOT_KNOWN, ...FOUR] });
+  });
+
+  it('is followed so as a list of its parts too, after each list that the loop gives in its place', () => {
     const joined = "Database.query(String.join(p, ' '));";
     expect(
       fieldsRead({
@@ -272,8 +319,7 @@ describe('a query text that a loop builds', () => {
         fresh: `for (Integer i = 0; i < 9; i++) { String q = 'SELECT Id'; for (String f : ${items(9)}) { q += ', ' + f; } q += ' FROM Swatch__c'; ${end} Database.query(q); }`,
       }),
     ).toEqual({ fresh: FOUR });
-    // The parts of more ways than are followed are put together only where a loop adds them, and one text would hold two
-    // clauses of a kind. So a loop around the declaration changes nothing.
+    // A text of more ways than are followed is cut short, and a loop around the declaration changes nothing.
     const two = (one: string, other: string): string => `if (${SOME}) q += '${one}'; else q += '${other}';`;
     const clauses = [
       two(' WHERE Red__c = null', ' WHERE Blue__c = null'),
@@ -295,9 +341,8 @@ describe('a query text that a loop builds', () => {
     expect(
       fieldsRead({
         returned: `String q = 'SELECT Id'; ${TWICE} { if (${SOME}) { q += ', Red__c'; return; } q += ', Blue__c'; } ${FROM}`,
-        // Each of the two gives as many ways as there are names, which are more than are followed.
-        continued: `String q = 'SELECT Id'; for (String f : ${items(9)}) { ${twice('continue')} } ${FROM}`,
-        caught: `String q = 'SELECT Id'; for (String f : ${items(9)}) { try { ${twice('throw new DmlException()')} } catch (DmlException e) { } } ${FROM}`,
+        continued: `String q = 'SELECT Id'; for (String f : ${items(4)}) { ${twice('continue')} } ${FROM}`,
+        caught: `String q = 'SELECT Id'; for (String f : ${items(4)}) { try { ${twice('throw new DmlException()')} } catch (DmlException e) { } } ${FROM}`,
       }),
     ).toEqual({ returned: ['blue'], continued: FOUR, caught: FOUR });
   });
@@ -306,36 +351,25 @@ describe('a query text that a loop builds', () => {
     const some = (...names: string[]): string =>
       names.map((name) => `if (s.Name == '${name}') q += ', ${name}__c';`).join(' ');
     const ways = {
-      given: `String q = 'SELECT Id'; ${TWICE} { if (${SOME}) q = 'SELECT Hue__c'; ${some('Red', 'Blue', 'Green', 'Grey')} } ${FROM}`,
-      and: `String q = 'SELECT Id'; ${some('Red', 'Blue', 'Green')} q += ' FROM Swatch__c'; ${TWICE} { if (i == 0) q += ' WHERE '; else q += ' AND '; q += 'Grey__c = null'; } Database.query(q);`,
+      given: `String q = 'SELECT Id'; ${TWICE} { if (${SOME}) q = 'SELECT Hue__c'; ${some('Red', 'Blue')} } ${FROM}`,
+      and: `String q = 'SELECT Id'; ${some('Red', 'Blue')} q += ' FROM Swatch__c'; ${TWICE} { if (i == 0) q += ' WHERE '; else q += ' AND '; q += 'Grey__c = null'; } Database.query(q);`,
     };
-    expect(fieldsRead(ways)).toEqual({ given: FOUR, and: FOUR });
+    expect(fieldsRead(ways)).toEqual({ given: ['blue', 'red'], and: ['blue', 'grey', 'red'] });
     for (const body of Object.values(ways)) {
       expect(analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]).issues).toEqual([]);
     }
   });
 
-  it('names no field of two names without anything between them', () => {
+  it('says so where it has more ways than are followed', () => {
+    const others = ['Aim__c', 'Of__c', 'Hue__c', 'Low__c', 'High__c', 'Id'].map((name) => `'${name}'`).join(', ');
     expect(
       fieldsRead({
-        fused: `String q = ''; for (String p : new List<String>{ 'SELECT Red', '__c', ' FROM Swatch__c' }) q += p; Database.query(q);`,
-        names: `String q = 'SELECT '; for (String f : ${items(2)}) q += f; ${FROM}`,
+        lone: `String q = ''; for (String f : ${items(9)}) { if (q != '') q += ', '; q += f; } Database.query('SELECT ' + q + ' FROM Swatch__c');`,
+        // The name in each part is another one in a later round.
+        part: `String q; String by = 'Red__c'; for (String f : new List<String>{ ${others} }) { if (q == null) q = 'SELECT ' + by + ', ' + f; else q += ', ' + f; by = 'Blue__c'; } ${FROM}`,
+        cut: `String q = 'SELECT Id'; String by = 'Red__c'; for (String f : ${items(9)}) { q += ', ' + by + ', ' + f; by = 'Blue__c'; } ${FROM}`,
       }),
-    ).toEqual({ fused: ['red'], names: ['blue', 'red'] });
-  });
-
-  it('holds every name of more parts than texts are followed, and says so where it does not', () => {
-    const more = ['Red', 'Blue', 'Green', 'Grey', 'Aim'].map((name) => `if (s.Name == '${name}') q += ', ${name}__c';`);
-    const others = ['Aim__c', 'Of__c', 'Hue__c', 'Low__c', 'High__c', 'Id'].map((name) => `'${name}'`).join(', ');
-    const read = fieldsRead({
-      many: `String q = 'SELECT Id'; ${TWICE} { ${FROM} ${more.join(' ')} }`,
-      // Each part is more texts than are followed, once the name in it is another one in a later round.
-      part: `String q; String by = 'Red__c'; for (String f : new List<String>{ ${others} }) { if (q == null) q = 'SELECT ' + by + ', ' + f; else q += ', ' + f; by = 'Blue__c'; } ${FROM}`,
-      cut: `String q = 'SELECT Id'; String by = 'Red__c'; for (String f : ${items(9)}) { q += ', ' + by + ', ' + f; by = 'Blue__c'; } ${FROM}`,
-    });
-    expect(read['many']).toEqual(FOUR);
-    expect(read['part']).toContain('red');
-    expect(read['cut']).toContain(NOT_KNOWN);
+    ).toEqual({ lone: [NOT_KNOWN, ...FOUR], part: [NOT_KNOWN, 'blue', 'red'], cut: [NOT_KNOWN, ...FOUR] });
   });
 
   it('says so where a condition on a parameter is one of more than parts are put together under', () => {
@@ -375,6 +409,38 @@ describe('a query text that a loop builds', () => {
         path: `String of = 'Owner.'; ${TWICE} { Database.query('SELECT ' + of + 'Red__c FROM Swatch__c'); of = ''; }`,
       }),
     ).toEqual({ path: ['red'] });
+  });
+});
+
+describe('a call in a later round of a loop', () => {
+  it('is given what the same call gave back in the round before', () => {
+    const LOOP = "String f = 'Red__c'; while (f != null) { f = readAndNext(s, f); }";
+    const next = (body: string): string => `static String readAndNext(Swatch__c s, String f) { ${body} }`;
+    expect(fieldsRead({ go: LOOP }, next("s.get(f); return 'Blue__c';"))).toEqual({ go: ['blue', 'red'] });
+    expect(
+      fieldsRead(
+        { go: LOOP },
+        next("s.get(f); if (f == 'Red__c') return 'Blue__c'; if (f == 'Blue__c') return 'Green__c'; return null;"),
+      ),
+    ).toEqual({ go: ['blue', 'green', 'red'] });
+    // What the method names itself is its own, and is said there alone.
+    expect(
+      fieldsRead({ go: LOOP }, next("Database.query('SELECT Grey__c, ' + f + ' FROM Swatch__c'); return 'Blue__c';"))[
+        'go'
+      ],
+    ).toEqual(['blue', 'red']);
+  });
+
+  it('reads the object that the same call gave back', () => {
+    const analysis = analysisOf(reader, [
+      `void go() { String of = 'Swatch__c'; ${TWICE} { of = queryAndParent(of); } }`,
+      `static String queryAndParent(String of) { Database.query('SELECT Id FROM ' + of); return 'Contact'; }`,
+    ]);
+    const read = analysis.components
+      .filter(({ key }) => key.includes('#method:go('))
+      .flatMap(({ references }) => references.map(({ to }) => to))
+      .filter((to) => to?.startsWith('CustomObject:') === true);
+    expect([...new Set(read)].sort()).toEqual(['CustomObject:contact', 'CustomObject:swatch__c']);
   });
 });
 

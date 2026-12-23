@@ -294,6 +294,17 @@ export function placed(texts: Texts, at: Pos | undefined): Texts {
 }
 
 /**
+ * The texts that a call at `from` is given, whose argument stands at `to`: what stands at the call, as what the same
+ * call gave back in an earlier round of a loop does, stands at the argument, and is not taken for what the method that
+ * is called says itself (decision record 0232).
+ */
+export function movedTo(texts: Texts, from: Pos, to: Pos | undefined): Texts {
+  const stands = ({ at }: Piece): boolean => at?.line === from.line && at.column === from.column;
+  if (to === undefined || !texts.some((text) => text.some(stands))) return texts;
+  return texts.map((text) => text.map((piece) => (stands(piece) ? { ...piece, at: to } : piece)));
+}
+
+/**
  * The texts of an item of a list as the list keeps them (decision record 0180): the characters of a literal of the
  * member that is read stay at their columns, and any other character, and a part that is not known that is no
  * parameter, loses its place, to stand where the text that `String.join` makes of the list enters another text.
@@ -344,20 +355,6 @@ export function appendedAll(list: Texts, more: Texts): Texts {
 /** The ways of a list, each as it stands after the items of another list. */
 export const asLists = (more: Texts): Texts => distinct(more).map(asItems);
 
-/** A list with the items of others after its own, each item once (decision record 0232). */
-export function withItems(list: Text, others: readonly Text[]): Text {
-  const itemsIn = (text: Text): Text[] => partsOf(asItems(text)).items;
-  const held = new Set(partsOf(list).items.map(textKey));
-  const whole = [...list];
-  for (const item of others.flatMap(itemsIn)) {
-    const key = textKey(item);
-    if (held.has(key)) continue;
-    held.add(key);
-    whole.push(ITEM, ...item);
-  }
-  return whole;
-}
-
 /** A way of a list as it stands after the items of another list. */
 const asItems = (text: Text): Text => (text.length === 0 || isItem(text[0]) ? text : [ITEM, ...text]);
 
@@ -393,7 +390,7 @@ export function textKey(text: Text): string {
 }
 
 /** What tells a piece of a text apart, whatever the conditions it is made under. */
-export function pieceKey(piece: Piece): string {
+function pieceKey(piece: Piece): string {
   const written = PIECE_KEYS.get(piece);
   if (written !== undefined) return written;
   const key = JSON.stringify(unconditioned(piece));
@@ -401,82 +398,24 @@ export function pieceKey(piece: Piece): string {
   return key;
 }
 
-/** What tells the form of a text apart (`formOf`). */
-export const formKey = (text: Text): string => formOf(text, textKey(text));
-
-/** The characters that a text, or the first item of a list, starts with, as far as they are known. */
-export function textStart(text: Text): string {
-  const first = text.find((piece) => !isItem(piece) && (piece.k === 'hole' || piece.text !== ''));
-  return first?.k === 'chars' ? first.text : '';
-}
-
 /**
- * What a text starts and ends with, nothing where it is empty: a letter, a digit or a part that is not known is of a
- * word, and so is the `_` that a text ends with. One that starts with `_`, as `__c`, goes on with a word.
- */
-export function edgesOf(text: Text): { readonly first?: 'word' | 'other'; readonly last?: 'word' | 'other' } {
-  const pieces = text.filter((piece) => piece.k === 'hole' || piece.text !== '');
-  const [first, last] = [pieces[0], pieces.at(-1)];
-  if (first === undefined || last === undefined) return {};
-  const word = (is: boolean): 'word' | 'other' => (is ? 'word' : 'other');
-  return {
-    first: word(first.k === 'hole' || /^[A-Za-z0-9]/.test(first.text)),
-    last: word(last.k === 'hole' || /\w$/.test(last.text)),
-  };
-}
-
-/**
- * Stands for the text of a variable where an assignment in a loop starts with it, as in `text = text + part` (decision
- * record 0232), so that what the assignment adds is told from the text (`ownParts`).
+ * Stands for the text of a variable in what an assignment in a loop gives the variable, as in `text = text + part`
+ * (decision record 0232), so that what the assignment adds is told from what the variable held.
  */
 export const OWN: Text = [{ k: 'hole', at: undefined, of: 'text', own: true }];
 
-/** Of the texts that such an assignment gives, what it adds to the variable, and the texts that do not start with it. */
-export function ownParts(texts: Texts): {
-  /** The place where the text of the variable stands first. */
-  readonly at: Pos | undefined;
-  readonly added: Texts;
-  readonly given: Texts;
-} {
-  const added: Text[] = [];
-  const given: Text[] = [];
-  let at: Pos | undefined;
-  for (const text of texts) {
-    const [first, ...rest] = text;
-    if (first?.k === 'hole' && first.own === true) {
-      at ??= first.at;
-      added.push(...under([rest], first.under ?? []));
-    } else given.push(text);
-  }
-  return { at, added, given };
+/** Where the text of the variable stands first in a text that an assignment makes of it (`OWN`). */
+export function ownIn(text: Text): { readonly at: Pos | undefined } | undefined {
+  return text.find((piece) => piece.k === 'hole' && piece.own === true);
 }
 
-/**
- * The words of a text, such as `Owner.Name`, each with the places of its characters and the conditions of the text. A
- * part that is not known belongs to the word it stands in.
- */
-export function wordsOf(text: Text): string[] {
-  const conditions = conditionsOf(text).map(conditionKey).sort().join();
-  const words: string[] = [];
-  let word = '';
-  const end = (): void => {
-    if (word !== '') words.push(`${word}${conditions}`);
-    word = '';
-  };
-  for (const piece of bare(text)) {
-    if (piece.k === 'hole') word += JSON.stringify(piece);
-    else {
-      const line = String(piece.at?.line);
-      for (let index = 0; index < piece.text.length; index += 1) {
-        const character = piece.text.charAt(index);
-        if (!/[\w.]/.test(character)) end();
-        else word += `${character}${line}:${String(piece.columns?.[index] ?? piece.at?.column)} `;
-      }
-    }
-  }
-  end();
-  return words;
-}
+/** The words of a query or a search that name nothing. */
+export const QUERY_WORDS: ReadonlySet<string> = new Set([
+  ...['all', 'and', 'asc', 'by', 'desc', 'else', 'end', 'excludes', 'false', 'fields', 'find', 'first', 'for', 'from'],
+  ...['group', 'having', 'in', 'includes', 'last', 'like', 'limit', 'not', 'null', 'nulls', 'offset', 'or', 'order'],
+  ...['returning', 'rows', 'scope', 'security_enforced', 'select', 'system_mode', 'then', 'true', 'typeof', 'update'],
+  ...['user_mode', 'using', 'when', 'where', 'with'],
+]);
 
 /**
  * A piece that stands before the items of a list, as it stands for what `how` makes of the list (decision record 0219):

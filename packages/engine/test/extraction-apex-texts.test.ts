@@ -13,7 +13,6 @@ import {
   conditionsOf,
   credentialIn,
   distinct,
-  edgesOf,
   either,
   escaped,
   formatted,
@@ -28,9 +27,10 @@ import {
   MOST_PIECES,
   MOST_TEXTS,
   nameIn,
-  OWN,
-  ownParts,
+  movedTo,
   ofEveryRound,
+  OWN,
+  ownIn,
   paramList,
   placed as placedAt,
   reshaped,
@@ -141,19 +141,28 @@ describe('a text of Apex', () => {
     expect(itemsOf([argList(1)])).toEqual([argText('text', 1)]);
   });
 
-  it('tells what a loop adds to a text from the text, and says what a text starts and ends with (decision record 0232)', () => {
-    const at = (column: number, value: string): Text => literalText({ line: 1, column }, value);
-    const [red, comma] = [at(1, 'Red__c'), at(20, ', ')];
-    // `text = late ? text + ', ' + name : name`: the way that starts with the text, and the one that does not.
-    const { added, given } = ownParts([...joined([OWN], joined([comma], [red])), red]);
-    expect(added.map(known)).toEqual([', Red__c']);
-    expect(given).toEqual([red]);
-    expect(ownParts([red])).toEqual({ at: undefined, added: [], given: [red] });
-    // A part that is not known is of a word, and `__c` goes on with one.
-    expect(edgesOf(joined([red], [comma])[0] ?? [])).toEqual({ first: 'word', last: 'other' });
-    expect(edgesOf(at(1, '__c'))).toEqual({ first: 'other', last: 'word' });
-    expect(edgesOf(holeText(undefined, 'text'))).toEqual({ first: 'word', last: 'word' });
-    expect(edgesOf(at(1, ''))).toEqual({});
+  it('says where the text of a variable stands in what it is given (decision record 0232)', () => {
+    const red = literalText({ line: 1, column: 1 }, 'Red__c');
+    expect(ownIn(red)).toBeUndefined();
+    const place = { line: 1, column: 20 };
+    const [own] = placedAt([[...OWN, ...red]], place);
+    expect(ownIn(own ?? [])).toMatchObject({ at: place });
+  });
+
+  it('stands at the argument where a call gives what the same call gave back (decision record 0232)', () => {
+    const [call, arg] = [
+      { line: 4, column: 8 },
+      { line: 4, column: 20 },
+    ];
+    const own = literalText({ line: 2, column: 1 }, 'Red__c');
+    const back: Text = [...wordText(call, 'Blue__c'), ...holeText(call, 'text')];
+    const [moved, kept] = movedTo([back, own], call, arg);
+    expect(moved?.map(({ at }) => at)).toEqual([arg, arg]);
+    expect(kept).toEqual(own);
+    // Where nothing stands at the call, or the argument has no place, the texts are the same ones.
+    const texts = [own];
+    expect(movedTo(texts, call, arg)).toBe(texts);
+    expect(movedTo([back], call, undefined)).toEqual([back]);
   });
 
   it('stands where a member uses it, when it is a constant or what a method gives, with what the call gives', () => {
