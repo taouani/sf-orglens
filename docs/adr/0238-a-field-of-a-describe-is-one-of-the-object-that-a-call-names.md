@@ -29,7 +29,8 @@ where the names stand in custom metadata.
    text of the object, as two texts are put together (record
    [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md)): the object of a record of custom
    metadata goes with the field of the same record, and what one way of a condition gives does not go with what the
-   other way gives (`pairsOf` of `extraction/apex-texts.ts`).
+   other way gives (`pairsOf` of `extraction/apex-texts.ts`). A call that gives a part of either of the two reads the
+   pairs of the method, and not the two on their own, so what ties them in the method still does.
 
 3. **The call reports what it gives a part of.** Where the call gives the object or the field, the field is the caller's
    reference. It stands where the name of the field stands, and at the call where the method writes that name. Where the
@@ -55,7 +56,7 @@ where the names stand in custom metadata.
 ## Consequences
 
 - `extraction-apex-described.test.ts` holds each of the points.
-- 26 deliberate faults were put into the change one at a time. The tests catch each but one, which makes no difference
+- 25 deliberate faults were put into the change one at a time. The tests catch each but one, which makes no difference
   that shows: it keeps the text of an object that is one known name as well.
 - In the eight public codebases, 13 references are new, in EDA and PMM, each a field that a test hands to a method
   together with its object. Three of them name a field that the object lacks, as the tests mean them to. A `possible`

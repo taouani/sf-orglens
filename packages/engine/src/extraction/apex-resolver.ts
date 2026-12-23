@@ -108,7 +108,6 @@ import {
   nameIn,
   placed,
   separated,
-  standsBeside,
   startsAsGiven,
   textKey,
   usedAt,
@@ -120,6 +119,7 @@ import {
   OWN,
   ownIn,
   paramList,
+  pairOf,
   pairsOf,
   paramOfKey,
   QUERY_WORDS,
@@ -1875,6 +1875,8 @@ type Sink =
   | { readonly k: 'field'; readonly kind: 'reads' | 'writes'; readonly record: RecordType }
   | { readonly k: 'relationship'; readonly method: string; readonly record: RecordType }
   | { readonly k: 'fieldMap'; readonly object: string | undefined }
+  /** A field of an object that a text names too: each text is a pair of the two (decision record 0238). */
+  | { readonly k: 'fieldOf' }
   | { readonly k: 'object' }
   /** A record of a custom metadata type, and a field set of an object (decision record 0092). */
   | { readonly k: 'record'; readonly object: string }
@@ -6863,22 +6865,27 @@ class Resolver implements ApexResolver {
     const value = this.ev(arg);
     if (!Resolver.isText(value)) return this.namedToken([], object, sink);
     const texts = this.textsOf(value, arg);
-    this.atSink({ k: 'fieldMap', object }, sink, named === undefined ? [texts] : [texts, named]);
-    return named === undefined ? this.namedToken(texts, object, sink) : this.namedTokenOf(texts, named, sink);
+    if (named === undefined) {
+      this.atSink({ k: 'fieldMap', object }, sink, [texts]);
+      return this.namedToken(texts, object, sink);
+    }
+    // The two are one text for a call that reads the name again: what ties them in the method is the method's.
+    const pairs = pairsOf(named, texts);
+    this.atSink({ k: 'fieldOf' }, sink, [pairs]);
+    return this.namedTokenOf(pairs, sink);
   }
 
   /**
-   * The field each text names of each object that `objects` name, where the two can go together, with its token
-   * (decision record 0238). A call that reads the name again, and gives either of the two, reports the field.
+   * The field that each of `pairs` names of the object it names (`pairsOf`), with its token (decision record 0238). A
+   * call that reads the names again, and gives a part of either of the two, reports the field.
    */
-  private namedTokenOf(texts: Texts, objects: Texts, sink: Name): Value {
-    const { replay } = this.context;
+  private namedTokenOf(pairs: Texts, sink: Name): Value {
     const found: Value[] = [];
-    for (const [first, second] of pairsOf(objects, texts)) {
+    for (const [first, second] of pairs.map(pairOf)) {
       const object = nameIn(first);
       const field = nameIn(second);
-      const given = replay !== undefined && standsBeside(first, replay.at);
-      this.own(second, given);
+      // The method keeps only pairs that hold a parameter for its calls: each is the caller's, who gives a part of it.
+      this.own(second, true);
       this.reading(second);
       if ('name' in field) {
         const name = Resolver.named(field.name, sink);
@@ -7654,8 +7661,10 @@ class Resolver implements ApexResolver {
         this.namedRelationship(first, sink.method, sink.record, name);
         return;
       case 'fieldMap':
-        if (slots.length > 1) this.namedTokenOf(first, second, name);
-        else this.namedToken(first, sink.object, name);
+        this.namedToken(first, sink.object, name);
+        return;
+      case 'fieldOf':
+        this.namedTokenOf(first, name);
         return;
       case 'object':
         this.objectsNamed(first, name);

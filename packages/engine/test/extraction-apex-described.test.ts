@@ -145,6 +145,15 @@ describe('a field of an object that a text names', () => {
     ).toEqual({ go: ['swatch', 'swatch.red'] });
   });
 
+  it('is one of the object that the same record names, where a call gives the rest of a name', () => {
+    expect(
+      namedBy([
+        `void use(String rest) { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c FROM Tint_Rule__mdt]) { String o = rule.Of__c + rest; ${MAP}.get(rule.Aim__c); } }`,
+        "void go() { use(''); }",
+      ])['go'],
+    ).toEqual(['swatch', 'swatch.red', 'tile', 'tile.brim']);
+  });
+
   it('is one of each object that the texts of the code name, where the two can go together', () => {
     expect(namedBy([`void go(Boolean b) { String o = b ? 'Swatch__c' : 'Tile__c'; ${MAP}.get('Red__c'); }`])).toEqual({
       go: ['none.red', 'swatch', 'swatch.red', 'tile'],
