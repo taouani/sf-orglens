@@ -1084,12 +1084,12 @@ reports the names its text makes (decision record 0091). It does the same with a
 of texts, also where the method adds to it: the caller then finds what the method added in its list (decision record
 [0231](adr/0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)). A list or such a map that a variable of a class
 keeps holds what any code of the file of the class puts in it, where only that code changes it (decision record
-[0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). What `toLowerCase`,
-`toUpperCase`, `trim`, `removeStart` and `removeEnd` make of a text that a call hands to a method, or of an item of such
-a list, is what the text is then. Where a method takes a text it is handed, or builds, out of a map that a variable of a
-class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the
-object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with
-`details.keptIn`, the key of the variable (decision record
+[0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). A method can change a text that a
+call hands it, or an item of such a list, with `toLowerCase`, `toUpperCase`, `trim`, `removeStart`, `removeEnd` or
+`String.escapeSingleQuotes`: the call then reports the name as it is after the change. Where a method takes a text it is
+handed, or builds, out of a map that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`,
+as the describe helpers of NPSP and EDA do, the object the text names is not followed: the warning `PATH_NOT_FOLLOWED`
+stands where the text stands, with `details.keptIn`, the key of the variable (decision record
 [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a map of
 fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives the texts
 that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record

@@ -8,4 +8,5 @@ only the code of the file of the class fills it. A query, or a `get` or `put` of
 variable now refers to each field that the constructor, a block, the declaration or any method of the class puts in it.
 Before, the field was not named, and a warning said that the text is not known. A text that a method changes with
 `toLowerCase`, `trim`, `removeEnd` and the like is now read as the method makes it, also where a call hands it to the
-method (decision record 0235).
+method. A warning that says which name was not followed can therefore hold the name in small letters now, in its message
+and in `details.notFollowed` (decision record 0235).

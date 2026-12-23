@@ -74,7 +74,6 @@ import {
   canHold,
   type Change,
   changedAs,
-  changedBy,
   composed,
   conditionKey,
   conditionsOf,
@@ -1552,6 +1551,8 @@ interface GivenArgs {
   readonly shown: readonly Shown[];
   /** Whether each parameter stands in a text of the method. */
   readonly stands: readonly boolean[];
+  /** The place of each argument. */
+  readonly places: readonly (Pos | undefined)[];
 }
 
 /** What a method leaves in a list or a map it fills, with what the call gives it. */
@@ -6190,7 +6191,7 @@ class Resolver implements ApexResolver {
           return eitherText(formats.map((format) => formatted(format, items, place)));
         }
         case 'escapesinglequotes':
-          return first.texts?.map((text) => changedBy(text, 'escaped') ?? holeText(at.at, 'text'));
+          return first.texts === undefined ? undefined : changedAs(first.texts, ['escaped']);
         default:
           // `String.valueOf(x)`: the text of a text, or of a number the code writes.
           return first.texts;
@@ -7625,7 +7626,7 @@ class Resolver implements ApexResolver {
       if (worked === undefined || (ctx.uses !== undefined && this.looping.has(one.key))) continue;
       const { uses } = worked;
       if (uses.length === 0) continue;
-      const { given, shown, stands } = this.givenTo(one, values, args, at.at);
+      const { given, shown, stands, places } = this.givenTo(one, values, args, at.at);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       const counts = new Map<string, number>();
@@ -7634,9 +7635,9 @@ class Resolver implements ApexResolver {
         if (use.sink.k === 'put' && ctx.uses === undefined) continue;
         const made = use.slots.map((slot) => {
           if (slot === undefined) return undefined;
-          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands, this.heldLists);
+          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands, this.heldLists, places);
           // The member that is reported makes a text only where one of its own calls does (decision record 0170).
-          return ctx.uses === undefined ? asCalled(texts, (param) => this.valuesOfParam(param)) : texts;
+          return ctx.uses === undefined ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param))) : texts;
         });
         // What stands for the texts that are left out stands at an argument, which the caller reports.
         const isCut = made.some((slot) => slot !== undefined && leavesOut(slot));
@@ -7785,7 +7786,8 @@ class Resolver implements ApexResolver {
     }
     // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
     // its ways.
-    return { given, stands, shown: this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg)) };
+    const shown = this.looping.has(one.key) ? [] : args.map((arg) => this.shown(arg));
+    return { given, stands, shown, places: args.map((arg) => Resolver.placeOf(arg)) };
   }
 
   /** A flag of the member that it hands on as it is, whose calls choose the ways in turn, as of a text (`Shown`). */
@@ -8124,7 +8126,7 @@ class Resolver implements ApexResolver {
     const place = texts[0]?.[0]?.at ?? at;
     const ways = Resolver.keysOf(texts);
     // Of a key that the caller makes of a parameter of its own and something else, no call of it says which list it is.
-    if (ways === null) return this.marked([holeText(place, 'text')]);
+    if (ways === null) return [holeText(place, 'text')];
     const lists = ways.map((way) => {
       const list = this.heldList(variable, way.key, place);
       return list === null ? NOTHING : under(list ?? [holeText(place, 'text')], way.under);
@@ -8280,20 +8282,20 @@ class Resolver implements ApexResolver {
         if (this.handling(one, index) === 'reads') continue;
         const worked = this.work(one.key);
         const left = this.looping.has(one.key) ? undefined : worked?.fills.get(index);
-        const { given, shown, stands } = this.givenTo(one, values, args);
+        const all = this.givenTo(one, values, args);
         for (const what of left === undefined ? [null] : [left.ended, left.stopped]) {
           if (what === undefined) continue;
           if (what === null) {
             this.putNotKnown(held, at);
             continue;
           }
-          const made = (list: Texts): Texts => this.leaves(list, at, [[]], given, shown, stands);
+          const made = (list: Texts): Texts => this.leaves(list, at, [[]], all);
           if ('list' in what) {
             this.put(held, undefined, made(what.list), at);
             continue;
           }
           for (const [key, list] of what.lists) {
-            const ways = Resolver.keyGiven(key, given);
+            const ways = Resolver.keyGiven(key, all.given);
             if (ways === null) this.putNotKnown(held, at);
             else for (const way of ways) this.put(held, under([keyText(way.key)], way.under), made(list), at);
           }
@@ -8369,13 +8371,11 @@ class Resolver implements ApexResolver {
     list: Texts,
     at: Name,
     own: Texts | null,
-    { given, shown, stands }: GivenArgs,
+    all: GivenArgs,
     conditions: readonly Condition[] = [],
   ): Texts {
     const left = (of: Texts, before: Texts | null): Texts =>
-      under(this.leaves(of, at, before, given, shown, stands), conditions).filter((text) =>
-        canHold(conditionsOf(text)),
-      );
+      under(this.leaves(of, at, before, all), conditions).filter((text) => canHold(conditionsOf(text)));
     const loops = this.loopsOf(name, local);
     const adds = list.filter(startsAsGiven);
     if (own !== null && loops.some((loop) => loop.later)) {
@@ -8391,14 +8391,7 @@ class Resolver implements ApexResolver {
    * holds at the call. Where the method reads it to make an item, it is as the call gives it, which a loop around the
    * call can change.
    */
-  private leaves(
-    list: Texts,
-    at: Name,
-    own: Texts | null,
-    given: readonly (Given | undefined)[],
-    shown: readonly Shown[],
-    stands: readonly boolean[],
-  ): Texts {
+  private leaves(list: Texts, at: Name, own: Texts | null, { given, shown, stands }: GivenArgs): Texts {
     const start = given.length;
     const from = list.map((text): Text => {
       const [first, ...rest] = text;

@@ -87,9 +87,13 @@ maintainer's org that has this form. This record is the third part.
    `String.escapeSingleQuotes` make of a parameter or of an item of such a variable was read as if they changed nothing:
    a key that a method puts in small letters stood in the map as the call gives it. Now a part of a text keeps what is
    done with it, and that is done once the text is there: where a call gives it, or where the variable is read
-   (`changedAs`). Eight such changes of one part are followed. A start or an end that goes over from characters of the
-   code into such a part is not told, and the text is not known. A warning now names what the code looks for, as
-   `invoice__c` where a method puts the name in small letters.
+   (`changedBy`). Eight such changes of one part are followed. A name that a method makes of a text of which nothing is
+   left, as `prefix.trim() + 'Red__c'` where a call gives a space, is the call's to report, as with an empty text that
+   the call gives as it is. What is taken away can go over the edge of such a part: from characters beside it into what
+   the call gives, or, where the call gives less than is taken away, on into what stands beside the part. It is not
+   known what is left of the text there. The call says so, or the method where no call can say it, and the names of a
+   query in front of that place stay known. A warning now names what the code looks for, as `invoice__c` where a method
+   puts the name in small letters.
 
 9. **Not built here.** These uses say that the list is not known, as before: another name for the list
    (`List<String> other = names`), also for a list of the map; the variable of an object that a call gives, as in
@@ -102,12 +106,16 @@ maintainer's org that has this form. This record is the third part.
    given, as `lists.get(key).add(key == 'a' ? x : y)`, and a call gives it one of two keys, each key is given both
    names. A method that makes a key of its parameter, as `lists.get(kind.toLowerCase())`, or hands such a key on, says
    that the list is not known. A list that is put under `null` lets the map go where the code writes `null`; where the
-   key is a variable that holds `null`, the list is not named, and nothing says so.
+   key is a variable that holds `null`, the list is not named, and nothing says so. Two more things are lost without a
+   word: what JSON puts in a variable where the class is named by a text that is no literal at `Type.forName`, as a
+   constant, and a name that is made of a joined list and characters right behind it, as
+   `String.join(names, '') + '__c'`, for any item but the last.
 
 ## Consequences
 
-- `extraction-apex-held.test.ts` holds each of the points. A test of record 0180 that said that a constant list other
-  code adds to is not known now has the two fields.
+- `extraction-apex-held.test.ts` holds each of the points, and `extraction-apex-changed.test.ts` what point 8 says of a
+  text that a call gives. A test of record 0180 that said that a constant list other code adds to is not known now has
+  the two fields.
 - 20,000 random classes keep the names of fields in lists, sets and maps of their class, and fill them in declarations,
   constructors, methods and calls of another file, also with parameters that are no texts and with names and keys that
   the code changes, 5,000 of them also with names that nothing knows. A small interpreter ran each many times. The
@@ -115,7 +123,10 @@ maintainer's org that has this form. This record is the third part.
   that names are not known where a run reads one that the code writes. In 58 it gives a member a name that no run gives
   it, each where a method uses or fills a variable in a way that none of its calls takes, which record 0170 leaves as it
   is.
-- 99 deliberate faults were put into the change one at a time. The tests catch 96. The other three change nothing that
+- 32,000 more random classes hand texts through one or two methods that put them together and change them, with parts
+  that are empty, that are half of an end or that nothing knows. Every name that a call makes was held against the
+  analysis, also one that no field has: it lost none without saying so, and claimed none that no call makes.
+- 124 deliberate faults were put into the change one at a time. The tests catch 121. The other three change nothing that
   could be made visible.
 - Of the eight public codebases, seven do not move. In NPSP, two classes name 22 fields, `probable`, where 5 `possible`
   references to an object stood, and each of the 22 is right (`docs/research/phase-3/since-the-draw.tsv`). Three

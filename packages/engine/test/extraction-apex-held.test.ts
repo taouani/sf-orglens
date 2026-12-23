@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
-import { fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
+import { analysisOf, fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
 
 let reader: ApexReader;
 beforeAll(async () => {
@@ -175,14 +175,35 @@ describe('a list or a set that a variable of a class holds', () => {
         "void cut(Swatch__c s) { for (String one : more) s.get(one.removeEnd('_old')); }",
         "void start(Swatch__c s) { for (String one : more) s.get(one.removeStart('Old_')); }",
         "void both(Swatch__c s) { for (String one : more) s.get(one.removeStart('Old_').removeEnd('_old')); }",
+        "List<String> bare = new List<String>{ ' Green', 'Grey ' };",
+        'List<String> whole = new List<String>();',
+        "void build() { for (String one : bare) whole.add(one.trim() + '__c'); }",
+        read('ofwhole', 'whole'),
+        "void part(Swatch__c s) { for (String one : bare) s.get('Red__c' + one.trim().removeEnd('Grey').removeEnd('Green')); }",
       ]),
     ).toEqual({
       ofall: ['blue', 'red'],
       ofupper: ['blue', 'red'],
+      ofwhole: ['green', 'grey'],
+      part: ['red'],
       cut: ['green'],
       start: ['grey'],
       both: ['green', 'grey'],
     });
+  });
+
+  it('says that an item is not known where a change goes over into a part of it that is not', () => {
+    const members = (read: string): string[] => [
+      "List<String> all = new List<String>{ 'Red__c', UserInfo.getName() + 'c' };",
+      read,
+    ];
+    for (const read of [
+      "void go(Swatch__c s) { for (String one : all) s.get(one.removeEnd('__c') + '__c'); }",
+      "void go(Swatch__c s) { for (String one : all) use(s, one); } void use(Swatch__c s, String name) { s.get(name.removeEnd('__c') + '__c'); }",
+      "void go(Swatch__c s) { use(s, all); } void use(Swatch__c s, List<String> names) { for (String one : names) s.get(one.removeEnd('__c') + '__c'); }",
+    ]) {
+      expect([read, fieldsRead(members(read))]).toEqual([read, { go: [NOT_KNOWN, 'red'] }]);
+    }
   });
 
   it('says that an item is not known where a changed item goes back into its own list', () => {
@@ -652,6 +673,16 @@ describe('a map of texts to lists that a variable of a class holds', () => {
     expect(fieldsRead(members('null'))).toEqual({ use: [NOT_KNOWN] });
     // No text finds what stands under `null`, and nothing of another key is taken for it.
     expect(fieldsRead(members("'cold'"))).toEqual({});
+    // What a map of the member itself holds is known up to there.
+    expect(
+      fieldsRead([
+        'void go(Swatch__c s) {',
+        `    ${MAP} lists = new ${MAP}{ 'warm' => new List<String>{ 'Red__c' } };`,
+        "    for (String f : lists.get('warm')) s.get(f);",
+        "    lists.put(null, new List<String>{ 'Blue__c' });",
+        '}',
+      ]),
+    ).toEqual({ go: ['red'] });
   });
 
   it('says that an item is not known where something is put under a key that is not', () => {
@@ -790,6 +821,22 @@ describe('a variable of a class that other code can fill', () => {
     ).toEqual({ ofall: [NOT_KNOWN, 'red'], ofshared: ['blue'] });
   });
 
+  it('can hold more where a text names a class inside of another one for JSON to make', () => {
+    /** Whether the class inside says of its own list that it can hold more. */
+    const isOpen = (name: string): boolean =>
+      analysisOf(reader, [
+        'class Straw {',
+        "    List<String> all = new List<String>{ 'Red__c' };",
+        `    ${read('go', 'all')}`,
+        '}',
+        `static Object of(String body) { return JSON.deserialize(body, Type.forName('${name}')); }`,
+      ]).components.some(
+        ({ key, references }) =>
+          key.includes('inner:straw/method:go(') && references.some(({ confidence }) => confidence === 'possible'),
+      );
+    expect(['Sorter.Straw', 'Sorter', 'Deeper.Straw'].filter(isOpen)).toEqual(['Sorter.Straw']);
+  });
+
   it('can hold more where JSON makes an object of a class that extends its class, or that a text names', () => {
     const members = ["List<String> all = new List<String>{ 'Red__c' };", read('ofall', 'all')];
     const other = (method: string): Record<string, string[]> => ({
@@ -803,6 +850,9 @@ describe('a variable of a class that other code can fill', () => {
       // Salesforce makes the parameters of these of a request.
       ['@RemoteAction global static void take(Sorter one) { }', true],
       ['@HttpPost global static void take(List<Deeper> several) { }', true],
+      ...['Get', 'Put', 'Patch', 'Delete'].map(
+        (one) => [`@Http${one} global static void take(Sorter one) { }`, true] as const,
+      ),
       ['global static void take(Sorter one) { }', false],
       ['static Object of(String body) { return JSON.deserialize(body, Straw.class); }', false],
     ] as const) {

@@ -8,7 +8,6 @@
  * filled in here, once what each member does is known.
  */
 import {
-  changedAs,
   freed,
   type HeldLists,
   holdsVariable,
@@ -16,6 +15,7 @@ import {
   known,
   listOf,
   listParts,
+  madeLater,
   type Text,
   type Texts,
   textKey,
@@ -179,7 +179,7 @@ export class HeldVariables {
           : [NOT_KNOWN];
       }
       const none = items.size === 0 && !group.has(alone.variable);
-      return changedAs(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
+      return madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
     }
     const heldLists: HeldLists = (variable, key) => (group.has(variable) ? undefined : this.list(variable, key));
     return withHeld(item, heldLists);
