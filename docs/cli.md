@@ -2170,7 +2170,7 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   what the test org showed (runs 39, 51, 55 and 83 of "Live org"). A test holds them against what the test org said of
-  the validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 64
+  the validations of the history of the fixture project in those runs, and no line contradicts it, but 22 of the 64
   lines are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),

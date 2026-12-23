@@ -56,13 +56,14 @@ const INVOICE_PANEL = component('AuraDefinitionBundle', 'invoicePanel');
 const OVERDUE_ALERT = component('WorkflowAlert', 'Invoice__c.Invoice_Overdue_Alert');
 
 /**
- * What run 55 said, in the order of the validations. It answered as runs 39 and 51 did, but for validation 14, which the
- * flow of decision record 0164 now refuses, and the two validations of the commit that came later, and its problems
- * named the same components, but for validation 3, of which they named none (section 6 of the note of the gate). The
- * component that run 39 named there is kept. The logs name some more components, which are not listed here: what the
- * validation takes away, the type of the record of custom metadata, the value set of validation 4 with its two fields by
- * one label, the components that share the name of the email folder, and in run 55 the template of the lines, which
- * the folder holds and which refers to no part of it.
+ * What run 55 said, in the order of the validations. It answered as runs 39 and 51 did, but for validation 14, which
+ * the flow of decision record 0164 now refuses, and the two validations of the commit that came later, and its problems
+ * named the same components, but for validation 3, of which they named none (section 6 of the note of the gate). Run 83
+ * answered as run 55, and its problems named the same components, but for validation 23, of which they named another,
+ * and 27, of which they named none (section 21). A component that any of the runs named is kept. The logs name some
+ * more components, which are not listed here: what the validation takes away, the type of the record of custom
+ * metadata, the value set of validation 4 with its two fields by one label, the components that share the name of the
+ * email folder, and in run 55 the template of the lines, which the folder holds and which refers to no part of it.
  */
 const SAID: readonly Said[] = [
   // "Cannot … type … to existing …": the words do not say why.
@@ -119,7 +120,8 @@ const SAID: readonly Said[] = [
     answer: 'refused',
     named: [OVERDUE_ALERT],
   },
-  { title: 'the delete of CustomLabel Overdue_Notice', answer: 'refused', named: [INVOICE_SUMMARY] },
+  // Runs 39 and 55 named the first, and run 83 the second.
+  { title: 'the delete of CustomLabel Overdue_Notice', answer: 'refused', named: [INVOICE_SUMMARY, INVOICE_PANEL] },
   { title: 'the delete of PermissionSet Invoice_Viewer', answer: 'took' },
   { title: 'the delete of MutingPermissionSet Invoice_No_Create', answer: 'took' },
   { title: 'the delete of Profile Billing_Clerk', answer: 'took' },
@@ -284,6 +286,7 @@ describe('the rules against the validations of the test org', () => {
       'delete Apex text (any type) held by 13',
       'delete Apex token (any type) in part by 2',
       'delete AuraDefinitionBundle attribute ApexClass held by 5',
+      'delete AuraDefinitionBundle merge-field (any type) held by 23',
       'delete AuraDefinitionBundle tag (any type) held by 8',
       'delete CustomApplication action-override FlexiPage in part by 34',
       'delete CustomApplication tab (any type) held by 32',
@@ -329,7 +332,6 @@ describe('the rules against the validations of the test org', () => {
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
       'delete AuraDefinitionBundle attribute CustomField',
-      'delete AuraDefinitionBundle merge-field (any type)',
       'delete AuraDefinitionBundle text (any type)',
       'delete EmailTemplate merge-field (any type)',
       'delete Flow text (any type)',

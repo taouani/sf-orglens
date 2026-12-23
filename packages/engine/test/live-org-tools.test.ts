@@ -2262,25 +2262,54 @@ describe('validating the changes of the history', () => {
     if (recordType === undefined || layout === undefined) throw new Error('A validation is missing.');
     expect(layout.unknownBy.map((one) => one.key)).toEqual(['Profile:billing_clerk']);
     expect([layout.refusedBy, layout.passedBy]).toEqual([[], []]);
-    expect(verdictLines(recordType, refused, [])).toEqual({
+    const refusedWith = (problem: string) => ({
+      succeeded: false,
+      state: 'Failed',
+      failures: [
+        { problem, problemType: 'Error' },
+        { problem: 'Mind that', problemType: 'Warning' },
+      ],
+    });
+    const ofRecordType = refusedWith('Cannot delete a record type through the API');
+    const ofLayout = refusedWith('Cannot delete the only layout');
+    expect(verdictLines(recordType, ofRecordType, [])).toEqual({
       lines: [
         'As an earlier run showed: Salesforce would refuse it whatever refers to it: the Metadata API does not delete a record type, and the key has 2 components that refer to it, and they break or are only reached.',
         'The problems name 0 of the 2 that break or are only reached.',
       ],
       agreement: 'itself',
     });
-    expect(verdictLines(layout, refused, [])).toEqual({
+    expect(verdictLines(layout, ofLayout, [])).toEqual({
       lines: [
         'As an earlier run showed: Salesforce would refuse it whatever refers to it: it is the only page layout of its object, and the key has 1 component that refers to it, and does not know what happens to it.',
+        'The problems name 0 of the 1 of which it does not know what happens to it.',
       ],
       agreement: 'itself',
     });
+    // It takes the change, refuses it in other words, says nothing, or names a component that refers to it.
     expect(verdictLines(layout, taken, [])).toEqual({
       lines: [
         'Not as an earlier run showed: Salesforce would take it, and the key has 1 component that refers to it, and does not know what happens to it.',
       ],
-      agreement: 'not',
+      agreement: 'not-itself',
     });
+    for (const [validation, outcome] of [
+      [layout, ofRecordType],
+      [recordType, ofLayout],
+      [recordType, refused],
+      [recordType, { ...ofRecordType, failures: [...ofRecordType.failures, { problem: 'No', problemType: 'Error' }] }],
+    ] as const)
+      expect(verdictLines(validation, outcome, []).agreement).toBe('not-itself');
+    expect(verdictLines(layout, ofLayout, [component('Profile', 'Billing_Clerk')])).toEqual({
+      lines: [
+        'Not as an earlier run showed: Salesforce would refuse it, and the key has 1 component that refers to it, and does not know what happens to it.',
+        'The problems name 1 of the 1 of which it does not know what happens to it: Profile Billing_Clerk.',
+      ],
+      agreement: 'not-itself',
+    });
+    expect(verdictLines(recordType, ofRecordType, [component('Flow', 'Invoice_Review_Screen')]).agreement).toBe(
+      'not-itself',
+    );
     expect(verdictLines(label, taken, []).lines[0]).toBe(
       'Not as the key says: Salesforce would take it, and the key has 5 components that refuse it.',
     );
@@ -2533,11 +2562,12 @@ describe('validating the changes of the history', () => {
       'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: EmailTemplate Billing/Invoice_Lines_Summary. By the rules of the engine, EmailTemplate Billing/Invoice_Lines_Summary refuses it.',
       'The problems name 1 of the 1 that the rules have refuse it: EmailTemplate Billing/Invoice_Lines_Summary.',
     ]);
-    expect(lines.slice(-3)).toEqual([
+    expect(lines.slice(-4)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
       'Validations as the key says: 23 of 42, in N minutes.',
       'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key or by the rules.',
-      '::warning::17 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 15, 22, 23, 26, 27, 29, 31, 32 and 38. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
+      '::warning::15 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
+      '::warning::2 validations did not end as an earlier run showed: 15 and 38. Salesforce refused them then whatever refers to them (REFUSED_BY_ITSELF of validate-changes.ts). The note of the run is to say why, and that list takes what Salesforce says.',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);
@@ -2545,7 +2575,7 @@ describe('validating the changes of the history', () => {
 
   it('says so when every validation ends as the key says, and which ones Salesforce refuses for the component itself', async () => {
     // Salesforce refuses what the key has refused, with a problem that names a component that refuses it in the key,
-    // and the two components it deletes in no case, with a problem that names nothing. It takes the rest.
+    // and the two components it deletes in no case, in the words of the earlier runs. It takes the rest.
     const membersOf = (names: readonly string[]): string => [...names].sort().join(' ');
     const validations = historyValidations();
     const byMembers = new Map(
@@ -2564,15 +2594,17 @@ describe('validating the changes of the history', () => {
       // What the commit takes away as well and the rules have refuse it is still in the org (decision record 0162).
       const [refuser] = [...(validation?.refusedBy ?? []), ...(validation?.alsoRefusing ?? [])];
       const [member] = validation?.members ?? [];
-      const itself = validation?.refusedByItself != null;
-      return (refuser === undefined && !itself) || member === undefined
+      const itself = validation?.refusedByItself ?? null;
+      const inItsWords =
+        member?.type === 'Layout' ? 'Cannot delete the only one' : 'Cannot delete a record type by API';
+      return (refuser === undefined && itself === null) || member === undefined
         ? []
         : [
             {
               type: member.type,
               fullName: member.fullName,
               fileName: deleted === undefined ? 'objects/Invoice__c.object' : 'destructiveChanges.xml',
-              problem: itself ? 'Cannot do that' : `In use by ${refuser?.fullName ?? ''}`,
+              problem: itself === null ? `In use by ${refuser?.fullName ?? ''}` : inItsWords,
             },
           ];
     };

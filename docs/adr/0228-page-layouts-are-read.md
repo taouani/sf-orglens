@@ -273,7 +273,8 @@ Run 83 of "Live org" deployed the layout on 23 December 2026, read the test org 
 history (`docs/research/gate/test-org.md`, section 21). It answers what the section above says is not measured:
 
 - **Salesforce took the layout and hands it back as it is written.** The object had a layout of that name before, which
-  the deploy changed.
+  the deploy changed `[my reading]`: the org lists as many layouts as before the deploy, and Salesforce counted two new
+  components, which are the two fields.
 - **Of the 16 pairs of the layout in the key, the Dependency API reports 9**: the page, each of the seven custom fields
   of the invoice that a section or the mini view shows, and the field that makes the related list of the lines. It
   reports none for a field of Salesforce, and none for the three fields that only a column of the related list names or
@@ -282,12 +283,14 @@ history (`docs/research/gate/test-org.md`, section 21). It answers what the sect
   stood in a section too was not asked. Why that org reported none for some fields a layout shows stays open.
 - **The five lines of point 9 are held.** Salesforce would take the deletes of `Replaces__c`, `Status_Rank__c` and
   `Invoice_Line__c.Value_Text__c` and the change of `Footnote__c` to a long text while the layout is in the org. They
-  have the run as their source now, and 23 of the 64 lines are held by no validation. A check-only deploy does not show
-  the layout after the change.
+  have the run as their source now. The run holds a sixth line too, that of an Aura component that names a label in an
+  expression, which record [0124](0124-the-rules-held-against-the-validations-of-the-test-org.md) left open, so 22 of
+  the 64 lines are held by no validation. A check-only deploy does not show the layout after the change.
 - **Salesforce refuses the delete of the only layout of an object**, with the everyday words "Cannot … the only …"
   `[my reading]`. That is of the layout itself and of nothing that refers to it, as the refusal of the delete of a
   record type is, and an answer of OrgLens says neither (`docs/cli.md`). The tool that makes the validations knows the
-  two and warns of them no more.
+  two. It warns of one only where Salesforce takes its delete, refuses it in other words than the runs showed, or names
+  a component that refers to it.
 - **The org writes three assignments of the layout into the profile `Billing_Clerk`**, one without a record type and one
   for each of the two record types of the invoice, as the author reads the count. The profile of the project and the key
   hold them now. So the key has a component that refers to the layout which `delete-layout` deletes. No line of the

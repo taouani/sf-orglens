@@ -888,10 +888,15 @@ in part (1, 2, 3, 10, 27, 31 and 34) and 2 not as the key says (15 and 38). Thos
   what becomes of the assignment when Salesforce does delete a layout, of an object with more than one, is not shown.
 - 15, the delete of the record type `Credit_Note`: refused whatever refers to it, as in runs 39, 51 and 55.
 
-Validation 27, the delete of the custom permission, was refused as before, and its problems name no component of the
-project where those of runs 39 and 55 named one. The others of the first 37 answered as in run 55, which refused 14, 20
-and 36 as the rules say now. The step now knows of 15 and 38 that Salesforce refuses the component itself, says so, and
-warns of them only where it does not.
+The first 37 validations answered as in run 55, and their problems name the same components of the project, but for two.
+Those of 23, the delete of the label `Overdue_Notice`, name the Aura component `invoicePanel` where those of runs 39 and
+55 named the Lightning web component `invoiceSummary`. Those of 27, the delete of the custom permission, name none where
+those of runs 39 and 55 named `invoiceSummary`. So the problems of a refusal name only some of the components that
+refuse it, and not the same in each run `[my reading]`. That Salesforce refuses the label for `invoicePanel` was open
+since run 39 (record [0124](../../adr/0124-the-rules-held-against-the-validations-of-the-test-org.md)), and the line of
+the rules for the expression that names it is held now. The step now knows of 15 and 38 that Salesforce refuses the
+component itself. It says so where the problems hold the words of the earlier runs and name nothing that refers to the
+component, and warns of them otherwise.
 
 **The dates** `[run 83]`. The dates of change moved as in run 63: for each type of the 29 changed components but the
 global value set, whose date did not move, and the types to which the org gives no date.

@@ -290,9 +290,9 @@ invoices that replace the one it shows as another. Runs 48 and 50 of "Live org" 
 five, and run 58 `InvoiceLineTally` and `InvoiceAccountFilter`: the test org reports the field of the same name of the
 line for the first (decision record 0172), and nothing of the second. Run 59 deployed `BillingRuleRows` with the field
 and the two records, and run 61 `InvoiceColumns`. Run 83 deployed the layout and its two fields, and the test org handed
-the layout back as it is written. It assigns the layout to the profile `Billing_Clerk`, for records without a record
-type and for each of the two record types of an invoice, so the profile of the project holds these three assignments
-too.
+the layout back as it is written. It wrote three assignments of the layout into the profile `Billing_Clerk`. The log
+gives their number only. They are read as one for records without a record type and one for each of the two record types
+of an invoice, and the profile of the project holds them so.
 
 ## The answer key
 
@@ -401,7 +401,8 @@ Version 4 has two more, for the files of permissions:
 | `permission` | The name of what an element of a profile, a permission set or a muting permission set gives access to, in its element. |
 | `group`      | A permission set or a muting permission set that a permission set group holds.                                         |
 
-Version 5 has five more, two for the file of an application and three for a page layout:
+Version 5 has six more, two for the file of an application, three for a page layout and one for a profile that assigns
+it:
 
 | `via`             | Where the name stands                                                                                                                           |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -410,6 +411,7 @@ Version 5 has five more, two for the file of an application and three for a page
 | `related-list`    | The lookup or master-detail field that makes a related list of a page layout (`relatedList`), after its object.                                 |
 | `related-record`  | A lookup field whose record the mini view of a page layout shows (`relatedObjects`).                                                            |
 | `layout-item`     | A Visualforce page in a section of a page layout (`page`).                                                                                      |
+| `layout`          | The page layout that a profile assigns (`layout` in `layoutAssignments`).                                                                       |
 
 ### What is keyed
 
@@ -610,6 +612,8 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   as those of a permission set.
 - A permission set group is a `references` to each permission set and muting permission set it holds,
   `via: group`.
+- A profile is a `references` to the page layout of each assignment, `via: layout`, at the whole name of the layout
+  (version 5). The record type of an assignment is not keyed: the profile gives no access to it there.
 - `sharing` lists every class of the project, an inner class and a class a trigger declares among them, at its name
   where it is declared, with the keyword it declares: `with`, `without`, `inherited`, or `none` where it declares
   none. An inner class does not take the keyword of the class around it (decision record 0108). An interface and an
@@ -655,10 +659,10 @@ files of each commit or writes the history into a Git repository with a branch f
   component and changes the text of the one the Visualforce email template holds. `delete-component` deletes that
   component with the template that holds it. Both start from `base`.
 - `layouts`, `delete-layout` and `layout-fields` (version 5) are of the page layout. `layouts` adds a layout of the
-  lines and changes the height of the page in the layout of the invoice. `delete-layout` deletes that layout, which
-  nothing refers to. `layout-fields` deletes three fields that the layout shows, one of them the lookup field that makes
-  a related list and one the field a list is sorted by, and makes a fourth, `Footnote__c`, a long text. All three start
-  from `base`.
+  lines and changes the height of the page in the layout of the invoice. `delete-layout` deletes that layout, which only
+  the profile that assigns it refers to. `layout-fields` deletes three fields that the layout shows, one of them the
+  lookup field that makes a related list and one the field a list is sorted by, and makes a fourth, `Footnote__c`, a
+  long text. All three start from `base`.
 
 `changes` has one entry for each commit, in the order of the history:
 
@@ -1003,11 +1007,11 @@ refuses each of the eighteen. What it cannot tell:
 - A workflow rule whose name has spaces, and one with a filter logic. Both are common in real orgs.
 - The unknown in `Invoice_After_Save`, at the output of the subflow, can be known from the other flow. It is an
   unknown because no phase follows a subflow yet. The entry changes when one does.
-- Of permissions: user permissions in a permission set, and any that the test org does not give a profile, the access
-  to a custom setting, to an external data source or to a field of a standard object that cannot be edited, a
-  permission set with a licence or that is activated in a session, a profile with layouts, login hours or ranges of IP
-  addresses, and a group that holds a permission set of a managed package. The tests of the readers of work package 6
-  hold what of these they read.
+- Of permissions: user permissions in a permission set, and any that the test org does not give a profile, the access to
+  a custom setting, to an external data source or to a field of a standard object that cannot be edited, a permission
+  set with a licence or that is activated in a session, a profile with login hours or ranges of IP addresses, and a
+  group that holds a permission set of a managed package. The tests of the readers of work package 6 hold what of these
+  they read.
 - Of a page layout: a custom button or link, a quick action, an s-control, a canvas app, a page beside the feed or in a
   console, a column of another object than the one its list shows, a related list of Salesforce, and a component that is
   not read. The tests of the reader hold them.
