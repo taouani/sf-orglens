@@ -8,6 +8,8 @@
   maintainer can strike)
 - Changes: [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in point 8: a map of texts to lists of
   texts is followed where this record says so
+- Changed by: [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 1 and 5: a map handed by its name
+  to a method of the snapshot that only reads or fills it is still followed, and so is one that a method is handed
 
 ## Context
 

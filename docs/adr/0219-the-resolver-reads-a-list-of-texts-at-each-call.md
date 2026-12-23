@@ -12,7 +12,9 @@
   that only reads a list does not let it go, and the variable of a loop through a list that is followed holds each item
 - Changed by: [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in point 4: the variable of
   a loop holds at most 16 forms of texts, and at most 1,024 texts of one form, so it holds each item that a record of
-  custom metadata gives a list, also of a list of more than 15 of them
+  custom metadata gives a list, also of a list of more than 15 of them; and
+  [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 1, 2 and 7: a method that adds to the list it
+  is handed is followed too, the list then holds what the method adds, and a map of lists is handed on as a list is
 
 ## Context
 

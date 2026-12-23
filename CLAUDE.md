@@ -240,8 +240,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   method of that name and number of arguments only reads it (a constructor and a virtual or overriding method of a
   global class do not count), a list the caller does not follow is a part that is not known at the call, and a loop
   through a list that is followed gives its variable each item, and also a text that is not known where a loop around it
-  can change the list (`readsOnly`, `itemsOf`, decision record 0219). A part that is not known
-  is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
+  can change the list (`handling`, `itemsOf`, decision record 0219). A method may also add to such a list, or fill a map
+  of lists that it is handed, by the ways of record 0217, where the call is a statement of its own: it is worked out
+  once, and the caller's list then holds what the parameter holds where the method ends, with the texts the call gives,
+  and a `try` around the call also what it holds where an exception leaves the method (`fill`, `Context.ends`,
+  `Context.stops`, decision record 0231). A key that is a parameter is followed only where it is the only key the method
+  uses. A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
+  known. What a method of the
   snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
   and the call reports the names its own characters make (decision record 0091). A method that only calls of the
   snapshot reach,

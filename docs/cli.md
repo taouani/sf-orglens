@@ -1081,7 +1081,9 @@ builds itself, with its constants and the texts that methods of the project give
 `Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
 `Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It
 reads again, at each call of a method of the project, what the method does with a text it is handed as
-a `String`, and the call reports the names its text makes (decision record 0091). Where a method takes a text it is
+a `String`, and the call reports the names its text makes (decision record 0091). It does the same with a list of texts
+and with a map of lists of texts, also where the method adds to it: the caller then finds what the method added in its
+list (decision record [0231](adr/0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)). Where a method takes a text it is
 handed, or builds, out of a map that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`,
 as the describe helpers of NPSP and EDA do, the object the text names is not followed: the warning `PATH_NOT_FOLLOWED`
 stands where the text stands, with `details.keptIn`, the key of the variable (decision record

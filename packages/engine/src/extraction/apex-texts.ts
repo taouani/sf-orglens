@@ -97,6 +97,8 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
+      /** Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). */
+      readonly key?: string;
       readonly of: HoleOf;
     }
 ) & {
@@ -206,10 +208,28 @@ export const argText = (of: HoleOf, arg: number): Text => [{ k: 'hole', at: unde
 
 /**
  * The list of texts a parameter of a method is, which its calls give (decision record 0219): where the member is worked
- * out for its calls (`param`), or where it is reported and its calls may give it (`arg`).
+ * out for its calls (`param`), or where it is reported and its calls may give it (`arg`). Of a parameter that is a map,
+ * the list of a key of it (decision record 0231).
  */
-export const paramList = (param: number): Text => [{ k: 'hole', at: undefined, of: 'text', param, spread: 'list' }];
-export const argList = (arg: number): Text => [{ k: 'hole', at: undefined, of: 'text', arg, spread: 'list' }];
+export const paramList = (param: number, key?: string): Text => [
+  { k: 'hole', at: undefined, of: 'text', param, spread: 'list', ...(key === undefined ? {} : { key }) },
+];
+export const argList = (arg: number, key?: string): Text => [
+  { k: 'hole', at: undefined, of: 'text', arg, spread: 'list', ...(key === undefined ? {} : { key }) },
+];
+
+/** Whether a list of a map that is a parameter is the list that a call gives, with or without items after it. */
+export function startsAsGiven([first]: Text): boolean {
+  return first?.k === 'hole' && first.spread === 'list';
+}
+
+/**
+ * What a call gives a parameter that is a map of texts to lists of texts (decision record 0231): the list of a key,
+ * `null` where the map holds none, and `undefined` where it is not known.
+ */
+export type ListsGiven = (key: string) => Texts | null | undefined;
+/** What a call gives a parameter: the texts it can be, the list it is, or the lists of a map. */
+export type Given = Texts | ListsGiven;
 
 /** Whether a text holds a parameter of a method, which a call gives. */
 export const holdsParam = (texts: Texts): boolean =>
@@ -315,11 +335,11 @@ export function appended(list: Texts, item: Texts): Texts {
  * (`distinct`), is one item that is not known.
  */
 export function appendedAll(list: Texts, more: Texts): Texts {
-  return joined(
-    list,
-    distinct(more).map((text): Text => (text.length === 0 || isItem(text[0]) ? text : [ITEM, ...text])),
-  );
+  return joined(list, distinct(more).map(asItems));
 }
+
+/** A way of a list as it stands after the items of another list. */
+const asItems = (text: Text): Text => (text.length === 0 || isItem(text[0]) ? text : [ITEM, ...text]);
 
 /**
  * A way of a list of texts: what stands before its first item, which is nothing, a part that is not known for the whole
@@ -1012,7 +1032,7 @@ export type Shown = 'whole' | 'handed' | undefined;
 export function usedAt(
   texts: Texts,
   at: Pos,
-  args: readonly (Texts | undefined)[] = [],
+  args: readonly (Given | undefined)[] = [],
   shown: readonly Shown[] = [],
   stands?: readonly boolean[],
 ): Texts {
@@ -1044,15 +1064,20 @@ export function usedAt(
     if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
-    const fills = text.map((piece) => {
-      if (piece.k !== 'hole' || piece.param === undefined) return undefined;
+    const fills: (Texts | undefined)[] = [];
+    for (const piece of text) {
+      if (piece.k !== 'hole' || piece.param === undefined) {
+        fills.push(undefined);
+        continue;
+      }
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
       const enters = stands === undefined || stands[piece.param] === true;
-      return fillOf(
-        piece,
-        !enters ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param],
-      );
-    });
+      const arg = fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
+      const from = typeof arg === 'function' ? arg(piece.key ?? '') : arg;
+      // The map the call gives holds no list of the key: `get` gives `null`, on which the method does nothing.
+      if (from === null) return undefined;
+      fills.push(fillOf(piece, enters ? from : undefined));
+    }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
     return { text, fills, under: fits.under, makes };
   };
@@ -1150,16 +1175,24 @@ interface Use {
  */
 function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Texts {
   let made: Texts = [[]];
+  // The list a parameter is, among the items of another list (`appendedAll`), gives its items there: it is no item.
+  const isAmongItems = (index: number): boolean => {
+    const piece = text[index];
+    return isItem(text[index - 1]) && piece?.k === 'hole' && piece.spread === 'list' && fills[index] !== undefined;
+  };
   text.forEach((piece, index) => {
     const fill = fills[index];
     if (fill !== undefined) {
-      made = joined(made, fill);
+      made = joined(made, isAmongItems(index) ? fill.map(asItems) : fill);
       return;
     }
+    if (isAmongItems(index + 1)) return;
     const moved: Piece =
       piece.k === 'chars'
         ? { k: 'chars', text: piece.text, at, ...(piece.held === undefined ? {} : { held: piece.held }) }
-        : { k: 'hole', at, of: piece.of };
+        : isItem(piece)
+          ? ITEM
+          : { k: 'hole', at, of: piece.of };
     made = made.map((start) => [...start, moved]);
   });
   return made;
@@ -1175,7 +1208,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
  */
 function fitting(
   text: Text,
-  args: readonly (Texts | undefined)[],
+  args: readonly (Given | undefined)[],
   shown: readonly Shown[],
 ): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
   // A condition on a variable that holds a record is the method's own: the call has no such variable, and a text it
@@ -1189,7 +1222,7 @@ function fitting(
     byParam.set(condition.param, [...(byParam.get(condition.param) ?? []), condition]);
   for (const [param, all] of byParam) {
     const given = args[param];
-    if (given === undefined) continue;
+    if (given === undefined || typeof given === 'function') continue;
     const sure = shown[param] === 'whole';
     const of = shown[param] === 'handed' ? handedOn(given) : undefined;
     // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record.
@@ -1215,7 +1248,7 @@ function fitting(
 }
 
 /** The parameter of the caller whose text is the only text of an argument. */
-function handedOn(given: Texts): number | undefined {
+export function handedOn(given: Texts): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
   return piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
