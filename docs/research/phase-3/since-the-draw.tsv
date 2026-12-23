@@ -1,7 +1,8 @@
 # The references of Phase 3 that work after the draw of `reference-sample.tsv` added or took away, where they are too
 # many to list in `extraction-corpora-sample.test.ts`, each read by hand against the source when it was added here. An
 # added reference must be reported and is held apart from the draw; a reference taken away must not be reported and is
-# put back for the draw. The columns after `change` are those of the sample, without its number, verdict and note.
+# put back for the draw. What one record added and a later one took away is not listed. The columns after `change` are
+# those of the sample, without its number, verdict and note.
 record	change	codebase	file	line	column	from	kind	to	toType	tier	origin	via	resolution
 0219	added	apex-recipes	force-app/tests/Data Recipes/DynamicSOQLRecipes_Tests.cls	113	14	ApexClass:dynamicsoqlrecipes_tests#method:simplequerybuildertestnegativeoverridenquiddity()	reads	CustomField:account.name	CustomField	probable	parser:apex	text	external
 0219	added	apex-recipes	force-app/tests/Data Recipes/DynamicSOQLRecipes_Tests.cls	114	14	ApexClass:dynamicsoqlrecipes_tests#method:simplequerybuildertestnegativeoverridenquiddity()	reads	CustomField:account.numberofemployees	CustomField	probable	parser:apex	text	external
@@ -152,10 +153,6 @@ record	change	codebase	file	line	column	from	kind	to	toType	tier	origin	via	reso
 0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	149	62	ApexClass:vol_sharedcode_test#method:testcontactmatchrule(string)	reads	CustomField:contact.firstname	CustomField	probable	parser:apex	text	external
 0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	149	75	ApexClass:vol_sharedcode_test#method:testcontactmatchrule(string)	reads	CustomField:contact.lastname	CustomField	probable	parser:apex	text	external
 0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	149	87	ApexClass:vol_sharedcode_test#method:testcontactmatchrule(string)	reads	CustomField:contact.email	CustomField	probable	parser:apex	text	external
-0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	150	49	ApexClass:vol_sharedcode_test#method:testcontactmatchrule(string)	reads	CustomObject:contact	CustomObject	possible	parser:apex	text	resolved
-0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	196	54	ApexClass:vol_sharedcode_test#method:testlookupcontactescapesemail()	reads	CustomObject:contact	CustomObject	possible	parser:apex	text	resolved
-0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	223	54	ApexClass:vol_sharedcode_test#method:testlookupcontactmatchesadditionalemailfieldwhenconfigured()	reads	CustomObject:contact	CustomObject	possible	parser:apex	text	resolved
-0219	added	volunteers-for-salesforce	src/classes/VOL_SharedCode_TEST.cls	248	54	ApexClass:vol_sharedcode_test#method:testlookupcontactescapesadditionalemailfield()	reads	CustomObject:contact	CustomObject	possible	parser:apex	text	resolved
 0219	dropped	apex-recipes	force-app/main/default/classes/Data Recipes/DynamicSOQLRecipes.cls	180	13	ApexClass:dynamicsoqlrecipes#method:simplequerybuilder(list<string>,string)	reads	CustomObject:account	CustomObject	possible	parser:apex	text	resolved
 0219	dropped	npsp	force-app/main/default/classes/BDI_ContactService.cls	563	49	ApexClass:bdi_contactservice#method:querycandidatecontacts()	reads	CustomObject:contact	CustomObject	possible	parser:apex	text	external
 0219	dropped	npsp	force-app/main/default/classes/GiftSelector.cls	185	70	ApexClass:giftselector#method:filterbyreadaccess(set<string>)	references	CustomObject:dataimport__c	CustomObject	possible	parser:apex	text	resolved

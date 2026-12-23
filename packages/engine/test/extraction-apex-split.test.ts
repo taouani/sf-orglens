@@ -111,7 +111,7 @@ describe('a query that a method and its call write together', () => {
         "private void between(String p) { use('Red__c ' + p); }",
         "void any() { between('!='); }",
       ]),
-    ).toEqual({ use: [NOT_KNOWN], between: [NOT_KNOWN], any: ['green', 'red'] });
+    ).toEqual({ use: [NOT_KNOWN], any: ['green', 'red'] });
   });
 
   it('says of a name with two parts that are not known who does not know it', () => {
@@ -172,15 +172,63 @@ describe('a query that a method and its call write together', () => {
     ).toEqual({ use: [NOT_KNOWN, 'green'] });
   });
 
-  it('says of a text that is no query where the method does not know it, and at a call that gives a part of it', () => {
+  it('says of a text that is no query where the method does not know it, and not at each call too', () => {
     const { issues } = analysisOf(reader, [
       "private void use(Swatch__c s, String p) { Database.query('SELECT ' + p + s.Name + ' WHERE = 1'); }",
       "void any(Swatch__c s) { use(s, ''); }",
     ]);
-    expect(issues.filter(({ code }) => code === 'PATH_NOT_FOLLOWED')).toMatchObject([
-      { details: { line: 2, column: 70 } },
-      { details: { line: 3, column: 25 } },
+    expect(issues).toMatchObject([{ code: 'PATH_NOT_FOLLOWED', details: { line: 2, column: 76 } }]);
+    // Of a query of a known object, the reference to the object says it.
+    const { components } = analysisOf(reader, [
+      'private void use(Swatch__c s, String p) {',
+      "Database.query('SELECT Red__c FROM Swatch__c WHERE Green__c ' + p + s.Name + ' null'); }",
+      "void any(Swatch__c s) { use(s, 'IN'); }",
     ]);
+    const said = components.flatMap(({ references }) =>
+      references.filter(({ confidence }) => confidence === 'possible'),
+    );
+    expect(said).toMatchObject([{ to: 'CustomObject:swatch__c', location: { line: 3, column: 71 } }]);
+  });
+
+  it('says at the call that the text is no query, where the call gives what the method does not know', () => {
+    const { issues } = analysisOf(reader, [
+      "private void use(String p) { Database.query('SELECT ' + p + ' WHERE = 1'); }",
+      "void any() { use('Id'); }",
+    ]);
+    expect(issues).toMatchObject([{ code: 'PATH_NOT_FOLLOWED', details: { line: 3, column: 14 } }]);
+  });
+
+  it('names at the call what the method names only on a way that no call takes', () => {
+    const queryOf = [
+      'private String queryOf(String kind, String name) {',
+      "if (kind == 'swatch') return 'SELECT Green__c, Red__c FROM Swatch__c';",
+      "return 'SELECT Green__c, Red__c FROM ' + name; }",
+      'private void run(String kind, String name) { Database.query(queryOf(kind, name)); }',
+    ];
+    const other = "run('other', 'Swatch__c');";
+    expect(fieldsReadBy(reader, [...queryOf, `void any() { ${other} }`])).toEqual({ any: ['green', 'red'] });
+    // Where a call takes the way, the method names them, and the call that takes another way leaves them to it.
+    expect(fieldsReadBy(reader, [...queryOf, `void any() { ${other} }`, "void more() { run('swatch', ''); }"])).toEqual(
+      {
+        run: ['green', 'red'],
+      },
+    );
+    // Through a method between the two, whose calls choose the way.
+    expect(
+      fieldsReadBy(reader, [
+        ...queryOf,
+        "private void between(String kind) { run(kind, 'Swatch__c'); }",
+        "void any() { between('other'); }",
+      ]),
+    ).toEqual({ between: ['green', 'red'] });
+    expect(
+      fieldsReadBy(reader, [
+        'private String same(String q) { return q; }',
+        "private void use(String p, Boolean own) { String q = 'SELECT Green__c FROM ' + p;",
+        "if (own) q = 'SELECT Green__c FROM Swatch__c'; Database.query(same(q)); }",
+        "void any() { use('Swatch__c', false); }",
+      ]),
+    ).toEqual({ any: ['green'] });
   });
 
   it('puts the name where the call gives its part', () => {
@@ -335,6 +383,13 @@ describe('a query of which the method says less than the call makes of it', () =
     const between = 'private void between(Swatch__c s, String p, String q, String r) { use(s, p, q, r); }';
     const any = "void any(Swatch__c s) { between(s, 'Green__c', 'x\\' AND ', ' = \\'y'); }";
     expect(fieldsReadBy(reader, [members[0] ?? '', between, any])).toEqual({ use: ['red'], any: [NOT_KNOWN, 'green'] });
+  });
+
+  it('reads a query with two parts that are not known and a space between them', () => {
+    const query = "'SELECT Red__c FROM Swatch__c ' + s.Name + ' ' + s.Name + ' LIMIT 1'";
+    expect(fieldsReadBy(reader, [`void any(Swatch__c s) { Database.query(${query}); }`])).toEqual({
+      any: [NOT_KNOWN, 'red'],
+    });
   });
 
   it('leaves to the method a parameter that is no text', () => {
@@ -535,9 +590,75 @@ describe('how a query runs that a method and its call write together', () => {
     expect(runsOf(members)).toEqual({ use: [], any: [null, marked, null, marked] });
   });
 
-  it('is not known where a part that is not known follows WITH', () => {
+  it('is not known in the method where a part that is not known follows WITH, and is known at the call', () => {
     const use = "private void use(String p) { Database.query('SELECT Red__c FROM Swatch__c WITH ' + p); }";
-    expect(runsOf([use, "void any() { use('USER_MODE'); }"])).toEqual({ use: [null, null], any: [] });
+    const marked = ['user-mode', { line: 3, column: 19 }];
+    expect(runsOf([use, "void any() { use('USER_MODE'); }"])).toEqual({ use: [null, null], any: [marked, marked] });
+  });
+
+  it('is told of each way the query can run, also of a name that the method names on another way', () => {
+    expect(
+      runsOf([
+        "private void use(Boolean own, String name) { String q = 'SELECT Red__c FROM ' + name;",
+        "if (own) q = 'SELECT Red__c FROM Swatch__c WITH USER_MODE'; Database.query(q); }",
+        "void any(Boolean own) { use(own, 'Swatch__c'); }",
+      ]),
+    ).toEqual({
+      use: [
+        ['user-mode', { line: 3, column: 49 }],
+        ['user-mode', { line: 3, column: 49 }],
+      ],
+      any: [null, null],
+    });
+  });
+
+  it('is marked at the word of the way, where each way has its own', () => {
+    expect(
+      runsOf([
+        'private void use(Boolean a, String p) { String q;',
+        "if (a) q = 'SELECT Id FROM Swatch__c WHERE ' + p + ' WITH USER_MODE';",
+        "else q = 'SELECT Id FROM Swatch__c WHERE Id = null AND ' + p + ' WITH USER_MODE'; Database.query(q); }",
+        "void any(Boolean a) { use(a, 'Green__c = null'); }",
+      ])['any'],
+    ).toEqual([
+      ['user-mode', { line: 3, column: 59 }],
+      ['user-mode', { line: 4, column: 71 }],
+    ]);
+  });
+
+  it('is that of the query only, and not of one in brackets that the member runs after the call', () => {
+    const { components } = analysisOf(reader, [
+      "private void use(String p) { Database.query('SELECT ' + p + ' WITH USER_MODE'); }",
+      "void any() { use('Red__c FROM Swatch__c'); List<Swatch__c> l = [SELECT Id FROM Swatch__c WITH USER_MODE]; }",
+    ]);
+    const marks = components.flatMap(({ references }) =>
+      references.filter(({ attrs }) => attrs?.['via'] === 'soql').map(({ attrs }) => attrs?.['mark']),
+    );
+    expect(marks).toEqual([{ line: 3, column: 95 }]);
+  });
+
+  it('is marked where a method between the two writes the word', () => {
+    const use = "private void use(String p) { Database.query('SELECT Red__c FROM Swatch__c ' + p); }";
+    const between = "private void between(String b) { use('WHERE ' + b + ' = null WITH USER_MODE'); }";
+    const marked = ['user-mode', { line: 3, column: 67 }];
+    expect(runsOf([use, between, "void any() { between('Green__c'); }"])).toEqual({
+      use: [null, null],
+      between: [marked, marked],
+      any: [marked],
+    });
+  });
+
+  it('is marked at the word also where the call gives what stands against it', () => {
+    const runs = (query: string, given: string): unknown =>
+      runsOf([`private void use(String p) { Database.query(${query}); }`, `void any() { use(${given}); }`])['any'];
+    const at = (column: number): unknown => ['user-mode', { line: 2, column }];
+    const glued = runs("'SELECT Red__c FROM Swatch__c' + p + 'WITH USER_MODE'", "' WHERE Green__c = null '");
+    expect(glued).toEqual([at(88), at(88), at(88)]);
+    expect(runs("p + ' USER_MODE'", "'SELECT Red__c FROM Swatch__c WITH'")).toEqual([at(51), at(51)]);
+    // The same words in a value of the query are none of its mode.
+    const quoted =
+      "'SELECT Id FROM Swatch__c WHERE Green__c = \\'with user_mode\\' AND Red__c ' + p + ' null WITH USER_MODE'";
+    expect(runs(quoted, "'!='")).toEqual([at(138), at(138), at(138)]);
   });
 });
 
@@ -549,5 +670,43 @@ describe('a text with parts that are not known', () => {
     expect(filled(chars('SELECT Id FROM Swatch__c WHERE '), hole(1), hole(2), chars('__c = null'))).toBe(
       'SELECT Id FROM Swatch__c WHERE h0h1__c = null',
     );
+  });
+});
+
+describe('a path of a query that is not followed', () => {
+  /** What the warnings of each method name that was not followed. */
+  const lost = (query: string, given: string): Record<string, unknown> =>
+    Object.fromEntries(
+      analysisOf(reader, [
+        `private void use(String p) { Database.query(${query}); }`,
+        `void any() { use(${given}); }`,
+      ]).issues.map(({ code, componentKey, details }) => {
+        expect(code).toBe('PATH_NOT_FOLLOWED');
+        return [/#method:([a-z]+)/.exec(String(componentKey))?.[1] ?? '', details?.['notFollowed']];
+      }),
+    );
+
+  it('holds at the call the names that the call gives after one that the method says it does not follow', () => {
+    expect(lost("'SELECT What.Tint__r.' + p + ' FROM Event'", "'Red__c'")).toEqual({
+      use: ['Tint__r'],
+      any: ['Tint__r', 'Red__c'],
+    });
+    expect(lost("'SELECT What.Tint__r.Red__c FROM Event ' + p", "'LIMIT 1'")).toEqual({ use: ['Tint__r', 'Red__c'] });
+  });
+
+  it('holds every name of each path that stands at the call', () => {
+    const query = "'SELECT What.Red__c, Who.Tint__r.Blue__c FROM Event WHERE Subject ' + p + ' null'";
+    expect(lost(query, "'!='")).toEqual({ any: ['Red__c', 'Tint__r', 'Blue__c'] });
+  });
+
+  it('tells at the call of each relationship that it takes for a lookup', () => {
+    const { issues } = analysisOf(reader, [
+      "private void use(String p) { Database.query('SELECT Nowhere__r.Id, Elsewhere__r.Id FROM ' + p); }",
+      "void any() { use('Swatch__c'); }",
+    ]);
+    expect(issues).toMatchObject([
+      { code: 'RELATIONSHIP_GUESSED', details: { relationship: 'Nowhere__r', line: 3, column: 14 } },
+      { code: 'RELATIONSHIP_GUESSED', details: { relationship: 'Elsewhere__r', line: 3, column: 14 } },
+    ]);
   });
 });

@@ -60,6 +60,13 @@ export const isPlain = (text: string): boolean => !/\P{ASCII}/u.test(text);
 const canEqual = (text: string, others: readonly string[]): boolean =>
   !isPlain(text) || others.some((other) => !isPlain(other) || loosely(other) === loosely(text));
 
+/** A word of a mode, as `USER_MODE` after `WITH`: which character starts it, and where the code writes that one. */
+export interface Mark {
+  readonly index: number;
+  readonly at: Pos;
+  readonly file: string;
+}
+
 type Piece = (
   | {
       readonly k: 'chars';
@@ -70,6 +77,11 @@ type Piece = (
       readonly columns?: readonly number[];
       /** Characters that a field of a record of custom metadata holds (decision record 0093). */
       readonly held?: true;
+      /**
+       * The words of a mode among the characters, with the place in the code where the first character of each stands,
+       * which a use of a text keeps where a call moves its characters (`marked`).
+       */
+      readonly marks?: readonly Mark[];
     }
   | {
       readonly k: 'hole';
@@ -303,10 +315,35 @@ export function withParams(texts: Texts, stands: readonly boolean[]): Texts {
   return texts.map((text) =>
     text.map((piece) => {
       if (piece.k !== 'hole' || piece.param === undefined || stands[piece.param] === true) return piece;
-      const { k, at, of, under: ways } = piece;
-      return { k, at, of, ...(ways === undefined ? {} : { under: ways }) };
+      const { k, at, of } = piece;
+      return { k, at, of };
     }),
   );
+}
+
+const MODE_WORD = /user_mode|system_mode|security_enforced/gi;
+
+/**
+ * The texts of a query or a search as a use of a member of `file` keeps them for its calls: the words of a mode in them
+ * keep where the member writes them, since every other character stands at the call that reads the use again (decision
+ * record 0234). A word that a method the member calls wrote has its place already.
+ */
+export function marked(texts: Texts, file: string): Texts {
+  const marksOf = (piece: Piece): readonly Mark[] => {
+    if (piece.k !== 'chars' || piece.marks !== undefined) return [];
+    return [...piece.text.matchAll(MODE_WORD)].flatMap(({ index }) => {
+      const at = placeIn(piece, index);
+      return at === undefined ? [] : [{ index, at, file }];
+    });
+  };
+  return texts.map((text) => {
+    const marks = text.map(marksOf);
+    if (marks.every((of) => of.length === 0)) return text;
+    return text.map((piece, index) => {
+      const of = marks[index] ?? [];
+      return piece.k !== 'chars' || of.length === 0 ? piece : { ...piece, marks: of };
+    });
+  });
 }
 
 /**
@@ -1296,7 +1333,11 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
     if (isAmongItems(index + 1)) return;
     const moved: Piece =
       piece.k === 'chars'
-        ? { k: 'chars', text: piece.text, at, ...(piece.held === undefined ? {} : { held: piece.held }) }
+        ? {
+            ...{ k: 'chars', text: piece.text, at },
+            ...(piece.held === undefined ? {} : { held: piece.held }),
+            ...(piece.marks === undefined ? {} : { marks: piece.marks }),
+          }
         : isItem(piece)
           ? ITEM
           : { k: 'hole', at, of: piece.of };
@@ -1641,6 +1682,8 @@ export interface Composed {
   /** The place of each character of the text. */
   readonly places: readonly (Pos | undefined)[];
   readonly filled: readonly Filled[];
+  /** The words of a mode that a method wrote whose text is read at a call, by the character of the text each starts at. */
+  readonly marks: ReadonlyMap<number, Mark>;
 }
 
 /** The word that ends `before`, in lower case, or its last character that is no part of a word. */
@@ -1763,6 +1806,7 @@ export function composed(text: Text): Composed {
   let source = '';
   const places: (Pos | undefined)[] = [];
   const filled: Filled[] = [];
+  const marks = new Map<number, Mark>();
   let quoted = false;
   // In the braces after `FIND`, which the reader of the engine knows as a literal in quotes, as a search in brackets
   // writes it. Each character in them is a letter, so that none ends the literal.
@@ -1771,6 +1815,7 @@ export function composed(text: Text): Composed {
   let escaping = false;
   text.forEach((piece, index) => {
     if (piece.k === 'chars') {
+      for (const mark of piece.marks ?? []) marks.set(source.length + mark.index, mark);
       for (let at = 0; at < piece.text.length; at += 1) {
         const char = piece.text.charAt(at);
         places.push(placeIn(piece, at));
@@ -1816,5 +1861,5 @@ export function composed(text: Text): Composed {
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
   });
-  return { source, places, filled };
+  return { source, places, filled, marks };
 }

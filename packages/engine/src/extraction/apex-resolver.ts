@@ -98,6 +98,7 @@ import {
   literalText,
   loosened,
   mapped,
+  marked,
   movedTo,
   nameIn,
   placed,
@@ -124,6 +125,7 @@ import {
   type GivenValues,
   type HoleOf,
   type ListsGiven,
+  type Mark,
   type Shown,
   type Text,
   type Texts,
@@ -1777,16 +1779,14 @@ type Sink =
   /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
   | { readonly k: 'kept'; readonly variable: ComponentKey }
   /**
-   * A query or a search, with the mode the method's call of `Database` or `Search` gives it, the nearest check of each
-   * object the method makes before it, by the folded name of the object, and the modes that words of `WITH` the
-   * method writes itself give it, where they stand in the method (decision record 0130).
+   * A query or a search, with the mode the method's call of `Database` or `Search` gives it, and the nearest check of
+   * each object the method makes before it, by the folded name of the object (decision record 0130).
    */
   | {
       readonly k: 'text';
       readonly kind: 'soql' | 'sosl';
       readonly mode?: StatementMode;
       readonly checks?: readonly CheckOf[];
-      readonly own?: readonly StatementMode[];
     };
 
 type RecordType = Extract<Type, { k: 'record' }>;
@@ -1864,20 +1864,6 @@ const NOWHERE: Pos = { line: 0, column: 0 };
 const samePlace = (a: Pos, b: Pos): boolean => a.line === b.line && a.column === b.column;
 /** Whether `a` stands before `b` in a file. */
 const before = (a: Pos, b: Pos): boolean => a.line < b.line || (a.line === b.line && a.column < b.column);
-
-/** The modes of a list, each once, in the order they come. */
-function distinctModes(modes: readonly StatementMode[]): StatementMode[] {
-  const seen = new Set<string>();
-  return modes.filter((one) => {
-    const key = JSON.stringify([one.runs, one.how, one.mark.line, one.mark.column, one.file]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-/** The mode after `WITH` in a text of a query. */
-const MODE_IN_TEXT = /\bwith\s+(user_mode|system_mode|security_enforced)\b/gi;
 
 /** Whether a word of a text that was put together stands for a part of it that is not known. */
 const isFilled = (put: Composed, word: Name | undefined): boolean =>
@@ -2014,17 +2000,19 @@ class Resolver implements ApexResolver {
   private givenMode: StatementMode | undefined;
   /**
    * Where a query of a method is read again at a call of it, in the member that calls: the checks the method makes
-   * before the query, which count in the place of those of the member, and the modes the words of `WITH` the method
-   * writes give, which stand at the call (decision record 0130).
+   * before the query, which count in the place of those of the member (decision record 0130).
    */
-  private replaying: { readonly checks: readonly CheckOf[]; readonly own: readonly StatementMode[] } | undefined;
+  private replaying: { readonly checks: readonly CheckOf[] } | undefined;
   /**
    * While a query or a search of a text is read, the place of the call of `Database` or `Search` that runs it, which a
    * check must stand before.
    */
   private textAt: Pos | undefined;
-  /** While a method's own query of a text is read: the modes its words of `WITH` give, collected for its callers. */
-  private ownModes: StatementMode[] | undefined;
+  /**
+   * While a query or a search is read that a method runs, at a call of the method: where the method writes the word of
+   * its mode, which stands at the call as all it writes (decision record 0234).
+   */
+  private modeMark: Mark | undefined;
 
   constructor(units: readonly ApexUnitInput[], schema: ApexSchema, types: ApexTypes, reader?: TextReader) {
     this.schema = schema;
@@ -2386,8 +2374,9 @@ class Resolver implements ApexResolver {
     };
     const outer = {
       ...{ ctx: this.ctx, named: this.named, holes: this.holes, met: this.met },
-      ...{ binds: this.textBinds, textRead: this.textRead, aggregate: this.aggregateQuery },
+      ...{ binds: this.textBinds, textRead: this.textRead, aggregate: this.aggregateQuery, saying: this.saying },
     };
+    this.saying = undefined;
     this.named = 'field';
     this.holes = new Set();
     this.met = new Set();
@@ -2406,6 +2395,7 @@ class Resolver implements ApexResolver {
       this.textBinds = outer.binds;
       this.textRead = outer.textRead;
       this.aggregateQuery = outer.aggregate;
+      this.saying = outer.saying;
     }
     const { gives } = working;
     return {
@@ -3333,9 +3323,11 @@ class Resolver implements ApexResolver {
     const { target } = checked;
     const named = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}`;
     // Read again at a call, a name of the method that is called stands at the call, and the method reports it.
-    if (this.isSaid(at.at, () => `${named}\n${more.tier === 'possible' ? 'possible' : ''}`)) return undefined;
     // Two statements that read one text run each as it says, so the mode is part of what the reference is.
-    const mode = this.modeAttrs(kind, via);
+    const runs = this.modeOf(kind, via);
+    const said = (): string => JSON.stringify([named, more.tier === 'possible', runs ?? null]);
+    if (this.isSaid(at.at, said)) return undefined;
+    const mode = this.modeAttrs(runs);
     const id = `${named}\n${String(more.part ?? false)}\n${String(at.at.line)}:${String(at.at.column)}\n${JSON.stringify(mode)}`;
     // A name in a text is `probable` at most (decision record 0012).
     const confidence = Resolver.tierOf(
@@ -3373,13 +3365,17 @@ class Resolver implements ApexResolver {
     return id;
   }
 
+  /** How the statement runs that a read or a write of a query, a search or a DML statement is of, where the code says so. */
+  private modeOf(kind: Reference['kind'], via: string): StatementMode | undefined {
+    return (kind === 'reads' || kind === 'writes') && OF_STATEMENTS.has(via) ? this.statement?.mode : undefined;
+  }
+
   /**
-   * How the statement a read or a write of a query, a search or a DML statement is of runs, where the code says so
-   * (decision record 0130): `runs`, `how` and `mark`, with the file of the mark where it is in another file.
+   * What a reference holds of how its statement runs (decision record 0130): `runs`, `how` and `mark`, with the file of
+   * the mark where it is in another file.
    */
-  private modeAttrs(kind: Reference['kind'], via: string): Readonly<Record<string, JsonValue>> {
-    const mode = this.statement?.mode;
-    if (mode === undefined || (kind !== 'reads' && kind !== 'writes') || !OF_STATEMENTS.has(via)) return {};
+  private modeAttrs(mode: StatementMode | undefined): Readonly<Record<string, JsonValue>> {
+    if (mode === undefined) return {};
     const { line, column } = mode.mark;
     const file = mode.file === this.context.unit.file ? {} : { file: mode.file };
     return { runs: mode.runs, how: mode.how, mark: { line, column, ...file } };
@@ -3398,18 +3394,18 @@ class Resolver implements ApexResolver {
 
   /** Reads code that a statement holds, such as what a query binds, which is no part of how the statement runs. */
   private outsideStatement(run: () => void): void {
-    const outer = { statement: this.statement, given: this.givenMode, textAt: this.textAt, own: this.ownModes };
+    const outer = { statement: this.statement, given: this.givenMode, textAt: this.textAt, mark: this.modeMark };
     this.statement = undefined;
     this.givenMode = undefined;
     this.textAt = undefined;
-    this.ownModes = undefined;
+    this.modeMark = undefined;
     try {
       run();
     } finally {
       this.statement = outer.statement;
       this.givenMode = outer.given;
       this.textAt = outer.textAt;
-      this.ownModes = outer.own;
+      this.modeMark = outer.mark;
     }
   }
 
@@ -3429,18 +3425,16 @@ class Resolver implements ApexResolver {
    * makes it run, or its text, without the checks of the member that calls.
    */
   private replayed(sink: Extract<Sink, { k: 'text' }>, run: () => void): void {
-    const outer = { statement: this.statement, replaying: this.replaying, textAt: this.textAt, own: this.ownModes };
+    const outer = { statement: this.statement, replaying: this.replaying, textAt: this.textAt };
     this.statement = undefined;
-    this.replaying = { checks: sink.checks ?? [], own: sink.own ?? [] };
+    this.replaying = { checks: sink.checks ?? [] };
     this.textAt = undefined;
-    this.ownModes = undefined;
     try {
       this.withGivenMode(sink.mode, run);
     } finally {
       this.statement = outer.statement;
       this.replaying = outer.replaying;
       this.textAt = outer.textAt;
-      this.ownModes = outer.own;
     }
   }
 
@@ -3540,13 +3534,11 @@ class Resolver implements ApexResolver {
    * the text that come after it keep their step.
    */
   private keepingText(read: () => void): void {
-    const outer = { textRead: this.textRead, saying: this.saying };
-    this.saying = undefined;
+    const outer = this.textRead;
     try {
       read();
     } finally {
-      this.textRead = outer.textRead;
-      this.saying = outer.saying;
+      this.textRead = outer;
     }
   }
 
@@ -3669,23 +3661,27 @@ class Resolver implements ApexResolver {
       return true;
     }
     const { replay } = this.context;
-    if (replay === undefined || replay.all || !samePlace(at, replay.at)) return false;
-    return replay.said === undefined || replay.said.has(what());
+    if (replay === undefined || !samePlace(at, replay.at)) return false;
+    return replay.said === undefined ? !replay.all : replay.said.has(what());
   }
 
   /**
    * What `read` says of a query or a search at `sink` whose texts are `texts`, instead of reporting it. What has no place
    * in the code stands at the sink, but not a parameter that a call gives a text, which has none in a member that is
-   * worked out for its callers: `read` is given a sink that is nowhere, and what is said there is not the member's.
+   * worked out for its callers: `read` is given a sink that is nowhere, and what is said there is not the member's, as
+   * the field `'SELECT ' + name + …` reads. The member says nothing of a text that none of its calls makes, as it is
+   * reported (`asCalled`).
    */
   private sayingOf(texts: Texts, sink: Name, read: (texts: Texts, sink: Name) => void): ReadonlySet<string> {
     const outer = this.saying;
     const said = new Set<string>();
     const method = this.methods.get(this.context.from);
     const stands = method === undefined ? [] : this.kindsOf(method).map((kind) => Resolver.stands(kind));
+    // What its calls give it can ask what other members do: nothing of that is said here.
+    const made = method === undefined ? texts : asCalled(texts, (param) => this.valuesGiven(method, param));
     this.saying = said;
     try {
-      read(placed(withParams(texts, stands), sink.at), { ...sink, at: NOWHERE });
+      read(placed(withParams(made, stands), sink.at), { ...sink, at: NOWHERE });
     } finally {
       this.saying = outer;
     }
@@ -3697,8 +3693,8 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Gives a warning once for its code and its place. Says whether it gave it. `by` is the place of the name it is
-   * about, where that is not its place.
+   * Gives a warning once for its code, its place and what it says. Says whether it gave it. `by` is the place of the
+   * name it is about, where that is not its place, or nowhere where it was asked before whether the method says it.
    */
   private warn(
     at: Name,
@@ -3715,7 +3711,10 @@ class Resolver implements ApexResolver {
     if (this.silent(at.at)) return false;
     // A path that a name of a text leads to says so (decision record 0093).
     const said = code === 'PATH_NOT_FOLLOWED' && this.named === 'text' ? { ...details, via: 'text' } : details;
-    const id = `${code}\n${String(at.at.line)}:${String(at.at.column)}`;
+    // Where a text is read at a call, every name of it can stand there: what is said of each is told apart by its words.
+    // The paths that were not followed at one place are one warning.
+    const place = `${code}\n${String(at.at.line)}:${String(at.at.column)}`;
+    const id = code === 'PATH_NOT_FOLLOWED' ? place : `${place}\n${message}`;
     if (this.issueIds.has(id)) {
       if (code === 'PATH_NOT_FOLLOWED') this.widen(at, said);
       return false;
@@ -3774,22 +3773,31 @@ class Resolver implements ApexResolver {
       ...{ relationship: through.name.text, notFollowed: names, endsAt: 'field', origin: 'parser:apex' },
       ...(through.ofText === true ? { via: 'text' } : {}),
     };
-    if (names.length === 1) {
-      const warned = this.warn(through.name, 'PATH_NOT_FOLLOWED', message, details, by);
-      return warned ? { k: 'beyond', through, names } : OTHER;
-    }
+    const ctx = this.context;
+    if (ctx.quiet && this.saying === undefined) return OTHER;
+    const beyond: Type = { k: 'beyond', through, names };
+    // Read again at a call, the method says what it writes of the path, and the call the names after it that it gives.
+    if (this.isSaid(by, () => `PATH_NOT_FOLLOWED\n${message}\n${JSON.stringify(details)}`)) return beyond;
     const { line, column } = through.name.at;
     const at = this.issues.findIndex(
       (one) => one.code === 'PATH_NOT_FOLLOWED' && one.details?.['line'] === line && one.details['column'] === column,
     );
     const before = this.issues[at];
-    if (before === undefined || before.details === null) return OTHER;
+    const shorter = JSON.stringify([through.name.text, names.slice(0, -1)]);
+    if (
+      before?.details === undefined ||
+      before.details === null ||
+      JSON.stringify([before.details['relationship'], before.details['notFollowed']]) !== shorter
+    ) {
+      this.warn(through.name, 'PATH_NOT_FOLLOWED', message, details, NOWHERE);
+      return beyond;
+    }
     this.issues[at] = {
       ...before,
-      message: `${this.context.unit.file}, line ${String(line)}: ${message}`,
+      message: `${ctx.unit.file}, line ${String(line)}: ${message}`,
       details: { ...before.details, notFollowed: names },
     };
-    return { k: 'beyond', through, names };
+    return beyond;
   }
 
   /** A field or a relationship as the check found it, with the warning where the org did not describe it. */
@@ -3811,8 +3819,10 @@ class Resolver implements ApexResolver {
     if (this.context.quiet) return;
     this.retract(child.made);
     // It is no lookup, so it was not guessed as one.
-    const guessed = `RELATIONSHIP_GUESSED\n${String(child.name.at.line)}:${String(child.name.at.column)}`;
-    if (this.issueIds.delete(guessed)) {
+    const guessed = `RELATIONSHIP_GUESSED\n${String(child.name.at.line)}:${String(child.name.at.column)}\n`;
+    const ids = [...this.issueIds].filter((id) => id.startsWith(guessed));
+    if (ids.length > 0) {
+      for (const id of ids) this.issueIds.delete(id);
       this.issues = this.issues.filter(
         (one) =>
           one.code !== 'RELATIONSHIP_GUESSED' ||
@@ -7276,35 +7286,23 @@ class Resolver implements ApexResolver {
     const mode = this.givenMode;
     const checks = this.nearestChecks(sink.at).map((one) => ({ object: one.object, mode: this.checkMode(one.at) }));
     // A check counts where it stands before the call that runs the query, wherever the text was written.
-    const outer = { textAt: this.textAt, own: this.ownModes };
-    const own: StatementMode[] = [];
+    const outer = this.textAt;
     this.textAt = sink.at;
-    this.ownModes = own;
     let type: Type | undefined;
-    let said: ReadonlySet<string> | undefined;
-    const read = (all: Texts, at: Name): void => {
-      type = this.readQuery(all, kind, binds, at);
-    };
     try {
-      // Worked out for its callers, the member reports nothing, and what it says of the query is kept for them.
-      if (this.context.uses === undefined) read(texts, sink);
-      else said = this.sayingOf(texts, sink, read);
+      type = this.readQuery(texts, kind, binds, sink);
     } finally {
-      this.textAt = outer.textAt;
-      this.ownModes = outer.own;
+      this.textAt = outer;
     }
-    const owned = distinctModes(own);
     this.atSink(
       {
         k: 'text',
         kind,
         ...(mode === undefined ? {} : { mode }),
         ...(checks.length === 0 ? {} : { checks }),
-        ...(owned.length === 0 ? {} : { own: owned }),
       },
       sink,
       [texts],
-      said,
     );
     return type;
   }
@@ -7347,11 +7345,10 @@ class Resolver implements ApexResolver {
   // -------------------------------------------------------------- texts a method is given
 
   /** Keeps what a member does with a text that holds a parameter, where the member is worked out for its callers. */
-  private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[], said?: ReadonlySet<string>): void {
+  private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[]): void {
     this.leftOut({ sink, name, slots });
-    if (this.context.uses !== undefined && slots.some((slot) => slot !== undefined && holdsParam(slot))) {
-      this.keep({ sink, name, slots, ...(said === undefined ? {} : { said: () => said }) });
-    }
+    if (this.context.uses === undefined || !slots.some((slot) => slot !== undefined && holdsParam(slot))) return;
+    this.keep({ sink, name, slots, ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots) } : {}) });
   }
 
   /** Notes whether some of the texts of a use are left out (decision record 0233), for `sayLeftOut`. */
@@ -7392,12 +7389,14 @@ class Resolver implements ApexResolver {
    * 0170).
    */
   private keep(found: Use): void {
-    const { uses, kept, under: conditions = [] } = this.context;
+    const { uses, kept, unit, under: conditions = [] } = this.context;
     if (uses === undefined || kept === undefined) return;
-    const use =
-      conditions.length === 0
-        ? found
-        : { ...found, slots: found.slots.map((slot) => (slot === undefined ? undefined : under(slot, conditions))) };
+    // The words of a mode that the member writes keep their place, wherever the text is read.
+    const placedMarks = (slot: Texts): Texts => (found.sink.k === 'text' ? marked(slot, unit.file) : slot);
+    const use = {
+      ...found,
+      slots: found.slots.map((slot) => (slot === undefined ? undefined : under(placedMarks(slot), conditions))),
+    };
     const key = JSON.stringify([use.sink, use.name]);
     const same = kept.get(key) ?? [];
     for (const index of same) {
@@ -7495,7 +7494,12 @@ class Resolver implements ApexResolver {
         this.leftOut({ sink, name, slots });
         if (ctx.uses !== undefined) {
           if (slots.some((slot) => slot !== undefined && holdsParam(slot)))
-            this.keep({ sink, name, slots, ...this.saidBeside(use, sink, name, slots) });
+            this.keep({
+              sink,
+              name,
+              slots,
+              ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots, use) } : {}),
+            });
           continue;
         }
         const key = JSON.stringify([sink, name, slots]);
@@ -7516,29 +7520,26 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * What a member says of a query or a search that it hands to a method, beside what the method says of it: both are
-   * said where a call of the member reads it again. It is worked out where such a call asks for it.
+   * What the member that is worked out says of a query or a search, where a call of it reads it again. Where it hands
+   * the text on to a method, whose use of it is `of`, what that method says counts too. It is worked out where such a
+   * call asks for it, when what the calls of the member give it is known.
    */
-  private saidBeside(use: Use, sink: Sink, name: Name, slots: Use['slots']): Pick<Use, 'said'> {
-    const { said: before } = use;
-    if (before === undefined) return {};
+  private saidOf(sink: Sink, name: Name, slots: Use['slots'], of?: Use): () => ReadonlySet<string> {
     const own = this.context;
     let said: ReadonlySet<string> | undefined;
-    return {
-      said: () => {
-        if (said !== undefined) return said;
-        const outer = this.ctx;
-        this.ctx = own;
-        try {
-          const beside = this.sayingOf(slots[0] ?? [], name, (texts, at) => {
-            this.readSink(sink, at, [texts]);
-          });
-          said = new Set([...before(), ...beside]);
-        } finally {
-          this.ctx = outer;
-        }
-        return said;
-      },
+    return () => {
+      if (said !== undefined) return said;
+      const outer = this.ctx;
+      this.ctx = own;
+      try {
+        const beside = this.sayingOf(slots[0] ?? [], name, (texts, at) => {
+          this.readSink(sink, at, [texts]);
+        });
+        said = new Set([...(of?.said?.() ?? []), ...beside]);
+      } finally {
+        this.ctx = outer;
+      }
+      return said;
     };
   }
 
@@ -7939,7 +7940,6 @@ class Resolver implements ApexResolver {
     this.own(parsed.read === undefined ? text : []);
     this.reading(text);
     if (parsed.read === undefined) {
-      this.keepModes(put);
       // A text that is not read as a query: the object after `FROM`, where it is known, is read with what is not
       // known of it (decision record 0012). A text that the code can only put together where it holds no query,
       // such as `WHERE` without a condition, where it holds a query as each other text does, adds nothing: what is
@@ -7949,11 +7949,11 @@ class Resolver implements ApexResolver {
       const isCovered = (one: Composed['filled'][number]): boolean =>
         !one.others && one.at !== undefined && read?.has(placeKey(one.at)) === true;
       const covered = !whole && read !== undefined && put.filled.every(isCovered);
-      // What is said stands at the first part that is not known, but not where the calls say what they give, nor at the
-      // object, where a reference of another text can stand (decision record 0234).
-      const left = put.filled.find(
-        (one) => !isCovered(one) && one.at !== undefined && !this.silent(one.at) && !this.methodSays(one.at),
-      );
+      // What is said stands at the first part that is not known, but not at the object, where a reference of another text
+      // can stand, and at a parameter only where nothing else is not known and the calls do not say what they give
+      // (decision record 0234).
+      const open = put.filled.filter((one) => !isCovered(one) && one.at !== undefined && !this.methodSays(one.at));
+      const left = open.find((one) => !one.given) ?? open.find((one) => one.at !== undefined && !this.silent(one.at));
       if (object !== undefined) this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
       else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
       else if (!covered) this.textNotRead(left?.at ?? put.filled[0]?.at ?? first, sink, kind, put.filled.length > 0);
@@ -7980,7 +7980,8 @@ class Resolver implements ApexResolver {
           : put.places.slice(offset, offset + length).find((one) => one !== undefined && !samePlace(one, replay.at));
       return holes[hole] ?? given ?? put.places[offset] ?? sink.at;
     };
-    const outer = { holes: this.holes, met: this.met, binds: this.textBinds };
+    const outer = { holes: this.holes, met: this.met, binds: this.textBinds, mark: this.modeMark };
+    this.modeMark = query.mode === undefined ? undefined : put.marks.get(query.mode.at.column - 1);
     this.holes = new Set(holes.filter((one) => one !== undefined));
     this.met = new Set();
     this.textBinds = binds;
@@ -8010,20 +8011,7 @@ class Resolver implements ApexResolver {
       this.holes = outer.holes;
       this.met = outer.met;
       this.textBinds = outer.binds;
-    }
-  }
-
-  /**
-   * Keeps for the callers of the member the modes that a text names after `WITH` that is not read as a query, as one
-   * that only a call completes (decision record 0234).
-   */
-  private keepModes(put: Composed): void {
-    for (const { 1: word = '', 0: all, index } of put.source.matchAll(MODE_IN_TEXT)) {
-      const start = index + all.length - word.length;
-      const at = put.places[start];
-      const name: Name = { text: word, at: { line: 1, column: start + 1 } };
-      const mode = at === undefined || isFilled(put, name) ? undefined : this.modeNamed({ text: word, at });
-      if (mode !== undefined) this.ownModes?.push(mode);
+      this.modeMark = outer.mark;
     }
   }
 
@@ -8116,17 +8104,12 @@ class Resolver implements ApexResolver {
 
   /**
    * The mode the word after `WITH` of a query gives. Read again at a call, a word the method that is called writes
-   * stands at the call, and is marked where the method writes it. A word of a method's own query of a text is kept
-   * for its callers.
+   * stands at the call, and is marked where the method writes it.
    */
   private withMode(word: Name | undefined): StatementMode | undefined {
     const named = word === undefined || this.holes.has(word.at) ? undefined : this.modeNamed(word);
-    if (word === undefined || named === undefined) return undefined;
-    if (this.replaying !== undefined && this.methodSays(word.at)) {
-      return this.replaying.own.find((one) => one.runs === named.runs && one.how === named.how) ?? named;
-    }
-    this.ownModes?.push(named);
-    return named;
+    const { modeMark } = this;
+    return named === undefined || modeMark === undefined ? named : { ...named, mark: modeMark.at, file: modeMark.file };
   }
 
   private soqlOf(query: Query): Type {

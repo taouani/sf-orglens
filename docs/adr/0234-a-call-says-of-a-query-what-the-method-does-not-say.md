@@ -11,7 +11,7 @@
   and [0092](0092-the-resolver-of-apex-reads-names-held-by-metadata.md), in rule 5: of a query or a search that a call
   reads again, the caller reports each name and each warning that the method does not report itself;
   [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md), in point 7: a word of `WITH` is marked in the file of
-  the method also where the method cannot read the query;
+  the method also where the method cannot read the query, and a mode that only the call gives is told at the call;
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in point 3: what `String.join` puts between the items
   is filled with what the call gives; and [0233](0233-a-call-says-that-it-gives-more-names-than-are-followed.md), in
   point 6, which left this open
@@ -47,23 +47,26 @@ gave.
 
 ## Decision
 
-1. **What the method says is asked of the method.** Where a member hands a query or a search a text that holds one of
-   its parameters, the analysis reads the text as the member knows it and keeps what the member says of it: each
-   reference, by its kind and target and whether it is only `possible`, and each warning, by its code, message and
-   details (`sayingOf` of `extraction/apex-resolver.ts`). A call that reads the text again with what it gives reports
-   everything that is not among them. So a name is never left to the method that does not name it, whatever the reason
-   is.
-2. **What does not count as said.** What the member says of a parameter that its calls give a text for: such a parameter
-   has no place in the member's code, and the calls answer for it. A parameter of another type, as a number or an `Id`,
-   stays a part that the member does not know, and says so (`withParams` of `extraction/apex-texts.ts`).
+1. **What the method says is asked of the method.** Where a call reads a query or a search of a method again, the
+   analysis reads the text as the method knows it and keeps what the method says of it: each reference, by its kind, its
+   target, whether it is only `possible` and how the statement runs, and each warning, by its code, message and details
+   (`sayingOf` of `extraction/apex-resolver.ts`). The call reports everything that is not among them, and nothing that
+   is. So a name is never left to the method that does not name it, whatever the reason is, and what the method does not
+   know of its query is said once and not at each call.
+2. **What does not count as said.** What the method says of a parameter that its calls give a text for: such a parameter
+   has no place in the method's code, and the calls answer for it. A parameter of another type, as a number or an `Id`,
+   stays a part that the method does not know, and says so (`withParams` of `extraction/apex-texts.ts`). Nor does what
+   the method would say of a text that none of its calls makes, since it is not reported there (record
+   [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)).
 3. **A method between the two.** A method that hands the text on to another says of the query what it can read of it
    itself. A call of it leaves out what either of the two says.
 4. **Where a name stands.** At the call, a name stands at the first character of it that the call gives, and at the call
    itself where the method writes the whole name.
 5. **A part that is not known.** A name of two parts that are not known, one of them a parameter, is said at the other
    one: no call gives the whole name. Of a query that cannot be read, the `possible` reference to its object, or the
-   warning, stands at the first part that is not known and is no parameter. A `possible` reference that stands for such
-   a part is kept beside a reference to the object at the same place, which hid it.
+   warning, stands at the first part that is not known and is no parameter, or where there is none at the first
+   parameter whose calls do not say what they give. A `possible` reference that stands for such a part is kept beside a
+   reference to the object at the same place, which hid it.
 6. **Two parts beside each other.** What fills a part that is not known is chosen by the characters that follow it
    (record [0090](0090-the-resolver-of-apex-reads-names-in-texts.md)). Where another such part follows at once, those
    are now the characters after both. So `WHERE a + b + '__c = null'` is read as a condition of a field, where it was no
@@ -71,9 +74,15 @@ gave.
 7. **What `String.join` puts between two items** is the method's, but for a parameter in it, which is what the call
    gives.
 8. **The words of `WITH`.** The mode that a word of `WITH` says is marked where the method writes the word, with its
-   file, also where the method cannot read the query (record
-   [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A part that is not known gives no mode: the word
-   that fills it is not in the code.
+   file, also where the method cannot read the query, and for each way a query is put together at the word of that way
+   (`marked` of `extraction/apex-texts.ts`; record [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A
+   part that is not known gives no mode: the word that fills it is not in the code. Where only the call gives the mode,
+   as in `'SELECT Red__c FROM Swatch__c WITH ' + mode`, the method names what the query reads without a mode, and the
+   call names it again with the mode.
+9. **A path that is not followed.** Of the names after a relationship that is not followed, the method says those it
+   writes, and the call those that it gives after them, with the ones in front. All that a method writes stands at the
+   call, so what is said of two names there has one place: warnings of one code at one place are told apart by what they
+   say. Paths that are not followed at one place stay one warning, which holds the names of each.
 
 ## What stays as it was
 
@@ -82,25 +91,34 @@ A method still names what it writes whole at the end of a text that a call can g
 name itself, as in `'SELECT Id, Gre' + p + ' FROM Swatch__c'`, the method therefore has a `probable` reference to a
 field `Gre` that nothing defines, beside the right one of the call. In the same way, of
 `'SELECT o.Green__c FROM Swatch__c ' + p` with `use('o')` the method takes `o` for a relationship that nothing knows,
-with a warning, and the call names the field.
+with a warning, and the call names the field. And of `'FIND {x} RETURNING Tile__c(Blue__c' + p + ', Grey__c)'` with
+`use('), Swatch__c(Red__c')` the method takes `Grey__c` for a field of `Tile__c`, and the call names it as the field of
+`Swatch__c` that it is.
+
+A name that is cut at the edge of a loop is still lost without a word: where a loop puts `', '` between the items of a
+list, and the text around the loop writes the start of the first name or the end of the last one, no round holds that
+name whole. It is the gap that point 9 of record [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md)
+names, of a name that several rounds put together.
 
 ## Consequences
 
 - `extraction-apex-split.test.ts` holds each form of the context, with one method, with a second one between the two,
-  and in searches; an empty text; names that stay the method's; parts that are not known; the place of a name; and the
-  words of `WITH`.
+  and in searches; an empty text; names that stay the method's; ways that no call takes; parts that are not known; the
+  place of a name; the words of `WITH`; and paths that are not followed.
 - 16,400 random programs, each a query or a search that is cut into parts that a method, a call or a method between them
   gives, some of them with a part that nobody knows, were run through the analysis and held against the same query
   written whole or against a run of the program: each name is named, or the class says that some are not known. A name
   that nothing in the query stands for is claimed by four of them, each a name that a method writes whole at the end of
   a part, as described above. Of 1,500 of such programs that are cut at any character and hold paths through
   relationships, subqueries and `TYPEOF`, the analysis had lost names without a word in 513.
-- Forty-one faults were put into the change, and the tests catch thirty-nine. The other two change nothing that the
-  author could make visible.
-- NPSP, the largest of the public codebases, is analysed in 15 to 18 seconds, as before. A method that puts a query of
-  254 fields together on 16 ways, called 300 times with a part of it, took 13 seconds where it took 11, and the calls
-  name what they had left out.
-- Of the eight public codebases, six do not move. In NPSP, 21 `possible` references to objects are new, each of a query
+- Sixty faults were put into the change, and the tests catch fifty-one. The other nine change nothing that the author
+  could make visible.
+- NPSP, the largest of the public codebases, is analysed in 14 to 15 seconds where it took 13 to 14. A method that puts
+  a query of 254 fields together on 16 ways, called 300 times with a part of it, takes 11 seconds where it took 10, and
+  the calls name what they had left out.
+- Of the eight public codebases, five do not move. In NPSP, 21 `possible` references to objects are new, each of a query
   that holds a part nobody knows, which the reference to its object hid, and four warnings of tests that give a method
-  the name of an object that is not known. In PMM four such warnings are new, of a search. No reference is gone.
+  the name of an object that is not known. In PMM four such warnings are new, of a search. In Volunteers for Salesforce
+  four `possible` references are gone: tests that call `VOL_SharedCode.LookupContact` repeated what the method says of
+  its query itself.
 - The fixture project holds no such call: key v5 does not change. No org was asked.
