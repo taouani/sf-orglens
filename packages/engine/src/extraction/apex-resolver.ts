@@ -64,7 +64,7 @@ import type {
   TypeRef,
   When,
 } from './apex-syntax.ts';
-import { HeldVariables, type Put } from './apex-held.ts';
+import { HeldVariables, MOST_PIECES_OF_A_LIST, type Put } from './apex-held.ts';
 import { anew, grown, Rounds } from './apex-loops.ts';
 import {
   appended,
@@ -72,13 +72,15 @@ import {
   asLists,
   asCalled,
   canHold,
+  type Change,
+  changedAs,
+  changedBy,
   composed,
   conditionKey,
   conditionsOf,
   credentialIn,
   distinct,
   either as eitherText,
-  escaped,
   formatted,
   heldList,
   heldPlaces,
@@ -102,15 +104,12 @@ import {
   leavesOut,
   literalText,
   loosened,
-  mapped,
   marked,
   movedTo,
   nameIn,
   placed,
-  reshaped,
   separated,
   startsAsGiven,
-  trimmed,
   textKey,
   usedAt,
   withHeld,
@@ -123,8 +122,6 @@ import {
   paramList,
   paramOfKey,
   QUERY_WORDS,
-  withoutEnd,
-  withoutStart,
   wordText,
   under,
   type Composed,
@@ -1384,7 +1381,9 @@ function listsLetGo(
           mapNamed(expr.target) !== undefined &&
           foldName(expr.name.text) === 'put' &&
           expr.args.length === 2 &&
-          isNewList(expr.args[1])
+          isNewList(expr.args[1]) &&
+          // No text finds the list under the key `null` of a map that a variable of a class holds.
+          !(own !== undefined && isNullLiteral(expr.args[0] ?? expr))
         ) {
           // A key of a map of objects is kept.
           use(expr.args[0], 'kept');
@@ -1540,7 +1539,7 @@ interface Way {
  * The most pieces of a list, as a call leaves it, that is followed. Methods that each call the one before twice double
  * the items at each call.
  */
-const MOST_ADDED = 4096;
+const MOST_ADDED = MOST_PIECES_OF_A_LIST;
 
 /** How often the body of a loop is read at most, where a later round starts with more than the ones before (`loop`). */
 const MOST_ROUNDS = 4;
@@ -1924,6 +1923,11 @@ const CALLED_FROM_OUTSIDE: ReadonlySet<string> = new Set([
   'httppatch',
   'httpdelete',
   'namespaceaccessible',
+]);
+
+/** The annotations of a method whose parameters Salesforce makes of the JSON of a request, objects of a class too. */
+const TAKES_JSON: ReadonlySet<string> = new Set([
+  ...['remoteaction', 'httpget', 'httppost', 'httpput', 'httppatch', 'httpdelete'],
 ]);
 
 /** The place of what has none in the code. */
@@ -3861,7 +3865,9 @@ class Resolver implements ApexResolver {
     const names = (value: unknown): readonly string[] =>
       Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : [];
     const had = names(before.details['notFollowed']);
-    const more = names(details['notFollowed']).filter((name) => !had.includes(name));
+    // A name that the code puts in small letters on one way is the same name (`toLowerCase`).
+    const known = new Set(had.map(foldName));
+    const more = names(details['notFollowed']).filter((name) => !known.has(foldName(name)));
     const { endsAt, ...rest } = before.details;
     const ends = endsAt !== undefined && endsAt === details['endsAt'];
     // Where either is of a text, the warning is.
@@ -6184,7 +6190,7 @@ class Resolver implements ApexResolver {
           return eitherText(formats.map((format) => formatted(format, items, place)));
         }
         case 'escapesinglequotes':
-          return first.texts?.map((text) => reshaped(escaped(text)));
+          return first.texts?.map((text) => changedBy(text, 'escaped') ?? holeText(at.at, 'text'));
         default:
           // `String.valueOf(x)`: the text of a text, or of a number the code writes.
           return first.texts;
@@ -6199,26 +6205,25 @@ class Resolver implements ApexResolver {
     const { texts } = target;
     const [first] = values;
     const only = first?.texts?.length === 1 && first.texts[0] !== undefined ? known(first.texts[0]) : undefined;
-    const changed = ((): Texts | undefined => {
+    const changes = ((): readonly Change[] | undefined => {
       switch (method) {
         case 'tolowercase':
-          return texts?.map((text) => mapped(text, (chars) => chars.toLowerCase()));
+          return ['lower'];
         case 'touppercase':
-          return texts?.map((text) => mapped(text, (chars) => chars.toUpperCase()));
+          return ['upper'];
         case 'trim':
-          return texts?.map(trimmed);
+          return ['trimmed-start', 'trimmed-end'];
         case 'removeend':
-          return only === undefined ? undefined : texts?.map((text) => withoutEnd(text, only));
+          return only === undefined ? undefined : [{ end: only }];
         case 'removestart':
-          return only === undefined ? undefined : texts?.map((text) => withoutStart(text, only));
+          return only === undefined ? undefined : [{ start: only }];
         default:
           return undefined;
       }
     })();
     if (!KEEPS_NAMES.has(method)) return VALUE;
-    // The text of a parameter in it is no longer the parameter as it is (decision record 0170).
-    const all = changed === undefined ? undefined : distinct(changed.map(reshaped));
-    return all === undefined ? { type } : { type, texts: all };
+    const made = changes === undefined || texts === undefined ? undefined : changedAs(texts, changes);
+    return made === undefined ? { type } : { type, texts: distinct(made) };
   }
 
   // -------------------------------------------------------------- calls
@@ -7954,7 +7959,8 @@ class Resolver implements ApexResolver {
         if (!map && !Resolver.isListOfTexts(type)) continue;
         // Code outside the snapshot, a flow or a page can fill a variable that is global or that an annotation offers.
         const { modifiers, annotations } = member.field;
-        if (modifiers.includes('global') || annotations.some((one) => one !== 'testvisible')) continue;
+        if (modifiers.includes('global') || modifiers.includes('webservice')) continue;
+        if (annotations.some((one) => one !== 'testvisible')) continue;
         asked.set(member, map);
         types.set(name, member.type);
       }
@@ -8061,26 +8067,40 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether JSON can fill the variables of an object of a class: the code names the type of the class or of a class that
-   * holds one of it, as `JSON.deserialize(body, Pricing.class)` does.
+   * Whether JSON can fill the variables of an object of a class: the code names the type of the class, of one that
+   * extends it or of one that holds an object of it, as `JSON.deserialize(body, Pricing.class)` does, also as a literal
+   * that `Type.forName` is given, or such a type is that of a parameter that Salesforce makes of a request
+   * (`TAKES_JSON`).
    */
   private isOfJson(cls: ClassInfo): boolean {
     if (this.ofJson === undefined) {
       const all = new Set<ClassInfo>();
-      const take = (type: TypeRef, from: ClassInfo): void => {
-        const found = this.findClass(wordsOf(type.name), from);
+      const named = (words: readonly string[], from: ClassInfo): void => {
+        const found = this.findClass(words, from);
         if (found !== undefined && !isOpaque(found)) all.add(found);
+      };
+      const take = (type: TypeRef, from: ClassInfo): void => {
+        named(wordsOf(type.name), from);
         for (const arg of type.args) take(arg, from);
       };
       for (const { part, holder } of this.members.values()) {
         for (const body of bodiesOf(part.syntax)) {
           eachExprAndBind(body, (expr) => {
             if (expr.kind === 'class') take(expr.type, holder);
+            const written = expr.kind === 'call' ? forName(expr) : undefined;
+            if (written !== undefined) named(written.name.split('.'), holder);
           });
         }
       }
-      // A set gives what is added to it while it is read.
-      for (const one of all) for (const variable of one.vars.values()) take(variable.type, one);
+      for (const method of this.methods.values()) {
+        if (!method.annotations.some((one) => TAKES_JSON.has(one))) continue;
+        for (const { type } of method.params) take(type, method.owner);
+      }
+      // A set gives what is added to it while it is read. JSON fills what a class takes over from another one as well.
+      for (const one of all) {
+        for (const at of this.supers(one)) all.add(at);
+        for (const variable of one.vars.values()) take(variable.type, one);
+      }
       this.ofJson = all;
     }
     return this.ofJson.has(cls);
@@ -8103,7 +8123,8 @@ class Resolver implements ApexResolver {
     // The call says which list it is: so its items are the caller's, and stand where it gives the key.
     const place = texts[0]?.[0]?.at ?? at;
     const ways = Resolver.keysOf(texts);
-    if (ways === null) return [holeText(place, 'text')];
+    // Of a key that the caller makes of a parameter of its own and something else, no call of it says which list it is.
+    if (ways === null) return this.marked([holeText(place, 'text')]);
     const lists = ways.map((way) => {
       const list = this.heldList(variable, way.key, place);
       return list === null ? NOTHING : under(list ?? [holeText(place, 'text')], way.under);
@@ -8163,10 +8184,13 @@ class Resolver implements ApexResolver {
     const { puts, from, under: conditions = [] } = this.context;
     if (puts === undefined) return;
     const method = this.methods.get(from);
-    const chooses = method !== undefined && this.kindsOf(method).some((kind) => Resolver.stands(kind));
-    for (const one of key ?? [undefined]) {
+    // A parameter that is no text, as an `Object` or an `Id`, is not known at a call either.
+    const stands = method === undefined ? [] : this.kindsOf(method).map((kind) => Resolver.stands(kind));
+    const chooses = stands.includes(true);
+    for (const one of key === undefined ? [undefined] : withParams(key, stands)) {
       const around = [...conditions, ...(one === undefined ? [] : conditionsOf(one))];
-      const ways = under(list ?? NOT_KNOWN, around).filter((text) => canHold(conditionsOf(text)));
+      const given = withParams(list ?? NOT_KNOWN, stands);
+      const ways = under(given, around).filter((text) => canHold(conditionsOf(text)));
       const all = [...(one === undefined ? [] : [one]), ...ways];
       const asks =
         holdsParam(all) || (chooses && all.some((text) => conditionsOf(text).some((each) => each.record !== true)));

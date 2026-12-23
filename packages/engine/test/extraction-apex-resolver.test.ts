@@ -4425,6 +4425,25 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('names an object once in a warning, also where the code looks for it in small letters too', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Describer',
+        code(
+          'public class Describer {',
+          '    private static Map<String, Schema.SObjectType> gd = Schema.getGlobalDescribe();',
+          '    public static Object either(String name) {',
+          '        Object found = gd.get(name);',
+          '        return found == null ? gd.get(name.toLowerCase()) : found;',
+          '    }',
+          "    static void go() { either('Invoice__c'); }",
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual(['describer#method:go() PATH_NOT_FOLLOWED 7:32 ["Invoice__c"]']);
+  });
+
   it('warns where a text names an object of the map of every object that a class keeps', () => {
     const analysis = analysed((source) => {
       source.apexClass(
@@ -4475,14 +4494,15 @@ describe('the resolver of Apex', () => {
       // A variable that the class fills with it, in its value or in a method, keeps it: the object is not followed.
       'describer#method:direct() PATH_NOT_FOLLOWED 15:52 ["Invoice__c"]',
       // The calls report what they hand the method, where their characters stand, and the method nothing.
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["Invoice__c"]',
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["Invoice__c"]',
+      // The method that is handed the name puts it in lower case.
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["invoice__c"]',
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["invoice__c"]',
       // A text that is not known is not known here either.
       'describercaller#method:m(string) PATH_NOT_FOLLOWED 5:25 []',
     ]);
     const [first] = analysis.issues.filter((one) => one.componentKey === 'ApexClass:describercaller#method:m(string)');
     expect(first?.message).toBe(
-      'classes/DescriberCaller.cls, line 3: the object "Invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
+      'classes/DescriberCaller.cls, line 3: the object "invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
     );
     // A text that is not known names no object.
     expect(
@@ -4494,7 +4514,7 @@ describe('the resolver of Apex', () => {
       path: 'classes/DescriberCaller.cls',
       line: 3,
       column: 26,
-      notFollowed: ['Invoice__c'],
+      notFollowed: ['invoice__c'],
       endsAt: 'object',
       keptIn: 'ApexClass:describer#var:gd',
       origin: 'parser:apex',

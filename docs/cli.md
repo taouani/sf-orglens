@@ -1057,60 +1057,61 @@ markup that were not read as a whole or could not be read.
 The number of components includes the parts found inside files, and the objects that are only named.
 
 Of a class or a trigger, this version reads its members and the types they use: a class it extends, an interface it
-implements, the object of a trigger, and a class or an object that a member names as a type (decision record 0084).
-It reads what the code of a member reads and writes: the fields of records, also through relationships, the
-variables and properties of classes, the tokens of objects and fields, and the objects that DML writes (decision
-record 0087), and the object and the fields of every query and search in brackets, also in its subqueries, and what
-it binds (decision record 0088), and the methods and constructors it calls, with the overrides a call can reach, and
-the values of enums it names (decision record 0089). A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave
-resource, with the `via` `new`, and `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`,
-with the `via` `token` (decision record
-[0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)). A call by the name of a class of the project of a method the
-class does not declare with that name and number of arguments, as in code that no longer compiles, refers to the
-class and names the method, where the code can name the class so (decision record 0143). Such a call of the class's
-own code, or one on a value of the class or with nothing in front, and a `new`, `this(...)` or `super(...)` that no
-constructor the class declares fits by the number of arguments, is an `unresolved` reference `probable`, which names the
-class, the method and the number of arguments in its attributes, where no method of Salesforce can run for it and the
-class is of the namespace of the code. A type written with `System.` is never a class of the project (decision record
-0152). A variable or a property that code names by the name of a class of the project that declares none of that name,
-nor a class of the project it extends, reads or writes the class, as in code that no longer compiles with the class,
-where nothing follows it, the code can name the class so and is not of it, and the name of the class can be no variable
-the code has from a class the project does not hold or whose code is `(hidden)` (decision record
-[0200](adr/0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)). It reads the names in the texts a member
-builds itself, with its constants and the texts that methods of the project give back, where a query or a search of
-`Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
-`Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It
-reads again, at each call of a method of the project, what the method does with a text it is handed as
-a `String`, and the call reports the names its text makes (decision record 0091). It does the same with a list of texts
-and with a map of lists of texts, also where the method adds to it: the caller then finds what the method added in its
-list (decision record [0231](adr/0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)). A list or such a map that a
-variable of a class keeps holds what any code of the file of the class puts in it, where only that code changes it
-(decision record [0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). Where a method
-takes a text it is handed, or builds, out of a map that a variable of a class keeps, and that code fills with
-`Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the object the text names is not followed: the
-warning `PATH_NOT_FOLLOWED` stands where the text stands, with `details.keptIn`, the key of the variable (decision
-record [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
-map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
-the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision
-record 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not
-each of its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not
-known where a record gives it a value of no type. Its type in the code stays not known, so no method is chosen among
-methods of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are read as of a
-text (decision record 0224). Where a query in brackets gives the records, they are those that can meet the conditions of
-its `WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal
-value (decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)), or by `=`
-or `!=` with a value the code writes elsewhere or hands the method, as `WHERE Kind__c = :kind`. The records that a
-method gives back are then those that the call asks for (decision record
+implements, the object of a trigger, and a class or an object that a member names as a type (decision record 0084). It
+reads what the code of a member reads and writes: the fields of records, also through relationships, the variables and
+properties of classes, the tokens of objects and fields, and the objects that DML writes (decision record 0087), and the
+object and the fields of every query and search in brackets, also in its subqueries, and what it binds (decision record
+0088), and the methods and constructors it calls, with the overrides a call can reach, and the values of enums it names
+(decision record 0089). A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, with the `via`
+`new`, and `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`, with the `via` `token`
+(decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)). A call by the name of a class
+of the project of a method the class does not declare with that name and number of arguments, as in code that no longer
+compiles, refers to the class and names the method, where the code can name the class so (decision record 0143). Such a
+call of the class's own code, or one on a value of the class or with nothing in front, and a `new`, `this(...)` or
+`super(...)` that no constructor the class declares fits by the number of arguments, is an `unresolved` reference
+`probable`, which names the class, the method and the number of arguments in its attributes, where no method of
+Salesforce can run for it and the class is of the namespace of the code. A type written with `System.` is never a class
+of the project (decision record 0152). A variable or a property that code names by the name of a class of the project
+that declares none of that name, nor a class of the project it extends, reads or writes the class, as in code that no
+longer compiles with the class, where nothing follows it, the code can name the class so and is not of it, and the name
+of the class can be no variable the code has from a class the project does not hold or whose code is `(hidden)`
+(decision record [0200](adr/0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)). It reads the names in the
+texts a member builds itself, with its constants and the texts that methods of the project give back, where a query or a
+search of `Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
+`Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again,
+at each call of a method of the project, what the method does with a text it is handed as a `String`, and the call
+reports the names its text makes (decision record 0091). It does the same with a list of texts and with a map of lists
+of texts, also where the method adds to it: the caller then finds what the method added in its list (decision record
+[0231](adr/0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md)). A list or such a map that a variable of a class
+keeps holds what any code of the file of the class puts in it, where only that code changes it (decision record
+[0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). What `toLowerCase`,
+`toUpperCase`, `trim`, `removeStart` and `removeEnd` make of a text that a call hands to a method, or of an item of such
+a list, is what the text is then. Where a method takes a text it is handed, or builds, out of a map that a variable of a
+class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the
+object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with
+`details.keptIn`, the key of the variable (decision record
+[0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a map of
+fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives the texts
+that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
+0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
+its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known
+where a record gives it a value of no type. Its type in the code stays not known, so no method is chosen among methods
+of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are read as of a text
+(decision record 0224). Where a query in brackets gives the records, they are those that can meet the conditions of its
+`WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal value
+(decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)), or by `=` or `!=`
+with a value the code writes elsewhere or hands the method, as `WHERE Kind__c = :kind`. The records that a method gives
+back are then those that the call asks for (decision record
 [0230](adr/0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)). A query in a text, and any other
 condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
-reference to its object. A name that no file of the snapshot, no description of the org and no
-object of the model of the standard objects defines, and an object that not every org has, are `probable`. So is what
-the code reads of a record behind a relationship that can lead to several objects, such as `Owner` of a case, which is
-taken for the one the short lists name where the model names it among them, and is not followed otherwise (decision
-record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an
-object, and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a
-`FlowDefinitionView`, a text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer
-takes classes and triggers in like every analysed type (decision record
+reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
+the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
+record behind a relationship that can lead to several objects, such as `Owner` of a case, which is taken for the one the
+short lists name where the model names it among them, and is not followed otherwise (decision record
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an object,
+and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
+text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers
+in like every analysed type (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
 invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
 the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). An

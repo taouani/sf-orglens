@@ -126,6 +126,80 @@ describe('a list or a set that a variable of a class holds', () => {
     });
   });
 
+  it('says that an item is not known where it is made of a parameter that is no text', () => {
+    expect(
+      fieldsRead(
+        [
+          "List<String> all = new List<String>{ 'Grey__c' };",
+          "List<String> made = new List<String>{ 'Grey__c' };",
+          "List<String> late = new List<String>{ 'Grey__c' };",
+          "static List<String> shared = new List<String>{ 'Grey__c' };",
+          'public Sorter(Object name) { made.add(String.valueOf(name)); }',
+          'void take(Object name) { all.add((String) name); }',
+          'public static void share(Schema.SObjectField field) { shared.add(String.valueOf(field)); }',
+          'void hand(Integer count) { onward(count); }',
+          "void onward(Integer count) { late.add('Tone' + count + '__c'); }",
+          "void go() { take('Red__c'); hand(3); }",
+          read('ofall', 'all'),
+          read('ofmade', 'made'),
+          read('oflate', 'late'),
+          read('ofshared', 'shared'),
+        ],
+        {
+          Deeper: [
+            'public class Deeper {',
+            "    void go() { new Sorter('Red__c'); Sorter.share(Swatch__c.Blue__c); }",
+            '}',
+          ],
+        },
+      ),
+    ).toEqual({
+      ofall: [NOT_KNOWN, 'grey'],
+      ofmade: [NOT_KNOWN, 'grey'],
+      oflate: [NOT_KNOWN, 'grey'],
+      ofshared: [NOT_KNOWN, 'grey'],
+    });
+  });
+
+  it('holds an item as the code changes it, before it goes in and where it is read', () => {
+    expect(
+      fieldsRead([
+        'List<String> all = new List<String>();',
+        'List<String> upper = new List<String>();',
+        "void take(String name) { all.add(name.removeEnd('_old').trim()); }",
+        "void go() { take(' Red__c_old'); take('Blue__c'); }",
+        'void copy() { for (String one : all) upper.add(one.toUpperCase()); }',
+        read('ofall', 'all'),
+        read('ofupper', 'upper'),
+        "List<String> more = new List<String>{ 'Green__c_old', 'Old_Grey__c' };",
+        "void cut(Swatch__c s) { for (String one : more) s.get(one.removeEnd('_old')); }",
+        "void start(Swatch__c s) { for (String one : more) s.get(one.removeStart('Old_')); }",
+        "void both(Swatch__c s) { for (String one : more) s.get(one.removeStart('Old_').removeEnd('_old')); }",
+      ]),
+    ).toEqual({
+      ofall: ['blue', 'red'],
+      ofupper: ['blue', 'red'],
+      cut: ['green'],
+      start: ['grey'],
+      both: ['green', 'grey'],
+    });
+  });
+
+  it('says that an item is not known where a changed item goes back into its own list', () => {
+    expect(
+      fieldsRead([
+        "List<String> own = new List<String>{ 'Grey__c' };",
+        "List<String> first = new List<String>{ 'Red__c' };",
+        'List<String> second = new List<String>();',
+        "void grow() { for (String one : own) own.add(one.removeEnd('_old')); }",
+        'void there() { for (String one : first) second.add(one.toLowerCase()); }',
+        'void back() { for (String one : second) first.add(one.toUpperCase()); }',
+        read('ofown', 'own'),
+        read('offirst', 'first'),
+      ]),
+    ).toEqual({ ofown: [NOT_KNOWN, 'grey'], offirst: [NOT_KNOWN, 'red'] });
+  });
+
   it('holds what another variable holds, also where each is copied into the other', () => {
     expect(
       fieldsRead([
@@ -514,6 +588,72 @@ describe('a map of texts to lists that a variable of a class holds', () => {
     ).toEqual({ ofwarm: ['red'], ofcold: ['blue'], go: ['red'] });
   });
 
+  it('holds under a key what is put there where the code changes the key', () => {
+    expect(
+      fieldsRead([
+        `${MAP} lower = new ${MAP}();`,
+        `${MAP} cut = new ${MAP}();`,
+        `${MAP} helped = new ${MAP}();`,
+        `${MAP} looped = new ${MAP}();`,
+        "List<String> kinds = new List<String>{ 'Red', 'Grey' };",
+        'void putLower(String key, String name) { lower.put(key.toLowerCase(), new List<String>{ name }); }',
+        "void putCut(String key, String name) { cut.put(key.removeEnd('_old').removeStart('a.').trim(), new List<String>{ name }); }",
+        'static String tidy(String key) { return key.trim().toUpperCase(); }',
+        'void putHelped(String key, String name) { helped.put(tidy(key), new List<String>{ name }); }',
+        "void putLooped() { for (String kind : kinds) looped.put(kind.toLowerCase(), new List<String>{ 'Grey__c' }); }",
+        "void go() { putLower('Warm', 'Red__c'); putCut('a.warm _old', 'Blue__c'); putHelped(' warm', 'Green__c'); }",
+        read('oflower', "lower.get('warm')"),
+        read('ofcut', "cut.get('warm')"),
+        read('ofhelped', "helped.get('WARM')"),
+        read('oflooped', "looped.get('grey')"),
+        // Of a key that the reading method changes itself, it says that it is not known.
+        'void use(Swatch__c s, String key) { for (String f : lower.get(key.toLowerCase())) s.get(f); }',
+        "void uses(Swatch__c s) { use(s, 'WARM'); }",
+      ]),
+    ).toEqual({ oflower: ['red'], ofcut: ['blue'], ofhelped: ['green'], oflooped: ['grey'], use: [NOT_KNOWN] });
+  });
+
+  it('says that an item is not known where the key is a parameter that is no text', () => {
+    expect(
+      fieldsRead([
+        `${MAP} lists = new ${MAP}{ 'warm' => new List<String>{ 'Grey__c' } };`,
+        `static ${MAP} fixed = new ${MAP}{ 'warm' => new List<String>{ 'Red__c' } };`,
+        "List<String> copied = new List<String>{ 'Blue__c' };",
+        "void take(Object key) { lists.put((String) key, new List<String>{ 'Red__c' }); }",
+        // Of the list of such a key too: the method that copies it does not know which one it is.
+        'void copy(Object key) { copied.addAll(fixed.get((String) key)); }',
+        "void go() { take('warm'); copy('warm'); }",
+        read('ofwarm', "lists.get('warm')"),
+        read('ofcopied', 'copied'),
+      ]),
+    ).toEqual({ ofwarm: [NOT_KNOWN, 'grey'], ofcopied: [NOT_KNOWN, 'blue'] });
+  });
+
+  it('says that an item is not known where a method makes the key of its parameter and hands it on', () => {
+    const members = (key: string): string[] => [
+      `static ${MAP} lists = new ${MAP}{ 'warm' => new List<String>{ 'Red__c' } };`,
+      'void use(Swatch__c s, String key) { for (String f : lists.get(key)) s.get(f); }',
+      `void hand(Swatch__c s, String key) { use(s, ${key}); }`,
+      "void go(Swatch__c s) { hand(s, 'warm'); }",
+    ];
+    for (const key of ['key', "key + ''"]) expect([key, fieldsRead(members(key))]).toEqual([key, { go: ['red'] }]);
+    for (const key of ['key.toLowerCase()', "'w' + key", "key.removeStart('x')"]) {
+      expect([key, fieldsRead(members(key))]).toEqual([key, { hand: [NOT_KNOWN] }]);
+    }
+  });
+
+  it('is not followed where the class puts a list under null', () => {
+    const members = (key: string): string[] => [
+      `${MAP} lists = new ${MAP}{ 'warm' => new List<String>{ 'Red__c' } };`,
+      `void go() { lists.put(${key}, new List<String>{ 'Blue__c' }); }`,
+      'void use(Swatch__c s, String key) { for (String f : lists.get(key)) s.get(f); }',
+      'void uses(Swatch__c s) { use(s, null); }',
+    ];
+    expect(fieldsRead(members('null'))).toEqual({ use: [NOT_KNOWN] });
+    // No text finds what stands under `null`, and nothing of another key is taken for it.
+    expect(fieldsRead(members("'cold'"))).toEqual({});
+  });
+
   it('says that an item is not known where something is put under a key that is not', () => {
     expect(
       fieldsRead([
@@ -648,5 +788,34 @@ describe('a variable of a class that other code can fill', () => {
         },
       ),
     ).toEqual({ ofall: [NOT_KNOWN, 'red'], ofshared: ['blue'] });
+  });
+
+  it('can hold more where JSON makes an object of a class that extends its class, or that a text names', () => {
+    const members = ["List<String> all = new List<String>{ 'Red__c' };", read('ofall', 'all')];
+    const other = (method: string): Record<string, string[]> => ({
+      Deeper: ['public class Deeper extends Sorter { }'],
+      Straw: ['global class Straw {', `    ${method}`, '}'],
+    });
+    for (const [method, more] of [
+      ['static Object of(String body) { return JSON.deserialize(body, Deeper.class); }', true],
+      ["static Object of(String body) { return JSON.deserialize(body, Type.forName('Sorter')); }", true],
+      ["static Object of(String body) { return JSON.deserialize(body, Type.forName('Deeper')); }", true],
+      // Salesforce makes the parameters of these of a request.
+      ['@RemoteAction global static void take(Sorter one) { }', true],
+      ['@HttpPost global static void take(List<Deeper> several) { }', true],
+      ['global static void take(Sorter one) { }', false],
+      ['static Object of(String body) { return JSON.deserialize(body, Straw.class); }', false],
+    ] as const) {
+      expect([method, fieldsRead(members, other(method))]).toEqual([
+        method,
+        { ofall: more ? [NOT_KNOWN, 'red'] : ['red'] },
+      ]);
+    }
+  });
+
+  it('is not followed where a web service offers it', () => {
+    expect(
+      fieldsRead(["webservice List<String> offered = new List<String>{ 'Red__c' };", read('ofoffered', 'offered')]),
+    ).toEqual({ ofoffered: [NOT_KNOWN] });
   });
 });

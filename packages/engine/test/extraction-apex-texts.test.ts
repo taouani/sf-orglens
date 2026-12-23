@@ -9,12 +9,13 @@ import {
   argList,
   argText,
   canHold,
+  changedAs,
+  changedBy,
   composed,
   conditionsOf,
   credentialIn,
   distinct,
   either,
-  escaped,
   formatted,
   heldText,
   holePlaces,
@@ -34,14 +35,11 @@ import {
   ownIn,
   paramList,
   placed as placedAt,
-  reshaped,
   separated,
-  trimmed,
   under,
   usedAt,
-  withoutEnd,
-  withoutStart,
   wordText,
+  type Change,
   type Condition,
   type Text,
 } from '../src/extraction/apex-texts.ts';
@@ -264,9 +262,8 @@ describe('a text of Apex', () => {
     // go (decision record 0230).
     expect(usedAt(template, at, [[holeText(undefined, 'text', 2)]]).flatMap(conditionsOf)).toEqual([]);
     // A parameter that a method of a text changed is no longer the parameter: the conditions go.
-    const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)], asItIs);
-    expect(changed.flatMap(conditionsOf)).toEqual([]);
-    expect(reshaped(literalText(at, 'Name'))).toEqual(literalText(at, 'Name'));
+    const lower = changedAs([holeText(undefined, 'text', 2)], ['lower']);
+    expect(usedAt(template, at, [lower], asItIs).flatMap(conditionsOf)).toEqual([]);
   });
 
   it('goes with the fields of the record it is a field of, where a variable that holds one record gives it', () => {
@@ -759,20 +756,57 @@ describe('a text of Apex', () => {
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {
     const text = literalText({ line: 1, column: 1 }, "  it's  ");
-    expect(placed(trimmed(text))).toBe("i4 t5 '6 s7");
-    expect(placed(withoutEnd(trimmed(text), "'s"))).toBe('i4 t5');
-    expect(placed(withoutStart(trimmed(text), 'it'))).toBe("'6 s7");
-    expect(withoutEnd(text, 'no')).toBe(text);
-    expect(placed(escaped(trimmed(text)))).toBe("i4 t5 | \\6 '6 | s7");
+    const trim = ['trimmed-start', 'trimmed-end'] as const;
+    const made = (of: Text, ...changes: Change[]): string => changedAs([of], changes).map(placed).join(' or ');
+    expect(made(text, ...trim)).toBe("i4 t5 '6 s7");
+    expect(made(text, ...trim, { end: "'s" })).toBe('i4 t5');
+    expect(made(text, ...trim, { start: 'it' })).toBe("'6 s7");
+    expect(changedBy(text, { end: 'no' })).toBe(text);
+    expect(changedBy([], { end: 'no' })).toEqual([]);
+    expect(changedBy([], 'trimmed-end')).toEqual([]);
+    expect(made(text, ...trim, 'escaped')).toBe("i4 t5 | \\6 '6 | s7");
+    expect(made(text, ...trim, 'upper')).toBe("I4 T5 '6 S7");
     // Across the pieces of a text put together: a piece of spaces only, and an end or a start in two pieces.
     const two: Text = [
       ...literalText({ line: 1, column: 1 }, ' '),
       ...literalText({ line: 2, column: 1 }, ' Name, '),
       ...literalText({ line: 3, column: 1 }, ', '),
     ];
-    expect(placed(trimmed(two))).toBe('N3 a4 m5 e6 ,7  8 | ,2');
-    expect(placed(withoutEnd(two, ', , '))).toBe(' 2 |  2 N3 a4 m5 e6');
-    expect(placed(withoutStart(two, '  Na'))).toBe('m5 e6 ,7  8 | ,2  3');
+    expect(made(two, ...trim)).toBe('N3 a4 m5 e6 ,7  8 | ,2');
+    expect(made(two, { end: ', , ' })).toBe(' 2 |  2 N3 a4 m5 e6');
+    expect(made(two, { start: '  Na' })).toBe('m5 e6 ,7  8 | ,2  3');
+  });
+
+  it('is changed where a call gives it, as the method that is given it changes it', () => {
+    const at = { line: 7, column: 1 };
+    const param = holeText(undefined, 'text', 0);
+    const written = (text: string): Text => literalText(at, text);
+    const gives = (of: Text, changes: Change[], text: string): (string | undefined)[] =>
+      usedAt(changedAs([of], changes), at, [[written(text)]]).map(known);
+    expect(gives(param, ['lower'], 'Red__c')).toEqual(['red__c']);
+    expect(gives(param, ['trimmed-start', 'trimmed-end'], ' Red__c ')).toEqual(['Red__c']);
+    expect(gives(param, ['escaped'], "a'b")).toEqual(["a\\'b"]);
+    expect(gives(param, [{ end: 'x' }, { start: 'S.' }, 'upper'], 'S.Red__cx')).toEqual(['RED__C']);
+    // One after the other: the other case after an end that was taken away, and the last case where nothing is between.
+    expect(gives(param, ['upper', { end: 'C' }, 'lower'], 'Red__c')).toEqual(['red__']);
+    expect(gives(param, ['upper', 'lower', 'upper', 'lower'], 'Red__c')).toEqual(['red__c']);
+    expect(gives(param, ['lower', { end: 'x' }, 'lower'], 'Red__cX')).toEqual(['red__c']);
+    expect(gives(param, ['escaped', 'escaped'], "a'b")).toEqual(["a\\\\'b"]);
+    // Of one text that holds the parameter as it is and changed, each part is what it is.
+    expect(gives([...param, ...(changedBy(param, 'lower') ?? [])], [], 'Ab')).toEqual(['Abab']);
+    // Only what stands at the end or at the start is what is taken from there.
+    expect(gives([...param, ...written('__c')], [{ end: '__c' }], 'Red__c')).toEqual(['Red__c']);
+    expect(gives([...written('S.'), ...param], [{ end: '__c' }], 'Red__c')).toEqual(['S.Red']);
+    expect(gives([...param, ...written(' ')], ['trimmed-end'], 'Red__c ')).toEqual(['Red__c']);
+    // An end or a start that goes over into the part the call gives is not told.
+    expect(changedBy([...param, ...written('c')], { end: '__c' })).toBeUndefined();
+    expect(changedBy([...written('S'), ...param], { start: 'S.' })).toBeUndefined();
+    expect(gives([...param, ...written('c')], [{ end: '__c' }], 'Red__')).toEqual([undefined]);
+    // A part that is changed again and again, as in a loop, is not known in the end, but where that changes nothing.
+    expect(gives(param, new Array<Change>(9).fill('lower'), 'Red__c')).toEqual(['red__c']);
+    const often = Array.from({ length: 9 }, (_, index) => ({ end: String(index) }));
+    expect(gives(param, often.slice(1), 'Red__c')).toEqual(['Red__c']);
+    expect(gives(param, often, 'Red__c')).toEqual([undefined]);
   });
 
   it('places a part that a branch does not know where the value enters a text', () => {

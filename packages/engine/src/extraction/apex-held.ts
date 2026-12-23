@@ -8,6 +8,7 @@
  * filled in here, once what each member does is known.
  */
 import {
+  changedAs,
   freed,
   type HeldLists,
   holdsVariable,
@@ -33,7 +34,7 @@ export interface Put {
 }
 
 /** The most pieces of a list that is followed, as of a list that methods fill (`MOST_ADDED` of the resolver). */
-const MOST_PIECES_OF_A_LIST = 4096;
+export const MOST_PIECES_OF_A_LIST = 4096;
 
 const NOT_KNOWN: Text = holeText(undefined, 'text');
 
@@ -158,12 +159,14 @@ export class HeldVariables {
 
   /**
    * An item, or what stands for a whole list, with what the variables in it hold: every item of a variable that it is
-   * alone, and else the item with each text of the variables. An item that is made of the list of a variable that it goes
-   * into again would grow at every turn, so the variable is a part that is not known there.
+   * alone, as methods of a text change it, and else the item with each text of the variables. An item that is made of the
+   * list of a variable that it goes into again would grow at every turn, so the variable is a part that is not known
+   * there, and so is an item that is changed on such a way.
    */
   private copied(item: Text, group: ReadonlySet<number>): Texts {
     if (!holdsVariable(item)) return [item];
     const alone = variableAlone(item);
+    if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
     if (alone !== undefined) {
       const { lists, open } = this.holds.get(alone.variable) ?? {
         lists: new Map<string, Map<string, Text>>(),
@@ -176,7 +179,7 @@ export class HeldVariables {
           : [NOT_KNOWN];
       }
       const none = items.size === 0 && !group.has(alone.variable);
-      return open || none ? [...items.values(), NOT_KNOWN] : [...items.values()];
+      return changedAs(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
     }
     const heldLists: HeldLists = (variable, key) => (group.has(variable) ? undefined : this.list(variable, key));
     return withHeld(item, heldLists);

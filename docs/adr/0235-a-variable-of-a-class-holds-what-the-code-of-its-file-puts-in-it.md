@@ -10,8 +10,9 @@
   a variable of a class keeps is followed where this record says so, also a constant list that other code of its file
   adds to; [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md) and
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md): so are a map of lists that such a variable keeps, and
-  a call that is handed one of them; and [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 8,
-  which left this open
+  a call that is handed one of them; [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2: a text
+  that a call hands to a method is what the method makes of it with `toLowerCase`, `trim` and the like (point 8); and
+  [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 8, which left this open
 
 ## Context
 
@@ -28,8 +29,8 @@ maintainer's org that has this form. This record is the third part.
 1. **Which variables.** A variable of a class, static or not, whose type is a list, a set or an array of texts, or a map
    of texts to such lists, and that only the code of the file of its class changes, in the ways that are followed of a
    list or a map of a member:
-   - It is no property, it is not `global`, and it has no annotation but `@TestVisible`: a page, a flow or code that the
-     snapshot does not hold can fill the others.
+   - It is no property, it is not `global`, it is no `webservice`, and it has no annotation but `@TestVisible`: a page,
+     a flow or code that the snapshot does not hold can fill the others.
    - The code of its file uses it only as records 0180, 0217, 0219 and 0231 follow a list or a map of a member, by its
      name, after `this.` or after the name of its class, where no variable has that name too. `clear`, `remove`,
      `removeAll`, `retainAll` and `sort` do not let it go here (point 2).
@@ -50,14 +51,18 @@ maintainer's org that has this form. This record is the third part.
    [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md)): what the declaration, a constructor, a block or a
    method gives the variable, adds to it, or has a method add to it. What hangs on a parameter is what the calls of the
    method give, under the conditions of record [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md). The
-   variable also has an item that is not known in three cases:
+   variable also has an item that is not known in four cases:
+   - the item, or its key, is made of a parameter that is no text, as an `Object`, an `Id` or a `Schema.SObjectField`,
+     whatever a call gives;
    - not every call of the method is known, as of a method that nothing in the snapshot calls;
    - a call stands in another file and the variable is not static, since each such call can be of another object of the
      class, and what one object holds says nothing of another. Without this, a class of a public codebase that keeps the
      name of an object and the names of its fields in two variables was given the fields of every caller for the object
      of each;
-   - the variable is not static, and the code names the type of its class, or of one that holds an object of it, as
-     `JSON.deserialize(body, Pricing.class)` does.
+   - the variable is not static, and JSON can fill it: the code names the type of its class, of one that extends it or
+     of one that holds an object of either, as `JSON.deserialize(body, Pricing.class)` or `Type.forName('Pricing')`
+     does, or such a type is that of a parameter that Salesforce makes of a request, as of a method with `@RemoteAction`
+     or `@HttpPost`.
 
 4. **A variable that is copied into another** hands on what it holds, also in a circle: `first.addAll(second)` in one
    member and `second.addAll(first)` in another make both hold what either does. An item that is made of the items of
@@ -78,7 +83,15 @@ maintainer's org that has this form. This record is the third part.
    name holds, and `addAll` on a list of a map copies the items it is given. Neither lets the list it copies go now,
    also of a member.
 
-8. **Not built here.** These uses say that the list is not known, as before: another name for the list
+8. **A text that the code changes.** What `toLowerCase`, `toUpperCase`, `trim`, `removeStart`, `removeEnd` and
+   `String.escapeSingleQuotes` make of a parameter or of an item of such a variable was read as if they changed nothing:
+   a key that a method puts in small letters stood in the map as the call gives it. Now a part of a text keeps what is
+   done with it, and that is done once the text is there: where a call gives it, or where the variable is read
+   (`changedAs`). Eight such changes of one part are followed. A start or an end that goes over from characters of the
+   code into such a part is not told, and the text is not known. A warning now names what the code looks for, as
+   `invoice__c` where a method puts the name in small letters.
+
+9. **Not built here.** These uses say that the list is not known, as before: another name for the list
    (`List<String> other = names`), also for a list of the map; the variable of an object that a call gives, as in
    `current().names = other`; `return names`; a list that the variable is given from a parameter or from what a method
    gives back, without a copy; a list that a constructor is handed; `names[0] = name`, `add` at a place and `split`; a
@@ -87,23 +100,28 @@ maintainer's org that has this form. This record is the third part.
    a describe gives for a name from such a list: they are the next part. A variable that holds one text, a map of texts
    to texts, and a list of anything but texts are not followed. Where a method chooses a name by the very key it is
    given, as `lists.get(key).add(key == 'a' ? x : y)`, and a call gives it one of two keys, each key is given both
-   names.
+   names. A method that makes a key of its parameter, as `lists.get(kind.toLowerCase())`, or hands such a key on, says
+   that the list is not known. A list that is put under `null` lets the map go where the code writes `null`; where the
+   key is a variable that holds `null`, the list is not named, and nothing says so.
 
 ## Consequences
 
 - `extraction-apex-held.test.ts` holds each of the points. A test of record 0180 that said that a constant list other
   code adds to is not known now has the two fields.
 - 20,000 random classes keep the names of fields in lists, sets and maps of their class, and fill them in declarations,
-  constructors, methods and calls of another file, 5,000 of them also with names that nothing knows. A small interpreter
-  ran each many times. The analysis lost no name that a run reads without saying that some are not known, and gave no
-  member a name that no order of the members gives it. In 1,028 of the classes a member says that names are not known
-  where a run reads one that the code writes.
-- 70 deliberate faults were put into the change one at a time. The tests catch 67. The other three change nothing that
+  constructors, methods and calls of another file, also with parameters that are no texts and with names and keys that
+  the code changes, 5,000 of them also with names that nothing knows. A small interpreter ran each many times. The
+  analysis lost no name that a run reads without saying that some are not known. In 1,359 of the classes a member says
+  that names are not known where a run reads one that the code writes. In 58 it gives a member a name that no run gives
+  it, each where a method uses or fills a variable in a way that none of its calls takes, which record 0170 leaves as it
+  is.
+- 99 deliberate faults were put into the change one at a time. The tests catch 96. The other three change nothing that
   could be made visible.
 - Of the eight public codebases, seven do not move. In NPSP, two classes name 22 fields, `probable`, where 5 `possible`
   references to an object stood, and each of the 22 is right (`docs/research/phase-3/since-the-draw.tsv`). Three
   warnings are new there, of relationships that no file defines. The analysis of NPSP takes 15.0 seconds where it took
-  14.3 to 14.4. One reference of the sample of the gate moved, and the note of the sample says which
-  (`docs/research/gate/reference-sample.md`).
+  14.3 to 14.4. The time grows fast with variables that are all copied into each other in one circle: 100 of them take
+  0.6 seconds, 200 take 7. No code of the public codebases comes near. One reference of the sample of the gate moved,
+  and the note of the sample says which (`docs/research/gate/reference-sample.md`).
 - The fixture project keeps no list in a variable of a class that its code fills: key v5 does not change. No org was
   asked. Whether the class of the maintainer's org is read whole with this is not verified: it needs the next part too.

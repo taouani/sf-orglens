@@ -256,7 +256,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   uses. A list of texts, or a map of texts to such lists, that a variable of a class keeps holds every item that the
   code of the file of the class puts in it, in whatever order its members run, where only that code changes it, in the
   ways that are followed of a list of a member: no property, not `global`, and no annotation but `@TestVisible`
-  (`heldVar`, `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). A part that is not known is a
+  (`heldVar`, `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`,
+  `removeEnd` and the like make of a parameter or of an item of such a variable is made once its text is there
+  (`changedAs`). A part that is not known is a
   `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
   snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
   and the call reports the names its own characters make (decision record 0091). Of a query or a search it reports what
