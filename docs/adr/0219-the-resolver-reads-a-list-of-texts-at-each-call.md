@@ -20,7 +20,9 @@
   [0233](0233-a-call-says-that-it-gives-more-names-than-are-followed.md), in point 3: a call that gives a list of more
   names than are followed says that there are others; and
   [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 3: a parameter in what `String.join`
-  puts between the items is what the call gives
+  puts between the items is what the call gives; and
+  [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 2: a list or a map that a
+  variable of a class keeps can be handed to a method too
 
 ## Context
 

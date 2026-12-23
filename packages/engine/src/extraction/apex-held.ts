@@ -8,8 +8,6 @@
  * filled in here, once what each member does is known.
  */
 import {
-  canHold,
-  conditionsOf,
   freed,
   type HeldLists,
   holdsVariable,
@@ -85,7 +83,7 @@ export class HeldVariables {
       kept.push(item);
     }
     const whole = kept.length === items.size && !open;
-    return [listOf(whole || items.has(textKey(NOT_KNOWN)) ? kept : [...kept, NOT_KNOWN])];
+    return [listOf(whole ? kept : [...kept, NOT_KNOWN])];
   }
 
   private solved(variable: number): Holds {
@@ -130,30 +128,25 @@ export class HeldVariables {
     const holds = this.holds.get(variable);
     if (holds === undefined) return false;
     let changed = false;
-    const keys = key === undefined ? [{ key: ALONE, of: [] as Text }] : [];
+    const keys = key === undefined ? [ALONE] : [];
     for (const one of key === undefined ? [] : this.copied(key, group)) {
       const text = known(one);
-      if (text !== undefined) keys.push({ key: text, of: key ?? [] });
+      if (text !== undefined) keys.push(text);
       else if (!holds.open) {
         holds.open = true;
         changed = true;
       }
     }
-    for (const { key: name, of } of keys) {
+    for (const name of keys) {
       const items = holds.lists.get(name) ?? new Map<string, Text>();
       const { size } = items;
-      if (!holds.lists.has(name)) {
-        holds.lists.set(name, items);
-        changed = true;
-      }
+      holds.lists.set(name, items);
       const add = (item: Text): void => {
         const free = freed(item);
         const id = textKey(free);
         if (!items.has(id)) items.set(id, free);
       };
-      const conditions = conditionsOf(of);
       for (const way of list) {
-        if (!canHold([...conditions, ...conditionsOf(way)])) continue;
         const { before, items: own } = listParts(way);
         if (before.length > 0) for (const item of this.copied(before, group)) add(item);
         for (const item of own) for (const one of this.copied(item, group)) add(one);

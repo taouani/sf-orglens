@@ -17,7 +17,9 @@
   [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in point 3: a list is kept as at most 16
   forms of texts, and as at most 1,024 texts of one form, as a list that a loop fills with a field of each record; and
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 3: a loop is read again where a later
-  round finds more items in a list
+  round finds more items in a list; and
+  [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in its last consequence but one: a
+  list that a variable of a class keeps is followed
 
 ## Context
 

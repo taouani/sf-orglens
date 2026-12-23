@@ -150,6 +150,48 @@ describe('a list or a set that a variable of a class holds', () => {
     });
   });
 
+  it('holds what comes round through several variables, whichever of them is read', () => {
+    const circle = [
+      'List<String> first = new List<String>();',
+      'List<String> second = new List<String>();',
+      'List<String> third = new List<String>();',
+      'void one() { first.addAll(second); }',
+      'void two() { second.addAll(third); }',
+      "void three() { third.addAll(first); third.add('Red__c'); }",
+    ];
+    for (const name of ['first', 'second', 'third']) {
+      expect(fieldsRead([...circle, read('only', name)])).toEqual({ only: ['red'] });
+    }
+  });
+
+  it('holds what a copy takes from a variable that nothing else reads, and that it is not known where that is not', () => {
+    expect(
+      fieldsRead([
+        "Set<String> from = new Set<String>{ 'Red__c' };",
+        'List<String> copy = new List<String>(from);',
+        // A list that no code fills, and one that no code makes.
+        'List<String> empty = new List<String>();',
+        'List<String> never;',
+        "List<String> ofempty = new List<String>{ 'Blue__c' };",
+        "List<String> ofnever = new List<String>{ 'Grey__c' };",
+        'void take() { ofempty.addAll(empty); ofnever.addAll(never); }',
+        // A key that is not known opens every list of the map, also for a copy of one.
+        `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Green__c' } };`,
+        "void put(Swatch__c s) { lists.put(s.Name, new List<String>{ 'Red__c' }); }",
+        "Set<String> oflist = new Set<String>(lists.get('a'));",
+        read('copied', 'copy'),
+        read('withempty', 'ofempty'),
+        read('withnever', 'ofnever'),
+        read('withlist', 'oflist'),
+      ]),
+    ).toEqual({
+      copied: ['red'],
+      withempty: [NOT_KNOWN, 'blue'],
+      withnever: [NOT_KNOWN, 'grey'],
+      withlist: [NOT_KNOWN, 'green'],
+    });
+  });
+
   it('is filled by its name with the class in front too, but not by that of a variable that hides the class', () => {
     expect(
       fieldsRead([
@@ -174,6 +216,52 @@ describe('a list or a set that a variable of a class holds', () => {
     ];
     // The list of another object of that name: which one is not told apart, so neither is followed.
     expect(fieldsRead(hides)).toEqual({ ofheld: [NOT_KNOWN] });
+  });
+
+  it('is known whatever the order in which the code stands: a copy, a key, a name in parts', () => {
+    expect(
+      fieldsRead([
+        read('ofcopy', 'copy'),
+        'List<String> copy = new List<String>(other);',
+        "List<String> other = new List<String>{ 'Red__c' };",
+        read('ofkey', 'bykey'),
+        "List<String> bykey = new List<String>(lists.get('c'));",
+        `${MAP} lists = new ${MAP}();`,
+        "Set<String> kinds = new Set<String>{ 'c' };",
+        "void fill() { for (String kind : kinds) lists.put(kind, new List<String>{ 'Blue__c' }); }",
+        read('ofparts', 'parts'),
+        'List<String> parts = new List<String>();',
+        "void part() { for (String one : halves) parts.add(one + '__c'); }",
+        "List<String> halves = new List<String>{ 'Grey' };",
+      ]),
+    ).toEqual({ ofcopy: ['red'], ofkey: ['blue'], ofparts: ['grey'] });
+  });
+
+  it('says once what a query names of it: the method, and not its calls', () => {
+    expect(
+      fieldsRead([
+        "List<String> all = new List<String>{ 'Red__c' };",
+        "void ask(String more) { Database.query('SELECT ' + more + ', ' + String.join(all, ',') + ' FROM Swatch__c'); }",
+        "void go() { ask('Blue__c'); }",
+      ]),
+    ).toEqual({ ask: ['red'], go: ['blue'] });
+  });
+
+  it('is not known in the value of a constant, and where methods that call each other fill it', () => {
+    expect(
+      fieldsRead([
+        "static List<String> names = new List<String>{ 'Red__c' };",
+        "static String text() { return 'SELECT ' + String.join(names, ',') + ' FROM Swatch__c'; }",
+        'static final String TEXT = text();',
+        'void constant() { Database.query(TEXT); }',
+        'void called() { Database.query(text()); }',
+        'static List<String> all = new List<String>();',
+        'static void one(List<String> into, String name) { into.add(name); two(name); }',
+        "static void two(String name) { if (name != 'Blue__c') one(all, 'Blue__c'); }",
+        "void go() { one(all, 'Red__c'); }",
+        read('ofall', 'all'),
+      ]),
+    ).toEqual({ constant: [NOT_KNOWN], called: ['red'], ofall: [NOT_KNOWN] });
   });
 
   it('keeps an item that a member takes out, since another member can run before', () => {
@@ -231,19 +319,78 @@ describe('a list or a set that a variable of a class holds', () => {
       asked: ['blue', 'green', 'grey', 'red'],
     });
   });
+
+  it('says that there are others where it holds more than are followed', () => {
+    const many = (start: number, more: number): string =>
+      `void put${String(start)}() { all.addAll(new List<String>{ ${Array.from({ length: more }, (_, at) => `'F${String(start + at)}'`).join(', ')} }); }`;
+    const members = (more: number): string[] => [
+      "List<String> all = new List<String>{ 'Red__c' };",
+      ...[0, 1000, 2000].map((start) => many(start, more)),
+      query('used', 'all'),
+    ];
+    expect(fieldsRead(members(600))).toEqual({ used: ['red'] });
+    expect(fieldsRead(members(700))).toEqual({ used: [NOT_KNOWN, 'red'] });
+  });
 });
 
 describe('a map of texts to lists that a variable of a class holds', () => {
+  it('holds the keys that another variable holds, and gives a call nothing for a key that no code gives a list', () => {
+    expect(
+      fieldsRead([
+        `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } };`,
+        "Set<String> kinds = new Set<String>{ 'c', 'd' };",
+        "void fill() { for (String kind : kinds) lists.put(kind, new List<String>{ 'Blue__c' }); }",
+        read('ofc', "lists.get('c')"),
+        'void use(Swatch__c s, String key) { for (String name : lists.get(key)) s.get(name); }',
+        "void ofa(Swatch__c s) { use(s, 'a'); }",
+        "void ofb(Swatch__c s) { use(s, 'b'); }",
+        "void ask(String key) { Database.query('SELECT ' + String.join(lists.get(key), ',') + ' FROM Swatch__c'); }",
+        "void queriesa() { ask('a'); }",
+        "void queriesb() { ask('b'); }",
+        // As of a map of the member, a key that the member writes itself and that gives no list is not said to be one.
+        read('written', "lists.get('b')"),
+      ]),
+    ).toEqual({ ofa: ['red'], queriesa: ['red'], ofc: ['blue'], written: [NOT_KNOWN] });
+  });
+
+  it('holds under a key only what can go with it', () => {
+    expect(
+      fieldsRead([
+        `${MAP} lists = new ${MAP}();`,
+        // Nothing calls it, and yet a kind that gives the one key does not give the other name.
+        'void put(String kind) {',
+        "    String key = kind == 'warm' ? 'a' : 'b';",
+        "    String name = kind == 'warm' ? 'Red__c' : 'Blue__c';",
+        '    lists.put(key, new List<String>{ name });',
+        '}',
+        read('ofa', "lists.get('a')"),
+        read('ofb', "lists.get('b')"),
+      ]),
+    ).toEqual({ ofa: ['red'], ofb: ['blue'] });
+    // Nothing that a key without a list would give is put into another list.
+    expect(
+      fieldsRead([
+        `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Blue' } };`,
+        "List<String> all = new List<String>{ 'Red__c' };",
+        "void put() { for (String one : lists.get('b')) all.add(one + '__c'); }",
+        read('ofall', 'all'),
+      ]),
+    ).toEqual({ ofall: ['red'] });
+  });
+
   it('holds under each key what the members of the class put there', () => {
     expect(
       fieldsRead([
         `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' }, 'b' => new List<String>() };`,
         `static ${MAP} later;`,
         "void add() { lists.get('b').add('Blue__c'); lists.get('a').addAll(new List<String>{ 'Grey__c' }); }",
+        "List<String> other = new List<String>{ 'Grey__c' };",
+        "void copy() { lists.get('b').addAll(other); }",
         "void give() { lists.put('c', new List<String>{ 'Green__c' }); lists.put('d', new List<String>(lists.get('c'))); }",
         `static void start() { if (later == null) later = new ${MAP}(); later.put('a', new List<String>{ 'Blue__c' }); }`,
         read('ofa', "lists.get('a')"),
         read('ofb', "lists.get('b')"),
+        read('ofother', 'other'),
         read('ofc', "this.lists.get('c')"),
         read('ofd', "lists.get('d')"),
         read('oflater', "later.get('a')"),
@@ -251,7 +398,8 @@ describe('a map of texts to lists that a variable of a class holds', () => {
       ]),
     ).toEqual({
       ofa: ['grey', 'red'],
-      ofb: ['blue'],
+      ofb: ['blue', 'grey'],
+      ofother: ['grey'],
       ofc: ['green'],
       ofd: ['green'],
       oflater: ['blue'],
@@ -273,6 +421,24 @@ describe('a map of texts to lists that a variable of a class holds', () => {
         "void fill() { put('a', 'Grey__c'); }",
       ]),
     ).toEqual({ go: ['grey', 'red'], two: ['blue'], any: [NOT_KNOWN] });
+  });
+
+  it('gives each way of a text the list of the key that the way is made for', () => {
+    expect(
+      fieldsRead([
+        `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' }, 'b' => new List<String>{ 'Blue__c' } };`,
+        'void ask(String key) {',
+        "    String text = key == 'a'",
+        "        ? 'SELECT ' + String.join(lists.get(key), ',') + ' FROM Swatch__c'",
+        "        : 'SELECT Name, ' + String.join(lists.get(key), ',') + ' FROM Swatch__c';",
+        '    Database.query(text);',
+        '}',
+        "void go(Boolean warm) { ask(warm ? 'a' : 'b'); }",
+        "void show(String key) { Database.query('SELECT ' + String.join(lists.get(key), ',') + ' FROM Swatch__c'); }",
+        "void one(Boolean warm) { show(warm ? 'a' : 'b'); }",
+        'void two() { one(true); }',
+      ]),
+    ).toEqual({ go: ['blue', 'red'], one: ['red'] });
   });
 
   it('is filled by a method that it is handed to, with the names that records of custom metadata hold', () => {
@@ -332,6 +498,9 @@ describe('a variable of a class that other code can fill', () => {
         "void out() { List<String> one = removed.remove('a'); one.add('Blue__c'); removed.put('a', one); }",
         "List<String> changed = new List<String>{ 'Red__c' };",
         "void change() { changed[0] = 'Blue__c'; }",
+        "List<String> other = new List<String>{ 'Red__c' };",
+        'Sorter me() { return this; }',
+        "void give() { me().other = new List<String>{ 'Blue__c' }; }",
         read('ofnamed', 'named'),
         read('ofgiven', 'given'),
         read('oftaken', 'taken'),
@@ -339,6 +508,7 @@ describe('a variable of a class that other code can fill', () => {
         read('oflists', "lists.get('a')"),
         read('ofremoved', "removed.get('a')"),
         read('ofchanged', 'changed'),
+        read('ofother', 'other'),
       ]),
     ).toEqual({
       ofnamed: [NOT_KNOWN],
@@ -348,6 +518,7 @@ describe('a variable of a class that other code can fill', () => {
       oflists: [NOT_KNOWN],
       ofremoved: [NOT_KNOWN],
       ofchanged: [NOT_KNOWN],
+      ofother: [NOT_KNOWN],
     });
   });
 

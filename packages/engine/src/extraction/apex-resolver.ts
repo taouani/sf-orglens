@@ -1228,8 +1228,7 @@ function listsLetGo(
       return true;
     }
     const named = mapNamed(expr.target);
-    const takes = own !== undefined && named !== undefined && method === 'remove';
-    if ((method === 'get' || takes) && expr.args.length === 1) {
+    if (method === 'get' && expr.args.length === 1) {
       if (named === undefined) {
         // `(flag ? fields : other).get(key)`, `((Map<String, List<String>>) fields).get(key)`, or a `get` of anything
         // else, which can keep its argument.
@@ -1241,8 +1240,7 @@ function listsLetGo(
       use(expr.args[0], 'read');
       return true;
     }
-    const clears = own !== undefined && method === 'clear' && expr.args.length === 0;
-    if (named === undefined || !(clears || READS_A_MAP.get(method) === expr.args.length)) return false;
+    if (named === undefined || READS_A_MAP.get(method) !== expr.args.length) return false;
     for (const arg of expr.args) use(arg, 'read');
     return true;
   };
@@ -7931,7 +7929,6 @@ class Resolver implements ApexResolver {
    * variable of a member (decision records 0180, 0217 and 0231). `undefined` for any other.
    */
   private heldVar(member: VarInfo): HeldVar | undefined {
-    if (member.field === undefined) return undefined;
     const { unit } = member.owner;
     let all = this.heldVars.get(unit);
     if (all === undefined) {
@@ -8145,7 +8142,7 @@ class Resolver implements ApexResolver {
   private giveHeld(held: HeldVar, value: Value, at: Name | undefined): void {
     if (isNull(value.type)) return;
     if (!held.map) this.put(held, undefined, value.list, at);
-    else if (value.pairs === undefined || value.start !== undefined) this.putNotKnown(held, at);
+    else if (value.pairs === undefined) this.putNotKnown(held, at);
     else for (const [key, list] of value.pairs) this.put(held, [keyText(key)], list, at);
   }
 

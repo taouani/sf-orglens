@@ -253,25 +253,27 @@ packages/cli   the `orglens` binary                            imports only `@sf
   path or a key that several rounds build, as `path += part + '.'` does, holds a part that is not known. A name of a
   text that is no query, where another text of the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED`
   (`namesNotRead`, decision record 0232). A key that is a parameter is followed only where it is the only key the method
-  uses. A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not
-  known. What a method of the snapshot does with a text it is handed as a `String` is read again at each call of it,
-  with the text the call gives, and the call reports the names its own characters make (decision record 0091). Of a
-  query or a search it reports what the method does not report itself, each name with how the query runs and each
-  warning, which the analysis asks of the method (`sayingOf`, decision record 0234). A method that only calls of the
-  snapshot reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of
-  what it does not know itself; a method that calls itself, also through others, keeps what it says. A call on a value
-  reaches no static
-  method, a call of no known class reaches a private one only from code of the same outermost class, unless it is
-  `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where one extends
-  or implements a type of that name or has that name (decision record 0156). A text that a method makes or gives back
-  in a way of a condition on a `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of
-  literal texts, `equals`, `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of
-  values whose conditions rule each other out, and a call reads such a text unless an argument that is every text it
-  can be, a literal text, `null` or such a constant, rules the conditions out. A variable does only where it is declared
-  with such a value and never assigned again (decision record 0230), since any other can be `null` or a text a loop
-  builds, and a `catch` runs under the conditions around its `try` (decision record 0170). A condition moves to the
-  calls of the caller only where the argument is a parameter of the caller, or a variable declared with it and never
-  assigned again (`shown`). A
+  uses. A list of texts, or a map of texts to such lists, that a variable of a class keeps holds every item that the
+  code of the file of the class puts in it, in whatever order its members run, where only that code changes it, in the
+  ways that are followed of a list of a member: no property, not `global`, and no annotation but `@TestVisible`
+  (`heldVar`, `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). A part that is not known is a
+  `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
+  snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
+  and the call reports the names its own characters make (decision record 0091). Of a query or a search it reports what
+  the method does not report itself, each name with how the query runs and each warning, which the analysis asks of the
+  method (`sayingOf`, decision record 0234). A method that only calls of the snapshot reach, and no call on a value of
+  no known class can reach, says nothing of such a parameter, but still of what it does not know itself; a method that
+  calls itself, also through others, keeps what it says. A call on a value reaches no static method, a call of no known
+  class reaches a private one only from code of the same outermost class, unless it is `@TestVisible`, and a value of a
+  type the resolver does not find is of a class of the snapshot only where one extends or implements a type of that name
+  or has that name (decision record 0156). A text that a method makes or gives back in a way of a condition on a
+  `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`,
+  `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of values whose conditions
+  rule each other out, and a call reads such a text unless an argument that is every text it can be, a literal text,
+  `null` or such a constant, rules the conditions out. A variable does only where it is declared with such a value and
+  never assigned again (decision record 0230), since any other can be `null` or a text a loop builds, and a `catch` runs
+  under the conditions around its `try` (decision record 0170). A condition moves to the calls of the caller only where
+  the argument is a parameter of the caller, or a variable declared with it and never assigned again (`shown`). A
   `Boolean` parameter the method never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with
   `true`, `false` or a constant of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such
   a constant chooses the ways of what the method gives back and, where the method has a `String` parameter, of what it
