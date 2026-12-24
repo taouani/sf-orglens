@@ -1390,9 +1390,13 @@ describe('what goes wrong in one component', () => {
       {
         severity: 'error',
         code: 'KEY_COLLISION',
-        message: `"Invoice__c.Amount__c" (objects/Invoice__c/fields/Amount__c.field-meta.xml) and "Invoice__c.AMOUNT__c" (${second}) have the same key ${amount.key}. The first one is kept.`,
+        message: `"Invoice__c.Amount__c" (objects/Invoice__c/fields/Amount__c.field-meta.xml) has the same key ${amount.key} as "Invoice__c.AMOUNT__c" (${second}), which is kept.`,
         componentKey: amount.key,
-        details: { kept: 'Invoice__c.AMOUNT__c', dropped: 'Invoice__c.Amount__c' },
+        details: {
+          kept: 'Invoice__c.AMOUNT__c',
+          dropped: 'Invoice__c.Amount__c',
+          droppedIn: 'objects/Invoice__c/fields/Amount__c.field-meta.xml',
+        },
       },
     ]);
     expect(analyseSource(source.tree, [...source.listed].reverse())).toEqual(analysis);

@@ -864,7 +864,7 @@ describe('small flows that are written here', () => {
     ]);
     expect(messages(analysis)).toEqual([
       `${FILE}, line 12: an element "decisions" has no name.`,
-      `"F.twice" (${FILE}) and "F.Twice" (${FILE}) have the same key Flow:f#element:twice. The first one is kept.`,
+      `"F.twice" (${FILE}) has the same key Flow:f#element:twice as "F.Twice" (${FILE}), which is kept.`,
       `${FILE}, line 10: a merge field in "text" holds "Nope.Amount__c", and the flow has no resource "Nope". It is not read.`,
       `${FILE}, line 10: a merge field in "text" holds "$Record.Bad Name", which is not read as a name.`,
       `${FILE}, line 10: a merge field in "text" is not closed. Nothing is read of it.`,
