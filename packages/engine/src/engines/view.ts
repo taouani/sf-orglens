@@ -107,15 +107,7 @@ function elementOf(document: XmlDocument, element: XmlElement, secret = false): 
   const { line } = document.place(element.start);
   const name = element.local;
   if (element.children.length > 0) {
-    const secrets = new Set(
-      NAMED_BY.filter(([named]) => namesSecret(textOf(childOf(element, named)) ?? '')).map(([, value]) => value),
-    );
-    return {
-      name,
-      line,
-      value: null,
-      elements: element.children.map((child) => elementOf(document, child, secret || secrets.has(child.local))),
-    };
+    return { name, line, value: null, elements: elementsOf(document, element, new Set(), secret) };
   }
   if (isNil(element)) return { name, line, value: null, elements: [] };
   const value = element.text?.value ?? '';
@@ -123,13 +115,23 @@ function elementOf(document: XmlDocument, element: XmlElement, secret = false): 
   return { name, line, value: masked && value.trim() !== '' ? REDACTED : value, elements: [] };
 }
 
-/** The elements of an element without those of the given names. */
-export const elementsOf = (
+/**
+ * The elements of an element without those of the given names. An element that names a secret can be one that is shown
+ * alone, such as a constant of a flow, so it is asked here, for the elements in it.
+ */
+export function elementsOf(
   document: XmlDocument,
   element: XmlElement,
   without: ReadonlySet<string> = new Set(),
-): ShownElement[] =>
-  element.children.filter((child) => !without.has(child.local)).map((child) => elementOf(document, child));
+  secret = false,
+): ShownElement[] {
+  const secrets = new Set(
+    NAMED_BY.filter(([named]) => namesSecret(textOf(childOf(element, named)) ?? '')).map(([, value]) => value),
+  );
+  return element.children
+    .filter((child) => !without.has(child.local))
+    .map((child) => elementOf(document, child, secret || secrets.has(child.local)));
+}
 
 /** A view of a component of which nothing but its files can be shown. */
 export const nothingOf = (path: string | null, files: readonly string[], notShown: NotShown): ComponentView => ({
