@@ -143,6 +143,7 @@ export interface ImpactOptions {
 interface ImpactWay {
   readonly to: ComponentKey;
   readonly kind: GraphEdge['kind'];
+  readonly via: string | null;
 }
 
 export interface ImpactWalk {
@@ -646,7 +647,7 @@ export function walkImpact(
     ...placeOf(edge),
   });
 
-  // The references of the ways, read once, and each way once for each component and kind.
+  // The references of the ways, read once, and each way once for each component, kind and `via`.
   const waysLinks = [...waysOf.values()].flat();
   const waysEdges = graph.edges(waysLinks);
   const ways = new Map<ComponentKey, ImpactWay[]>();
@@ -654,11 +655,17 @@ export function walkImpact(
     const edge = waysEdges[at];
     if (edge === undefined || edge.toId === null) return;
     const from = keyOf(link.fromId);
-    const way = { to: keyOf(edge.toId), kind: edge.kind };
+    const way = { to: keyOf(edge.toId), kind: edge.kind, via: edge.via };
     const listed = ways.get(from) ?? [];
-    if (!listed.some((one) => one.to === way.to && one.kind === way.kind)) ways.set(from, [...listed, way]);
+    if (!listed.some((one) => one.to === way.to && one.kind === way.kind && one.via === way.via)) {
+      ways.set(from, [...listed, way]);
+    }
   });
-  for (const list of ways.values()) list.sort((a, b) => compareText(a.to, b.to) || compareText(a.kind, b.kind));
+  for (const list of ways.values()) {
+    list.sort(
+      (a, b) => compareText(a.to, b.to) || compareText(a.kind, b.kind) || compareText(a.via ?? '', b.via ?? ''),
+    );
+  }
 
   const results: ImpactResult[] = [];
   const begins: ComponentKey[] = [];

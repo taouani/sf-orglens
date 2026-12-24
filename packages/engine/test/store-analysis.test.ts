@@ -417,7 +417,11 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
   it('gives back the references at many components at once: first their ends, then the rest of those asked for', () => {
     const store = open();
     const id = snapshot(store);
-    const written = project();
+    // The reference to the name of an account says how it names it.
+    const written = project().map((one) => ({
+      ...one,
+      references: one.references.map((ref) => (ref.to === ACCOUNT_NAME ? { ...ref, attrs: { via: 'lookup' } } : ref)),
+    }));
     writeAnalysis(store, id, analysisOf(written));
     const graph = sqlGraph(store, id);
     const idOf = (componentKey: ComponentKey): number => graph.find(componentKey)?.id ?? 0;
@@ -448,7 +452,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
         .sort(),
     );
     expect(whole([...to].reverse())).toEqual(whole(to).reverse());
-    // An edge is the reference without its keys and its attributes, and with the type of its target.
+    // An edge is the reference without its keys, with the type of its target, and of its attributes only how it names it.
     expect(whole(graph.linksTo([idOf(ACCOUNT_NAME)]))).toEqual([
       {
         fromId: idOf(TOTAL),
@@ -459,9 +463,11 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
         origin: 'parser:formula',
         confidence: 'confirmed',
         resolution: 'external',
+        via: 'lookup',
         location: { file: TOTAL_FILE, line: 7, column: 31 },
       },
     ]);
+    expect(whole(graph.linksTo([idOf(AMOUNT)])).map(({ via }) => via)).toEqual([null, null, null]);
 
     const from = whole(graph.linksFrom([idOf(TOTAL), idOf(RULE), idOf(INVOICE)]));
     expect(sorted(from)).toEqual(
