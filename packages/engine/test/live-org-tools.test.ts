@@ -179,7 +179,7 @@ describe('what a step of the live-org workflow may print', () => {
     const hidden = 'A line is not shown here, because it holds a word of the settings of the login.';
     expect(printed).toEqual(['Deployed: 12 of 12.', hidden, hidden, hidden, hidden, hidden]);
     expect(log.lines).toEqual(printed);
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
   });
 
   it('does not lose every line to an everyday word in a user name or to a short word', () => {
@@ -1605,7 +1605,7 @@ describe('deploying the fixture project', () => {
   it('sends the whole project as one deploy without tests, and says how it went', async () => {
     const { log, text } = collected();
     await deployFixture(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(text().replace(/after \d+ seconds/g, 'after N seconds')).toBe(
       [
         'The deploy of the fixture project ended as Succeeded after N seconds.',
@@ -1646,7 +1646,7 @@ describe('deploying the fixture project', () => {
 
     const { log, text } = collected();
     await deployFixture(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const sent = metadata.deploys[0]?.texts ?? new Map<string, string>();
     expect(sent.get('workflows/Invoice__c.workflow')).toBe(inProject.replace(MADE_UP_USER, USERNAME));
     for (const deploy of metadata.deploys) {
@@ -1678,7 +1678,7 @@ describe('deploying the fixture project', () => {
     // The project, to hold the draft against the version the project sends as active.
     const { log } = collected();
     await deployFixture(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(metadata.deploys).toHaveLength(2);
     const project = metadata.deploys[1];
     expect(draft?.texts.get('package.xml')).toBe(
@@ -1905,7 +1905,7 @@ describe('deploying the fixture project', () => {
     metadata.pollsBeforeDone = 3;
     const { log, text } = collected();
     await deployFixture(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const asked = ['deploy', 'checkDeployStatus', 'checkDeployStatus', 'checkDeployStatus', 'checkDeployStatus'];
     expect(metadata.calls.map((call) => call.operation)).toEqual(asked);
     expect(text()).toContain('The fixture project is in the test org.');
@@ -1929,7 +1929,7 @@ describe('deploying the fixture project', () => {
     const asked = stateUnavailable((count) => count <= 4);
     const { log, text } = collected();
     await deployFixture(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // Four times in vain and once with an answer.
     expect(asked()).toBe(5);
     expect(text()).toContain('The deploy of the fixture project ended as Succeeded');
@@ -2411,7 +2411,7 @@ describe('validating the changes of the history', () => {
     metadata.problemsOf = answers;
     const { log, text } = collected();
     await validateChanges(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(metadata.deploys).toHaveLength(42);
     for (const deploy of metadata.deploys) {
       expect(deploy.options).toEqual({
@@ -2610,7 +2610,7 @@ describe('validating the changes of the history', () => {
     };
     const { log, text } = collected();
     await validateChanges(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(text().split('\n').slice(-3)).toEqual([
       expect.stringMatching(/^Validations as the key says: 40 of 42, in \d+ minutes\.$/) as string,
       'As an earlier run showed: 15 and 38. Salesforce would refuse them whatever refers to them, which the key does not say.',
@@ -2892,7 +2892,7 @@ describe('measuring how the test org hands out access', () => {
     ]);
     const { log, text } = collected();
     await measureAccess(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
 
     // Retrieve 1 asks for the access components of the fixture project, retrieve 2 for all of the four types and for
     // every component of the types they give access to that the org lists.
@@ -3260,7 +3260,7 @@ describe('measuring which dates of change the test org moves', () => {
     movingOrg();
     const { log, text } = collected();
     await measureDates(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
 
     // Two deploys of the same components, made and without tests: changed, and as the repository holds them.
     expect(metadata.deploys).toHaveLength(2);
@@ -3552,7 +3552,7 @@ describe('measuring which dates of change the test org moves', () => {
     movingOrg(true);
     const { log, text } = collected();
     await measureDates(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const lines = shown(text());
     expect(lines).toContain(
       'Of the components Salesforce accepted, 0 are new in the org, 0 were changed, and 26 were as they are.',
@@ -3951,7 +3951,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     // The workspace with the files of the org is gone.
     expect(readdirSync(tmp)).toEqual([]);
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
       'Components: 189 listed by the org, 189 of them retrieved, 0 retrieved that the org had not listed, 0 of a package with a namespace.',
     );
@@ -4122,7 +4122,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const lines = output.split('\n');
     const ids = lines.indexOf('The rows of the Dependency API, by what the id of each end is the id of');
     const head = lines.indexOf(
@@ -4235,7 +4235,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
       'Rows with an end that is no component the org listed: 3. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
@@ -4251,7 +4251,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const lines = output.split('\n');
     const head = lines.indexOf(
       'The entries of Phase 3 of the answer key of the fixture project in the rows of the Dependency API',
@@ -4424,7 +4424,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(ofFlow.length).toBeGreaterThan(5);
     // The rows of the active version are compared, as those of the one version were above, and those of the draft
     // are counted. With the ids of the versions, the reading in parts asks for the rows of each version by its id.
@@ -4457,7 +4457,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain('- warning FLOW_VERSIONS_NOT_READ: 1 observation');
     const lines = output.split('\n');
     const at = lines.indexOf(CROSS_CHECK);
@@ -4508,7 +4508,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
       'Rows compared: 375, which are 375 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
@@ -4531,7 +4531,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
       'Rows compared: 375, which are 375 pairs of components. The analysis has 360 of them, has 7 as a reference to a part of the object Salesforce names, does not read 4 that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, has 0 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 0 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 0 from a flow to an object that a lookup of several objects can lead to, counts apart 0 from a knowledge article type to its record page, counts apart 0 to an object behind a relationship that it did not follow, and missed 0.',
     );
@@ -4566,7 +4566,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toMatch(
       /^Read once more with every answer cut off at 30 rows: \d+ requests, \d+ rows, and the engine calls the reading partial\. Queries counted as cut off: \d+\. Of them, still at that number of rows with no smaller part to ask for: \d+, and with an answer that lacks a row another query gave: 0\. Queries that failed: [1-9]\d* \(MALFORMED_QUERY\)\. Queries asked again per component, for more components than one query names: 0\. As the org gave them, before one was cut off: Answers in one page: \d+\. Of them, 0 answers said that they hold more rows than they gave \(totalSize\)\.$/m,
     );
@@ -4997,7 +4997,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       /^Read once more with every answer cut off at 30 rows: \d+ requests, \d+ rows, and the engine calls the reading whole\. Queries counted as cut off: 0\. /,
     );
     expect(lines.at(-1)).toBe('The parts give the same rows as the reading just before.');
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // The reading after the snapshot is the queries from the second one for every row up to the third.
     const starts = dependencies.queries.flatMap((soql, at) => (everyRow(soql) ? [at] : []));
     expect(starts).toHaveLength(3);
@@ -5018,7 +5018,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output.split('\n').at(-1)).toBe('The org holds fewer than 30 rows, so reading them in parts was not tried.');
     // The snapshot and the reading as it does it asked for every row, and per type. No part of a type was asked.
     expect(dependencies.queries.filter(everyRow)).toHaveLength(2);
@@ -5157,7 +5157,7 @@ describe('reading an org that holds more than the fixture project', () => {
     await readOrg(log, { env: environment() });
     const output = text();
     // The fixture project is whole in the snapshot. What the org holds beside it and does not hand out is a warning.
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output.split('\n').at(-1)).toBe(
       '::warning::The snapshot of the test org is not complete, and the fixture project is whole in it. The observations above say what is missing.',
     );
@@ -5709,7 +5709,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // The rows are read by the reader of the engine. It asks a small org for every row, then for the rows of each
     // of the 17 types it knows to refer, and for the rest (decision record 0069).
     expect(output).toContain('The reader of the engine sent 19 requests.');
@@ -5855,7 +5855,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment(), pollMs: 5 });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(asked).toContain(
       'SELECT Id, DeveloperName, NamespacePrefix, ActiveVersionId, LatestVersionId FROM FlowDefinition',
     );
@@ -5910,7 +5910,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // A query that asks for no prefix of a package is asked once.
     expect(asked.filter((soql) => soql.endsWith(' FROM Flow'))).toHaveLength(1);
     expect(output).toContain('ApexTrigger 1, FlowDefinition failed (INVALID_TYPE), Flow failed (INVALID_FIELD).');
@@ -5943,7 +5943,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain('ApexTrigger 1, FlowDefinition failed (INVALID_TYPE), Flow 7.');
     // No flow has a name, so no flow of the fixture project is found. A version says by its state whether it is
     // the active one.
@@ -5974,7 +5974,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain('ApexTrigger 1, FlowDefinition 5, Flow failed (INVALID_FIELD).');
     // A flow names its active and its latest version, so a row with one of the two ids is still given to the flow.
     expect(aboutFlows(output)).toEqual([
@@ -6052,7 +6052,7 @@ describe('asking the org what Salesforce knows about references', () => {
       const { log, text } = collected();
       await probeOrg(log, { env: environment(), pollMs: 2, ...options });
       const output = text();
-      expect(log.failed).toBe(false);
+      expect(log.failed ? log.lines : []).toEqual([]);
       expectNothingForeign(output);
       return { lines: aboutVersions(output), output };
     };
@@ -6304,7 +6304,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // Only classes with a name of the fixture project are asked for. One of them is of a package.
     expect(asked.filter((soql) => soql.includes('SymbolTable FROM ApexClass'))).toEqual([
       expect.stringMatching(/ FROM ApexClass WHERE Name IN \('[A-Za-z]+'(, '[A-Za-z]+'){35}\)$/),
@@ -6344,7 +6344,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
       'The query for the classes by their names failed (MALFORMED_QUERY). Every class of the org is asked for.',
     );
@@ -6365,7 +6365,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // The pair of types that is at the limit cannot be asked for per component here: this tool takes no
     // snapshot, so it has no ids the org listed. What is behind the limit elsewhere is found: beside the 2,000
     // rows of the pair, the 30 rows to the other type of target and 7 of the 12 rows of the small org. The
@@ -6440,7 +6440,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // The query for every row, one for each type that is known to refer, and one for the rest.
     expect(asked.filter((soql) => soql.includes('FROM MetadataComponentDependency'))).toHaveLength(19);
     expect(output).toContain(
@@ -6508,7 +6508,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(asked).toContain(
       'SELECT Id, DeveloperName, NamespacePrefix, TableEnumOrId, EntityDefinition.QualifiedApiName FROM CustomField',
     );
@@ -6581,7 +6581,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // First without the prefix of a package, then without the name of the object.
     expect(asked.filter((soql) => soql.endsWith('FROM CustomField'))).toEqual([
       'SELECT Id, DeveloperName, NamespacePrefix, TableEnumOrId, EntityDefinition.QualifiedApiName FROM CustomField',
@@ -6695,7 +6695,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain('CustomField failed (INVALID_TYPE)');
     // Without the object of a field, the row could be about a field of that name of any object.
     expect(output).toContain(
@@ -6719,7 +6719,7 @@ describe('asking the org what Salesforce knows about references', () => {
     const { log, text } = collected();
     await probeOrg(log, { env: environment() });
     const output = text();
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // Six types are asked for by name, each with a pair of types at the limit. The seventh is seen in the sixth
     // answer for every other type, which is at the limit as well and is counted: no such answer is asked for
     // after it. The seventh type is asked for by name all the same, and has a pair of types at the limit too.

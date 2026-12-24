@@ -174,7 +174,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     const { log, text } = collected();
     const tmp = dirs.next();
     await refreshOrg(log, { env: environment(), tmp, pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     // The workspace with the files of the org is gone.
     expect(readdirSync(tmp)).toEqual([]);
     // The components changed, then as the repository holds them, and the org holds the project as it is again.
@@ -456,7 +456,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     deploysSwap();
     const { log, text } = collected();
     await refreshOrg(log, { env: environment(), pollMs: 5 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const lines = shown(text());
     expect(lines).toContain(
       'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 39.',

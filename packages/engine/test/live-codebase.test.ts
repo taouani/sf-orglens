@@ -658,7 +658,7 @@ describe('the step "codebases"', () => {
     const { orgs } = standIns({ removed: 'none' });
     const { log, text } = collected();
     await crossCheckCodebase(log, 'billing-sfdx', stepOptions(orgs));
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(timeless(text()).split('\n').at(-1)).toBe(
       'After N s: the Dev Hub holds no active scratch org of the user it named, so nothing was deleted.',
     );
@@ -709,7 +709,7 @@ describe('the step "codebases"', () => {
       return orgs.remove(session, username);
     };
     await crossCheckCodebase(log, 'billing-sfdx', stepOptions({ ...orgs, remove }));
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(keys).toEqual([null, kept]);
     // The second login worked: the delete was asked for with a session of its own.
     expect(asked.sessions[1]).not.toBe(asked.sessions[0]);
