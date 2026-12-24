@@ -424,6 +424,83 @@ describe('a text that no call can give a method', () => {
     expect(namedBy([...members, either])['use']).toEqual(['swatch', 'swatch.?']);
   });
 
+  it('is said by the method where another use of what it calls takes the text from its calls', () => {
+    const other = ['t.get(s);', "Database.query('SELECT Crest__c FROM Tile__c WHERE ' + s);", ''];
+    for (const body of other) {
+      const { use, far } = namedBy([
+        FIELDS,
+        "List<String> names = new List<String>{ 'a' };",
+        `void help(Tile__c t, String s, ${MAP} m) {
+           Database.query('SELECT ' + String.join(m.get(s), ', ') + ' FROM Swatch__c'); ${body} }`,
+        `void between(Tile__c t, String s, ${MAP} m) { help(t, s, m); }`,
+        'void use(String s) { for (String k : names) help(null, Math.random() < 0.5 ? s : k, fields); }',
+        'void far(String s) { for (String k : names) between(null, Math.random() < 0.5 ? s : k, fields); }',
+        "void go() { use('Swatch__c'); far('Swatch__c'); }",
+      ]);
+      expect(use, body).toContain('swatch.?');
+      expect(far, body).toContain('swatch.?');
+    }
+    // Which object a describe is of can be known only where the method is reported. It is one use all the same.
+    expect(
+      namedBy([
+        "List<String> objects = new List<String>{ 'Swatch__c' };",
+        `void use(String field) {
+           for (String name : objects) Schema.describeSObjects(new String[]{ name })[0].fields.getMap().get(field); }`,
+        "void go() { use('Red__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch.red'], use: ['swatch'] });
+  });
+
+  it('is said by the method where another use of what it calls leaves texts out', () => {
+    const forms = Array.from({ length: 21 }, (_, at) => `more == ${String(at)} ? 'Pale${String(at)}__c' : `).join('');
+    const { use } = namedBy([
+      "List<String> names = new List<String>{ 'a' };",
+      `void help(Tile__c t, String first, List<String> second) {
+         t.get(first); Database.query('SELECT ' + String.join(second, ', ') + ' FROM Swatch__c'); }`,
+      `void use(${MAP} map, Integer more) {
+         String big = ${forms}'Pale__c'; for (String one : names) help(null, big, map.get(one)); }`,
+      `void go() { ${OWN} use(own, 1); }`,
+    ]);
+    expect(use).toContain('swatch.?');
+  });
+
+  it('is not said again by a call that gives the end of a query over the keys of a map of the class', () => {
+    const members = [`${MAP} fields = new ${MAP}{ 'Tile__c' => new List<String>{ 'Brim__c' } };`];
+    const list = "String.join(fields.get(key), ', ')";
+    const each = (body: string): string => `void use(String more) { for (String key : fields.keySet()) { ${body} } }`;
+    const read = `Database.query('SELECT ' + ${list} + ' FROM ' + key + `;
+    for (const [body, given, go, use = ['tile', 'tile.brim']] of [
+      [`${read}' WHERE ' + more);`, 'Crest__c = 1', ['tile.crest']],
+      [`${read}' WHERE ' + more);`, 'Id IN (SELECT Blue__c FROM Swatch__c)', ['swatch', 'swatch.blue']],
+      [`${read}more);`, ' LIMIT 10', undefined],
+      [`${read}more);`, '', undefined],
+      ["read('SELECT ' + " + list + " + ' FROM ' + key + ' WHERE ' + more);", 'Crest__c = 1', ['tile.crest']],
+      [
+        `Search.query('FIND {a} IN ALL FIELDS RETURNING ' + key + '(' + ${list} + ' WHERE ' + more + ')');`,
+        'Crest__c = 1',
+        ['tile.crest'],
+      ],
+      [
+        `fields.get(key); Database.query('SELECT ' + UserInfo.getName() + ' FROM Swatch__c WHERE ' + more);`,
+        'Blue__c = 1',
+        ['swatch.blue'],
+        ['swatch', 'swatch.?'],
+      ],
+      [
+        "fields.get(key); Database.query('SELECT Red__c FROM ' + (Math.random() < 0.5 ? 'Swatch__c' : more));",
+        'Swatch__c',
+        ['swatch'],
+        ['swatch', 'swatch.red'],
+      ],
+    ] as const) {
+      const called = body.startsWith('read') ? ['void read(String text) { Database.query(text); }'] : [];
+      expect(namedBy([...members, ...called, each(body), `void go() { use('${given}'); }`]), body).toEqual({
+        ...(go === undefined ? {} : { go }),
+        use,
+      });
+    }
+  });
+
   it('is said by the call where the keys of a map of the class are known only later', () => {
     const FROM = "' FROM ' + (Math.random() < 0.5 ? key : object)";
     const READ = `void read(String key, String object) { Database.query('SELECT ' + joined(key) + ${FROM}); }`;
@@ -445,6 +522,25 @@ describe('a text that no call can give a method', () => {
     ]) {
       const called = body.startsWith('read') ? [READ] : [];
       expect(namedBy([...members, ...called, use(body)]), body).toEqual({
+        go: ['swatch', 'swatch.?'],
+        use: ['tile', 'tile.brim'],
+      });
+    }
+    // So it is where the call gives a part of the object, in a search, and by the call of a method between the two.
+    const list = "String.join(fields.get(key), ', ')";
+    const from = `Database.query('SELECT ' + ${list} + ' FROM ' + (Math.random() < 0.5 ? key : object + 'tch__c'));`;
+    const search = `Search.query('FIND {a} IN ALL FIELDS RETURNING ' + (Math.random() < 0.5 ? key : object) + '(' + ${list} + ')');`;
+    const between = (go: string): string[] => [
+      ...members.slice(0, -1),
+      'void other(String object) { use(object); }',
+      `void go() { other('${go}'); }`,
+    ];
+    for (const [body, go] of [
+      [from, 'Swa'],
+      [from.replace(" + 'tch__c'", ''), 'Swatch__c'],
+      [search, 'Swatch__c'],
+    ] as const) {
+      expect(namedBy([...between(go), use(body)]), body).toEqual({
         go: ['swatch', 'swatch.?'],
         use: ['tile', 'tile.brim'],
       });

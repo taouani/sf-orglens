@@ -65,18 +65,21 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
    what it puts there, so the calls of the method, which are read before that, know the map and not the key. The method,
    which knows the key, left the names to its calls, which had none to give, and nothing said so. Now each use of a text
    notes, where the method is read for its calls, which parameters stand in it and what is not known there whatever a
-   call gives. Where the method is reported, it says itself that a part is not known that its calls cannot give
-   (`handsOn`). Other uses of what a variable of a class holds lost their names in the same way, and are corrected by it
-   too: `text.removeEnd(one)` with a text `one` that a class keeps, and a map of the method that holds what it was
-   handed and that such a text is the key of. So is a list or a set of keys that the method is handed, as in
-   `for (String name : names)` with `fields.get(name)` in it: no call gives the list of one of its items, which had been
-   taken for the parameter itself (`handedOn`). And so is a key that a method is handed and hands on beside a map of its
-   own that is written with its keys, `see(name, own)`: the map was taken to hold no list of that key, since it did not
-   count the keys it is written with, where the method that is called takes the list. And a call does not say again what
-   the method says itself of a query. A method that goes through the keys of a map of its class knows the list of each
-   key only where it is reported: a query of `fields.get(name)` that takes its object from the key or from what a call
-   gives, `FROM ' + (own ? name : given)`, has a part that is not known until then. Such a text no longer counts as said
-   by the method, so the call says that a field of the object it gives is not known (`keysLater`).
+   call gives. A call of a method stands at one place for everything that the method does with texts, so a use there is
+   told from another by what the called method does, and where (`useOf`). Where the method is reported, it says itself
+   that a part is not known that its calls cannot give (`handsOn`). Other uses of what a variable of a class holds lost
+   their names in the same way, and are corrected by it too: `text.removeEnd(one)` with a text `one` that a class keeps,
+   and a map of the method that holds what it was handed and that such a text is the key of. So is a list or a set of
+   keys that the method is handed, as in `for (String name : names)` with `fields.get(name)` in it: no call gives the
+   list of one of its items, which had been taken for the parameter itself (`handedOn`). And so is a key that a method
+   is handed and hands on beside a map of its own that is written with its keys, `see(name, own)`: the map was taken to
+   hold no list of that key, since it did not count the keys it is written with, where the method that is called takes
+   the list. And a call does not say again what the method says itself of a query. A method that goes through the keys
+   of a map of its class knows the list of each key only where it is reported: a query of `fields.get(name)` that takes
+   its object from the key or from what a call gives, `FROM ' + (own ? name : given)`, has a part that is not known
+   until then. Beside an object of which the call gives characters, the call says that a field is not known, whatever
+   the method says (`isObjectOfCaller`). Beside an object of the method, it leaves that to the method, which says it
+   where it is reported, with the fields that it knows then (`keysLater`).
 
 7. **More ways than are followed.** A value of more than 16 forms is cut (record 0220), and what was kept of it lost its
    conditions: with nine keys and a loop that adds an item to each list, a key went with the lists of others. It now
@@ -106,14 +109,14 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
 ## Consequences
 
 - `extraction-apex-keys.test.ts` holds each of the points, and `extraction-apex-texts.test.ts` points 5 and 7.
-- 7,000 random classes keep names in lists, sets and maps of their class and of their methods, and go through the keys
+- 8,400 random classes keep names in lists, sets and maps of their class and of their methods, and go through the keys
   of those maps in loops: a loop takes the list of its key, adds to it, puts it under another key and hands both on. A
   small interpreter ran each many times. The analysis lost no name that a run reads without saying that some are not
-  known. In about 410 of the classes it says so of a name that the code writes. In about 120 it gives a member a name
+  known. In about 500 of the classes it says so of a name that the code writes. In about 150 it gives a member a name
   that no run gives it: a method uses a variable in a way that none of its calls takes, or a loop goes through a map
-  that is empty then. 26,000 more random programs, of methods that hand an object, a key, a list or a map to each other
+  that is empty then. 40,000 more random programs, of methods that hand an object, a key, a list or a map to each other
   and change what their class keeps, lost no name either.
-- 100 deliberate faults were put into the change one at a time. The tests catch 93. One of the others moves a single
+- 111 deliberate faults were put into the change one at a time. The tests catch 104. One of the others moves a single
   warning in a public codebase, and six change no name and no warning: they keep more conditions or follow more texts
   than are needed, or work the same thing out more than once.
 - In the eight public codebases no reference and no warning moves. Of the four loops there through the keys of such a

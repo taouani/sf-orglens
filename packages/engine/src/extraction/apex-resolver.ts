@@ -1885,7 +1885,7 @@ interface Context {
    * none is.
    */
   readonly cut: Set<string>;
-  readonly whole?: Map<string, Use>;
+  readonly whole?: Map<string, Omit<Use, 'id'>>;
   /** Where a member is worked out for its callers: what its uses of texts leave to them (`Worked.left`). */
   readonly left?: Map<string, LeftToCalls>;
   /** The arguments whose list or map a call filled, until the call was read (`Resolver.fill`). */
@@ -1917,14 +1917,17 @@ interface Context {
    * caller gives, also where a parameter of the caller stands there. `said` is what the method says of the query or the
    * search that is read again: what else stands at the call is the caller's too (decision record 0234). `unread` is set
    * while a text of it is not read as one: who gives characters of it says so, since what it gives is lost with it.
+   * `ofCaller` is set while a text of it is read whose object the caller names and of which the method knows more, but
+   * not beside that object (decision record 0239).
    */
   replay?:
     | {
         readonly at: Pos;
         all: boolean;
         readonly cut?: string | undefined;
-        readonly said?: ReadonlySet<string> | undefined;
+        readonly said?: Said | undefined;
         unread?: boolean;
+        ofCaller?: boolean;
       }
     | undefined;
   /** The checks of the access of the user to an object the member makes, by the folded name of the object. */
@@ -1971,6 +1974,8 @@ type RecordType = Extract<Type, { k: 'record' }>;
 const askedKey = (one: Asked): string => JSON.stringify([foldName(one.field), one.holds, one.ofBoolean, one.param]);
 
 interface Use {
+  /** What the use is, the same wherever its member is worked out or reported (`Resolver.useOf`). */
+  readonly id: number;
   readonly sink: Sink;
   /** The name of the method that takes the text, as `get`, which stands for it where nothing else says where. */
   readonly name: Name;
@@ -1979,7 +1984,17 @@ interface Use {
    * What the member says of a query or a search, and the methods it hands the text to (`Resolver.saying`), asked for
    * where a call reads it again.
    */
-  readonly said?: () => ReadonlySet<string>;
+  readonly said?: () => Said;
+}
+
+/** What a member says of a query or a search that a call of it reads again (`Resolver.saidOf`). */
+interface Said {
+  readonly what: ReadonlySet<string>;
+  /**
+   * Whether the member can know more of the query than the texts that a call reads again: the list of a key that a
+   * variable of a class gives is known only where the member is reported (`Resolver.keysLater`).
+   */
+  readonly more: boolean;
 }
 
 /** Whether the texts of a use hold every text that those of another one hold, each in its place. */
@@ -2016,7 +2031,7 @@ interface Worked {
   readonly puts: readonly Put[];
   /** The uses of texts of which some are left out, by what the use does and where (decision record 0233). */
   readonly cut: ReadonlySet<string>;
-  /** What the uses of texts leave to the calls of the member, by the place of the use (`Resolver.handsOn`). */
+  /** What each use of a text leaves to the calls of the member, by what the use is and where (`Resolver.handsOn`). */
   readonly left: ReadonlyMap<string, LeftToCalls>;
 }
 
@@ -2165,7 +2180,7 @@ class Resolver implements ApexResolver {
    * The members that asked, while they were worked out for their callers, for the list of a key that a variable of a
    * class gives, as in a loop over the keys of a map it holds (decision record 0239). Which keys those are is known
    * where the member is reported: until then the list is a part that is not known, and what the member says of a query
-   * can be more precise than what its texts say (`saidOf`).
+   * can be more precise than what its texts say (`Said`).
    */
   private readonly keysLater = new Set<ComponentKey>();
   private readonly workPath: ComponentKey[] = [];
@@ -2200,6 +2215,8 @@ class Resolver implements ApexResolver {
   private ofJson: Set<ClassInfo> | undefined;
   /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
   private aliases: Map<string, Set<string>> | undefined;
+  /** The numbers of the uses of texts (`useOf`). */
+  private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
   /**
@@ -3922,7 +3939,8 @@ class Resolver implements ApexResolver {
     }
     const { replay } = this.context;
     if (replay === undefined || !samePlace(at, replay.at)) return false;
-    return replay.said === undefined || replay.unread === true ? !replay.all : replay.said.has(what());
+    if (replay.said === undefined || replay.unread === true) return !replay.all;
+    return replay.ofCaller !== true && replay.said.what.has(what());
   }
 
   /**
@@ -7693,7 +7711,7 @@ class Resolver implements ApexResolver {
     const outer = this.textAt;
     this.textAt = sink.at;
     let type: Type | undefined;
-    this.handsOn({ name: sink, slots: [texts] });
+    this.handsOn({ id: this.useOf('text', sink), name: sink, slots: [texts] });
     try {
       type = this.readQuery(texts, kind, binds, sink);
     } finally {
@@ -7754,10 +7772,11 @@ class Resolver implements ApexResolver {
   /** Keeps what a member does with a text that holds a parameter, where the member is worked out for its callers. */
   private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[]): void {
     // Of a query or a search, that was noted before its texts were read (`textQuery`).
-    if (sink.k !== 'text') this.handsOn({ name, slots });
+    const id = this.useOf(sink.k, name);
+    if (sink.k !== 'text') this.handsOn({ id, name, slots });
     this.leftOut({ sink, name, slots });
     if (this.context.uses === undefined || !slots.some((slot) => slot !== undefined && holdsParam(slot))) return;
-    this.keep({ sink, name, slots, ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots) } : {}) });
+    this.keep({ id, sink, name, slots, ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots) } : {}) });
   }
 
   /**
@@ -7765,13 +7784,12 @@ class Resolver implements ApexResolver {
    * reported, the member says itself what the calls cannot give (decision record 0239): what a variable of a class holds
    * is known only there. So a list that the member takes from a map it is handed, by a key that such a variable holds,
    * is one that a call gives where the member is reported, and one of no known key where a call reads the text again.
-   * What one place uses is noted as one: a call of a method that uses two texts stands at one place for both.
    */
-  private handsOn({ name, slots }: Pick<Use, 'name' | 'slots'>): void {
+  private handsOn({ id, name, slots }: Pick<Use, 'id' | 'name' | 'slots'>): void {
     const { left, args, blocked, method } = this.context;
     if (left === undefined && (args === undefined || blocked === undefined || method === undefined)) return;
     const texts = slots.flatMap((slot) => slot ?? []);
-    const key = placeKey(name.at);
+    const key = `${String(id)} ${placeKey(name.at)}`;
     if (left !== undefined) {
       const { params, unknown } = partsLeft(texts);
       const noted = left.get(key) ?? { params: new Set(), unknown: new Set(), cut: false };
@@ -7794,8 +7812,21 @@ class Resolver implements ApexResolver {
     }
   }
 
+  /**
+   * The number of a use: of what a member does at a place itself, or where it calls a method, of what that method does
+   * at a place, `of`. A call stands at one place for every use of the method, so its place does not tell them apart
+   * (decision record 0239). The number hangs on nothing but the code, also where a member is worked out again.
+   */
+  private useOf(what: string | ComponentKey, { at }: Name, of?: Use): number {
+    // A field of a describe is named with its object or by itself, as the object is known.
+    const key = `${what === 'fieldOf' ? 'fieldMap' : what} ${placeKey(at)} ${of === undefined ? '' : String(of.id)}`;
+    const number = this.useNumbers.get(key) ?? this.useNumbers.size;
+    this.useNumbers.set(key, number);
+    return number;
+  }
+
   /** Notes whether some of the texts of a use are left out (decision record 0233), for `sayLeftOut`. */
-  private leftOut(use: Use): void {
+  private leftOut(use: Omit<Use, 'id'>): void {
     const { sink, name, slots } = use;
     const object = sink.k === 'field' || sink.k === 'relationship' ? sink.record.object : undefined;
     const key = JSON.stringify([sink.k, object ?? ('object' in sink ? sink.object : undefined), name]);
@@ -7944,13 +7975,15 @@ class Resolver implements ApexResolver {
           place === undefined ? made : made.map((slot) => (slot === undefined ? undefined : othersAt(slot, place)));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
-        this.handsOn({ name, slots });
+        const id = this.useOf(one.key, use.name, use);
+        this.handsOn({ id, name, slots });
         this.leftOut({ sink, name, slots });
         if (ctx.uses !== undefined) {
           const held = sink.k === 'put' ? this.heldById[sink.variable] : undefined;
           if (held !== undefined) this.put(held, slots[0], slots[1], name);
           else if (slots.some((slot) => slot !== undefined && holdsParam(slot)))
             this.keep({
+              id,
               sink,
               name,
               slots,
@@ -7978,24 +8011,24 @@ class Resolver implements ApexResolver {
   /**
    * What the member that is worked out says of a query or a search, where a call of it reads it again. Where it hands
    * the text on to a method, whose use of it is `of`, what that method says counts too. It is worked out where such a
-   * call asks for it, when what the calls of the member give it is known. Of a member that asked for the list of a key
-   * that is known only where it is reported (`keysLater`), no text with a part that is not known counts: the member can
-   * know the part, and say something else.
+   * call asks for it, when what the calls of the member give it is known.
    */
-  private saidOf(sink: Sink, name: Name, slots: Use['slots'], of?: Use): () => ReadonlySet<string> {
+  private saidOf(sink: Sink, name: Name, slots: Use['slots'], of?: Use): () => Said {
     const own = this.context;
-    let said: ReadonlySet<string> | undefined;
+    let said: Said | undefined;
     return () => {
       if (said !== undefined) return said;
       const outer = this.ctx;
       this.ctx = own;
       try {
-        const all = slots[0] ?? [];
-        const counted = this.keysLater.has(own.from) ? all.filter((text) => !holdsGap(text)) : all;
-        const beside = this.sayingOf(counted, name, (texts, at) => {
+        const beside = this.sayingOf(slots[0] ?? [], name, (texts, at) => {
           this.readSink(sink, at, [texts]);
         });
-        said = new Set([...(of?.said?.() ?? []), ...beside]);
+        const ofCalled = of?.said?.();
+        said = {
+          what: new Set([...(ofCalled?.what ?? []), ...beside]),
+          more: this.keysLater.has(own.from) || ofCalled?.more === true,
+        };
       } finally {
         this.ctx = outer;
       }
@@ -8513,7 +8546,7 @@ class Resolver implements ApexResolver {
       else {
         const sink: Sink = { k: 'put', variable: held.id, ...(one === undefined ? {} : { of: textKey(one) }) };
         const name = at ?? { text: '', at: { line: 0, column: 0 } };
-        this.keep({ sink, name, slots: [one === undefined ? undefined : [one], ways] });
+        this.keep({ id: this.useOf('put', name), sink, name, slots: [one === undefined ? undefined : [one], ways] });
       }
     }
   }
@@ -8804,7 +8837,10 @@ class Resolver implements ApexResolver {
     // it. Of a query, everything is the caller's that the method does not say itself (decision record 0234).
     const { replay } = this.context;
     this.own(parsed.read === undefined ? text : []);
-    if (replay !== undefined) replay.unread = parsed.read === undefined;
+    if (replay !== undefined) {
+      replay.unread = parsed.read === undefined;
+      replay.ofCaller = replay.said?.more === true && Resolver.isObjectOfCaller(parsed, replay.at);
+    }
     this.reading(text);
     if (parsed.read === undefined) {
       // A text that is not read as a query: the object after `FROM`, where it is known, is read with what is not
@@ -8913,6 +8949,25 @@ class Resolver implements ApexResolver {
       if (!filled && at !== undefined && match[1] !== undefined) return { name: match[1], at };
     }
     return undefined;
+  }
+
+  /**
+   * Whether a text of a method, read again at a call at `at`, has a part that the method does not know there, and names
+   * an object of which the call gives characters. The method says what it knows of the part, but not beside that object.
+   * An object that is itself not known here is not one: a call of the caller can give it.
+   */
+  private static isObjectOfCaller({ text, put, read }: ParsedText, at: Pos): boolean {
+    if (!text.some((piece) => piece.k === 'hole' && piece.at !== undefined && samePlace(piece.at, at))) return false;
+    const isOfCaller = (start: number, { length }: string): boolean =>
+      !put.filled.some((one) => start < one.end && start + length > one.start) &&
+      put.places.slice(start, start + length).some((one) => one !== undefined && !samePlace(one, at));
+    if (read !== undefined && 'returning' in read) {
+      return read.returning.some(({ object }) => isOfCaller(object.at.column - 1, object.text));
+    }
+    return [...put.source.matchAll(/\bfrom\s+(\S+)/gi)].some(
+      ({ index, 0: all, 1: name = '' }) =>
+        !isOfCaller(index, 'from') && isOfCaller(index + all.length - name.length, name),
+    );
   }
 
   /** Whether a name of a text that is read stands for a part of it that is not known. It is met then. */
