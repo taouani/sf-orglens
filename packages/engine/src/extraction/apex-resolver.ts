@@ -766,12 +766,13 @@ interface InLoop {
   readonly regiven: ReadonlySet<string>;
   /** Those it uses, adds to or gives a value. */
   readonly followed: ReadonlySet<string>;
-  /** The assignments that make a text of the text the variable holds, also through other variables. */
+  /** The assignments that put something to the text the variable holds, also through other variables. */
   readonly adds: ReadonlySet<Expr>;
   /**
    * The names that stand for that text. Where the assignment puts it as it is beside others, by `+` or as an item of
    * `String.format`, as `text = text + part` does, and the name is the one of its variable, `OWN` can stand for it
-   * (`true`). It cannot where the text is changed, by `trim` or as the pattern of `String.format`.
+   * (`true`). It cannot where the text is changed too, by `trim` or as the pattern of `String.format`. A text that comes
+   * round only changed is none of them: a round gives the variable another text then (decision record 0237).
    */
   readonly own: ReadonlyMap<Expr, boolean>;
 }
@@ -779,23 +780,35 @@ interface InLoop {
 const folded = (expr: Expr | undefined): string | undefined =>
   expr?.kind === 'name' ? foldName(expr.name.text) : undefined;
 
-/** The names of which an expression makes a text without a method of the snapshot, each as `InLoop.own` says. */
-function partsOfText(expr: Expr | undefined, plain = true): { readonly name: Expr; readonly plain: boolean }[] {
+/** A name of which an expression makes a text. */
+interface PartOfText {
+  readonly name: Expr;
+  /** The text stands there as it is, beside others or alone (`InLoop.own`). */
+  readonly plain: boolean;
+  /** Something is put to the text, and it is not only changed, as by `trim`. */
+  readonly puts: boolean;
+}
+
+/** The names of which an expression makes a text without a method of the snapshot. */
+function partsOfText(expr: Expr | undefined, plain = true, puts = false): PartOfText[] {
   switch (expr?.kind) {
     case 'name':
-      return [{ name: expr, plain }];
+      return [{ name: expr, plain, puts }];
     case 'ternary':
-      return [...partsOfText(expr.then, plain), ...partsOfText(expr.else, plain)];
+      return [...partsOfText(expr.then, plain, puts), ...partsOfText(expr.else, plain, puts)];
     case 'binary':
-      return expr.op.trim() === '+' ? [...partsOfText(expr.left, plain), ...partsOfText(expr.right, plain)] : [];
+      if (expr.op.trim() !== '+') return [];
+      return [...partsOfText(expr.left, plain, true), ...partsOfText(expr.right, plain, true)];
     case 'cast':
-      return partsOfText(expr.expr, plain);
+      return partsOfText(expr.expr, plain, puts);
     case 'collection':
-      return expr.elements.flatMap((element) => partsOfText(element, plain));
+      return expr.elements.flatMap((element) => partsOfText(element, plain, puts));
     case 'call': {
       const method = foldName(expr.name.text);
-      if (folded(expr.target) !== 'string') return partsOfText(expr.target, false);
-      return expr.args.flatMap((arg, index) => partsOfText(arg, plain && method === 'format' && index > 0));
+      if (folded(expr.target) !== 'string') return partsOfText(expr.target, false, puts);
+      // `String.escapeSingleQuotes(text)` only changes the text it is handed.
+      const more = puts || expr.args.length > 1;
+      return expr.args.flatMap((arg, index) => partsOfText(arg, plain && method === 'format' && index > 0, more));
     }
     default:
       return [];
@@ -830,13 +843,14 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     readonly by: Expr;
     readonly of: ReturnType<typeof partsOfText>;
     readonly copy: boolean;
+    readonly adds: boolean;
   }[] = [];
   /** The variables that the loop declares. */
   const declared = new Set<string>();
   const into = new Map<string, Set<string>>();
   const make = (to: string, by: Expr, right: Expr, adds: boolean): void => {
     const of = partsOfText(right);
-    makes.push({ to, by, of, copy: !adds && isCopy(right) });
+    makes.push({ to, by, of, copy: !adds && isCopy(right), adds });
     if (adds) into.set(to, (into.get(to) ?? new Set()).add(to));
     for (const { name } of of) {
       const from = folded(name) ?? '';
@@ -867,6 +881,18 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     reached.set(name, all);
     return all;
   };
+  /**
+   * Whether nothing is put to the text of a variable on any way on which it comes round to the variable again. Then a
+   * round gives the variable another text, which the next one changes again (decision record 0237).
+   */
+  const isOnlyChanged = (to: string, source: string): boolean => {
+    // Every variable that the text of `to` comes to, and whose own text comes to `source`, is on a way round.
+    const isRound = (one: string): boolean => from(to).has(one) && from(one).has(source);
+    // What `+=` puts something to is what the variable holds, which no name in what is put stands for.
+    return !makes.some(
+      (one) => isRound(one.to) && (one.adds || one.of.some(({ name, puts }) => puts && isRound(folded(name) ?? ''))),
+    );
+  };
   const own = new Map<Expr, boolean>();
   const adds = new Set<Expr>();
   for (const { to, by, of } of makes) {
@@ -874,7 +900,7 @@ function inLoop(bodies: readonly (Stmt | Expr | undefined)[]): InLoop {
     for (const { name, plain } of of) {
       const source = folded(name) ?? '';
       // The text of the variable goes round to this name again.
-      if (!from(to).has(source)) continue;
+      if (!from(to).has(source) || isOnlyChanged(to, source)) continue;
       own.set(name, plain && source === to);
       if (by.kind === 'assign') adds.add(by);
     }

@@ -168,7 +168,12 @@ class Held {
    * an `OR` can stand after another part only, which a text without it can be.
    */
   has(text: Text): boolean {
-    return this.keys.has(itemKey(text)) || this.holdsNamesOf(text);
+    return this.holds(text) || this.holdsNamesOf(text);
+  }
+
+  /** Whether a text is one of these, character by character. */
+  holds(text: Text): boolean {
+    return this.keys.has(itemKey(text));
   }
 
   holdsNamesOf(text: Text): boolean {
@@ -379,9 +384,7 @@ export class Rounds {
       this.lost = true;
       return more;
     }
-    const all = [...this.ways.values()];
-    const given = all.filter((way) => !this.isAdded(way));
-    const [held, heldGiven] = this.count === 1 ? [] : [new Held(all, this.isList), new Held(given, this.isList)];
+    const held = this.count === 1 ? undefined : new Held([...this.ways.values()], this.isList);
     const start = new Set(this.start?.map(itemKey));
     const beside = heldIn(this.beside, this.isList);
     let more: 'given' | 'added' | undefined;
@@ -389,11 +392,13 @@ export class Rounds {
       const [way = left] = under([left], conditions);
       if (this.isAdded(left)) this.added.add(textKey(way));
       const key = itemKey(way);
-      // What the loop gives in its place is added to in a later round, and what it made is not.
-      if (this.ways.has(key) || (this.isAdded(way) ? held : heldGiven)?.has(way) === true) continue;
+      // What the loop gives in its place is added to in a later round, and what it made is not. It can also be changed
+      // there, so that each character of it counts: `Red__c, ` without its end is `Red__c` (decision record 0237).
+      const isAdded = this.isAdded(way);
+      if (this.ways.has(key) || (isAdded && held?.has(way) === true)) continue;
       this.ways.set(key, way);
-      if (start.has(key) || beside.has(way)) continue;
-      if (!this.isAdded(way)) more = 'given';
+      if (start.has(key) || (isAdded ? beside.has(way) : beside.holds(way))) continue;
+      if (!isAdded) more = 'given';
       else more ??= 'added';
     }
     return more;

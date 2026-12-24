@@ -246,21 +246,22 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`Context.stops`). The body of a loop is read again, up to four times, as long as a text, a list or a map that the
   loop uses starts a round with more than the rounds before found (`loop`). What a round adds to a text or a list stands
   after what the variable held before the loop or is given in it, and never after what an earlier round added, so
-  nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A path or a key that several rounds build,
-  as `path += part + '.'` does, holds a part that is not known. A name of a text that is no query, where another text of
-  the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED` (`namesNotRead`, decision record 0232). A key that
-  is a parameter is followed only where it is the only key the method uses. A list of texts, or a map of texts to such
-  lists, that a variable of a class keeps holds every item that the code of the file of the class puts in it, in
-  whatever order its members run, where only that code changes it, in the ways that are followed of a list of a member:
-  no property, not `global`, and no annotation but `@TestVisible` (`heldVar`, `HeldVariables` of
-  `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`, `removeEnd` and the like make of a
-  parameter or of an item of such a variable is made once its text is there (`changedBy`), also of an end of which the
-  code writes a part beside it. Where they take away more than the text holds, the text is not known, but where that is
-  white space and none stands beside it (`trimmedBeside`). A part that is not known is a `possible` reference to its
-  object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does with a text it is
-  handed as a `String` is read again at each call of it, with the text the call gives, and the call reports the names
-  its own characters make (decision record 0091). Of a query or a search it reports what the method does not report
-  itself, each name with how the query runs and each warning, which the analysis asks of the method (`sayingOf`,
+  nothing grows from round to round (`Rounds` of `extraction/apex-loops.ts`). A text that the loop only changes, as with
+  `removeEnd`, is given anew, and the next round starts from it (`isOnlyChanged`, decision record 0237). A path or a key
+  that several rounds build, as `path += part + '.'` does, holds a part that is not known. A name of a text that is no
+  query, where another text of the same value is one that lacks the name, is a `PATH_NOT_FOLLOWED` (`namesNotRead`,
+  decision record 0232). A key that is a parameter is followed only where it is the only key the method uses. A list of
+  texts, or a map of texts to such lists, that a variable of a class keeps holds every item that the code of the file of
+  the class puts in it, in whatever order its members run, where only that code changes it, in the ways that are
+  followed of a list of a member: no property, not `global`, and no annotation but `@TestVisible` (`heldVar`,
+  `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`, `removeEnd` and the
+  like make of a parameter or of an item of such a variable is made once its text is there (`changedBy`), also of an end
+  of which the code writes a part beside it. Where they take away more than the text holds, the text is not known, but
+  where that is white space and none stands beside it (`trimmedBeside`). A part that is not known is a `possible`
+  reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does with
+  a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the call reports
+  the names its own characters make (decision record 0091). Of a query or a search it reports what the method does not
+  report itself, each name with how the query runs and each warning, which the analysis asks of the method (`sayingOf`,
   decision record 0234). A method that only calls of the snapshot reach, and no call on a value of no known class can
   reach, says nothing of such a parameter, but still of what it does not know itself; a method that calls itself, also
   through others, keeps what it says. A call on a value reaches no static method, a call of no known class reaches a

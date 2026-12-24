@@ -13,6 +13,8 @@
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in points 3 and 4: the rules for a list that a later
   round changes give way to it; and [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 3 and 8:
   the limit that it names is gone
+- Changed by: [0237](0237-a-text-that-a-loop-only-changes-is-another-one-in-each-round.md), in point 2: a text that a
+  round only changes is given to the next one
 
 ## Context
 
