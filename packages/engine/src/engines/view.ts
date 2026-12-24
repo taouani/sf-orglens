@@ -140,6 +140,10 @@ const PLAIN_VALUE = /^(?:true|false|[-+]?\d+(?:\.\d+)?)$/i;
 const shownText = (value: string, secret: boolean): string =>
   secret && value.trim() !== '' && !PLAIN_VALUE.test(value.trim()) ? REDACTED : value;
 
+/** The names of the elements in an element that hold a secret, by the name that stands beside them. */
+const secretsIn = (element: XmlElement): ReadonlySet<string> =>
+  new Set(NAMED_BY.filter(([named]) => namesSecret(textOf(childOf(element, named)) ?? '')).map(([, value]) => value));
+
 /**
  * An element of a file with everything in it but what was `taken`: `null` for a group of which nothing is left. A text
  * whose name says that it is a secret is masked, by the name of its element or by the name that stands beside it, as in
@@ -149,18 +153,13 @@ function elementOf(
   document: XmlDocument,
   element: XmlElement,
   taken: ReadonlySet<XmlElement>,
-  secret = false,
+  secret: boolean,
 ): ShownElement | null {
   if (taken.has(element)) return null;
   const { line } = document.place(element.start);
   const name = element.local;
   if (element.children.length > 0) {
-    const secrets = new Set(
-      NAMED_BY.filter(([named]) => namesSecret(textOf(childOf(element, named)) ?? '')).map(([, value]) => value),
-    );
-    const elements = element.children
-      .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
-      .filter((child) => child !== null);
+    const elements = elementsOf(document, element, taken, secret);
     return elements.length === 0 ? null : { name, line, value: null, elements };
   }
   if (isNil(element)) return { name, line, value: null, elements: [] };
@@ -168,13 +167,21 @@ function elementOf(
   return { name, line, value: shownText(value, namesSecret(name) || (secret && !NAMES.has(name))), elements: [] };
 }
 
-/** The elements of an element, without those that were `taken`. */
-const elementsOf = (
+/**
+ * The elements of an element, without those that were `taken`. `secret` says that the element is the value of something
+ * whose name says that it is a secret.
+ */
+function elementsOf(
   document: XmlDocument,
   element: XmlElement,
-  taken: ReadonlySet<XmlElement> = new Set(),
-): ShownElement[] =>
-  element.children.map((child) => elementOf(document, child, taken)).filter((child) => child !== null);
+  taken: ReadonlySet<XmlElement>,
+  secret: boolean,
+): ShownElement[] {
+  const secrets = secretsIn(element);
+  return element.children
+    .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
+    .filter((child) => child !== null);
+}
 
 const flagOrText = (value: string | null): JsonValue => (value === 'true' ? true : value === 'false' ? false : value);
 
@@ -203,16 +210,20 @@ export class Facts {
   readonly document: XmlDocument;
   readonly element: XmlElement;
   private readonly taken: Set<XmlElement>;
+  /** Whether the element is the value of something whose name says that it is a secret. */
+  private readonly secret: boolean;
 
-  constructor(document: XmlDocument, element: XmlElement, taken = new Set<XmlElement>()) {
+  constructor(document: XmlDocument, element: XmlElement, taken = new Set<XmlElement>(), secret = false) {
     this.document = document;
     this.element = element;
     this.taken = taken;
+    this.secret = secret;
   }
 
-  /** The facts of an element below this one. What is read of them is taken here too. */
+  /** The facts of an element in this one. What is read of them is taken here too. */
   of(element: XmlElement): Facts {
-    return new Facts(this.document, element, this.taken);
+    const secret = this.secret || secretsIn(this.element).has(element.local);
+    return new Facts(this.document, element, this.taken, secret);
   }
 
   /** The facts of the one element of a name. `null` where there is none, or more than one. */
@@ -227,7 +238,7 @@ export class Facts {
   }
 
   text(name: string, secret = false): string | null {
-    return this.read(name, (value) => shownText(value, secret || namesSecret(name)));
+    return this.read(name, (value) => shownText(value, secret || this.masks(name)));
   }
 
   /** The text of the one element of a name, which stays with what the element says beside what was read of it. */
@@ -249,7 +260,7 @@ export class Facts {
       const value = textOf(one);
       if (value === null) return [];
       this.taken.add(one);
-      return [shownText(value, namesSecret(name))];
+      return [shownText(value, this.masks(name))];
     });
   }
 
@@ -292,11 +303,16 @@ export class Facts {
 
   /** What the element says beside what was read of it. */
   rest(): ShownElement[] {
-    return elementsOf(this.document, this.element, this.taken);
+    return elementsOf(this.document, this.element, this.taken, this.secret);
   }
 
   get line(): number {
     return this.document.place(this.element.start).line;
+  }
+
+  /** Whether the text of an element of a name is masked, by that name or by the one that stands beside it. */
+  private masks(name: string): boolean {
+    return namesSecret(name) || ((this.secret || secretsIn(this.element).has(name)) && !NAMES.has(name));
   }
 
   private once(name: string): XmlElement | null {

@@ -424,6 +424,32 @@ describe('what the file of a component of any other type says', () => {
     expect(shown('flow-start')).toEqual(['locationX=1']);
   });
 
+  it('masks a secret also where what it names is shown alone', () => {
+    const value = '<value><stringValue>abc</stringValue></value>';
+    const flows = 'flows/Kiosk.flow-meta.xml';
+    const flow = xml('Flow', `<constants><name>Shop_Password</name>${value}</constants>`);
+    const constant = {
+      key: buildKey({ type: 'Flow', fullName: 'Kiosk', subs: [{ kind: 'element', name: 'Shop_Password' }] }),
+      name: 'Kiosk.Shop_Password',
+      path: flows,
+    };
+    expect(said(showComponent(constant, snapshot({ [flows]: flow }), null).elements)).toEqual([
+      'name=Shop_Password',
+      'value(stringValue=[REDACTED])',
+    ]);
+
+    const update = shownFile(
+      'WorkflowFieldUpdate',
+      'Kiosk__c.Reset',
+      'workflows/Kiosk__c.workflow-meta.xml',
+      xml(
+        'Workflow',
+        '<fieldUpdates><fullName>Reset</fullName><field>Api_Token__c</field><literalValue>abc</literalValue></fieldUpdates>',
+      ),
+    );
+    expect(said(update.elements)).toEqual(['fullName=Reset', 'field=Api_Token__c', 'literalValue=[REDACTED]']);
+  });
+
   it('masks the values that are named like a secret', () => {
     const values = (field: string, value: string): string =>
       `<values><field>${field}</field><value xsi:type="xsd:string">${value}</value></values>`;
