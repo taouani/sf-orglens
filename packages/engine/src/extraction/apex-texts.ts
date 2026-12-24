@@ -528,21 +528,25 @@ export function appended(list: Texts, item: Texts): Texts {
 export const asItem = (item: Texts): Texts => distinct(item).map((text): Text => [ITEM, ...text]);
 
 /**
- * Stands for the ways of a list that are not kept since another way holds each of their items (`fullest`, decision
- * record 0239). What is made of each item, and what is put together with something between two names, names nothing that
+ * Stands for the ways of a list of names that are not kept since another way holds each of their names (`fullest`,
+ * decision record 0239). What is made of each item, and a list of the names with a comma between them, names nothing that
  * the other way does not name. Anywhere else it is a part that is not known: of `Gre`, `y` and `en__c`, put together with
  * nothing between them, a way without the `y` names a field that the way with it does not.
  */
 const FEWER: Text = [{ k: 'hole', at: undefined, of: 'text', fewer: true }];
 const isFewer = (piece: Piece): boolean => piece.k === 'hole' && piece.fewer === true;
 
-/** Whether what stands between two texts begins and ends with a character of no name, whichever of its texts it is. */
-const isApart = (between: Texts): boolean =>
-  between.length > 0 &&
-  between.every((text) => {
-    const [first, last] = [text[0], text.at(-1)];
-    return first?.k === 'chars' && last?.k === 'chars' && /^[^\w.$]/u.test(first.text) && /[^\w.$]$/u.test(last.text);
-  });
+/** Whether a way of a list stands for ways whose items other ways hold as well. */
+export const isLeftToOthers = (way: Text): boolean => way.some(isFewer);
+
+/** Whether an item of a list is a name, or a path of names as `Account.Name`, and no other part of a query. */
+function isNameAlone(item: Text): boolean {
+  const text = known(item)?.trim();
+  return text !== undefined && /^[\w$]+(?:\.[\w$]+)*$/u.test(text) && !QUERY_WORDS.has(text.toLowerCase());
+}
+
+/** Whether what stands between two items is a comma, whichever of its texts it is. */
+const isComma = (between: Texts): boolean => between.length > 0 && between.every((text) => known(text)?.trim() === ',');
 
 /**
  * A list of texts with the items of the list `more` after its own (decision record 0180). A text of `more` that holds
@@ -639,10 +643,10 @@ function spreadItem(item: Piece[], how: 'each' | { readonly between: Texts }): P
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
-  const isParted = isApart(between);
+  const isList = isComma(between);
   for (const text of distinct(list)) {
-    if (text.some(isFewer)) {
-      if (!isParted) all.push(OTHERS);
+    if (isLeftToOthers(text)) {
+      if (!isList) all.push(OTHERS);
       continue;
     }
     const { before, items } = partsOf(text);
@@ -667,7 +671,7 @@ export function separated(list: Texts, between: Texts): Texts {
 export function itemsOf(list: Texts): Texts {
   const all: Text[] = [];
   for (const text of distinct(list)) {
-    if (text.some(isFewer)) continue;
+    if (isLeftToOthers(text)) continue;
     const { before, items } = partsOf(text);
     if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
     all.push(...items.map((item) => spreadItem(item, 'each')));
@@ -1123,15 +1127,17 @@ const isWithin = (values: ReadonlySet<string>, others: ReadonlySet<string>): boo
 const MOST_LISTS = 8 * MOST_TEXTS;
 
 /**
- * The ways of a list but those of which another way holds every item and is made wherever they are, in a value that is
- * more than is followed: they name nothing that it does not name. So a list that a loop adds an item to counts once,
- * and not once with the item and once without it (decision record 0239).
+ * The ways of a list of names but those of which another way holds every name and is made wherever they are, in a value
+ * that is more than is followed: they name nothing that it does not name. So a list that a loop adds a name to counts
+ * once, and not once with the name and once without it (decision record 0239). The parts of a query are no such list: of
+ * `FROM`, `Swatch__c` and `Tile__c`, a way without `Swatch__c` names an object that the way with both does not.
  */
 function fullest(texts: ReadonlyMap<string, Text>, keyOf: Telling['keyOf']): ReadonlyMap<string, Text> {
-  const left = new Map([...texts].filter(([, text]) => !text.some(isFewer)));
+  const left = new Map([...texts].filter(([, text]) => !isLeftToOthers(text)));
   const lists = [...left].flatMap(([key, text]) => {
     if (!text.some(isItem)) return [];
     const { before, items } = partsOf(text);
+    if (!items.every(isNameAlone)) return [];
     return [
       {
         key,
@@ -1783,7 +1789,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
           }
         : isItem(piece)
           ? ITEM
-          : { k: 'hole', at, of: piece.of };
+          : { k: 'hole', at, of: piece.of, ...(piece.fewer === true ? { fewer: true } : {}) };
     made = made.map((start) => [...start, moved]);
   });
   return trimmedBeside(made);
@@ -1869,11 +1875,12 @@ function fitting(
   return { args: fits, under: caller };
 }
 
-/** The parameter of the caller whose text is the only text of an argument. */
+/** The parameter of the caller whose text is the only text of an argument, and not an item of the list it is. */
 export function handedOn(given: Texts): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-  return piece?.k === 'hole' && piece.changed === undefined ? (piece.param ?? piece.arg) : undefined;
+  if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== undefined) return undefined;
+  return piece.param ?? piece.arg;
 }
 
 /**

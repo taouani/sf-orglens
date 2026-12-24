@@ -3494,7 +3494,10 @@ class Resolver implements ApexResolver {
     this.context.texts.set(local, followed ? init.list : init?.texts);
     if (map !== undefined && pairs !== undefined) {
       this.context.texts.set(map.whole, WHOLE);
-      for (const [key, list] of pairs) this.context.texts.set(Resolver.listOf(map, key), list);
+      for (const [key, list] of pairs) {
+        map.keys.set(key, keyText(key));
+        this.context.texts.set(Resolver.listOf(map, key), list);
+      }
     }
     return local;
   }
@@ -7741,7 +7744,8 @@ class Resolver implements ApexResolver {
 
   /** Keeps what a member does with a text that holds a parameter, where the member is worked out for its callers. */
   private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[]): void {
-    this.handsOn({ sink, name, slots });
+    // Of a query or a search, that was noted before its texts were read (`textQuery`).
+    if (sink.k !== 'text') this.handsOn({ sink, name, slots });
     this.leftOut({ sink, name, slots });
     if (this.context.uses === undefined || !slots.some((slot) => slot !== undefined && holdsParam(slot))) return;
     this.keep({ sink, name, slots, ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots) } : {}) });

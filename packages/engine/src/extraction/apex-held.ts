@@ -16,6 +16,7 @@ import {
   keyText,
   known,
   listOf,
+  isLeftToOthers,
   listParts,
   madeLater,
   type Text,
@@ -145,7 +146,7 @@ export class HeldVariables {
       const text = known(one);
       if (text !== undefined) {
         keys.push(text);
-        if (!holds.keys.has(text)) holds.keys.set(text, freed(one));
+        holds.keys.set(text, freed(one));
       } else if (!holds.open) {
         holds.open = true;
         changed = true;
@@ -161,6 +162,7 @@ export class HeldVariables {
         if (!items.has(id)) items.set(id, free);
       };
       for (const way of list) {
+        if (isLeftToOthers(way)) continue;
         const { before, items: own } = listParts(way);
         if (before.length > 0) for (const item of this.copied(before, group)) add(item);
         for (const item of own) for (const one of this.copied(item, group)) add(one);

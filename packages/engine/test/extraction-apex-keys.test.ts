@@ -54,6 +54,16 @@ describe('a loop through the keys of a map', () => {
     ).toEqual({ alias: ALL, escaped: ALL, helped: ALL, either: ALL, within: ALL });
   });
 
+  it('gives them where the code uses the variable of the loop, wherever it puts them in the map', () => {
+    const loop = `void go() { for (String name : own.keySet())\n${query('own')} }`;
+    const own = `${MAP} own = new ${MAP}();`;
+    const put = "own.put('Swatch__c', new List<String>{ 'Red__c' });";
+    const column = String(query('own').lastIndexOf('name') + 1);
+    const placeOf = (members: readonly string[]): string[] | undefined => namedByText(reader, members, 'place')['go'];
+    expect(placeOf([own, `void load() { ${put} }`, loop])).toContain(`swatch at 5:${column}`);
+    expect(placeOf([loop.replace('{', `{ ${own} ${put}`)])).toContain(`swatch at 3:${column}`);
+  });
+
   it('gives them of a list or a set that the keys are copied into', () => {
     const go = (keys: string, name = 'name'): string => `for (String ${name} : ${keys}) { ${query('fields', name)} }`;
     expect(
@@ -244,6 +254,45 @@ describe('a key that a call gives', () => {
     });
   });
 
+  it('does so where the call gives one of two texts without a loop', () => {
+    const either = "(new List<Integer>().isEmpty() ? 'Red' : 'Blue')";
+    const { go, ends } = namedBy([
+      `void go() { twice(${either}); }`,
+      "void twice(String one) { Database.query('SELECT ' + one + 'And' + one + '__c FROM Swatch__c'); }",
+      `void ends() { join(${either}, new List<String>{ 'Or', '__c' }); }`,
+      "void join(String one, List<String> some) { Database.query('SELECT ' + one + String.join(some, one) + ' FROM Swatch__c'); }",
+    ]);
+    expect({ go, ends }).toEqual({
+      go: ['none.blueandblue', 'none.redandred'],
+      ends: ['none.blueorblue', 'none.redorred'],
+    });
+    expect(
+      namedBy([
+        FIELDS,
+        `void go() { use(${either} == 'Red' ? 'Swatch__c' : 'Tile__c'); }`,
+        `void use(String name) { ${query()} }`,
+      ]),
+    ).toEqual({ go: ALL });
+  });
+
+  it('is the key of its own list in each way of the method that asks which key it is', () => {
+    const use = `void use(String name, ${MAP} some) { if (name == 'Swatch__c') { Database.query('SELECT ' + String.join(some.get(name), ', ') + ' FROM Swatch__c'); } else { Database.query('SELECT ' + String.join(some.get(name), ', ') + ' FROM Tile__c'); } }`;
+    const go = "for (String name : new List<String>{ 'Swatch__c', 'Tile__c' })";
+    const RESULT = ['swatch.blue', 'swatch.red', 'tile.brim'];
+    expect(
+      namedBy([
+        FIELDS,
+        use,
+        `void go() { ${go} use(name, fields); }`,
+        `void own() { ${FIELDS.replace('fields', 'own')} ${go} use(name, own); }`,
+      ]),
+    ).toEqual({ go: RESULT, own: RESULT, use: ['swatch', 'tile'] });
+    // The same of a map of the class that the method takes itself.
+    expect(namedBy([FIELDS, use.replaceAll('some.get', 'fields.get'), `void go() { ${go} use(name, null); }`])).toEqual(
+      { go: RESULT, use: ['swatch', 'tile'] },
+    );
+  });
+
   it('goes with every text of another parameter that the method uses more than once', () => {
     const each = (name: string, ...items: string[]): string =>
       `for (String ${name} : new List<String>{ ${items.map((item) => `'${item}'`).join(', ')} })`;
@@ -383,6 +432,24 @@ describe('a list that a method makes of another one', () => {
     });
   });
 
+  it('is that one, and not the list of the same key in another map that the method is handed', () => {
+    const maps = Object.entries({ some: 'Red__c', other: 'Blue__c' })
+      .map(([map, field]) => `${MAP} ${map} = new ${MAP}{ 'Swatch__c' => new List<String>{ '${field}' } };`)
+      .join(' ');
+    const see = query('other', "'Swatch__c'");
+    const use = (end = ''): string =>
+      `void use(${MAP} some, ${MAP} other) { other.put('Swatch__c', new List<String>(some.get('Swatch__c'))); ${end} }`;
+    expect(namedBy([use(), `void go() { ${maps} use(some, other); ${see} }`])).toEqual({
+      go: ['swatch', 'swatch.red'],
+    });
+    // It is that one where an exception leaves the method before it puts another list there.
+    const stops =
+      "if (new List<Integer>().isEmpty()) throw new NullPointerException(); other.put('Swatch__c', new List<String>{ 'Id' });";
+    expect(
+      namedBy([use(stops), `void go() { ${maps} try { use(some, other); } catch (Exception e) { ${see} } }`]),
+    ).toEqual({ go: ['swatch', 'swatch.blue', 'swatch.red'] });
+  });
+
   it('follows the list of its key where the method adds them', () => {
     expect(
       namedBy([
@@ -390,6 +457,120 @@ describe('a list that a method makes of another one', () => {
         `void go() { ${OWN} use(own); ${TILES} }`,
       ]),
     ).toEqual({ go: [...COPIED, 'tile.brim'] });
+  });
+});
+
+describe('a list or a set of keys that a method is handed', () => {
+  it('has the method say what a map of the class holds for each of its items, which no call can give', () => {
+    const use = (body: string): string =>
+      `void use(List<String> names, Tile__c record) { for (String name : names) { ${body} } }`;
+    const go = "void go() { use(new List<String>{ 'Tile__c' }, null); }";
+    const each = 'for (String one : fields.get(name)) record.put(one, null);';
+    expect(namedBy([FIELDS, go, use(each)])).toEqual({ use: ['tile.?'] });
+    expect(namedBy([FIELDS, go, use(query('fields', "'Tile__c'").replace("get('Tile__c')", 'get(name)'))])).toEqual({
+      use: ['tile', 'tile.?'],
+    });
+    // The method hands each item on to another one.
+    expect(
+      namedBy([FIELDS, go, use('low(name, record);'), `void low(String name, Tile__c record) { ${each} }`]),
+    ).toEqual({ use: ['tile.?'] });
+    expect(namedBy([FIELDS, go.replace('List', 'Set'), use(each).replace('List', 'Set')])).toEqual({ use: ['tile.?'] });
+  });
+});
+
+describe('a key that a method is handed and hands on', () => {
+  it('has the method say that it does not know the list which a map of its own holds for it', () => {
+    const own = FIELDS.replace('fields', 'own');
+    const go = "void go() { use('Tile__c'); }";
+    const see = `void see(String name, ${MAP} some) { Database.query('SELECT ' + String.join(some.get(name), ', ') + ' FROM Tile__c'); }`;
+    expect(namedBy([go, `void use(String name) { ${own} see(name, own); }`, see])).toEqual({
+      see: ['tile'],
+      use: ['tile.?'],
+    });
+    const put = `void use(String name) { ${MAP} own = new ${MAP}(); own.put(name, new List<String>{ 'Brim__c' }); see(name, own); }`;
+    expect(namedBy([go, put, see])).toEqual({ see: ['tile'], use: ['tile.brim'] });
+  });
+});
+
+describe('a list to which names are added in many ways', () => {
+  /** Adds each name where a number is more than another one. */
+  const more = (names: readonly string[], list = 'own'): string =>
+    names.map((name, index) => `if (n > ${String(index)}) ${list}.add('${name}');`).join(' ');
+  const ADDS = more(['Blue__c', 'Id', 'Name', 'CreatedDate', 'OwnerId']);
+  const OWN = `List<String> own = new List<String>{ 'Red__c' }; ${ADDS}`;
+  const select = (list: string): string =>
+    `Database.query('SELECT ' + String.join(${list}, ', ') + ' FROM Swatch__c');`;
+  const RED_AND_BLUE = ['swatch', 'swatch.blue', 'swatch.red'];
+  /** What a method names, without the standard fields, of which no file is there. */
+  const without = (named: Record<string, string[]>): Record<string, string[]> =>
+    Object.fromEntries(Object.entries(named).map(([method, names]) => [method, names.filter((name) => name !== '')]));
+
+  it('gives its names to a variable of the class', () => {
+    expect(without(namedBy([`void go(Integer n) { ${OWN} ${select('own')} }`]))).toEqual({ go: RED_AND_BLUE });
+    const kept = 'List<String> kept = new List<String>();';
+    for (const puts of ['kept.addAll(own);', 'kept = new List<String>(own);', 'keep(own);']) {
+      const { read } = without(
+        namedBy([
+          kept,
+          'void keep(List<String> given) { kept.addAll(given); }',
+          `void go(Integer n) { ${OWN} ${puts} }`,
+          `void read() { ${select('kept')} }`,
+        ]),
+      );
+      expect(read, puts).toEqual(expect.arrayContaining(RED_AND_BLUE));
+    }
+    expect(
+      without(
+        namedBy([
+          `${MAP} kept = new ${MAP}();`,
+          `void go(Integer n) { ${OWN} kept.put('Swatch__c', new List<String>(own)); }`,
+          `void read() { for (String name : kept.keySet()) { ${query('kept')} } }`,
+        ]),
+      ),
+    ).toEqual({ read: RED_AND_BLUE });
+  });
+
+  it('gives them where a method that is handed the list adds them', () => {
+    expect(
+      without(
+        namedBy([
+          `void fill(List<String> own, Integer n) { ${ADDS} }`,
+          `void go(Integer n) { List<String> own = new List<String>{ 'Red__c' }; fill(own, n); ${select('own')} }`,
+        ]),
+      ),
+    ).toEqual({ go: RED_AND_BLUE });
+  });
+
+  it('is no list of names where it holds the parts of a query', () => {
+    const run = (first: string, parts: readonly string[], between: string): string[] | undefined =>
+      without(
+        namedBy([
+          `void go(Integer n) { List<String> own = new List<String>{ '${first}' }; ${more(parts)} Database.query(String.join(own, '${between}')); }`,
+        ]),
+      )['go'];
+    const ends = ["WHERE Name = \\'x\\'", 'ORDER BY Name', 'LIMIT 1'];
+    expect(run('SELECT Id', ['FROM Swatch__c', 'FROM Tile__c', ...ends], ' ')).toEqual(['! ?', 'swatch', 'tile']);
+    // The words of a query are no names either.
+    expect(run('SELECT', ['Red__c', 'Blue__c', 'FROM', 'Swatch__c', 'Tile__c'], ' ')).toEqual(
+      expect.arrayContaining(['! ?', 'swatch', 'swatch.blue', 'swatch.red', 'tile']),
+    );
+    expect(run('SELECT Id FROM', ['Swatch__c', 'Tile__c', ...ends], ' ')).toEqual(
+      expect.arrayContaining(['swatch', 'tile']),
+    );
+    expect(
+      run('SELECT Id', ['Red__c', 'Blue__c FROM Swatch__c', 'Name FROM Tile__c', 'Pale__c', 'Glow__c'], ', '),
+    ).toEqual(expect.arrayContaining(['swatch', 'swatch.blue', 'swatch.red', 'tile']));
+  });
+
+  it('is a part that is not known where its names are put together with anything but a comma', () => {
+    const run = (between: string): string[] | undefined =>
+      without(
+        namedBy([
+          `void go(Integer n) { ${OWN} Database.query('SELECT Id FROM Swatch__c WHERE ' + String.join(own, '${between}')); }`,
+        ]),
+      )['go'];
+    expect(run(' = null AND ')).toEqual(expect.arrayContaining(['swatch', 'swatch.?']));
+    expect(run('')).toEqual(expect.arrayContaining(['swatch', 'swatch.?']));
   });
 });
 
@@ -403,16 +584,21 @@ describe('a map of many keys', () => {
   const each = (map: string, body = query(map)): string => `for (String name : ${map}.keySet()) { ${body} }`;
 
   /**
-   * How many of `count` objects a class names with the field of their own, how many with that of another, and how many
-   * times it says that something is not followed. A record of a custom metadata type names each object and its field.
+   * How many of `count` fields a class names with the object they are of, how many with another, and how many times it
+   * says that something is not followed. A record of a custom metadata type names each field and its object, of which
+   * each has `ofEach` fields.
    */
-  const namedOf = (count: number, ...members: readonly string[]): readonly [number, number, number] => {
+  const namedWith = (
+    ofEach: number,
+    count: number,
+    ...members: readonly string[]
+  ): readonly [number, number, number] => {
     const source = new ApexSource();
     source.object('Tint_Rule__mdt', '<label>Tint Rule</label>');
     for (const field of ['Of__c', 'Aim__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
     for (let i = 0; i < count; i++) {
-      const [object, aim] = [`X${String(i)}__c`, `Y${String(i)}__c`];
-      source.object(object, '<label>Label</label>');
+      const [object, aim] = [`X${String(Math.floor(i / ofEach))}__c`, `Y${String(i)}__c`];
+      if (i % ofEach === 0) source.object(object, '<label>Label</label>');
       source.field(object, aim, '<type>Text</type>');
       source.metadataRecord('Tint_Rule', `Rule${String(i)}`, { Of__c: object, Aim__c: aim });
     }
@@ -426,6 +612,9 @@ describe('a map of many keys', () => {
     }
     return [own.size, other.size, issues.length];
   };
+  /** The same of objects that have one field each. */
+  const namedOf = (count: number, ...members: readonly string[]): readonly [number, number, number] =>
+    namedWith(1, count, ...members);
 
   it('gives each key with its list, up to as many keys as the code writes and a text is followed with', () => {
     for (const count of [9, 16]) {
@@ -447,6 +636,16 @@ describe('a map of many keys', () => {
     const [own, other, said] = namedOf(17, `void go() { ${MAP} own = ${many(17)}; ${each('own')} }`);
     expect(own).toBeLessThan(17);
     expect([other, said > 0]).toEqual([0, true]);
+  });
+
+  it('gives each key with every name that the records which hold the key give its list', () => {
+    expect(namedWith(3, 12, `void go() { ${MAP} own = new ${MAP}(); ${fill('own')} ${each('own')} }`)).toEqual([
+      12, 0, 0,
+    ]);
+    const load = `void load() { ${fill('own')} }`;
+    expect(namedWith(3, 12, `${MAP} own = new ${MAP}();`, load, `void go() { load(); ${each('own')} }`)).toEqual([
+      12, 0, 0,
+    ]);
   });
 
   it('gives each key that the records of a custom metadata type hold, however many they are', () => {
