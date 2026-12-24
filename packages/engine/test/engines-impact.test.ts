@@ -205,7 +205,15 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       holds(A),
       holds(B, to(A, 4)),
       holds(C, tier(A, 'probable', 2)),
-      holds(D, to(B, 1, { kind: 'calls', origin: 'parser:apex' }), to(C, 3)),
+      holds(
+        D,
+        to(B, 1, { kind: 'calls', origin: 'parser:apex' }),
+        to(C, 3),
+        // Two ways of one kind that say how they name it are two, and one that stands twice is one.
+        to(C, 5, { attrs: { via: 'tag' } }),
+        to(C, 6, { attrs: { via: 'tag' } }),
+        to(C, 7, { attrs: { via: 'attribute' } }),
+      ),
     ]);
     const found = walk(graph, A, { ways: true });
     expect(outline(found)).toEqual([
@@ -216,13 +224,15 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     ]);
     expect(found.ways).toEqual(
       new Map([
-        [B, [{ to: A, kind: 'reads' }]],
-        [C, [{ to: A, kind: 'reads' }]],
+        [B, [{ to: A, kind: 'reads', via: null }]],
+        [C, [{ to: A, kind: 'reads', via: null }]],
         [
           D,
           [
-            { to: B, kind: 'calls' },
-            { to: C, kind: 'reads' },
+            { to: B, kind: 'calls', via: null },
+            { to: C, kind: 'reads', via: null },
+            { to: C, kind: 'reads', via: 'attribute' },
+            { to: C, kind: 'reads', via: 'tag' },
           ],
         ],
       ]),
@@ -247,6 +257,60 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     expect(verdictOf('possible')).toBe('unknown');
     // A question that follows only what is confirmed leaves the probable reference out of the verdict too.
     expect(verdictOf('confirmed')).toBe('reached');
+  });
+
+  it('judges a component whose markup holds one that breaks by that, in an answer from the database', () => {
+    const store = newStore();
+    const inner = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBadge' });
+    const outer = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBoard' });
+    const naming = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelNaming' });
+    const how = (target: ComponentKey, via: string) => (from: ComponentKey) =>
+      to(target, 3, { kind: 'references', origin: 'parser:xml', attrs: { via } })(from);
+    graphOf(
+      [
+        holds(A),
+        holds(inner, how(A, 'attribute')),
+        holds(outer, how(inner, 'tag')),
+        holds(naming, how(inner, 'attribute')),
+      ],
+      store,
+    );
+    const { results } = impactOf(store, 'repo', A, { change: { kind: 'delete' } });
+    expect(results.map(({ key, depth, verdict }) => [key, depth, verdict])).toEqual([
+      [inner, 1, 'breaks'],
+      [outer, 2, 'breaks'],
+      [naming, 2, 'unknown'],
+    ]);
+  });
+
+  it('judges it so for a change of type too, but not by what is found farther than the component itself', () => {
+    const store = newStore();
+    const field = buildKey({ type: 'CustomField', fullName: 'Parcel__c.Weight__c' });
+    const reader = buildKey({ type: 'ApexClass', fullName: 'ParcelReader' });
+    const inner = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBadge' });
+    const outer = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelBoard' });
+    const naming = buildKey({ type: 'AuraDefinitionBundle', fullName: 'parcelNaming' });
+    const how = (target: ComponentKey, kind: Reference['kind'], via: string) => (from: ComponentKey) =>
+      to(target, 3, { kind, origin: 'parser:xml', attrs: { via } })(from);
+    graphOf(
+      [
+        holds(field),
+        holds(reader, how(field, 'reads', 'text')),
+        holds(inner, how(reader, 'calls', 'text')),
+        holds(outer, how(inner, 'references', 'tag')),
+        // It names the field itself, in a way no rule covers, and holds the one that breaks as well: it is found by the
+        // first, and judged by that (decision record 0236).
+        holds(naming, how(field, 'references', 'unheard-of'), how(inner, 'references', 'tag')),
+      ],
+      store,
+    );
+    const { results } = impactOf(store, 'repo', field, { change: { kind: 'type', to: 'Text' } });
+    expect(results.map(({ key, depth, verdict }) => [key, depth, verdict])).toEqual([
+      [reader, 1, 'breaks'],
+      [naming, 1, 'unknown'],
+      [inner, 2, 'breaks'],
+      [outer, 3, 'breaks'],
+    ]);
   });
 
   it('keeps the shortest path, also when a longer one is more certain', () => {
