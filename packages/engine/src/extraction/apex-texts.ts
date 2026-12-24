@@ -1114,7 +1114,15 @@ function toldApart(texts: readonly Text[], cut = false): Texts {
   // A value of more pieces than are followed is cut too.
   const whole = !cut && !longerThan(seen.values(), MOST_PIECES);
   if (whole && seen.size <= MOST_TEXTS) return [...seen.values()];
-  const listed = seen.size > MOST_LISTS ? seen : fullest(seen, keyIn);
+  let listed: ReadonlyMap<string, Text> = seen.size > MOST_LISTS ? seen : fullest(seen, keyIn);
+  // `if (a != null) names.add('Red__c')` for each of several parameters makes a way of the list for each of them that a
+  // call can give: they are one again without the conditions that say so (decision record 0242).
+  if (
+    listed.size > MOST_TEXTS &&
+    listed.size <= MOST_LISTS &&
+    [...listed.values()].some((text) => holdsOne(text, isOfNull))
+  )
+    listed = fullest(new Map([...listed].map(([key, text]) => [key, textWithout(text, isOfNull)])), keyIn);
   if (whole && listed.size <= MOST_TEXTS)
     return listed.size < seen.size ? [...listed.values(), FEWER] : [...listed.values()];
   // The form of each text, and how many texts are of each form, in the order of the texts.
@@ -1502,17 +1510,23 @@ export function ofEveryRound(texts: Texts, from: number): Texts {
 
 /** The texts without the conditions that are `own`. */
 function without(texts: Texts, own: (condition: Condition) => boolean): Texts {
-  if (!texts.some((text) => text.some((piece) => piece.under?.some(own) === true))) return texts;
-  return distinct(
-    texts.map((text) =>
-      text.map((piece) => {
-        if (piece.under?.some(own) !== true) return piece;
-        const kept = piece.under.filter((condition) => !own(condition));
-        const rest = unconditioned(piece);
-        return kept.length === 0 ? rest : { ...rest, under: kept };
-      }),
-    ),
-  );
+  if (!texts.some((text) => holdsOne(text, own))) return texts;
+  return distinct(texts.map((text) => textWithout(text, own)));
+}
+
+/** Whether a piece of a text is made under a condition that is one of `own`. */
+const holdsOne = (text: Text, own: (condition: Condition) => boolean): boolean =>
+  text.some((piece) => piece.under?.some(own) === true);
+
+/** A text without the conditions that are `own`. */
+function textWithout(text: Text, own: (condition: Condition) => boolean): Text {
+  if (!holdsOne(text, own)) return text;
+  return text.map((piece) => {
+    if (piece.under?.some(own) !== true) return piece;
+    const kept = piece.under.filter((condition) => !own(condition));
+    const rest = unconditioned(piece);
+    return kept.length === 0 ? rest : { ...rest, under: kept };
+  });
 }
 
 /** The texts of a value that is one of several. */
@@ -1521,6 +1535,27 @@ export function either(all: readonly Texts[]): Texts {
   // A value that every way leaves as it was is that value: it is not told apart again (decision record 0220).
   if (first !== undefined && TOLD_APART.has(first) && all.every((one) => one === first)) return first;
   return distinct(all.flat());
+}
+
+/** Whether a condition on a parameter says whether it is `null` (decision record 0242). */
+const isOfNull = (condition: Condition): boolean => condition.record !== true && condition.values.includes(NO_TEXT);
+
+/** The conditions of a way beside one that gives `null` (`eitherUnder`): those that say nothing of `null`. */
+const besideNull = (conditions: readonly Condition[]): readonly Condition[] =>
+  conditions.some(isOfNull) ? conditions.filter((condition) => !isOfNull(condition)) : conditions;
+
+/** The texts without the conditions that say whether a parameter is `null`. */
+export const withoutNull = (texts: Texts): Texts => without(texts, isOfNull);
+
+/**
+ * The texts of a value that is one of several, each made under the conditions of its way (decision record 0170). A way
+ * that gives `null` leaves no text, so where a call gives `null`, nothing would be left of what the code makes of the
+ * value and of others, and the names of the others would be lost. Beside such a way, the others keep no condition that
+ * says whether a parameter is `null` (decision record 0242).
+ */
+export function eitherUnder(ways: readonly { readonly texts: Texts; readonly under: readonly Condition[] }[]): Texts {
+  const hasNull = ways.some((way) => way.texts.length === 0);
+  return either(ways.map((way) => under(way.texts, hasNull ? besideNull(way.under) : way.under)));
 }
 
 /** Whether some texts of a value are left out. */
@@ -2383,6 +2418,8 @@ const NEEDS_MORE: ReadonlySet<string> = new Set([
 const VALUES_BEFORE = /\b(?:in|includes|excludes)\s*\((?!\s*select\b)(?:[^()']|'(?:[^'\\]|\\.)*')*,\s*$/i;
 /** The last clause of a query is its `ORDER BY`, and its last item ends in a name or a bracket. */
 const ORDERED = /\border\s+by\s+(?:(?!\b(?:limit|offset|for|where|from|select)\b)[^)])*[A-Za-z0-9_)]\s+$/i;
+/** The query ends in the name of its object, or in a name of `ORDER BY` or `GROUP BY`. */
+const NAME_ENDS = /\b(?:from|by)\s+(?:[A-Za-z_][\w.]*\s*,\s*)*[A-Za-z_][\w.]*$/i;
 /** The last clause of a query is its select list, and it ends in a name. */
 const SELECTED = /\bselect\s+(?:(?!\bfrom\b).)*[A-Za-z0-9]$/i;
 
@@ -2491,13 +2528,18 @@ export function composed(text: Text): Composed {
       if (next.k === 'chars' && !isNone(next)) after += next.text;
       else if (after !== '') break;
     }
-    const { filler, named } = fillerOf(
-      piece.k === 'hole' ? piece.of : 'text',
-      { quoted, braced },
-      source,
-      after,
-      `zzOrgLensHole${String(filled.length)}`,
-    );
+    const none = isNone(piece);
+    const isBehindName = none && (SELECTED.test(source) || NAME_ENDS.test(source));
+    // The word `null` right behind a name makes another name of it, which is none (decision record 0242).
+    const { filler, named } = isBehindName
+      ? { filler: 'null', named: true }
+      : fillerOf(
+          piece.k === 'hole' ? piece.of : 'text',
+          { quoted, braced },
+          source,
+          after,
+          `zzOrgLensHole${String(filled.length)}`,
+        );
     filled.push({
       start: source.length,
       end: source.length + filler.length,
@@ -2506,7 +2548,7 @@ export function composed(text: Text): Composed {
       named,
       others: piece.k === 'hole' && piece.others === true,
       given: piece.k === 'hole' && (piece.arg !== undefined || piece.param !== undefined),
-      none: isNone(piece),
+      none,
     });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));

@@ -90,6 +90,8 @@ import {
   isLiteral,
   itemsOf,
   argBesideOther,
+  eitherUnder,
+  withoutNull,
   argList,
   NO_TEXT,
   argText,
@@ -616,6 +618,9 @@ function literalType(text: string): Type {
   if (/^(?:\d+\.\d*|\.\d+)(?:e[+-]?\d+)?$/.test(folded)) return prim('decimal');
   return text.startsWith("'") ? prim('string') : OTHER;
 }
+
+/** The uses of a text at one place that keep the conditions that say whether a parameter is `null` (`Resolver.keep`). */
+const MOST_USES = 16;
 
 /** The numbers of Apex, from the narrowest: an operation on two numbers gives the wider of them. */
 const NUMBERS: readonly string[] = ['integer', 'long', 'double', 'decimal'];
@@ -1868,7 +1873,11 @@ interface Context {
    * What the body gives back is gathered here, where the texts a method gives back are worked out: the texts, and the
    * type of the records of a custom metadata type (`Worked.records`).
    */
-  readonly gives?: { texts: Text[]; unknown: boolean; records: Type | undefined };
+  readonly gives?: {
+    readonly ways: { readonly texts: Texts; readonly under: readonly Condition[] }[];
+    unknown: boolean;
+    records: Type | undefined;
+  };
   /** Where a member is worked out for its callers (`Resolver.work`): what it does with a text that holds a parameter. */
   readonly uses?: Use[];
   /**
@@ -2614,7 +2623,7 @@ class Resolver implements ApexResolver {
   /** Reads a member to work out what its callers need of it. */
   private workOut(key: ComponentKey, member: MemberInfo): Worked {
     const working = {
-      gives: { texts: [] as Text[], unknown: false, records: undefined as Type | undefined },
+      gives: { ways: [], unknown: false, records: undefined } as NonNullable<Context['gives']>,
       uses: [] as Use[],
       calls: new Map<MethodInfo, GivenTo[]>(),
       unknownCalls: new Set<string>(),
@@ -2652,7 +2661,7 @@ class Resolver implements ApexResolver {
     }
     const { gives } = working;
     return {
-      gives: gives.unknown || gives.texts.length === 0 ? null : distinct(gives.texts),
+      gives: gives.unknown || gives.ways.every((way) => way.texts.length === 0) ? null : eitherUnder(gives.ways),
       records: gives.records,
       uses: working.uses,
       calls: working.calls,
@@ -4159,7 +4168,10 @@ class Resolver implements ApexResolver {
     const texts =
       at === undefined || (a.texts === undefined && b.texts === undefined)
         ? undefined
-        : eitherText([under(this.textsOf(a, at.a), conditions[0]), under(this.textsOf(b, at.b), conditions[1])]);
+        : eitherUnder([
+            { texts: this.textsOf(a, at.a), under: conditions[0] },
+            { texts: this.textsOf(b, at.b), under: conditions[1] },
+          ]);
     // A field that only its records say is a text (decision record 0224) stays one beside `null` and beside a value
     // of no type known here, since the two ways of a conditional are of one type, and it is none beside a value of a
     // known type. Without such a field a value is none: a number beside `null` holds texts too, those of `null`.
@@ -4785,8 +4797,9 @@ class Resolver implements ApexResolver {
       const unknown = [holeText(undefined, Resolver.holeOf(local.type))];
       const [first] = known;
       const same = known.every((one) => one.texts === first?.texts);
-      const all = known.map((one) => (same ? (one.texts ?? unknown) : under(one.texts ?? unknown, one.under)));
-      out.set(local, known.every((one) => one.texts === undefined) ? undefined : eitherText(all));
+      const all = known.map((one) => ({ texts: one.texts ?? unknown, under: same ? [] : one.under }));
+      const isUnknown = known.every((one) => one.texts === undefined);
+      out.set(local, isUnknown ? undefined : eitherUnder(all));
     }
     return out;
   }
@@ -5191,7 +5204,7 @@ class Resolver implements ApexResolver {
           const texts = Resolver.isText(value) ? this.textsOf(value, stmt.expr) : undefined;
           // A text is given back under the conditions the statement runs under (decision record 0170).
           if (texts === undefined) gives.unknown = true;
-          else for (const text of under(texts, this.context.under ?? [])) gives.texts.push(text);
+          else gives.ways.push({ texts, under: this.context.under ?? [] });
         }
         this.leavesHere('return');
         return;
@@ -7920,19 +7933,22 @@ class Resolver implements ApexResolver {
    * Keeps a use of a member that is worked out for its callers, once: a use kept twice would be read twice. Of two uses
    * at one place, the one whose texts hold those of the other stands for both, as a later round of a loop finds it with
    * more texts (decision record 0232). Its texts are made under the conditions the statement runs under (decision record
-   * 0170).
+   * 0170), but of more than `MOST_USES` at one place without those that say whether a parameter is `null`: methods that
+   * hand the same values on in the ways of many such checks would keep a use for each way of all of them (decision
+   * record 0242).
    */
   private keep(found: Use): void {
     const { uses, kept, unit, under: conditions = [] } = this.context;
     if (uses === undefined || kept === undefined) return;
     // The words of a mode that the member writes keep their place, wherever the text is read.
     const placedMarks = (slot: Texts): Texts => (found.sink.k === 'text' ? marked(slot, unit.file) : slot);
-    const use = {
-      ...found,
-      slots: found.slots.map((slot) => (slot === undefined ? undefined : under(placedMarks(slot), conditions))),
-    };
-    const key = JSON.stringify([use.sink, use.name]);
+    const key = JSON.stringify([found.sink, found.name]);
     const same = kept.get(key) ?? [];
+    const madeUnder = (slot: Texts): Texts => {
+      const made = under(placedMarks(slot), conditions);
+      return same.length < MOST_USES ? made : withoutNull(made);
+    };
+    const use = { ...found, slots: found.slots.map((slot) => (slot === undefined ? undefined : madeUnder(slot))) };
     for (const index of same) {
       const slots = uses[index]?.slots ?? [];
       if (holdsSlots(slots, use.slots)) return;
@@ -8948,8 +8964,7 @@ class Resolver implements ApexResolver {
       };
       // Where a name holds a parameter and something else that is not known, no call gives the whole name.
       const parts = holes.flatMap((one, index) => (one !== undefined && isIn(index) ? [index] : []));
-      const known = parts.filter((index) => put.filled[index]?.none !== true);
-      const hole = known.find((index) => put.filled[index]?.given !== true) ?? known[0] ?? parts[0] ?? -1;
+      const hole = parts.find((index) => put.filled[index]?.given !== true) ?? parts[0] ?? -1;
       // A name of which the call gives a part is the caller's, and stands where that part does.
       const given =
         replay === undefined
@@ -8968,6 +8983,10 @@ class Resolver implements ApexResolver {
     this.textBinds = binds;
     try {
       const moved = relocated(query, place) as Query | Search;
+      const from = kind === 'soql' ? (moved as Query).from : [];
+      const [object, ...more] = from;
+      // Of an object whose name holds `null`, the query fails: nothing of it is read (decision record 0242).
+      if (object !== undefined && this.nones.has(object.at)) return none;
       // The conditions of a query in a text say nothing of the records (decision record 0223): the text is one of
       // those the code can build, and not always every one, since what two rounds of a loop add stands in no text
       // together (decision record 0232), a part that is not known can hold a condition, or `OR` with one, and the text is
@@ -8979,8 +8998,6 @@ class Resolver implements ApexResolver {
         kind === 'soql' ? this.soql(asked as Query) : this.sosl(asked as Search),
       );
       // A part that is not known and that no name of the text stands for can name fields of the object.
-      const from = kind === 'soql' ? (moved as Query).from : [];
-      const [object, ...more] = from;
       const known = object !== undefined && more.length === 0 && !this.holes.has(object.at) ? object.text : undefined;
       for (const at of holes) {
         if (at === undefined || this.met.has(at)) continue;

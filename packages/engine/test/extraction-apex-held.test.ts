@@ -17,6 +17,12 @@ const fieldsRead = (members: readonly string[], more?: Readonly<Record<string, r
 
 const MAP = 'Map<String, List<String>>';
 /** A method that reads the field of each name of a list. */
+/** The names of texts that the members refer to and that nothing in the snapshot defines. */
+const notFound = (members: readonly string[]): string[] =>
+  analysisOf(reader, members).components.flatMap(({ references }) =>
+    references.flatMap(({ to, toNameRaw, attrs }) => (to === null && attrs?.['via'] === 'text' ? [toNameRaw] : [])),
+  );
+
 const read = (name: string, list: string): string => `void ${name}(Swatch__c s) { for (String f : ${list}) s.get(f); }`;
 /** A method that reads the fields of a list in a query. */
 const query = (name: string, list: string): string =>
@@ -614,8 +620,21 @@ describe('a text of a method that a call gives null for a part of (decision reco
       'String tail(String name, String rest) { return name + rest; }',
       'void alone(String a, String b) { Database.query(a + b); }',
       'void ofalone() { alone(null, null); }',
+      // Right behind a name, the word makes another name of it.
+      "void ofbehind() { joint('Red__c', null); joint('Blue__c, Red__c', null); }",
+      "void behind(String o, String more) { Database.query('SELECT Red__c FROM ' + o + more); }",
+      "void ofobjects() { behind('Swatch__c', null); }",
+      "void sorted(String f, String more) { Database.query('SELECT Id FROM Swatch__c ORDER BY Id, ' + f + more); }",
+      "void ofsorted() { sorted('Red__c', null); }",
+      "void path(String p, String f) { Database.query('SELECT ' + p + '__r.Name, ' + f + ' FROM Swatch__c'); }",
+      "void ofpath() { path(null, 'Red__c'); }",
+      "void search(String o) { Search.query('FIND {x} RETURNING ' + o + '(Id)'); }",
+      'void ofsearch() { search(null); }',
+      // Of an object that is none, no other part of the query is said not to be known.
+      'void ofneither() { object(null, UserInfo.getName()); }',
     ];
-    expect(fieldsRead(members)).toEqual({ ofpart: ['red'] });
+    expect(fieldsRead(members)).toEqual({ ofpart: ['red'], ofbehind: ['blue'], ofpath: ['red'] });
+    expect(notFound(members)).toEqual([]);
     expect(analysisOf(reader, members).issues).toEqual([]);
   });
 
@@ -645,6 +664,97 @@ describe('a text of a method that a call gives null for a part of (decision reco
     // Of a condition the analysis does not know, both ways are followed.
     expect(ways('isWanted(v)')).toEqual(['blue green', 'blue green', 'blue green']);
     expect(ways('Texts.isEmpty(v)')).toEqual(['blue green', 'blue green', 'blue green']);
+  });
+
+  it('loses no name of the way in which another value is null (decision record 0242)', () => {
+    const whole = (text: string, value = 'value'): string =>
+      `Database.query('SELECT ' + ${text} + ' FROM Swatch__c WHERE Grey__c = ' + ${value});`;
+    const members = [
+      "void own(String v) { String field = 'Red__c'; String value; if (v != null) { value = ':v'; field = 'Blue__c'; }",
+      `    ${whole('field')} }`,
+      "void not(String v) { String value; if (String.isNotBlank(v)) value = ':v'; String field = 'Red__c';",
+      `    if (v == null) { field = 'Blue__c'; } ${whole('field')} }`,
+      `void either(String v) { ${whole("(v == null ? 'Red__c' : 'Blue__c')", "(v == null ? null : ':v')")} }`,
+      `void given(String f, String v) { String value; if (!String.isEmpty(v)) value = ':v'; ${whole('f')} }`,
+      "void ofgiven() { given('Red__c', null); given('Blue__c', ''); }",
+      "String quoted(String v) { if (v == null) return null; return ':v'; }",
+      `void returned(String f, String v) { ${whole('f', 'quoted(v)')} }`,
+      "void ofreturned() { returned('Red__c', null); }",
+      `void flag(Boolean b, String f) { ${whole('f', "(b == null ? null : ':b')")} }`,
+      "void offlag() { flag(null, 'Red__c'); }",
+      "void apart(String v) { String o; String value; if (v != null) { value = ':v'; } else { o = 'Swatch__c'; }",
+      "    Database.query('SELECT Red__c FROM ' + o + ' WHERE Grey__c = ' + value); }",
+      "void items(Swatch__c s, String v) { for (String f : new List<String>{ v == null ? 'Red__c' : 'Blue__c',",
+      "    v == null ? null : 'Green__c' }) s.get(f); }",
+      "void adds(String f, String v) { List<String> names = new List<String>{ f }; String more; if (v != null) more = 'Id';",
+      "    names.add(more); Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c'); }",
+      "void ofadds() { adds('Red__c', null); }",
+      `void unknown(String v) { String field = UserInfo.getName(); String value; if (v != null) { value = ':v'; field = 'Red__c'; }`,
+      `    ${whole('field')} }`,
+      // The way of a method that gives a text for null too is still chosen.
+      "String chosen(String v) { return v == null ? 'Red__c' : 'Blue__c'; }",
+      'void ofnull(Swatch__c s) { s.get(chosen(null)); }',
+    ];
+    expect(fieldsRead(members)).toEqual({
+      own: ['blue', 'grey', 'red'],
+      not: ['blue', 'grey', 'red'],
+      either: ['blue', 'grey', 'red'],
+      ...{ given: ['grey'], ofgiven: ['blue', 'red'] },
+      ...{ returned: ['grey'], ofreturned: ['red'] },
+      ...{ flag: ['grey'], offlag: ['red'] },
+      apart: ['grey', 'red'],
+      items: ['blue', 'green', 'red'],
+      ofadds: ['red'],
+      unknown: [NOT_KNOWN, 'grey', 'red'],
+      ofnull: ['red'],
+    });
+  });
+
+  it('still chooses by a text where a way gives null (decision record 0170)', () => {
+    expect(
+      fieldsRead([
+        "static String nameOf(String kind) { if (kind == 'a') return 'Red__c'; if (kind == 'b') return 'Blue__c'; return null; }",
+        "void returned(Swatch__c s) { s.get(nameOf('b')); }",
+        "void chosen(Swatch__c s, String kind) { String name; if (kind == 'a') name = 'Red__c'; s.get(name); }",
+        "void ofchosen(Swatch__c s) { chosen(s, 'b'); }",
+        "static String either(String kind) { return kind == 'a' ? 'Red__c' : null; }",
+        "void ofeither(Swatch__c s) { s.get(either('b')); }",
+      ]),
+    ).toEqual({ returned: ['blue'], chosen: ['red'] });
+  });
+
+  it('adds a name for each of many checks, and counts no way of them alone', () => {
+    const names = ['Red__c', 'Blue__c', 'Green__c', 'Grey__c', 'Tint__c', 'Id'];
+    const params = names.map((_, index) => `String p${String(index)}`).join(', ');
+    const each = (check: (param: string, add: string) => string): string =>
+      names.map((name, index) => check(`p${String(index)}`, `names.add('${name}');`)).join(' ');
+    const members = [
+      `void one(${params}) { List<String> names = new List<String>();`,
+      `    ${each((param, add) => `if (${param} != null) ${add}`)}`,
+      "    Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c'); }",
+      `void other(${params}) { List<String> names = new List<String>();`,
+      `    ${each((param, add) => `if (String.isBlank(${param})) { } else { ${add} }`)}`,
+      "    Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c'); }",
+    ];
+    const all = ['blue', 'green', 'grey', 'red'];
+    expect(fieldsRead(members)).toEqual({ one: all, other: all });
+  });
+
+  it('chooses for no more than 16 texts that a method hands on at one place', () => {
+    const handed = (count: number): Record<string, string[]> =>
+      fieldsRead([
+        'void many(String f, String v) { if (v == null) return;',
+        ...Array.from(
+          { length: count },
+          (_, index) => `    Database.query('SELECT ' + f + ' FROM Swatch__c LIMIT ${String(index + 1)}');`,
+        ),
+        '}',
+        'void on(String f, String v) { many(f, v); }',
+        "void go() { on('Red__c', null); }",
+      ]);
+    expect(handed(16)).toEqual({});
+    // Of the others, a call is said to read what a method could read for another value.
+    expect(handed(17)).toEqual({ go: ['red'] });
   });
 
   it('is a value of a switch, and of a flag', () => {
@@ -691,6 +801,8 @@ describe('a text of a method that a call gives null for a part of (decision reco
       "void inquery() { Database.query('SELECT ' + token(null, UserInfo.getName()) + '__c FROM Swatch__c'); }",
     ];
     expect(fieldsRead(members)).toEqual({ more: [NOT_KNOWN], inquery: [NOT_KNOWN] });
+    // The snapshot of this test holds no such object, which `both` writes out.
+    expect(notFound(members)).toEqual(['Tile__c']);
     expect(analysisOf(reader, members).issues).toEqual([]);
   });
 
@@ -718,8 +830,14 @@ describe('a text of a method that a call gives null for a part of (decision reco
       "    + ')'); }",
       "void ofnull() { one('Red__c', null); }",
       "void ofname() { one('Green__c', UserInfo.getName()); }",
+      "void two(String f, String v) { Database.query('SELECT ' + f + ' FROM Swatch__c WHERE Grey__c INCLUDES (\\'a\\', ' + v",
+      "    + ') AND Blue__c EXCLUDES (\\'a\\', \\'b\\', ' + v + ')'); }",
+      "void ofmore() { two('Red__c', null); }",
     ];
-    expect(fieldsRead(members)).toEqual({ one: ['blue'], ofnull: ['red'], ofname: ['green'] });
+    expect(fieldsRead(members)).toEqual({
+      ...{ one: ['blue'], ofnull: ['red'], ofname: ['green'] },
+      ...{ two: ['blue', 'grey'], ofmore: ['red'] },
+    });
   });
 
   it('is said with the text where that is no query for another reason', () => {
