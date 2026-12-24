@@ -93,7 +93,9 @@ import {
   argList,
   argText,
   charsBeside,
+  holdsGap,
   holdsParam,
+  holdsVariable,
   itemKey,
   holePlaces,
   partsLeft,
@@ -2014,7 +2016,7 @@ interface Worked {
   readonly puts: readonly Put[];
   /** The uses of texts of which some are left out, by what the use does and where (decision record 0233). */
   readonly cut: ReadonlySet<string>;
-  /** What each use of a text leaves to the calls of the member, by what the use does and where (`Resolver.handsOn`). */
+  /** What the uses of texts leave to the calls of the member, by the place of the use (`Resolver.handsOn`). */
   readonly left: ReadonlyMap<string, LeftToCalls>;
 }
 
@@ -2159,6 +2161,13 @@ class Resolver implements ApexResolver {
    * whose group is still open.
    */
   private readonly looping = new Set<ComponentKey>();
+  /**
+   * The members that asked, while they were worked out for their callers, for the list of a key that a variable of a
+   * class gives, as in a loop over the keys of a map it holds (decision record 0239). Which keys those are is known
+   * where the member is reported: until then the list is a part that is not known, and what the member says of a query
+   * can be more precise than what its texts say (`saidOf`).
+   */
+  private readonly keysLater = new Set<ComponentKey>();
   private readonly workPath: ComponentKey[] = [];
   private readonly workOrder = new Map<ComponentKey, { readonly index: number; low: number }>();
   private readonly workOpen: ComponentKey[] = [];
@@ -2193,9 +2202,6 @@ class Resolver implements ApexResolver {
   private aliases: Map<string, Set<string>> | undefined;
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
-  /** The numbers of the uses that calls read again (`numberOf`). */
-  private readonly useNumbers = new WeakMap<Use, number>();
-  private useCount = 0;
   /**
    * The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`), with
    * whether every call gives one, and the parameters that were asked about for them.
@@ -2728,7 +2734,14 @@ class Resolver implements ApexResolver {
   private template(method: MethodInfo): Texts | undefined {
     const syntax = method.builtin === true ? undefined : this.members.get(method.key)?.part.syntax;
     if (syntax?.kind !== 'method' || syntax.member.body === undefined) return undefined;
-    return this.work(method.key)?.gives ?? undefined;
+    const gives = this.work(method.key)?.gives ?? undefined;
+    this.takesKeysLater(method);
+    return gives;
+  }
+
+  /** Notes that a member takes over a text or a list of a method that asked for a key as `keysLater` says. */
+  private takesKeysLater({ key }: MethodInfo): void {
+    if (this.context.uses !== undefined && this.keysLater.has(key)) this.keysLater.add(this.context.from);
   }
 
   /**
@@ -6235,7 +6248,7 @@ class Resolver implements ApexResolver {
    * known, neither is the list of the others.
    */
   private mapGet(map: FollowedMap, key: Value, part: Value): Value {
-    const keys = (key.texts ?? []).map((text) => Resolver.keysOf([text])?.[0]);
+    const keys = (key.texts ?? []).map((text) => this.keysOf([text])?.[0]);
     const told = keys.filter((way) => way !== undefined);
     const ways = told.length === 0 ? null : this.keysIn(map, told);
     if (ways === null) return { ...part, inMap: { of: map, lists: null } };
@@ -6316,7 +6329,7 @@ class Resolver implements ApexResolver {
    */
   private mapPut(map: FollowedMap, key: Value, value: Value): void {
     const { texts } = this.context;
-    const ways = this.keysIn(map, Resolver.keysOf(key.texts));
+    const ways = this.keysIn(map, this.keysOf(key.texts));
     if (ways === null || value.list === undefined) {
       this.mapLost(map);
       return;
@@ -6345,13 +6358,16 @@ class Resolver implements ApexResolver {
    * The keys that texts can be, each with the conditions under which it is that key, or `null` where one is not known. A
    * parameter as the call gives it is a key too (`keyOfParam`).
    */
-  private static keysOf(key: Texts | undefined): readonly KeyWay[] | null {
+  private keysOf(key: Texts | undefined): readonly KeyWay[] | null {
     if (key === undefined || key.length === 0) return null;
     const ways: KeyWay[] = [];
     for (const text of key) {
       const param = handedOn([text]);
       const one = param === undefined ? known(text) : keyOfParam(param);
-      if (one === undefined) return null;
+      if (one === undefined) {
+        if (this.context.uses !== undefined && holdsVariable(text)) this.keysLater.add(this.context.from);
+        return null;
+      }
       ways.push({ key: one, under: conditionsOf(text), ...(param === undefined ? { text: freed(text) } : {}) });
     }
     return ways;
@@ -7684,7 +7700,7 @@ class Resolver implements ApexResolver {
     const outer = this.textAt;
     this.textAt = sink.at;
     let type: Type | undefined;
-    this.handsOn({ sink: { k: 'text', kind }, name: sink, slots: [texts] });
+    this.handsOn({ name: sink, slots: [texts] });
     try {
       type = this.readQuery(texts, kind, binds, sink);
     } finally {
@@ -7745,7 +7761,7 @@ class Resolver implements ApexResolver {
   /** Keeps what a member does with a text that holds a parameter, where the member is worked out for its callers. */
   private atSink(sink: Sink, name: Name, slots: readonly (Texts | undefined)[]): void {
     // Of a query or a search, that was noted before its texts were read (`textQuery`).
-    if (sink.k !== 'text') this.handsOn({ sink, name, slots });
+    if (sink.k !== 'text') this.handsOn({ name, slots });
     this.leftOut({ sink, name, slots });
     if (this.context.uses === undefined || !slots.some((slot) => slot !== undefined && holdsParam(slot))) return;
     this.keep({ sink, name, slots, ...(sink.k === 'text' ? { said: this.saidOf(sink, name, slots) } : {}) });
@@ -7756,15 +7772,13 @@ class Resolver implements ApexResolver {
    * reported, the member says itself what the calls cannot give (decision record 0239): what a variable of a class holds
    * is known only there. So a list that the member takes from a map it is handed, by a key that such a variable holds,
    * is one that a call gives where the member is reported, and one of no known key where a call reads the text again.
-   * `of` is the use of a method that a call of the member reads again.
+   * What one place uses is noted as one: a call of a method that uses two texts stands at one place for both.
    */
-  private handsOn({ sink, name, slots }: Use, of?: Use): void {
+  private handsOn({ name, slots }: Pick<Use, 'name' | 'slots'>): void {
     const { left, args, blocked, method } = this.context;
     if (left === undefined && (args === undefined || blocked === undefined || method === undefined)) return;
     const texts = slots.flatMap((slot) => slot ?? []);
-    // A field of a describe is named with its object or by itself, as the object is known.
-    const what = sink.k === 'fieldOf' ? 'fieldMap' : sink.k;
-    const key = `${what} ${placeKey(name.at)} ${of === undefined ? '' : String(this.numberOf(of))}`;
+    const key = placeKey(name.at);
     if (left !== undefined) {
       const { params, unknown } = partsLeft(texts);
       const noted = left.get(key) ?? { params: new Set(), unknown: new Set(), cut: false };
@@ -7785,15 +7799,6 @@ class Resolver implements ApexResolver {
       const place = placeKey(piece.at);
       if (worked?.params.has(piece.arg) !== true || worked.unknown.has(place)) blocked?.add(place);
     }
-  }
-
-  /** The number of a use, which tells it from every other one. */
-  private numberOf(use: Use): number {
-    const known = this.useNumbers.get(use);
-    if (known !== undefined) return known;
-    this.useNumbers.set(use, this.useCount);
-    this.useCount += 1;
-    return this.useCount - 1;
   }
 
   /** Notes whether some of the texts of a use are left out (decision record 0233), for `sayLeftOut`. */
@@ -7930,12 +7935,21 @@ class Resolver implements ApexResolver {
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       const counts = new Map<string, number>();
+      const later = this.keysLater.has(one.key);
       for (const use of uses) {
         // What a method puts into a variable of a class refers to nothing.
         if (use.sink.k === 'put' && ctx.uses === undefined) continue;
         const made = use.slots.map((slot) => {
           if (slot === undefined) return undefined;
-          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands, this.heldLists, places);
+          const texts = usedAt(
+            Resolver.callsPart(use, slot, later),
+            at.at,
+            given,
+            shown,
+            stands,
+            this.heldLists,
+            places,
+          );
           // The member that is reported makes a text only where one of its own calls does (decision record 0170).
           return ctx.uses === undefined ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param))) : texts;
         });
@@ -7946,7 +7960,7 @@ class Resolver implements ApexResolver {
           place === undefined ? made : made.map((slot) => (slot === undefined ? undefined : othersAt(slot, place)));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
-        this.handsOn({ sink, name, slots }, use);
+        this.handsOn({ name, slots });
         this.leftOut({ sink, name, slots });
         if (ctx.uses !== undefined) {
           const held = sink.k === 'put' ? this.heldById[sink.variable] : undefined;
@@ -7980,7 +7994,9 @@ class Resolver implements ApexResolver {
   /**
    * What the member that is worked out says of a query or a search, where a call of it reads it again. Where it hands
    * the text on to a method, whose use of it is `of`, what that method says counts too. It is worked out where such a
-   * call asks for it, when what the calls of the member give it is known.
+   * call asks for it, when what the calls of the member give it is known. Of a member that asked for the list of a key
+   * that is known only where it is reported (`keysLater`), no text with a part that is not known counts: the member can
+   * know the part, and say something else.
    */
   private saidOf(sink: Sink, name: Name, slots: Use['slots'], of?: Use): () => ReadonlySet<string> {
     const own = this.context;
@@ -7990,7 +8006,9 @@ class Resolver implements ApexResolver {
       const outer = this.ctx;
       this.ctx = own;
       try {
-        const beside = this.sayingOf(slots[0] ?? [], name, (texts, at) => {
+        const all = slots[0] ?? [];
+        const counted = this.keysLater.has(own.from) ? all.filter((text) => !holdsGap(text)) : all;
+        const beside = this.sayingOf(counted, name, (texts, at) => {
           this.readSink(sink, at, [texts]);
         });
         said = new Set([...(of?.said?.() ?? []), ...beside]);
@@ -8003,10 +8021,12 @@ class Resolver implements ApexResolver {
 
   /**
    * The texts of a use that a call can make something of: a name without a parameter is the method's, which reports it.
-   * Of a query, or of two texts that are read together, every text is read.
+   * Of a query, or of two texts that are read together, every text is read. Of a query of a method that asked for a key
+   * that is known only where it is reported (`later`, `keysLater`), one with a part that is not known is the method's too.
    */
-  private static callsPart(use: Use, slot: Texts): Texts {
-    return use.sink.k === 'text' || use.slots.length > 1 ? slot : slot.filter((text) => holdsParam([text]));
+  private static callsPart(use: Use, slot: Texts, later: boolean): Texts {
+    if (use.slots.length > 1 || (use.sink.k === 'text' && !later)) return slot;
+    return slot.filter((text) => holdsParam([text]) || (use.sink.k === 'text' && !holdsGap(text)));
   }
 
   /**
@@ -8124,7 +8144,7 @@ class Resolver implements ApexResolver {
     return (key, argOf) => {
       const isKnown = argOf === undefined || paramOfKey(key) === undefined;
       if (isKnown && found.has(key)) return found.get(key);
-      const ways = this.keysIn(map, Resolver.keyGiven(key, argOf ?? ofCall));
+      const ways = this.keysIn(map, this.keyGiven(key, argOf ?? ofCall));
       const held = ways?.filter((way) => this.listOfKey(map, way.key) !== undefined);
       const lists = held?.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under));
       const list = lists === undefined ? undefined : lists.length === 0 ? null : eitherText(lists);
@@ -8134,11 +8154,11 @@ class Resolver implements ApexResolver {
   }
 
   /** The keys that a key of a map is at a call: those the call gives, where the key is a parameter of the method. */
-  private static keyGiven(key: string, argOf: ArgOf): readonly KeyWay[] | null {
+  private keyGiven(key: string, argOf: ArgOf): readonly KeyWay[] | null {
     const param = paramOfKey(key);
     if (param === undefined) return [{ key, under: [] }];
     const texts = argOf(param);
-    return typeof texts === 'function' ? null : Resolver.keysOf(texts);
+    return typeof texts === 'function' ? null : this.keysOf(texts);
   }
 
   /**
@@ -8190,6 +8210,7 @@ class Resolver implements ApexResolver {
           // What a method of a group that calls each other hands on within the group is not known. Whether it is of one
           // is known once it was worked out.
           const worked = this.work(one.key);
+          this.takesKeysLater(one);
           const left = this.looping.has(one.key) ? undefined : worked?.fills.get(index);
           const what = left === undefined ? null : left[how];
           if (what !== undefined) all.push(what === null ? null : { what, index, ...this.givenTo(one, values, args) });
@@ -8427,7 +8448,7 @@ class Resolver implements ApexResolver {
     if (texts === undefined || typeof texts === 'function') return undefined;
     // The call says which list it is: so its items are the caller's, and stand where it gives the key.
     const place = texts[0]?.[0]?.at ?? at;
-    const ways = Resolver.keysOf(texts);
+    const ways = this.keysOf(texts);
     // Of a key that the caller makes of a parameter of its own and something else, no call of it says which list it is.
     if (ways === null) return [holeText(place, 'text')];
     const lists = ways.map((way) => {
@@ -8460,7 +8481,7 @@ class Resolver implements ApexResolver {
    */
   private heldGet(held: HeldVar, key: Value, part: Value): Value {
     const inHeld = { of: held, key: key.texts ?? NOT_KNOWN };
-    const ways = (key.texts ?? []).map((text) => Resolver.keysOf([text])?.[0]);
+    const ways = (key.texts ?? []).map((text) => this.keysOf([text])?.[0]);
     if (ways.every((way) => way === undefined)) return { ...part, inHeld };
     const lists = ways.map((way) => {
       if (way === undefined) return NOT_KNOWN;
@@ -8602,7 +8623,7 @@ class Resolver implements ApexResolver {
             continue;
           }
           for (const [key, list] of what.lists) {
-            const ways = Resolver.keyGiven(key, (param) => all.given[param]);
+            const ways = this.keyGiven(key, (param) => all.given[param]);
             if (ways === null) this.putNotKnown(held, at);
             else for (const way of ways) this.put(held, under([keyText(way.key)], way.under), made(list, key), at);
           }
@@ -8641,7 +8662,7 @@ class Resolver implements ApexResolver {
       for (const [key, list] of one.what.lists) {
         const ways = this.keysIn(
           map,
-          Resolver.keyGiven(key, (param) => one.given[param]),
+          this.keyGiven(key, (param) => one.given[param]),
         );
         if (ways === null) {
           this.mapLost(map);

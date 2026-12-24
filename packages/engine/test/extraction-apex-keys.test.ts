@@ -401,6 +401,56 @@ describe('a text that no call can give a method', () => {
     }
   });
 
+  it('is said by the method beside a text that its calls give, of one query and of a method it hands both to', () => {
+    const list = (what: string): string =>
+      `Database.query('SELECT ' + String.join(${what}, ', ') + ' FROM Swatch__c');`;
+    const each = (body: string): string => `for (String one : names) { ${body} }`;
+    const members = [
+      "List<String> names = new List<String>{ 'b' };",
+      `void help(List<String> first, List<String> second) { ${list('first')} ${list('second')} }`,
+      `void go() { ${MAP} own = new ${MAP}{ 'a' => new List<String>{ 'Red__c' }, 'b' => new List<String>{ 'Blue__c' } }; use(own, true); }`,
+    ];
+    const use = (body: string): string => `void use(${MAP} map, Boolean more) { ${body} }`;
+    for (const body of [
+      `${list("map.get('a')")} ${each(list('map.get(one)'))}`,
+      each("help(map.get('a'), map.get(one));"),
+      each("help(map.get(one), map.get('a'));"),
+    ]) {
+      const { go, use: said } = namedBy([...members, use(body)]);
+      expect(go, body).toEqual(['swatch.red']);
+      expect(said, body).toContain('swatch.?');
+    }
+    const either = use(each(`String key = more ? 'a' : one; ${list('map.get(key)')}`));
+    expect(namedBy([...members, either])['use']).toEqual(['swatch', 'swatch.?']);
+  });
+
+  it('is said by the call where the keys of a map of the class are known only later', () => {
+    const FROM = "' FROM ' + (Math.random() < 0.5 ? key : object)";
+    const READ = `void read(String key, String object) { Database.query('SELECT ' + joined(key) + ${FROM}); }`;
+    const members = [
+      `${MAP} fields = new ${MAP}{ 'Tile__c' => new List<String>{ 'Brim__c' } };`,
+      `${MAP} keys = new ${MAP}{ 'Tile__c' => new List<String>() };`,
+      "void add() { keys.put('Swatch__c', new List<String>()); }",
+      "String joined(String key) { return String.join(fields.get(key), ', '); }",
+      "void go() { use('Swatch__c'); }",
+    ];
+    const use = (body: string): string => `void use(String object) { for (String key : keys.keySet()) { ${body} } }`;
+    // The method gives the object the fields of another key, and says itself what it reads of that key.
+    for (const body of [
+      `Database.query('SELECT ' + String.join(fields.get(key), ', ') + ${FROM});`,
+      `Database.query('SELECT ' + joined(key) + ${FROM});`,
+      'read(key, object);',
+      `${MAP} own = new ${MAP}{ 'Tile__c' => new List<String>{ 'Brim__c' } };
+       Database.query('SELECT ' + String.join(own.get(key), ', ') + ${FROM});`,
+    ]) {
+      const called = body.startsWith('read') ? [READ] : [];
+      expect(namedBy([...members, ...called, use(body)]), body).toEqual({
+        go: ['swatch', 'swatch.?'],
+        use: ['tile', 'tile.brim'],
+      });
+    }
+  });
+
   it('is not said twice where the calls give it', () => {
     expect(
       namedBy([

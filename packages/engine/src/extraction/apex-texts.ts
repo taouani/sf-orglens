@@ -689,6 +689,10 @@ function spreadOf(list: Texts, spread: 'list' | 'each' | { readonly between: Tex
 export const holdsVariable = (text: Text): boolean =>
   text.some((piece) => piece.k === 'hole' && piece.variable !== undefined);
 
+/** Whether a text has a part that is not known, and that neither a call nor a variable of a class gives it. */
+export const holdsGap = (text: Text): boolean =>
+  text.some((piece) => piece.k === 'hole' && piece.param === undefined && piece.variable === undefined);
+
 /** The variables of classes that a text holds lists of. */
 export const variablesIn = (text: Text): number[] =>
   text.flatMap((piece) => (piece.k === 'hole' && piece.variable !== undefined ? [piece.variable] : []));
