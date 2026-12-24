@@ -960,7 +960,7 @@ export async function readDependencies(
       };
       // A round in which the org refused every type by its name put none on the list. The rest is then the query
       // it was before: it is not asked a second time, and its answer is not taken a second time.
-      const again: Asked | null = before !== null && before.where === rest.where ? before.answer : null;
+      const again: Asked | null = before?.where === rest.where ? before.answer : null;
       const others: Asked = out.size === 0 ? ofType : (again ?? (await ask(rest.where)));
       before = { where: rest.where, answer: others };
       targets = left();

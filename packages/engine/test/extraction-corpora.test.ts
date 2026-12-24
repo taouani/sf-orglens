@@ -1185,12 +1185,12 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 12, metadata: 2, built: 46, possible: 0, pathsNotFollowed: 27 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 423 },
-  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
-  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1473 },
+  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 542 },
+  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 91 },
+  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1882 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 75 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 197 },
+  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 76 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 350 },
 };
 
 /**
