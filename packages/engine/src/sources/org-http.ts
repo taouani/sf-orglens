@@ -77,7 +77,7 @@ interface Transport {
 }
 
 /** What a connection of the Salesforce library knows of the key its session is bound to. */
-export type Bound = Pick<Connection, 'getAuthHeaders' | 'recordDpopNonce'>;
+type Bound = Pick<Connection, 'getAuthHeaders' | 'recordDpopNonce'>;
 
 /** The connections to one org. */
 export interface OrgHttp {
