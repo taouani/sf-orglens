@@ -5,8 +5,16 @@
  * module lays them out. A section it has columns for is a table of those columns, and one it does not know is a table of
  * the names with their attributes, so that nothing the engine shows is left out of the text.
  */
-import type { JsonValue, ShownComponent, ShownElement, ShownItem, ShownSection, ShowReport } from '@sf-orglens/engine';
-import { table } from './output.ts';
+import {
+  GRANTED_TYPES,
+  type JsonValue,
+  type ShownComponent,
+  type ShownElement,
+  type ShownItem,
+  type ShownSection,
+  type ShowReport,
+} from '@sf-orglens/engine';
+import { longest, table } from './output.ts';
 
 /** What one thing and several things of a section are called. */
 const CALLED: Readonly<Record<string, readonly [one: string, many: string]>> = {
@@ -125,14 +133,14 @@ function attributeLines(component: ShownComponent): string[] {
   const shown = Object.entries(component.attributes)
     .map(([name, value]) => [name, name === 'parameters' ? parametersOf(value) : shownValue(value)] as const)
     .filter(([, value]) => value !== '');
-  const width = Math.max(0, ...shown.map(([name]) => name.length));
+  const width = longest(shown.map(([name]) => name));
   return shown.flatMap(([name, value]) => valueLines('', name, width, value));
 }
 
 /** Elements as an indented list, each with its text. */
 function elementLines(elements: readonly ShownElement[], indent = ''): string[] {
   const leaves = elements.filter((element) => element.elements.length === 0);
-  const width = Math.max(0, ...leaves.map((element) => element.name.length));
+  const width = longest(leaves.map((element) => element.name));
   return elements.flatMap((element) => {
     if (element.elements.length > 0)
       return [`${indent}${element.name}`, ...elementLines(element.elements, `${indent}  `)];
@@ -161,42 +169,32 @@ function componentLines(component: ShownComponent, only: string | null): string[
     );
   }
 
+  // A file can say more than the arguments of one call can hold, so the blocks are put together as arrays.
   const attributes = attributeLines(component);
-  if (attributes.length > 0) lines.push('', ...attributes);
-  for (const section of sections) if (section.items.length > 0) lines.push('', ...sectionLines(section));
+  const held = sections.filter((section) => section.items.length > 0);
+  const blocks: (readonly string[])[] = [attributes, ...held.map(sectionLines)];
   if (elements.length > 0) {
-    lines.push(
-      '',
-      attributes.length > 0 || sections.length > 0 ? 'Its file of metadata also says:' : 'Its file of metadata says:',
-      ...elementLines(elements),
-    );
+    const also = attributes.length > 0 || sections.length > 0 ? ' also' : '';
+    blocks.push([`Its file of metadata${also} says:`, ...elementLines(elements)]);
   }
-  if (notShown !== null) return lines;
-  if (
-    only !== null &&
-    attributes.length === 0 &&
-    elements.length === 0 &&
-    sections.every((one) => one.items.length === 0)
-  ) {
-    lines.push('', `It has no ${CALLED[only]?.[1] ?? only}.`);
-  } else if (only === null && sections.length > 0 && sections.every((one) => one.items.length === 0)) {
-    lines.push('', `It has none of these: ${sections.map((one) => called(one.name, 2)).join(', ')}.`);
-  }
-  return lines;
+  if (notShown === null) blocks.push(emptyLines(component, only));
+  return [...lines, ...blocks.filter((block) => block.length > 0).flatMap((block) => ['', ...block])];
 }
 
-/** The types `orglens access` answers for, as its page of the documentation lists them. */
-const WITH_ACCESS: ReadonlySet<string> = new Set([
-  'ApexClass',
-  'ApexPage',
-  'CustomApplication',
-  'CustomField',
-  'CustomObject',
-  'CustomPermission',
-  'CustomTab',
-  'Flow',
-  'RecordType',
-]);
+/** What to say of a component, or of the section that was asked for, that holds nothing. */
+function emptyLines({ key, attributes, sections, elements }: ShownComponent, only: string | null): string[] {
+  if (elements.length > 0 || sections.some((section) => section.items.length > 0)) return [];
+  const ofTrigger = key.startsWith('ApexTrigger:') && sections.length > 0;
+  const beside = ofTrigger ? ' The variables that the body of a trigger declares are not listed.' : '';
+  if (only !== null) {
+    return only === 'attributes' && Object.keys(attributes).length > 0
+      ? []
+      : [`It has no ${CALLED[only]?.[1] ?? only}.${beside}`];
+  }
+  if (sections.length > 0)
+    return [`It has none of these: ${sections.map((one) => called(one.name, 2)).join(', ')}.${beside}`];
+  return Object.keys(attributes).length > 0 ? [] : ['Its file of metadata says nothing.'];
+}
 
 /** An argument of a command line, in quotes where a shell would read it as something else. */
 const argument = (text: string): string => (/^[\w.:/-]+$/.test(text) ? text : `"${text}"`);
@@ -219,10 +217,6 @@ export function showLines(report: ShowReport, after: readonly string[] = []): st
       `The name also fits ${sameName.join(', ')}. To show ${sameName.length === 1 ? 'it' : 'one of them'}, name it by its key.`,
     );
   }
-  for (const one of shown) {
-    if (shown.length > 1) lines.push('', `${named(one)}:`);
-    lines.push(...componentLines(one, report.only));
-  }
   // Overloads have one name, which the other commands take for all of them, as this one did.
   const overloaded = shown.length > 1 ? component.name?.replace(/\(.*$/s, '') : undefined;
   const asked = argument(
@@ -230,9 +224,17 @@ export function showLines(report: ShowReport, after: readonly string[] = []): st
       (component.name === null || component.key.includes('#') ? component.key : `${component.type}:${component.name}`),
   );
   const where = `--source ${argument(snapshot.source)} --snapshot ${String(snapshot.id)}`;
-  lines.push('', `What refers to ${shown.length > 1 ? 'them' : 'it'} is shown by: orglens impact ${asked} ${where}`);
-  if (WITH_ACCESS.has(component.type) && !component.key.includes('#')) {
-    lines.push(`Who is given access to it is shown by: orglens access ${asked} ${where}`);
+  const next = [`What refers to ${shown.length > 1 ? 'them' : 'it'} is shown by: orglens impact ${asked} ${where}`];
+  if ((GRANTED_TYPES as readonly string[]).includes(component.type) && !component.key.includes('#')) {
+    next.push(`Who is given access to it is shown by: orglens access ${asked} ${where}`);
   }
-  return lines;
+  return [
+    ...lines,
+    ...shown.flatMap((one) => [
+      ...(shown.length > 1 ? ['', `${named(one)}:`] : []),
+      ...componentLines(one, report.only),
+    ]),
+    '',
+    ...next,
+  ];
 }

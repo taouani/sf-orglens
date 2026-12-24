@@ -82,8 +82,14 @@ export interface SnapshotFiles {
   read(path: string): Uint8Array;
 }
 
-/** The elements whose text names what the value beside them is of, with the elements such a value stands in. */
+/**
+ * The elements whose text names what the value beside them is of, with the elements such a value stands in: a field of
+ * a record, of a field update and of a quick action, a variable, a constant and an input of a flow, what an assignment
+ * of a flow sets, and a parameter of a named credential.
+ */
 const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
+  ['assignToReference', 'value'],
+  ['field', 'literalValue'],
   ['field', 'value'],
   ['name', 'value'],
   ['parameterName', 'parameterValue'],

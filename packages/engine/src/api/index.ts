@@ -80,6 +80,7 @@ export type {
   AccessThroughGroup,
   AccessWithoutGrant,
 } from '../engines/access.ts';
+export { GRANTED_TYPES } from '../engines/access.ts';
 export type { AccessGrantChange, AccessGroupChange, AccessHolderChange } from '../engines/access-changes.ts';
 export type { ShownComponent, ShowQuery, ShowReport } from './show.ts';
 export type {

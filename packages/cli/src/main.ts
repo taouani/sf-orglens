@@ -449,9 +449,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'The component is named as for impact: by its name, by its type and name or by its key. A member of a class ' +
         '(InvoicePricing.round) or an element of a flow (Invoice_After_Save.Update_Account) can be shown alone. ' +
         '--only shows one section, such as methods, or attributes or elements. ' +
-        'A value whose name says that it is a password, a secret or a token is masked. A question reads only. ' +
+        'A value whose name says that it is a password, a secret or a token is masked, unless it is a number, true or ' +
+        'false. A question reads only. ' +
         'The exit code is 5 if something of the component is not shown: the snapshot holds no file of it, Salesforce ' +
-        'hides its code, or its file cannot be read. ' +
+        'hides its code, a file of it cannot be read, or a repository defines it in another folder once more. ' +
         'It is 2 if no component has the name, several have and none of them is an object, or the component has no ' +
         'section of the name after --only.',
     )

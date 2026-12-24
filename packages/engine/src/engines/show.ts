@@ -7,7 +7,7 @@
  */
 import { foldName, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ApexReader } from '../extraction/apex-syntax.ts';
-import { FLOW_START } from '../extraction/flows.ts';
+import { FLOW_START, NO_ELEMENTS } from '../extraction/flows.ts';
 import { textOf } from '../extraction/values.ts';
 import { childOf, childrenOf, type XmlDocument, type XmlElement } from '../extraction/xml.ts';
 import { PARTS } from './defaults.ts';
@@ -56,6 +56,7 @@ export const BUNDLES: ReadonlySet<string> = new Set([
   'AiAuthoringBundle',
   'AppFrameworkTemplateBundle',
   'AuraDefinitionBundle',
+  'ComputeApp',
   'ContentTypeBundle',
   'DigitalExperience',
   'ExperiencePropertyTypeBundle',
@@ -64,6 +65,7 @@ export const BUNDLES: ReadonlySet<string> = new Set([
   'IntegArtifactDef',
   'LightningComponentBundle',
   'LightningTypeBundle',
+  'UIBundle',
   'UiWidgetBundle',
   'WaveTemplateBundle',
 ]);
@@ -86,11 +88,12 @@ export function filesOf(
 ): readonly string[] {
   const folder = folderOf(path);
   if (BUNDLES.has(type)) {
-    // The folder of the bundle has its name. The file that defines it can lie in a folder of the bundle.
+    // The folder of the bundle has its name. The file that defines it can lie in a folder of the bundle. A bundle that
+    // an org hands out as one file lies in no such folder.
     const wanted = foldName(name.slice(name.lastIndexOf('/') + 1));
     const words = folder.split('/').slice(0, -1);
     const at = words.map(foldName).lastIndexOf(wanted);
-    return below(at === -1 ? folder : `${words.slice(0, at + 1).join('/')}/`);
+    if (at !== -1) return below(`${words.slice(0, at + 1).join('/')}/`);
   }
   if (MIXED_CONTENT.has(type)) {
     const file = path.slice(folder.length);
@@ -129,7 +132,11 @@ function entryOf(document: XmlDocument, type: string, name: string): XmlElement 
 /** The element of a flow that an element or a resource of it is, by the name its key has. */
 function elementInFlow(root: XmlElement, folded: string): XmlElement | null {
   if (folded === FLOW_START) return childOf(root, 'start');
-  return root.children.find((child) => foldName(textOf(childOf(child, 'name')) ?? '') === folded) ?? null;
+  return (
+    root.children.find(
+      (child) => !NO_ELEMENTS.has(child.local) && foldName(textOf(childOf(child, 'name')) ?? '') === folded,
+    ) ?? null
+  );
 }
 
 /** What is inside a component. `apex` is the reader of Apex, which only a class, a trigger and their members need. */

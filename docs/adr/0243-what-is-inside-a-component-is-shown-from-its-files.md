@@ -47,9 +47,10 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    files of the others, which are not shown.
 
 5. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
-   that stands beside it, as in a record of a custom metadata type or in the input of an action. The rule is that of the
-   log (`core/redact.ts`), without the suffix of a custom name. A number, `true`, `false` and the name of a resource of a
-   flow are not masked. It is a help and no protection: a secret under a harmless name is shown, and the files of a
+   that stands beside it, as in a record of a custom metadata type, in a field update or in the input of an action. The
+   rule is that of the log (`core/redact.ts`), without the suffix of a custom name and a number at its end. A number, `true`, `false` and the name of a resource of a
+   flow are not masked, and neither are formulas, text templates and custom labels, which are mostly messages. It is a
+   help and no protection: a secret under a harmless name is shown, and the files of a
    snapshot hold every value as Salesforce handed it out.
 
 6. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component has
@@ -71,6 +72,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - `show` says what a file says, not what an org does: the description of an object by an org, the values a global value
   set gives to a field and what an element of a flow does at run time are not in it. The view of an object can use the
   descriptions a snapshot holds for its standard fields, which no file defines.
+- The variables that the body of a trigger declares are not listed: the parser reads them as variables of its code, and
+  the analysis has no component for them.
 - The code of a class is read again for each question. A question about one method reads its whole class.
 - A file that is no XML, such as the content of a site, and the code of Lightning and Aura components and of pages are
   named and not shown.

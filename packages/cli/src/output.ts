@@ -126,10 +126,14 @@ function encode(value: unknown): string {
   );
 }
 
+/** The length of the longest of some texts, of any number of them. */
+export const longest = (texts: readonly string[]): number =>
+  texts.reduce((length, text) => Math.max(length, text.length), 0);
+
 /** Lays out rows in columns. The last column is not padded. */
 export function table(header: readonly string[], rows: readonly (readonly string[])[]): string[] {
   const all = [header, ...rows];
-  const widths = header.map((_, column) => Math.max(...all.map((row) => (row[column] ?? '').length)));
+  const widths = header.map((_, column) => longest(all.map((row) => row[column] ?? '')));
   return all.map((row) =>
     row
       .map((cell, column) => (column === row.length - 1 ? cell : cell.padEnd(widths[column] ?? 0)))

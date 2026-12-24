@@ -39,10 +39,10 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
     analysedBy: '0.0.0',
   },
   component: {
-    key: 'ApexClass:shop' as ShowReport['component']['key'],
+    key: 'ApexClass:kiosk' as ShowReport['component']['key'],
     type: 'ApexClass',
-    name: 'Shop',
-    file: 'classes/Shop.cls-meta.xml',
+    name: 'Kiosk',
+    file: 'classes/Kiosk.cls-meta.xml',
     test: false,
     package: null,
   },
@@ -50,11 +50,11 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
   only,
   shown: [
     {
-      key: 'ApexClass:shop' as ShowReport['component']['key'],
-      name: 'Shop',
-      file: 'classes/Shop.cls',
+      key: 'ApexClass:kiosk' as ShowReport['component']['key'],
+      name: 'Kiosk',
+      file: 'classes/Kiosk.cls',
       line: 1,
-      files: ['classes/Shop.cls'],
+      files: ['classes/Kiosk.cls'],
       notShown: null,
       attributes: {},
       sections: [],
@@ -141,8 +141,8 @@ describe('the text of a component', () => {
       }),
     );
     expect(lines.slice(0, -2)).toEqual([
-      'ApexClass:shop (Shop), in snapshot #7 of "prod".',
-      'File: classes/Shop.cls:1',
+      'ApexClass:kiosk (Kiosk), in snapshot #7 of "prod".',
+      'File: classes/Kiosk.cls:1',
       '',
       'formula  IF(a,',
       '           b,',
@@ -160,9 +160,30 @@ describe('the text of a component', () => {
     ]);
     // Both questions are for the snapshot that was shown.
     expect(lines.slice(-2)).toEqual([
-      'What refers to it is shown by: orglens impact ApexClass:Shop --source prod --snapshot 7',
-      'Who is given access to it is shown by: orglens access ApexClass:Shop --source prod --snapshot 7',
+      'What refers to it is shown by: orglens impact ApexClass:Kiosk --source prod --snapshot 7',
+      'Who is given access to it is shown by: orglens access ApexClass:Kiosk --source prod --snapshot 7',
     ]);
+  });
+
+  it('lays out a file of any length', () => {
+    const element = { line: 1, elements: [] };
+    const many = Array.from({ length: 200_000 }, (_, at) => ({ ...element, name: 'item', value: String(at) }));
+    expect(showLines(report({ elements: many }))).toHaveLength(many.length + 7);
+    const items = many.map(({ value }) => ({ key: null, line: 1, name: value, attributes: {} }));
+    expect(showLines(report({ sections: [{ name: 'shelves', items }] }))).toHaveLength(items.length + 8);
+  });
+
+  it('says that a file says nothing, and that the body of a trigger can declare variables', () => {
+    expect(showLines(report({}))).toContain('Its file of metadata says nothing.');
+    const empty = [
+      { name: 'variables', items: [] },
+      { name: 'methods', items: [] },
+    ];
+    expect(showLines(report({ sections: empty }))).toContain('It has none of these: variables, methods.');
+    const key = 'ApexTrigger:kiosk' as ShowReport['component']['key'];
+    expect(showLines(report({ key, sections: empty }))).toContain(
+      'It has none of these: variables, methods. The variables that the body of a trigger declares are not listed.',
+    );
   });
 
   it('lays out a section it has no columns for as names with their attributes', () => {
@@ -189,11 +210,11 @@ describe('the text of a component', () => {
     expect(showLines(report({ sections: [{ name: 'methods', items: [] }] }, 'methods'))).toContain(
       'It has no methods.',
     );
-    const given = report({ otherDefinitions: ['more/classes/Shop.cls-meta.xml'] });
+    const given = report({ otherDefinitions: ['more/classes/Kiosk.cls-meta.xml'] });
     const lines = showLines({ ...given, component: { ...given.component, package: 'acme' } });
     expect(lines).toContain('It is of the managed package acme, which is installed in the org.');
     expect(lines).toContain(
-      'It is defined in more than one place. OrgLens reads the first definition, so this is not shown: more/classes/Shop.cls-meta.xml',
+      'It is defined in more than one place. OrgLens reads the first definition, so this is not shown: more/classes/Kiosk.cls-meta.xml',
     );
   });
 });

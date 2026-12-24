@@ -84,6 +84,10 @@ class Source {
       const end = text.indexOf('*/', at + 2);
       return end < 0 ? text.length : end + 2;
     }
+    if (text.startsWith("'''", at)) {
+      const end = text.indexOf("'''", at + 3);
+      return end < 0 ? text.length : end + 3;
+    }
     if (text[at] === "'") {
       let end = at + 1;
       while (end < text.length && text[end] !== "'") end += text[end] === '\\' ? 2 : 1;
@@ -155,7 +159,7 @@ class Source {
     return found;
   }
 
-  /** The accessors of a property without their code, with the modifiers of each: `get`, `private set`. */
+  /** The accessors of a property without their code, in small letters, with their modifiers: `get`, `private set`. */
   accessors(from: Pos, to: Pos): string[] {
     const end = this.offset(to);
     let at = this.offset(from);
@@ -173,7 +177,7 @@ class Source {
         at += 1;
         continue;
       }
-      found.push(this.#onOneLine(start, at));
+      found.push(this.#onOneLine(start, at).toLowerCase());
       at = char === '{' ? this.#closing(at, '{', '}') : at + 1;
       start = at;
     }
@@ -203,6 +207,20 @@ function typeAttributes(decl: TypeDecl, sharing: unknown, source: Source): Shown
   };
 }
 
+/** The attributes of a class or a trigger whose code is not read: the same ones, and none of them known. */
+const UNKNOWN: Readonly<Record<ApexToShow['type'], ShownAttributes>> = {
+  ApexClass: {
+    kind: null,
+    access: null,
+    modifiers: [],
+    sharing: null,
+    extends: [],
+    implements: [],
+    annotations: [],
+  },
+  ApexTrigger: { object: null, events: [] },
+};
+
 /** What a class, a trigger or an inner class holds of each section, as counts. */
 const countsOf = (sections: readonly ShownSection[]): ShownAttributes =>
   Object.fromEntries(sections.map((section) => [section.name, section.items.length]));
@@ -226,10 +244,15 @@ export function viewOfApex(component: ApexToShow, snapshot: SnapshotFiles, apex:
         status: document === null ? null : textOf(childOf(document.root, 'status')),
       };
   const elements = document === null ? [] : elementsOf(document, document.root, new Set(['apiVersion', 'status']));
-  const without = (notShown: NotShown, line: number | null = null): ComponentView => ({
-    ...nothingOf(code ?? path, files, notShown),
+  // Its file of metadata is read apart from the code, so that either is shown where the other cannot be.
+  const metaNotShown = said !== null && 'notShown' in said ? said.notShown : null;
+  const without = ({ reason, message }: NotShown, line: number | null = null): ComponentView => ({
+    ...nothingOf(code ?? path, files, {
+      reason,
+      message: metaNotShown === null ? message : `${message} ${metaNotShown.message}`,
+    }),
     line,
-    attributes: ofMeta,
+    attributes: whole ? { ...UNKNOWN[type], ...ofMeta } : {},
     sections: whole ? SECTIONS.map(([name]) => ({ name, items: [] })) : [],
     elements,
   });
@@ -287,9 +310,7 @@ export function viewOfApex(component: ApexToShow, snapshot: SnapshotFiles, apex:
       name,
       items: inside
         .filter(({ part }) => part.subs[depth]?.kind === kind)
-        .map(({ part, key: member }) => itemOf(part, member))
-        // The initialisers of one kind stand together in the list, and a file can hold them apart.
-        .sort((one, other) => (one.line ?? 0) - (other.line ?? 0)),
+        .map(({ part, key: member }) => itemOf(part, member)),
     }));
   };
 
@@ -377,7 +398,7 @@ export function viewOfApex(component: ApexToShow, snapshot: SnapshotFiles, apex:
       file: code,
       line: trigger.name.at.line,
       files,
-      notShown: null,
+      notShown: metaNotShown,
       attributes: { object: trigger.object.text, events: [...trigger.events], ...ofMeta },
       sections: sectionsOf(part),
       elements,
@@ -389,7 +410,7 @@ export function viewOfApex(component: ApexToShow, snapshot: SnapshotFiles, apex:
       file: code,
       line: decl.name.at.line,
       files,
-      notShown: null,
+      notShown: metaNotShown,
       attributes: { ...typeAttributes(decl, part.attrs['sharing'], source), ...ofMeta },
       sections: sectionsOf(part),
       elements,

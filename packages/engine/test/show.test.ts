@@ -234,6 +234,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.show('fixture', 'Account')).shown[0]?.notShown?.message).toBe(
         'The org lists it, and Salesforce did not hand it out. No file of the snapshot defines it. The snapshot knows its name from what refers to it or from what it contains.',
       );
+      // A row of the listing is about the component and not about a part of it.
+      inStore((store) => {
+        const row = { salesforceId: null, lastModifiedAt: null, namespacePrefix: null, manageableState: null };
+        addInventory(store, 1, [{ ...row, type: 'ApexClass', fullName: 'InvoiceBatch' }]);
+      });
+      expect((await workspace.show('fixture', 'InvoiceBatch.execute')).shown[0]?.notShown).toBeNull();
       // What nothing lists is refused as for every other question.
       expect(await failure(() => workspace.show('fixture', 'Nowhere'))).toEqual(
         await failure(() => workspace.impact('fixture', 'Nowhere')),

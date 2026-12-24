@@ -2579,8 +2579,10 @@ An answer has the same three parts for every type:
 **An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
 `enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
 (`with`, `without`, `inherited`, or `none` where a class declares no keyword, and `null` for an interface and an enum),
-`extends`, `implements`, `annotations` as written with their arguments, `values` of an enum, `apiVersion` and `status`.
-Those of a trigger are `object`, `events`, `apiVersion` and `status`. The sections are:
+`extends`, `implements`, `annotations` as written with their arguments, each on one line, `values` of an enum, `apiVersion` and `status`.
+Those of a trigger are `object`, `events`, `apiVersion` and `status`. Where `notShown` says that the code is not shown,
+those the code gives are `null` or an empty list. The variables that the body of a trigger declares are not listed. The
+sections are:
 
 | Section        | Holds, in the order of the file | Attributes of each entry, beside `access`, `modifiers`, `annotations` and `lastLine`                                                                 |
 | -------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2594,10 +2596,12 @@ Those of a trigger are `object`, `events`, `apiVersion` and `status`. The sectio
 The line of an entry is the one its name stands in, and `lastLine` the one it ends in. A member that is shown alone has
 the attributes of its entry, and an inner class its sections too.
 
-**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file. A
+**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file. What
+has files of its own is not in the answer, and the answer does not name it, such as the fields of an object of a
+repository: ask for each by its name. A
 component that stands in the file of another, such as a custom label, a workflow rule or an element of a flow, is shown
 by its own part of that file. Of a Lightning web component, an Aura component, a Visualforce page or a static resource,
-the other files are named and their code is not shown.
+the other files are named, and what they hold is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 
@@ -2617,10 +2621,12 @@ A name that no component has is the error `COMPONENT_NOT_FOUND`. Where the org l
 Salesforce did not hand out, or that came back under another name, the message says so, and `details.listed` has the
 `type`, the `name` and `cameBackAs` of each.
 
-A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`: by the name of its element,
-such as `consumerSecret`, or by the name beside it, such as that of the field in a record of a custom metadata type. It
-is a help and no protection. A secret under a harmless name is shown, so read an answer before you pass it on. An XML
-attribute of an element is not shown.
+A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`, unless it is a number, `true`
+or `false`. The name is that of its element, such as `consumerSecret`, or one that stands beside it: the field of a
+record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
+input in a flow, what an assignment of a flow sets, and the name of a parameter of a named credential. It is a help and no
+protection. A secret under another name is shown, and so are the formulas and text templates of a flow and custom labels,
+so read an answer before you pass it on. An XML attribute of an element is not shown.
 
 ### Comparison
 
