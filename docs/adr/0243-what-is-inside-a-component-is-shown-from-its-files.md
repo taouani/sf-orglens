@@ -58,8 +58,17 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    more means the object (record [0064](0064-a-name-alone-that-fits-an-object-means-the-object.md)), also one that is
    found so.
 
-6. The views of flows and workflow rules, and of the other analysed types follow, each in a pull request that adds it to
-   this record and to `docs/cli.md`. Until then such a component is shown by its elements.
+6. **The third one is that of flows and workflow rules** (`engines/view-flows.ts`, `engines/view-workflows.ts`). An
+   element of a flow has a kind, the ways out of it (`next`), whether the flow comes to it (`reached`), and everything
+   else its file says as attributes with the names and the structure of the Metadata API: a lookup has the `filters` of
+   the file, and not a form that OrgLens made of them. What can stand more than once is always a list, so that a script
+   finds one form. The elements are in the order they run, since that is how a person reads a flow. Their places on the
+   canvas and what the builder keeps with them are not in the answer about the flow, and are in the answer about the
+   element alone. The text says conditions and assignments as phrases, and shortens what is long. A file of workflow
+   rules has a section for its rules and one for each kind of action.
+
+   The views of the other analysed types follow in a pull request that adds them to this record and to `docs/cli.md`.
+   Until then such a component is shown by its elements.
 
 7. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
    snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the

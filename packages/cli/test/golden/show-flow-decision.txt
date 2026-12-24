@@ -1,0 +1,18 @@
+Flow:invoice_recalculate#element:compare_totals (Invoice_Recalculate.Compare_Totals), in snapshot #1 of "fixture".
+File: force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml:82
+
+kind   decision
+label  Compare Totals
+next   Matches (ends)
+       Above Credit Limit -> Flag_For_Approval
+       Late -> Flag_Late
+       otherwise (Differs) -> Set_Amount
+rules  name Matches, conditions runningTotal = invoice.Lines_Total__c, label Matches
+       name Above_Credit_Limit, conditions runningTotal > invoice.Account__r.Credit_Limit__c and $Profile.Name != "System Administrator" and $Setup.Billing_Settings__c.Grace_Days__c > 0.0, label Above Credit Limit
+       name Late, conditions 1 AND (2 OR 3) AND 4 AND 5 AND 6, where 1 is Is_Late = true, 2 is invoice.Due_Date__c < $Flow.CurrentDate, 3 is $Organization.Country = "Due_Date__c", 4 is $User.Email is not null, 5 is invoice.Sub_Status__c != $Label.Overdue_Notice, 6 is $Api.Session_ID is not null, label Late
+
+Its file of metadata also says:
+locationX  446
+locationY  542
+
+What refers to it is shown by: orglens impact "Flow:invoice_recalculate#element:compare_totals" --source fixture --snapshot 1

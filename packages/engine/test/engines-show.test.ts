@@ -408,20 +408,18 @@ describe('what the file of a component of any other type says', () => {
       '<variables><name>Colour</name><dataType>String</dataType></variables>',
       '<start><locationX>1</locationX></start>',
     );
-    const shown = (element: string): string[] =>
-      said(
-        showComponent(
-          {
-            key: buildKey({ type: 'Flow', fullName: 'Open', subs: [{ kind: 'element', name: element }] }),
-            name: `Open.${element}`,
-            path,
-          },
-          snapshot({ [path]: flow }),
-          null,
-        ).elements,
+    const shown = (element: string): ComponentView =>
+      showComponent(
+        {
+          key: buildKey({ type: 'Flow', fullName: 'Open', subs: [{ kind: 'element', name: element }] }),
+          name: `Open.${element}`,
+          path,
+        },
+        snapshot({ [path]: flow }),
+        null,
       );
-    expect(shown('Colour')).toEqual(['name=Colour', 'dataType=String']);
-    expect(shown('flow-start')).toEqual(['locationX=1']);
+    expect(shown('Colour').attributes).toMatchObject({ kind: 'variable', dataType: 'String' });
+    expect(said(shown('flow-start').elements)).toEqual(['locationX=1']);
   });
 
   it('masks a secret also where what it names is shown alone', () => {
@@ -433,10 +431,10 @@ describe('what the file of a component of any other type says', () => {
       name: 'Kiosk.Shop_Password',
       path: flows,
     };
-    expect(said(showComponent(constant, snapshot({ [flows]: flow }), null).elements)).toEqual([
-      'name=Shop_Password',
-      'value(stringValue=[REDACTED])',
-    ]);
+    expect(showComponent(constant, snapshot({ [flows]: flow }), null).attributes).toMatchObject({
+      kind: 'constant',
+      value: { stringValue: '[REDACTED]' },
+    });
 
     const update = shownFile(
       'WorkflowFieldUpdate',
@@ -447,7 +445,7 @@ describe('what the file of a component of any other type says', () => {
         '<fieldUpdates><fullName>Reset</fullName><field>Api_Token__c</field><literalValue>abc</literalValue></fieldUpdates>',
       ),
     );
-    expect(said(update.elements)).toEqual(['fullName=Reset', 'field=Api_Token__c', 'literalValue=[REDACTED]']);
+    expect(update.attributes).toMatchObject({ field: 'Api_Token__c', literalValue: '[REDACTED]' });
   });
 
   it('masks the values that are named like a secret', () => {

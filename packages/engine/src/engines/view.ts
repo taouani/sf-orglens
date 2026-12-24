@@ -195,17 +195,23 @@ function elementsOf(
     .filter((child) => child !== null);
 }
 
-const flagOrText = (value: string | null): JsonValue => (value === 'true' ? true : value === 'false' ? false : value);
+/** The text of an element as a value: a flag where it is one. A value that says it is a text stays one. */
+const valueOf = (name: string, value: string | null): JsonValue =>
+  name === 'stringValue' ? value : value === 'true' ? true : value === 'false' ? false : value;
 
-/** Elements as values by their names. One that stands more than once is a list. */
-function valuesOf(elements: readonly ShownElement[]): Record<string, JsonValue> {
-  const lists = new Map<string, JsonValue[]>();
+const NONE: ReadonlySet<string> = new Set();
+
+/** Elements as values by their names. One that stands more than once is a list, and so is each of `lists`. */
+function valuesOf(elements: readonly ShownElement[], lists: ReadonlySet<string>): Record<string, JsonValue> {
+  const all = new Map<string, JsonValue[]>();
   for (const { name, value, elements: held } of elements) {
-    const list = lists.get(name) ?? [];
-    list.push(held.length > 0 ? valuesOf(held) : flagOrText(value));
-    lists.set(name, list);
+    const list = all.get(name) ?? [];
+    list.push(held.length > 0 ? valuesOf(held, lists) : valueOf(name, value));
+    all.set(name, list);
   }
-  return Object.fromEntries([...lists].map(([name, list]) => [name, list.length === 1 ? (list[0] ?? null) : list]));
+  return Object.fromEntries(
+    [...all].map(([name, list]) => [name, list.length === 1 && !lists.has(name) ? (list[0] ?? null) : list]),
+  );
 }
 
 /** The names a component of a type can have in the file of another: its full name, and that without its parent. */
@@ -287,11 +293,17 @@ export class Facts {
 
   /**
    * What the element says beside what was read of it, as attributes by the names of its elements: a text, a flag, or
-   * the same of an element that holds elements. An element that stands more than once is a list.
+   * the same of an element that holds elements. An element that stands more than once is a list, and so is one of
+   * `lists` in any case. The elements `without` names stay with what the element says.
    */
-  others(): Record<string, JsonValue> {
-    const others = valuesOf(this.rest());
-    this.take();
+  others(lists = NONE, without = NONE): Record<string, JsonValue> {
+    const others = valuesOf(
+      this.rest().filter((one) => !without.has(one.name)),
+      lists,
+    );
+    const left = this.element.children.filter((one) => without.has(one.local));
+    for (const child of this.element.children) if (!left.includes(child)) this.taken.add(child);
+    if (left.length === 0) this.take();
     return others;
   }
 

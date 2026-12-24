@@ -1,0 +1,273 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Workflow:invoice__c",
+    "type": "Workflow",
+    "name": "Invoice__c",
+    "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "Workflow:invoice__c",
+      "name": "Invoice__c",
+      "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/workflows/Invoice__c.workflow-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "object": "Invoice__c"
+      },
+      "sections": [
+        {
+          "name": "rules",
+          "items": [
+            {
+              "key": "WorkflowRule:invoice__c.follow_up_when_void",
+              "name": "Follow_Up_When_Void",
+              "line": 55,
+              "attributes": {
+                "active": false,
+                "description": "This rule is not active. It still names the status.",
+                "triggerType": "onCreateOrTriggeringUpdate",
+                "formula": null,
+                "booleanFilter": null,
+                "criteriaItems": [
+                  {
+                    "field": "Invoice__c.Status__c",
+                    "operation": "equals",
+                    "value": "Void"
+                  }
+                ],
+                "actions": [
+                  {
+                    "name": "Follow_Up_On_Void",
+                    "type": "Task"
+                  }
+                ],
+                "workflowTimeTriggers": []
+              }
+            },
+            {
+              "key": "WorkflowRule:invoice__c.remind_when_sent",
+              "name": "Remind_When_Sent",
+              "line": 70,
+              "attributes": {
+                "active": true,
+                "description": "A rule with criteria, two actions that run at once and one that runs three days after the due date.",
+                "triggerType": "onCreateOrTriggeringUpdate",
+                "formula": null,
+                "booleanFilter": null,
+                "criteriaItems": [
+                  {
+                    "field": "Invoice__c.Status__c",
+                    "operation": "equals",
+                    "value": "Sent"
+                  },
+                  {
+                    "field": "Invoice__c.Amount__c",
+                    "operation": "greaterThan",
+                    "value": "1000"
+                  }
+                ],
+                "actions": [
+                  {
+                    "name": "Invoice_Overdue_Alert",
+                    "type": "Alert"
+                  },
+                  {
+                    "name": "Notify_Ledger",
+                    "type": "OutboundMessage"
+                  }
+                ],
+                "workflowTimeTriggers": [
+                  {
+                    "actions": [
+                      {
+                        "name": "Set_Sub_Status_Reminder",
+                        "type": "FieldUpdate"
+                      }
+                    ],
+                    "offsetFromField": "Invoice__c.Due_Date__c",
+                    "timeLength": "3",
+                    "workflowTimeTriggerUnit": "Days"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
+              "name": "Stamp_Code_When_Paid",
+              "line": 103,
+              "attributes": {
+                "active": true,
+                "description": "A rule with a formula.",
+                "triggerType": "onAllChanges",
+                "formula": "AND(\n  ISPICKVAL(Status__c, \"Paid\"),\n  NOT(ISBLANK(Paid_Date__c)),\n  Account__r.Is_Key_Account__c,\n  $Setup.Billing_Settings__c.Grace_Days__c > 0\n)",
+                "booleanFilter": null,
+                "criteriaItems": [],
+                "actions": [
+                  {
+                    "name": "Stamp_Legacy_Code",
+                    "type": "FieldUpdate"
+                  }
+                ],
+                "workflowTimeTriggers": []
+              }
+            }
+          ]
+        },
+        {
+          "name": "fieldUpdates",
+          "items": [
+            {
+              "key": "WorkflowFieldUpdate:invoice__c.set_sub_status_reminder",
+              "name": "Set_Sub_Status_Reminder",
+              "line": 21,
+              "attributes": {
+                "name": "Set Sub Status Reminder",
+                "description": "Sets a literal value. Status__c is not touched.",
+                "targetObject": null,
+                "field": "Sub_Status__c",
+                "operation": "Literal",
+                "literalValue": "Reminder Sent",
+                "formula": null,
+                "lookupValue": null,
+                "lookupValueType": null,
+                "reevaluateOnChange": null,
+                "notifyAssignee": false,
+                "protected": false
+              }
+            },
+            {
+              "key": "WorkflowFieldUpdate:invoice__c.stamp_legacy_code",
+              "name": "Stamp_Legacy_Code",
+              "line": 31,
+              "attributes": {
+                "name": "Stamp Legacy Code",
+                "description": null,
+                "targetObject": null,
+                "field": "Legacy_Code__c",
+                "operation": "Formula",
+                "literalValue": null,
+                "formula": "Account__r.Name & \"-\" & TEXT(Status__c) & \" Amount__c\"",
+                "lookupValue": null,
+                "lookupValueType": null,
+                "reevaluateOnChange": null,
+                "notifyAssignee": false,
+                "protected": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "alerts",
+          "items": [
+            {
+              "key": "WorkflowAlert:invoice__c.invoice_overdue_alert",
+              "name": "Invoice_Overdue_Alert",
+              "line": 3,
+              "attributes": {
+                "description": "Invoice Overdue Alert",
+                "template": "Billing/Invoice_Overdue",
+                "recipients": [
+                  {
+                    "field": "Approver__c",
+                    "type": "userLookup"
+                  },
+                  {
+                    "field": "Billing_Contact__c",
+                    "type": "contactLookup"
+                  },
+                  {
+                    "type": "owner"
+                  }
+                ],
+                "ccEmails": [],
+                "senderType": "CurrentUser",
+                "senderAddress": null,
+                "protected": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "outboundMessages",
+          "items": [
+            {
+              "key": "WorkflowOutboundMessage:invoice__c.notify_ledger",
+              "name": "Notify_Ledger",
+              "line": 40,
+              "attributes": {
+                "name": "Notify Ledger",
+                "description": "Sends four fields of the invoice to the ledger.",
+                "endpointUrl": "https://ledger.example.com/invoices",
+                "fields": [
+                  "Amount__c",
+                  "Due_Date__c",
+                  "Id",
+                  "Status__c"
+                ],
+                "integrationUser": "integration.user@billing-fixture.invalid",
+                "includeSessionId": false,
+                "useDeadLetterQueue": false,
+                "apiVersion": "65.0",
+                "protected": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "tasks",
+          "items": [
+            {
+              "key": "WorkflowTask:invoice__c.follow_up_on_void",
+              "name": "Follow_Up_On_Void",
+              "line": 119,
+              "attributes": {
+                "subject": "Follow up on a void invoice",
+                "description": "Ask why the invoice is void. Its Amount__c stays as it was.",
+                "assignedToType": "owner",
+                "assignedTo": null,
+                "offsetFromField": "Invoice__c.Due_Date__c",
+                "dueDateOffset": "2",
+                "status": "Not Started",
+                "priority": "Normal",
+                "notifyAssignee": false,
+                "protected": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "flowActions",
+          "items": []
+        },
+        {
+          "name": "knowledgePublishes",
+          "items": []
+        },
+        {
+          "name": "send",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

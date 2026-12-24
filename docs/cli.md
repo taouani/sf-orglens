@@ -34,7 +34,7 @@ Salesforce.
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
 | `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
-| `orglens show <component>`           | Shows what is inside a component: the members of a class, the fields of an object, or what the file of any other component says.                                | No data                  |
+| `orglens show <component>`           | Shows what is inside a component: the members of a class, the fields of an object, the elements of a flow, or what the file of any other component says.        | No data                  |
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
@@ -2574,7 +2574,8 @@ An answer has the same three parts for every type:
 - `sections`: lists of what the component holds. The text leaves out a section that is empty, and `--json` has every
   section of the type.
 - `elements`: what the file of metadata says beside the two, element by element, as the file writes it. Nothing a file
-  of metadata says is left out: what no attribute and no section says is an element.
+  of metadata says is left out: what no attribute and no section says is an element. What the answer about a component
+  leaves to the answers about its parts, such as the place of an element of a flow on the canvas, is said below.
 
 **An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
 `enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
@@ -2663,11 +2664,95 @@ does not know it: no file defines it and nothing refers to it, so `impact` does 
 object here too, also where a component of another type has the name, such as the assignment rules of `Lead`, which
 `sameName` lists.
 
+**A flow, and an element or a resource of one.**
+
+```
+$ orglens show Invoice_Purge_Void
+Flow:invoice_purge_void (Invoice_Purge_Void), in snapshot #1 of "repo".
+File: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:2
+
+label        Invoice Purge Void
+description  A draft that was never activated. Once a week it deletes the invoices whose Status__c is Void and that were never paid.
+processType  AutoLaunchedFlow
+status       Draft
+apiVersion   65.0
+triggerType  Scheduled
+object       Invoice__c
+
+3 elements, in the order they run:
+LINE  KIND      NAME            NEXT                          DETAILS
+56    start     flow-start      -> Was_Never_Paid             Scheduled, Invoice__c
+                                                              where Status__c = "Void"
+                                                              schedule frequency Weekly, startDate 2026-01-05, startTime 02:00:00.000Z
+4     decision  Was_Never_Paid  Never Paid -> Delete_Invoice  if $Record.Paid_Date__c is null
+                                otherwise (Was Paid) (ends)
+49    delete    Delete_Invoice  (ends)                        record $Record
+
+Its file of metadata also says:
+environments           Default
+interviewLabel         Invoice Purge Void {!$Flow.CurrentDateTime}
+processMetadataValues  BuilderType = "LightningFlowBuilder"
+processMetadataValues  CanvasMode = "AUTO_LAYOUT_CANVAS"
+processMetadataValues  OriginBuilderType = "LightningFlowBuilder"
+
+The tables name the main facts. Everything of one element is shown by: orglens show Invoice_Purge_Void.Was_Never_Paid --source repo --snapshot 1
+What refers to it is shown by: orglens impact Flow:Invoice_Purge_Void --source repo --snapshot 1
+Who is given access to it is shown by: orglens access Flow:Invoice_Purge_Void --source repo --snapshot 1
+```
+
+The attributes of a flow are `label`, `description`, `processType`, `status`, `apiVersion`, `runInMode`, `triggerType`,
+`object` and `recordTriggerType` of its start, `triggerOrder`, and `startElementReference`, which a flow of an older
+form has in the place of a start. The sections are:
+
+| Section          | Holds                                                                                                | Attributes of each entry, beside `kind` and `description`                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `flowElements`   | The start and every element that does something                                                      | `label`, `next`, `reached`                                                                                   |
+| `variables`      | The variables                                                                                        | `dataType`, `objectType`, `apexClass`, `isCollection`, `isInput`, `isOutput`, `scale`, `value`               |
+| `formulas`       | The formulas                                                                                         | `dataType`, `scale`, `expression`                                                                            |
+| `constants`      | The constants                                                                                        | `dataType`, `value`                                                                                          |
+| `choices`        | The choices, and the sets of choices a flow reads from records or from a picklist                    | `dataType`, `choiceText`, `value`, `object`, `displayField`, `valueField`, `picklistObject`, `picklistField` |
+| `textTemplates`  | The text templates                                                                                   | `isViewedAsPlainText`, `text`                                                                                |
+| `otherResources` | The stages, the criteria that filter a collection, the lookups of data and the rules that end a flow | None                                                                                                         |
+
+- An entry has more attributes than the table names: everything the file says of it, by the names of the Metadata API,
+  such as the `filters` of a lookup, the `rules` of a decision and the `fields` of a screen. What the file can hold more
+  than once is always a list. A value is an object that says its type, such as `{ "stringValue": "Draft" }` or
+  `{ "elementReference": "varInvoice.Id" }`.
+- `kind` is the kind of the element, such as `decision` or `lookup`, as in an answer of `impact`.
+- `next` lists the ways out of an element, each with `way`, `name`, `label` and `to`, the name of the element it leads
+  to, or `null` where the flow ends. `way` is `next`, `outcome` of a decision, `path` of a start, an action or an
+  experiment, `event` of a wait, `otherwise`, `each` and `after-last` of a loop, `timeout`, or `fault`. A list that is
+  empty says that the flow ends there.
+- The elements are in the order they run: each after one that leads to it, and one way to its end before the next one.
+  Those that nothing leads to come last, and have `reached` false.
+- The text has the main facts of each element, and shortens a long one. Where the element stands on the canvas
+  (`locationX`, `locationY`) and what the builder of flows keeps with it (`processMetadataValues`) are not in the answer
+  about the flow. Both are in the answer about the element alone, such as
+  `Invoice_Purge_Void.Delete_Invoice`, which has the attributes of its entry.
+- A snapshot of an org holds the active version of a flow, or the latest one where none is active.
+
+**Workflow rules.** The file of the workflow rules of an object is named after the object, such as
+`Workflow:Invoice__c`. Its attribute is `object`, and its sections are the rules and the actions, each a component that
+can be shown alone, such as `WorkflowRule:Invoice__c.Remind_When_Sent`:
+
+| Section              | Type                       | Attributes of each entry, and of the component alone                                                                                                                          |
+| -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rules`              | `WorkflowRule`             | `active`, `description`, `triggerType`, `formula`, `booleanFilter`, `criteriaItems`, `actions`, `workflowTimeTriggers`                                                        |
+| `fieldUpdates`       | `WorkflowFieldUpdate`      | `name`, `description`, `targetObject`, `field`, `operation`, `literalValue`, `formula`, `lookupValue`, `lookupValueType`, `reevaluateOnChange`, `notifyAssignee`, `protected` |
+| `alerts`             | `WorkflowAlert`            | `description`, `template`, `recipients`, `ccEmails`, `senderType`, `senderAddress`, `protected`                                                                               |
+| `outboundMessages`   | `WorkflowOutboundMessage`  | `name`, `description`, `endpointUrl`, `fields`, `integrationUser`, `includeSessionId`, `useDeadLetterQueue`, `apiVersion`, `protected`                                        |
+| `tasks`              | `WorkflowTask`             | `subject`, `description`, `assignedToType`, `assignedTo`, `offsetFromField`, `dueDateOffset`, `status`, `priority`, `notifyAssignee`, `protected`                             |
+| `flowActions`        | `WorkflowFlowAction`       | `label`, `description`, `flow`, `flowInputs`, `protected`                                                                                                                     |
+| `knowledgePublishes` | `WorkflowKnowledgePublish` | `label`, `description`, `action`, `protected`                                                                                                                                 |
+| `send`               | `WorkflowSend`             | `label`, `description`, `action`, `protected`                                                                                                                                 |
+
+The user of an outbound message, the addresses of an alert and the user a task is assigned to are shown as the file has
+them.
+
 **A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file.
 What has files of its own is not in the answer, and the answer does not name it. A component that stands in the file of
-another, such as a custom label, a workflow rule or an element of a flow, is shown by its own part of that file. Of a
-Lightning web component, an Aura component, a Visualforce page or a static resource, the other files are named, and what
-they hold is not shown.
+another, such as a custom label, is shown by its own part of that file. Of a Lightning web component, an Aura component,
+a Visualforce page or a static resource, the other files are named, and what they hold is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 

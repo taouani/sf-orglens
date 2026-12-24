@@ -83,7 +83,12 @@ describe('orglens show', () => {
       [['Invoice__c.Invoice_Summary'], 'field-set'],
       [['Billing_Rule__mdt'], 'metadata-type'],
       [['Billing_Rule.Invoice_Amount'], 'record'],
+      [['Invoice_After_Save'], 'flow'],
+      [['Invoice_Review_Screen', '--only', 'flowElements'], 'only-flow-elements'],
       [['Invoice_After_Save.Update_Account'], 'flow-element'],
+      [['Invoice_Recalculate.Compare_Totals'], 'flow-decision'],
+      [['Workflow:Invoice__c'], 'workflow'],
+      [['WorkflowRule:Invoice__c.Remind_When_Sent'], 'workflow-rule'],
       [['invoiceBadge'], 'lightning'],
       // The name alone means the object, and the answer names the tab and the file of workflow rules of the name.
       [['Invoice__c'], 'object'],

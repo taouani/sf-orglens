@@ -45,6 +45,7 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['a trigger with a class in it', 'InvoiceLineTrigger', 'trigger'],
   ['every overload of a method', 'InvoicePricing.round', 'overloads'],
   ['an inner class', 'ApexClass:InvoiceBatch#inner:Result', 'inner-class'],
+  ['a flow', 'Invoice_Recalculate', 'flow'],
   ['an element of a flow', 'Invoice_After_Save.Update_Account', 'flow-element'],
   ['the start of a flow', 'Flow:Invoice_After_Save#element:flow-start', 'flow-start'],
   ['a label, which stands in the file of all labels', 'CustomLabel:Overdue_Notice', 'label'],
@@ -58,6 +59,7 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['a record type', 'RecordType:Invoice__c.Credit_Note', 'record-type'],
   ['a validation rule', 'Invoice__c.Tax_Rate_Matches_Code', 'validation-rule'],
   ['a field set', 'Invoice__c.Invoice_Summary', 'field-set'],
+  ['the workflow rules of an object', 'Workflow:Invoice__c', 'workflow'],
   ['a rule in the file of the workflow rules of its object', 'Invoice__c.Remind_When_Sent', 'workflow-rule'],
   ['a Lightning web component', 'invoiceBadge', 'lightning'],
 ];
@@ -81,12 +83,15 @@ const pairs = (name: string, value: JsonValue): string[] => {
 
 /**
  * What a file says in an element that an answer has under another name: the name of an entry, what controls the value of
- * a picklist, and of a record type the values of a picklist with those that are chosen at first.
+ * a picklist, of a record type the values of a picklist with those that are chosen at first, and where an element of a
+ * flow leads.
  */
 const saidAs = (element: string, value: string): string[] => [
   `${element}=${value}`,
-  ...(['field', 'fullName', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
+  ...(['field', 'fullName', 'name', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
   ...(element === 'controllingFieldValue' ? [`controlledBy=${value}`] : []),
+  ...(element === 'targetReference' ? [`to=${value}`] : []),
+  ...(element === 'defaultConnectorLabel' ? [`label=${value}`] : []),
   ...(element === 'fullName' ? [`values=${value}`, `the component=${value}`] : []),
 ];
 
@@ -166,13 +171,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // The answer lists the values that a record type chooses at first, and not those it does not.
         if (key.startsWith('RecordType:')) given.push('default=true', 'default=false');
         const file = one.files.find((path) => path.endsWith('-meta.xml'));
-        if (file !== undefined && !key.includes('#')) shown.set(file, [...(shown.get(file) ?? []), ...given]);
+        if (file !== undefined) shown.set(file, [...(shown.get(file) ?? []), ...given]);
       }
       // Every member and every part the analysis found is an entry of what holds it.
       const parts = components.filter((key) => {
         const parent = parentKey(key as ComponentKey);
         return (
-          parent !== undefined && /^(?:Apex(?:Class|Trigger)|CustomObject):/.test(parent) && components.includes(parent)
+          parent !== undefined &&
+          /^(?:Apex(?:Class|Trigger)|CustomObject|Flow|Workflow):/.test(parent) &&
+          components.includes(parent)
         );
       });
       expect(entries.sort()).toEqual(parts.sort());

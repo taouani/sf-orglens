@@ -1,0 +1,35 @@
+Workflow:invoice__c (Invoice__c), in snapshot #1 of "fixture".
+File: force-app/main/default/workflows/Invoice__c.workflow-meta.xml:2
+
+object  Invoice__c
+
+3 workflow rules:
+LINE  NAME                  ACTIVE  TRIGGER                     ACTIONS                               CONDITION
+55    Follow_Up_When_Void   no      onCreateOrTriggeringUpdate  Task Follow_Up_On_Void                Invoice__c.Status__c = "Void"
+70    Remind_When_Sent      yes     onCreateOrTriggeringUpdate  Alert Invoice_Overdue_Alert           Invoice__c.Status__c = "Sent" and Invoice__c.Amount__c > "1000"
+                                                                OutboundMessage Notify_Ledger
+                                                                3 Days after Invoice__c.Due_Date__c:
+                                                                FieldUpdate Set_Sub_Status_Reminder
+103   Stamp_Code_When_Paid  yes     onAllChanges                FieldUpdate Stamp_Legacy_Code         AND( ISPICKVAL(Status__c, "Paid"), NOT(ISBLANK(Paid_Date__c)), Account__r.Is_Key_Account__c, $Setup.Billing_Settings_...
+
+2 field updates:
+LINE  NAME                     FIELD           OPERATION  VALUE
+21    Set_Sub_Status_Reminder  Sub_Status__c   Literal    Reminder Sent
+31    Stamp_Legacy_Code        Legacy_Code__c  Formula    Account__r.Name & "-" & TEXT(Status__c) & " Amount__c"
+
+1 email alert:
+LINE  NAME                   TEMPLATE                 RECIPIENTS
+3     Invoice_Overdue_Alert  Billing/Invoice_Overdue  userLookup Approver__c
+                                                      contactLookup Billing_Contact__c
+                                                      owner
+
+1 outbound message:
+LINE  NAME           ENDPOINT                             FIELDS
+40    Notify_Ledger  https://ledger.example.com/invoices  Amount__c, Due_Date__c, Id, Status__c
+
+1 task:
+LINE  NAME               SUBJECT                      ASSIGNED TO  DUE
+119   Follow_Up_On_Void  Follow up on a void invoice  owner        2 days after Invoice__c.Due_Date__c
+
+The tables name the main facts. Everything of one rule or action is shown by: orglens show Invoice__c.Follow_Up_When_Void --source fixture --snapshot 1
+What refers to it is shown by: orglens impact Workflow:Invoice__c --source fixture --snapshot 1

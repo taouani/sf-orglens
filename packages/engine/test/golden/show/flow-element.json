@@ -28,21 +28,31 @@
         "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml"
       ],
       "notShown": null,
-      "attributes": {},
+      "attributes": {
+        "kind": "update",
+        "label": "Update Account",
+        "description": null,
+        "next": [
+          {
+            "way": "next",
+            "name": null,
+            "label": null,
+            "to": "Recalculate"
+          }
+        ],
+        "reached": true,
+        "inputAssignments": [
+          {
+            "field": "Risk_Score__c",
+            "value": {
+              "elementReference": "Billed_Total"
+            }
+          }
+        ],
+        "inputReference": "$Record.Account__r"
+      },
       "sections": [],
       "elements": [
-        {
-          "name": "name",
-          "line": 197,
-          "value": "Update_Account",
-          "elements": []
-        },
-        {
-          "name": "label",
-          "line": 198,
-          "value": "Update Account",
-          "elements": []
-        },
         {
           "name": "locationX",
           "line": 199,
@@ -53,51 +63,6 @@
           "name": "locationY",
           "line": 200,
           "value": "1008",
-          "elements": []
-        },
-        {
-          "name": "connector",
-          "line": 201,
-          "value": null,
-          "elements": [
-            {
-              "name": "targetReference",
-              "line": 202,
-              "value": "Recalculate",
-              "elements": []
-            }
-          ]
-        },
-        {
-          "name": "inputAssignments",
-          "line": 204,
-          "value": null,
-          "elements": [
-            {
-              "name": "field",
-              "line": 205,
-              "value": "Risk_Score__c",
-              "elements": []
-            },
-            {
-              "name": "value",
-              "line": 206,
-              "value": null,
-              "elements": [
-                {
-                  "name": "elementReference",
-                  "line": 207,
-                  "value": "Billed_Total",
-                  "elements": []
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "inputReference",
-          "line": 210,
-          "value": "$Record.Account__r",
           "elements": []
         }
       ],
