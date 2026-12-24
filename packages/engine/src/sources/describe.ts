@@ -195,7 +195,7 @@ export async function listObjects(session: OrgSession, options: ListOptions = {}
       requests += 1;
       try {
         // What sends the request is an option the declaration of the client does not name.
-        const sent = { transport: http.transport(limits.requestMs) } as never;
+        const sent = { transport: http.transport(session.connection, limits.requestMs) } as never;
         return await session.connection.request(objectListAddress(apiVersion), sent);
       } catch (error) {
         throw requestFailure(error);
@@ -257,7 +257,7 @@ export async function describeObjects(
         requests += 1;
         try {
           // What sends the request is an option the declaration of the client does not name.
-          const sent = { transport: http.transport(limits.requestMs) } as never;
+          const sent = { transport: http.transport(session.connection, limits.requestMs) } as never;
           return await session.connection.request(describeAddress(apiVersion, object), sent);
         } catch (error) {
           throw requestFailure(error);

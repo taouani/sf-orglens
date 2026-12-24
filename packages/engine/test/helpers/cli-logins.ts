@@ -17,6 +17,8 @@ export interface SeededLogin {
   readonly instanceUrl: string;
   readonly accessToken: string;
   readonly refreshToken?: string;
+  /** The name of the key the login is bound to (`bound-login.ts`). `null`: the login says that it is, and names none. */
+  readonly key?: string | null;
 }
 
 async function library(): Promise<typeof Core> {
@@ -35,6 +37,9 @@ export async function seedCliLogin(login: SeededLogin): Promise<void> {
     orgId: login.orgId,
     accessToken: login.accessToken,
     ...(login.refreshToken === undefined ? {} : { refreshToken: login.refreshToken }),
+    ...(login.key === undefined
+      ? {}
+      : { tokenType: 'DPoP', ...(login.key === null ? {} : { dpopKeyReference: login.key }) }),
     instanceUrl: login.instanceUrl,
     loginUrl: login.instanceUrl,
     clientId: 'PlatformCLI',

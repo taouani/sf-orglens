@@ -23,6 +23,7 @@ import { audiences, jwtVariables, loginWithKey, readJwtSettings, REQUEST_TIMEOUT
 import { loadCore, loadJsforce } from './library.ts';
 import { chooseCliLogin, listCliLogins, sameOrg, type CliLogin, type OrgLikeSource } from './logins.ts';
 import { isFailedRenewal, isInvalidSession, loginFailed, networkCode, saidBy, unreachable } from './org-errors.ts';
+import { limitedTransport } from './org-http.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -99,7 +100,9 @@ async function identify(
 ): Promise<{ orgId: string }> {
   let answer: unknown;
   try {
-    answer = await connection.request(`/services/data/v${connection.getApiVersion()}/`, REQUEST);
+    // What sends the request is an option the declaration of the client does not name.
+    const sent = { ...REQUEST, transport: limitedTransport(connection) } as typeof REQUEST;
+    answer = await connection.request(`/services/data/v${connection.getApiVersion()}/`, sent);
   } catch (error) {
     const network = networkCode(error);
     if (network !== null) throw unreachable(source.name, network, error);
@@ -239,6 +242,16 @@ async function connectWithCliLogin(
         'LOGIN_UNKNOWN',
         source.name,
         `The ${named} of the Salesforce CLI is no longer on this machine.`,
+        { hint: again, cause: error },
+      );
+    }
+    // The library says that the file of the key is missing, which is no failure to reach the org, or that the login names
+    // no key.
+    if (error instanceof Error && ['DpopSessionUnavailableError', 'InvalidDpopAuthError'].includes(error.name)) {
+      throw loginFailed(
+        'SESSION_EXPIRED',
+        source.name,
+        `The ${named} of the Salesforce CLI is bound to a key that could not be read on this machine.`,
         { hint: again, cause: error },
       );
     }

@@ -231,11 +231,11 @@ importers:
         specifier: 3.13.4
         version: 3.13.4
       '@salesforce/core':
-        specifier: 9.6.2
-        version: 9.6.2
+        specifier: 9.8.3
+        version: 9.8.3
       '@salesforce/source-deploy-retrieve':
-        specifier: 13.15.2
-        version: 13.15.2(bare-buffer@3.7.4)(supports-color@7.2.0)
+        specifier: 13.18.0
+        version: 13.18.0(bare-buffer@3.7.4)(supports-color@7.2.0)
       ignore:
         specifier: 5.3.2
         version: 5.3.2
@@ -961,16 +961,16 @@ packages:
   '@rolldown/pluginutils@1.1.0':
     resolution: {integrity: sha512-K+NU2HDCEem4sClgHH4ZZXwdJeNFkJo+hRk479DIwdIviAPN2hFJH1KHHwg8CxHQXvi0M5XY4deTXINfIiSG6w==}
 
-  '@salesforce/core@9.6.2':
-    resolution: {integrity: sha512-HMCIwfy1DCwI4Rj44JrkSschqT7i0zokdRy+MP547VfCcGOSQw9kjTA2KB6nHKi0FpPh2tmpBzJk/uHC0Jz8kw==}
+  '@salesforce/core@9.8.3':
+    resolution: {integrity: sha512-irHcCqBE8GliL5j2QDmwjsWbCe5tQmxPd8p9aj9kJp1S9tVDUjKjo0hBEsW6ZrsVJZaxkukL2yYn2r1iQNfcig==}
     engines: {node: '>=22.0.0'}
 
   '@salesforce/kit@4.0.10':
     resolution: {integrity: sha512-LXCswafab7AYmpaEvjHmpI3Ueg4dk9c/vFfHSEenVyx/dF1ABlxmf8kpVyox6iRBBh3RvM5/LkQMtXUv7iSd7w==}
     engines: {node: '>=22.0.0'}
 
-  '@salesforce/source-deploy-retrieve@13.15.2':
-    resolution: {integrity: sha512-5MZTAmRjmElSemd3JxO+PiadcncRa6MZExCkyBVXqhCQktgc7dVVil7Y5LOcIDXpnNvh/eTvOI7E2bTWhwrW6g==}
+  '@salesforce/source-deploy-retrieve@13.18.0':
+    resolution: {integrity: sha512-24CqTOOXRunUICQPXY9HwwfZ6PIfH9yA/q7txV9UDeKQRU9dVM+Zu2jFobb7rIjfu4lormdcwFY87tXfwDLaKQ==}
     engines: {node: '>=22.0.0'}
 
   '@salesforce/ts-types@3.2.4':
@@ -3237,7 +3237,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.0': {}
 
-  '@salesforce/core@9.6.2':
+  '@salesforce/core@9.8.3':
     dependencies:
       '@jsforce/jsforce-node': 3.13.4
       '@salesforce/kit': 4.0.10
@@ -3263,9 +3263,9 @@ snapshots:
     dependencies:
       '@salesforce/ts-types': 3.2.4
 
-  '@salesforce/source-deploy-retrieve@13.15.2(bare-buffer@3.7.4)(supports-color@7.2.0)':
+  '@salesforce/source-deploy-retrieve@13.18.0(bare-buffer@3.7.4)(supports-color@7.2.0)':
     dependencies:
-      '@salesforce/core': 9.6.2
+      '@salesforce/core': 9.8.3
       '@salesforce/kit': 4.0.10
       '@salesforce/ts-types': 3.2.4
       '@salesforce/types': 1.9.0

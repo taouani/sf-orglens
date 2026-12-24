@@ -19,6 +19,12 @@ updates:
       # rule that ends with a tab. So a new major is taken with the library, not before.
       - dependency-name: 'ignore'
         update-types: ['version-update:semver-major']
+      # The parser of Apex runs a grammar that is built for one version of `web-tree-sitter` (decision record 0083). A
+      # new version of either is taken by hand, with the other. An update for a vulnerability is still proposed.
+      - dependency-name: 'web-tree-sitter'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      - dependency-name: 'web-tree-sitter-sfapex'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
     groups:
       dev-tools:
         dependency-type: development

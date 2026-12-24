@@ -580,13 +580,14 @@ describe('connectToOrg with a login of the Salesforce CLI', () => {
       expect(session).toMatchObject({ orgId: ORG_ID, apiVersion: '66.0' });
       expect(session.connection.accessToken).toMatch(/^session-\d+$/);
       // Everything after the renewal and before the last request is the library's own, made when it stores the
-      // renewed session: whether the org is a Dev Hub, the versions of the org, and the name and kind of the org.
+      // renewed session: the versions of the org, whether it is a Dev Hub, the versions again, and its name and kind.
       // Record 0031 names these requests. A change here is a change to that record.
       expect(plain.requests.map((request) => `${request.method} ${request.path}`)).toEqual([
         'GET /services/data',
         'GET /services/data/v66.0/',
         'POST /services/oauth2/token',
-        'GET /services/data/v51.0/query',
+        'GET /services/data',
+        'GET /services/data/v66.0/query',
         'GET /services/data',
         'GET /services/data/v66.0/query',
         'GET /services/data/v66.0/',
@@ -599,6 +600,13 @@ describe('connectToOrg with a login of the Salesforce CLI', () => {
     } finally {
       await plain.close();
     }
+  });
+
+  it('asks who is logged in three times where the org is not there for the moment', async () => {
+    await seed();
+    mock.intercept = (request) => (request.path === '/services/data/v66.0/' ? { status: 503, body: '' } : undefined);
+    await expect(connectToOrg(org(), undefined, {})).rejects.toMatchObject({ details: { reason: 'REQUEST_FAILED' } });
+    expect(mock.requests.filter((request) => request.path === '/services/data/v66.0/')).toHaveLength(3);
   });
 
   it('does not take the answer of an org for a session that could not be renewed', async () => {

@@ -253,6 +253,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md)        | A field of a describe is one of the object that a call names                                                             | Accepted                                                               |            |
 | [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)    | The keys of a map of lists are texts, and each goes with its own list                                                    | Accepted                                                               |            |
 | [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md)                | A name in a map of fields of no known object is said not to be followed                                                  | Accepted                                                               |            |
+| [0241](0241-a-session-that-is-bound-to-a-key.md)                                    | A session that is bound to a key is sent with a proof                                                                    | Accepted                                                               |            |
 
 ## Writing a record
 

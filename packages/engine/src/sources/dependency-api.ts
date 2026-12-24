@@ -602,7 +602,7 @@ export async function readDependencies(
           requests += 1;
           try {
             // What sends the request is an option the declaration of the client does not name.
-            const sent = { transport: http.transport(limits.requestMs) } as never;
+            const sent = { transport: http.transport(session.connection, limits.requestMs) } as never;
             return await session.connection.request<Page | null>(address, sent);
           } catch (error) {
             const thrown = requestFailure(error);
@@ -1281,7 +1281,7 @@ async function followed(
         sent.requests += 1;
         try {
           // What sends the request is an option the declaration of the client does not name.
-          const options = { transport: http.transport(limits.requestMs) } as never;
+          const options = { transport: http.transport(session.connection, limits.requestMs) } as never;
           return await session.connection.request<Page | null>(address, options);
         } catch (error) {
           const thrown = requestFailure(error);

@@ -148,7 +148,7 @@ export async function metadataApi(
   const send = async (method: string, message: object, schema: unknown, timeout: number): Promise<unknown> => {
     try {
       // The class takes what sends its requests as an option. Its declaration of the options does not say so.
-      const options = { xmlns: NAMESPACE, endpointUrl, transport: http.transport(timeout) };
+      const options = { xmlns: NAMESPACE, endpointUrl, transport: http.transport(connection, timeout) };
       const endpoint = new SOAP(connection, options);
       const answer = (await endpoint.invoke(method, message, { result: schema } as never, ApiSchemas)) as {
         result?: unknown;
