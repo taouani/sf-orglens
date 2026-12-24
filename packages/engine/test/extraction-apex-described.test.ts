@@ -199,6 +199,33 @@ describe('a field of one of two objects', () => {
     });
   });
 
+  it.each([
+    [
+      'the describe of a record',
+      'Schema.SObjectType.Swatch__c',
+      'i.getSObjectType().getDescribe()',
+      '.fields.getMap()',
+    ],
+    ['a token that a lookup gives', 'Swatch__c.SObjectType', 'f.getReferenceTo()[0]', '.getDescribe().fields.getMap()'],
+    ['a map that is a parameter', 'Schema.SObjectType.Swatch__c.fields.getMap()', 'm', ''],
+  ])('is said to be one of another where the type of the other way says no object: %s', (_, known, other, map) => {
+    const go = (of: string): Record<string, string[]> =>
+      namedBy([
+        `void go(Boolean b, Id i, Schema.DescribeFieldResult f, Map<String, Schema.SObjectField> m) { (${of})${map}.get('Red__c'); }`,
+      ]);
+    expect(go(`b ? ${known} : ${other}`)).toEqual({ go: ['! red', 'swatch.red'] });
+    expect(go(`b ? ${other} : ${known}`)).toEqual({ go: ['! red', 'swatch.red'] });
+  });
+
+  it('is of the way that gives the object where the other gives `null`', () => {
+    const go = (token: string): Record<string, string[]> =>
+      namedBy([
+        `void go(Boolean b) { Schema.SObjectType o = ${token}; String f = b ? 'Brim__c' : 'Red__c'; if (o != null) o.getDescribe().fields.getMap().get(f); }`,
+      ]);
+    expect(go('b ? Tile__c.SObjectType : null')).toEqual({ go: ['tile.brim'] });
+    expect(go('b ? null : Swatch__c.SObjectType')).toEqual({ go: ['swatch.red'] });
+  });
+
   it('is of the way that the call takes', () => {
     const use = `void use(String o) { (o == 'Tile__c' ? Tile__c.SObjectType : ${TOKEN}).getDescribe().fields.getMap().get('Brim__c'); }`;
     expect(namedBy([use, "void go() { use('Tile__c'); }"])).toEqual({ use: ['tile.brim'] });

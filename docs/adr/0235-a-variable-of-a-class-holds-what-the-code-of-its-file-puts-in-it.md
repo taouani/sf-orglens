@@ -95,9 +95,11 @@ maintainer's org that has this form. This record is the third part.
    the edge of such a part. An end of which the code writes a part, as in `(name + 'old').removeEnd('_old')`, is taken
    away where the text that the call gives ends with the rest of it, and stays where it does not. Where that text is
    less than what is taken away, the change goes on into what stands beside the part. White space changes nothing there
-   where no white space stands (`trimmedBeside`), and otherwise it is not known what is left of the text. The call says
-   so, also where it is an item of the variable that is less, or the method where no call can say it. A warning now
-   names what the code looks for, as `invoice__c` where a method puts the name in small letters.
+   where no white space stands (`trimmedBeside`), and otherwise it is not known what is left of the text, nor what a
+   later method or call makes of it. The same goes where the end that is taken away starts with white space that a
+   `trim` may have had to take, whichever of the parts beside it holds nothing (`withTaken`). The call says so, also
+   where it is an item of the variable that is less, or the method where no call can say it. A warning now names what
+   the code looks for, as `invoice__c` where a method puts the name in small letters.
 
 9. **Not built here.** These uses say that the list is not known, as before: another name for the list
    (`List<String> other = names`), also for a list of the map; the variable of an object that a call gives, as in
@@ -129,12 +131,16 @@ maintainer's org that has this form. This record is the third part.
   is.
 - 64,000 more random classes hand texts through one or two methods that put them together and change them, with parts
   that are empty, that are half of an end or that nothing knows. Every name that a call makes was held against the
-  analysis, also one that no field has: it lost none without saying so, and claimed none that no call makes.
+  analysis, also one that no field has: in none of these classes was one lost without a word, or claimed that no call
+  makes.
 - What the changes make of a part was held against what the same methods make of it in JavaScript, by itself: every
-  chain of up to five of 15 changes of one text that a call gives, 7.3 million of them, and 8.4 million random chains of
-  one or two texts that a call, or a call of a call, gives. No text that the analysis takes for known is another one. Of
-  the random chains, it knows the text in 92 of 100.
-- 165 deliberate faults were put into the change one at a time. The tests catch 163. The other two change nothing that
+  chain of up to five of 15 changes of one text that a call gives, 7.3 million of them, and random programs that put
+  such texts together, change them and hand them through calls of calls and variables. Such programs found three rare
+  forms, in a review, in which an earlier state of this change took a wrong text for known, each with parts of which
+  nothing is left. They are corrected, and each has a test. With that, none of 6.1 million random programs, and none of
+  the 7.3 million chains, takes a wrong text for known. Of the random programs, the analysis knows the text in six of
+  ten.
+- 173 deliberate faults were put into the change one at a time. The tests catch 171. The other two change nothing that
   could be made visible.
 - Of the eight public codebases, seven do not move. In NPSP, two classes name 22 fields, `probable`, where 5 `possible`
   references to an object stood, and each of the 22 is right (`docs/research/phase-3/since-the-draw.tsv`). Three

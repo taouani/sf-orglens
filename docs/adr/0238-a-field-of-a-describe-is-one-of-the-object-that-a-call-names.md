@@ -37,8 +37,11 @@ where the names stand in custom metadata.
 3. **A describe of one of two objects.** Where a condition or `??` gives the token, the describe or the map of fields of
    one of two objects, the field is one of each, also where the code writes one of them, as `Invoice__c.SObjectType`,
    and each under the condition of its way. Before, only the first of the two was taken, and nothing was said of the
-   other. A list of describes that the code adds to, sets an item of or hands on can hold the describe of another object
-   as well: the field is one of the object that is known, and the warning of point 5 says that it can be one of another.
+   other. Where the type of what one way gives says no object, as of `getReferenceTo()[0]` or of a map that is a
+   parameter, the field is one of the object that the other way names, and the warning of point 5 says that it can be
+   one of another. A list of describes that the code adds to, sets an item of, hands on or keeps in a variable or a
+   constant of a class can hold the describe of another object as well: the field is one of the object that is known,
+   and the warning of point 5 says that it can be one of another.
 
 4. **The call reports what it gives a part of.** Where the call gives the object or the field, the field is the caller's
    reference. It stands where the name of the field stands, and at the call where the method writes that name. Where the
@@ -59,15 +62,17 @@ where the names stand in custom metadata.
    of a class keeps is not followed, and neither is one that a variable is given after its declaration: a field that is
    taken from it gives nothing, also no warning. A record that `newSObject()` makes of an object that a call names, and
    a field set of such an object, are not followed either, and a warning says so. Where the describe is of one of two
-   objects and the method knows the first of them, both are taken as of that one, and nothing is said of the other. The
-   keys of a map (`keySet()`) are no texts that are followed.
+   objects and the method knows the first of them, both are taken as of that one, and nothing is said of the other. Of a
+   conditional in a conditional that gives one object on two ways, the conditions of the two are not kept, so a field
+   that goes with neither way can be named. The keys of a map (`keySet()`) are no texts that are followed.
 
 ## Consequences
 
 - `extraction-apex-described.test.ts` holds each of the points.
 - The sub-agent that reviewed the change found that of `flag ? describe of A : describe of B` only A was kept, and that
-  a list of describes that the code changes kept its first item alone. Point 3 answers both.
-- 37 deliberate faults were put into the change one at a time. The tests catch 33. The other four make no difference
+  a list of describes that the code changes kept its first item alone. Point 3 answers both. A second review found that
+  a way whose type says no object was passed over without a word, which is corrected too.
+- 41 deliberate faults were put into the change one at a time. The tests catch 37. The other four make no difference
   that shows: they only keep or follow more texts than are needed for the same names and the same warnings.
 - In the eight public codebases, 13 references are new, in EDA and PMM, each a field that a test hands to a method
   together with its object. Three of them name a field that the object lacks, as the tests mean them to. A `possible`

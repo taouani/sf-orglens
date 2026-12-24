@@ -245,6 +245,64 @@ describe('a text that a method changes', () => {
     expect(readOf(name("'Red__c'"), "' x'")).toEqual({});
   });
 
+  it('is not known where a change can have taken from any part beside it what a call gives less of', () => {
+    const makes = (name: string, given: string, after = "''"): Record<string, string[]> =>
+      fieldsRead([
+        `String make(String p, String q) { return ${name}; }`,
+        `void go(Swatch__c s) { s.get(make(${given}) + ${after}); }`,
+      ]);
+    const taken = "(p + q + ' Red').trim().removeEnd(' Red')";
+    expect(makes(`${taken}.trim()`, "' ', ' '", "'__c'")).toEqual({ go: [NOT_KNOWN] });
+    expect(makes("(p + q + ' Red__c').trim().removeEnd(' Red__c')", "'', ''", "'Blue__c'")).toEqual({
+      go: [NOT_KNOWN],
+    });
+    // Nothing of the end can have been white space that a part had to give.
+    expect(makes("(p + q + 'Red').trim().removeEnd('Red')", "'', ''", "'Blue__c'")).toEqual({ go: ['blue'] });
+  });
+
+  it('is not known where a text that a call or a variable gives is the whole end that is taken away', () => {
+    expect(
+      fieldsRead([
+        "String make(String p, String q) { return (p + q).trim().removeEnd(' Red'); }",
+        "void go(Swatch__c s) { s.get(make('', ' Red') + '__c'); }",
+      ]),
+    ).toEqual({ go: [NOT_KNOWN] });
+    expect(
+      fieldsRead([
+        "String kept = ' Red';",
+        "void use(Swatch__c s, String p) { s.get((p + kept).trim().removeEnd(' Red') + '__c'); }",
+        "void go(Swatch__c s) { use(s, ''); }",
+      ]),
+    ).toEqual({ use: [NOT_KNOWN], go: [NOT_KNOWN] });
+  });
+
+  it('is not known where nothing is left of a part, and the end that is taken away starts with white space', () => {
+    // Java makes `Red__c` of it: `trim` takes the white space that the end starts with.
+    const name = "(p + p + 'Red__c ').trim().removeEnd(' Red__c')";
+    expect(readOf(name, "' '")).toEqual({ go: [NOT_KNOWN] });
+    expect(
+      fieldsRead([`String make(String p) { return ${name}; }`, "void go(Swatch__c s) { s.get(make(' ')); }"]),
+    ).toEqual({ go: [NOT_KNOWN] });
+  });
+
+  it('stays not known in the next call, whatever that puts beside it', () => {
+    const makes = "String make(String p) { return ('Red ' + p).trim(); }";
+    expect(
+      fieldsRead([
+        makes,
+        "void more(Swatch__c s, String p) { s.get(p + '__c'); }",
+        "void go(Swatch__c s) { more(s, make('').removeStart('Red ')); }",
+      ]),
+    ).toEqual({ go: [NOT_KNOWN] });
+    expect(
+      fieldsRead([
+        makes,
+        "void more(Swatch__c s, String p) { s.get(p + 'Blue__c'); }",
+        "void go(Swatch__c s) { more(s, make('').removeStart('Red ')); }",
+      ]),
+    ).toEqual({ go: [NOT_KNOWN] });
+  });
+
   it('is not known where a method between the two makes it of its own parameter', () => {
     // The method between them says so where no call of it can, and its call where it can.
     expect(readThrough("p.removeEnd('__c')", "q + 'c'", "'Red__c__'")).toEqual({ go: ['red'] });

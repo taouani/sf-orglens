@@ -578,6 +578,10 @@ const isOfObject = (type: Type): type is OfObject =>
 const namesOfObject = ({ object, named }: OfObject): Texts =>
   named ?? [object === undefined ? holeText(undefined, 'text') : [{ k: 'chars', text: object, at: undefined }]];
 
+/** A type whose object is known only under `conditions`, as what one way of a conditional gives (`NamedObject`). */
+const namedUnder = (type: Type, conditions: readonly Condition[]): Type =>
+  isOfObject(type) && conditions.length > 0 ? { ...type, named: under(namesOfObject(type), conditions) } : type;
+
 /** Whether only a text names the object of a record, a list of records, a token or a describe (decision record 0157). */
 const textOnly = (type: Type): boolean =>
   type.k === 'list'
@@ -4107,16 +4111,16 @@ class Resolver implements ApexResolver {
    * The type of a value of one of two types: where one is `null`, the other. Of two objects of classes, the closest
    * class or interface both are of, as `Shape` of `flag ? new Square() : new Circle()`. Of an object of a class and
    * a value of another type, or of no known type, the class is not known. Of two tokens or describes, the texts that
-   * name the object of either, each under the conditions of its way (`NamedObject`). Otherwise the first type that says
-   * something.
+   * name the object of either, each under the conditions of its way (`NamedObject`), also where what one way gives is of
+   * no type that says its object. Otherwise the first type that says something.
    */
   private eitherType(
     a: Type,
     b: Type,
     conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
   ): Type {
-    if (isNull(a)) return b;
-    if (isNull(b)) return a;
+    if (isNull(a)) return namedUnder(b, conditions[1]);
+    if (isNull(b)) return namedUnder(a, conditions[0]);
     if (a.k === 'instance' && b.k === 'instance') {
       const of = new Set(this.ancestors(b.cls));
       for (const at of this.ancestors(a.cls)) if (of.has(at)) return at === a.cls ? a : { k: 'instance', cls: at };
@@ -4141,6 +4145,9 @@ class Resolver implements ApexResolver {
     if (a.k === 'list' && b.k === 'list' && (Resolver.ofNamed(a.of) || Resolver.ofNamed(b.of))) {
       return { ...a, of: this.eitherType(a.of, b.of, conditions) };
     }
+    // Where the type of one way says no object, as that of a map that is a parameter, it can be of any other one.
+    if (isOfObject(a) && !isOfObject(b)) return this.eitherType(a, { k: a.k, object: undefined }, conditions);
+    if (isOfObject(b) && !isOfObject(a)) return this.eitherType({ k: b.k, object: undefined }, b, conditions);
     const chosen = says(a) ? a : b;
     const other = chosen === a ? b : a;
     // Where the other way names the same object in the code, the code says which object it is (decision record 0157).
