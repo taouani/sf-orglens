@@ -18,8 +18,8 @@ LINE  NAME                     FIELD           OPERATION  VALUE
 31    Stamp_Legacy_Code        Legacy_Code__c  Formula    Account__r.Name & "-" & TEXT(Status__c) & " Amount__c"
 
 1 email alert:
-LINE  NAME                   TEMPLATE                 RECIPIENTS
-3     Invoice_Overdue_Alert  Billing/Invoice_Overdue  userLookup Approver__c
+LINE  NAME                   TEMPLATE                 RECIPIENTS                        SENDER       DESCRIPTION
+3     Invoice_Overdue_Alert  Billing/Invoice_Overdue  userLookup Approver__c            CurrentUser  Invoice Overdue Alert
                                                       contactLookup Billing_Contact__c
                                                       owner
 
@@ -31,5 +31,5 @@ LINE  NAME           ENDPOINT                             FIELDS
 LINE  NAME               SUBJECT                      ASSIGNED TO  DUE
 119   Follow_Up_On_Void  Follow up on a void invoice  owner        2 days after Invoice__c.Due_Date__c
 
-The tables name the main facts. Everything of one rule or action is shown by: orglens show Invoice__c.Follow_Up_When_Void --source fixture --snapshot 1
+The tables name the main facts. Everything of one rule or action is shown by: orglens show WorkflowRule:Invoice__c.Follow_Up_When_Void --source fixture --snapshot 1
 What refers to it is shown by: orglens impact Workflow:Invoice__c --source fixture --snapshot 1

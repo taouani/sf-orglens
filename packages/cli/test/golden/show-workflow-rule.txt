@@ -7,6 +7,6 @@ triggerType           onCreateOrTriggeringUpdate
 criteriaItems         Invoice__c.Status__c = "Sent" and Invoice__c.Amount__c > "1000"
 actions               name Invoice_Overdue_Alert, type Alert
                       name Notify_Ledger, type OutboundMessage
-workflowTimeTriggers  actions name Set_Sub_Status_Reminder, type FieldUpdate, offsetFromField Invoice__c.Due_Date__c, timeLength 3, workflowTimeTriggerUnit Days
+workflowTimeTriggers  actions [name Set_Sub_Status_Reminder, type FieldUpdate], offsetFromField Invoice__c.Due_Date__c, timeLength 3, workflowTimeTriggerUnit Days
 
 What refers to it is shown by: orglens impact WorkflowRule:Invoice__c.Remind_When_Sent --source fixture --snapshot 1

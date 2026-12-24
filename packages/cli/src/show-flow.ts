@@ -5,7 +5,7 @@
  * own. The settings of a screen and the like are left to the answer about the element alone, which has everything.
  */
 import type { JsonValue, ShownAttributes, ShownItem } from '@sf-orglens/engine';
-import { also, LINE, NAME, of, shortened, type Column } from './show-columns.ts';
+import { also, LINE, NAME, of, oneLine, shortened, type Column } from './show-columns.ts';
 import { conditionsText, isObject, objectsOf, shownValue, withConditions, type JsonObject } from './show-values.ts';
 
 /** What the ways out of an element are called, and an outcome, a path or an event by its label. */
@@ -20,43 +20,39 @@ const WAYS: Readonly<Record<string, string>> = {
 };
 
 /** One way out of an element: `-> Save_Invoice`, `Is Paid -> Done`, `otherwise (ends)`. */
-function wayText(way: JsonObject): string {
-  const kind = shownValue(way['way']);
-  const label = shownValue(way['label']) || shownValue(way['name']);
+function wayText(way: JsonObject, whole: boolean): string {
+  const { way: kind, name, label, to, ...rest } = way;
+  const called = shownValue(label) || shownValue(name);
   const said =
     kind === 'otherwise'
-      ? `otherwise${label === '' || label === 'Default Outcome' ? '' : ` (${label})`}`
-      : [WAYS[kind] ?? '', label].filter((one) => one !== '').join(' ');
-  const to = shownValue(way['to']);
-  return [said, to === '' ? '(ends)' : `-> ${to}`].filter((one) => one !== '').join(' ');
+      ? `otherwise${called === '' || called === 'Default Outcome' ? '' : ` (${called})`}`
+      : [WAYS[shownValue(kind)] ?? '', called].filter((one) => one !== '').join(' ');
+  const beside = whole ? shownValue(rest) : '';
+  return [said, shownValue(to) === '' ? '(ends)' : `-> ${shownValue(to)}`, beside === '' ? '' : `(${beside})`]
+    .filter((one) => one !== '')
+    .join(' ');
 }
-/** Every way out of an element, each on a line. */
-export function waysText(next: JsonValue | undefined): string {
-  const ways = objectsOf(next);
-  return ways.length === 0 ? '(ends)' : ways.map(wayText).join('\n');
-}
+/** Every way out of an element, each on a line. `whole` says everything the file says of one, for the element alone. */
+export const waysText = (next: JsonValue | undefined, whole = false): string =>
+  objectsOf(next)
+    .map((way) => oneLine(wayText(way, whole)))
+    .join('\n');
 
-type Fact = readonly [names: readonly string[], said: (attributes: ShownAttributes) => string];
-/** A fact of one attribute, with a word before it. */
-const fact = (word: string, name: string): Fact => [
-  [name],
-  (attributes) => {
-    const value = shownValue(attributes[name]);
-    return value === '' ? '' : `${word} ${value}`.trim();
-  },
-];
-const joined = (word: string, separator: string, ...names: readonly string[]): Fact => [
+/** A fact that the table of the elements says: the attributes it reads, and what it says of them, a line for each. */
+type Fact = readonly [names: readonly string[], said: (attributes: ShownAttributes) => readonly string[]];
+/** A fact of a few attributes, with a word before it. It says nothing where the file gives none of them. */
+const fact = (word: string, ...names: readonly string[]): Fact => [
   names,
   (attributes) => {
     const values = names.map((name) => shownValue(attributes[name])).filter((value) => value !== '');
-    return values.length === 0 ? '' : `${word} ${values.join(separator)}`.trim();
+    return values.length === 0 ? [] : [`${word} ${values.join(' ')}`];
   },
 ];
 const conditions = (word: string, list: string, logic: string): Fact => [
   [list, logic],
   (attributes) => {
     const text = conditionsText(attributes[list], attributes[logic]);
-    return text === '' ? '' : `${word} ${text}`;
+    return text === '' ? [] : [`${word} ${text}`];
   },
 ];
 /** The entries of a list by the first name each says. */
@@ -66,54 +62,139 @@ const namesOf = (word: string, list: string, ...by: readonly string[]): Fact => 
     const names = objectsOf(attributes[list]).map(
       (entry) => by.map((name) => shownValue(entry[name])).find((name) => name !== '') ?? '?',
     );
-    return names.length === 0 ? '' : `${word} ${names.join(', ')}`;
+    return names.length === 0 ? [] : [`${word} ${names.join(', ')}`];
   },
 ];
+/** What a list of assignments sets. One to which the file gives no value says so. */
+const setting = (word: string, list: string): Fact => [
+  [list],
+  (attributes) => {
+    const all = objectsOf(attributes[list]).map((entry) => shownValue({ value: null, ...entry }));
+    return all.length === 0 ? [] : [`${word} ${all.join('; ')}`];
+  },
+];
+/** A fact of each entry of a list, on a line of its own. */
+const eachOf = (list: string, said: (entry: JsonObject) => string): Fact => [
+  [list],
+  (attributes) => objectsOf(attributes[list]).map(said),
+];
+/** A fact that is said only of the elements of a kind, or only of those of every other kind. */
+const where = (isOf: (kind: JsonValue | undefined) => boolean, [names, said]: Fact): Fact => [
+  names,
+  (attributes) => (isOf(attributes['kind']) ? said(attributes) : []),
+];
+const ofScreen = (kind: JsonValue | undefined): boolean => kind === 'screen';
+
+/** The fields of a screen, those in its sections and columns in the place of these. */
+const fieldsOf = (fields: JsonValue | undefined): readonly JsonObject[] =>
+  objectsOf(fields).flatMap((field) => {
+    const inside = fieldsOf(field['fields']);
+    return inside.length === 0 ? [field] : inside;
+  });
+
+/** How long before or after something: `3 Days after Due_Date__c`, `2 days before Due_Date__c`. */
+const offsetText = (length: string, unit: string, from: string): string =>
+  `${length.replace(/^-/, '')} ${unit} ${length.startsWith('-') ? 'before' : 'after'} ${from}`;
 
 /** When a path of a start runs: `After Due Date runs 3 Days after Due_Date__c`. */
 function pathText(path: JsonObject): string {
   const offset = shownValue(path['offsetNumber']);
   const from = shownValue(path['recordField']) || 'the flow starts';
-  const when =
-    offset === ''
-      ? shownValue(path['pathType'])
-      : `${offset.replace(/^-/, '')} ${shownValue(path['offsetUnit'])} ${offset.startsWith('-') ? 'before' : 'after'} ${from}`;
-  return `${shownValue(path['label']) || shownValue(path['name'])} runs ${when}`.trim();
+  const type = shownValue(path['pathType']);
+  const when = offset === '' ? type : offsetText(offset, shownValue(path['offsetUnit']), from);
+  return `${shownValue(path['label']) || shownValue(path['name']) || 'The path'} runs ${when}`;
 }
 
-/** The facts of an element that its table says, in this order, each with the attributes it reads. */
+/** The element that says that a change of the record has to be why the conditions of a start or an outcome fit. */
+const CHANGED = 'doesRequireRecordChangedToMeetCriteria';
+const conditionOf = (rule: JsonObject): string =>
+  `if ${conditionsText(rule['conditions'], rule['conditionLogic']) || '(no condition)'}`;
+/** When an outcome of a decision is taken: `if Amount__c > 100.0`. */
+const outcomeText = (rule: JsonObject): string =>
+  `${conditionOf(rule)}${rule[CHANGED] === true ? ', and a change made it so' : ''}`;
+/** What a rule of a screen does, and when: `if Country = "FR": isVisible of City is false`. */
+const ruleText = (rule: JsonObject): string =>
+  `${conditionOf(rule)}: ${objectsOf(rule['ruleActions'])
+    .map(
+      ({ attribute, fieldReference, value }) =>
+        `${shownValue(attribute)} of ${shownValue(fieldReference)} is ${shownValue(value) || '(no value)'}`,
+    )
+    .join(', ')}`;
+
+/** What a wait waits for: `AlarmEvent with AlarmTime = varDue, if Status__c = "Sent"`. */
+function eventText(event: JsonObject): string {
+  const says = (word: string, said: string): string => (said === '' ? '' : `${word} ${said}`);
+  const said = [
+    ['eventType', 'object', 'recordTriggerType'].map((name) => shownValue(event[name])).filter((one) => one !== ''),
+    says('with', shownValue(event['inputParameters'])),
+    says('if', conditionsText(event['conditions'], event['conditionLogic'])),
+    says('where', conditionsText(event['filters'], event['filterLogic'])),
+  ]
+    .flat()
+    .filter((one) => one !== '');
+  // An event keeps its line, which stands beside that of its way.
+  return said.join(' ') || '-';
+}
+
+/** The facts of an element that its table says, in this order. */
 const FACTS: readonly Fact[] = [
-  // An outcome says its conditions on the line of its way.
+  // An outcome says its conditions on the line of its way, and an event what it is.
+  where((kind) => !ofScreen(kind), eachOf('rules', outcomeText)),
+  eachOf('waitEvents', eventText),
   [
-    ['rules'],
-    ({ rules }) =>
-      objectsOf(rules)
-        .map((rule) => `if ${conditionsText(rule['conditions'], rule['conditionLogic'])}`)
-        .join('\n'),
+    ['triggerType', 'object', 'recordTriggerType'],
+    (attributes) => [
+      ['triggerType', 'object', 'recordTriggerType']
+        .map((name) => shownValue(attributes[name]))
+        .filter((one) => one !== '')
+        .join(', '),
+    ],
   ],
-  joined('', ', ', 'triggerType', 'object', 'recordTriggerType'),
-  joined('', ' ', 'actionType', 'actionName'),
+  fact('', 'actionType', 'actionName'),
   fact('flow', 'flowName'),
   fact('', 'collectionProcessorType'),
   fact('over', 'collectionReference'),
+  // The variable that holds one entry of the list after the other.
+  fact('each one in', 'assignNextValueToReference'),
+  [['iterationOrder'], ({ iterationOrder }) => (iterationOrder === 'Desc' ? ['from the last to the first'] : [])],
   fact('record', 'inputReference'),
   conditions('where', 'filters', 'filterLogic'),
   conditions('where', 'conditions', 'conditionLogic'),
   fact('if', 'filterFormula'),
-  joined('sorted by', ' ', 'sortField', 'sortOrder'),
+  [[CHANGED], (attributes) => (attributes[CHANGED] === true ? ['only when a change made it so'] : [])],
+  [
+    ['sortField', 'sortOrder'],
+    ({ sortField, sortOrder }) => {
+      const [by, order] = [shownValue(sortField), shownValue(sortOrder)];
+      if (by !== '') return [`sorted by ${by} ${order}`.trimEnd()];
+      return order === '' ? [] : [`sortOrder ${order}`];
+    },
+  ],
   fact('at most', 'limit'),
-  fact('sets', 'assignmentItems'),
-  fact('with', 'inputAssignments'),
-  fact('with', 'inputParameters'),
-  fact('maps', 'mapItems'),
+  setting('sets', 'assignmentItems'),
+  setting('with', 'inputAssignments'),
+  setting('with', 'inputParameters'),
+  setting('maps', 'mapItems'),
   fact('gives', 'outputAssignments'),
   fact('gives', 'outputParameters'),
-  joined('into', ', ', 'outputReference', 'assignRecordIdToReference', 'assignNextValueToReference'),
-  namesOf('shows', 'fields', 'name', 'objectFieldReference', 'extensionName', 'fieldType'),
+  fact('into', 'outputReference'),
+  fact('its id into', 'assignRecordIdToReference'),
+  [
+    ['fields'],
+    ({ fields }) => {
+      const names = fieldsOf(fields).map(
+        (field) =>
+          ['name', 'objectFieldReference', 'extensionName', 'fieldType']
+            .map((name) => shownValue(field[name]))
+            .find((name) => name !== '') ?? '?',
+      );
+      return names.length === 0 ? [] : [`shows ${names.join(', ')}`];
+    },
+  ],
+  where(ofScreen, eachOf('rules', ruleText)),
   namesOf('steps', 'stageSteps', 'label', 'name'),
   namesOf('says', 'customErrorMessages', 'errorMessage'),
-  [['scheduledPaths'], ({ scheduledPaths }) => objectsOf(scheduledPaths).map(pathText).join('\n')],
-  [['iterationOrder'], ({ iterationOrder }) => (iterationOrder === 'Desc' ? 'from the last to the first' : '')],
+  eachOf('scheduledPaths', pathText),
 ];
 
 /** What the table leaves to the answer about the element alone: how the builder and a screen show it, and details. */
@@ -159,9 +240,9 @@ function detailsOf(item: ShownItem): string {
     const said = SAID.has(name) || LEFT_OUT.has(name) || value === false ? '' : shownValue(value);
     return said === '' ? [] : [`${name} ${said}`];
   });
-  return [...FACTS.map(([, said]) => said(attributes)), ...others]
+  return [...FACTS.flatMap(([, said]) => said(attributes)), ...others]
+    .map(shortened)
     .filter((line) => line !== '')
-    .flatMap((lines) => lines.split('\n').map(shortened))
     .join('\n');
 }
 
@@ -237,12 +318,12 @@ const actionsText = (actions: JsonValue | undefined): string =>
     .map((action) => `${shownValue(action['type'])} ${shownValue(action['name'])}`)
     .join('\n');
 /** When the actions of a rule run that do not run at once: `3 Days after Invoice__c.Due_Date__c`. */
-function later(trigger: JsonObject): string {
-  const length = shownValue(trigger['timeLength']);
-  const before = length.startsWith('-');
-  const from = shownValue(trigger['offsetFromField']) || 'the rule starts';
-  return `${length.replace(/^-/, '')} ${shownValue(trigger['workflowTimeTriggerUnit'])} ${before ? 'before' : 'after'} ${from}:`;
-}
+const later = (trigger: JsonObject): string =>
+  `${offsetText(
+    shownValue(trigger['timeLength']),
+    shownValue(trigger['workflowTimeTriggerUnit']),
+    shownValue(trigger['offsetFromField']) || 'the rule starts',
+  )}:`;
 
 export const WORKFLOW_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
   rules: [
@@ -311,8 +392,17 @@ export const WORKFLOW_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
           .join('\n'),
       lines: true,
     },
+    {
+      header: 'SENDER',
+      cell: ({ attributes }) =>
+        [attributes['senderType'], attributes['senderAddress']]
+          .map(shownValue)
+          .filter((one) => one !== '')
+          .join(' '),
+    },
+    cut('DESCRIPTION', 'description'),
   ],
-  outboundMessages: [LINE, NAME, of('ENDPOINT', 'endpointUrl'), of('FIELDS', 'fields')],
+  outboundMessages: [LINE, NAME, of('ENDPOINT', 'endpointUrl'), cut('FIELDS', 'fields')],
   tasks: [
     LINE,
     NAME,
@@ -330,7 +420,7 @@ export const WORKFLOW_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
       cell: ({ attributes }) => {
         const days = shownValue(attributes['dueDateOffset']);
         const from = shownValue(attributes['offsetFromField']);
-        return days === '' ? '' : `${days} days after ${from === '' ? 'the rule starts' : from}`;
+        return days === '' ? '' : offsetText(days, 'days', from === '' ? 'the rule starts' : from);
       },
     },
   ],

@@ -7,10 +7,12 @@ import { registry } from '@salesforce/source-deploy-retrieve';
 import { describe, expect, it } from 'vitest';
 import { buildKey, type SubComponent } from '../src/core/keys.ts';
 import { PARTS } from '../src/engines/defaults.ts';
+import { FLAGS } from '../src/engines/flags.ts';
 import { showComponent } from '../src/engines/show.ts';
 import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
 import type { ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import { typesBelow } from './helpers/library-types.ts';
 import { entries, said, snapshot } from './helpers/views.ts';
 import { xml } from './helpers/written-source.ts';
 
@@ -641,5 +643,15 @@ describe('the lists of types', () => {
       'WorkSkillRoutingAttribute',
       'extDataTranFieldTemplate',
     ]);
+  });
+});
+
+describe('the list of flags', () => {
+  it('is every flag of the types whose file is read by the names of its elements, and nothing that is a text', () => {
+    const types = typesBelow('CustomMetadata', 'CustomObject', 'Flow', 'GlobalValueSet', 'Workflow');
+    const elements = [...types.values()].flat();
+    const flags = elements.filter((one) => one.type === 'boolean').map((one) => one.name);
+    expect([...FLAGS]).toEqual([...new Set(flags)].sort());
+    expect(elements.filter((one) => FLAGS.has(one.name) && one.type !== 'boolean')).toEqual([]);
   });
 });

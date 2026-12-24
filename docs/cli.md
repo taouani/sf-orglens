@@ -2695,7 +2695,7 @@ processMetadataValues  BuilderType = "LightningFlowBuilder"
 processMetadataValues  CanvasMode = "AUTO_LAYOUT_CANVAS"
 processMetadataValues  OriginBuilderType = "LightningFlowBuilder"
 
-The tables name the main facts. Everything of one element is shown by: orglens show Invoice_Purge_Void.Was_Never_Paid --source repo --snapshot 1
+The tables name the main facts. Everything of one element is shown by: orglens show Flow:Invoice_Purge_Void.Was_Never_Paid --source repo --snapshot 1
 What refers to it is shown by: orglens impact Flow:Invoice_Purge_Void --source repo --snapshot 1
 Who is given access to it is shown by: orglens access Flow:Invoice_Purge_Void --source repo --snapshot 1
 ```
@@ -2712,28 +2712,46 @@ form has in the place of a start. The sections are:
 | `constants`      | The constants                                                                                        | `dataType`, `value`                                                                                          |
 | `choices`        | The choices, and the sets of choices a flow reads from records or from a picklist                    | `dataType`, `choiceText`, `value`, `object`, `displayField`, `valueField`, `picklistObject`, `picklistField` |
 | `textTemplates`  | The text templates                                                                                   | `isViewedAsPlainText`, `text`                                                                                |
-| `otherResources` | The stages, the criteria that filter a collection, the lookups of data and the rules that end a flow | None                                                                                                         |
+| `otherResources` | The stages, the criteria that filter a collection, the lookups of data and the rules that end a flow | None, or `element` for a kind OrgLens does not know                                                          |
 
 - An entry has more attributes than the table names: everything the file says of it, by the names of the Metadata API,
   such as the `filters` of a lookup, the `rules` of a decision and the `fields` of a screen. What the file can hold more
   than once is always a list. A value is an object that says its type, such as `{ "stringValue": "Draft" }` or
-  `{ "elementReference": "varInvoice.Id" }`.
-- `kind` is the kind of the element, such as `decision` or `lookup`, as in an answer of `impact`.
+  `{ "elementReference": "varInvoice.Id" }`. What the Metadata API has as a flag is `true` or `false`, `scale` and
+  `triggerOrder` are numbers, and everything else is the text of the file, also a number, such as the `offsetNumber` of
+  a path.
+- `kind` is the kind of the element, as in an answer of `impact`. Of an element that does something it is `start`,
+  `action`, `apex-plugin`, `assignment`, `collection-processor`, `create`, `custom-error`, `decision`, `delete`, `end`,
+  `experiment`, `group`, `lookup`, `loop`, `orchestrated-stage`, `rollback`, `screen`, `step`, `subflow`, `transform`,
+  `update` or `wait`, and of a resource `variable`, `formula`, `constant`, `choice`, `choice-set`, `text-template`,
+  `stage`, `collection-filter`, `data-lookup` or `exit-rule`. Of a kind OrgLens does not know it is `unknown`, and
+  `element` is the name of the element in the file. Such an element is one of `flowElements` where the flow goes through
+  it, and one of `otherResources` otherwise.
 - `next` lists the ways out of an element, each with `way`, `name`, `label` and `to`, the name of the element it leads
-  to, or `null` where the flow ends. `way` is `next`, `outcome` of a decision, `path` of a start, an action or an
-  experiment, `event` of a wait, `otherwise`, `each` and `after-last` of a loop, `timeout`, or `fault`. A list that is
-  empty says that the flow ends there.
-- The elements are in the order they run: each after one that leads to it, and one way to its end before the next one.
-  Those that nothing leads to come last, and have `reached` false.
-- The text has the main facts of each element, and shortens a long one. Where the element stands on the canvas
-  (`locationX`, `locationY`) and what the builder of flows keeps with it (`processMetadataValues`) are not in the answer
-  about the flow. Both are in the answer about the element alone, such as
-  `Invoice_Purge_Void.Delete_Invoice`, which has the attributes of its entry.
+  to, or `null` where the flow ends that way. `way` is `next`, `outcome` of a decision, `path` of a start, an action or
+  an experiment, `event` of a wait, `otherwise` for what no outcome or event takes, `each` and `after-last` of a loop,
+  `timeout`, or `fault`. A way has `isGoTo` where the file says that it goes back or across. The ways that are taken
+  where no other fits come behind the others, and `fault` is last. The list is empty where the file names no way and
+  none is known to be missing: for a group, whose elements are the steps, for an experiment without paths, and for an
+  element of an unknown kind that names none.
+- The elements are in the order they run: each after those that lead to it, as far as the flow does not go back, and of
+  two ways out of an element, what only the first one leads to stands first. Those that no way from the start leads to
+  come last, in an order of the same kind, and have `reached` false. The text counts them and names the first ten.
+- The text has the main facts of each element, one on a line, and shortens a long one. An outcome and an event of a wait
+  have their condition on the line of their way. Where the element stands on the canvas (`locationX`, `locationY`) and
+  what the builder of flows keeps with it (`processMetadataValues`) are not in the answer about the flow. Both are in
+  the answer about the element alone, such as `Flow:Invoice_Purge_Void.Delete_Invoice`, which has the attributes of its
+  entry. What the builder keeps inside a condition, a filter or a parameter is in both answers, and only the tables
+  leave it out.
+- A flow whose file holds no element and no status, only settings such as its label, is one of a managed package that
+  does not show its content. Its answer has `notShown` with the reason `content-hidden`.
 - A snapshot of an org holds the active version of a flow, or the latest one where none is active.
 
 **Workflow rules.** The file of the workflow rules of an object is named after the object, such as
 `Workflow:Invoice__c`. Its attribute is `object`, and its sections are the rules and the actions, each a component that
-can be shown alone, such as `WorkflowRule:Invoice__c.Remind_When_Sent`:
+can be shown alone, such as `WorkflowRule:Invoice__c.Remind_When_Sent`. In a project that keeps each of them in a file
+of its own, they are read from those files, and `line` is `null`. A rule or an action that something in the snapshot
+names and no file defines has an entry with its key and no attributes:
 
 | Section              | Type                       | Attributes of each entry, and of the component alone                                                                                                                          |
 | -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2761,7 +2779,8 @@ What the answer says it does not show, with `complete` false and the exit code `
 | `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown. |
 | `code-hidden`      | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                                                                               |
 | `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                        |
-| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object, a part whose file cannot be read: the message names the first five.                                   |
+| `content-hidden`   | The file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. What it says is shown.                                                                  |
+| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object and of the workflow rules of one, a part whose file cannot be read: the message names the first five.  |
 | `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                       |
 | `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                             |
 
@@ -2779,9 +2798,10 @@ Salesforce did not hand out, or that came back under another name, the message s
 A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`, unless it is a number,
 `true` or `false`. The name is that of its element, such as `consumerSecret`, or one that stands beside it: the field of
 a record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
-input in a flow, what an assignment of a flow sets, the name of a parameter of a named credential, and the name of a
-field with a default value. It is a help and no protection. A secret under another name is shown, and so are the
-formulas and text templates of a flow and custom labels, so read an answer before you pass it on. An XML attribute of an
+input in a flow, what an assignment, a condition, a filter, a transform or a rule of a screen of a flow names, the name
+of a parameter of a named credential, and the name of a field with a default value. It is a help and no protection. A
+secret under another name is shown, and so are formulas, of fields, rules, flows and field updates, the text templates
+and the texts of screens of a flow, and custom labels, so read an answer before you pass it on. An XML attribute of an
 element is not shown, but for the type of a value of a record.
 
 ### Comparison

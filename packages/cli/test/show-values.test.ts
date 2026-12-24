@@ -2,11 +2,13 @@
  * How the text of `orglens show` says the conditions, the assignments and the values of flows and of workflow rules
  * (decision record 0243), and what the tables of a flow say of the forms the fixture project does not have.
  */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import type { JsonValue, ShownAttributes, ShownItem } from '@sf-orglens/engine';
 import type { Column } from '../src/show-columns.ts';
-import { FLOW_COLUMNS, WORKFLOW_COLUMNS } from '../src/show-flow.ts';
-import { conditionsText, shownValue } from '../src/show-values.ts';
+import { FLOW_COLUMNS, waysText, WORKFLOW_COLUMNS } from '../src/show-flow.ts';
+import { conditionsText, LOGIC, shownValue } from '../src/show-values.ts';
 
 describe('a value as text', () => {
   it.each<[JsonValue, string]>([
@@ -22,8 +24,30 @@ describe('a value as text', () => {
     [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { booleanValue: true } }, 'a is null'],
     [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { booleanValue: false } }, 'a is not null'],
     [{ leftValueReference: 'a', operator: 'WasSet', rightValue: { booleanValue: false } }, 'a was not set'],
-    [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { elementReference: 'b' } }, 'a is null b'],
+    [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { elementReference: 'b' } }, 'a is null = b'],
+    [
+      { leftValueReference: 'a', operator: 'IsNull', rightValue: { elementReference: '$GlobalConstant.True' } },
+      'a is null',
+    ],
+    [
+      { leftValueReference: 'a', operator: 'IsNull', rightValue: { elementReference: '$GlobalConstant.False' } },
+      'a is not null',
+    ],
+    [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { stringValue: 'x' } }, 'a is null = "x"'],
+    [{ leftValueReference: 'a', operator: 'HasError', rightValue: { booleanValue: false } }, 'a has no error'],
+    [{ leftValueReference: 'a', operator: 'HasNoValue', rightValue: { booleanValue: false } }, 'a has value'],
     [{ leftValueReference: 'a', operator: 'IsToday' }, 'a is today'],
+    [
+      { leftValueReference: 'a', operator: 'IsAfter', rightValue: { dateValue: '2026-01-31' } },
+      'a is after 2026-01-31',
+    ],
+    // A comparison and an assignment without a value say so.
+    [{ leftValueReference: 'a', operator: 'EqualTo' }, 'a = (no value)'],
+    [{ leftValueReference: 'a', operator: 'IsAfter' }, 'a is after (no value)'],
+    [{ assignToReference: 'n', operator: 'Assign' }, 'n = (no value)'],
+    [{ field: 'A__c', operation: 'notEqual', value: '' }, 'A__c != ""'],
+    [{ field: 'A__c', operation: 'equals' }, 'A__c = (no value)'],
+    [{ name: 'ids', value: null }, 'ids = (no value)'],
     // What a phrase does not say follows it.
     [
       { leftValueReference: 'a', operator: 'EqualTo', rightValue: { stringValue: 'b' }, conditionType: 'T' },
@@ -46,8 +70,14 @@ describe('a value as text', () => {
           { leftValueReference: 'c', operator: 'LessThan', rightValue: { elementReference: 'd' } },
         ],
       },
-      'name One, conditions a = b or c < d',
+      'name One, conditions [a = b or c < d]',
     ],
+    // What holds more than a word stands in brackets, so that it shows where it ends.
+    [
+      { transformType: 'Map', inputs: [{ name: 'a', value: { stringValue: 'x' } }], last: 'z' },
+      'transformType Map, inputs [a = "x"], last z',
+    ],
+    [{ outer: { inner: { deep: 'x' }, more: 1 }, names: ['a', 'b'] }, 'outer [inner [deep x], more 1], names a, b'],
     [[{ a: 1 }, { b: 'x' }], 'a 1; b x'],
     [['a', 'b'], 'a, b'],
   ])('%j', (value, text) => {
@@ -67,6 +97,155 @@ describe('a value as text', () => {
     );
     expect(conditionsText([], 'and')).toBe('');
   });
+
+  it('says how the conditions in a condition go together, in brackets', () => {
+    const is = (name: string): JsonValue => ({
+      leftValueReference: name,
+      operator: 'EqualTo',
+      rightValue: { stringValue: 'x' },
+    });
+    const group = (logic: string, ...conditions: JsonValue[]): JsonValue => ({
+      conditionType: 'GROUP',
+      conditionLogic: logic,
+      conditions,
+    });
+    expect(conditionsText([group('or', is('a'), is('b')), is('c')], 'and')).toBe('(a = "x" or b = "x") and c = "x"');
+    expect(conditionsText([group('and', is('a'), group('1 OR 2', is('b'), is('c')))], 'and')).toBe(
+      '(a = "x" and (1 OR 2, where 1 is b = "x", 2 is c = "x"))',
+    );
+    // What a condition says beside this follows it.
+    expect(conditionsText([{ conditionType: 'OTHER', conditions: [is('a')] }], 'and')).toBe(
+      '(a = "x") (conditionType OTHER)',
+    );
+  });
+
+  it.each([
+    ['conditions', 'conditionLogic'],
+    ['conditions', 'logicalOperator'],
+    ['conditions', 'filterLogic'],
+    ['criteriaItems', 'booleanFilter'],
+    ['entryConditions', 'entryConditionLogic'],
+    ['exitConditions', 'exitConditionLogic'],
+    ['filters', 'filterLogic'],
+  ])('says that one of its %s is enough, as %s has it', (list, logic) => {
+    const all = ['a', 'b'].map((field) => ({ field, operator: 'EqualTo', value: { stringValue: 'x' } }));
+    expect(shownValue({ [list]: all, [logic]: 'or', more: 'z' })).toBe(`${list} [a = "x" or b = "x"], more z`);
+    // Without conditions, what says how they go together is a fact like any other.
+    expect(shownValue({ [list]: [], [logic]: 'or' })).toBe(`${logic} or`);
+  });
+
+  it('says of filters and of conditions beside them how each go together', () => {
+    const one = (field: string): JsonValue => ({ field, operator: 'EqualTo', value: { stringValue: 'x' } });
+    const both = { conditions: [one('a'), one('b')], filters: [one('c'), one('d')] };
+    expect(shownValue({ ...both, filterLogic: 'or' })).toBe(
+      'conditions [a = "x" and b = "x"], filters [c = "x" or d = "x"]',
+    );
+    expect(shownValue({ ...both, conditionLogic: 'or', filterLogic: 'and' })).toBe(
+      'conditions [a = "x" or b = "x"], filters [c = "x" and d = "x"]',
+    );
+  });
+});
+
+describe('what the text knows of the Metadata API', () => {
+  const engine = createRequire(new URL('../../engine/package.json', import.meta.url));
+  const library = createRequire(engine.resolve('@salesforce/source-deploy-retrieve'));
+  const declared = readFileSync(library.resolve('@salesforce/types/metadata').replace(/\.js$/, '.d.ts'), 'utf8');
+  /** The names that a type which is one of several names can be: `EqualTo`, `NotEqualTo`. */
+  const namesOf = (type: string): string[] => {
+    const [, names = ''] = new RegExp(`^export type ${type} = ('.*');$`, 'm').exec(declared) ?? [];
+    return [...names.matchAll(/'(\w+)'/g)].map(([, name = '']) => name);
+  };
+  /** The names of the elements of flows and of workflow rules that a form fits, each once. */
+  const elements = (form: RegExp): string[] => {
+    const types = [...declared.matchAll(/^export type (?:Flow\w*|WorkflowRule) = [^{\n]*\{\n([\s\S]*?)\n\};$/gm)];
+    const lines = types.flatMap(([, block = '']) => block.split('\n')).filter((line) => form.test(line));
+    return [...new Set(lines.map((line) => line.replace(/^ *(\w+).*$/, '$1')))].sort();
+  };
+
+  it('is each operator', () => {
+    const said = (operators: readonly string[]): Record<string, string> =>
+      Object.fromEntries(
+        operators.map((operator) => [
+          operator,
+          shownValue({ field: 'a', operator, value: { stringValue: 'x' } }).replace(/^a (.*) "x"$/, '$1'),
+        ]),
+      );
+    expect(said(namesOf('FlowAssignmentOperator'))).toEqual({
+      Add: '+=',
+      AddAtStart: 'add at start',
+      AddItem: 'add item',
+      Assign: '=',
+      AssignCount: 'assign count',
+      None: 'none',
+      RemoveAfterFirst: 'remove after first',
+      RemoveAll: 'remove all',
+      RemoveBeforeFirst: 'remove before first',
+      RemoveFirst: 'remove first',
+      RemovePosition: 'remove position',
+      RemoveUncommon: 'remove uncommon',
+      Subtract: '-=',
+    });
+    expect(said(namesOf('FilterOperation'))).toEqual({
+      contains: 'contains',
+      equals: '=',
+      excludes: 'excludes',
+      greaterOrEqual: '>=',
+      greaterThan: '>',
+      includes: 'includes',
+      lessOrEqual: '<=',
+      lessThan: '<',
+      notContain: 'not contain',
+      notEqual: '!=',
+      startsWith: 'starts with',
+      within: 'within',
+    });
+    const compared = said(namesOf('FlowComparisonOperator'));
+    expect(compared).toMatchObject({
+      Contains: 'contains',
+      EndsWith: 'ends with',
+      EqualTo: '=',
+      GreaterThan: '>',
+      GreaterThanOrEqualTo: '>=',
+      In: 'in',
+      IsAfter: 'is after',
+      IsBefore: 'is before',
+      IsOn: 'is on',
+      LessThan: '<',
+      LessThanOrEqualTo: '<=',
+      NotEqualTo: '!=',
+      NotIn: 'not in',
+      StartsWith: 'starts with',
+    });
+    // An operator of a state says what it is held against as something more.
+    expect(Object.values(compared).filter((text) => text.endsWith(' ='))).toEqual([
+      'is null =',
+      'is changed =',
+      'was set =',
+      'was selected =',
+      'was visited =',
+      'is blank =',
+      'is empty =',
+      'has error =',
+      'has no value =',
+      'has value =',
+      'is anniversary of today =',
+      'is not anniversary of today =',
+      'is today =',
+      'is tomorrow =',
+      'is yesterday =',
+      'is this month =',
+      'is next month =',
+      'is last month =',
+    ]);
+    expect(Object.keys(compared)).toEqual(expect.arrayContaining(namesOf('FlowRecordFilterOperator')));
+  });
+
+  it('is each element that says how conditions go together', () => {
+    expect(elements(/: (?:FlowCondition|FlowRecordFilter|FilterItem)\[\];$/)).toEqual(Object.keys(LOGIC).sort());
+    // The criteria of a filter say their options one by one, and this beside them.
+    const known = ['complexConditionLogic', ...new Set(Object.values(LOGIC).flat())];
+    expect(elements(/(?:Logic|logicalOperator|booleanFilter)\??: string;$/)).toEqual(known.sort());
+  });
 });
 
 describe('the tables of flows and workflow rules', () => {
@@ -83,7 +262,9 @@ describe('the tables of flows and workflow rules', () => {
       to,
     });
     const next = (...ways: JsonValue[]): string => cell(FLOW_COLUMNS['flowElements'], 'NEXT', { next: ways });
-    expect(next()).toBe('(ends)');
+    // An element for which the file names no way, such as a group, says nothing of one.
+    expect(next()).toBe('');
+    expect(next(way('next', null))).toBe('(ends)');
     expect(next(way('next', 'Crate'))).toBe('-> Crate');
     expect(
       next(
@@ -108,6 +289,113 @@ describe('the tables of flows and workflow rules', () => {
       'otherwise (Else) (ends)',
       'on a fault -> Shelf',
     ]);
+    // The table leaves the rest of a way to the answer about the element alone, which says it.
+    const back = [{ ...way('next', 'Crate'), isGoTo: true }];
+    expect(next(...back)).toBe('-> Crate');
+    expect(waysText(back, true)).toBe('-> Crate (isGoTo yes)');
+    // A label of two lines does not make a way of its own.
+    expect(next(way('outcome', 'Crate', 'Is\n  Open'), way('otherwise', null))).toBe(
+      'Is Open -> Crate\notherwise (ends)',
+    );
+  });
+
+  it('say on the line of an outcome or an event when it is taken', () => {
+    const is = (name: string, value: string | null): JsonValue => ({
+      leftValueReference: name,
+      operator: 'EqualTo',
+      ...(value === null ? {} : { rightValue: { stringValue: value } }),
+    });
+    expect(
+      details({
+        kind: 'decision',
+        rules: [
+          { name: 'One', conditionLogic: 'or', conditions: [is('a', 'x\r\n   y'), is('b', null)] },
+          { name: 'Two', conditionLogic: 'and' },
+          { name: 'Three', conditions: [is('c', '')], doesRequireRecordChangedToMeetCriteria: true },
+          { name: 'Four', conditions: [is('d', 'x')], doesRequireRecordChangedToMeetCriteria: false },
+        ],
+      }).split('\n'),
+    ).toEqual([
+      'if a = "x y" or b = (no value)',
+      'if (no condition)',
+      'if c = "", and a change made it so',
+      'if d = "x"',
+    ]);
+    expect(
+      details({
+        kind: 'wait',
+        waitEvents: [
+          {
+            name: 'Bell',
+            eventType: 'AlarmEvent',
+            inputParameters: [{ name: 'AlarmTime', value: { elementReference: 'varDue' } }],
+          },
+          {
+            name: 'Horn',
+            conditions: [is('a', 'x')],
+            conditionLogic: 'and',
+            object: 'Crate__c',
+            filters: [is('b', 'y'), is('c', 'z')],
+            filterLogic: 'or',
+          },
+          { name: 'None' },
+        ],
+      }).split('\n'),
+    ).toEqual(['AlarmEvent with AlarmTime = varDue', 'Crate__c if a = "x" where b = "y" or c = "z"', '-']);
+  });
+
+  it('say what a rule of a screen does behind the fields that the screen shows', () => {
+    const is = { leftValueReference: 'Country', operator: 'EqualTo', rightValue: { stringValue: 'FR' } };
+    const rule = {
+      conditions: [is],
+      ruleActions: [
+        { attribute: 'isVisible', fieldReference: 'City', value: { booleanValue: false } },
+        { attribute: 'isRequired', fieldReference: 'Street' },
+      ],
+    };
+    const fields = [
+      { name: 'Country' },
+      {
+        name: 'Part',
+        fieldType: 'RegionContainer',
+        fields: [{ name: 'Column', fields: [{ name: 'City' }, { name: 'Street' }] }],
+      },
+      { fieldType: 'DisplayText' },
+    ];
+    expect(details({ kind: 'screen', rules: [rule], fields }).split('\n')).toEqual([
+      'shows Country, City, Street, DisplayText',
+      'if Country = "FR": isVisible of City is false, isRequired of Street is (no value)',
+    ]);
+  });
+
+  it('say what a step does with records it finds, and put a fact of several lines on one', () => {
+    expect(
+      details({
+        kind: 'create',
+        object: 'Crate__c',
+        doesUpsert: true,
+        operationOneMatchingRecord: 'update',
+        inputAssignments: [{ field: 'Kind__c', value: { stringValue: 'one\ntwo' } }, { field: 'Rate__c' }],
+        assignRecordIdToReference: 'varId',
+      }).split('\n'),
+    ).toEqual([
+      'Crate__c',
+      'with Kind__c = "one two"; Rate__c = (no value)',
+      'its id into varId',
+      'doesUpsert yes',
+      'operationOneMatchingRecord update',
+    ]);
+    expect(
+      details({
+        kind: 'start',
+        triggerType: 'RecordAfterSave',
+        object: 'Crate__c',
+        recordTriggerType: 'Update',
+        conditions: [{ leftValueReference: 'a', operator: 'IsNull', rightValue: { booleanValue: true } }],
+        filters: [{ field: 'b', operator: 'EqualTo', value: { stringValue: 'x' } }],
+        filterFormula: 'ISNEW()',
+      }).split('\n'),
+    ).toEqual(['RecordAfterSave, Crate__c, Update', 'where b = "x"', 'where a is null', 'if ISNEW()']);
   });
 
   it('say the main facts of an element, a line each, and leave out what says nothing', () => {
@@ -142,6 +430,12 @@ describe('the tables of flows and workflow rules', () => {
       'surprise odd new',
     ]);
     expect(details({ kind: 'loop', collectionReference: 'all', iterationOrder: 'Asc' })).toBe('over all');
+    expect(details({ kind: 'loop', collectionReference: 'all', assignNextValueToReference: 'one' })).toBe(
+      'over all\neach one in one',
+    );
+    // An order without a field is said as the file has it.
+    expect(details({ kind: 'lookup', sortOrder: 'Asc' })).toBe('sortOrder Asc');
+    expect(details({ kind: 'lookup', sortField: 'Name' })).toBe('sorted by Name');
     expect(details({ kind: 'loop', collectionReference: 'all', iterationOrder: 'Desc' })).toBe(
       'over all\nfrom the last to the first',
     );
@@ -192,7 +486,33 @@ describe('the tables of flows and workflow rules', () => {
     expect(cell(WORKFLOW_COLUMNS['fieldUpdates'], 'FIELD', { targetObject: 'Shelf__c', field: 'Kind__c' })).toBe(
       'Shelf__c.Kind__c',
     );
-    expect(cell(WORKFLOW_COLUMNS['tasks'], 'DUE', { dueDateOffset: '2' })).toBe('2 days after the rule starts');
-    expect(cell(WORKFLOW_COLUMNS['tasks'], 'DUE', {})).toBe('');
+    const tasks = WORKFLOW_COLUMNS['tasks'];
+    expect(cell(tasks, 'DUE', { dueDateOffset: '2' })).toBe('2 days after the rule starts');
+    expect(cell(tasks, 'DUE', { dueDateOffset: '-3', offsetFromField: 'Due__c' })).toBe('3 days before Due__c');
+    expect(cell(tasks, 'DUE', {})).toBe('');
+    expect(cell(tasks, 'ASSIGNED TO', { assignedToType: 'role', assignedTo: 'Clerks' })).toBe('role Clerks');
+  });
+
+  it('say whom an email alert tells, and from whom', () => {
+    const alerts = WORKFLOW_COLUMNS['alerts'];
+    const alert = {
+      template: 'unfiled$public/Shut_Out',
+      recipients: [
+        { type: 'owner' },
+        { type: 'userLookup', field: 'Keeper__c' },
+        { type: 'role', recipient: 'Clerks' },
+      ],
+      ccEmails: ['one@example.com', 'two@example.com'],
+      senderType: 'OrgWideEmailAddress',
+      senderAddress: 'desk@example.com',
+    };
+    expect(cell(alerts, 'RECIPIENTS', alert).split('\n')).toEqual([
+      'owner',
+      'userLookup Keeper__c',
+      'role Clerks',
+      'one@example.com, two@example.com',
+    ]);
+    expect(cell(alerts, 'SENDER', alert)).toBe('OrgWideEmailAddress desk@example.com');
+    expect(cell(alerts, 'SENDER', { senderType: 'CurrentUser' })).toBe('CurrentUser');
   });
 });

@@ -4,7 +4,7 @@
  * What a component holds is tested in the engine. Here the fixture project is asked through the command line, and what
  * is printed is held against golden files.
  */
-import { cpSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,6 +27,15 @@ async function fixtureWorkspace(change?: (folder: string) => void): Promise<stri
   expect(taken.stderr).toBe('');
   return dir;
 }
+
+const xml = (root: string, ...lines: string[]): string =>
+  [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<${root} xmlns="http://soap.sforce.com/2006/04/metadata">`,
+    ...lines.map((line) => `    ${line}`),
+    `</${root}>`,
+    '',
+  ].join('\n');
 
 /** An answer about one component that says nothing, to lay out what a test puts in it. */
 const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null = null): ShowReport => ({
@@ -98,7 +107,120 @@ describe('orglens show', () => {
       await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
       const json = await orglensJson(dir, ['show', ...args]);
       expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
+      // A command that the text names is one that works.
+      for (const [, command = ''] of shown.stdout.matchAll(/ is shown by: orglens (show .*)$/gm)) {
+        expect(await orglens(dir, command.split(' ')), command).toMatchObject({ code: 0, stderr: '' });
+      }
     }
+  });
+
+  it('shows the flows and the workflow rules of forms the fixture project does not have', async () => {
+    const to = (name: string): string => `<connector><targetReference>${name}</targetReference></connector>`;
+    const step = (name: string, next = ''): string => `<assignments><name>${name}</name>${next}</assignments>`;
+    const dir = await fixtureWorkspace((folder) => {
+      const write = (path: string, text: string): void => {
+        mkdirSync(join(folder, path, '..'), { recursive: true });
+        writeFileSync(join(folder, path), text);
+      };
+      write(
+        'flows/Stall.flow-meta.xml',
+        xml(
+          'Flow',
+          step('Second'),
+          step('First', to('Second')),
+          step('Hello'),
+          '<status>Draft</status>',
+          `<start>${to('Hello')}</start>`,
+        ),
+      );
+      write('flows/kiln__Shut.flow-meta.xml', xml('Flow', '<apiVersion>65.0</apiVersion>', '<label>Shut</label>'));
+      // A rule and an action of one name, and an entry that is no component, since it has the name of another.
+      write(
+        'workflows/Stall__c.workflow-meta.xml',
+        xml(
+          'Workflow',
+          '<fieldUpdates><fullName>Shut</fullName><field>Hatch__c</field><operation>Null</operation></fieldUpdates>',
+          '<rules><fullName>Shut</fullName><active>true</active><triggerType>onAllChanges</triggerType></rules>',
+        ),
+      );
+    });
+    const flow = await orglens(dir, ['show', 'Stall']);
+    expect(flow).toMatchObject({ code: 0, stderr: '' });
+    expect(flow.stdout).toContain(
+      '4 elements, in the order they run. No way from the start leads to 2 of them (First, Second):',
+    );
+    expect(flow.stdout).toMatch(/^7 +start +flow-start +-> Hello$/m);
+    expect(flow.stdout).toMatch(/^5 +assignment +Hello +\(ends\)$/m);
+    const apart = await orglens(dir, ['show', 'Stall.First']);
+    expect(apart.stdout).toMatch(/^reached +no$/m);
+    expect((await orglens(dir, ['show', 'Stall.Hello'])).stdout).not.toMatch(/^reached/m);
+
+    const hidden = await orglens(dir, ['show', 'kiln__Shut']);
+    expect(hidden).toMatchObject({ code: 5, stderr: '' });
+    expect(hidden.stdout).toContain(
+      'Not everything of it is shown. Its file holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content.',
+    );
+    expect(hidden.stdout).not.toContain('It has none of these');
+    expect(await orglensJson(dir, ['show', 'kiln__Shut'])).toMatchObject({
+      code: 5,
+      data: { complete: false, shown: [{ notShown: { reason: 'content-hidden' }, attributes: { label: 'Shut' } }] },
+    });
+
+    // The name alone fits the rule and the action, so the text names one of them with its type.
+    expect(await orglensJson(dir, ['show', 'Stall__c.Shut'])).toMatchObject({
+      code: 2,
+      error: { code: 'COMPONENT_AMBIGUOUS' },
+    });
+    const rules = await orglens(dir, ['show', 'Workflow:Stall__c']);
+    const [, command = ''] = / is shown by: orglens (show WorkflowRule:Stall__c\.Shut .*)$/m.exec(rules.stdout) ?? [];
+    expect(await orglens(dir, command.split(' '))).toMatchObject({ code: 0, stderr: '' });
+  });
+
+  it('shows the workflow rules of a project that keeps each rule and action in a file of its own', async () => {
+    const dir = await fixtureWorkspace((folder) => {
+      const project = join(folder, '../../../sfdx-project.json');
+      writeFileSync(
+        project,
+        JSON.stringify({
+          packageDirectories: [{ path: 'force-app', default: true }],
+          sourceApiVersion: '65.0',
+          sourceBehaviorOptions: ['decomposeWorkflowBeta'],
+        }),
+      );
+      const rules = join(folder, 'workflows/Stall__c');
+      mkdirSync(join(rules, 'workflowRules'), { recursive: true });
+      mkdirSync(join(rules, 'workflowTasks'), { recursive: true });
+      writeFileSync(join(rules, 'Stall__c.workflow-meta.xml'), xml('Workflow'));
+      writeFileSync(
+        join(rules, 'workflowRules/Late.workflowRule-meta.xml'),
+        xml(
+          'WorkflowRule',
+          '<fullName>Late</fullName>',
+          '<actions><name>Call</name><type>Task</type></actions>',
+          '<active>true</active>',
+          '<triggerType>onAllChanges</triggerType>',
+        ),
+      );
+      writeFileSync(
+        join(rules, 'workflowTasks/Call.workflowTask-meta.xml'),
+        xml(
+          'WorkflowTask',
+          '<fullName>Call</fullName>',
+          '<assignedToType>owner</assignedToType>',
+          '<subject>Call</subject>',
+        ),
+      );
+    });
+    const shown = await orglens(dir, ['show', 'Workflow:Stall__c']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout).toContain(
+      '1 workflow rule:\nNAME  ACTIVE  TRIGGER       ACTIONS\nLate  yes     onAllChanges  Task Call\n',
+    );
+    expect(shown.stdout).toContain('1 task:\nNAME  SUBJECT  ASSIGNED TO\nCall  Call     owner\n');
+    expect(shown.stdout).not.toContain('It has none of these');
+    const rule = await orglens(dir, ['show', 'WorkflowRule:Stall__c.Late']);
+    expect(rule).toMatchObject({ code: 0, stderr: '' });
+    expect(rule.stdout).toContain('workflows/Stall__c/workflowRules/Late.workflowRule-meta.xml:2');
   });
 
   it('prints a standard object and its fields, and ends with 5 as no file defines them', async () => {

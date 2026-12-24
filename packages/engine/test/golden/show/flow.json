@@ -395,7 +395,14 @@
                 "kind": "update",
                 "label": "Save Invoice",
                 "description": null,
-                "next": [],
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": null
+                  }
+                ],
                 "reached": true,
                 "inputReference": "invoice"
               }

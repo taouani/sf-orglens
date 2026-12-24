@@ -28,8 +28,15 @@ export const ANY: readonly Column[] = [LINE, NAME, { header: 'WITH', cell: (item
 
 /** The most characters of a text that a table shows. */
 const MOST = 120;
+/** A text on one line: a break, with the white space around it, is one space. */
+export const oneLine = (text: string): string =>
+  text
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
 /** The beginning of a long text, on one line. */
 export function shortened(text: string): string {
-  const line = text.replace(/\s*[\r\n]\s*/g, ' ').trim();
+  const line = oneLine(text);
   return line.length <= MOST ? line : `${line.slice(0, MOST - 3).trimEnd()}...`;
 }

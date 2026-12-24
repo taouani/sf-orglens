@@ -489,28 +489,34 @@ packages/cli   the `orglens` binary                            imports only `@sf
   in `notRead`. A set that a group holds on one side only follows the rules of a grant. The access is compared only
   where the analyses are, and `ACCESS_INCOMPLETE` and `FLOW_ACCESS_UNKNOWN` of a side make it not complete. The
   Markdown of `impact --base --head` holds the rows of the access between the table and the answers, within its size.
-- `orglens show <component>` shows what is inside a component of one snapshot (`api/show.ts`, `engines/show.ts`, decision
-  record 0243), read from the files the snapshot holds when it is asked: nothing of it is stored, and no reference, key
-  or other answer hangs on it. A component is named as for `impact`. An answer has the `attributes`, the `sections` and
-  the `elements` of a component, in one JSON form for every type. A view says what of the files of its type becomes an
-  attribute or a section, and what it does not say stays in the elements, so nothing a file of metadata says is lost
-  without a word: a test holds every file of the fixture project against a second reading of its text. `view-apex.ts` is
-  the view of a class, a trigger and their members, with the members and keys of `readApexUnit`. `view-objects.ts` is that
-  of an object, a field, a validation rule, a record type, a field set and a record of a custom metadata type: the
-  sections of an object are the components the snapshot knows below it, and a field without a file has the type and the
-  objects that the description of its object gives, of the org or of the model the engine ships, which `from` says, also
-  where nothing in the snapshot names it (`inSnapshot` false). `view-flows.ts` is that of a flow and of each of its
-  elements and resources: the elements in the order they run (`inOrder`), with where each leads (`next`) and everything
-  the file says of it by the names of the Metadata API, where what can stand more than once is always a list
-  (`FLOW_LISTS`). `view-workflows.ts` is that of a file of workflow rules and of each rule and action in it. An attribute
-  that an element gives has its name. A view reads its facts with `Facts` (`view.ts`), which keeps what was not read for
-  the elements, and mostly by a table of attributes (`view-table.ts`). A component of any other type has no view of its
-  own yet and is shown by its elements, a part of another component by its own entry. A value
-  whose element, or the name beside it, says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`).
-  `notShown` says what cannot be shown, `otherDefinitions` names the files of a component that a repository defines once
-  more, and either ends the command with `5`. `--only` shows one part, and a name the component has no section of is
-  `SECTION_UNKNOWN`. The files of a component are found by `filesOf`, and its entry in the file of another by `PARTS` and
-  `OTHER_PARTS`, which tests hold against the Salesforce library.
+- `orglens show <component>` shows what is inside a component of one snapshot (`api/show.ts`, `engines/show.ts`,
+  decision record 0243), read from the files the snapshot holds when it is asked: nothing of it is stored, and no
+  reference, key or other answer hangs on it. A component is named as for `impact`. An answer has the `attributes`, the
+  `sections` and the `elements` of a component, in one JSON form for every type. A view says what of the files of its
+  type becomes an attribute or a section, and what it does not say stays in the elements, so nothing a file of metadata
+  says is lost without a word: a test holds every file of the fixture project against a second reading of its text.
+  `view-apex.ts` is the view of a class, a trigger and their members, with the members and keys of `readApexUnit`.
+  `view-objects.ts` is that of an object, a field, a validation rule, a record type, a field set and a record of a
+  custom metadata type: the sections of an object are the components the snapshot knows below it, and a field without a
+  file has the type and the objects that the description of its object gives, of the org or of the model the engine
+  ships, which `from` says, also where nothing in the snapshot names it (`inSnapshot` false). `view-flows.ts` is that of
+  a flow and of each of its elements and resources: the elements in the order they run (`inOrder`), with where each
+  leads (`next`) and everything the file says of it by the names of the Metadata API, where what can stand more than
+  once is always a list (`FLOW_LISTS`). A way that is taken where no other is, such as `next`, is in `next` also where
+  the file names none, with `to` null, since the flow ends there. An element of a kind that is not known has the `kind`
+  `unknown` and is a step where the flow goes through it, and a flow whose file holds no content has `notShown`
+  `content-hidden`. `view-workflows.ts` is that of a file of workflow rules and of each rule and action in it, read from
+  files of their own where a project keeps them so. An attribute that an element gives has its name, and its value is a
+  flag only where the name is one of `FLAGS` (`flags.ts`): the text `true` of any other element stays a text. Tests hold
+  these lists, and the operators and the logic the text of the CLI knows (`show-values.ts`), against the types of the
+  Salesforce library. A view reads its facts with `Facts` (`view.ts`), which keeps what was not read for the elements,
+  and mostly by a table of attributes (`view-table.ts`). A component of any other type has no view of its own yet and is
+  shown by its elements, a part of another component by its own entry. A value whose element, or the name beside it
+  (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`). `notShown` says what
+  cannot be shown, `otherDefinitions` names the files of a component that a repository defines once more, and either
+  ends the command with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`.
+  The files of a component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`,
+  which tests hold against the Salesforce library.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

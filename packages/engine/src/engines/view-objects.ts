@@ -14,14 +14,17 @@ import type { DescribedField } from '../sources/describe.ts';
 import type { XmlElement } from '../extraction/xml.ts';
 import { PARTS } from './defaults.ts';
 import {
+  partsNotRead,
   type Facts,
   type ComponentToShow,
   type ComponentView,
   type NotShown,
+  type OpenComponent,
   type ShownAttributes,
   type ShownItem,
   type ShownSection,
   type SnapshotContents,
+  type UnreadPart,
 } from './view.ts';
 
 /** The types with a view here. The files of an object and of its parts name them so. */
@@ -33,9 +36,6 @@ export const OBJECT_TYPES: ReadonlySet<string> = new Set([
   'RecordType',
   'ValidationRule',
 ]);
-
-/** Finds the element of a component, or says why it cannot be read. */
-export type OpenComponent = (component: ComponentToShow) => { readonly facts: Facts } | { readonly notShown: NotShown };
 
 /** The parts of an object by the names of their elements in its file, in the form of the Metadata API. */
 const PARTS_OF_OBJECT = PARTS['CustomObject'] ?? {};
@@ -264,7 +264,7 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
   const folded = parseKey(key).name;
   const known = snapshot.described(folded);
   const parts = snapshot.partsOf(key);
-  const failed: { readonly name: string; readonly message: string }[] = [];
+  const failed: UnreadPart[] = [];
   /** The parts that stand in the file of the object, and that a section shows. */
   const shownHere = new Set<XmlElement>();
 
@@ -395,13 +395,7 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
       message: `No file of the snapshot defines it, so its settings are not known. Its fields that have no file are ${SAID_BY[known.by]}.`,
     };
   }
-  const [first] = failed;
-  if (notShown === null && first !== undefined) {
-    const more = failed.length === 1 ? 'One of its parts' : `${String(failed.length)} of its parts`;
-    const names = failed.slice(0, 5).map((one) => one.name);
-    const named = `${names.join(', ')}${failed.length > names.length ? ' and others' : ''}`;
-    notShown = { reason: 'not-read', message: `${more} cannot be read: ${named}. The first: ${first.message}` };
-  }
+  notShown ??= partsNotRead(failed);
   return { ...viewOf(component), notShown, attributes, sections };
 }
 

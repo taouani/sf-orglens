@@ -15,7 +15,7 @@ import {
   type ShowReport,
 } from '@sf-orglens/engine';
 import { longest, table } from './output.ts';
-import { also, ANY, LINE, NAME, of, type Column } from './show-columns.ts';
+import { also, ANY, LINE, NAME, of, oneLine, type Column } from './show-columns.ts';
 import { FLOW_COLUMNS, waysText, WORKFLOW_COLUMNS } from './show-flow.ts';
 import { isObject, listOf, shownValue, withConditions } from './show-values.ts';
 
@@ -223,6 +223,9 @@ function nameOnly({ key, attributes }: ShownItem): boolean {
   return key !== null && Object.keys(attributes).length === 0;
 }
 
+/** The most elements a sentence names. */
+const MOST_NAMES = 10;
+
 /** What a section says before its table, beside how many entries it has, and the entries the table leaves out. */
 function introductionOf({ name, items }: ShownSection): { readonly said: string; readonly left: readonly ShownItem[] } {
   if (name === 'actionOverrides') {
@@ -232,8 +235,13 @@ function introductionOf({ name, items }: ShownSection): { readonly said: string;
   }
   const count = (found: (item: ShownItem) => boolean): number => items.filter(found).length;
   if (name === 'flowElements') {
-    const alone = items.filter((item) => item.attributes['reached'] === false).map((item) => item.name);
-    const said = alone.length === 0 ? '' : `. Nothing leads to ${alone.join(', ')}`;
+    const apart = items.filter((item) => item.attributes['reached'] === false);
+    const names = apart.slice(0, MOST_NAMES).map((item) => (item.name === '' ? '(no name)' : item.name));
+    const more = apart.length > names.length ? ` and ${String(apart.length - names.length)} more` : '';
+    const said =
+      apart.length === 0
+        ? ''
+        : `. No way from the start leads to ${String(apart.length)} of them (${names.join(', ')}${more})`;
     return { said: `, in the order they run${said}`, left: [] };
   }
   const said = [
@@ -282,12 +290,9 @@ function rowsOf(columns: readonly Column[], item: ShownItem): string[][] {
   return [first, ...others];
 }
 
-/** A text on one line, for the cell of a table. */
-const oneLine = (text: string): string => text.replace(/\s*[\r\n]\s*/g, ' ').trim();
-
 /** A name with its value. A value of several lines goes on below its first one. */
 function valueLines(indent: string, name: string, width: number, value: string): string[] {
-  const [first = '', ...rest] = value.replace(/\s+$/, '').split(/\r\n?|\n/);
+  const [first = '', ...rest] = value.trimEnd().split(/\r\n?|\n/);
   const before = `${indent}${name.padEnd(width)}  `;
   return [`${before}${first}`.trimEnd(), ...rest.map((line) => `${' '.repeat(before.length)}${line}`.trimEnd())];
 }
@@ -295,7 +300,7 @@ function valueLines(indent: string, name: string, width: number, value: string):
 /** An attribute of a component as text. Each entry of a list of objects is on a line of its own. */
 function attributeText(name: string, value: JsonValue): string {
   if (name === 'parameters') return parametersOf(value);
-  if (name === 'next') return waysText(value);
+  if (name === 'next') return waysText(value, true);
   const list = listOf(value);
   return list.some(isObject) ? list.map((one) => oneLine(shownValue(one))).join('\n') : shownValue(value);
 }
@@ -426,12 +431,15 @@ export function showLines(report: ShowReport, after: readonly string[] = []): st
   ) {
     next.push(`Who is given access to it is shown by: orglens access ${asked} ${where}`);
   }
-  const [part] = report.only === null && component.type in SUMMARISED ? (first?.sections ?? []) : [];
-  const example = part?.items.find((item) => item.key !== null && item.attributes['kind'] !== 'start');
-  if (example !== undefined && component.name !== null && !component.key.includes('#')) {
-    next.unshift(
-      `The tables name the main facts. Everything of one ${SUMMARISED[component.type] ?? 'part'} is shown by: orglens show ${argument(`${component.name}.${example.name}`)} ${where}`,
-    );
+  const part = component.key.includes('#') ? undefined : SUMMARISED[component.type];
+  const entries = part === undefined ? [] : (first?.sections ?? []).flatMap((section) => section.items);
+  if (part !== undefined && entries.length > 0) {
+    const example = entries.find((item) => item.key !== null && item.attributes['kind'] !== 'start');
+    const everything =
+      example === undefined || component.name === null
+        ? 'With --json the answer has everything the file says of each.'
+        : `Everything of one ${part} is shown by: orglens show ${argument(`${String(example.key).split(':', 1).join('')}:${component.name}.${example.name}`)} ${where}`;
+    next.unshift(`The tables name the main facts. ${everything}`);
   }
   return [
     ...lines,

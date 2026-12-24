@@ -11,6 +11,8 @@ export type ReadAttribute = (facts: Facts, name: string) => JsonValue;
 export type AttributeTable = Readonly<Record<string, ReadAttribute>>;
 
 export const text: ReadAttribute = (facts, name) => facts.text(name);
+/** A text that can start or end with white space that counts, such as that of a template. */
+export const written: ReadAttribute = (facts, name) => facts.written(name);
 export const flag: ReadAttribute = (facts, name) => facts.flag(name);
 export const number: ReadAttribute = (facts, name) => facts.number(name);
 export const texts: ReadAttribute = (facts, name) => facts.texts(name);

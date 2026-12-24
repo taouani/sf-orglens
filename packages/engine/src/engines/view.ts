@@ -20,6 +20,7 @@ import {
   type XmlElement,
 } from '../extraction/xml.ts';
 import type { DescribedField } from '../sources/describe.ts';
+import { FLAGS } from './flags.ts';
 
 /** Single facts by their names. A fact the file does not give is `null`, or an empty list. */
 export type ShownAttributes = Readonly<Record<string, JsonValue>>;
@@ -56,13 +57,15 @@ export interface ShownElement {
  * - `not-held`: no file of the snapshot defines it. The snapshot knows its name from what refers to it or is in it.
  * - `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package.
  * - `code-missing`: the snapshot holds the metadata of a class or a trigger and no file with its code.
+ * - `content-hidden`: its file holds nothing of what a flow does, as Salesforce hands out a flow of a managed package that
+ *   does not show its content.
  * - `not-read`: its file cannot be read. The message says where the reader stopped.
  * - `not-found`: the file that holds it does not hold it under its name.
  * - `values-not-known`: a picklist whose values are in a value set that the snapshot does not hold, that cannot be read or
  *   that the file of the field does not name.
  */
 export type NotShownReason =
-  'code-hidden' | 'code-missing' | 'not-found' | 'not-held' | 'not-read' | 'values-not-known';
+  'code-hidden' | 'code-missing' | 'content-hidden' | 'not-found' | 'not-held' | 'not-read' | 'values-not-known';
 
 export interface NotShown {
   readonly reason: NotShownReason;
@@ -126,16 +129,24 @@ export interface SnapshotContents extends SnapshotFiles {
 /**
  * The elements whose text names what the value beside them is of, with the elements such a value stands in: a field of
  * a record, of a field update and of a quick action, a variable, a constant and an input of a flow, what an assignment
- * of a flow sets, a parameter of a named credential, and a field, of an object or of a screen, with its default value.
+ * of a flow sets and what a condition of one compares, a parameter of a named credential, and a field, of an object or of
+ * a screen, with its default value. A test holds those of flows and workflow rules against the Salesforce library.
  */
-const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
+export const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
+  ['assignToFieldReference', 'value'],
   ['assignToReference', 'value'],
   ['field', 'literalValue'],
   ['field', 'value'],
+  ['fieldReference', 'value'],
   ['fullName', 'defaultValue'],
+  ['leftValueReference', 'rightValue'],
   ['name', 'defaultValue'],
   ['name', 'value'],
+  ['objectFieldName', 'rightValue'],
+  ['objectReferencePath', 'rightValue'],
+  ['outputFieldApiName', 'value'],
   ['parameterName', 'parameterValue'],
+  ['propertyName', 'propertyValue'],
 ];
 /** Elements that name something, and hold no value, also where they stand in a value that is a secret. */
 const NAMES: ReadonlySet<string> = new Set(['elementReference']);
@@ -195,9 +206,9 @@ function elementsOf(
     .filter((child) => child !== null);
 }
 
-/** The text of an element as a value: a flag where it is one. A value that says it is a text stays one. */
+/** The text of an element as a value: `true` or `false` where its name is that of a flag, and the text otherwise. */
 const valueOf = (name: string, value: string | null): JsonValue =>
-  name === 'stringValue' ? value : value === 'true' ? true : value === 'false' ? false : value;
+  FLAGS.has(name) && (value === 'true' || value === 'false') ? value === 'true' : value;
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -281,13 +292,21 @@ export class Facts {
     return this.read(name, (value) => (WHOLE_NUMBER.test(value) ? Number(value) : null));
   }
 
-  /** The texts of every element of a name that is one. */
+  /** The text of the one element of a name as the file writes it, with the white space at its ends. */
+  written(name: string): string | null {
+    const one = this.once(name);
+    if (one === null || textOf(one) === null) return null;
+    this.taken.add(one);
+    return shownText(one.text?.value ?? '', this.masks(name));
+  }
+
+  /** The texts of every element of a name, in the order of the file. None where one of them holds more than a text. */
   texts(name: string): string[] {
-    return childrenOf(this.element, name).flatMap((one) => {
-      const value = textOf(one);
-      if (value === null) return [];
+    const all = childrenOf(this.element, name);
+    if (all.some((one) => one.children.length > 0 || isNil(one))) return [];
+    return all.map((one) => {
       this.taken.add(one);
-      return [shownText(value, this.masks(name))];
+      return shownText(textOf(one) ?? '', this.masks(name));
     });
   }
 
@@ -361,6 +380,25 @@ export class Facts {
     return fact;
   }
 }
+
+/** Finds the element of a component, or says why it cannot be read. */
+export type OpenComponent = (component: ComponentToShow) => { readonly facts: Facts } | { readonly notShown: NotShown };
+
+/** A part of a component that has a file of its own, and that file cannot be read. */
+export interface UnreadPart {
+  readonly name: string;
+  readonly message: string;
+}
+/** What is not shown of a component where parts of it cannot be read. */
+export function partsNotRead(failed: readonly UnreadPart[]): NotShown | null {
+  const [first] = failed;
+  if (first === undefined) return null;
+  const more = failed.length === 1 ? 'One of its parts' : `${String(failed.length)} of its parts`;
+  const names = failed.slice(0, 5).map((one) => one.name);
+  const named = `${names.join(', ')}${failed.length > names.length ? ' and others' : ''}`;
+  return { reason: 'not-read', message: `${more} cannot be read: ${named}. The first: ${first.message}` };
+}
+
 /** A view of a component of which nothing but its files can be shown. */
 export const nothingOf = (path: string | null, files: readonly string[], notShown: NotShown): ComponentView => ({
   file: path,

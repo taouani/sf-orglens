@@ -35,8 +35,10 @@ const OPERATORS: Readonly<Record<string, string>> = {
   lessThan: '<',
   notEqual: '!=',
 };
-/** An operator that asks for a state, whose right side says whether it holds: `IsNull`, `WasSet`. */
-const OF_STATE = /^(?:Is|Was|Has)[A-Z]/;
+/** An operator that asks for a state, whose right side says whether it holds: `IsNull`, `WasSet`, and not `IsAfter`. */
+const OF_STATE = /^(?:Is|Was|Has)(?!(?:On|Before|After)$)[A-Z]/;
+/** What a comparison or an assignment says to which the file gives no value. */
+const NO_VALUE = '(no value)';
 
 /** The elements that name what a phrase is about, those that compare or set it, and those with what it is set to. */
 const LEFT = ['leftValueReference', 'assignToReference', 'assignToFieldReference', 'field', 'objectFieldName', 'name'];
@@ -67,6 +69,11 @@ function typedValue(value: JsonObject): string | null {
 
 /** The words of an operator: `starts with` of `StartsWith`. */
 const words = (operator: string): string => operator.replace(/(?<=[a-z])(?=[A-Z])/g, ' ').toLowerCase();
+/** The words of a state that does not hold: `is not null`, `has no error`, and `has value` of `has no value`. */
+function denied(state: string): string {
+  if (/^(?:is not|has no) /.test(state)) return state.replace(/ (?:not|no) /, ' ');
+  return state.replace(' ', state.startsWith('has ') ? ' no ' : ' not ');
+}
 
 /** The object without the names of a phrase, as text in brackets. */
 function beside(value: JsonObject, said: readonly (string | undefined)[]): string {
@@ -89,54 +96,83 @@ function phraseOf(value: JsonObject): string | null {
   }
   const operator = named(OPERATOR);
   // The value of a criterion of a rule says no type. It is a text, and `valueField` is the name of another field.
-  const right = named(RIGHT);
+  const right = RIGHT.find((name) => value[name] !== undefined);
   if (operator === undefined && right === undefined) return null;
   const by = operator === undefined ? 'Assign' : shownValue(value[operator]);
   const to = right === undefined ? undefined : value[right];
   const rest = beside(value, [left, operator, right]);
-  const state = isObject(to) ? to['booleanValue'] : undefined;
-  if (OF_STATE.test(by) && typeof state === 'boolean') {
-    return `${about} ${state ? words(by) : words(by).replace(' ', ' not ')}${rest}`;
+  const written = right === 'value' && typeof to === 'string' ? `"${to}"` : shownValue(to);
+  if (OF_STATE.test(by)) {
+    const state = stateOf(to);
+    if (state !== null) return `${about} ${state ? words(by) : denied(words(by))}${rest}`;
+    return `${about} ${words(by)}${written === '' ? '' : ` = ${written}`}${rest}`;
   }
-  const written =
-    to === undefined ? '' : ` ${right === 'value' && typeof to === 'string' ? `"${to}"` : shownValue(to)}`;
-  return `${about} ${OPERATORS[by] ?? words(by)}${written}${rest}`;
+  return `${about} ${OPERATORS[by] ?? words(by)} ${written === '' ? NO_VALUE : written}${rest}`;
+}
+/** Whether a state holds, by the right side of its operator. `null` where that is not `true` or `false`. */
+function stateOf(value: JsonValue | undefined): boolean | null {
+  if (!isObject(value)) return null;
+  const { booleanValue, elementReference } = value;
+  if (typeof booleanValue === 'boolean') return booleanValue;
+  return elementReference === '$GlobalConstant.True'
+    ? true
+    : elementReference === '$GlobalConstant.False'
+      ? false
+      : null;
 }
 
+/** The elements that say how the conditions of a list go together, by the name of the list. */
+export const LOGIC: Readonly<Record<string, readonly string[]>> = {
+  conditions: ['conditionLogic', 'logicalOperator', 'filterLogic'],
+  criteriaItems: ['booleanFilter'],
+  entryConditions: ['entryConditionLogic'],
+  exitConditions: ['exitConditionLogic'],
+  filters: ['filterLogic'],
+};
+/** The name of the element of an object that says how the conditions of one of its lists go together. */
+const logicOf = (value: JsonObject, list: string): string | undefined =>
+  LOGIC[list]?.find(
+    (name) =>
+      typeof value[name] === 'string' &&
+      // What stands beside filters is said of them.
+      !(name === 'filterLogic' && list === 'conditions' && objectsOf(value['filters']).length > 0),
+  );
+
+/** A condition, or a group of them in brackets. */
+function conditionText(value: JsonValue): string {
+  if (!isObject(value) || objectsOf(value['conditions']).length === 0) return shownValue(value);
+  const logic = logicOf(value, 'conditions');
+  const said = ['conditions', logic, value['conditionType'] === 'GROUP' ? 'conditionType' : undefined];
+  return `(${conditionsText(value['conditions'], value[logic ?? ''])})${beside(value, said)}`;
+}
 /** Conditions with how they go together: `a = b and c > d`, or `1 AND (2 OR 3), where 1 is a = b, 2 is c > d`. */
 export function conditionsText(conditions: JsonValue | undefined, logic: JsonValue | undefined): string {
-  const all = listOf(conditions).map(shownValue);
+  const all = listOf(conditions).map(conditionText);
   const by = typeof logic === 'string' ? logic.trim() : 'and';
   if (all.length === 0) return '';
   if (/^(?:and|or)$/i.test(by) || (all.length === 1 && /^\(*1\)*$/.test(by))) return all.join(` ${by.toLowerCase()} `);
   return `${by}, where ${all.map((one, at) => `${String(at + 1)} is ${one}`).join(', ')}`;
 }
 
-/** The lists of conditions, by the element that says how they go together. */
-const LOGIC: Readonly<Record<string, readonly string[]>> = {
-  booleanFilter: ['criteriaItems'],
-  conditionLogic: ['conditions'],
-  entryConditionLogic: ['entryConditions'],
-  exitConditionLogic: ['exitConditions'],
-  filterLogic: ['filters'],
-};
-
-/** An object with its conditions in the place of their list and of how they go together. */
+/** An object with its conditions as text in the place of their lists, and without what says how they go together. */
 export function withConditions(value: JsonObject): JsonObject {
   const joined = new Map<string, JsonValue>();
   const said = new Set<string>();
-  for (const [logic, lists] of Object.entries(LOGIC)) {
-    for (const list of lists) {
-      if (objectsOf(value[list]).length === 0) continue;
-      joined.set(list, conditionsText(value[list], value[logic]));
-      said.add(logic);
-    }
+  for (const list of Object.keys(LOGIC)) {
+    if (objectsOf(value[list]).length === 0) continue;
+    const logic = logicOf(value, list);
+    joined.set(list, conditionsText(value[list], value[logic ?? '']));
+    if (logic !== undefined) said.add(logic);
   }
   if (joined.size === 0) return value;
   return Object.fromEntries(
     Object.entries(value).flatMap(([name, one]) => (said.has(name) ? [] : [[name, joined.get(name) ?? one]])),
   );
 }
+
+/** Whether the text of a value has parts of its own, so that it stands in brackets inside another. */
+const hasParts = (value: JsonValue | undefined): boolean =>
+  Array.isArray(value) ? listOf(value).some(isObject) : isObject(value) && typedValue(value) === null;
 
 /** A value as text. Empty for a value that says nothing: `null`, an empty list, an empty text. */
 export function shownValue(value: JsonValue | undefined): string {
@@ -153,7 +189,7 @@ export function shownValue(value: JsonValue | undefined): string {
       Object.entries(withConditions(value))
         .map(([name, one]) => [name, shownValue(one)] as const)
         .filter(([, one]) => one !== '')
-        .map(([name, one]) => `${name} ${one}`)
+        .map(([name, one]) => `${name} ${hasParts(value[name]) ? `[${one}]` : one}`)
         .join(', ')
     );
   }

@@ -22,5 +22,6 @@ LINE  KIND      NAME               NEXT                                    DETAI
                                                                            with Invoice__c = varInvoice.Id; Is_Billable__c = true; Quantity__c = 1.0; Unit_Price__c = Fee
 240   screen    Done               (ends)                                  shows Done_Text
 
+The tables name the main facts. Everything of one element is shown by: orglens show Flow:Invoice_Review_Screen.Get_Invoice --source fixture --snapshot 1
 What refers to it is shown by: orglens impact Flow:Invoice_Review_Screen --source fixture --snapshot 1
 Who is given access to it is shown by: orglens access Flow:Invoice_Review_Screen --source fixture --snapshot 1
