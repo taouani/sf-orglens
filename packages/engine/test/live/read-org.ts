@@ -2380,7 +2380,15 @@ function cutOffAt(
     }
     return page.records.length > limit ? { ...page, records: page.records.slice(0, limit), done: true } : page;
   };
-  return { ...session, connection: { request } as never };
+  // What the engine sends the request with asks the connection for the proof of a session that is bound to a key.
+  const { connection } = session;
+  const proving: Pick<OrgSession['connection'], 'getAuthHeaders' | 'recordDpopNonce'> = {
+    getAuthHeaders: (...of) => connection.getAuthHeaders(...of),
+    recordDpopNonce: (...of) => {
+      connection.recordDpopNonce(...of);
+    },
+  };
+  return { ...session, connection: { request, ...proving } as never };
 }
 
 /** What a reading was told by its answers about the rows they hold, as a sentence. */
