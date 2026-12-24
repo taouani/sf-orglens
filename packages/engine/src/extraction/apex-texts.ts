@@ -141,6 +141,8 @@ type Piece = (
       readonly own?: true;
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
       readonly others?: true;
+      /** It stands for ways of a list whose items other ways of it hold as well (`FEWER`, decision record 0239). */
+      readonly fewer?: true;
       /**
        * Of a parameter that is a list or a set of texts (decision record 0219): the list its call gives, with `ITEM`
        * before each item (`list`), each item of it (`each`), or the text that `String.join` makes of it with `between`
@@ -293,9 +295,13 @@ export type HeldLists = (
   at: Pos | undefined,
 ) => Texts | null | undefined;
 
-/** Whether a list of a map that is a parameter is the list that a call gives, with or without items after it. */
-export function startsAsGiven([first]: Text): boolean {
-  return first?.k === 'hole' && first.spread === 'list';
+/**
+ * Whether a list is the one that a call gives a parameter, or the one of a key of the map it gives, with or without items
+ * after it. The list of another key or of another parameter, of which a method made the list, is not (decision record
+ * 0239).
+ */
+export function startsAsGiven([first]: Text, param: number, key?: string): boolean {
+  return first?.k === 'hole' && first.spread === 'list' && first.param === param && first.key === key;
 }
 
 /**
@@ -357,6 +363,28 @@ export function holePlaces(texts: Texts): { readonly args: Pos[]; readonly other
     }
   }
   return { args, others };
+}
+
+/**
+ * The parameters that stand in the texts of a use, also in what stands between the items of a list and as the key of a
+ * list, and the places of the parts that nothing says: no parameter and no list of a variable of a class.
+ */
+export function partsLeft(texts: Texts): { readonly params: ReadonlySet<number>; readonly unknown: readonly Pos[] } {
+  const params = new Set<number>();
+  const unknown: Pos[] = [];
+  const visit = (text: Text): void => {
+    for (const piece of text) {
+      if (piece.k !== 'hole') continue;
+      const param = piece.param ?? piece.arg;
+      if (param !== undefined) params.add(param);
+      else if (piece.variable === undefined && piece.at !== undefined) unknown.push(piece.at);
+      const key = piece.key === undefined ? undefined : paramOfKey(piece.key);
+      if (key !== undefined) params.add(key);
+      if (typeof piece.spread === 'object') piece.spread.between.forEach(visit);
+    }
+  };
+  texts.forEach(visit);
+  return { params, unknown };
 }
 
 /**
@@ -500,6 +528,23 @@ export function appended(list: Texts, item: Texts): Texts {
 export const asItem = (item: Texts): Texts => distinct(item).map((text): Text => [ITEM, ...text]);
 
 /**
+ * Stands for the ways of a list that are not kept since another way holds each of their items (`fullest`, decision
+ * record 0239). What is made of each item, and what is put together with something between two names, names nothing that
+ * the other way does not name. Anywhere else it is a part that is not known: of `Gre`, `y` and `en__c`, put together with
+ * nothing between them, a way without the `y` names a field that the way with it does not.
+ */
+const FEWER: Text = [{ k: 'hole', at: undefined, of: 'text', fewer: true }];
+const isFewer = (piece: Piece): boolean => piece.k === 'hole' && piece.fewer === true;
+
+/** Whether what stands between two texts begins and ends with a character of no name, whichever of its texts it is. */
+const isApart = (between: Texts): boolean =>
+  between.length > 0 &&
+  between.every((text) => {
+    const [first, last] = [text[0], text.at(-1)];
+    return first?.k === 'chars' && last?.k === 'chars' && /^[^\w.$]/u.test(first.text) && /[^\w.$]$/u.test(last.text);
+  });
+
+/**
  * A list of texts with the items of the list `more` after its own (decision record 0180). A text of `more` that holds
  * no item where it holds something, the part that is not known that stands for more ways than are followed
  * (`distinct`), is one item that is not known.
@@ -594,7 +639,12 @@ function spreadItem(item: Piece[], how: 'each' | { readonly between: Texts }): P
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
+  const isParted = isApart(between);
   for (const text of distinct(list)) {
+    if (text.some(isFewer)) {
+      if (!isParted) all.push(OTHERS);
+      continue;
+    }
     const { before, items } = partsOf(text);
     // The items a method adds to the list a parameter is follow the items the call gives, with `between` before the
     // first of them too, also where the call gives none: that puts `between` before a text, and no name changes. The
@@ -617,6 +667,7 @@ export function separated(list: Texts, between: Texts): Texts {
 export function itemsOf(list: Texts): Texts {
   const all: Text[] = [];
   for (const text of distinct(list)) {
+    if (text.some(isFewer)) continue;
     const { before, items } = partsOf(text);
     if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
     all.push(...items.map((item) => spreadItem(item, 'each')));
@@ -700,6 +751,16 @@ function bare(text: Text): Text {
   return without;
 }
 
+/** A text with the conditions of its pieces that are on a variable alone, and none on a parameter. */
+const ofVariables = (text: Text): Text =>
+  text.map((piece) => {
+    if (piece.under === undefined) return piece;
+    const conditions = piece.under.filter((one) => one.record === true);
+    if (conditions.length === piece.under.length) return piece;
+    const rest = unconditioned(piece);
+    return conditions.length === 0 ? rest : { ...rest, under: conditions };
+  });
+
 /** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
 const CONDITION_KEYS = new WeakMap<Condition, string>();
 
@@ -737,6 +798,9 @@ function leftOf([first, ...more]: readonly Condition[]): Left | undefined {
   return left;
 }
 
+/** The most values of one condition that two ways of a text are joined to: where they are more, neither is kept. */
+const MOST_EITHER = 256;
+
 /** What is left where either of two is: one of the values of both, or any but those that neither leaves. */
 function eitherLeft(a: Left, b: Left): Left {
   const { folded } = a;
@@ -764,6 +828,7 @@ function eitherConditions(a: readonly Condition[], b: readonly Condition[]): rea
     if (first === undefined || one === undefined || one.folded !== two?.folded) continue;
     const { param, record } = first;
     const left = eitherLeft(one, two);
+    if (left.values.length > MOST_EITHER) continue;
     if (left.is || left.values.length > 0) made.push({ param, ...(record === true ? { record } : {}), ...left });
   }
   return made;
@@ -899,12 +964,21 @@ const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === 
  * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
  * metadata holds and without the conditions. The texts that the records of a custom metadata type hold in one field,
  * read at one place, are of one form, with whatever stands around them. A text that holds no such characters is alone
- * of its form. `key` is what tells the text apart (`textKey`).
+ * of its form. `key` is what tells the text apart (`textKey`). Two lists of such texts are of one form however many
+ * items of a form each holds (decision record 0239).
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
-    ? JSON.stringify(text.map((piece) => (isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece))))
+    ? formBy(text, (piece) => JSON.stringify(isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece)))
     : key;
+
+/** The form of a text by those of its pieces. */
+function formBy(text: Text, formOfPiece: (piece: Piece) => string | number): string {
+  const form = (pieces: Text): string => pieces.map(formOfPiece).join(' ');
+  if (!text.some(isItem)) return form(text);
+  const { before, items } = partsOf(text);
+  return [form(before), ...new Set(items.map(form))].join(' | ');
+}
 
 /** What tells the texts of one value apart (`textKey`), and their forms (`formOf`). */
 interface Telling {
@@ -957,9 +1031,7 @@ class Numbered implements Telling {
   readonly keyOf = (text: Text): string => text.map((piece) => this.pieceOf(piece)).join(' ');
 
   readonly formOf = (text: Text, key: string): string =>
-    text.some(isHeld)
-      ? text.map((piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))).join(' ')
-      : key;
+    text.some(isHeld) ? formBy(text, (piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
 }
 
 /** What tells `count` texts of a value apart. */
@@ -1009,10 +1081,13 @@ function toldApart(texts: readonly Text[], cut = false): Texts {
   // A value of more pieces than are followed is cut too.
   const whole = !cut && !longerThan(seen.values(), MOST_PIECES);
   if (whole && seen.size <= MOST_TEXTS) return [...seen.values()];
+  const listed = seen.size > MOST_LISTS ? seen : fullest(seen, keyIn);
+  if (whole && listed.size <= MOST_TEXTS)
+    return listed.size < seen.size ? [...listed.values(), FEWER] : [...listed.values()];
   // The form of each text, and how many texts are of each form, in the order of the texts.
   const forms = new Map<string, number>();
   const formed: { readonly text: Text; readonly form: string }[] = [];
-  for (const [key, text] of seen) {
+  for (const [key, text] of listed) {
     if (key === others) continue;
     const form = formIn(text, key);
     forms.set(form, (forms.get(form) ?? 0) + 1);
@@ -1033,10 +1108,51 @@ function toldApart(texts: readonly Text[], cut = false): Texts {
     pieces += text.length;
     if (pieces > MOST_PIECES) break;
     taken.set(form, before + 1);
-    // A text beyond the first of them could be one of those kept, under other conditions: none is kept.
-    kept.push(bare(text));
+    // A text beyond the first of them could be one of those kept, under other conditions on a parameter: none is kept.
+    // One on a variable is: what is kept of one of its values goes with no text of another (decision record 0239).
+    kept.push(ofVariables(text));
   }
   return [...kept, OTHERS];
+}
+
+/** Whether every value of one set is in the other. */
+const isWithin = (values: ReadonlySet<string>, others: ReadonlySet<string>): boolean =>
+  values.size <= others.size && [...values].every((value) => others.has(value));
+
+/** The most texts of a value among which the lists that another one holds are looked for (`fullest`). */
+const MOST_LISTS = 8 * MOST_TEXTS;
+
+/**
+ * The ways of a list but those of which another way holds every item and is made wherever they are, in a value that is
+ * more than is followed: they name nothing that it does not name. So a list that a loop adds an item to counts once,
+ * and not once with the item and once without it (decision record 0239).
+ */
+function fullest(texts: ReadonlyMap<string, Text>, keyOf: Telling['keyOf']): ReadonlyMap<string, Text> {
+  const left = new Map([...texts].filter(([, text]) => !text.some(isFewer)));
+  const lists = [...left].flatMap(([key, text]) => {
+    if (!text.some(isItem)) return [];
+    const { before, items } = partsOf(text);
+    return [
+      {
+        key,
+        before: keyOf(before),
+        items: new Set(items.map((item) => keyOf(item))),
+        conditions: new Set(conditionsOf(text).map(conditionKey)),
+      },
+    ];
+  });
+  for (const one of lists) {
+    const isHeld = lists.some(
+      (other) =>
+        other !== one &&
+        left.has(other.key) &&
+        other.before === one.before &&
+        isWithin(one.items, other.items) &&
+        isWithin(other.conditions, one.conditions),
+    );
+    if (isHeld) left.delete(one.key);
+  }
+  return left;
 }
 
 /** Whether the texts hold more than `most` pieces in all. */

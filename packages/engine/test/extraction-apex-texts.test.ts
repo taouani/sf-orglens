@@ -410,16 +410,21 @@ describe('a text of Apex', () => {
       expect(conditionsOf(query[39] ?? [])).toEqual([of(3, 'Lamp39')]);
       // A text that holds no such characters is alone of its form: 15 of them and the 40 are 16 forms, which are kept.
       expect(distinct([...literals(MOST_TEXTS - 1), ...fields])).toHaveLength(MOST_TEXTS - 1 + 40);
-      // Of 17 forms the first 15 are kept, without their conditions, and a text that is not known stands for the others.
-      const cut = distinct([...fields, ...literals(MOST_TEXTS)]);
+      // Of 17 forms the first 15 are kept, and a text that is not known stands for the others. What is kept has its
+      // conditions on a variable (decision record 0239), and none on a parameter.
+      const asked = literals(MOST_TEXTS).map((text, index): Text => {
+        const [first, ...more] = text;
+        return first === undefined ? text : [{ ...first, under: [when(`Case${String(index)}`)] }, ...more];
+      });
+      const cut = distinct([...fields, ...asked]);
       expect(cut).toHaveLength(40 + MOST_TEXTS - 2 + 1);
-      expect(cut.flatMap(conditionsOf)).toEqual([]);
+      expect(cut.flatMap(conditionsOf)).toEqual(fields.flatMap(conditionsOf));
       expect(cut.slice(0, 40).map(known)).toEqual(fields.map(known));
       expect(placed(cut.at(-1) ?? [])).toBe(unknown);
       // Of more texts of one form than are followed, the first are kept, in the same way.
       const most = distinct(held(MOST_HELD + 5, 'Glow', 3));
       expect(most).toHaveLength(MOST_HELD + 1);
-      expect(most.flatMap(conditionsOf)).toEqual([]);
+      expect(most.flatMap(conditionsOf)).toEqual(held(MOST_HELD, 'Glow', 3).flatMap(conditionsOf));
       expect(known(most[MOST_HELD - 1] ?? [])).toBe(`Glow${String(MOST_HELD - 1)}__c`);
       expect(placed(most.at(-1) ?? [])).toBe(unknown);
       expect(distinct([...most])).toEqual(most);
@@ -667,14 +672,14 @@ describe('a text of Apex', () => {
 
     it('cuts short a value whose texts hold more pieces than a value is followed with', () => {
       // A text is as long as the texts the code puts one after another. A long text after each of many makes texts
-      // that hold more pieces in all than are followed: the first that hold as many are kept, without their
-      // conditions, and a text that is not known stands for the others.
+      // that hold more pieces in all than are followed: the first that hold as many are kept, with their conditions on
+      // a variable, and a text that is not known stands for the others.
       const long: Text = numbered(1100, () => 'x').flatMap((word) => literalText(at, word));
       const kept = Math.floor(MOST_PIECES / (1 + long.length));
       expect(kept).toBeLessThan(MOST_HELD);
       const after = joined(held(MOST_HELD, 'Glow', 3), [long]);
       expect(after).toHaveLength(kept + 1);
-      expect(after.flatMap(conditionsOf)).toEqual([]);
+      expect(after.flatMap(conditionsOf)).toEqual(held(kept, 'Glow', 3).flatMap(conditionsOf));
       expect(read(after[0] ?? [])).toBe(`Glow0__c${'x'.repeat(long.length)}`);
       expect(read(after.at(-2) ?? [])).toBe(`Glow${String(kept - 1)}__c${'x'.repeat(long.length)}`);
       expect(placed(after.at(-1) ?? [])).toBe(unknown);
@@ -695,7 +700,7 @@ describe('a text of Apex', () => {
       // A value that holds as many pieces is cut wherever it is told apart, however it was made.
       const told = distinct(held(MOST_HELD, 'Glow', 3).map((one): Text => [...one, ...long]));
       expect(told).toHaveLength(kept + 1);
-      expect(told.flatMap(conditionsOf)).toEqual([]);
+      expect(told.flatMap(conditionsOf)).toEqual(held(kept, 'Glow', 3).flatMap(conditionsOf));
       expect(known((told.at(-2) ?? []).slice(0, 1))).toBe(`Glow${String(kept - 1)}__c`);
       expect(placed(told.at(-1) ?? [])).toBe(unknown);
     });
@@ -712,7 +717,7 @@ describe('a text of Apex', () => {
       const first = either([[long], literals(1)]);
       const made = joined(first, held(MOST_HELD, 'Glow', 3));
       expect(made).toHaveLength(kept + 1);
-      expect(made.flatMap(conditionsOf)).toEqual([]);
+      expect(made.flatMap(conditionsOf)).toEqual(held(kept, 'Glow', 3).flatMap(conditionsOf));
       expect(made.slice(0, kept).map((text) => text.length)).toEqual(
         numbered(kept, () => '').map(() => 1 + long.length),
       );
@@ -789,6 +794,77 @@ describe('a text of Apex', () => {
       expect(separated(list, [comma]).map(known)).toEqual(glows.map(known));
       expect(itemsOf(list).map(known)).toEqual(glows.map(known));
     });
+
+    it('counts lists of such texts once, however many items of a form each holds (decision record 0239)', () => {
+      const rounds: Texts[] = [[[]]];
+      for (const glow of held(20, 'Glow')) rounds.push(appended(rounds.at(-1) ?? [], loosened([glow])));
+      const lists = rounds
+        .slice(1)
+        .map((list) => under(list, [when(String(list[0]?.length))]))
+        .flat();
+      expect(lists).toHaveLength(20);
+      expect(distinct([...literals(MOST_TEXTS - 1), ...lists])).toHaveLength(MOST_TEXTS - 1 + 20);
+    });
+  });
+
+  describe('of a list that is more ways than are followed (decision record 0239)', () => {
+    const word = (text: string): Text => literalText({ line: 9, column: 4 }, text);
+    const inRound = (index: number): Condition => ({
+      ...{ param: 5, record: true, is: true, folded: true },
+      values: [`Round${String(index)}`],
+    });
+    const names = Array.from({ length: MOST_TEXTS }, (_, index) => `Glow${String(index)}__c`);
+    const alone = names.flatMap((name, index) => under(appended([[]], [word(name)]), [inRound(index)]));
+    /** The list of each round as a loop finds it, and with the item that the round adds to it. */
+    const grownBy = (item: string): Texts =>
+      distinct([...alone, ...alone.flatMap((list) => appended([list], [word(item)]))]);
+    const grown = grownBy('Id');
+    const shown = (texts: Texts): (string | undefined)[] => texts.map(known);
+
+    it('leaves out a way of which another one holds every item', () => {
+      const made = separated(grown, [word(', ')]);
+      expect(shown(made)).toEqual(names.map((name) => `${name}, Id`));
+      expect(made.map((text) => new Set(conditionsOf(text)).size)).toEqual(names.map(() => 1));
+      expect(shown(itemsOf(grownBy(names[0] ?? '')))).toEqual(names);
+      // An item that is added later is added to each, and what is left out is not counted among them.
+      const more = distinct([...appended(grown, [word('Name')])]);
+      expect(shown(separated(more, [word(', ')]))).toEqual(names.map((name) => `${name}, Id, Name`));
+      // So it is of the list after the items of another one.
+      expect(shown(separated(appendedAll([[word('Name')].flat()], grown), [word(', ')])).length).toBe(MOST_TEXTS);
+    });
+
+    it('says that a text is not known where the items are put together with nothing that parts two names', () => {
+      for (const between of ['', '__c, ', ', Not', '.']) {
+        const made = shown(separated(grown, [word(between)]));
+        expect(made, between).toContain(`Glow3__c${between}Id`);
+        expect(made.at(-1), between).toBeUndefined();
+      }
+      // One of two texts that can stand there parts them, and the other does not.
+      expect(shown(separated(grown, [word(', '), word('')])).at(-1)).toBeUndefined();
+      // Such a text is an item of another list that is not known.
+      const nested = appended([[]], separated(grown, [word('')]));
+      expect(shown(separated(nested, [word(', ')]))).toContain(undefined);
+      expect(shown(itemsOf(nested))).toContain(undefined);
+    });
+
+    it('keeps a way that is made where the other one is not', () => {
+      const elsewhere = names.flatMap((name, index) =>
+        under(appended(appended([[]], [word(name)]), [word('Id')]), [inRound(index + 1)]),
+      );
+      expect(shown(separated(distinct([...alone, ...elsewhere]), [word(', ')])).at(-1)).toBeUndefined();
+    });
+  });
+
+  it('is made under one of the values of either of two ways that make it, up to a number of them', () => {
+    const cases = (count: number): string[] => Array.from({ length: count }, (_, index) => `case${String(index)}`);
+    const of = (...values: string[]): Condition => ({ param: 0, is: true, values, folded: true });
+    const made = (count: number): readonly Condition[] =>
+      either(cases(count).map((value) => under([literalText({ line: 1, column: 1 }, 'Id')], [of(value)]))).flatMap(
+        conditionsOf,
+      );
+    expect(made(3)).toEqual([of(...cases(3))]);
+    expect(made(256)).toEqual([of(...cases(256))]);
+    expect(made(257)).toEqual([]);
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

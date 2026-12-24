@@ -404,7 +404,7 @@ describe('a query text that a loop builds', () => {
       itself: FOUR,
       both: [NOT_KNOWN, ...FOUR],
       either: FOUR,
-      list: [NOT_KNOWN, ...FOUR],
+      list: FOUR,
     });
   });
 

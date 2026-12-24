@@ -44,6 +44,8 @@ const NOT_KNOWN: Text = holeText(undefined, 'text');
 interface Holds {
   /** By the key of a map, and by the empty text for a list, the items by what tells them apart. */
   readonly lists: Map<string, Map<string, Text>>;
+  /** The keys of a map, as the code makes them: one that metadata holds counts as such among the texts of a value. */
+  readonly keys: Map<string, Text>;
   /** Whether the code puts something under a key that is not known, or can change it in a way that is not seen. */
   open: boolean;
 }
@@ -52,9 +54,9 @@ interface Holds {
 const ALONE = '';
 
 /** The items of the list of a key of a map, or its keys (`EVERY_KEY`), or those of the one list of any other variable. */
-function itemsOfKey({ lists }: Holds, key: string | undefined): ReadonlyMap<string, Text> | undefined {
+function itemsOfKey({ lists, keys }: Holds, key: string | undefined): ReadonlyMap<string, Text> | undefined {
   if (key !== EVERY_KEY) return lists.get(key ?? ALONE);
-  return new Map([...lists.keys()].map((one) => [one, keyText(one)]));
+  return new Map([...lists.keys()].map((one) => [one, keys.get(one) ?? keyText(one)]));
 }
 
 export class HeldVariables {
@@ -103,14 +105,14 @@ export class HeldVariables {
     const group = new Set([variable]);
     for (const one of this.reach(variable)) if (this.reach(one).has(variable)) group.add(one);
     for (const one of group) for (const next of this.nextOf(one)) if (!group.has(next)) this.solved(next);
-    for (const one of group) this.holds.set(one, { lists: new Map(), open: this.putsOf(one).open });
+    for (const one of group) this.holds.set(one, { lists: new Map(), keys: new Map(), open: this.putsOf(one).open });
     for (let changed = true; changed;) {
       changed = false;
       for (const one of group) {
         for (const put of this.putsOf(one).puts) if (this.take(one, put, group)) changed = true;
       }
     }
-    return this.holds.get(variable) ?? { lists: new Map(), open: true };
+    return this.holds.get(variable) ?? { lists: new Map(), keys: new Map(), open: true };
   }
 
   /** The variables whose lists the code puts into a variable, or uses as a key of it. */
@@ -141,8 +143,10 @@ export class HeldVariables {
     const keys = key === undefined ? [ALONE] : [];
     for (const one of key === undefined ? [] : this.copied(key, group)) {
       const text = known(one);
-      if (text !== undefined) keys.push(text);
-      else if (!holds.open) {
+      if (text !== undefined) {
+        keys.push(text);
+        if (!holds.keys.has(text)) holds.keys.set(text, freed(one));
+      } else if (!holds.open) {
         holds.open = true;
         changed = true;
       }
@@ -177,7 +181,7 @@ export class HeldVariables {
     const alone = variableAlone(item);
     if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
     if (alone !== undefined) {
-      const holds: Holds = this.holds.get(alone.variable) ?? { lists: new Map(), open: true };
+      const holds: Holds = this.holds.get(alone.variable) ?? { lists: new Map(), keys: new Map(), open: true };
       const { open } = holds;
       const items = itemsOfKey(holds, alone.key);
       if (items === undefined) {
