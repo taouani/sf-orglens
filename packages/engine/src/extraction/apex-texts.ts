@@ -289,7 +289,7 @@ export const heldList = (variable: number, key?: string): Text => [
 export type HeldLists = (
   variable: number,
   key: string | undefined,
-  given: (param: number) => Given | undefined,
+  given: ArgOf,
   at: Pos | undefined,
 ) => Texts | null | undefined;
 
@@ -302,9 +302,11 @@ export function startsAsGiven([first]: Text): boolean {
  * What a call gives a parameter that is a map of texts to lists of texts (decision record 0231): the list of a key,
  * `null` where the map holds none, and `undefined` where it is not known.
  */
-export type ListsGiven = (key: string) => Texts | null | undefined;
+export type ListsGiven = (key: string, argOf?: ArgOf) => Texts | null | undefined;
 /** What a call gives a parameter: the texts it can be, the list it is, or the lists of a map. */
 export type Given = Texts | ListsGiven;
+/** What a call gives a parameter, by its place in the list of parameters. */
+export type ArgOf = (param: number) => Given | undefined;
 
 /** The key of a map that is a parameter of the method that is read, as the call gives it (decision record 0231). */
 export const keyOfParam = (param: number): string => `\u0000${String(param)}`;
@@ -312,6 +314,12 @@ export const keyOfParam = (param: number): string => `\u0000${String(param)}`;
 /** The parameter that a key of a map is, or `undefined` for a key that the code knows. */
 export const paramOfKey = (key: string): number | undefined =>
   key.startsWith('\u0000') ? Number(key.slice(1)) : undefined;
+
+/**
+ * What stands where the key of a list of a map does for the list of all the keys of the map, as `keySet()` gives it
+ * (decision record 0239).
+ */
+export const EVERY_KEY = '\u0001';
 
 /** The parameter that gives a part of a text what stands there, or the key of the list that does. */
 const paramFor = ({ param, key }: Extract<Piece, { k: 'hole' }>): number | undefined =>
@@ -1277,7 +1285,11 @@ function paired(first: Texts, second: Texts): Texts {
  * stays, whatever its number.
  */
 export function ofEveryRound(texts: Texts, from: number): Texts {
-  const own = (condition: Condition): boolean => condition.record === true && condition.param >= from;
+  return without(texts, (condition) => condition.record === true && condition.param >= from);
+}
+
+/** The texts without the conditions that are `own`. */
+function without(texts: Texts, own: (condition: Condition) => boolean): Texts {
   if (!texts.some((text) => text.some((piece) => piece.under?.some(own) === true))) return texts;
   return distinct(
     texts.map((text) =>
@@ -1349,6 +1361,55 @@ export function usedAt(
   heldLists: HeldLists = () => undefined,
   places: readonly (Pos | undefined)[] = [],
 ): Texts {
+  const tied = tiedArgs(texts, args);
+  const made = usedWith(texts, at, tied ?? args, shown, stands, heldLists, places);
+  return tied === undefined ? made : without(made, isTie);
+}
+
+/** The number of the variable that a condition ties the texts of an argument by (`tiedArgs`): no variable has it. */
+const tieOf = (param: number): number => -1 - param;
+const isTie = (condition: Condition): boolean => condition.record === true && condition.param < 0;
+
+/**
+ * The arguments, where a text of the method uses a parameter more than once, as `'SELECT ' + String.join(fields.get(name),
+ * ',') + ' FROM ' + name` does, of which the call gives one of several texts: each text of the argument is made under a
+ * condition of its own, so that it goes with itself, and as a key with the list of that key, and with no other text of
+ * the argument (decision record 0239). `undefined` where no text does.
+ */
+function tiedArgs(texts: Texts, args: readonly (Given | undefined)[]): readonly (Given | undefined)[] | undefined {
+  const several = args.flatMap((given, param) => (typeof given === 'object' && given.length > 1 ? [param] : []));
+  if (several.length === 0) return undefined;
+  const timesIn = (text: Text, param: number): number =>
+    text.reduce((count, piece) => {
+      if (piece.k !== 'hole') return count;
+      const isKey = piece.key !== undefined && paramOfKey(piece.key) === param;
+      const between = typeof piece.spread === 'object' ? piece.spread.between : [];
+      return between.reduce(
+        (sum, one) => sum + timesIn(one, param),
+        count + (piece.param === param ? 1 : 0) + (isKey ? 1 : 0),
+      );
+    }, 0);
+  const tied = new Set(several.filter((param) => texts.some((text) => timesIn(text, param) > 1)));
+  if (tied.size === 0) return undefined;
+  return args.map((given, param) =>
+    typeof given !== 'object' || !tied.has(param)
+      ? given
+      : given.flatMap((text, index) =>
+          under([text], [{ param: tieOf(param), record: true, is: true, values: [String(index)], folded: true }]),
+        ),
+  );
+}
+
+/** `usedAt` with the arguments as they are. */
+function usedWith(
+  texts: Texts,
+  at: Pos,
+  args: readonly (Given | undefined)[],
+  shown: readonly Shown[],
+  stands: readonly boolean[] | undefined,
+  heldLists: HeldLists,
+  places: readonly (Pos | undefined)[],
+): Texts {
   // What a call makes of the conditions of a text depends on those conditions alone, and what it gives a parameter on
   // the argument and on the way the method reads it: each is worked out once, not for each text of many (decision
   // record 0220).
@@ -1376,7 +1437,7 @@ export function usedAt(
   };
   const lists = new Map<string, Texts | null | undefined>();
   /** The list of a variable of a class (decision record 0235), worked out once where the call has no say in the key. */
-  const heldBy = (variable: number, key: string | undefined, argOf: (param: number) => Given | undefined) => {
+  const heldBy = (variable: number, key: string | undefined, argOf: ArgOf) => {
     if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
     const id = JSON.stringify([variable, key]);
     if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at));
@@ -1391,7 +1452,7 @@ export function usedAt(
     const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
     const listGiven = (param: number, key: string | undefined): Texts | null | undefined => {
       const arg = argOf(param);
-      return typeof arg === 'function' ? arg(key ?? '') : arg;
+      return typeof arg === 'function' ? arg(key ?? '', argOf) : arg;
     };
     /**
      * What stands for a piece at the call: `undefined` where the piece is no parameter and no variable of a class, and

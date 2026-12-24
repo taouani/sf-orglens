@@ -8,10 +8,12 @@
  * filled in here, once what each member does is known.
  */
 import {
+  EVERY_KEY,
   freed,
   type HeldLists,
   holdsVariable,
   holeText,
+  keyText,
   known,
   listOf,
   listParts,
@@ -49,6 +51,12 @@ interface Holds {
 /** The key of the one list of a variable that is no map. */
 const ALONE = '';
 
+/** The items of the list of a key of a map, or its keys (`EVERY_KEY`), or those of the one list of any other variable. */
+function itemsOfKey({ lists }: Holds, key: string | undefined): ReadonlyMap<string, Text> | undefined {
+  if (key !== EVERY_KEY) return lists.get(key ?? ALONE);
+  return new Map([...lists.keys()].map((one) => [one, keyText(one)]));
+}
+
 export class HeldVariables {
   private readonly putsOf: (variable: number) => { readonly puts: readonly Put[]; readonly open: boolean };
   private readonly holds = new Map<number, Holds>();
@@ -61,7 +69,7 @@ export class HeldVariables {
   }
 
   /**
-   * The list a variable holds, or the list of a key of a map: one text with every item, `null` where the map holds no
+   * The list a variable holds, the list of a key of a map or that of all its keys: one text with every item, `null` where the map holds no
    * list of the key, and `undefined` where nothing is known of it, to which a list that no code puts an item into
    * belongs.
    */
@@ -72,8 +80,9 @@ export class HeldVariables {
   }
 
   private make(variable: number, key: string | undefined): Texts | null | undefined {
-    const { lists, open } = this.solved(variable);
-    const items = lists.get(key ?? ALONE);
+    const holds = this.solved(variable);
+    const { open } = holds;
+    const items = itemsOfKey(holds, key);
     if (items === undefined && key !== undefined && !open) return null;
     if (items === undefined || items.size === 0) return undefined;
     const kept: Text[] = [];
@@ -168,11 +177,9 @@ export class HeldVariables {
     const alone = variableAlone(item);
     if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
     if (alone !== undefined) {
-      const { lists, open } = this.holds.get(alone.variable) ?? {
-        lists: new Map<string, Map<string, Text>>(),
-        open: true,
-      };
-      const items = lists.get(alone.key ?? ALONE);
+      const holds: Holds = this.holds.get(alone.variable) ?? { lists: new Map(), open: true };
+      const { open } = holds;
+      const items = itemsOfKey(holds, alone.key);
       if (items === undefined) {
         return (alone.key !== undefined && !open) || (alone.key === undefined && group.has(alone.variable))
           ? []

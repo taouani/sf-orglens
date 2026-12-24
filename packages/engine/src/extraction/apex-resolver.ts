@@ -80,6 +80,7 @@ import {
   credentialIn,
   distinct,
   either as eitherText,
+  EVERY_KEY,
   formatted,
   heldList,
   heldPlaces,
@@ -101,6 +102,7 @@ import {
   keyText,
   known,
   leavesOut,
+  listOf,
   literalText,
   loosened,
   marked,
@@ -132,6 +134,7 @@ import {
   type GivenValues,
   type HeldLists,
   type HoleOf,
+  type ArgOf,
   type ListsGiven,
   type Mark,
   type Shown,
@@ -1531,6 +1534,38 @@ function listsLetGo(
 }
 
 /**
+ * Whether a body keeps the set that `keySet()` of the map `name` gives, under a name or by handing it on, and can give
+ * the map a key after it (decision record 0239): by `put` on the map, or by a call that is handed the map. Whether the
+ * set then holds that key too is not documented, so its keys are not followed. A copy of the set, a loop through it and
+ * a method on it only read it. A set that a declaration keeps is taken where the declaration stands, and any other can be
+ * taken before what stands in front of it runs again.
+ */
+function keysKept(bodies: readonly (Stmt | Expr | undefined)[], name: string): boolean {
+  const only = new Set<Expr>();
+  const declared = new Set<Expr>();
+  const taken: Extract<Expr, { kind: 'call' }>[] = [];
+  const changed: Pos[] = [];
+  for (const body of bodies) {
+    eachStmt(body, (stmt) => {
+      if (stmt.kind === 'foreach') only.add(stmt.iterable);
+      else if (stmt.kind === 'local') for (const { init } of stmt.vars) if (init !== undefined) declared.add(init);
+    });
+    eachExpr(body, (expr) => {
+      if (expr.kind === 'new') for (const arg of expr.args) only.add(arg);
+      if (expr.kind !== 'call') return;
+      const method = foldName(expr.name.text);
+      if (expr.target !== undefined) only.add(expr.target);
+      if (method === 'addall') for (const arg of expr.args) only.add(arg);
+      if (folded(expr.target) === name && method === 'keyset') taken.push(expr);
+      if ((folded(expr.target) === name && method === 'put') || expr.args.some((arg) => folded(arg) === name)) {
+        changed.push(expr.name.at);
+      }
+    });
+  }
+  return taken.some((one) => !only.has(one) && changed.some((at) => !declared.has(one) || before(one.name.at, at)));
+}
+
+/**
  * A question of `handlingOf` that is open (decision record 0219): the method, its number of arguments and the place of
  * the list, the place of the question in the order they were asked, the first place of an open question it reaches, the
  * answer so far, and whether it asked itself.
@@ -1731,6 +1766,8 @@ interface FollowedMap {
   readonly depth?: number;
   /** Of a map that is a parameter of the method that is read: the list of each key as the call gives it (record 0231). */
   readonly start?: (key: string) => Text;
+  /** Whether the code can use the set `keySet()` gave once the map holds another key (`keysKept`). */
+  readonly keysKept: boolean;
 }
 
 /** What `FollowedMap.whole` holds while every key the code uses is known. */
@@ -3402,6 +3439,7 @@ class Resolver implements ApexResolver {
             keys: new Set(),
             whole: { type: OTHER, ...(depth > 0 ? { depth } : {}) },
             list: declared.value,
+            keysKept: keysKept(this.context.bodies ?? [], folded),
             ...(depth > 0 ? { depth } : {}),
             ...(init?.start === undefined ? {} : { start: init.start }),
           };
@@ -4999,9 +5037,11 @@ class Resolver implements ApexResolver {
             // none (decision record 0219).
             const again = assignments([stmt.body]).has(foldName(stmt.name.text));
             const list = !again && Resolver.holdsTexts(declared) ? iterable.list : undefined;
-            const texts = list === undefined ? {} : { texts: itemsOf(list) };
-            const init = items.k === 'list' ? { type: items.of, ...texts } : undefined;
-            this.bind(stmt.name, declared, init, !again);
+            const init = items.k === 'list' ? { type: items.of } : undefined;
+            const local = this.bind(stmt.name, declared, init, !again);
+            if (init !== undefined && list !== undefined) {
+              this.context.texts.set(local, this.asKeys(itemsOf(list), local, foldName(stmt.name.text), stmt.body));
+            }
             this.branches([
               () => {
                 this.round(stmt.body);
@@ -5887,7 +5927,10 @@ class Resolver implements ApexResolver {
             one.k === 'map' ? { k: 'list', of: one.value, coll: 'list' } : undefined,
           );
         }
-        if (method === 'keyset') return { type: { k: 'list', of: type.key, coll: 'set' } };
+        if (method === 'keyset') {
+          const list = this.keysHeld(target);
+          return { type: { k: 'list', of: type.key, coll: 'set' }, ...(list === undefined ? {} : { list }) };
+        }
         return method === 'clone' || method === 'deepclone' ? { type } : VALUE;
       case 'fieldMap':
       case 'describes': {
@@ -6164,6 +6207,45 @@ class Resolver implements ApexResolver {
             canHold(conditionsOf(text)),
           );
     return { ...part, ...(list === undefined ? {} : { list }), inMap: { of: map, lists } };
+  }
+
+  /**
+   * `keySet` of a map whose lists the member follows, or that a variable of a class holds (decision record 0239): its
+   * keys, as a list. `undefined` where one is not known or is what a call gives, or where the code keeps the set and the
+   * map can be given another key then.
+   */
+  private keysHeld({ map, held }: Value): Texts | undefined {
+    if (held?.map === true) return this.heldLists(held.id, EVERY_KEY, () => undefined, undefined) ?? undefined;
+    if (map === undefined || map.start !== undefined || map.keysKept) return undefined;
+    if (!isWhole(this.context.texts.get(map.whole))) return undefined;
+    const keys = [...map.lists].flatMap(([key, local]) => (this.context.texts.has(local) ? [key] : []));
+    return keys.some((key) => paramOfKey(key) !== undefined) ? undefined : [listOf(keys.map(keyText))];
+  }
+
+  /**
+   * The texts of the variable of a loop that `get` in the loop takes the list of a map by, each under the condition that
+   * the variable is that text (`Condition.record`), so that a key goes with the items of its own list, and with those of
+   * no other key (decision record 0239).
+   */
+  private asKeys(texts: Texts, { subject }: Local, name: string, body: Stmt | undefined): Texts {
+    if (subject === undefined || texts.length < 2) return texts;
+    const maps: Expr[] = [];
+    eachExpr(body, (expr) => {
+      if (expr.kind !== 'call' || expr.target === undefined || foldName(expr.name.text) !== 'get') return;
+      if (expr.args.length === 1 && folded(expr.args[0]) === name) maps.push(expr.target);
+    });
+    const isKey = maps.some((map) => {
+      const local = map.kind === 'name' ? this.lookup(foldName(map.name.text)) : undefined;
+      const variable = this.varNamed(map, this.context.cls, (one) => this.lookup(one) !== undefined);
+      return local?.map !== undefined || (variable !== undefined && this.heldVar(variable)?.map === true);
+    });
+    if (!isKey) return texts;
+    return texts.flatMap((text) => {
+      const key = known(text);
+      return key === undefined
+        ? [text]
+        : under([text], [{ param: subject, record: true, is: true, values: [key], folded: true }]);
+    });
   }
 
   /**
@@ -7933,40 +8015,42 @@ class Resolver implements ApexResolver {
    * another parameter of the method, as the call gives that. What is not known stands where the map is given.
    */
   private mapGiven(value: Value, arg: Expr, given: readonly (Given | undefined)[]): ListsGiven {
+    const ofCall: ArgOf = (param) => given[param];
     const at = Resolver.placeOf(arg);
     const unknown: Texts = [holeText(at, 'text')];
     const { map, held } = value;
     const lists: ListsGiven =
       map !== undefined
-        ? this.listsOf(map, given)
+        ? this.listsOf(map, ofCall)
         : held === undefined
           ? () => undefined
-          : (key) => this.heldLists(held.id, key, (param) => given[param], at);
-    return (key) => {
-      const list = lists(key);
+          : (key, argOf = ofCall) => this.heldLists(held.id, key, argOf, at);
+    return (key, argOf) => {
+      const list = lists(key, argOf);
       return list === null ? null : this.marked(list === undefined ? unknown : placed(list, at));
     };
   }
 
   /** The list of each key of a map whose lists are followed, as they are now, by the key as a method names it. */
-  private listsOf(map: FollowedMap, given: readonly (Given | undefined)[]): ListsGiven {
+  private listsOf(map: FollowedMap, ofCall: ArgOf): ListsGiven {
     const found = new Map<string, Texts | null | undefined>();
-    return (key) => {
-      if (found.has(key)) return found.get(key);
-      const ways = this.keysIn(map, Resolver.keyGiven(key, given));
+    return (key, argOf) => {
+      const isKnown = argOf === undefined || paramOfKey(key) === undefined;
+      if (isKnown && found.has(key)) return found.get(key);
+      const ways = this.keysIn(map, Resolver.keyGiven(key, argOf ?? ofCall));
       const held = ways?.filter((way) => this.listOfKey(map, way.key) !== undefined);
       const lists = held?.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under));
       const list = lists === undefined ? undefined : lists.length === 0 ? null : eitherText(lists);
-      found.set(key, list);
+      if (isKnown) found.set(key, list);
       return list;
     };
   }
 
   /** The keys that a key of a map is at a call: those the call gives, where the key is a parameter of the method. */
-  private static keyGiven(key: string, given: readonly (Given | undefined)[]): readonly KeyWay[] | null {
+  private static keyGiven(key: string, argOf: ArgOf): readonly KeyWay[] | null {
     const param = paramOfKey(key);
     if (param === undefined) return [{ key, under: [] }];
-    const texts = given[param];
+    const texts = argOf(param);
     return typeof texts === 'function' ? null : Resolver.keysOf(texts);
   }
 
@@ -8283,12 +8367,16 @@ class Resolver implements ApexResolver {
     return list === null || list === undefined ? list : placed(list, at);
   }
 
-  /** `get` of a map that a variable of a class holds: the list of each key the key can be. */
+  /**
+   * `get` of a map that a variable of a class holds: the list of each key the key can be, and one that is not known for
+   * a key that is not.
+   */
   private heldGet(held: HeldVar, key: Value, part: Value): Value {
     const inHeld = { of: held, key: key.texts ?? NOT_KNOWN };
-    const ways = Resolver.keysOf(key.texts);
-    if (ways === null) return { ...part, inHeld };
+    const ways = (key.texts ?? []).map((text) => Resolver.keysOf([text])?.[0]);
+    if (ways.every((way) => way === undefined)) return { ...part, inHeld };
     const lists = ways.map((way) => {
+      if (way === undefined) return NOT_KNOWN;
       const list = this.heldList(held.id, way.key, undefined);
       return under(list ?? (list === null ? NOTHING : NOT_KNOWN), way.under);
     });
@@ -8427,7 +8515,7 @@ class Resolver implements ApexResolver {
             continue;
           }
           for (const [key, list] of what.lists) {
-            const ways = Resolver.keyGiven(key, all.given);
+            const ways = Resolver.keyGiven(key, (param) => all.given[param]);
             if (ways === null) this.putNotKnown(held, at);
             else for (const way of ways) this.put(held, under([keyText(way.key)], way.under), made(list), at);
           }
@@ -8463,7 +8551,10 @@ class Resolver implements ApexResolver {
     for (const one of all) {
       if (!('lists' in one.what)) continue;
       for (const [key, list] of one.what.lists) {
-        const ways = this.keysIn(map, Resolver.keyGiven(key, one.given));
+        const ways = this.keysIn(
+          map,
+          Resolver.keyGiven(key, (param) => one.given[param]),
+        );
         if (ways === null) {
           this.mapLost(map);
           return;
