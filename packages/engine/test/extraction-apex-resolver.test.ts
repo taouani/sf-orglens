@@ -2902,8 +2902,9 @@ describe('the resolver of Apex', () => {
       // Items that are not known stand where the list enters the query, as the list did before.
       '19:70 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '19:88 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      // A constant list that other code adds to is not followed.
-      '20:72 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      // A constant list that only the code of its class adds to holds what any of it adds (decision record 0235).
+      '20:72 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '20:72 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
       '20:95 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
       // A list holds what a method adds that it is handed to (decision record 0231).
       '21:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
@@ -4424,6 +4425,25 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('names an object once in a warning, also where the code looks for it in small letters too', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Describer',
+        code(
+          'public class Describer {',
+          '    private static Map<String, Schema.SObjectType> gd = Schema.getGlobalDescribe();',
+          '    public static Object either(String name) {',
+          '        Object found = gd.get(name);',
+          '        return found == null ? gd.get(name.toLowerCase()) : found;',
+          '    }',
+          "    static void go() { either('Invoice__c'); }",
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual(['describer#method:go() PATH_NOT_FOLLOWED 7:32 ["Invoice__c"]']);
+  });
+
   it('warns where a text names an object of the map of every object that a class keeps', () => {
     const analysis = analysed((source) => {
       source.apexClass(
@@ -4474,14 +4494,15 @@ describe('the resolver of Apex', () => {
       // A variable that the class fills with it, in its value or in a method, keeps it: the object is not followed.
       'describer#method:direct() PATH_NOT_FOLLOWED 15:52 ["Invoice__c"]',
       // The calls report what they hand the method, where their characters stand, and the method nothing.
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["Invoice__c"]',
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["Invoice__c"]',
+      // The method that is handed the name puts it in lower case.
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["invoice__c"]',
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["invoice__c"]',
       // A text that is not known is not known here either.
       'describercaller#method:m(string) PATH_NOT_FOLLOWED 5:25 []',
     ]);
     const [first] = analysis.issues.filter((one) => one.componentKey === 'ApexClass:describercaller#method:m(string)');
     expect(first?.message).toBe(
-      'classes/DescriberCaller.cls, line 3: the object "Invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
+      'classes/DescriberCaller.cls, line 3: the object "invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
     );
     // A text that is not known names no object.
     expect(
@@ -4493,7 +4514,7 @@ describe('the resolver of Apex', () => {
       path: 'classes/DescriberCaller.cls',
       line: 3,
       column: 26,
-      notFollowed: ['Invoice__c'],
+      notFollowed: ['invoice__c'],
       endsAt: 'object',
       keptIn: 'ApexClass:describer#var:gd',
       origin: 'parser:apex',

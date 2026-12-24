@@ -12,7 +12,9 @@
   to a method of the snapshot that only reads or fills it is still followed, and so is one that a method is handed; and
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 3: a loop is read again where a later
   round finds more in a list of the map, so the rule for an `add` that finds no list is gone, and a `String.join` in the
-  loop holds what an earlier round added after it
+  loop holds what an earlier round added after it; and
+  [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 5: a map of lists that a
+  variable of a class keeps is followed
 
 ## Context
 

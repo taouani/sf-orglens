@@ -12,13 +12,14 @@
  * Without the codebases, the test checks the file: its commits are those the manifest pins, its references are
  * numbered, each has a verdict, and each kind, tier and reader in it has its share. For each codebase that was
  * downloaded (`pnpm run corpora:fetch`), it checks that the analysis still reports every reference of the sample that
- * was found right, with its resolution, and none that was found wrong. When all of them were downloaded, it checks
- * that the file is the draw of the seed from what the analysis reports, less the references that later work added,
- * which `ADDED_SINCE_THE_DRAW` lists and which must each be reported, and those of a form that later work added, which
+ * was found right, with its resolution, and none that was found wrong. When all of them were downloaded, it checks that
+ * the file is the draw of the seed from what the analysis reports, less the references that later work added, which
+ * `ADDED_SINCE_THE_DRAW` lists and which must each be reported, and those of a form that later work added, which
  * `FORMS_SINCE_THE_DRAW` names and of which some must be reported. Where later work added or took away many references,
  * `docs/research/phase-3/since-the-draw.tsv` lists them: an added one must be reported and is held apart from the draw,
- * and one taken away must not be reported and is put back for the draw. When the analysis moves a reference of the
- * sample, check it by hand again, and change its line in the file and in the note. CI does not download the codebases.
+ * and one taken away must not be reported, also where it is of the sample, and is put back for the draw. When the
+ * analysis moves a reference of the sample, check it by hand again, and change its line in the file and in the note. CI
+ * does not download the codebases.
  *
  * Since 13 December 2026 a repository is analysed with the model of the standard objects (decision record 0187). The
  * sample was drawn without it, and the model adds references and moves tiers, which the draw shuffles and takes by: so
@@ -92,6 +93,11 @@ const SINCE_THE_DRAW: readonly { record: string; change: string; one: Drawn }[] 
       },
     };
   });
+
+/** The references of that file that later work took away. */
+const TAKEN_AWAY: ReadonlySet<string> = new Set(
+  SINCE_THE_DRAW.filter((since) => since.change === 'dropped').map((since) => identityOf(since.one)),
+);
 
 /** A reference that work after the draw added, by the decision record that added it, as `identityOf` writes it. */
 const added = (record: string, ...identity: readonly (string | number)[]): { record: string; identity: string } => ({
@@ -450,7 +456,8 @@ describe('the sample of references of Phase 3', () => {
         const drawn = ofPhase3(of).map((one) => drawnOf(corpus.name, one));
         const reported = new Set(drawn.map((one) => reportedAs(one, one.tier)));
         const places = new Set(drawn.map(placeOf));
-        const right = ofCorpus.filter((one) => one.verdict === 'right');
+        // One that later work took away, since the analysis now names the fields in its place, is not reported any more.
+        const right = ofCorpus.filter((one) => one.verdict === 'right' && !TAKEN_AWAY.has(identityOf(one)));
         expect(
           right
             .filter((one) => !reported.has(reportedAs(one, TIERS_WITH_THE_MODEL[one.n] ?? one.tier)))

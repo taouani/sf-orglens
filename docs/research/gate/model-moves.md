@@ -17,7 +17,7 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
   `Contact.LastName`, `Event.WhatId`, `Task.OwnerId`, `Task.Subject` and `Task.WhatId` at 16 places `[run]`. All 16 were
   read and are right `[read]`. No target changes and nothing is added.
 - **In the codebases it moves only references of Apex** `[run]`: 19,329 tiers, all from `probable` to `confirmed`; 14
-  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,508
+  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,509
   references at places that had none; and no place is left without one. No reference of a formula, a flow or another
   reader moves, and the digests of the formulas and flows of the codebases stay.
 - **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Four added
@@ -68,20 +68,20 @@ model.
 | ------------------------- | -----: | -----: | ----: | ------------- |
 | apex-recipes              |    579 |      0 |   148 | 49 to 41      |
 | nebula-logger             |    806 |      6 |   399 | 159 to 118    |
-| npsp                      | 12,108 |      8 |   527 | 1,944 to 1,871 |
-| pmm                       |    225 |      0 |    32 | 80 to 73      |
-| volunteers-for-salesforce |    784 |      0 |   113 | 207 to 205    |
+| npsp                      | 12,108 |      8 |   528 | 1,954 to 1,881 |
+| pmm                       |    225 |      0 |    32 | 84 to 77      |
+| volunteers-for-salesforce |    784 |      0 |   113 | 208 to 206    |
 | outbound-funds            |     83 |      0 |   142 | 13 to 9       |
 | coral-cloud               |     69 |      0 |    28 | 0 to 0        |
-| eda                       |  4,675 |      0 |   119 | 466 to 444    |
-| **All**                   | 19,329 |     14 | 1,508 | 2,918 to 2,761 |
+| eda                       |  4,675 |      0 |   119 | 470 to 448    |
+| **All**                   | 19,329 |     14 | 1,509 | 2,937 to 2,780 |
 
 The tiers that move are of standard fields of standard objects that no file of a codebase defines and the model holds.
 The added references are of three sorts `[run]`: an object only the model knows, by a name without a suffix, such as
 `AsyncApexJob`, `PermissionSet`, `CronTrigger` or `ContentVersion`, which is `probable` in Apex (record 0187, point 3;
 667 uses of a type, 81 tokens); a field of such an object, which the model checks; and a field behind a relationship the
-model says where it leads, such as `CreatedBy` of a job or `ContentDocument` of a link. Of the 1,508, 699 are
-`confirmed` and 809 `probable`. They name 57 objects, most of them objects of the setup, of jobs, of
+model says where it leads, such as `CreatedBy` of a job or `ContentDocument` of a link. Of the 1,509, 699 are
+`confirmed`, 809 `probable` and one `possible`. They name 57 objects, most of them objects of the setup, of jobs, of
 files and of Chatter.
 
 ## The changed targets
@@ -174,7 +174,7 @@ which the model lacks too, `probable` `[run]`.
 - The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,
   were not part of this note. Runs 75 and 76 of 14 December 2026 missed no pair, on the test org and on both codebases
   ([test-org.md](test-org.md), section 18, and [codebases.md](codebases.md), section 3).
-- Of the 1,508 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
+- Of the 1,509 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
   the fixture project and the 59 of the two samples: the tests of the readers and the key hold each case.
 - No second reader read the 50.
 - A snapshot of an org gets the model only for the objects the org was not asked to describe; how much it moves there

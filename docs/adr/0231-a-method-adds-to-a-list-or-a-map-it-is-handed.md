@@ -11,7 +11,9 @@
   [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md), in points 1 and 5: a map of lists that a method is
   handed is followed, and a call that hands it on does not let it go where the method only reads or fills it
 - Changed by: [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 8: what a later
-  round of a loop finds, and what a `break` or a `continue` leaves, is followed
+  round of a loop finds, and what a `break` or a `continue` leaves, is followed; and
+  [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 8: the variables of a class
+  are followed
 
 ## Context
 

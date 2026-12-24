@@ -16,7 +16,13 @@
   [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in points 1, 2 and 7: a method that adds to the list it
   is handed is followed too, the list then holds what the method adds, and a map of lists is handed on as a list is; and
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 4: a later round of a loop is
-  read, so a list that it changes gives the items it holds then, and no longer also a part that is not known
+  read, so a list that it changes gives the items it holds then, and no longer also a part that is not known; and
+  [0233](0233-a-call-says-that-it-gives-more-names-than-are-followed.md), in point 3: a call that gives a list of more
+  names than are followed says that there are others; and
+  [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 3: a parameter in what `String.join`
+  puts between the items is what the call gives; and
+  [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 2: a list or a map that a
+  variable of a class keeps can be handed to a method too
 
 ## Context
 

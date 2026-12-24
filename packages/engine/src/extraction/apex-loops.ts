@@ -59,10 +59,15 @@ interface Read {
 
 const READ = new WeakMap<Text, Read>();
 
-/** Starts a part that is not known, which is of the word it stands in. A parameter is one of its own. */
+/**
+ * Starts a part that is not known, which is of the word it stands in. A parameter is one of its own, and so are the list of
+ * a variable of a class, what a method of a text makes of either, and each item of a list beside the list as one text.
+ */
 const HOLE = '\uE000';
-const holeIn = ({ param, arg, key = '' }: { param?: number; arg?: number; key?: string }): string =>
-  `${HOLE}${String(param)}_${String(arg)}_${Array.from(key, (char) => char.charCodeAt(0)).join('_')}`;
+const holeIn = ({ param, arg, variable, key = '', changed, spread }: Extract<Text[number], { k: 'hole' }>): string => {
+  const made = changed === undefined && spread === undefined ? key : key + JSON.stringify([changed, spread]);
+  return `${HOLE}${[param, arg, variable, ...Array.from(made, (char) => char.charCodeAt(0))].map(String).join('_')}`;
+};
 
 function readOf(text: Text): Read {
   const known = READ.get(text);
