@@ -20,6 +20,8 @@ import {
   holePlaces,
   holeText,
   itemsOf,
+  noneText,
+  NO_TEXT,
   joined,
   known,
   listOf,
@@ -277,9 +279,23 @@ describe('a text of Apex', () => {
       'SELECT Status__c FROM Invoice__c',
       'SELECT Name FROM Account',
     ]);
-    // `null` is none of the values.
-    expect(usedAt(template, at, [[]], sure)).toEqual([]);
+    // `null` is none of the values. Apex puts the word in the place of the parameter (decision record 0242).
+    expect(usedAt(template, at, [[]], sure)).toEqual([
+      [{ k: 'chars', text: 'SELECT Name FROM ', at }, ...noneText(at)],
+    ]);
+    // It is no text on its own.
+    const alone = holeText(undefined, 'text', 0);
+    expect(usedAt([alone], at, [[]], sure)).toEqual([]);
+    const both = [alone, [...text('No. '), ...alone], [...text('No. '), ...paramList(1)]];
+    expect(usedAt(both, at, [[], []], sure).map(known)).toEqual(['No. null']);
     expect(usedAt(under([text('Name')], [other]), at, [[]], sure).map(known)).toEqual(['Name']);
+    // A comparison of the method with `null` chooses between its ways, and a text is never it.
+    const isNull: Condition = { param: 0, is: true, values: [NO_TEXT], folded: true };
+    const byNull = [...under([text('Name')], [isNull]), ...under([text('Phone')], [{ ...isNull, is: false }])];
+    expect(usedAt(byNull, at, [[]], sure).map(known)).toEqual(['Name']);
+    expect(usedAt(byNull, at, [given('null')], sure).map(known)).toEqual(['Phone']);
+    expect(usedAt(byNull, at, [[]]).map(known)).toEqual(['Name', 'Phone']);
+    expect(usedAt(byNull, at, [given('null')]).map(known)).toEqual(['Name', 'Phone']);
     // An argument that can be a text it does not show, as a variable that can be `null`, rules no way out: a way none of
     // its texts fits is made with a text that is not known.
     const loose = usedAt(template, at, [given('Account')]);
@@ -1106,6 +1122,11 @@ describe('a text of Apex', () => {
     ];
     expect(said(pieces)).toBe('Billing 3:2');
     expect(said([...literalText(at, 'callout:B'), ...literalText({ line: 3, column: 1 }, '/x')])).toBe('B 1:10');
+    // A value that is `null` says nothing of the name in front of it, and is none (decision record 0242).
+    const none = noneText({ line: 4, column: 8 });
+    expect(said([...literalText(at, 'callout:Billing/'), ...none])).toBe('Billing 1:10');
+    expect(said([...literalText(at, 'callout:Billing'), ...none])).toBe('Billing 1:10');
+    expect(said([...literalText(at, 'callout:'), ...none])).toBeNull();
     // A name that ends within a piece does not go on in the next.
     expect(said([...literalText(at, 'callout:Bill/'), ...literalText({ line: 3, column: 1 }, 'ing')])).toBe(
       'Bill 1:10',
@@ -1193,6 +1214,9 @@ describe('a text of Apex', () => {
     ['SELECT Id FROM A WHERE Id IN :?', 'SELECT Id FROM A WHERE Id IN :h0'],
     // A value in the brackets of a list.
     ['SELECT Id FROM A WHERE B IN (?)', 'SELECT Id FROM A WHERE B IN (null)'],
+    ["SELECT Id FROM A WHERE B IN ('a)', ?)", "SELECT Id FROM A WHERE B IN ('a)', null)"],
+    ['SELECT Id FROM A WHERE B EXCLUDES (1, ?, ?)', 'SELECT Id FROM A WHERE B EXCLUDES (1, null, null)'],
+    ['SELECT Id FROM A WHERE B IN (SELECT C, ? FROM D)', 'SELECT Id FROM A WHERE B IN (SELECT C, h0 FROM D)'],
   ])('is filled where it is not known, as what can stand there: %s', (written, filled) => {
     const text: Text = written
       .split('?')
@@ -1201,6 +1225,20 @@ describe('a text of Apex', () => {
         ...literalText({ line: 1, column: 0 }, part),
       ]);
     expect(composed(text).source.replace(/zzOrgLensHole/g, 'h')).toBe(filled);
+  });
+
+  it('is read with a filler for a value that is null, as for a part that is not known', () => {
+    const at = { line: 1, column: 1 };
+    const none = noneText(at);
+    const sourceOf = (...pieces: Text[]): string => composed(pieces.flat()).source.replace(/zzOrgLensHole/g, 'h');
+    const start = literalText(at, 'SELECT Id FROM A WHERE ');
+    expect(sourceOf(start, none)).toBe('SELECT Id FROM A WHERE h0 != null');
+    expect(sourceOf(start, none, literalText(at, ' LIMIT 1'))).toBe('SELECT Id FROM A WHERE h0 != null LIMIT 1');
+    expect(sourceOf(start, holeText(at, 'text'), none)).toBe('SELECT Id FROM A WHERE h0 != null');
+    expect(sourceOf(start, literalText(at, "B = '"), none, literalText(at, "'"))).toBe(
+      "SELECT Id FROM A WHERE B = 'x'",
+    );
+    expect(composed([...start, ...none]).filled.map((one) => one.none)).toEqual([true]);
   });
 
   it('is put on one line, each character with its place, and says which parts stand for a name', () => {
@@ -1214,9 +1252,10 @@ describe('a text of Apex', () => {
     expect(put.source).toBe('SELECT zzOrgLensHole0 FROM A LIMIT 0');
     expect(put.places[0]).toEqual({ line: 1, column: 2 });
     expect(put.places[7]).toEqual({ line: 2, column: 7 });
+    const rest = { quoted: false, others: false, given: false, none: false };
     expect(put.filled).toEqual([
-      { start: 7, end: 21, at: { line: 2, column: 7 }, quoted: false, named: true, others: false, given: false },
-      { start: 35, end: 36, at: { line: 4, column: 3 }, quoted: false, named: false, others: false, given: false },
+      { start: 7, end: 21, at: { line: 2, column: 7 }, named: true, ...rest },
+      { start: 35, end: 36, at: { line: 4, column: 3 }, named: false, ...rest },
     ]);
   });
 

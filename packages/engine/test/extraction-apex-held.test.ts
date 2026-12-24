@@ -495,6 +495,271 @@ describe('a list or a set that a variable of a class holds', () => {
   });
 });
 
+describe('a list of texts that has null among its items', () => {
+  it('holds its other items, whether a member makes it or a class keeps it (decision record 0242)', () => {
+    expect(
+      fieldsRead([
+        read('written', "new List<String>{ 'Red__c', null }"),
+        read('cast', "new Set<String>{ (String) null, 'Red__c' }"),
+        "void unset(Swatch__c s) { String none; for (String f : new List<String>{ none, 'Red__c' }) s.get(f); }",
+        "void added(Swatch__c s) { List<String> own = new List<String>{ 'Red__c' }; own.add(null); own.add('Blue__c');",
+        '    for (String f : own) if (f != null) s.get(f); }',
+        "void all(Swatch__c s) { List<String> own = new List<String>{ 'Red__c' };",
+        "    own.addAll(new List<String>{ null, 'Blue__c' }); for (String f : own) s.get(f); }",
+        'void rounds(Swatch__c s) { Set<String> own = new Set<String>();',
+        "    for (String f : new List<String>{ 'Red__c', null, 'Blue__c' }) own.add(f);",
+        '    for (String f : own) s.get(f); }',
+        `void ofmap(Swatch__c s) { ${MAP} own = new ${MAP}{ 'a' => new List<String>{ 'Red__c', null } };`,
+        "    for (String f : own.get('a')) s.get(f); }",
+        "List<String> kept = new List<String>{ null, 'Red__c' };",
+        'void put() { kept.add(null); }',
+        read('ofkept', 'kept'),
+        `${MAP} lists = new ${MAP}();`,
+        "void fill() { lists.put('a', new List<String>{ 'Green__c', null }); lists.get('a').add(null); }",
+        read('oflists', "lists.get('a')"),
+        query('ofquery', "new List<String>{ 'Red__c', null }"),
+      ]),
+    ).toEqual({
+      written: ['red'],
+      cast: ['red'],
+      unset: ['red'],
+      added: ['blue', 'red'],
+      all: ['blue', 'red'],
+      rounds: ['blue', 'red'],
+      ofmap: ['red'],
+      ofkept: ['red'],
+      oflists: ['green'],
+      ofquery: ['red'],
+    });
+  });
+
+  it('still says that an item is not known, which is no null', () => {
+    const items = "new List<String>{ 'Red__c', UserInfo.getName(), null }";
+    const { written, joined } = fieldsRead([read('written', items), query('joined', items)]);
+    expect(written).toEqual([NOT_KNOWN, 'red']);
+    expect(joined).toContain(NOT_KNOWN);
+  });
+
+  it('gives a method its other items, and none where null is all it holds', () => {
+    expect(
+      fieldsRead([
+        'void see(Swatch__c s, List<String> names) { for (String f : names) s.get(f); }',
+        "void some(Swatch__c s) { see(s, new List<String>{ null, 'Red__c' }); }",
+        'void none(Swatch__c s) { see(s, new List<String>{ null }); }',
+        'void two(Swatch__c s, String a, String b) { for (String f : new List<String>{ a, b }) s.get(f); }',
+        "void one(Swatch__c s) { two(s, null, 'Blue__c'); }",
+      ]),
+    ).toEqual({ some: ['red'], one: ['blue'] });
+  });
+});
+
+describe('a text of a method that a call gives null for a part of (decision record 0242)', () => {
+  it('names what stands beside the part, and nothing is said of the part', () => {
+    const twoOf = (name: string, how: string): string =>
+      `void ${name}(String a, String b) { Database.query('SELECT ' + ${how} + ' FROM Swatch__c'); }`;
+    const members = [
+      "void where(String f, String v) { Database.query('SELECT ' + f + ' FROM Swatch__c WHERE Blue__c = ' + v); }",
+      "void ofvalue() { where('Red__c', null); }",
+      'void on(String f, String v) { where(f, v); }',
+      "void through() { on('Red__c', null); }",
+      'void half(String f) { where(f, null); }',
+      "void ofhalf() { half('Red__c'); }",
+      "void maybe(String f, String v) { String text = 'SELECT ' + f + ' FROM Swatch__c';",
+      "    if (v != null) text += ' WHERE ' + v.trim(); Database.query(text); }",
+      "void ofcondition() { maybe('Red__c', null); }",
+      "String made(String f, String v) { return 'SELECT ' + f + ' FROM Swatch__c LIMIT ' + v; }",
+      "void ofmade() { Database.query(made('Red__c', null)); }",
+      "String names(String f, String v) { return f + ', ' + v; }",
+      "void ofcut() { Database.query('SELECT ' + names('Red__c', null).removeEnd(',') + ' FROM Swatch__c'); }",
+      twoOf('beside', "a + ', ' + b"),
+      "void ofbeside() { beside(null, 'Red__c'); }",
+      twoOf('items', "String.join(new List<String>{ a, b }, ', ')"),
+      "void ofitems() { items('Red__c', null); }",
+      "void adds(List<String> names, String more) { names.add(more); Database.query('SELECT ' + String.join(names, ',')",
+      "    + ' FROM Swatch__c'); }",
+      "void ofadds() { adds(new List<String>{ 'Red__c' }, null); }",
+      `void puts(String a, String b) { ${MAP} own = new ${MAP}(); own.put('x', new List<String>{ a, b });`,
+      "    Database.query('SELECT ' + String.join(own.get('x'), ',') + ' FROM Swatch__c'); }",
+      "void ofputs() { puts(null, 'Red__c'); }",
+    ];
+    expect(fieldsRead(members)).toEqual({
+      where: ['blue'],
+      ofvalue: ['red'],
+      through: ['red'],
+      ofhalf: ['red'],
+      ofcondition: ['red'],
+      ofmade: ['red'],
+      ofcut: ['red'],
+      ofbeside: ['red'],
+      ofitems: ['red'],
+      ofadds: ['red'],
+      ofputs: ['red'],
+    });
+    expect(analysisOf(reader, members).issues).toEqual([]);
+  });
+
+  it('names nothing where the part is of a name or is the object, or where the text is no query', () => {
+    const members = [
+      "void part(String p, String f) { Database.query('SELECT ' + p + '__c, ' + f + ' FROM Swatch__c'); }",
+      "void ofpart() { part(null, 'Red__c'); }",
+      "void joint(String p, String f) { Database.query('SELECT ' + p + f + ' FROM Swatch__c'); }",
+      "void ofjoint() { joint(null, 'Red__c'); }",
+      'void over(String f) { joint(null, f); }',
+      "void ofover() { over('Red__c'); }",
+      "void named(Swatch__c s, String p) { s.get(p + '__c'); s.getSObject(p + '__r'); Type.forName(p + 'Sorter'); }",
+      'void ofnamed(Swatch__c s) { named(s, null); }',
+      "void object(String o, String f) { Database.query('SELECT ' + f + ' FROM ' + o); }",
+      "void ofobject() { object(null, 'Red__c'); }",
+      "void odd() { String text = 'SELECT Id FROM Swatch__c'; if (isOdd()) text = tail(null, ' = 1'); Database.query(text); }",
+      'String tail(String name, String rest) { return name + rest; }',
+      'void alone(String a, String b) { Database.query(a + b); }',
+      'void ofalone() { alone(null, null); }',
+    ];
+    expect(fieldsRead(members)).toEqual({ ofpart: ['red'] });
+    expect(analysisOf(reader, members).issues).toEqual([]);
+  });
+
+  it('is made in the ways of the method that null leaves, and in no other', () => {
+    /** What each of the calls names, `blue` and `green` standing for the way it takes. */
+    const ways = (condition: string): string[] => {
+      const members = [
+        `void one(String f, String v, String b, String g) { String text; if (${condition}) text = b; else text = g;`,
+        "    Database.query('SELECT ' + f + ', ' + text + ' FROM Swatch__c'); }",
+        "void ofnull() { one('Red__c', null, 'Blue__c', 'Green__c'); }",
+        "void ofempty() { one('Red__c', '', 'Blue__c', 'Green__c'); }",
+        "void oftext() { one('Red__c', 'a', 'Blue__c', 'Green__c'); }",
+      ];
+      const { ofnull = [], ofempty = [], oftext = [] } = fieldsRead(members);
+      return [ofnull, ofempty, oftext].map((names) => names.filter((name) => name !== 'red').join(' '));
+    };
+    expect(ways('v == null')).toEqual(['blue', 'green', 'green']);
+    expect(ways('null == v')).toEqual(['blue', 'green', 'green']);
+    expect(ways('v != null')).toEqual(['green', 'blue', 'blue']);
+    expect(ways("v != null && v != ''")).toEqual(['green', 'green', 'blue']);
+    expect(ways("v == null || v == ''")).toEqual(['blue', 'blue', 'green']);
+    expect(ways('String.isEmpty(v)')).toEqual(['blue', 'blue', 'green']);
+    expect(ways('String.isNotEmpty(v)')).toEqual(['green', 'green', 'blue']);
+    // A text of white space is blank too: where the text is blank, nothing is ruled out.
+    expect(ways('String.isBlank(v)')).toEqual(['blue', 'blue', 'blue green']);
+    expect(ways('String.isNotBlank(v)')).toEqual(['green', 'green', 'blue green']);
+    // Of a condition the analysis does not know, both ways are followed.
+    expect(ways('isWanted(v)')).toEqual(['blue green', 'blue green', 'blue green']);
+    expect(ways('Texts.isEmpty(v)')).toEqual(['blue green', 'blue green', 'blue green']);
+  });
+
+  it('is a value of a switch, and of a flag', () => {
+    const members = [
+      'void one(String a, String b, String c, String v) { String text; switch on v { when null { text = a; }',
+      "    when 'x' { text = b; } when else { text = c; } } Database.query('SELECT ' + text + ' FROM Swatch__c'); }",
+      "void ofnull() { one('Red__c', 'Blue__c', 'Green__c', null); }",
+      "void ofvalue() { one('Red__c', 'Blue__c', 'Green__c', 'x'); }",
+      "void ofother() { one('Red__c', 'Blue__c', 'Green__c', 'y'); }",
+      'void two(String a, String b, String c, Boolean v) { String text = v == null ? a : v ? b : c;',
+      "    Database.query('SELECT ' + text + ' FROM Swatch__c'); }",
+      "void noflag() { two('Red__c', 'Blue__c', 'Green__c', null); }",
+      "void istrue() { two('Red__c', 'Blue__c', 'Green__c', true); }",
+      "void isfalse() { two('Red__c', 'Blue__c', 'Green__c', false); }",
+    ];
+    expect(fieldsRead(members)).toEqual({
+      ...{ ofnull: ['red'], ofvalue: ['blue'], ofother: ['green'] },
+      ...{ noflag: ['red'], istrue: ['blue'], isfalse: ['green'] },
+    });
+  });
+
+  it('names nothing where the code takes one name from the text', () => {
+    const members = [
+      'static String token(String prefix, String name) { return prefix + name; }',
+      "void direct(Swatch__c s) { s.get(token(null, 'Red__c')); s.getSObject(token(null, 'Red__r')); }",
+      "void object() { Schema.getGlobalDescribe().get(token(null, 'Swatch__c')); }",
+      "void field() { Schema.SObjectType.Swatch__c.fields.getMap().get(token(null, 'Red__c')); }",
+      "void both() { Schema.getGlobalDescribe().get(token(null, 'Swatch__c')).getDescribe().fields.getMap().get('Red__c');",
+      "    Schema.getGlobalDescribe().get(UserInfo.getName() == null ? 'Swatch__c' : 'Tile__c').getDescribe().fields",
+      "        .getMap().get(token(null, 'Red__c')); }",
+      "void type() { Type.forName(token(null, 'Sorter')); }",
+      // The word stays what it is where the text is handed on, changed or kept in a list.
+      'static String outer(String name) { return token(null, name); }',
+      "void on(Swatch__c s) { s.get(outer('Red__c')); }",
+      "void cut(Swatch__c s) { s.get(token(null, 'Red__c').removeStart('nu')); }",
+      "void joined(Swatch__c s) { s.get(String.join(new List<String>{ token(null, 'Red__c') }, ',')); }",
+      'List<String> kept = new List<String>();',
+      'void keep(String prefix, String name) { kept.add(prefix + name); }',
+      "void fill() { keep(null, 'Red__c'); }",
+      'void each(Swatch__c s) { for (String name : kept) s.get(name); }',
+      "void set() { Schema.SObjectType.Swatch__c.fieldSets.getMap().get(token(null, 'Shown')); }",
+      // Of a text of which more is not known, that is said.
+      'void more(Swatch__c s) { s.get(token(null, UserInfo.getName())); }',
+      "void inquery() { Database.query('SELECT ' + token(null, UserInfo.getName()) + '__c FROM Swatch__c'); }",
+    ];
+    expect(fieldsRead(members)).toEqual({ more: [NOT_KNOWN], inquery: [NOT_KNOWN] });
+    expect(analysisOf(reader, members).issues).toEqual([]);
+  });
+
+  it('is an item that a list of the method does not get', () => {
+    expect(
+      fieldsRead([
+        'List<String> parts = new List<String>();',
+        'void add(String part) { parts.add(part); }',
+        "void fill() { add('SELECT Red__c FROM Swatch__c WHERE Grey__c = 1'); add(null); add('ORDER BY Blue__c'); }",
+        "void run() { Database.query(String.join(parts, ' ')); }",
+      ]),
+    ).toEqual({ run: ['blue', 'grey', 'red'] });
+    // Beside more of the same item it is a part of the item, and the item before it stays as it is.
+    expect(
+      fieldsRead([
+        "void two(Swatch__c s, String a, String b) { for (String f : new List<String>{ a, b + 'Blue__c' }) s.get(f); }",
+        "void go(Swatch__c s) { two(s, 'Red__c', null); }",
+      ]),
+    ).toEqual({ go: ['red'] });
+  });
+
+  it('is a later value of a list of values, also where it is not known', () => {
+    const members = [
+      "void one(String f, String v) { Database.query('SELECT ' + f + ' FROM Swatch__c WHERE Blue__c IN (\\'a, (b\\', ' + v",
+      "    + ')'); }",
+      "void ofnull() { one('Red__c', null); }",
+      "void ofname() { one('Green__c', UserInfo.getName()); }",
+    ];
+    expect(fieldsRead(members)).toEqual({ one: ['blue'], ofnull: ['red'], ofname: ['green'] });
+  });
+
+  it('is said with the text where that is no query for another reason', () => {
+    const members = [
+      "void list(String f, String v) { Database.query(f + ', Blue__c ' + v); }",
+      "void oflist() { list('Red__c', null); }",
+    ];
+    expect(fieldsRead(members)).toEqual({});
+    const said = analysisOf(reader, members).issues;
+    expect(said.map(({ code, componentKey }) => [code, componentKey])).toEqual([
+      ['PATH_NOT_FOLLOWED', 'ApexClass:sorter#method:oflist()'],
+    ]);
+    // Every character of the text is known, and it is said where it starts.
+    expect(said.map(({ message }) => message)).toEqual([expect.not.stringContaining('only in part')]);
+    expect(said.map(({ details }) => details?.['column'])).toEqual(["void oflist() { list('R".length]);
+  });
+
+  it('is said not to be known where another call gives a text that is not', () => {
+    expect(
+      fieldsRead([
+        "void two(String a, String b) { Database.query('SELECT ' + a + ', ' + b + ' FROM Swatch__c'); }",
+        "void none() { two(null, 'Red__c'); }",
+        "void some() { two(UserInfo.getName(), 'Red__c'); }",
+      ]),
+    ).toEqual({ none: ['red'], some: [NOT_KNOWN, 'red'] });
+  });
+
+  it('is an argument of String.format as well', () => {
+    const format = (value: string): string =>
+      `String.format('SELECT {0}, {1}, Blue__c FROM Swatch__c WHERE Grey__c = {1}', new List<String>{ 'Red__c', ${value} })`;
+    expect(
+      fieldsRead([
+        `void written() { Database.query(${format('null')}); }`,
+        `void handed(String v) { Database.query(${format('v')}); }`,
+        'void go() { handed(null); }',
+      ]),
+    ).toEqual({ written: ['blue', 'grey', 'red'], handed: ['blue', 'grey', 'red'] });
+  });
+});
+
 describe('a map of texts to lists that a variable of a class holds', () => {
   it('holds the keys that another variable holds, and gives a call nothing for a key that no code gives a list', () => {
     expect(

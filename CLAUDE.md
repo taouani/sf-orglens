@@ -275,7 +275,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   type the resolver does not find is of a class of the snapshot only where one extends or implements a type of that name
   or has that name (decision record 0156). A text that a method makes or gives back in a way of a condition on a
   `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`,
-  `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of values whose conditions
+  `equalsIgnoreCase`, a `when` of a `switch`, or `null` in place of the text, also as `String.isEmpty` and
+  `String.isNotBlank` ask for it (decision record 0242), remembers the condition, a text is not built of values whose conditions
   rule each other out, and a call reads such a text unless an argument that is every text it can be, a literal text,
   `null` or such a constant, rules the conditions out. A variable does only where it is declared with such a value and
   never assigned again (decision record 0230), since any other can be `null` or a text a loop builds, and a `catch` runs
@@ -287,6 +288,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   does with it, in whose text the flag stands as a part that is not known. A call into a method of a group that calls
   each other rules out no way of it (decision record 0173). Such a group is worked out again once it is found, in an
   order of its own, and a method that is met only then and calls back joins it (`workAgain`, decision record 0230).
+  Where a call gives `null` for a part of a longer text, the word `null` stands there (`none` of a piece), of which
+  nothing is said: a name that holds it is none, and the names beside it are read. An item that is `null` is none of a
+  list (decision record 0242).
   `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A

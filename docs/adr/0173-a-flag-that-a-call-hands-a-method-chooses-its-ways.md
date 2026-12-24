@@ -10,6 +10,8 @@
   call into a method of a group that calls each other rules out no way, also of a text; and
   [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2: a call reads a use of a method again also
   with the flag it hands a parameter of the type `Boolean`, which chooses the ways of the use and stands in no text
+- Changed by: [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md), in rule 1: a
+  comparison of the flag with `null` is a condition too
 
 ## Context
 

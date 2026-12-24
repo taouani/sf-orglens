@@ -26,7 +26,10 @@
   [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in rule 4: a member that is reported reads a use
   of a method again only in the ways that its own calls take; and
   [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in rule 5: the text also keeps that
-  a parameter is one of the values that either way takes
+  a parameter is one of the values that either way takes; and
+  [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md), in rules 1 and 4: a comparison with
+  `null` is a condition too, and so are `String.isEmpty` and `String.isBlank`, and a call that gives `null` takes the way
+  for it
 
 ## Context
 
