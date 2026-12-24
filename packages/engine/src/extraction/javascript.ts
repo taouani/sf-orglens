@@ -298,7 +298,7 @@ function tokens(text: string, comments?: { start: number; end: number }[]): () =
 
   return () => {
     const token = read();
-    afterDot = token !== null && token.kind === 'punctuator' && token.text === '.';
+    afterDot = token?.kind === 'punctuator' && token.text === '.';
     return token;
   };
 }
@@ -405,7 +405,7 @@ export function readModule(text: string): ModuleReading {
         else unread.push({ what: 'clause', start: statement });
         continue;
       }
-      const property = previous !== null && previous.kind === 'punctuator' && previous.text === '.';
+      const property = previous?.kind === 'punctuator' && previous.text === '.';
       if (kind === 'name' && (value === 'import' || value === 'export') && !property) {
         state = value;
         clauseOf = value;
