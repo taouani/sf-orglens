@@ -2284,7 +2284,7 @@ function notActiveSaid(
   version: number,
   found: ReturnType<typeof activeVersionIn> | null,
 ): string {
-  if (found !== null && found.content === null && found.states.length > 0) {
+  if (found?.content === null && found.states.length > 0) {
     return `What came back is ${found.states.join(' and ')}.`;
   }
   // A remark of Salesforce names the member it is about. The one about this flow is given, if there is one.
