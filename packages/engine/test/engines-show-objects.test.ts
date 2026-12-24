@@ -330,6 +330,28 @@ describe('what is inside a record of a custom metadata type', () => {
   });
 });
 
+describe('a field whose name says that it is a secret', () => {
+  it('is shown without its default value, alone and in the list of its object', () => {
+    const whole = 'objects/Stall__c.object';
+    const text = xml(
+      'CustomObject',
+      '<fields><fullName>Api_Token__c</fullName><defaultValue>&quot;abc123&quot;</defaultValue><type>Text</type></fields>',
+      '<fields><fullName>Password_Age__c</fullName><defaultValue>90</defaultValue><type>Number</type></fields>',
+    );
+    const parts = [
+      held('CustomField:Stall__c.Api_Token__c', whole),
+      held('CustomField:Stall__c.Password_Age__c', whole),
+    ];
+    const files = snapshot({ [whole]: text }, parts);
+    const list = showComponent(held('CustomObject:Stall__c', whole), files, null).sections[0]?.items;
+    expect(list?.map(({ attributes }) => attributes['defaultValue'])).toEqual(['[REDACTED]', '90']);
+    expect(parts.map((part) => showComponent(part, files, null).attributes['defaultValue'])).toEqual([
+      '[REDACTED]',
+      '90',
+    ]);
+  });
+});
+
 describe('what is inside a record type and a field set', () => {
   it('keeps what an entry says beside the facts of a view', () => {
     const type = show(

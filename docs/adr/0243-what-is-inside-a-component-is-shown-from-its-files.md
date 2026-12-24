@@ -64,11 +64,11 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    files of the others, which are not shown.
 
 8. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
-   that stands beside it, as in a record of a custom metadata type, in a field update or in the input of an action. The
-   rule is that of the log (`core/redact.ts`), without the suffix of a custom name and a number at its end. A number, `true`, `false` and the name of a resource of a
-   flow are not masked, and neither are formulas, text templates and custom labels, which are mostly messages. It is a
-   help and no protection: a secret under a harmless name is shown, and the files of a
-   snapshot hold every value as Salesforce handed it out.
+   that stands beside it, as in a record of a custom metadata type, in a field update, in the input of an action or for
+   the default value of a field. The rule is that of the log (`core/redact.ts`), without the suffix of a custom name and
+   a number at its end. A number, `true`, `false` and the name of a resource of a flow are not masked, and neither are
+   formulas, text templates and custom labels, which are mostly messages. It is a help and no protection: a secret under
+   a harmless name is shown, and the files of a snapshot hold every value as Salesforce handed it out.
 
 9. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component has
    no section of is the new error `SECTION_UNKNOWN` with the exit code `2`, which names those it has: a list that is

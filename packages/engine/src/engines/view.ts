@@ -123,12 +123,14 @@ export interface SnapshotContents extends SnapshotFiles {
 /**
  * The elements whose text names what the value beside them is of, with the elements such a value stands in: a field of
  * a record, of a field update and of a quick action, a variable, a constant and an input of a flow, what an assignment
- * of a flow sets, and a parameter of a named credential.
+ * of a flow sets, a parameter of a named credential, and a field, of an object or of a screen, with its default value.
  */
 const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
   ['assignToReference', 'value'],
   ['field', 'literalValue'],
   ['field', 'value'],
+  ['fullName', 'defaultValue'],
+  ['name', 'defaultValue'],
   ['name', 'value'],
   ['parameterName', 'parameterValue'],
 ];
@@ -237,8 +239,8 @@ export class Facts {
     return childrenOf(this.element, name).map((one) => this.of(one));
   }
 
-  text(name: string, secret = false): string | null {
-    return this.read(name, (value) => shownText(value, secret || this.masks(name)));
+  text(name: string): string | null {
+    return this.read(name, (value) => shownText(value, this.masks(name)));
   }
 
   /** The text of the one element of a name, which stays with what the element says beside what was read of it. */
