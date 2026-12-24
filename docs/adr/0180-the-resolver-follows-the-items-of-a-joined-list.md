@@ -19,7 +19,9 @@
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 3: a loop is read again where a later
   round finds more items in a list; and
   [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in its last consequence but one: a
-  list that a variable of a class keeps is followed
+  list that a variable of a class keeps is followed; and
+  [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md), in points 3 and 4: an item that is `null` is no
+  item of a list
 
 ## Context
 

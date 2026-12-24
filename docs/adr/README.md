@@ -254,6 +254,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)    | The keys of a map of lists are texts, and each goes with its own list                                                    | Accepted                                                               |            |
 | [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md)                | A name in a map of fields of no known object is said not to be followed                                                  | Accepted                                                               |            |
 | [0241](0241-a-session-that-is-bound-to-a-key.md)                                    | A session that is bound to a key is sent with a proof                                                                    | Accepted                                                               |            |
+| [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md)       | Null leaves a list its other items and a text its other parts                                                            | Accepted                                                               |
 
 ## Writing a record
 

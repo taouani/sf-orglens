@@ -301,6 +301,8 @@ describe('the address of a request of Apex', () => {
         'void four(String x) { to(x); }',
         "void five() { to('https://example.com'); }",
         "void six() { named('Missing', '/b'); }",
+        // A path that is `null` leaves the name as it is (decision record 0242).
+        "void seven() { named('Billing', null); }",
       ),
     );
     source.apexClass('E', body('E', "void far() { D.open('callout:ns__Packed/d'); }"));
@@ -311,6 +313,7 @@ describe('the address of a request of Apex', () => {
     expect(said(analysis).sort()).toEqual([
       'method:far() E.cls:2:34 NamedCredential:ns__packed [ns__Packed] probable resolved built',
       'method:one() D.cls:5:30 NamedCredential:billing [Billing] probable resolved built',
+      'method:seven() D.cls:11:27 NamedCredential:billing [Billing] probable resolved built',
       'method:six() D.cls:10:25 null [Missing] probable unresolved built',
       'method:three() D.cls:7:34 NamedCredential:billing [Billing] probable resolved built',
       'method:two() D.cls:6:25 NamedCredential:billing [Billing] probable resolved built',

@@ -44,6 +44,12 @@ export interface Condition {
 }
 
 /**
+ * What stands among the values of a condition for `null`, which is no text (decision record 0242): `x == null` holds
+ * where the parameter is it, and a comparison with a text does not. No text of Apex holds this character.
+ */
+export const NO_TEXT = '\u0000';
+
+/**
  * A text of letters, digits and signs of ASCII as a comparison of a query can take it for another: without the case
  * and the white space around it, and with one space for any white space in it. Salesforce compares texts without the
  * case. Whether it tells two texts apart that differ only in white space is not known here, so they are not.
@@ -105,6 +111,11 @@ type Piece = (
       readonly columns?: readonly number[];
       /** Characters that a field of a record of custom metadata holds (decision record 0093). */
       readonly held?: true;
+      /**
+       * The word `null`, which Apex puts into a longer text for a value that is `null` (decision record 0242). A name
+       * that holds it is no name of the org.
+       */
+      readonly none?: true;
       /**
        * The words of a mode among the characters, with the place in the code where the first character of each stands,
        * which a use of a text keeps where a call moves its characters (`marked`).
@@ -227,6 +238,12 @@ export function wordText(at: Pos, word: string): Text {
     { k: 'chars', text: word, at, columns: Array.from({ length: word.length }, (_, index) => at.column + index) },
   ];
 }
+
+/** What stands in a longer text for a value that is `null` (`Piece.none`), at the place where the call gives it. */
+export const noneText = (at: Pos | undefined): Text => [{ k: 'chars', text: 'null', at, none: true }];
+const isNone = (piece: Piece): boolean => piece.k === 'chars' && piece.none === true;
+/** Whether a text is the word alone. */
+const isNull = (text: Text): boolean => text.length === 1 && text.some(isNone);
 
 export const holeText = (at: Pos | undefined, of: HoleOf, param?: number): Text => [
   param === undefined ? { k: 'hole', at, of } : { k: 'hole', at, of, param },
@@ -500,12 +517,13 @@ export function loosened(texts: Texts, all = false): Texts {
       return piece.param !== undefined || piece.arg !== undefined ? piece : { ...piece, at: undefined };
     }
     if (!all && piece.columns !== undefined) return piece;
-    const { text, held, under } = piece;
+    const { text, held, none, under } = piece;
     return {
       k: 'chars',
       text,
       at: undefined,
       ...(held === undefined ? {} : { held }),
+      ...(none === undefined ? {} : { none }),
       ...(under === undefined ? {} : { under }),
     };
   };
@@ -524,8 +542,12 @@ export function appended(list: Texts, item: Texts): Texts {
   return joined(list, asItem(item));
 }
 
-/** The texts of an item, each as a list that holds it alone. */
-export const asItem = (item: Texts): Texts => distinct(item).map((text): Text => [ITEM, ...text]);
+/**
+ * The texts of an item, each as a list that holds it alone. An item that is no text, as `null`, is none: the list keeps
+ * its other items (decision record 0242).
+ */
+export const asItem = (item: Texts): Texts =>
+  item.length === 0 ? [[]] : distinct(item).map((text): Text => [ITEM, ...text]);
 
 /**
  * Stands for the ways of a list of names that are not kept since another way holds each of their names (`fullest`,
@@ -959,6 +981,9 @@ function holdsFor(condition: Condition, value: string): boolean {
   return condition.is === same;
 }
 
+/** Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`). */
+const holdsForNull = (condition: Condition): boolean => condition.is === condition.values.includes(NO_TEXT);
+
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];
 
@@ -1089,7 +1114,15 @@ function toldApart(texts: readonly Text[], cut = false): Texts {
   // A value of more pieces than are followed is cut too.
   const whole = !cut && !longerThan(seen.values(), MOST_PIECES);
   if (whole && seen.size <= MOST_TEXTS) return [...seen.values()];
-  const listed = seen.size > MOST_LISTS ? seen : fullest(seen, keyIn);
+  let listed: ReadonlyMap<string, Text> = seen.size > MOST_LISTS ? seen : fullest(seen, keyIn);
+  // `if (a != null) names.add('Red__c')` for each of several parameters makes a way of the list for each of them that a
+  // call can give: they are one again without the conditions that say so (decision record 0242).
+  if (
+    listed.size > MOST_TEXTS &&
+    listed.size <= MOST_LISTS &&
+    [...listed.values()].some((text) => holdsOne(text, isOfNull))
+  )
+    listed = fullest(new Map([...listed].map(([key, text]) => [key, textWithout(text, isOfNull)])), keyIn);
   if (whole && listed.size <= MOST_TEXTS)
     return listed.size < seen.size ? [...listed.values(), FEWER] : [...listed.values()];
   // The form of each text, and how many texts are of each form, in the order of the texts.
@@ -1477,17 +1510,23 @@ export function ofEveryRound(texts: Texts, from: number): Texts {
 
 /** The texts without the conditions that are `own`. */
 function without(texts: Texts, own: (condition: Condition) => boolean): Texts {
-  if (!texts.some((text) => text.some((piece) => piece.under?.some(own) === true))) return texts;
-  return distinct(
-    texts.map((text) =>
-      text.map((piece) => {
-        if (piece.under?.some(own) !== true) return piece;
-        const kept = piece.under.filter((condition) => !own(condition));
-        const rest = unconditioned(piece);
-        return kept.length === 0 ? rest : { ...rest, under: kept };
-      }),
-    ),
-  );
+  if (!texts.some((text) => holdsOne(text, own))) return texts;
+  return distinct(texts.map((text) => textWithout(text, own)));
+}
+
+/** Whether a piece of a text is made under a condition that is one of `own`. */
+const holdsOne = (text: Text, own: (condition: Condition) => boolean): boolean =>
+  text.some((piece) => piece.under?.some(own) === true);
+
+/** A text without the conditions that are `own`. */
+function textWithout(text: Text, own: (condition: Condition) => boolean): Text {
+  if (!holdsOne(text, own)) return text;
+  return text.map((piece) => {
+    if (piece.under?.some(own) !== true) return piece;
+    const kept = piece.under.filter((condition) => !own(condition));
+    const rest = unconditioned(piece);
+    return kept.length === 0 ? rest : { ...rest, under: kept };
+  });
 }
 
 /** The texts of a value that is one of several. */
@@ -1496,6 +1535,27 @@ export function either(all: readonly Texts[]): Texts {
   // A value that every way leaves as it was is that value: it is not told apart again (decision record 0220).
   if (first !== undefined && TOLD_APART.has(first) && all.every((one) => one === first)) return first;
   return distinct(all.flat());
+}
+
+/** Whether a condition on a parameter says whether it is `null` (decision record 0242). */
+const isOfNull = (condition: Condition): boolean => condition.record !== true && condition.values.includes(NO_TEXT);
+
+/** The conditions of a way beside one that gives `null` (`eitherUnder`): those that say nothing of `null`. */
+const besideNull = (conditions: readonly Condition[]): readonly Condition[] =>
+  conditions.some(isOfNull) ? conditions.filter((condition) => !isOfNull(condition)) : conditions;
+
+/** The texts without the conditions that say whether a parameter is `null`. */
+export const withoutNull = (texts: Texts): Texts => without(texts, isOfNull);
+
+/**
+ * The texts of a value that is one of several, each made under the conditions of its way (decision record 0170). A way
+ * that gives `null` leaves no text, so where a call gives `null`, nothing would be left of what the code makes of the
+ * value and of others, and the names of the others would be lost. Beside such a way, the others keep no condition that
+ * says whether a parameter is `null` (decision record 0242).
+ */
+export function eitherUnder(ways: readonly { readonly texts: Texts; readonly under: readonly Condition[] }[]): Texts {
+  const hasNull = ways.some((way) => way.texts.length === 0);
+  return either(ways.map((way) => under(way.texts, hasNull ? besideNull(way.under) : way.under)));
 }
 
 /** Whether some texts of a value are left out. */
@@ -1609,7 +1669,9 @@ function usedWith(
     // What a change takes from the text a call gives, once the list of a variable of the class gives less than the change
     // takes away, is for the call to say: it is not known there because of what the call gives.
     const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
-    const how = `${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
+    // A value that is `null` leaves the rest of the text as it is: Apex puts the word in its place (decision record 0242).
+    const isPart = from?.length === 0 && spread === undefined && text.length > 1;
+    const how = `${String(isPart)} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
@@ -1617,7 +1679,11 @@ function usedWith(
     const made =
       from === undefined
         ? [holeText(at, piece.of)]
-        : madeLater(spreadOf(from, spread), changed, edge === undefined ? undefined : places[edge]);
+        : madeLater(
+            isPart ? [noneText(undefined)] : spreadOf(from, spread),
+            changed,
+            edge === undefined ? undefined : places[edge],
+          );
     const fill = from === undefined || spread === 'list' ? made : givenAt(made, place, at);
     given.set(from, (given.get(from) ?? new Map<string, Texts>()).set(how, fill));
     return fill;
@@ -1674,6 +1740,14 @@ function usedWith(
       const fill = fillAt(piece);
       if (fill === null) return undefined;
       fills.push(fill);
+    }
+    // An item of a list that is `null` is none, as where the method itself puts it into the list (`asItem`).
+    for (const index of text.keys()) {
+      const fill = fills[index + 1];
+      if (!isItem(text[index]) || fill?.length !== 1 || !fill.every(isNull)) continue;
+      if (text[index + 2] !== undefined && !isItem(text[index + 2])) continue;
+      fills[index] = [[]];
+      fills[index + 1] = [[]];
     }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
     return { text, fills, under: fits.under, makes };
@@ -1789,6 +1863,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
         ? {
             ...{ k: 'chars', text: piece.text, at },
             ...(piece.held === undefined ? {} : { held: piece.held }),
+            ...(piece.none === undefined ? {} : { none: piece.none }),
             ...(piece.marks === undefined ? {} : { marks: piece.marks }),
           }
         : isItem(piece)
@@ -1859,9 +1934,9 @@ function fitting(
     const of = shown[param] === 'handed' ? handedOn(given) : undefined;
     // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record.
     const lacking = all.some((condition) => condition.asked === true && !condition.is);
-    // A call that gives `null`, and no text, gives none of the values.
+    // A call that gives `null` gives no text, and `null` is one of the values only where the method asks for it.
     if (given.length === 0) {
-      if (lacking || (sure && all.some((condition) => condition.is))) return null;
+      if (lacking || (sure && !all.every(holdsForNull))) return null;
       continue;
     }
     if (lacking && !sure && of === undefined) return null;
@@ -1932,6 +2007,7 @@ function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece
       at,
       ...(columns === undefined ? {} : { columns }),
       ...(piece.held === undefined ? {} : { held: piece.held }),
+      ...(piece.none === undefined ? {} : { none: piece.none }),
       ...(piece.under === undefined ? {} : { under: piece.under }),
     },
   ];
@@ -2176,7 +2252,8 @@ export function formatted(format: Text, items: readonly (Texts | undefined)[] | 
       if (item !== null) {
         add([slice(piece, from, index)]);
         const given = items?.[Number(item[1])];
-        add(given ?? [holeText(placeIn(piece, index) ?? at, 'text')]);
+        const place = placeIn(piece, index) ?? at;
+        add(given?.length === 0 ? [noneText(place)] : (given ?? [holeText(place, 'text')]));
         index += item[0].length;
         from = index;
         continue;
@@ -2200,11 +2277,14 @@ const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
  * What a text that should be one name is: the name, where its characters are known and are one name, or the place
  * of what is not known in it, or of its first character where they are no name.
  */
-export function nameIn(text: Text): { readonly name: NameInText } | { readonly unknown: Pos | undefined } {
+export function nameIn(
+  text: Text,
+): { readonly name: NameInText } | { readonly unknown: Pos | undefined; readonly none?: true } {
   const whole = known(text);
   // An empty piece of characters, which a call that gives an empty text leaves, stands nowhere in the name.
   const first = text.find((piece) => piece.k !== 'chars' || piece.text !== '') ?? text[0];
   const start = first === undefined ? undefined : first.k === 'chars' ? placeIn(first, 0) : first.at;
+  if (whole !== undefined && text.some(isNone)) return { unknown: start, none: true };
   if (whole !== undefined && NAME.test(whole)) return { name: { text: whole, at: start } };
   const hole = text.find((piece) => piece.k === 'hole');
   return { unknown: hole?.at ?? start };
@@ -2239,6 +2319,11 @@ export function credentialIn(
       }
       return null;
     }
+    // A value that is `null` ends the name as a part that is not known does, and is none itself.
+    if (isNone(piece)) {
+      if (name !== '') break;
+      return null;
+    }
     // What the piece gives of `callout:`, and after it of the name. A piece that ends within `callout:` gives none.
     const missing = CALLOUT.length - begins.length;
     begins += piece.text.slice(0, missing);
@@ -2267,6 +2352,8 @@ interface Filled {
   readonly others: boolean;
   /** It is a parameter of the member that is read, which its calls give. */
   readonly given: boolean;
+  /** It stands for a value that is `null` (decision record 0242): it names nothing, and nothing is said of it. */
+  readonly none: boolean;
 }
 
 export interface Composed {
@@ -2327,8 +2414,12 @@ const NEEDS_MORE: ReadonlySet<string> = new Set([
   ':',
   '.',
 ]);
+/** The text ends in a list of values after `IN`, `INCLUDES` or `EXCLUDES`, after a comma, and in no query there. */
+const VALUES_BEFORE = /\b(?:in|includes|excludes)\s*\((?!\s*select\b)(?:[^()']|'(?:[^'\\]|\\.)*')*,\s*$/i;
 /** The last clause of a query is its `ORDER BY`, and its last item ends in a name or a bracket. */
 const ORDERED = /\border\s+by\s+(?:(?!\b(?:limit|offset|for|where|from|select)\b)[^)])*[A-Za-z0-9_)]\s+$/i;
+/** The query ends in the name of its object, or in a name of `ORDER BY` or `GROUP BY`. */
+const NAME_ENDS = /\b(?:from|by)\s+(?:[A-Za-z_][\w.]*\s*,\s*)*[A-Za-z_][\w.]*$/i;
 /** The last clause of a query is its select list, and it ends in a name. */
 const SELECTED = /\bselect\s+(?:(?!\bfrom\b).)*[A-Za-z0-9]$/i;
 
@@ -2344,7 +2435,7 @@ const SELECTED = /\bselect\s+(?:(?!\bfrom\b).)*[A-Za-z0-9]$/i;
  * alias.
  */
 function fillerOf(
-  piece: Extract<Piece, { k: 'hole' }>,
+  of: HoleOf,
   where: { readonly quoted: boolean; readonly braced: boolean },
   before: string,
   after: string,
@@ -2366,13 +2457,15 @@ function fillerOf(
     if (atEnd && !NEEDS_MORE.has(word)) return { filler: '', named: true };
     return { filler: name, named: true };
   }
-  if (piece.of === 'number' || NUMBER_AFTER.has(word)) return value('0');
-  if (piece.of === 'boolean') return value('true');
-  if (piece.of === 'date') return value('2000-01-01');
-  if (piece.of === 'datetime') return value('2000-01-01T00:00:00Z');
+  if (of === 'number' || NUMBER_AFTER.has(word)) return value('0');
+  if (of === 'boolean') return value('true');
+  if (of === 'date') return value('2000-01-01');
+  if (of === 'datetime') return value('2000-01-01T00:00:00Z');
   if (VALUE_AFTER.has(word)) return value('null');
   if (LIST_AFTER.has(word)) return value(next === 'fields' ? 'ALL' : '(null)');
   if (word === '(' && LIST_AFTER.has(lastWord(before.trimEnd().slice(0, -1)))) return value('null');
+  // The next value of such a list, as in `IN ('a', ` (decision record 0242).
+  if (word === ',' && VALUES_BEFORE.test(before)) return value('null');
   if (word === 'with') return value('SECURITY_ENFORCED');
   if (word === 'scope') return value('Everything');
   if (word === 'find') return value("'x'");
@@ -2407,7 +2500,7 @@ export function composed(text: Text): Composed {
   // A backslash in the braces takes the next character as it is.
   let escaping = false;
   text.forEach((piece, index) => {
-    if (piece.k === 'chars') {
+    if (piece.k === 'chars' && !isNone(piece)) {
       for (const mark of piece.marks ?? []) marks.set(source.length + mark.index, mark);
       for (let at = 0; at < piece.text.length; at += 1) {
         const char = piece.text.charAt(at);
@@ -2432,24 +2525,30 @@ export function composed(text: Text): Composed {
     // The characters up to the next part that is not known, after those that follow this one at once.
     let after = '';
     for (const next of text.slice(index + 1)) {
-      if (next.k === 'chars') after += next.text;
+      if (next.k === 'chars' && !isNone(next)) after += next.text;
       else if (after !== '') break;
     }
-    const { filler, named } = fillerOf(
-      piece,
-      { quoted, braced },
-      source,
-      after,
-      `zzOrgLensHole${String(filled.length)}`,
-    );
+    const none = isNone(piece);
+    const isBehindName = none && (SELECTED.test(source) || NAME_ENDS.test(source));
+    // The word `null` right behind a name makes another name of it, which is none (decision record 0242).
+    const { filler, named } = isBehindName
+      ? { filler: 'null', named: true }
+      : fillerOf(
+          piece.k === 'hole' ? piece.of : 'text',
+          { quoted, braced },
+          source,
+          after,
+          `zzOrgLensHole${String(filled.length)}`,
+        );
     filled.push({
       start: source.length,
       end: source.length + filler.length,
       at: piece.at,
       quoted,
       named,
-      others: piece.others === true,
-      given: piece.arg !== undefined || piece.param !== undefined,
+      others: piece.k === 'hole' && piece.others === true,
+      given: piece.k === 'hole' && (piece.arg !== undefined || piece.param !== undefined),
+      none,
     });
     source += filler;
     places.push(...Array.from({ length: filler.length }, () => piece.at));
