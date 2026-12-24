@@ -410,6 +410,16 @@ export const RULES: readonly VerdictRule[] = [
     why: 'A page layout shows the record it leads to, and Salesforce takes it off the layout.',
     source: RUN_83_LAYOUT,
   },
+  // A record type: it lists, for a picklist field, the values its records may have (decision record 0236).
+  {
+    change: 'delete',
+    from: 'RecordType',
+    via: 'listed-field',
+    to: null,
+    verdict: 'reached',
+    why: 'A record type lists the values of the field it allows, and Salesforce takes that list out of the record type.',
+    source: GOES_ALONG,
+  },
   // Permissions: the entry that names the component goes with it.
   ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
     change: 'delete',
@@ -646,18 +656,19 @@ const BEHIND_REMOVED: Judgement = {
 };
 
 /**
- * The verdict of a component that is found through another one, which a reference of the kind `kind` names: a
- * component nearer to the change, with the verdict `nearer`. The reference of the result names that component, so the
- * sentence does not.
+ * The verdict of a component that is found through another one, which a reference of the kind `kind` names in the way
+ * `via`: a component nearer to the change, with the verdict `nearer`. The reference of the result names that component,
+ * so the sentence does not.
  *
  * - Where Salesforce refuses the change because of the nearer one, the change is not made, so this one is `reached`.
  * - Where the nearer one still works, so does this one: `reached`.
- * - Where the nearer one breaks, this one breaks where it runs it (`calls`), and no rule says otherwise.
+ * - Where the nearer one breaks, this one breaks where it runs it (`calls`), and where its markup holds it as a tag
+ *   (decision record 0236): what it shows holds the part that fails. Otherwise no rule says.
  * - Where no rule says for the nearer one, none says for this one.
  * - Where the change set takes the nearer one away as well, this one is `reached`: the answer about that removal
  *   judges it.
  */
-export function judgeChain(nearer: Judgement, kind: Reference['kind']): Judgement {
+export function judgeChain(nearer: Judgement, kind: Reference['kind'], via: string | null = null): Judgement {
   if (nearer === REMOVED_AS_WELL) return BEHIND_REMOVED;
   switch (nearer.verdict) {
     case 'refused':
@@ -665,8 +676,9 @@ export function judgeChain(nearer: Judgement, kind: Reference['kind']): Judgemen
     case 'reached':
       return { verdict: 'reached', why: 'What it refers to still works.' };
     case 'breaks':
-      return kind === 'calls'
-        ? { verdict: 'breaks', why: 'What it runs breaks.' }
+      if (kind === 'calls') return { verdict: 'breaks', why: 'What it runs breaks.' };
+      return via === 'tag'
+        ? { verdict: 'breaks', why: 'Its markup holds a component that breaks.' }
         : { verdict: 'unknown', why: 'What it refers to breaks, and no rule says what that does to it.' };
     case 'unknown':
       return { verdict: 'unknown', why: 'No rule says what the change does to what it refers to.' };
@@ -677,13 +689,15 @@ export function judgeChain(nearer: Judgement, kind: Reference['kind']): Judgemen
 interface Judged {
   readonly key: ComponentKey;
   readonly depth: number;
-  readonly reference: { readonly from: ComponentKey; readonly to: ComponentKey; readonly kind: Reference['kind'] };
+  readonly reference: Way & { readonly from: ComponentKey };
 }
 
 /** A way by which the walk found a result: a reference of it to a component of the level before or of the start. */
 interface Way {
   readonly to: ComponentKey;
   readonly kind: Reference['kind'];
+  /** How the reference names it (`attrs.via`). */
+  readonly via?: string | null;
 }
 
 /**
@@ -777,7 +791,7 @@ export function judgeResults(
           : [SECOND_COMMIT[naming]]),
         ...ways.flatMap((way) => {
           const nearer = judged.get(way.to) ?? (brought.has(way.to) ? RUNS_IT : undefined);
-          return nearer === undefined ? [] : [judgeChain(nearer, way.kind)];
+          return nearer === undefined ? [] : [judgeChain(nearer, way.kind, way.via)];
         }),
         ...(part === undefined ? [] : [part]),
         ...[below.get(result.key)].filter((one) => one !== undefined),

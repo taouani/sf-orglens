@@ -6,6 +6,8 @@ The answer is not complete: 3 types are not analysed yet, and 4 types are read o
 Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 27 still work.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The direct ones, by type: 5 ApexClass with 5 members, 1 CustomField, 1 EmailTemplate, 1 FieldSet, 3 Flow with 6 elements, 1 Layout, 1 LightningComponentBundle, 1 Profile, 1 WorkflowOutboundMessage, 1 WorkflowRule, 1 WorkflowTask.
+The table is sorted by verdict, the strongest first, then by depth and then by component.
 
 VERDICT  DEPTH  COMPONENT                                                                          CONFIDENCE  KIND        REFERS TO                                                           WHERE
 refused  1      ApexClass:invoiceaccess                                                            confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/classes/InvoiceAccess.cls:13

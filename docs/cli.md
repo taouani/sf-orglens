@@ -1719,12 +1719,14 @@ components.
 ```
 $ orglens impact Invoice__c.Amount__c
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "repo".
-The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-89 components refer to it, 65 of them directly.
+106 components refer to it, 76 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The direct ones, by type: 16 ApexClass with 25 members, 1 AuraDefinitionBundle, 3 CustomField, 1 CustomMetadata, 1 EmailTemplate, 1 FieldSet, 4 Flow with 10 elements, 1 Layout, 1 LightningComponentBundle, 2 PermissionSet, 1 Profile, 1 QuickAction, 1 ReportType, 4 ValidationRule, 1 WorkflowOutboundMessage, 2 WorkflowRule.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                               TEST  CONFIDENCE  KIND    REFERS TO                         WHERE
 1      ApexClass:accountinvoices                               no    confirmed   reads   CustomField:invoice__c.amount__c  force-app/…/AccountInvoices.cls:23
@@ -1741,11 +1743,14 @@ DEPTH  COMPONENT                                               TEST  CONFIDENCE 
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          in part
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
+CustomTab                 1       1          no
 ExternalCredential        1       1          no
+FlexiPage                 1       1          no
 LightningComponentBundle  2       2          in part
-Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, …
+Of a Visualforce component, the merge fields and every element after the first are not read. …
 
 5 warnings of the analysis bear on the answer: …
 ```
@@ -1805,6 +1810,12 @@ type is neither in the snapshot nor known to OrgLens by name is not found by its
 
 - One line per component that refers to the component, at any distance. `DEPTH` is the number of references
   between the two, on the shortest chain. A component is in the answer once, however many chains lead to it.
+- The lines are sorted by `DEPTH` and then by component, which begins with its type. With `--change`, they are sorted by
+  `VERDICT` first, the strongest first: `refused`, `breaks`, `unknown`, `reached`. So the components of one type can
+  stand far from each other. A line above the table says how it is sorted, and where the components it lists at a depth
+  of 1 are of more than one type, the line before it says how many are of each. The members of a class and the elements
+  of a flow are counted apart from their class and their flow. With `--limit`, those numbers are of the results it
+  lists. The JSON output has no such count: each result says its type (`type`) and its depth.
 - `REFERS TO` and `WHERE` are the reference the component is found by: what the component of the line itself
   refers to, and the file and line where it does. For a depth of 2 and more, `REFERS TO` is another line of the
   answer, one reference nearer, and that line shows the next reference of the chain.
@@ -1953,20 +1964,26 @@ the answer says whether it is complete, and if not, why. Below the results it na
 - for `--outgoing`, how many components of the answer the snapshot does not hold, such as a standard field or a
   component of a package. What such a component refers to is not known;
 - for what refers to a component, in a snapshot of an org: the components that Salesforce reports to refer to a
-  component of the answer and that the org did not list, such as an email template of a folder the listing of the org
-  does not go through. The snapshot does not hold such a component, so nothing of it was read. It is no result: it has
-  no verdict, `--fail-on` does not count it, no walk goes on from it, and Salesforce may report only a part of what it
-  refers to. The table names each once, by the type and the name the Dependency API writes, with the first component
-  of the answer it refers to, and the first 50 of them: `--json` has every pair. Two of one type and one name, such as
-  two templates in two folders, are one line. What it refers to is the component asked about, a component that holds
-  it, such as the class of a method, or a result, also one that `--limit` or a package that is left out keeps out of
-  the results. With `--depth`, one that refers only to results of the last depth is beyond the depth, as a component
-  the snapshot holds would be: it is not named, and the answer says that references lead further. An answer that names one
-  says that it may miss something, and the command ends with `5`. Where the reading of the API does not show that it
-  read every row of such components of a type, the answer says that Salesforce may report more of them: that makes it
-  not complete, and does not end the command with `5` (decision record
-  [0226](adr/0226-a-component-the-org-did-not-list-is-named.md)). `access` names no such component. The text and the
-  Markdown of `impact --base --head --in` count them for each change and name none: `--json` has them.
+  component of the answer and that the org did not list, such as an email template in the private folder of a user: the
+  Metadata API hands out the templates of public and shared folders only, [as Gearset
+  writes](https://docs.gearset.com/en/articles/15443316-how-to-deploy-email-templates-with-gearset). Salesforce's own
+  page on the type does not say so, and the test org was not asked. Another reason for a template is a snapshot that a
+  version of OrgLens took which did not ask for the folders of Lightning templates yet (decision record
+  [0227](adr/0227-the-folders-of-lightning-email-templates-have-a-second-name.md)). Where an answer names an email
+  template, a line below the table gives both reasons and what to do for each: look at the template in Salesforce, or
+  move it to a public or shared folder and take a new snapshot, or only take a new one. The snapshot does not hold such
+  a component, so nothing of it was read. It is no result: it has no verdict, `--fail-on` does not count it, no walk
+  goes on from it, and Salesforce may report only a part of what it refers to. The table names each once, by the type
+  and the name the Dependency API writes, with the first component of the answer it refers to, and the first 50 of them:
+  `--json` has every pair. Two of one type and one name, such as two templates in two folders, are one line. What it
+  refers to is the component asked about, a component that holds it, such as the class of a method, or a result, also
+  one that `--limit` or a package that is left out keeps out of the results. With `--depth`, one that refers only to
+  results of the last depth is beyond the depth, as a component the snapshot holds would be: it is not named, and the
+  answer says that references lead further. An answer that names one says that it may miss something, and the command
+  ends with `5`. Where the reading of the API does not show that it read every row of such components of a type, the
+  answer says that Salesforce may report more of them: that makes it not complete, and does not end the command with `5`
+  (decision record [0226](adr/0226-a-component-the-org-did-not-list-is-named.md)). `access` names no such component. The
+  text and the Markdown of `impact --base --head --in` count them for each change and name none: `--json` has them.
 
 An answer is complete only if none of these applies.
 
@@ -2086,7 +2103,7 @@ What is not done, and what a user should know:
   to be analysed. It is complete only where no warning of the analysis bears on it: of the component, of something it
   contains, of a result, or of an element of a flow of the answer.
 - The text output is one table, sorted by depth and then by key, and with `--change` by verdict first. It is not grouped
-  by type or by depth.
+  by type or by depth: only a line above it counts the direct results by type.
 - An answer can be large: a field that much of an org rests on can have tens of thousands of results.
   `--depth` and `--min-confidence` make it smaller, `--limit` lists only the first results, and `--no-calls` leaves
   out of the text what is reached through a call.
@@ -2118,9 +2135,10 @@ What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snaps
 Each component is judged on the delete.
 The answer is not complete: …
 
-94 components refer to it, 69 of them directly.
-Salesforce refuses the delete because of 61 of them. 7 break, 24 still work, and of 2 no rule says what the delete does.
+106 components refer to it, 76 of them directly.
+Salesforce refuses the delete because of 61 of them. 10 break, 33 still work, and of 2 no rule says what the delete does.
 …
+The table is sorted by verdict, the strongest first, then by depth and then by component.
 
 VERDICT  DEPTH  COMPONENT                                            TEST  CONFIDENCE  KIND        REFERS TO                                      WHERE
 refused  1      ApexClass:accountinvoices                            no    confirmed   reads       CustomField:invoice__c.amount__c               force-app/…/AccountInvoices.cls:23
@@ -2137,7 +2155,7 @@ refused  33       Apex names it in code, and Salesforce does not delete what a c
 …
 unknown  1        What it refers to breaks, and no rule says what that does to it.
 …
-reached  11       Salesforce refuses the change because of what this refers to.
+reached  15       Salesforce refuses the change because of what this refers to.
 ```
 
 - **The rules.** A result that refers to the component, or to something it contains, gets its verdict from a table of
@@ -2147,15 +2165,19 @@ reached  11       Salesforce refuses the change because of what this refers to.
   Records [0122](adr/0122-the-verdicts-of-a-change.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
   [0163](adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md),
-  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md) and
-  [0228](adr/0228-page-layouts-are-read.md) list every line with its source. A result that refers in several ways gets
-  the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then `reached`.
+  [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md), [0228](adr/0228-page-layouts-are-read.md)
+  and [0236](adr/0236-a-record-type-loses-the-values-of-a-deleted-field.md) list every line with its source. A result
+  that refers in several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then
+  `reached`.
 - **What is found through another result** gets its verdict from that one, the nearer end of its reference. Behind a
   result Salesforce refuses the change for, the change is not made, so it is `reached`. Behind one that still works, it
-  is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`), and is
-  `unknown` otherwise. Behind one of which no rule says, it is `unknown`. A result shows one reference, the most certain
-  way it was found by. Where its depth found it in more ways, through several results, it gets the strongest verdict
-  of all of them: a method that calls a method Salesforce refuses the delete for and another that breaks `breaks`.
+  is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`) and where its
+  markup holds it as a tag, and is `unknown` otherwise (decision record
+  [0236](adr/0236-a-record-type-loses-the-values-of-a-deleted-field.md)). Behind one of which no rule says, it is
+  `unknown`. A result shows one reference, the most certain way it was found by. Where its depth found it in more ways,
+  through several results, it gets the strongest verdict of all of them: a method that calls a method Salesforce refuses
+  the delete for and another that breaks `breaks`. What is found farther from the component does not count: a component
+  that names a deleted field itself, and also holds one that breaks, is judged by its own reference to the field.
 - **A class, a flow or a constructor** gets the strongest verdict of its own references and ways, of the member,
   element or initialiser it is listed with, and of the members, elements and inner classes it holds that are results
   of its depth or a nearer one.
@@ -2179,7 +2201,7 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   what the test org showed (runs 39, 51, 55 and 83 of "Live org"). A test holds them against what the test org said of
-  the validations of the history of the fixture project in those runs, and no line contradicts it, but 22 of the 64
+  the validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 65
   lines are held by no validation (decision records
   [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md),
   [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md),
@@ -2374,8 +2396,8 @@ breaks, and `--fail-on unknown` also where no rule says. `reached` is no gate.
 ```
 $ orglens impact Invoice__c.Amount__c --change delete --fail-on refused
 …
-94 components refer to it, 69 of them directly.
-Salesforce refuses the delete because of 61 of them. 7 break, 24 still work, and of 2 no rule says what the delete does.
+106 components refer to it, 76 of them directly.
+Salesforce refuses the delete because of 61 of them. 10 break, 33 still work, and of 2 no rule says what the delete does.
 --fail-on refused: 61 results have the verdict refused, so the command ends with 3.
 …
 ```

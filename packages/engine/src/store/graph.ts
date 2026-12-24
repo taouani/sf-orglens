@@ -58,6 +58,8 @@ export interface GraphEdge extends Omit<Reference, 'from' | 'to' | 'attrs'> {
   readonly fromId: number;
   /** `null` for a target that could not be given a key. */
   readonly toId: number | null;
+  /** How it names the target, as `attrs.via` of the reference says. `null` where it says nothing. */
+  readonly via: string | null;
 }
 
 export interface SnapshotGraph {
@@ -229,7 +231,7 @@ const LINKS_FROM = `SELECT ${LINK}
 /** The references with the given versions and numbers. `j` is a list of pairs. */
 const EDGES = `SELECT json_group_array(
          json_array(r.version_id, r.seq, r.target_type, substr(t.key, 1, instr(t.key, ':') - 1), r.raw_name,
-                    r.kind, r.origin, r.resolution, p.path, r.line, r.col)) AS list
+                    r.kind, r.origin, r.resolution, p.path, r.line, r.col, json_extract(r.attrs, '$.via'))) AS list
   FROM json_each(?) j
   CROSS JOIN reference r ON r.version_id = json_extract(j.value, '$[0]') AND r.seq = json_extract(j.value, '$[1]')
   LEFT JOIN component t ON t.id = r.target_id
@@ -340,10 +342,11 @@ type EdgeValues = readonly [
   path: string | null,
   line: number | null,
   col: number | null,
+  via: string | null,
 ];
 
 function edgeOf(link: GraphLink, values: EdgeValues): GraphEdge {
-  const [, , targetType, toType, rawName, kind, origin, resolution, path, line, col] = values;
+  const [, , targetType, toType, rawName, kind, origin, resolution, path, line, col, via] = values;
   return {
     fromId: link.fromId,
     toId: link.toId,
@@ -353,6 +356,7 @@ function edgeOf(link: GraphLink, values: EdgeValues): GraphEdge {
     origin: nameOf(REFERENCE_NAMES.origin, origin),
     confidence: link.confidence,
     resolution: nameOf(REFERENCE_NAMES.resolution, resolution),
+    via,
     ...(path !== null && line !== null
       ? { location: { file: path, line, ...(col === null ? {} : { column: col }) } }
       : {}),

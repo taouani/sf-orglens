@@ -418,7 +418,7 @@ describe('orglens impact', () => {
   it('says in its first lines that the answer is not complete, before the answer', async () => {
     const dir = await fixtureWorkspace();
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
-    expect(lines.slice(0, 8)).toEqual([
+    expect(lines.slice(0, 10)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
       'The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
@@ -426,6 +426,8 @@ describe('orglens impact', () => {
       '5 of them are tests, in 2 test classes, and TEST marks them.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
       'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
+      'The direct ones, by type: 8 ApexClass with 12 members, 2 CustomField, 1 FieldSet, 1 Flow with 1 element, 1 LightningComponentBundle, 1 ReportType.',
+      'The table is sorted by depth and then by component.',
       '',
     ]);
     // Of the warnings of the analysis, a path that ends in a field named Amount__c, the write of records of an object
@@ -472,6 +474,7 @@ describe('orglens impact', () => {
       'The answer is complete: the snapshot holds every component in it, and each was analysed, without an error or a warning.',
       '',
       'It refers to 2 components, directly.',
+      'The table is sorted by depth and then by component.',
       '',
       'DEPTH  COMPONENT                           CONFIDENCE  KIND   REFERRED TO BY                   WHERE',
       `1      CustomField:invoice__c.amount__c    confirmed   reads  CustomField:invoice__c.total__c  force-app/main/default/objects/Invoice__c/fields/Total__c.field-meta.xml:4`,
@@ -499,6 +502,8 @@ describe('orglens impact', () => {
       'The answer is not complete: the snapshot does not hold 1 component of the answer, so what it refers to is not known. The details are below the answer.',
       '',
       'It refers to 20 components, directly.',
+      'The direct ones, by type: 2 members of ApexClass, 15 CustomField, 3 CustomObject.',
+      'The table is sorted by depth and then by component.',
       '',
       'DEPTH  COMPONENT                                    CONFIDENCE  KIND        REFERRED TO BY                                                WHERE',
       `1      ApexClass:invoiceconstants#var:status_draft  confirmed   reads       ApexClass:invoiceservice#method:createdraft(account,decimal)  ${where}:34`,
@@ -567,6 +572,7 @@ describe('orglens impact', () => {
     const guess = 'force-app/main/default/objects/Invoice__c/fields/Guess__c.field-meta.xml:4';
     expect(lines.slice(3)).toEqual([
       'It refers to 2 components, directly.',
+      'The table is sorted by depth and then by component.',
       '',
       'DEPTH  COMPONENT                         CONFIDENCE  KIND   REFERRED TO BY                   WHERE',
       `1      CustomField:invoice__c.amount__c  confirmed   reads  CustomField:invoice__c.guess__c  ${guess}`,

@@ -439,7 +439,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1881, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1883, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -477,7 +477,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 7,
       tag: 66,
       target: 1,
-      text: 52,
+      text: 62,
       token: 946,
       type: 1824,
       value: 25,
@@ -636,7 +636,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 6,
       tag: 145,
       // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
-      text: 669,
+      text: 672,
       token: 1757,
       type: 12_949,
     },
@@ -1185,11 +1185,11 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 12, metadata: 2, built: 46, possible: 0, pathsNotFollowed: 27 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 183, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 423 },
+  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 423 },
   'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
-  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1471 },
+  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1473 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 75 },
+  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 75 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 197 },
 };
 

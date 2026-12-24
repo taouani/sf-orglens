@@ -4,6 +4,7 @@ The answer is not complete: --limit 10 leaves out 95 of the 106 components it fo
 106 components refer to it. The answer lists 11, by depth and then by key, of which 11 refer to it directly, and leaves out 95.
 That is 1 more than --limit 10: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                            CONFIDENCE  KIND        REFERS TO                         WHERE
 1      ApexClass:accountinvoices                                            confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23

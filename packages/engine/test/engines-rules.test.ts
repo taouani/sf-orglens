@@ -120,7 +120,8 @@ describe('the rules', () => {
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
     // component that is named so. The application is deleted with its page and with its tab, and the email template
-    // with the Visualforce component it holds, so they have no verdict.
+    // with the Visualforce component it holds, so they have no verdict. No commit deletes a picklist field whose values
+    // a record type lists.
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
@@ -129,6 +130,7 @@ describe('the rules', () => {
       'delete EmailTemplate tag (any type)',
       'delete CustomApplication action-override FlexiPage',
       'delete CustomApplication tab (any type)',
+      'delete RecordType listed-field (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
@@ -159,6 +161,8 @@ describe('the rules', () => {
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'sort')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-list')],
       [DELETE, ref(component('Layout', 'Parcel__c-Parcel Layout'), 'CustomField', 'related-record')],
+      // A record type loses the values of a picklist field with the field (decision record 0236).
+      [DELETE, ref(component('RecordType', 'Parcel__c.Heavy'), 'CustomField', 'listed-field')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
@@ -189,6 +193,7 @@ describe('the rules', () => {
       ['delete Layout sort (any type)', 'reached'],
       ['delete Layout related-list (any type)', 'reached'],
       ['delete Layout related-record (any type)', 'reached'],
+      ['delete RecordType listed-field (any type)', 'reached'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],
@@ -397,6 +402,20 @@ describe('the verdict of a chain', () => {
       verdict: 'unknown',
       why: 'What it refers to breaks, and no rule says what that does to it.',
     });
+  });
+
+  it('breaks behind what breaks where its markup holds it, and behind nothing else that a tag names', () => {
+    expect(judgeChain(nearer('breaks'), 'references', 'tag')).toEqual({
+      verdict: 'breaks',
+      why: 'Its markup holds a component that breaks.',
+    });
+    // What it runs is said first.
+    expect(judgeChain(nearer('breaks'), 'calls', 'tag').why).toBe('What it runs breaks.');
+    // Any other way of naming it says nothing: a component that another one extends, or an event it handles.
+    expect(judgeChain(nearer('breaks'), 'references', 'attribute').verdict).toBe('unknown');
+    expect(judgeChain(nearer('refused'), 'references', 'tag').verdict).toBe('reached');
+    expect(judgeChain(nearer('reached'), 'references', 'tag').verdict).toBe('reached');
+    expect(judgeChain(nearer('unknown'), 'references', 'tag').verdict).toBe('unknown');
   });
 
   it('is unknown behind what no rule says of', () => {
