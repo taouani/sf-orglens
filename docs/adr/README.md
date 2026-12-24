@@ -250,6 +250,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)    | A variable of a class holds the texts that the code of its file puts in it                                               | Accepted                                                               |            |
 | [0236](0236-a-record-type-loses-the-values-of-a-deleted-field.md)                   | A record type loses the values of a deleted field, and markup breaks with what it holds                                  | Accepted                                                               |            |
 | [0237](0237-a-text-that-a-loop-only-changes-is-another-one-in-each-round.md)        | A text that a loop only changes is another one in each round                                                             | Accepted                                                               |            |
+| [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md)        | A field of a describe is one of the object that a call names                                                             | Accepted                                                               |            |
 
 ## Writing a record
 

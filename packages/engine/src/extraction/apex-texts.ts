@@ -1023,6 +1023,22 @@ export function joined(a: Texts, b: Texts): Texts {
   return one ? alike(made.texts) : distinct(made.texts);
 }
 
+/** What stands between two texts that are read together (`pairsOf`), which no text of Apex holds. */
+const BETWEEN = '\u0000';
+
+/**
+ * Each text of `a` with each text of `b` that it can go together with, as one text (decision record 0238): `joined` puts
+ * them together, so two that are made under conditions that rule each other out are no pair. `pairOf` takes them apart.
+ */
+export const pairsOf = (a: Texts, b: Texts): Texts =>
+  joined(joined(a, [[{ k: 'chars', text: BETWEEN, at: undefined }]]), b);
+
+/** The two texts of a pair (`pairsOf`). What stands for the pairs beyond the first of many stands for both. */
+export function pairOf(pair: Text): readonly [Text, Text] {
+  const index = pair.findIndex((piece) => piece.k === 'chars' && piece.text === BETWEEN);
+  return index < 0 ? [pair, pair] : [pair.slice(0, index), pair.slice(index + 1)];
+}
+
 /** Texts that are known to differ, and to be of no more forms and no more of a form than are followed. */
 function alike(texts: readonly Text[]): Texts {
   TOLD_APART.add(texts);
