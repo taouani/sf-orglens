@@ -20,7 +20,9 @@
   that are read, gives a warning; and
   [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in rule 4: what fills a part that is not known
   hangs on the characters that follow it and any other such part that follows it at once, and a part of a text that is
-  not known is said beside a reference to the object at the same place
+  not known is said beside a reference to the object at the same place; and
+  [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md), in rule 1: `get` of a map of fields names a
+  field also where nothing says which object the map is of
 
 ## Context
 

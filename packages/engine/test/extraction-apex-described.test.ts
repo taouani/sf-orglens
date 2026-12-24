@@ -408,3 +408,63 @@ describe('a list or a map that has the name of the fields of a describe', () => 
     ).toEqual({ go: ['swatch', 'swatch.?'] });
   });
 });
+
+describe('a field that a text names in a map of fields of which nothing says the object (decision record 0240)', () => {
+  const FIELDS = 'Map<String, Schema.SObjectField>';
+  const OF_SWATCH = 'Schema.SObjectType.Swatch__c.fields.getMap()';
+
+  it.each([
+    ['given after its declaration', [`void go() { ${FIELDS} all; all = ${OF_SWATCH}; all.get('Red__c'); }`]],
+    ['that a method gives back', [`${FIELDS} all() { return ${OF_SWATCH}; }`, "void go() { all().get('Red__c'); }"]],
+    ['that a variable of the class keeps', [`${FIELDS} all = ${OF_SWATCH};`, "void go() { all.get('Red__c'); }"]],
+    ['in another map', [`Map<String, ${FIELDS}> all;`, "void go() { all.get('Swatch__c').get('Red__c'); }"]],
+    ['of describes', ['Map<String, Schema.DescribeFieldResult> all;', "void go() { all.get('Red__c').getLabel(); }"]],
+    ['from objects', ['Map<Object, Schema.SObjectField> all;', "void go() { all.get('Red__c'); }"]],
+    ['of a parameter', [`void go(${FIELDS} all, Swatch__c s) { s.get(all.get('Red__c')); }`]],
+  ])('is said not to be followed: a map %s', (_, members) => {
+    expect(namedBy(members)).toEqual({ go: ['! red'] });
+  });
+
+  it('is said where the call gives the name, and to be not known where nothing gives it', () => {
+    expect(
+      namedBy([`void use(${FIELDS} all, String f) { all.get(f); }`, `void go() { use(${OF_SWATCH}, 'Red__c'); }`]),
+    ).toEqual({ go: ['! red'] });
+    expect(namedBy([`void go(${FIELDS} all, Swatch__c s) { all.get(s.Name); }`])).toEqual({ go: ['! ?'] });
+  });
+
+  it('is said in a copy of the map of an object, into which the code can put other fields', () => {
+    for (const copy of ['clone', 'deepClone']) {
+      expect(
+        namedBy([
+          `void go() { ${FIELDS} all = ${OF_SWATCH}.${copy}(); all.putAll(Schema.SObjectType.Tile__c.fields.getMap());`,
+          "    all.get('Brim__c'); }",
+        ]),
+      ).toEqual({ go: ['! brim'] });
+      // The names of the objects are the same in a copy.
+      expect(
+        namedBy([`void go() { Schema.getGlobalDescribe().${copy}().get('Swatch__c').newSObject().get('Red__c'); }`]),
+      ).toEqual({ go: ['swatch', 'swatch.red'] });
+      // A variable of a class that keeps a copy is one that keeps the map (decision record 0112).
+      expect(
+        namedBy([
+          `Map<String, Schema.SObjectType> all = Schema.getGlobalDescribe().${copy}();`,
+          "void go() { all.get('Swatch__c'); }",
+        ]),
+      ).toEqual({ go: ['! swatch'] });
+    }
+  });
+
+  it('says nothing of a map that holds something else or has another key, or where the code takes no field', () => {
+    expect(
+      namedBy([
+        'Map<String, Swatch__c> rows;',
+        'Map<Id, Schema.SObjectField> byId;',
+        'Map<Integer, Schema.SObjectField> byPlace;',
+        'Map<Swatch__c, Schema.SObjectField> byRow;',
+        `${FIELDS} all;`,
+        'void other(Id one, Integer at, Swatch__c s) { byId.get(one); byPlace.get(at); byPlace.get(0); byRow.get(s); }',
+        "void go() { rows.get('Red__c'); if (all.containsKey('Red__c')) { all.remove('Red__c'); } }",
+      ]),
+    ).toEqual({});
+  });
+});

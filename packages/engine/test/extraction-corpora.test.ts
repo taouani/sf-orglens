@@ -382,7 +382,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 118 },
+    issues: { PATH_NOT_FOLLOWED: 119 },
   },
   npsp: {
     components: 29_761,
@@ -439,7 +439,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1883, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2292, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -482,7 +482,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 77 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 78 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -525,7 +525,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 206 },
+    issues: { PATH_NOT_FOLLOWED: 359 },
   },
   'outbound-funds': {
     components: 841,
@@ -642,7 +642,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     },
     // Four `PATH_NOT_FOLLOWED` are custom columns of a related list of Salesforce in a page layout (decision record
     // 0228).
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 448 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 567 },
   },
 };
 
