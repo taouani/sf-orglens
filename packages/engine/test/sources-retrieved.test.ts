@@ -141,7 +141,7 @@ describe('the files of a retrieve', () => {
     for (const path of fixture.filter((one) => one.endsWith('.cls') || one.endsWith('.trigger'))) {
       expect(
         Buffer.from(unpacked.tree.read(path)).equals(
-          readFolders(FIXTURE, ['main/default']).tree.read(`main/default/${path}`) as Buffer,
+          readFolders(FIXTURE, ['main/default']).tree.read(`main/default/${path}`),
         ),
       ).toBe(true);
     }

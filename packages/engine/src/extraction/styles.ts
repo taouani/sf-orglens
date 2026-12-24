@@ -500,8 +500,8 @@ export function readSelectors(text: string): SelectorReading {
         at += 1;
         passed(code);
       } else if (code === 0x28) {
-        const of = called !== null && called.at === at && called.pseudo ? called.name : null;
-        const within = called !== null && called.at === at ? called.name : '';
+        const of = called?.at === at && called.pseudo ? called.name : null;
+        const within = called?.at === at ? called.name : '';
         // Outside brackets, only a pseudo-class or a pseudo-element has brackets.
         if (top === undefined && of === null && foreign === -1) foreign = at;
         if (top !== undefined && !top.reads) {
