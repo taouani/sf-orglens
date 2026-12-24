@@ -1,0 +1,95 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexTrigger:invoicelinetrigger",
+    "type": "ApexTrigger",
+    "name": "InvoiceLineTrigger",
+    "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexTrigger:invoicelinetrigger",
+      "name": "InvoiceLineTrigger",
+      "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
+      "line": 1,
+      "files": [
+        "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
+        "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "object": "Invoice_Line__c",
+        "events": [
+          "before insert",
+          "before update"
+        ],
+        "apiVersion": "65.0",
+        "status": "Active"
+      },
+      "sections": [
+        {
+          "name": "variables",
+          "items": []
+        },
+        {
+          "name": "properties",
+          "items": []
+        },
+        {
+          "name": "constructors",
+          "items": []
+        },
+        {
+          "name": "methods",
+          "items": []
+        },
+        {
+          "name": "initializers",
+          "items": []
+        },
+        {
+          "name": "types",
+          "items": [
+            {
+              "key": "ApexTrigger:invoicelinetrigger#inner:linetotals",
+              "name": "LineTotals",
+              "line": 2,
+              "attributes": {
+                "kind": "class",
+                "access": null,
+                "modifiers": [],
+                "sharing": "none",
+                "extends": [],
+                "implements": [],
+                "annotations": [],
+                "holds": {
+                  "variables": 1,
+                  "properties": 0,
+                  "constructors": 0,
+                  "methods": 1,
+                  "initializers": 0,
+                  "types": 0
+                },
+                "lastLine": 8
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

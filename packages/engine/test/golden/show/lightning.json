@@ -1,0 +1,58 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "LightningComponentBundle:invoicebadge",
+    "type": "LightningComponentBundle",
+    "name": "invoiceBadge",
+    "file": "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "LightningComponentBundle:invoicebadge",
+      "name": "invoiceBadge",
+      "file": "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/lwc/invoiceBadge/invoiceBadge.html",
+        "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js",
+        "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [],
+      "elements": [
+        {
+          "name": "apiVersion",
+          "line": 3,
+          "value": "65.0",
+          "elements": []
+        },
+        {
+          "name": "description",
+          "line": 4,
+          "value": "Whether an invoice is paid. Fixture component of the OrgLens tests.",
+          "elements": []
+        },
+        {
+          "name": "isExposed",
+          "line": 5,
+          "value": "false",
+          "elements": []
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

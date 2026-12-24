@@ -17,11 +17,16 @@ components that hold only `(hidden)`, which record 0183 began to read, most like
 Record 0189 makes them a warning ([test-org.md](../research/gate/test-org.md), section 18, and
 [codebases.md](../research/gate/codebases.md), section 3).
 
+On 24 December 2026 you asked for a command that shows what is inside a component, read a proposal for it and chose to
+build it now, with a command that lists components: work package 10. It reads the files of a snapshot and changes no
+answer that the gate judges (decision record 0243).
+
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
 second snapshot and script of that test (findings 1, 10 and 11, outcome 5, the scope, Q1, work packages 1, 2 and 5,
 and sections 7 to 9), and after the third snapshot of that test (work package 2), with the answers and the approval
-written in on the same day, and on 2026-12-13 with work package 9 and your answers to it
+written in on the same day, on 2026-12-13 with work package 9 and your answers to it, and on 2026-12-24 with work
+package 10
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 4 plan](phase-4.md), and the Phase 4 report and test plan, which are written at the close of Phase 4
 
@@ -80,17 +85,18 @@ hand. The gate adds what those proofs lack. At its end:
 
 ### In scope
 
-| Work package               | Summary                                                                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WP1 What Phase 4 left      | The comparison resolves each snapshot once, a removed member is traced into the second commit, the components a chunk changes, the refresh measured, and made faster with (b) of Q6      |
-| WP2 The open issues        | The five issues that change an answer or its warnings, the queries of the cross-check, the lock files, the known gaps of your test of Phase 4, and the values of a text that go together |
-| WP3 Level 2 on an org (Q3) | Two public codebases deployed to an org of their own, read and cross-checked                                                                                                             |
-| WP4 The second half (Q4)   | Key v5 for the kinds record 0035 names, the sample of the public codebases read by hand, and a search for missed names                                                                   |
-| WP5 Your org (Q1)          | The test plans of Phases 2 to 4 and the steps of the gate on your org, and every correction they lead to                                                                                 |
-| WP6 The times (Q2)         | The four targets of record 0037 at the size of the record, on the synthetic org and on your org, published as the benchmark of the gate                                                  |
-| WP7 The release (Q5)       | `0.1.0`, the JSON output and the exit codes frozen, the release notes and the text of an announcement for you                                                                            |
-| WP8 Gate close             | The report of the gate, its test plan, and the overall plan                                                                                                                              |
-| WP9 The standard model     | Salesforce's own objects and fields, taken from a fresh scratch org, so that Apex refers to a standard field at `confirmed` in a repository too                                          |
+| Work package                | Summary                                                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WP1 What Phase 4 left       | The comparison resolves each snapshot once, a removed member is traced into the second commit, the components a chunk changes, the refresh measured, and made faster with (b) of Q6                        |
+| WP2 The open issues         | The five issues that change an answer or its warnings, the queries of the cross-check, the lock files, the known gaps of your test of Phase 4, and the values of a text that go together                   |
+| WP3 Level 2 on an org (Q3)  | Two public codebases deployed to an org of their own, read and cross-checked                                                                                                                               |
+| WP4 The second half (Q4)    | Key v5 for the kinds record 0035 names, the sample of the public codebases read by hand, and a search for missed names                                                                                     |
+| WP5 Your org (Q1)           | The test plans of Phases 2 to 4 and the steps of the gate on your org, and every correction they lead to                                                                                                   |
+| WP6 The times (Q2)          | The four targets of record 0037 at the size of the record, on the synthetic org and on your org, published as the benchmark of the gate                                                                    |
+| WP7 The release (Q5)        | `0.1.0`, the JSON output and the exit codes frozen, the release notes and the text of an announcement for you                                                                                              |
+| WP8 Gate close              | The report of the gate, its test plan, and the overall plan                                                                                                                                                |
+| WP9 The standard model      | Salesforce's own objects and fields, taken from a fresh scratch org, so that Apex refers to a standard field at `confirmed` in a repository too                                                            |
+| WP10 What a component holds | `orglens show`, which shows the members of a class, the fields of an object, the elements of a flow and what a component of any other type holds, and `orglens list`, which lists the components of a type |
 
 ### Deliberately not in the gate
 
@@ -435,6 +441,21 @@ built while work package 5 waits for your org, and before work package 8.
   files and the counts. (C) The samples, the 30 references, the list of what moved, and the runs `read` and
   `codebases`.
 
+### WP10 What a component holds
+
+You asked for it on 24 December 2026, read a proposal and approved it the same day with "Build it now, with orglens
+list". It is built beside work package 5.
+
+- **What.** `orglens show <component>` shows what is inside a component of a snapshot, from the files the snapshot
+  holds: no new snapshot, no new analysis, no connection and no change to an answer of another command (decision record
+  0243). `orglens list <type>` lists the components of a type, to find their names.
+- **In five pull requests**, each usable alone. (1) The command, the general view of any type, the JSON form, and the
+  view of Apex classes and triggers. (2) Objects, fields, validation rules, record types, field sets and records of
+  custom metadata types. (3) Flows and workflow rules. (4) The other analysed types. (5) `orglens list`.
+- **Pass mark.** Every file of metadata of the fixture project is shown with nothing it says left out, which a test holds
+  against a second reading of its text, and every member the analysis finds in Apex is in the answer about its class.
+  You try the command on your org, with a list of steps at its close.
+
 ## 6. How the results are proven
 
 | Proof                               | What it shows                                                          | Its weakness                                             |
@@ -449,7 +470,7 @@ built while work package 5 waits for your org, and before work package 8.
 
 ## 7. Pull requests and review
 
-About 32 pull requests, 36 with (b) of Q6, three of them for work package 9, each from its own branch, each with a code
+About 32 pull requests, 36 with (b) of Q6, three of them for work package 9, and five more for work package 10, each from its own branch, each with a code
 review by a separate agent, merged when CI is green on the three systems and every finding is resolved. Decision
 records: your answers to Q2 to Q6, the resolution kept with a snapshot (a migration), the call that names no member,
 which amends record 0143, the deploy of the codebases with each data rule it changes in `CLAUDE.md`, among them the
@@ -483,18 +504,19 @@ The overall plan estimated the gate at 2 to 3 weeks, before the second half of r
 part of it depends on your org, whose faults are not known: the reserve of work package 5 and the known gaps of work
 package 2.
 
-| Work package               | Rough effort                                                      |
-| -------------------------- | ----------------------------------------------------------------- |
-| WP1 What Phase 4 left      | 7 days, 15 with (b) of Q6                                         |
-| WP2 The open issues        | 17 days                                                           |
-| WP3 Level 2 on an org (Q3) | 5 days                                                            |
-| WP4 The second half (Q4)   | 7 days                                                            |
-| WP5 Your org (Q1)          | 8 days, a reserve                                                 |
-| WP6 The times (Q2)         | 2 days                                                            |
-| WP7 The release (Q5)       | 2 days                                                            |
-| WP8 Gate close             | 1.5 days                                                          |
-| WP9 The standard model     | 6 to 8 days                                                       |
-| **Total**                  | **about 63.5 to 65.5 days with (b) of Q6, 55.5 to 57.5 with (a)** |
+| Work package                | Rough effort                                                      |
+| --------------------------- | ----------------------------------------------------------------- |
+| WP1 What Phase 4 left       | 7 days, 15 with (b) of Q6                                         |
+| WP2 The open issues         | 17 days                                                           |
+| WP3 Level 2 on an org (Q3)  | 5 days                                                            |
+| WP4 The second half (Q4)    | 7 days                                                            |
+| WP5 Your org (Q1)           | 8 days, a reserve                                                 |
+| WP6 The times (Q2)          | 2 days                                                            |
+| WP7 The release (Q5)        | 2 days                                                            |
+| WP8 Gate close              | 1.5 days                                                          |
+| WP9 The standard model      | 6 to 8 days                                                       |
+| WP10 What a component holds | 4 to 5 days, not in the total                                     |
+| **Total**                   | **about 63.5 to 65.5 days with (b) of Q6, 55.5 to 57.5 with (a)** |
 
 Work package 9 adds 6 to 8 days, more than the 4 to 6 of 13 December: the review of its plan found tests of the
 codebases and samples that move with it. These are developer-days as the overall plan counts them. Elapsed time depends

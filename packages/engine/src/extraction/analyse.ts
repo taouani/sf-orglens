@@ -198,9 +198,9 @@ export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
  * The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package, and
  * for a file of a Lightning web component of a managed package (decision record 0189).
  */
-const HIDDEN = '(hidden)';
+export const HIDDEN_CODE = '(hidden)';
 /** True for a text that holds `(hidden)` and nothing else but white space around it, and a byte order mark before. */
-const holdsOnlyHidden = (document: TextDocument | null): boolean => document?.text.trim() === HIDDEN;
+const holdsOnlyHidden = (document: TextDocument | null): boolean => document?.text.trim() === HIDDEN_CODE;
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -676,10 +676,10 @@ export function analyseSource(
       });
       return null;
     }
-    if (source.trim() === HIDDEN) {
+    if (source.trim() === HIDDEN_CODE) {
       return noCode(
         file,
-        `holds "${HIDDEN}" in the place of its code: Salesforce hides the code of a ${what} of a managed package.`,
+        `holds "${HIDDEN_CODE}" in the place of its code: Salesforce hides the code of a ${what} of a managed package.`,
       );
     }
     let unit: Unit;
@@ -967,7 +967,7 @@ export function analyseSource(
       issues.push({
         severity: 'warning',
         code: 'CODE_HIDDEN',
-        message: `${which} "${HIDDEN}" in the place of ${others === 0 ? 'its text' : 'their texts'}, as Salesforce hands out a file of a component of a managed package whose content it does not show. ${known}`,
+        message: `${which} "${HIDDEN_CODE}" in the place of ${others === 0 ? 'its text' : 'their texts'}, as Salesforce hands out a file of a component of a managed package whose content it does not show. ${known}`,
         componentKey: key,
         // The first file, as an issue of one file names it, and the files, as an issue of several files names them.
         details: { path: first, ...pathDetails(hidden) },

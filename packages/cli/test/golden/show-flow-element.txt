@@ -1,0 +1,17 @@
+Flow:invoice_after_save#element:update_account (Invoice_After_Save.Update_Account), in snapshot #1 of "fixture".
+File: force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:196
+
+Its file of metadata says:
+name            Update_Account
+label           Update Account
+locationX       50
+locationY       1008
+connector
+  targetReference  Recalculate
+inputAssignments
+  field  Risk_Score__c
+  value
+    elementReference  Billed_Total
+inputReference  $Record.Account__r
+
+What refers to it is shown by: orglens impact "Flow:invoice_after_save#element:update_account" --source fixture --snapshot 1

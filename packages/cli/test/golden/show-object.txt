@@ -1,0 +1,19 @@
+CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
+The name also fits CustomTab:invoice__c, Workflow:invoice__c. To show one of them, name it by its key.
+File: force-app/main/default/objects/Invoice__c/Invoice__c.object-meta.xml:2
+
+Its file of metadata says:
+deploymentStatus  Deployed
+description       An invoice sent to an account. Fixture object of the OrgLens tests.
+enableActivities  true
+enableSearch      true
+label             Invoice
+nameField
+  displayFormat  INV-{00000}
+  label          Invoice Number
+  type           AutoNumber
+pluralLabel       Invoices
+sharingModel      ReadWrite
+
+What refers to it is shown by: orglens impact CustomObject:Invoice__c --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomObject:Invoice__c --source fixture --snapshot 1

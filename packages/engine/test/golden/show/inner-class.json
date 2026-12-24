@@ -1,0 +1,115 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:invoicebatch#inner:result",
+    "type": "ApexClass",
+    "name": "InvoiceBatch.Result",
+    "file": "force-app/main/default/classes/InvoiceBatch.cls",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexClass:invoicebatch#inner:result",
+      "name": "InvoiceBatch.Result",
+      "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "line": 5,
+      "files": [
+        "force-app/main/default/classes/InvoiceBatch.cls"
+      ],
+      "notShown": null,
+      "attributes": {
+        "kind": "class",
+        "access": "public",
+        "modifiers": [],
+        "sharing": "none",
+        "extends": [],
+        "implements": [],
+        "annotations": [],
+        "lastLine": 13
+      },
+      "sections": [
+        {
+          "name": "variables",
+          "items": [
+            {
+              "key": "ApexClass:invoicebatch#inner:result/var:processed",
+              "name": "processed",
+              "line": 6,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "type": "Integer",
+                "annotations": [],
+                "lastLine": 6
+              }
+            },
+            {
+              "key": "ApexClass:invoicebatch#inner:result/var:overdueamount",
+              "name": "overdueAmount",
+              "line": 7,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "type": "Decimal",
+                "annotations": [],
+                "lastLine": 7
+              }
+            }
+          ]
+        },
+        {
+          "name": "properties",
+          "items": []
+        },
+        {
+          "name": "constructors",
+          "items": []
+        },
+        {
+          "name": "methods",
+          "items": [
+            {
+              "key": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
+              "name": "add",
+              "line": 9,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "returns": "void",
+                "parameters": [
+                  {
+                    "type": "Invoice__c",
+                    "name": "invoice"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 12
+              }
+            }
+          ]
+        },
+        {
+          "name": "initializers",
+          "items": []
+        },
+        {
+          "name": "types",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

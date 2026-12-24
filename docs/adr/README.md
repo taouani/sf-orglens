@@ -255,6 +255,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md)                | A name in a map of fields of no known object is said not to be followed                                                  | Accepted                                                               |            |
 | [0241](0241-a-session-that-is-bound-to-a-key.md)                                    | A session that is bound to a key is sent with a proof                                                                    | Accepted                                                               |            |
 | [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md)       | Null leaves a list its other items and a text its other parts                                                            | Accepted                                                               |
+| [0243](0243-what-is-inside-a-component-is-shown-from-its-files.md)                  | What is inside a component is shown from its files                                                                       | Accepted                                                               |
 
 ## Writing a record
 

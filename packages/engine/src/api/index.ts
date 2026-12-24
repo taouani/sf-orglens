@@ -81,6 +81,15 @@ export type {
   AccessWithoutGrant,
 } from '../engines/access.ts';
 export type { AccessGrantChange, AccessGroupChange, AccessHolderChange } from '../engines/access-changes.ts';
+export type { ShownComponent, ShowQuery, ShowReport } from './show.ts';
+export type {
+  NotShown,
+  NotShownReason,
+  ShownAttributes,
+  ShownElement,
+  ShownItem,
+  ShownSection,
+} from '../engines/view.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export { VERDICTS } from '../engines/rules.ts';
 export type { ImpactChange, Verdict } from '../engines/rules.ts';

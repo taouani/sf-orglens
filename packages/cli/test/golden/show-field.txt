@@ -1,0 +1,31 @@
+CustomField:invoice__c.status__c (Invoice__c.Status__c), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Invoice__c/fields/Status__c.field-meta.xml:2
+
+Its file of metadata says:
+fullName  Status__c
+label     Status
+required  false
+valueSet
+  restricted  true
+  valueSetDefinition
+    sorted  false
+    value
+      fullName  Draft
+      default   true
+      label     Draft
+    value
+      fullName  Sent
+      default   false
+      label     Sent
+    value
+      fullName  Paid
+      default   false
+      label     Paid
+    value
+      fullName  Void
+      default   false
+      label     Void
+type      Picklist
+
+What refers to it is shown by: orglens impact CustomField:Invoice__c.Status__c --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomField:Invoice__c.Status__c --source fixture --snapshot 1

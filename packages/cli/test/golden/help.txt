@@ -23,6 +23,7 @@ Commands:
   impact [options] [component]        show what refers to a component, or to the
                                       changes between two commits
   access [options] <component>        show who is given access to a component
+  show [options] <component>          show what is inside a component
   compare [options] <first> [second]  show what differs between two snapshots
   doctor                              check that OrgLens can run here
 

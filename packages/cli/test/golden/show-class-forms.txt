@@ -1,0 +1,39 @@
+ApexClass:parsertorture (ParserTorture), in snapshot #1 of "fixture".
+File: force-app/main/default/classes/ParserTorture.cls:4
+Other file: force-app/main/default/classes/ParserTorture.cls-meta.xml
+
+kind        class
+access      public
+sharing     without
+apiVersion  65.0
+status      Active
+
+1 variable:
+LINE  ACCESS   MODIFIERS      TYPE    NAME
+11    private  static, final  String  NOT_CODE
+
+1 property:
+LINE  ACCESS  MODIFIERS  TYPE     NAME        ACCESSORS
+13    public  static     Decimal  lastAmount  get, private set
+
+11 methods:
+LINE  ACCESS  MODIFIERS  RETURNS                                   NAME
+24    public  static     String                                    describe(SObject record)
+41    public  static     String                                    tierOf(Invoice__c invoice)
+45    public  static     Map<Id, List<Map<String, Set<Decimal>>>>  nested()
+49    public  static     List<List<SObject>>                       search(String term)
+57    public  static     List<Event>                               typeOf()
+67    public  static     Decimal                                   averagePaid()
+72    public  static     void                                      upsertByExternalId(List<Invoice__c> invoices)
+76    public  static     Database.UpsertResult[]                   upsertByToken(Invoice__c[] invoices)
+80    public  static     void                                      deleteInChunks()
+86    public  static     String                                    shadow()
+92    public  static     String                                    comments(Invoice__c invoice)
+
+2 inner types:
+LINE  ACCESS  KIND       NAME     VALUES      HOLDS
+5     public  enum       Mode     FAST, SAFE  -
+7     public  interface  Visitor  -           1 method
+
+What refers to it is shown by: orglens impact ApexClass:ParserTorture --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access ApexClass:ParserTorture --source fixture --snapshot 1
