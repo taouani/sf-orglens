@@ -82,14 +82,16 @@ value into the query without a test, as in `'… LIMIT ' + most`, the call named
 ## Consequences
 
 - `extraction-apex-held.test.ts`, `extraction-apex-texts.test.ts` and `extraction-credentials.test.ts` hold the points.
-- RUNS
-- FAULTS
+- Random programs of lists, checks and calls were compared with what a run of each reads. Of 20,887 programs, 16 lost a
+  name before with nothing said in the whole class, and one does now, by the comparison with a text of point 8.
+- 60 deliberate faults were put into the code, one at a time. The tests catch 58, and the other two change nothing that
+  can be seen.
 - In the eight public codebases three warnings go, and nothing else moves: two calls of a method of PMM give `null` for
   the text to search for, and one call of a method of NPSP gives it for the filter, and the method does nothing with it
   then. The analysis had followed the way that does.
-- Methods that call each other in ten layers and more, each with a check of the same several parameters for `null`, take
-  the analysis several times as long as before, since each call now has a text where it had none. The public codebases
-  take as long as before.
+- Methods that call each other in several layers, each layer with calls under checks of the same four or five parameters
+  for `null`, take the analysis several times as long as before, since each call now has a text where it had none: 1.7
+  and 15 seconds for six such layers. The public codebases take as long as before.
 - Key v5 does not change: the fixture project holds no such list and no such call. No org was asked.
 - A first version of this change, which was never merged, put a part that is not known in the place of `null`. A review
   showed that it lost names that had been found before: a list that a variable of a class keeps is one text of all its

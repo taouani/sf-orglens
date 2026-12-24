@@ -616,7 +616,7 @@ describe('a text of a method that a call gives null for a part of (decision reco
       'void ofnamed(Swatch__c s) { named(s, null); }',
       "void object(String o, String f) { Database.query('SELECT ' + f + ' FROM ' + o); }",
       "void ofobject() { object(null, 'Red__c'); }",
-      "void odd() { String text = 'SELECT Id FROM Swatch__c'; if (isOdd()) text = tail(null, ' = 1'); Database.query(text); }",
+      "void unsteady() { String text = 'SELECT Id FROM Swatch__c'; if (isOdd()) text = tail(null, ' = 1'); Database.query(text); }",
       'String tail(String name, String rest) { return name + rest; }',
       'void alone(String a, String b) { Database.query(a + b); }',
       'void ofalone() { alone(null, null); }',

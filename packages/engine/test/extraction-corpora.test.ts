@@ -1187,9 +1187,9 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 542 },
   'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 91 },
-  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1882 },
+  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1881 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 76 },
+  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 74 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 350 },
 };
 
