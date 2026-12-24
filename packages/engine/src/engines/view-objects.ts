@@ -11,6 +11,7 @@
 import type { JsonValue } from '../core/errors.ts';
 import { buildKey, foldName, parseKey } from '../core/keys.ts';
 import type { DescribedField } from '../sources/describe.ts';
+import type { XmlElement } from '../extraction/xml.ts';
 import { PARTS } from './defaults.ts';
 import {
   type Facts,
@@ -41,7 +42,7 @@ const PARTS_OF_OBJECT = PARTS['CustomObject'] ?? {};
 /** The parts of an object that have no view of their own, by the names of their sections. */
 const OTHER_SECTIONS = Object.entries(PARTS_OF_OBJECT).filter(([, type]) => !OBJECT_TYPES.has(type));
 
-/** What the ending of its name says an object is. */
+/** What the ending of its name says an object is. What a custom setting is, only its file says. */
 const KIND_BY_ENDING: Readonly<Record<string, string>> = {
   __b: 'big-object',
   __c: 'custom-object',
@@ -50,7 +51,12 @@ const KIND_BY_ENDING: Readonly<Record<string, string>> = {
   __mdt: 'custom-metadata-type',
   __x: 'external-object',
 };
-const kindOf = (folded: string): string => KIND_BY_ENDING[/__[a-z]+$/.exec(folded)?.[0] ?? ''] ?? 'standard-object';
+/** What an object is, by its name. `null` where the name does not say it. */
+function kindOf(folded: string, hasFile: boolean): string | null {
+  const ending = /__[a-z]+$/.exec(folded)?.[0];
+  if (ending === undefined) return 'standard-object';
+  return ending === '__c' && !hasFile ? null : (KIND_BY_ENDING[ending] ?? null);
+}
 
 /** The part of a name behind the object: `Amount__c` of `Invoice__c.Amount__c`. */
 const own = (name: string): string => name.slice(name.indexOf('.') + 1);
@@ -67,7 +73,8 @@ function picklistValues(values: readonly Facts[], ruled: readonly Facts[], here:
   const controlledBy = new Map<string, string[]>();
   for (const value of values) {
     const name = value.peek('fullName');
-    if (name !== null) controlledBy.set(name, []);
+    // A file of a version before 38 says beside each value when it can be chosen.
+    if (name !== null) controlledBy.set(name, value.texts('controllingFieldValues'));
   }
   for (const rule of ruled) {
     const list = controlledBy.get(rule.peek('valueName') ?? '');
@@ -94,14 +101,16 @@ function picklistValues(values: readonly Facts[], ruled: readonly Facts[], here:
 }
 
 /**
- * The single facts of a field. `facts` is `null` for a field without a file. What its file does not say of its type and
- * of what it points at is taken from the description of its object, and `from` says who said what is there.
+ * The single facts of a field. `facts` is `null` for a field without a file, and for one whose file cannot be read
+ * (`unread`). What its file does not say of its type and of what it points at is taken from the description of its
+ * object, and `from` says who said what is there.
  */
-function fieldAttributes(facts: Facts | null, described: Described | null): Record<string, JsonValue> {
-  const set = facts?.group('valueSet') ?? null;
+function fieldAttributes(facts: Facts | null, described: Described | null, unread = false): Record<string, JsonValue> {
+  const older = facts?.group('picklist') ?? null;
+  const set = facts?.group('valueSet') ?? older;
   let type = facts?.text('type') ?? null;
   let referenceTo: readonly string[] = facts?.texts('referenceTo') ?? [];
-  const from: string[] = facts === null ? [] : ['file'];
+  const from: string[] = facts !== null ? ['file'] : unread ? ['unread-file'] : [];
   if (described !== null) {
     const says = described.field;
     if (type === null || (referenceTo.length === 0 && says.referenceTo.length > 0)) from.push(described.by);
@@ -133,7 +142,7 @@ function fieldAttributes(facts: Facts | null, described: Described | null): Reco
     deleteConstraint: text('deleteConstraint'),
     valueSetName: set?.text('valueSetName') ?? null,
     restricted: set?.flag('restricted') ?? null,
-    sorted: set?.group('valueSetDefinition')?.flag('sorted') ?? null,
+    sorted: (set?.group('valueSetDefinition') ?? older)?.flag('sorted') ?? null,
     controllingField: set?.text('controllingField') ?? null,
     displayFormat: text('displayFormat'),
     startingNumber: number('startingNumber'),
@@ -143,18 +152,50 @@ function fieldAttributes(facts: Facts | null, described: Described | null): Reco
   };
 }
 
-/** The values a field lets a user choose, from its file or from the global value set it names. */
-function valuesOfField(facts: Facts, snapshot: SnapshotContents, open: OpenComponent): ShownItem[] {
-  const set = facts.group('valueSet');
-  if (set === null) return [];
-  const ruled = set.each('valueSettings');
-  const defined = set.group('valueSetDefinition')?.each('value') ?? [];
-  const name = set.peek('valueSetName');
-  if (defined.length > 0 || name === null) return picklistValues(defined, ruled, true);
-  const global = snapshot.component(buildKey({ type: 'GlobalValueSet', fullName: name }));
-  const said = global === null || global.path === null ? null : open(global);
-  return said === null || 'notShown' in said ? [] : picklistValues(said.facts.each('customValue'), ruled, false);
+/** The types of a field that has a list of values, as a file and a description of an object write them. */
+const PICKLISTS: ReadonlySet<string> = new Set(['combobox', 'multipicklist', 'multiselectpicklist', 'picklist']);
+
+/** Where the values of a field stand: in its file, in a global value set, or nowhere that is known. */
+type ValuesOf =
+  | { readonly in: 'file'; readonly values: readonly Facts[]; readonly ruled: readonly Facts[] }
+  | { readonly in: 'set'; readonly name: string; readonly ruled: readonly Facts[] }
+  | { readonly in: 'nowhere' };
+
+/** Where the values of a field stand. `null` for a field that has none, by its type. */
+function valuesOf(facts: Facts | null, type: string | null): ValuesOf | null {
+  const set = facts?.group('valueSet') ?? null;
+  const ruled = set?.each('valueSettings') ?? [];
+  const inline = set?.group('valueSetDefinition') ?? null;
+  if (inline !== null) return { in: 'file', values: inline.each('value'), ruled };
+  const name = set?.peek('valueSetName') ?? null;
+  if (name !== null) return { in: 'set', name, ruled };
+  // The form of the files of a version of the API before 38.
+  const older = facts?.group('picklist') ?? null;
+  if (older !== null) return { in: 'file', values: older.each('picklistValues'), ruled };
+  return type !== null && PICKLISTS.has(foldName(type)) ? { in: 'nowhere' } : null;
 }
+
+/** The entries of a global value set, or why they are not known, in a sentence that starts with "Its values". */
+function globalValues(
+  name: string,
+  snapshot: SnapshotContents,
+  open: OpenComponent,
+): { readonly values: readonly Facts[] } | { readonly unknown: string } {
+  const set = snapshot.component(buildKey({ type: 'GlobalValueSet', fullName: name }));
+  if (set === null || set.path === null) {
+    return { unknown: `Its values are those of the global value set ${name}, which no file of the snapshot defines.` };
+  }
+  const said = open(set);
+  return 'notShown' in said
+    ? {
+        unknown: `Its values are those of the global value set ${name}, which cannot be read. ${said.notShown.message}`,
+      }
+    : { values: said.facts.each('customValue') };
+}
+
+/** Why the values of a picklist are not known where its file does not say where they are. */
+const NO_VALUES =
+  'It is a picklist, and its file does not say which values it has. Those of a standard picklist are in a standard value set, which OrgLens does not connect with the field.';
 
 const recordTypeAttributes = (facts: Facts): Record<string, JsonValue> => ({
   label: facts.text('label'),
@@ -223,22 +264,46 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
   const folded = parseKey(key).name;
   const known = snapshot.described(folded);
   const parts = snapshot.partsOf(key);
-  const failed: NotShown[] = [];
+  const failed: { readonly name: string; readonly message: string }[] = [];
+  /** The parts that stand in the file of the object, and that a section shows. */
+  const shownHere = new Set<XmlElement>();
 
-  /** The entry of a part, by what its file says. The line is one of the file of the object, where the part stands in it. */
-  const itemOf = (part: ComponentToShow, attributes: (facts: Facts | null) => ShownAttributes): ShownItem => {
-    const said = open(part);
-    if ('notShown' in said) failed.push(said.notShown);
-    const read = 'facts' in said ? said.facts : null;
-    return {
-      key: part.key,
-      name: own(part.name ?? parseKey(part.key).name),
-      line: read !== null && part.path === path ? read.line : null,
-      attributes: attributes(read),
-    };
+  /**
+   * The entry of a part, by what its file says. The line is one of the file of the object, where the part stands in it.
+   * A part without a file is one that something in the snapshot names.
+   */
+  const itemOf = (
+    part: ComponentToShow,
+    attributes: (facts: Facts | null, unread: boolean) => ShownAttributes,
+  ): ShownItem => {
+    const said = part.path === null ? null : open(part);
+    const name = own(part.name ?? parseKey(part.key).name);
+    const unread = said !== null && 'notShown' in said;
+    if (unread) failed.push({ name, message: said.notShown.message });
+    const read = said !== null && 'facts' in said ? said.facts : null;
+    const here = read !== null && part.path === path;
+    if (here) shownHere.add(read.element);
+    return { key: part.key, name, line: here ? read.line : null, attributes: attributes(read, unread) };
   };
-  const ofType = (type: string): ComponentToShow[] =>
-    parts.filter((part) => part.path !== null && parseKey(part.key).type === type);
+  const ofType = (type: string): ComponentToShow[] => parts.filter((part) => parseKey(part.key).type === type);
+
+  /** The names of the values of a field, or `null` where they are not known. A global value set is read once. */
+  const globals = new Map<string, readonly string[] | null>();
+  const namesOf = (values: readonly Facts[]): string[] => values.map((value) => value.peek('fullName') ?? '');
+  const valueNames = (read: Facts | null, type: JsonValue | undefined): readonly string[] | null => {
+    if (typeof type !== 'string') return null;
+    const values = valuesOf(read, type);
+    if (values === null) return [];
+    if (values.in === 'file') return namesOf(values.values);
+    if (values.in === 'nowhere') return null;
+    let names = globals.get(values.name);
+    if (names === undefined) {
+      const said = globalValues(values.name, snapshot, open);
+      names = 'values' in said ? namesOf(said.values) : null;
+      globals.set(values.name, names);
+    }
+    return names;
+  };
 
   const fields = (): ShownItem[] => {
     const left = new Map((known?.fields ?? []).map((field) => [foldName(field.name), field]));
@@ -247,17 +312,18 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
       const field = left.get(name);
       left.delete(name);
       const described = known === null || field === undefined ? null : { by: known.by, field };
-      return itemOf(part, (read) => ({
-        ...fieldAttributes(read, described),
-        values: read === null ? [] : valuesOfField(read, snapshot, open).map((value) => value.name),
-      }));
+      const item = itemOf(part, (read, unread) => {
+        const attributes = fieldAttributes(read, described, unread);
+        return { ...attributes, values: valueNames(read, attributes['type']) };
+      });
+      return part.name === null && field !== undefined ? { ...item, name: field.name } : item;
     });
     // The fields without a file. The snapshot knows the key of one that something refers to.
     const keys = new Set(parts.map((part) => part.key));
     for (const field of left.values()) {
       if (known === null) break;
       const own = buildKey({ type: 'CustomField', fullName: `${known.name}.${field.name}` });
-      const attributes = { ...fieldAttributes(null, { by: known.by, field }), values: [] };
+      const attributes = { ...fieldAttributes(null, { by: known.by, field }), values: valueNames(null, field.type) };
       items.push({ key: keys.has(own) ? own : null, name: field.name, line: null, attributes });
     }
     const order = (item: ShownItem): string => foldName(item.name);
@@ -301,7 +367,7 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
 
   const customSettingsType = facts?.text('customSettingsType') ?? null;
   const attributes = {
-    kind: customSettingsType === null ? kindOf(folded) : 'custom-setting',
+    kind: customSettingsType === null ? kindOf(folded, facts !== null) : 'custom-setting',
     label: facts?.text('label') ?? null,
     pluralLabel: facts?.text('pluralLabel') ?? null,
     description: facts?.text('description') ?? null,
@@ -314,11 +380,11 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
     eventType: facts?.text('eventType') ?? null,
     publishBehavior: facts?.text('publishBehavior') ?? null,
   };
-  // The parts that stand in the file of the object are components of their own, and the sections name them.
-  for (const [element, type] of Object.entries(PARTS_OF_OBJECT)) {
-    const named = new Set(ofType(type).map((part) => own(parseKey(part.key).name)));
+  // The parts that stand in the file of the object are components of their own, and the sections show them. One that was
+  // read in another file, or that stands here twice, stays with what the file says.
+  for (const element of Object.keys(PARTS_OF_OBJECT)) {
     for (const entry of facts?.each(element) ?? []) {
-      if (named.has(foldName(own(entry.peek('fullName') ?? '')))) entry.take();
+      if (shownHere.has(entry.element)) entry.take();
     }
   }
 
@@ -332,7 +398,9 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
   const [first] = failed;
   if (notShown === null && first !== undefined) {
     const more = failed.length === 1 ? 'One of its parts' : `${String(failed.length)} of its parts`;
-    notShown = { ...first, message: `${more} cannot be read. The first: ${first.message}` };
+    const names = failed.slice(0, 5).map((one) => one.name);
+    const named = `${names.join(', ')}${failed.length > names.length ? ' and others' : ''}`;
+    notShown = { reason: 'not-read', message: `${more} cannot be read: ${named}. The first: ${first.message}` };
   }
   return { ...viewOf(component), notShown, attributes, sections };
 }
@@ -351,23 +419,46 @@ const viewOf = ({ path, files, facts, notShown }: ObjectToShow): ComponentView =
 function fieldView(component: ObjectToShow, snapshot: SnapshotContents, open: OpenComponent): ComponentView {
   const { key, facts } = component;
   const described = describedField(snapshot, parseKey(key).name);
-  const attributes = fieldAttributes(facts, described);
-  const items = facts === null ? [] : valuesOfField(facts, snapshot, open);
+  const attributes = fieldAttributes(facts, described, component.notShown?.reason === 'not-read');
+  const type = typeof attributes['type'] === 'string' ? attributes['type'] : null;
+  const values = valuesOf(facts, type);
+  const global = values?.in === 'set' ? globalValues(values.name, snapshot, open) : null;
+  const items =
+    values?.in === 'file'
+      ? picklistValues(values.values, values.ruled, true)
+      : values?.in === 'set' && global !== null && 'values' in global
+        ? picklistValues(global.values, values.ruled, false)
+        : [];
   let { notShown } = component;
   if (notShown?.reason === 'not-held' && described !== null) {
+    const beside = values === null ? '' : ' Its values are not known.';
     notShown = {
       ...notShown,
-      message: `No file of the snapshot defines it. Its type and what it points at are ${SAID_BY[described.by]}.`,
+      message: `No file of the snapshot defines it. Its type and what it points at are ${SAID_BY[described.by]}.${beside}`,
     };
   }
+  if (notShown === null && global !== null && 'unknown' in global) {
+    notShown = { reason: 'values-not-known', message: global.unknown };
+  } else if (notShown === null && values?.in === 'nowhere') {
+    notShown = { reason: 'values-not-known', message: NO_VALUES };
+  }
   return { ...viewOf(component), notShown, attributes, sections: [{ name: 'values', items }] };
+}
+
+/** A name as Salesforce writes it in a record type, where a character such as a slash is encoded: `In%2FOut`. */
+function decoded(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 function recordTypeView(component: ObjectToShow, facts: Facts): ComponentView {
   const attributes = recordTypeAttributes(facts);
   const items = facts.each('picklistValues').map((entry): ShownItem => {
     const values = entry.each('values').map((value) => ({
-      name: value.text('fullName') ?? '',
+      name: decoded(value.text('fullName') ?? ''),
       isDefault: value.flag('default') ?? false,
     }));
     return {

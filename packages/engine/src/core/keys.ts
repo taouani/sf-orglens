@@ -376,7 +376,7 @@ export class KeyRegistry {
       key: registration.key,
       kept: kept.displayName,
       dropped: registration.displayName,
-      message: `${describe(registration)} and ${describe(kept)} have the same key ${registration.key}. The first one is kept.`,
+      message: `${describe(registration)} has the same key ${registration.key} as ${describe(kept)}, which is kept.`,
     };
     this.#collisions.push(collision);
     return collision;

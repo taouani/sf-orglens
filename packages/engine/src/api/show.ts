@@ -5,8 +5,8 @@
  * source listed a component that the snapshot does not hold, and keeps one section of the answer where one is asked for.
  */
 import { EngineError, isEngineError } from '../core/errors.ts';
-import { buildKey, foldName, parseKey, type ComponentKey } from '../core/keys.ts';
-import { findComponent, impactComponent } from '../engines/impact.ts';
+import { buildKey, foldName, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
+import { findComponent, impactComponent, type FoundComponent } from '../engines/impact.ts';
 import { showComponent } from '../engines/show.ts';
 import type {
   ComponentToShow,
@@ -45,8 +45,8 @@ export interface ShownComponent extends ComponentView {
    */
   readonly name: string | null;
   /**
-   * The files of a repository that define the component once more, in another folder, sorted. OrgLens reads a component
-   * from its first definition (decision record 0214), and what these say of it is not shown.
+   * The files of a repository that define the component once more, or for an object a part of it, sorted. OrgLens reads a
+   * component from one definition (decision record 0214), and what these say of it is not shown.
    */
   readonly otherDefinitions: readonly string[];
 }
@@ -142,6 +142,9 @@ function contentsOf(
   };
 }
 
+/** The number of a component that the snapshot does not know. */
+const NOT_IN_SNAPSHOT = -1;
+
 /** The name of an object or a field that no file defines, as its description spells it. `null` where nothing knows it. */
 function describedName(contents: SnapshotContents, key: ComponentKey): string | null {
   const { type, name } = parseKey(key);
@@ -166,7 +169,42 @@ function knownBeside(contents: SnapshotContents, asked: string): GraphComponent 
       ? { type: 'CustomObject', fullName: object }
       : { type: 'CustomField', fullName: `${object}.${field}` },
   );
-  return describedName(contents, key) === null ? undefined : { id: -1, key, parentId: null, version: null };
+  return describedName(contents, key) === null
+    ? undefined
+    : { id: NOT_IN_SNAPSHOT, key, parentId: null, version: null };
+}
+
+/**
+ * The component a name means, as `findComponent` finds it, and beside it an object or a field that only its description
+ * knows. A name alone that fits an object and more means the object, also one that the snapshot knows only so.
+ */
+function findShown(
+  graph: SnapshotGraph,
+  contents: SnapshotContents,
+  asked: string,
+  types: readonly string[],
+  notFound: (error: EngineError) => EngineError,
+): FoundComponent {
+  const known = knownBeside(contents, asked);
+  const besides = (sameName: readonly ComponentKey[]): FoundComponent | undefined =>
+    known === undefined ? undefined : { component: known, sameName: [...sameName].sort(), overloads: [] };
+  const isObject = /^\w+$/.test(asked);
+  try {
+    const found = findComponent(graph, asked, types);
+    if (!isObject || parseKey(found.component.key).type === 'CustomObject') return found;
+    return besides([found.component.key, ...found.sameName, ...found.overloads.map((one) => one.key)]) ?? found;
+  } catch (error) {
+    if (!isEngineError(error)) throw error;
+    if (error.code === 'COMPONENT_NOT_FOUND') {
+      const found = besides([]);
+      if (found !== undefined) return found;
+      throw notFound(error);
+    }
+    const candidates = error.details?.['candidates'];
+    const found = isObject && Array.isArray(candidates) ? besides(candidates as readonly ComponentKey[]) : undefined;
+    if (found !== undefined) return found;
+    throw error;
+  }
 }
 
 /** The files of a snapshot. A folder is read once. */
@@ -236,7 +274,7 @@ const isListed = (store: Store, snapshotId: number, key: ComponentKey): boolean 
 /** The types whose component is made of the files of one name in every folder, as an object of two packages is. */
 const IN_ANY_FOLDER: ReadonlySet<string> = new Set(['CustomObject', 'CustomObjectTranslation']);
 
-/** The files that define a component beside the definition that is read. */
+/** The files that define a component, or for an object a part of it, beside the definition that is read. */
 function otherDefinitions(
   store: Store,
   snapshotId: number,
@@ -245,21 +283,32 @@ function otherDefinitions(
   files: SnapshotFiles,
 ): string[] {
   const { type, name, subs } = parseKey(key);
+  const others = new Set<string>();
   if (IN_ANY_FOLDER.has(type) && subs.length === 0) {
     const [folder = '', file = ''] = path.split('/').slice(-2);
-    return files.below('').filter((one) => one !== path && one.endsWith(`/${folder}/${file}`));
+    for (const one of files.below('')) if (one !== path && one.endsWith(`/${folder}/${file}`)) others.add(one);
   }
-  return readIssuesOf(store, snapshotId, 'COMPONENT_DEFINED_TWICE').flatMap(({ details }) => {
+  const isPart = (one: ComponentKey): boolean => type === 'CustomObject' && parentKey(one) === key;
+  for (const { details } of readIssuesOf(store, snapshotId, 'COMPONENT_DEFINED_TWICE')) {
     const components = details?.['components'];
-    if (!Array.isArray(components)) return [];
-    return (components as readonly unknown[]).flatMap((one) => {
-      if (typeof one !== 'object' || one === null) return [];
+    for (const one of Array.isArray(components) ? (components as readonly unknown[]) : []) {
+      if (typeof one !== 'object' || one === null) continue;
       const { type: ofType, fullName, paths } = one as Readonly<Record<string, unknown>>;
-      if (ofType !== type || typeof fullName !== 'string' || foldName(fullName) !== name) return [];
+      if (typeof ofType !== 'string' || typeof fullName !== 'string' || !Array.isArray(paths)) continue;
+      const same = ofType === type && foldName(fullName) === name;
+      if (!same && !(type === 'CustomObject' && isPart(buildKey({ type: ofType, fullName })))) continue;
       // The first one is the definition that is read.
-      return Array.isArray(paths) ? paths.slice(1).filter((other) => typeof other === 'string') : [];
-    });
-  });
+      for (const other of paths.slice(1)) if (typeof other === 'string') others.add(other);
+    }
+  }
+  // A component that stands in a file of its own and in the file of another one, or twice in one file.
+  for (const { componentKey, details } of readIssuesOf(store, snapshotId, 'KEY_COLLISION')) {
+    const file = details?.['droppedIn'];
+    if (componentKey === null || typeof file !== 'string') continue;
+    // What the file of the object says of a part that was read elsewhere is shown with what the file says.
+    if (componentKey === key || (isPart(componentKey as ComponentKey) && file !== path)) others.add(file);
+  }
+  return [...others].sort();
 }
 
 /** Keeps the one thing that was asked for, or refuses a name that the component has no section of. */
@@ -294,22 +343,10 @@ export async function showOf(
   const { snapshot, analysis } = analysedSnapshot(store, source, query.snapshot);
   const graph = sqlGraph(store, snapshot.id);
   const contents = contentsOf(store, snapshot, graph);
-  let found: ReturnType<typeof findComponent>;
-  let beside = false;
-  try {
-    found = findComponent(
-      graph,
-      component,
-      readCoverage(store, snapshot.id).map((one) => one.type),
-    );
-  } catch (error) {
-    if (!isEngineError(error) || error.code !== 'COMPONENT_NOT_FOUND') throw error;
-    const known = knownBeside(contents, component.trim());
-    if (known === undefined) throw notFoundAsListed(store, { id: snapshot.id, source }, component.trim(), error);
-    found = { component: known, sameName: [], overloads: [] };
-    beside = true;
-  }
-
+  const types = readCoverage(store, snapshot.id).map((one) => one.type);
+  const found = findShown(graph, contents, component.trim(), types, (error) =>
+    notFoundAsListed(store, { id: snapshot.id, source }, component.trim(), error),
+  );
   const { component: asked, overloads } = found;
   const { type } = parseKey(asked.key);
   const apex = type === 'ApexClass' || type === 'ApexTrigger' ? await loadApexReader() : null;
@@ -344,7 +381,7 @@ export async function showOf(
     },
     component: { ...impactComponent(asked), package: readPackages(store, snapshot.id).of(asked.key) },
     sameName: found.sameName,
-    inSnapshot: !beside,
+    inSnapshot: asked.id !== NOT_IN_SNAPSHOT,
     only,
     shown,
     complete: shown.every((one) => one.notShown === null && one.otherDefinitions.length === 0),

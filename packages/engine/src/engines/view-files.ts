@@ -94,21 +94,34 @@ export function filesOf(
   return below(folder).filter((one) => one === path || one === content);
 }
 
+/** Finds the element of a component in a file by its type and its name. `null` where the file does not hold it. */
+export type FindEntry = (type: string, name: string) => XmlElement | null;
+
 /**
- * The element of a component in the file that defines it: the root of a file of its own, or the entry of a part in the
- * file of another component, such as a label. `null` where the file does not hold it.
+ * How the element of a component is found in the file that defines it: the root of a file of its own, or the entry of a
+ * part in the file of another component, such as a label. The entries of a type are gone through once, since the file of
+ * an object can hold thousands.
  */
-export function entryOf(document: XmlDocument, type: string, name: string): XmlElement | null {
-  const { root } = document;
-  if (root.local === type) return root;
+export function entriesOf({ root }: XmlDocument): FindEntry {
   const parts = { ...PARTS[root.local], ...OTHER_PARTS[root.local] };
-  const holding = Object.keys(parts).filter((element) => parts[element] === type);
-  // A file whose root element is of another name than its type, such as that of a folder, is the component as a whole.
-  if (holding.length === 0) return root;
-  const entries = holding.flatMap((element) => childrenOf(root, element));
-  const names = namesIn(name);
+  const byType = new Map<string, ReadonlyMap<string, XmlElement>>();
   const named = (entry: XmlElement): string => textOf(childOf(entry, 'fullName') ?? childOf(entry, 'name')) ?? '';
-  return entries.find((entry) => names.includes(named(entry))) ?? null;
+  return (type, name) => {
+    if (root.local === type) return root;
+    let entries = byType.get(type);
+    if (entries === undefined) {
+      const holding = Object.keys(parts).filter((element) => parts[element] === type);
+      // The first entry of a name is the one that is read.
+      const all = holding.flatMap((element) => childrenOf(root, element)).reverse();
+      // A file whose root element is of another name than its type, such as that of a folder, is the component as a whole.
+      if (holding.length === 0) return root;
+      entries = new Map(all.map((entry) => [named(entry), entry]));
+      byType.set(type, entries);
+    }
+    const [first, second] = namesIn(name).map((one) => entries.get(one));
+    if (first === undefined || second === undefined) return first ?? second ?? null;
+    return first.start < second.start ? first : second;
+  };
 }
 
 /** The element of a flow that an element or a resource of it is, by the name its key has. */

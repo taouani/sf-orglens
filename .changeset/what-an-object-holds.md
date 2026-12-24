@@ -10,4 +10,7 @@ those of a global value set, a validation rule with its condition and message, a
 field set with its fields in order, and a record of a custom metadata type with the value of each field. A standard field
 without a file is shown with the type and the objects that the org gave when it described the object, or for a repository
 from the list of standard fields OrgLens ships, and `from` says which. The answer has a new value `inSnapshot`, which is
-false for an object or a field that only such a description knows (decision record 0243).
+false for an object or a field that only such a description knows. `notShown` has the new reason `values-not-known`, for a
+picklist whose values OrgLens does not know (decision record 0243).
+
+The issue `KEY_COLLISION` now says which of the two names is kept, and its details name the file that is not read.

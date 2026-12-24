@@ -109,9 +109,77 @@ describe('what is inside a field', () => {
     const view = show(files, [asked, held('GlobalValueSet:Bench_Kind', set)]);
     expect(entries(view, 'values')).toEqual([{ line: null, name: 'Birch', default: false }]);
     expect(view.attributes).toMatchObject({ valueSetName: 'Bench_Kind' });
-    expect(entries(show(files, [asked]), 'values')).toEqual([]);
-    expect(entries(show(files, [asked, held('GlobalValueSet:Bench_Kind', null)]), 'values')).toEqual([]);
-    expect(entries(show(files, [asked, held('GlobalValueSet:Bench_Kind', 'broken.xml')]), 'values')).toEqual([]);
+    expect(view.notShown).toBeNull();
+    // Values that are not known are not none.
+    const without = 'Its values are those of the global value set Bench_Kind, which no file of the snapshot defines.';
+    for (const beside of [[], [held('GlobalValueSet:Bench_Kind', null)]]) {
+      const unknown = show(files, [asked, ...beside]);
+      expect(entries(unknown, 'values')).toEqual([]);
+      expect(unknown.notShown).toEqual({ reason: 'values-not-known', message: without });
+    }
+    const broken = show(files, [asked, held('GlobalValueSet:Bench_Kind', 'broken.xml')]);
+    expect(entries(broken, 'values')).toEqual([]);
+    expect(broken.notShown).toMatchObject({ reason: 'values-not-known' });
+    expect(broken.notShown?.message).toMatch(
+      /^Its values are those of the global value set Bench_Kind, which cannot be read\. broken\.xml, line 1: /,
+    );
+  });
+
+  it('says that the values of a picklist are not known where its file does not say where they are', () => {
+    const view = shownField('<type>Picklist</type>');
+    expect(view.notShown).toMatchObject({ reason: 'values-not-known' });
+    expect(view.notShown?.message).toMatch(/^It is a picklist, and its file does not say which values it has\./);
+    expect(shownField('<type>Text</type>').notShown).toBeNull();
+    // A set of values that is written and empty has none.
+    const empty = shownField(
+      '<type>Picklist</type>',
+      '<valueSet><valueSetDefinition><sorted>false</sorted></valueSetDefinition></valueSet>',
+    );
+    expect(empty.notShown).toBeNull();
+  });
+
+  it('reads the picklist of a file of a version of the API before 38', () => {
+    const view = shownField(
+      '<type>Picklist</type>',
+      '<picklist><controllingField>Awning__c</controllingField>',
+      '<picklistValues><fullName>Birch</fullName><default>true</default></picklistValues>',
+      '<picklistValues><fullName>Timber</fullName><controllingFieldValues>One</controllingFieldValues><controllingFieldValues>Two</controllingFieldValues><default>false</default></picklistValues>',
+      '<sorted>true</sorted></picklist>',
+    );
+    expect(view.notShown).toBeNull();
+    expect(view.attributes).toMatchObject({ controllingField: 'Awning__c', sorted: true });
+    expect(entries(view, 'values')).toEqual([
+      { line: 6, name: 'Birch', default: true },
+      { line: 7, name: 'Timber', default: false, controlledBy: ['One', 'Two'] },
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('gives an object the names of the values of each picklist, or says that they are not known', () => {
+    const set = 'globalValueSets/Bench_Kind.globalValueSet-meta.xml';
+    const ofSet = (name: string): string => `<valueSet><valueSetName>${name}</valueSetName></valueSet>`;
+    const entry = (name: string, ...lines: string[]): string =>
+      `<fields><fullName>${name}</fullName>${lines.join('')}</fields>`;
+    const files = {
+      [WHOLE]: xml(
+        'CustomObject',
+        entry('A__c', '<type>Picklist</type>', ofSet('Bench_Kind')),
+        entry('B__c', '<type>Picklist</type>', ofSet('Bench_Kind')),
+        entry('C__c', '<type>Picklist</type>', ofSet('Nowhere')),
+        entry('D__c', '<type>Picklist</type>'),
+        entry('E__c', '<type>Text</type>'),
+      ),
+      [set]: xml('GlobalValueSet', '<customValue><fullName>Birch</fullName></customValue>'),
+    };
+    const fields = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c'].map((name) => held(`CustomField:Stall__c.${name}`, WHOLE));
+    const view = show(files, [held('CustomObject:Stall__c', WHOLE), ...fields, held('GlobalValueSet:Bench_Kind', set)]);
+    expect(view.sections[0]?.items.map(({ attributes }) => attributes['values'])).toEqual([
+      ['Birch'],
+      ['Birch'],
+      null,
+      null,
+      [],
+    ]);
   });
 
   it('takes from the description of its object only what its file does not say', () => {
@@ -227,6 +295,14 @@ describe('what is inside an object', () => {
       'standard-object',
     ]);
     expect(kind('Stall__c', '<customSettingsType>List</customSettingsType>')).toBe('custom-setting');
+    // Without its file, an object with the ending of a custom one can be a custom setting.
+    const without = (name: string): unknown => show({}, [held(`CustomObject:${name}`, null)]).attributes['kind'];
+    expect(['Stall__c', 'Stall__mdt', 'Stall__zz', 'Case'].map(without)).toEqual([
+      null,
+      'custom-metadata-type',
+      null,
+      'standard-object',
+    ]);
   });
 
   it('puts the fields only a description knows among those of the files', () => {
@@ -259,6 +335,8 @@ describe('what is inside an object', () => {
     const fields = view.sections[0]?.items ?? [];
     expect(fields.map((one) => [one.key, one.name, one.attributes['type'], one.attributes['from']])).toEqual([
       [null, 'AwningId', 'reference', ['org']],
+      // Something in the snapshot names it, and neither a file nor the org knows it.
+      ['CustomField:stall__c.gone__c', 'gone__c', null, []],
       ['CustomField:stall__c.hatch__c', 'Hatch__c', 'Text', ['file']],
       [null, 'Id', 'id', ['org']],
       ['CustomField:stall__c.name', 'Name', 'string', ['org']],
@@ -281,12 +359,42 @@ describe('what is inside an object', () => {
     const view = show(files, components);
     expect(view.notShown).toEqual({
       reason: 'not-read',
-      message: expect.stringMatching(/^2 of its parts cannot be read\. The first: one\.xml, line \d+: /) as string,
+      message: expect.stringMatching(
+        /^2 of its parts cannot be read: Hatch__c, Birch\. The first: one\.xml, line \d+: /,
+      ) as string,
     });
-    expect(entries(view, 'fields')).toEqual([{ line: null, name: 'Hatch__c' }]);
+    expect(entries(view, 'fields')).toEqual([{ line: null, name: 'Hatch__c', from: ['unread-file'] }]);
     expect(entries(view, 'recordTypes')).toEqual([{ line: null, name: 'Birch' }]);
     expect(entries(view, 'validationRules')).toEqual([{ line: null, name: 'Timber', active: true }]);
-    expect(show(files, components.slice(0, 2)).notShown?.message).toMatch(/^One of its parts cannot be read\. /);
+    expect(show(files, components.slice(0, 2)).notShown?.message).toMatch(
+      /^One of its parts cannot be read: Hatch__c\. /,
+    );
+  });
+
+  it('keeps what its file says of a part that was read in another place', () => {
+    // The first of two fields of one name is read, and a field that has a file of its own is read there.
+    const files = {
+      [WHOLE]: xml(
+        'CustomObject',
+        '<fields><fullName>Plank__c</fullName><type>Text</type></fields>',
+        '<fields><fullName>Plank__c</fullName><type>Number</type></fields>',
+        '<fields><fullName>Hatch__c</fullName><type>Date</type></fields>',
+      ),
+      [FIELD]: xml('CustomField', '<fullName>Hatch__c</fullName>', '<type>Text</type>'),
+    };
+    const view = show(files, [
+      held('CustomObject:Stall__c', WHOLE),
+      held('CustomField:Stall__c.Hatch__c', FIELD),
+      held('CustomField:Stall__c.Plank__c', WHOLE),
+    ]);
+    expect(view.sections[0]?.items.map(({ name, line, attributes }) => [name, line, attributes['type']])).toEqual([
+      ['Hatch__c', null, 'Text'],
+      ['Plank__c', 3, 'Text'],
+    ]);
+    expect(said(view.elements)).toEqual([
+      'fields(fullName=Plank__c type=Number)',
+      'fields(fullName=Hatch__c type=Date)',
+    ]);
   });
 });
 
@@ -349,6 +457,11 @@ describe('a field whose name says that it is a secret', () => {
       '[REDACTED]',
       '90',
     ]);
+    // The file of a field need not say its name.
+    const path = 'objects/Stall__c/fields/Api_Token__c.field-meta.xml';
+    const nameless = snapshot({ [path]: xml('CustomField', '<defaultValue>&quot;abc123&quot;</defaultValue>') });
+    const shown = showComponent(held('CustomField:Stall__c.Api_Token__c', path), nameless, null);
+    expect(shown.attributes['defaultValue']).toBe('[REDACTED]');
   });
 });
 
@@ -368,6 +481,14 @@ describe('what is inside a record type and a field set', () => {
       { line: 4, name: 'Hatch__c', values: ['Birch', 'Timber'], default: ['Birch'] },
     ]);
     expect(said(type.elements)).toEqual(['picklistValues(values(label=Wood))']);
+
+    // Salesforce encodes a character such as a slash in the name of a value here, and nowhere else.
+    const values = ['In%2FOut', '50%'].map((name) => `<values><fullName>${name}</fullName></values>`).join('');
+    const encoded = show(
+      { 'one.xml': xml('RecordType', `<picklistValues><picklist>Hatch__c</picklist>${values}</picklistValues>`) },
+      [held('RecordType:Stall__c.Birch', 'one.xml')],
+    );
+    expect(entries(encoded, 'picklistValues')).toEqual([{ line: 3, name: 'Hatch__c', values: ['In/Out', '50%'] }]);
 
     const set = show(
       {

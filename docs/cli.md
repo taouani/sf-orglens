@@ -2579,10 +2579,10 @@ An answer has the same three parts for every type:
 **An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
 `enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
 (`with`, `without`, `inherited`, or `none` where a class declares no keyword, and `null` for an interface and an enum),
-`extends`, `implements`, `annotations` as written with their arguments, each on one line, `values` of an enum, `apiVersion` and `status`.
-Those of a trigger are `object`, `events`, `apiVersion` and `status`. Where `notShown` says that the code is not shown,
-those the code gives are `null` or an empty list. The variables that the body of a trigger declares are not listed. The
-sections are:
+`extends`, `implements`, `annotations` as written with their arguments, each on one line, `values` of an enum,
+`apiVersion` and `status`. Those of a trigger are `object`, `events`, `apiVersion` and `status`. Where `notShown` says
+that the code is not shown, those the code gives are `null` or an empty list. The variables that the body of a trigger
+declares are not listed. The sections are:
 
 | Section        | Holds, in the order of the file | Attributes of each entry, beside `access`, `modifiers`, `annotations` and `lastLine`                                                                 |
 | -------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2630,59 +2630,74 @@ Who is given access to it is shown by: orglens access CustomObject:Tax_Code__c -
 | `CustomMetadata` | `label`, `description`, `protected`                                                                                                                                                                                                                                                                                                                                                                                                               | `values`: each field, with the `type` the file gives its value and the `value` as a text. A value of `null` is one the record leaves out                                           |
 
 - `kind` of an object is `custom-object`, `standard-object`, `custom-setting`, `custom-metadata-type`, `platform-event`,
-  `external-object`, `big-object` or `knowledge-object`.
-- The sections of an object are what the snapshot holds below it, sorted by name, whether it has files of its own or
-  stands in the file of the object. An entry of `fields`, `recordTypes` and `validationRules` has the attributes the part
-  has alone. One of `fields` has `values` too, the names of its values, and one of `fieldSets` the names of its fields as
-  `displayedFields` and `availableFields`. One of `records` has the attributes of the record without its values, one of
-  `actionOverrides` its `type`, `content` and `formFactor`, and any other its `label`. What the elements of a part say
-  beside them is shown when the part is shown alone.
-- The values of a global value set are shown with each field that names it, where the snapshot holds the set.
+  `external-object`, `big-object` or `knowledge-object`. It is `null` where the name of the object does not say it: an
+  object with the ending `__c` that no file defines can be a custom setting.
+- The sections of an object are what the snapshot knows below it, sorted by name, whether it has files of its own or
+  stands in the file of the object. A part that no file defines and that something in the snapshot names, such as the
+  field `Name` of a custom object of a repository, has an entry that says no more, under its name in lower case. The
+  text counts those as known by name only. An entry of `fields`, `recordTypes` and `validationRules` has the attributes
+  the part has alone. One of `fields` has `values` too, the names of its values, or `null` where they are not known, and
+  one of `fieldSets` the names of its fields as `displayedFields` and `availableFields`. One of `records` has the
+  attributes of the record without its values, one of `actionOverrides` its `type`, `content` and `formFactor`, and any
+  other its `label`. What the elements of a part say beside them is shown when the part is shown alone.
+- The values of a global value set are shown with each field that names it, where the snapshot holds the set. The values
+  of a standard picklist are in a standard value set, which OrgLens does not connect with the field. A field whose
+  values are not known is not said to have none: its answer has `notShown` with the reason `values-not-known`.
+- A record type writes a character such as a slash in the name of a value as `%2F`. The answer has the name of the
+  value.
 - An entry can have more attributes than the table names: what the file says of it beside them, by the name of the
   element, such as the `color` of a value.
 - The text shows a field with its type as `Currency(16, 2)`, with the precision and the scale, or as `Lookup(Account)`,
-  and names what is special about it. Of the `actionOverrides` it counts those of the type `Default`, which override
-  nothing.
+  and names what is special about it. Of a field that points at more than three objects it names three. Of the
+  `actionOverrides` it counts those of the type `Default`, which override nothing.
 
-**A standard field** mostly has no file. Its `type` and what it points at (`referenceTo`) are then what the org said when
-it described the object for the snapshot, or for a repository, and for an object the org was not asked about, those of
-the list of standard fields that OrgLens ships. `from` says who said it: `file`, `org` or `standard-model`, or two of
-them where a file says a part of it. The type is then a word of the REST API, such as `reference` or `string`, where a file
-says `Lookup` or `Text`. A label, the values of a standard picklist and whether the field can be left empty are not
-known. An object that no file of the snapshot defines is shown with these fields and with those the snapshot holds a file
-of. An answer about such an object or field has `notShown` with the reason `not-held`. `inSnapshot` is false where the
-snapshot itself does not know it: no file defines it and nothing refers to it, so `impact` does not find it.
+**A standard field** mostly has no file. Its `type` and what it points at (`referenceTo`) are then what the org said
+when it described the object for the snapshot, or for a repository, and for an object the org was not asked about, those
+of the list of standard fields that OrgLens ships. `from` says who said it: `file`, `org` or `standard-model`, or two of
+them where a file says a part of it. `unread-file` is a file that cannot be read, and an empty list a field that is
+known by name only. The type is then a word of the REST API, such as `reference` or `string`, where a file says `Lookup`
+or `Text`. A label, the values of a standard picklist and whether the field can be left empty are not known. An object
+that no file of the snapshot defines is shown with these fields and with those the snapshot holds a file of. An answer
+about such an object or field has `notShown` with the reason `not-held`. `inSnapshot` is false where the snapshot itself
+does not know it: no file defines it and nothing refers to it, so `impact` does not find it. A name alone means the
+object here too, also where a component of another type has the name, such as the assignment rules of `Lead`, which
+`sameName` lists.
 
-**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file. What
-has files of its own is not in the answer, and the answer does not name it. A
-component that stands in the file of another, such as a custom label, a workflow rule or an element of a flow, is shown
-by its own part of that file. Of a Lightning web component, an Aura component, a Visualforce page or a static resource,
-the other files are named, and what they hold is not shown.
+**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file.
+What has files of its own is not in the answer, and the answer does not name it. A component that stands in the file of
+another, such as a custom label, a workflow rule or an element of a flow, is shown by its own part of that file. Of a
+Lightning web component, an Aura component, a Visualforce page or a static resource, the other files are named, and what
+they hold is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 
-| `notShown.reason` | Situation                                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `not-held`        | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown. |
-| `code-hidden`     | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                                                                               |
-| `code-missing`    | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                        |
-| `not-read`        | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML.                                                                                                                     |
-| `not-found`       | The file that should hold the component does not hold it under its name.                                                                                                                                                       |
+| `notShown.reason`  | Situation                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown. |
+| `code-hidden`      | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                                                                               |
+| `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                        |
+| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object, a part whose file cannot be read: the message names the first five.                                   |
+| `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                       |
+| `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                             |
 
-`complete` is also false where a repository defines the component in another folder once more. OrgLens reads the
-definition whose path sorts first (decision record [0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)), and
-`otherDefinitions` names the files of the others, which are not shown.
+`complete` is also false where a repository defines the component once more, or for an object a part of it: in another
+folder, in the file of its object beside a file of its own, or twice in one file. OrgLens reads one definition, of two
+folders the one whose path sorts first (decision record
+[0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the files of the others,
+which are not shown. What the file of an object says of a part that was read in another place is an element of the
+answer about the object.
 
 A name that no component has is the error `COMPONENT_NOT_FOUND`. Where the org lists a component of the name that
 Salesforce did not hand out, or that came back under another name, the message says so, and `details.listed` has the
 `type`, the `name` and `cameBackAs` of each.
 
-A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`, unless it is a number, `true`
-or `false`. The name is that of its element, such as `consumerSecret`, or one that stands beside it: the field of a
-record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
-input in a flow, what an assignment of a flow sets, and the name of a parameter of a named credential. It is a help and no
-protection. A secret under another name is shown, and so are the formulas and text templates of a flow and custom labels,
-so read an answer before you pass it on. An XML attribute of an element is not shown, but for the type of a value of a record.
+A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`, unless it is a number,
+`true` or `false`. The name is that of its element, such as `consumerSecret`, or one that stands beside it: the field of
+a record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
+input in a flow, what an assignment of a flow sets, the name of a parameter of a named credential, and the name of a
+field with a default value. It is a help and no protection. A secret under another name is shown, and so are the
+formulas and text templates of a flow and custom labels, so read an answer before you pass it on. An XML attribute of an
+element is not shown, but for the type of a value of a record.
 
 ### Comparison
 

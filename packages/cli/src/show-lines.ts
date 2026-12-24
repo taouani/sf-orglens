@@ -103,15 +103,22 @@ const CALLED_WITH: Column = {
   cell: (item) => `${item.name}(${parametersOf(item.attributes['parameters'])})`,
 };
 
+/** The most objects a field points at that the list of the fields names. */
+const MOST_TARGETS = 3;
+
 /** A type of a field as a person writes it: `Text(40)`, `Currency(18, 2)`, `Lookup(Account)`. */
 function fieldType({ attributes }: ShownItem): string {
   const type = shownValue(attributes['type']);
+  const targets = attributes['referenceTo'];
+  const some = Array.isArray(targets) && targets.length > MOST_TARGETS ? targets.slice(0, MOST_TARGETS) : null;
   const sizes = [
     attributes['length'],
     ...(attributes['precision'] === null ? [] : [attributes['precision'], attributes['scale']]),
   ];
   const behind =
-    shownValue(attributes['referenceTo']) || shownValue(sizes.filter((size) => size !== null) as JsonValue);
+    some !== null && Array.isArray(targets)
+      ? `${shownValue(some)} and ${String(targets.length - some.length)} more`
+      : shownValue(targets) || shownValue(sizes.filter((size) => size !== null) as JsonValue);
   return behind === '' ? type : `${type || '?'}(${behind})`;
 }
 
@@ -139,7 +146,12 @@ function fieldDetails({ attributes }: ShownItem): string {
 }
 
 /** Who says what is known of a field, where that is not its file alone. */
-const SAYS: Readonly<Record<string, string>> = { file: 'file', org: 'org', 'standard-model': 'standard list' };
+const SAYS: Readonly<Record<string, string>> = {
+  file: 'file',
+  'unread-file': 'file (not read)',
+  org: 'org',
+  'standard-model': 'standard list',
+};
 const fieldFrom = ({ attributes }: ShownItem): string => {
   const from = attributes['from'];
   const says = Array.isArray(from) ? (from as readonly JsonValue[]).map(shownValue) : [];
@@ -224,6 +236,13 @@ const COLUMNS: Readonly<Record<string, readonly Column[]>> = {
 };
 const ANY: readonly Column[] = [LINE, NAME, { header: 'WITH', cell: (item) => shownValue(item.attributes) }];
 
+/** Whether nothing but the name of a part of an object is known: no file defines it, or its file cannot be read. */
+function nameOnly({ key, attributes }: ShownItem): boolean {
+  const from = attributes['from'];
+  if (Array.isArray(from)) return from.length === 0;
+  return key !== null && Object.keys(attributes).length === 0;
+}
+
 /** What a section says before its table, beside how many entries it has, and the entries the table leaves out. */
 function introductionOf({ name, items }: ShownSection): { readonly said: string; readonly left: readonly ShownItem[] } {
   if (name === 'actionOverrides') {
@@ -231,15 +250,19 @@ function introductionOf({ name, items }: ShownSection): { readonly said: string;
     const left = items.filter((item) => item.attributes['type'] === 'Default');
     return { said: left.length === 0 ? '' : `, ${String(left.length)} of type Default, which override nothing`, left };
   }
-  if (name === 'fields') {
-    const beside = items.filter((item) => !fieldFrom(item).startsWith('file'));
-    const [first] = beside;
-    if (first === undefined) return { said: '', left: [] };
-    const by =
-      fieldFrom(first) === 'org' ? 'as the org described them' : 'from the list of standard fields that OrgLens ships';
-    return { said: `, ${String(beside.length)} without a file, ${by}`, left: [] };
-  }
-  return { said: '', left: [] };
+  const count = (found: (item: ShownItem) => boolean): number => items.filter(found).length;
+  const said = [
+    [count((item) => fieldFrom(item) === 'org'), 'without a file, as the org described them'],
+    [
+      count((item) => fieldFrom(item) === SAYS['standard-model']),
+      'without a file, from the list of standard fields that OrgLens ships',
+    ],
+    [count(nameOnly), 'known by name only'],
+  ] as const;
+  return {
+    said: said.flatMap(([number, words]) => (number === 0 ? [] : [`, ${String(number)} ${words}`])).join(''),
+    left: [],
+  };
 }
 
 /** A section as a table, without the columns that say nothing of any of its entries. */
@@ -308,7 +331,7 @@ function componentLines(component: ShownComponent, only: string | null): string[
   if (notShown !== null) lines.push(`Not everything of it is shown. ${notShown.message}`);
   if (component.otherDefinitions.length > 0) {
     lines.push(
-      `It is defined in more than one place. OrgLens reads the first definition, so this is not shown: ${component.otherDefinitions.join(', ')}`,
+      `${component.key.startsWith('CustomObject:') ? 'It or a part of it' : 'It'} is defined in more than one place. OrgLens reads one definition of each, so this is not shown: ${component.otherDefinitions.join(', ')}`,
     );
   }
 

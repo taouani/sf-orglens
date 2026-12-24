@@ -17,6 +17,7 @@ import { addInventory } from '../src/store/journal.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
+import { xml } from './helpers/written-source.ts';
 
 const temp = tempDirs();
 afterEach(temp.cleanUp);
@@ -158,10 +159,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ];
         for (const { items } of one.sections) {
           given.push(...items.flatMap((item) => [`an entry=${item.name}`, ...pairs('', item.attributes)]));
-          // A standard field has a key where something refers to it, and no file that defines it.
-          const defined = items.filter(
-            (item) => !/^\["(?:org|standard-model)"\]$/.test(JSON.stringify(item.attributes['from'] ?? null)),
-          );
+          // A field that something refers to has a key, also where no file defines it.
+          const defined = items.filter(({ attributes: { from } }) => !Array.isArray(from) || from[0] === 'file');
           entries.push(...defined.flatMap((item) => (item.key === null ? [] : [item.key])));
         }
         // The answer lists the values that a record type chooses at first, and not those it does not.
@@ -303,6 +302,64 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         });
       }
       expect((await workspace.show('fixture', 'InvoicePricing')).complete).toBe(true);
+    });
+
+    it('names the other definitions of a part of an object, in either form of its files', async () => {
+      const entry = (type: string): string => `<fields><fullName>Hatch__c</fullName><type>${type}</type></fields>`;
+      const field = '<fullName>Hatch__c</fullName><type>Text</type>';
+      const workspace = await setUp((folder) => {
+        const files = {
+          'one/objects/Booth__c/Booth__c.object-meta.xml': xml('CustomObject', '<label>Booth</label>'),
+          'one/objects/Booth__c/fields/Hatch__c.field-meta.xml': xml('CustomField', field),
+          'two/objects/Booth__c/fields/Hatch__c.field-meta.xml': xml('CustomField', field),
+          'one/objects/Stall__c/Stall__c.object-meta.xml': xml('CustomObject', entry('Text'), entry('Number')),
+          'one/objects/Trunk__c/fields/Hatch__c.field-meta.xml': xml('CustomField', field),
+          'two/objects/Trunk__c.object': xml('CustomObject', entry('Number')),
+        };
+        for (const [path, text] of Object.entries(files)) {
+          mkdirSync(join(folder, path, '..'), { recursive: true });
+          writeFileSync(join(folder, path), text);
+        }
+      });
+      const others = async (component: string): Promise<unknown> => {
+        const { complete, shown } = await workspace.show('fixture', component);
+        const [one] = shown;
+        expect(complete, component).toBe(one?.otherDefinitions.length === 0);
+        return one?.otherDefinitions.map((path) => path.replace('force-app/main/default/', ''));
+      };
+      const booth = 'two/objects/Booth__c/fields/Hatch__c.field-meta.xml';
+      expect(await others('Booth__c.Hatch__c')).toEqual([booth]);
+      expect(await others('CustomObject:Booth__c')).toEqual([booth]);
+      // Two entries in one file: the object shows what its file says of the second one.
+      expect(await others('Stall__c.Hatch__c')).toEqual(['one/objects/Stall__c/Stall__c.object-meta.xml']);
+      expect(await others('CustomObject:Stall__c')).toEqual([]);
+      const stall = (await workspace.show('fixture', 'Stall__c')).shown[0];
+      expect(stall?.elements.map(({ name, line }) => [name, line])).toEqual([['fields', 4]]);
+      expect(await others('Trunk__c.Hatch__c')).toHaveLength(1);
+    });
+
+    it('takes a name alone for a standard object, also where only a component of another type has it', async () => {
+      const rules = (type: string): string => xml(type, '<label>Lead</label>');
+      const workspace = await setUp((folder) => {
+        mkdirSync(join(folder, 'assignmentRules'));
+        writeFileSync(join(folder, 'assignmentRules/Lead.assignmentRules-meta.xml'), rules('AssignmentRules'));
+      });
+      const one = await workspace.show('fixture', 'lead');
+      expect(one).toMatchObject({ inSnapshot: false, sameName: ['AssignmentRules:lead'] });
+      expect(one.shown[0]).toMatchObject({ key: 'CustomObject:lead', name: 'Lead' });
+      expect((await workspace.show('fixture', 'AssignmentRules:Lead')).shown[0]?.key).toBe('AssignmentRules:lead');
+
+      const both = await setUp((folder) => {
+        for (const type of ['assignmentRules', 'escalationRules']) {
+          mkdirSync(join(folder, type));
+          const root = `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
+          writeFileSync(join(folder, `${type}/Lead.${type}-meta.xml`), rules(root));
+        }
+      });
+      expect(await both.show('fixture', 'Lead')).toMatchObject({
+        component: { key: 'CustomObject:lead' },
+        sameName: ['AssignmentRules:lead', 'EscalationRules:lead'],
+      });
     });
 
     it('says what the org lists and did not hand out, or handed out under another name', async () => {

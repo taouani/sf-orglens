@@ -10,7 +10,7 @@ import { parseKey } from '../core/keys.ts';
 import type { ApexReader } from '../extraction/apex-syntax.ts';
 import type { XmlDocument } from '../extraction/xml.ts';
 import { viewOfApex } from './view-apex.ts';
-import { elementInFlow, entryOf, filesOf } from './view-files.ts';
+import { elementInFlow, entriesOf, filesOf, type FindEntry } from './view-files.ts';
 import { OBJECT_TYPES, viewOfObjectType, type OpenComponent } from './view-objects.ts';
 import {
   documentOf,
@@ -30,22 +30,26 @@ const NOT_HELD: NotShown = {
 
 /** Opens components by the files that define them. A file is read once, also where many components stand in it. */
 function opener(snapshot: SnapshotContents): OpenComponent {
-  const documents = new Map<string, { readonly document: XmlDocument } | { readonly notShown: NotShown }>();
+  const documents = new Map<
+    string,
+    { readonly document: XmlDocument; readonly find: FindEntry } | { readonly notShown: NotShown }
+  >();
   return ({ key, name, path }) => {
     if (path === null || name === null) return { notShown: NOT_HELD };
     let said = documents.get(path);
     if (said === undefined) {
-      said = documentOf(path, snapshot.read(path));
+      const read = documentOf(path, snapshot.read(path));
+      said = 'notShown' in read ? read : { ...read, find: entriesOf(read.document) };
       documents.set(path, said);
     }
     if ('notShown' in said) return said;
     const { type, subs } = parseKey(key);
-    const { document } = said;
+    const { document, find } = said;
     const [sub] = subs;
-    const element = sub === undefined ? entryOf(document, type, name) : elementInFlow(document.root, sub.name);
+    const element = sub === undefined ? find(type, name) : elementInFlow(document.root, sub.name);
     return element === null
       ? { notShown: { reason: 'not-found', message: `${path} holds no ${type} of the name ${name}.` } }
-      : { facts: new Facts(document, element) };
+      : { facts: new Facts(document, element, name.slice(name.indexOf('.') + 1)) };
   };
 }
 

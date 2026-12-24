@@ -4,7 +4,7 @@
  * What a component holds is tested in the engine. Here the fixture project is asked through the command line, and what
  * is printed is held against golden files.
  */
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -113,6 +113,7 @@ describe('orglens show', () => {
   it('ends with 5 and says why where something is not shown', async () => {
     const dir = await fixtureWorkspace((folder) => {
       writeFileSync(join(folder, 'classes/InvoiceBatch.cls'), 'public class InvoiceBatch {\n    void run( {\n}\n');
+      rmSync(join(folder, 'globalValueSets'), { recursive: true });
     });
     const broken = await orglens(dir, ['show', 'InvoiceBatch']);
     expect(broken).toMatchObject({ code: 5, stderr: '' });
@@ -127,6 +128,14 @@ describe('orglens show', () => {
     expect(standard.stdout).toContain(
       'Not everything of it is shown. No file of the snapshot defines it, so its settings are not known.',
     );
+    expect(await orglensJson(dir, ['show', 'Account.Billing_Region__c'])).toMatchObject({
+      code: 5,
+      ok: true,
+      data: {
+        complete: false,
+        shown: [{ notShown: { reason: 'values-not-known' }, attributes: { type: 'Picklist' } }],
+      },
+    });
   });
 
   it('refuses a section the component does not have and a name no component has with the exit code 2', async () => {
@@ -231,6 +240,49 @@ describe('the text of a component', () => {
     ).toEqual(['2 values:', 'NAME    TYPE    VALUE', 'One__c  string  a b', 'Two__c  -       (no value)']);
   });
 
+  it('says who described the fields without a file, which are known by name only, and shortens a long list of objects', () => {
+    const field = (name: string, from: string[], more: ShownItem['attributes'] = {}): ShownItem => ({
+      key: `CustomField:stall__c.${name.toLowerCase()}` as ShownItem['key'] & string,
+      name,
+      line: null,
+      attributes: { type: null, length: null, precision: null, scale: null, referenceTo: [], ...more, from },
+    });
+    const text = (name: string, ...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name, items }] })).slice(3, -3);
+    const many = { type: 'reference', referenceTo: ['Awning', 'Birch', 'Crate', 'Lantern', 'Plank__c'] };
+    expect(
+      text(
+        'fields',
+        field('Birch__c', ['file'], { type: 'Text', length: 12 }),
+        field('Hatch__c', ['unread-file']),
+        field('Id', ['org'], { type: 'id' }),
+        field('Latch__c', ['file', 'org'], many),
+        field('Name', ['standard-model'], { type: 'string' }),
+        field('ownerid', []),
+      ),
+    ).toEqual([
+      '6 fields, 1 without a file, as the org described them, 1 without a file, from the list of standard fields that OrgLens ships, 1 known by name only:',
+      'NAME      TYPE                                        FROM',
+      'Birch__c  Text(12)                                    file',
+      'Hatch__c  -                                           file (not read)',
+      'Id        id                                          org',
+      'Latch__c  reference(Awning, Birch, Crate and 2 more)  file, org',
+      'Name      string                                      standard list',
+      'ownerid   -                                           -',
+    ]);
+    const key = 'ValidationRule:stall__c.shut_out' as ShownItem['key'] & string;
+    const rule = (attributes: ShownItem['attributes']): ShownItem => ({
+      key,
+      name: 'Shut_Out',
+      line: null,
+      attributes,
+    });
+    // What a file leaves out is not what no file says.
+    expect(text('validationRules', rule({ active: null }), rule({}))[0]).toBe(
+      '2 validation rules, 1 known by name only:',
+    );
+  });
+
   it('lays out a file of any length', () => {
     const element = { line: 1, elements: [] };
     const many = Array.from({ length: 200_000 }, (_, at) => ({ ...element, name: 'item', value: String(at) }));
@@ -280,7 +332,7 @@ describe('the text of a component', () => {
     const lines = showLines({ ...given, component: { ...given.component, package: 'acme' } });
     expect(lines).toContain('It is of the managed package acme, which is installed in the org.');
     expect(lines).toContain(
-      'It is defined in more than one place. OrgLens reads the first definition, so this is not shown: more/classes/Kiosk.cls-meta.xml',
+      'It is defined in more than one place. OrgLens reads one definition of each, so this is not shown: more/classes/Kiosk.cls-meta.xml',
     );
   });
 });

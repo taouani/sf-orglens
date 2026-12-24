@@ -10,7 +10,7 @@ nameField         displayFormat INV-{00000}, label Invoice Number, type AutoNumb
 sharingModel      ReadWrite
 deploymentStatus  Deployed
 
-35 fields:
+41 fields, 6 known by name only:
 NAME                      LABEL                  TYPE                 DETAILS
 Account__c                Account                Lookup(Account)      -
 Account_Industry__c       Account Industry       Text                 formula
@@ -20,6 +20,8 @@ Approver__c               Approver               Lookup(User)         -
 Approver_Backup_Email__c  Approver Backup Email  Text                 formula
 Billing_Contact__c        Billing Contact        Lookup(Contact)      -
 Channels__c               Channels               MultiselectPicklist  3 values, restricted
+createdbyid               -                      -                    -
+createddate               -                      -                    -
 Days_Overdue__c           Days Overdue           Number(18, 0)        formula
 Due_Date__c               Due Date               Date                 default TODAY() + 30
 External_Id__c            External Id            Text(40)             unique, external id
@@ -27,15 +29,19 @@ Footnote__c               Footnote               Text(80)             -
 Grand_Total__c            Grand Total            Currency(16, 2)      formula
 Is_Mine__c                Is Mine                Checkbox             formula
 Is_My_Region__c           In My Region           Checkbox             formula
+lastmodifiedbyid          -                      -                    -
 Late_Fee__c               Late Fee               Currency(18, 2)      formula
 Legacy_Code__c            Legacy Code            Text(20)             -
 Line_Count__c             Line Count             Summary              count of Invoice_Line__c.Invoice__c
 Lines_Total__c            Lines Total            Summary              sum of Invoice_Line__c.Line_Amount__c
+name                      -                      -                    -
 Open_Billable_Total__c    Open Billable Total    Summary              sum of Invoice_Line__c.Line_Amount__c
 Owner_Label__c            Owner Label            Text                 formula
 Owner_Manager_Email__c    Owner Manager Email    Text                 formula
+ownerid                   -                      -                    -
 Paid_Date__c              Paid Date              Date                 -
 Parent_Account_Name__c    Parent Account Name    Text                 formula
+recordtypeid              -                      -                    -
 Region__c                 Region                 Text(40)             default $User.Department
 Replaces__c               Replaces               Lookup(Invoice__c)   -
 Status__c                 Status                 Picklist             4 values, restricted
