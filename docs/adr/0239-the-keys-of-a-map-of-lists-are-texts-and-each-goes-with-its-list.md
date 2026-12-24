@@ -6,11 +6,15 @@
   (`docs/plans/correctness-gate.md`) found in the analysis of an org of the maintainer's, which the gate corrects
   because the analysis missed references, with the maintainer's choice of 22 December 2026 to build it, and the choices
   the author made in building it, which the maintainer can strike)
-- Changes: [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rule 5: the same text of two ways
-  also keeps that a parameter is one of the values that either way takes;
+- Changes: [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2: a member says itself what no call
+  can give it; [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rule 5: the same text of two
+  ways also keeps that a parameter is one of the values that either way takes;
   [0217](0217-the-resolver-follows-the-lists-of-a-map-of-texts.md), in points 1 and 3: `keySet()` gives the keys of the
-  map, and a key of which only some are known gives their lists; and
-  [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 8,
+  map, and a key of which only some are known gives their lists;
+  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in points 1, 2 and 5: what is kept of a
+  value that is cut keeps its conditions on a variable, and a list is of one form however many items of a form it holds;
+  [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 3: a list that a method makes of another one
+  is that one; and record 0231, in point 8,
   [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 9, and
   [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md), in point 7: a loop through `keySet()` is
   followed
@@ -32,13 +36,14 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
    `new Set<String>(fields.keySet())` or `names.addAll(fields.keySet())`, holds them too. A key that the code takes out
    again counts, as any item does.
 
-2. **A key goes with its own list.** Where the body of a loop takes the list of a map by the variable of the loop, each
-   text of the variable is made under the condition that the variable is that text (`asKeys`), and so is the list of
-   that key. So a query of `name` and `fields.get(name)` names no field of another object. That holds for any loop
-   through texts, also through a list that the code writes. A method that is handed the key, or the key and its list,
-   does the same: where a text of the method uses a parameter more than once and a call gives it one of several texts,
-   each text goes with itself only (`tiedArgs`). Before, a method that built a query of its parameter twice was read
-   with every text beside every other.
+2. **A key goes with its own list.** Each text of the variable of a loop through texts is made under the condition that
+   the variable is that text (`asRounds`), and so is what the round makes of it: another variable, a text of
+   `toLowerCase()`, the list that `get` gives of that key, and what a method gives back that takes the list. So a query
+   of `name` and `fields.get(name)` names no field of another object. That holds for every loop through texts, also
+   through a list that the code writes. A method that is handed the key, or the key and its list, does the same: where a
+   text of the method uses a parameter more than once and a call gives it one of several texts, each text goes with
+   itself only (`tiedArgs`). Before, a method that built a query of its parameter twice was read with every text beside
+   every other.
 
 3. **A set that the code keeps.** Salesforce does not say whether the set that `keySet()` gave also holds a key that the
    map is given later. So the keys of a map are not followed where the code keeps the set under a name, or hands it on,
@@ -52,17 +57,45 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
    0170). It now also keeps what each says of a parameter or a variable: `k` is `a` in one way and `b` in the other, so
    the text is made where `k` is one of the two, and where one way is taken for `a` and the other for anything but `a`
    and `b`, it is made for anything but `b` (`eitherConditions`). Without this, a list that is copied under two keys of
-   a map went with every key.
+   a map went with every key. Of more than 256 values no condition is kept, as before.
 
-6. **What stays.** These uses say that the list is not known, as before: another name for the list of a key
+6. **What no call can give is said by the member.** A method that is handed a map can take the list of a key from it
+   that a variable of its class holds: `for (String name : fields.keySet())` of a map of the class, and
+   `given.get(name)` of the map it is handed. What such a variable holds is known only once every member was read for
+   what it puts there, so the calls of the method, which are read before that, know the map and not the key. The method,
+   which knows the key, left the names to its calls, which had none to give, and nothing said so. Now each use of a text
+   notes, where the method is read for its calls, which parameters stand in it and what is not known there whatever a
+   call gives. Where the method is reported, it says itself that a part is not known that its calls cannot give
+   (`handsOn`). Other uses of what a variable of a class holds lost their names in the same way, and are corrected by it
+   too: `text.removeEnd(one)` with a text `one` that a class keeps, and a map of the method that holds what it was
+   handed and that such a text is the key of.
+
+7. **More ways than are followed.** A value of more than 16 forms is cut (record 0220), and what was kept of it lost its
+   conditions: with nine keys and a loop that adds an item to each list, a key went with the lists of others. It now
+   keeps the conditions on a variable. A condition on a parameter is dropped as before, since the same text could be
+   among those that are left out for another value of the parameter. And a way of a list counts no more where another
+   way holds each of its items and is made wherever it is (`fullest`), as the list before a round adds an item to it. A
+   loop through the items, and `String.join` with something between them that parts names, as `', '`, name nothing else.
+   With nothing between them, or with a part of a name, the text is one that is not known besides (`FEWER`): `Gre` and
+   `en__c` are a name, and with a `y` between them another one. So 16 keys that the code writes are followed, also where
+   each list grows. A key that the records of a custom metadata type hold counts as the text of a field does, so a map
+   that a method fills from such records is followed up to 1,024 of them.
+
+8. **A list that a method makes of another one.** `into.put('a', new List<String>(into.get('b')))` in a method that is
+   handed the map gave the key `a` the list that it had, and not that of `b`, without a word of it. The list that a call
+   gives was taken for the one of the key wherever it stood first (`startsAsGiven`). It is now the one of its own
+   parameter and its own key only.
+
+9. **What stays.** These uses say that the list is not known, as before: another name for the list of a key
    (`List<String> own = fields.get(name)`), which lets the map go; the keys of a map that is a parameter; a variable of
    a loop that the body assigns; `names[0]` and `values()`; and the list of a key that a method makes of a parameter.
-   More than 16 keys that the code writes are cut, and the list says so. An empty text keeps no condition, so where a
-   call gives a method one of several texts and one of them is empty, that one still goes with every other.
+   More than 16 keys that the code writes are cut: a text that is not known stands for the others, and no key goes with
+   the list of another. An empty text keeps no condition, so where a call gives a method one of several texts and one of
+   them is empty, that one still goes with every other.
 
 ## Consequences
 
-- `extraction-apex-keys.test.ts` holds each of the points, and `extraction-apex-texts.test.ts` point 5.
+- `extraction-apex-keys.test.ts` holds each of the points, and `extraction-apex-texts.test.ts` points 5 and 7.
 - 7,000 random classes keep names in lists, sets and maps of their class and of their methods, and go through the keys
   of those maps in loops: a loop takes the list of its key, adds to it, puts it under another key and hands both on. A
   small interpreter ran each many times. The analysis lost no name that a run reads without saying that some are not

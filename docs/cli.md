@@ -1088,24 +1088,26 @@ field of it, each by a name that a call gives, the call refers to the field (dec
 of a class keeps holds what any code of the file of the class puts in it, where only that code changes it (decision
 record [0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). A loop through `keySet()`
 of a map of lists takes each key with the list of that key (decision record
-[0239](adr/0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)). A method can change a text that a
-call hands it, or an item of such a list, with `toLowerCase`, `toUpperCase`, `trim`, `removeStart`, `removeEnd` or
-`String.escapeSingleQuotes`: the name is read as it is after the change, and of a text that a call hands the method, the
-call reports it. Where a method takes a text it is handed, or builds, out of a map that a variable of a class keeps, and
-that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the object the text names
-is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with `details.keptIn`, the key of the
-variable (decision record [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the
-method takes out of a map of fields that its class keeps is not read. A field of a record of a custom metadata type that
-holds a text gives the texts that the records of the snapshot hold, and a field set that the code names reads the fields
-it shows (decision record 0092). A field that no file of the snapshot defines, as in a repository that holds the records
-of a type and not each of its fields, holds the values that the files of the records give the type `xsd:string`, with a
-part that is not known where a record gives it a value of no type. Its type in the code stays not known, so no method is
-chosen among methods of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are
-read as of a text (decision record 0224). Where a query in brackets gives the records, they are those that can meet the
-conditions of its `WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with
-a literal value (decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)),
-or by `=` or `!=` with a value the code writes elsewhere or hands the method, as `WHERE Kind__c = :kind`. The records
-that a method gives back are then those that the call asks for (decision record
+[0239](adr/0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)). Where a method takes such a list
+by a key that its class keeps out of a map that a call hands it, the method says that the names are not known. A method
+can change a text that a call hands it, or an item of such a list, with `toLowerCase`, `toUpperCase`, `trim`,
+`removeStart`, `removeEnd` or `String.escapeSingleQuotes`: the name is read as it is after the change, and of a text
+that a call hands the method, the call reports it. Where a method takes a text it is handed, or builds, out of a map
+that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP
+and EDA do, the object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands,
+with `details.keptIn`, the key of the variable (decision record
+[0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a map of
+fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives the texts
+that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
+0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
+its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known
+where a record gives it a value of no type. Its type in the code stays not known, so no method is chosen among methods
+of one name by it. A method that only a text has, such as `trim`, and a `+` with such a field are read as of a text
+(decision record 0224). Where a query in brackets gives the records, they are those that can meet the conditions of its
+`WHERE` that `AND` joins and that compare a text field, a picklist, a checkbox or `DeveloperName` with a literal value
+(decision record [0223](adr/0223-the-conditions-of-a-query-choose-the-records-of-custom-metadata.md)), or by `=` or `!=`
+with a value the code writes elsewhere or hands the method, as `WHERE Kind__c = :kind`. The records that a method gives
+back are then those that the call asks for (decision record
 [0230](adr/0230-a-value-of-the-code-chooses-the-records-of-custom-metadata.md)). A query in a text, and any other
 condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
 reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
