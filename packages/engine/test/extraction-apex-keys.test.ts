@@ -459,6 +459,15 @@ describe('a text that no call can give a method', () => {
         `void go() { ${OWN} use(own); }`,
       ]),
     ).toEqual({ go: ['swatch.blue', 'swatch.red', 'tile.brim'], use: ['swatch', 'tile'] });
+    // A key that is never known: the method says it of the object that the call gives too.
+    expect(
+      namedBy([
+        FIELDS,
+        `void use(String object) { Database.query('SELECT ' + String.join(fields.get('Pale' + UserInfo.getName()), ', ') +
+          ' FROM ' + (Math.random() < 0.5 ? 'Swatch__c' : object)); }`,
+        "void go() { use('Swatch__c'); }",
+      ]),
+    ).toEqual({ go: ['swatch'], use: ['! ?', 'swatch', 'swatch.?'] });
   });
 });
 

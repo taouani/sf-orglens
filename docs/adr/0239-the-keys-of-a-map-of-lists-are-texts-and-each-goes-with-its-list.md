@@ -68,18 +68,28 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
    call gives. Where the method is reported, it says itself that a part is not known that its calls cannot give
    (`handsOn`). Other uses of what a variable of a class holds lost their names in the same way, and are corrected by it
    too: `text.removeEnd(one)` with a text `one` that a class keeps, and a map of the method that holds what it was
-   handed and that such a text is the key of.
+   handed and that such a text is the key of. So is a list or a set of keys that the method is handed, as in
+   `for (String name : names)` with `fields.get(name)` in it: no call gives the list of one of its items, which had been
+   taken for the parameter itself (`handedOn`). And so is a key that a method is handed and hands on beside a map of its
+   own that is written with its keys, `see(name, own)`: the map was taken to hold no list of that key, since it did not
+   count the keys it is written with, where the method that is called takes the list. And a call does not say again what
+   the method says itself of a query. A method that goes through the keys of a map of its class knows the list of each
+   key only where it is reported: a query of `fields.get(name)` that takes its object from the key or from what a call
+   gives, `FROM ' + (own ? name : given)`, has a part that is not known until then. Such a text no longer counts as said
+   by the method, so the call says that a field of the object it gives is not known (`keysLater`).
 
 7. **More ways than are followed.** A value of more than 16 forms is cut (record 0220), and what was kept of it lost its
    conditions: with nine keys and a loop that adds an item to each list, a key went with the lists of others. It now
    keeps the conditions on a variable. A condition on a parameter is dropped as before, since the same text could be
-   among those that are left out for another value of the parameter. And a way of a list counts no more where another
-   way holds each of its items and is made wherever it is (`fullest`), as the list before a round adds an item to it. A
-   loop through the items, and `String.join` with something between them that parts names, as `', '`, name nothing else.
-   With nothing between them, or with a part of a name, the text is one that is not known besides (`FEWER`): `Gre` and
-   `en__c` are a name, and with a `y` between them another one. So 16 keys that the code writes are followed, also where
-   each list grows. A key that the records of a custom metadata type hold counts as the text of a field does, so a map
-   that a method fills from such records is followed up to 1,024 of them.
+   among those that are left out for another value of the parameter. And a way of a list of names counts no more where
+   another way holds each of its names and is made wherever it is (`fullest`), as the list before a round adds a name to
+   it. A loop through the names, a list with a comma between them and what a variable of a class keeps of them name
+   nothing else. Put together in any other way, the text is one that is not known besides (`FEWER`): `Gre` and `en__c`
+   with nothing between them are a name, and with a `y` between them another one. A list that holds more than names
+   keeps each of its ways, as one of the parts of a query does: with `FROM Swatch__c` in one way and `FROM Tile__c`
+   after it in another, only the first way is a query. So 16 keys that the code writes are followed, also where each
+   list grows. A key that the records of a custom metadata type hold counts as the text of a field does, so a map that a
+   method fills from such records is followed up to 1,024 of them.
 
 8. **A list that a method makes of another one.** `into.put('a', new List<String>(into.get('b')))` in a method that is
    handed the map gave the key `a` the list that it had, and not that of `b`, without a word of it. The list that a call
@@ -99,11 +109,13 @@ fifth part of the fault that record [0230](0230-a-value-of-the-code-chooses-the-
 - 7,000 random classes keep names in lists, sets and maps of their class and of their methods, and go through the keys
   of those maps in loops: a loop takes the list of its key, adds to it, puts it under another key and hands both on. A
   small interpreter ran each many times. The analysis lost no name that a run reads without saying that some are not
-  known. In about 380 of the classes it says so of a name that the code writes. In about 170 it gives a member a name
+  known. In about 410 of the classes it says so of a name that the code writes. In about 120 it gives a member a name
   that no run gives it: a method uses a variable in a way that none of its calls takes, or a loop goes through a map
-  that is empty then.
-- 53 deliberate faults were put into the change one at a time. The tests catch 49. The other four change no name and no
-  warning: they only keep more conditions than are needed, or work the same list out more than once.
+  that is empty then. 26,000 more random programs, of methods that hand an object, a key, a list or a map to each other
+  and change what their class keeps, lost no name either.
+- 100 deliberate faults were put into the change one at a time. The tests catch 93. One of the others moves a single
+  warning in a public codebase, and six change no name and no warning: they keep more conditions or follow more texts
+  than are needed, or work the same thing out more than once.
 - In the eight public codebases no reference and no warning moves. Of the four loops there through the keys of such a
   map, one names objects and fields. It hands them to a method that takes the object from the map of every object of the
   org that a variable of a class keeps, which is not followed (record

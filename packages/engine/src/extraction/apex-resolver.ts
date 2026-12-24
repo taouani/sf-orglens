@@ -2734,14 +2734,7 @@ class Resolver implements ApexResolver {
   private template(method: MethodInfo): Texts | undefined {
     const syntax = method.builtin === true ? undefined : this.members.get(method.key)?.part.syntax;
     if (syntax?.kind !== 'method' || syntax.member.body === undefined) return undefined;
-    const gives = this.work(method.key)?.gives ?? undefined;
-    this.takesKeysLater(method);
-    return gives;
-  }
-
-  /** Notes that a member takes over a text or a list of a method that asked for a key as `keysLater` says. */
-  private takesKeysLater({ key }: MethodInfo): void {
-    if (this.context.uses !== undefined && this.keysLater.has(key)) this.keysLater.add(this.context.from);
+    return this.work(method.key)?.gives ?? undefined;
   }
 
   /**
@@ -7935,21 +7928,12 @@ class Resolver implements ApexResolver {
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       const counts = new Map<string, number>();
-      const later = this.keysLater.has(one.key);
       for (const use of uses) {
         // What a method puts into a variable of a class refers to nothing.
         if (use.sink.k === 'put' && ctx.uses === undefined) continue;
         const made = use.slots.map((slot) => {
           if (slot === undefined) return undefined;
-          const texts = usedAt(
-            Resolver.callsPart(use, slot, later),
-            at.at,
-            given,
-            shown,
-            stands,
-            this.heldLists,
-            places,
-          );
+          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands, this.heldLists, places);
           // The member that is reported makes a text only where one of its own calls does (decision record 0170).
           return ctx.uses === undefined ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param))) : texts;
         });
@@ -8021,12 +8005,13 @@ class Resolver implements ApexResolver {
 
   /**
    * The texts of a use that a call can make something of: a name without a parameter is the method's, which reports it.
-   * Of a query, or of two texts that are read together, every text is read. Of a query of a method that asked for a key
-   * that is known only where it is reported (`later`, `keysLater`), one with a part that is not known is the method's too.
+   * Of two texts that are read together, every text is read. Of a query, so is one whose parts are all known, and one
+   * that stands for others (`OTHERS`), which can hold a parameter.
    */
-  private static callsPart(use: Use, slot: Texts, later: boolean): Texts {
-    if (use.slots.length > 1 || (use.sink.k === 'text' && !later)) return slot;
-    return slot.filter((text) => holdsParam([text]) || (use.sink.k === 'text' && !holdsGap(text)));
+  private static callsPart({ sink, slots }: Use, slot: Texts): Texts {
+    if (slots.length > 1) return slot;
+    const counts = (text: Text): boolean => sink.k === 'text' && (!holdsGap(text) || leavesOut([text]));
+    return slot.filter((text) => holdsParam([text]) || counts(text));
   }
 
   /**
@@ -8210,7 +8195,6 @@ class Resolver implements ApexResolver {
           // What a method of a group that calls each other hands on within the group is not known. Whether it is of one
           // is known once it was worked out.
           const worked = this.work(one.key);
-          this.takesKeysLater(one);
           const left = this.looping.has(one.key) ? undefined : worked?.fills.get(index);
           const what = left === undefined ? null : left[how];
           if (what !== undefined) all.push(what === null ? null : { what, index, ...this.givenTo(one, values, args) });
