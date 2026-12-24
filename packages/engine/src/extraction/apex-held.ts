@@ -69,9 +69,9 @@ export class HeldVariables {
   }
 
   /**
-   * The list a variable holds, the list of a key of a map or that of all its keys: one text with every item, `null` where the map holds no
-   * list of the key, and `undefined` where nothing is known of it, to which a list that no code puts an item into
-   * belongs.
+   * The list a variable holds, the list of a key of a map or that of all its keys (`EVERY_KEY`): one text with every
+   * item, `null` where the map holds no list of the key, and `undefined` where nothing is known of it, to which a list
+   * that no code puts an item into belongs.
    */
   list(variable: number, key?: string): Texts | null | undefined {
     const id = JSON.stringify([variable, key]);

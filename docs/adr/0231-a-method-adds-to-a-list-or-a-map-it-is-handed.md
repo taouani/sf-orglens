@@ -13,7 +13,8 @@
 - Changed by: [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in points 3 and 8: what a later
   round of a loop finds, and what a `break` or a `continue` leaves, is followed; and
   [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 8: the variables of a class
-  are followed
+  are followed; and [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in point 8: the
+  list that `keySet()` gives is known
 
 ## Context
 

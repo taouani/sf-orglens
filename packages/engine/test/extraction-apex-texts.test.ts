@@ -222,6 +222,42 @@ describe('a text of Apex', () => {
     expect(distinct(many).flatMap(conditionsOf)).toEqual([]);
   });
 
+  it('is made of two ways where the parameter is one that either way takes', () => {
+    // Decision record 0239.
+    const text = literalText({ line: 1, column: 1 }, 'x');
+    const is = (...values: string[]): Condition => ({ param: 0, is: true, values, folded: true });
+    const not = (...values: string[]): Condition => ({ param: 0, is: false, values, folded: true });
+    const other: Condition = { param: 1, is: true, values: ['b'], folded: true };
+    const either = (a: Condition[], b: Condition[]): Condition[] =>
+      distinct([...under([text], a), ...under([text], b)]).flatMap(conditionsOf);
+    expect(either([is('a')], [is('B', 'a')])).toEqual([is('a', 'b')]);
+    expect(either([is('a')], [not('A', 'b')])).toEqual([not('b')]);
+    expect(either([not('a', 'b')], [is('a')])).toEqual([not('b')]);
+    expect(either([not('a', 'b')], [not('b', 'c')])).toEqual([not('b')]);
+    expect(either([not('a')], [not('b')])).toEqual([]);
+    expect(either([is('a')], [not('a')])).toEqual([]);
+    // What the conditions of one way leave together.
+    expect(either([not('a'), not('b')], [is('a'), other])).toEqual([not('b')]);
+    expect(either([is('a', 'b'), not('a')], [is('c')])).toEqual([is('b', 'c')]);
+    expect(either([is('a', 'b'), is('b', 'c')], [is('d')])).toEqual([is('b', 'd')]);
+    expect(either([not('b'), is('a', 'b')], [is('c')])).toEqual([is('a', 'c')]);
+    expect(either([other, is('a')], [other, is('b')])).toEqual([other, is('a', 'b')]);
+    // A parameter that only one way has a condition on can be any, and so can one whose conditions are of two kinds.
+    expect(either([is('a')], [other])).toEqual([]);
+    expect(either([is('a')], [{ ...is('b'), folded: false }])).toEqual([]);
+    expect(either([is('a'), { ...is('c'), folded: false }], [is('b')])).toEqual([]);
+    expect(either([{ ...is('a'), record: true }], [is('b')])).toEqual([]);
+    expect(either([{ ...is('a'), record: true }], [{ ...is('b'), record: true }])).toEqual([
+      { ...is('a', 'b'), record: true },
+    ]);
+    const asked = (value: string): Condition => ({ ...is(value), asked: true });
+    expect(either([asked('a')], [asked('b')])).toEqual([]);
+    expect(either([is('c'), asked('a')], [is('b')])).toEqual([]);
+    // The case counts where each of the conditions counts it.
+    const exact = (value: string): Condition => ({ ...is(value), folded: false });
+    expect(either([exact('a')], [exact('A')])).toEqual([{ ...is('a', 'A'), folded: false }]);
+  });
+
   it('is made at a call only where the texts the call gives let its conditions hold', () => {
     const at = { line: 9, column: 4 };
     const text = (chars: string): Text => literalText({ line: 1, column: 1 }, chars);

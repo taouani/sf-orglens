@@ -717,17 +717,78 @@ export function conditionKey(condition: Condition): string {
 const subjectOf = (condition: Condition): string =>
   `${condition.record === true ? 'record' : 'param'} ${String(condition.param)}`;
 
+/** What conditions on one parameter or variable leave of it: one of some values, or, where `is` is false, any other. */
+type Left = Pick<Condition, 'is' | 'values' | 'folded'>;
+
+/** What conditions on one parameter or variable leave of it together, or `undefined` where they are not of one kind. */
+function leftOf([first, ...more]: readonly Condition[]): Left | undefined {
+  if (first === undefined || first.asked === true) return undefined;
+  const { folded } = first;
+  if (more.some((one) => one.asked === true || one.folded !== folded)) return undefined;
+  const valuesIn = (one: Condition): readonly string[] => (folded ? one.values.map(lower) : one.values);
+  let left: Left = { is: first.is, values: valuesIn(first), folded };
+  for (const one of more) {
+    const own = new Set(valuesIn(one));
+    const { is, values } = left;
+    if (is) left = { is, values: values.filter((value) => own.has(value) === one.is), folded };
+    else if (one.is) left = { is: true, values: [...own].filter((value) => !values.includes(value)), folded };
+    else left = { is, values: [...new Set([...values, ...own])], folded };
+  }
+  return left;
+}
+
+/** What is left where either of two is: one of the values of both, or any but those that neither leaves. */
+function eitherLeft(a: Left, b: Left): Left {
+  const { folded } = a;
+  if (a.is && b.is) return { is: true, values: [...new Set([...a.values, ...b.values])], folded };
+  if (a.is) return eitherLeft(b, a);
+  const own = new Set(b.values);
+  return { is: false, values: a.values.filter((value) => own.has(value) !== b.is), folded };
+}
+
+/**
+ * The conditions under which a text is made that is made under those of `a` or under those of `b`: those that both have,
+ * and of a parameter or a variable on which each has others, that it is one of the values of either (decision record
+ * 0239).
+ */
+function eitherConditions(a: readonly Condition[], b: readonly Condition[]): readonly Condition[] {
+  const others = new Set(b.map(conditionKey));
+  const both = a.filter((condition) => others.has(conditionKey(condition)));
+  if (both.length === a.length) return a;
+  const kept = new Set(both.map(conditionKey));
+  const made = [...both];
+  for (const [subject, own] of bySubject(a, kept)) {
+    const other = bySubject(b, kept).get(subject);
+    const [one, two] = [leftOf(own), other === undefined ? undefined : leftOf(other)];
+    const [first] = own;
+    if (first === undefined || one === undefined || one.folded !== two?.folded) continue;
+    const { param, record } = first;
+    const left = eitherLeft(one, two);
+    if (left.is || left.values.length > 0) made.push({ param, ...(record === true ? { record } : {}), ...left });
+  }
+  return made;
+}
+
+/** The conditions but those in `kept`, by the parameter or the variable each is on. */
+function bySubject(conditions: readonly Condition[], kept: ReadonlySet<string>): ReadonlyMap<string, Condition[]> {
+  const subjects = new Map<string, Condition[]>();
+  for (const condition of conditions) {
+    if (kept.has(conditionKey(condition))) continue;
+    const subject = subjectOf(condition);
+    subjects.set(subject, [...(subjects.get(subject) ?? []), condition]);
+  }
+  return subjects;
+}
+
 /**
  * A text that is made under the conditions of `a` or under those of `b`, which are the same text apart from them: each
- * piece keeps the conditions both have, so that it can be made where either can.
+ * piece keeps what is so in both (`eitherConditions`), so that it can be made where either can.
  */
 function eitherWay(a: Text, b: Text): Text {
   return a.map((piece, index) => {
-    const other = b[index]?.under;
     if (piece.under === undefined) return piece;
-    const kept = new Set((other ?? []).map(conditionKey));
-    const under = piece.under.filter((condition) => kept.has(conditionKey(condition)));
-    if (under.length === piece.under.length) return piece;
+    const under = eitherConditions(piece.under, b[index]?.under ?? []);
+    if (under === piece.under) return piece;
     const rest = unconditioned(piece);
     return under.length === 0 ? rest : { ...rest, under };
   });

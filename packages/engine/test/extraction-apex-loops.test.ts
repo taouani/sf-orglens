@@ -757,7 +757,7 @@ describe('a text that a loop makes', () => {
       }),
     ).toEqual({
       key: [NOT_KNOWN, 'red'],
-      after: [NOT_KNOWN],
+      after: [NOT_KNOWN, 'red'],
       path: [NOT_KNOWN, 'red'],
       start: [NOT_KNOWN, 'red'],
       comma: ['red'],

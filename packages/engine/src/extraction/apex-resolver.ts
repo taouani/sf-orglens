@@ -6196,11 +6196,15 @@ class Resolver implements ApexResolver {
   /**
    * `get` of a map whose lists the member follows (decision record 0217): the list of each key the key can be, under
    * the conditions under which it is that key. A key the map does not hold gives no list, as Apex gives `null`. Where
-   * the key is not known, or the map lost a key, the list is not known.
+   * the key is not known, or the map lost a key, the list is not known, and where only some of the keys it can be are
+   * known, neither is the list of the others.
    */
   private mapGet(map: FollowedMap, key: Value, part: Value): Value {
-    const ways = this.keysIn(map, Resolver.keysOf(key.texts));
+    const keys = (key.texts ?? []).map((text) => Resolver.keysOf([text])?.[0]);
+    const told = keys.filter((way) => way !== undefined);
+    const ways = told.length === 0 ? null : this.keysIn(map, told);
     if (ways === null) return { ...part, inMap: { of: map, lists: null } };
+    const isAny = told.length < keys.length;
     const lists: InMap[] = [];
     for (const way of ways) {
       if (this.listOfKey(map, way.key) !== undefined) {
@@ -6210,10 +6214,11 @@ class Resolver implements ApexResolver {
     const list =
       lists.length === 0
         ? undefined
-        : eitherText(ways.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under))).filter((text) =>
-            canHold(conditionsOf(text)),
-          );
-    return { ...part, ...(list === undefined ? {} : { list }), inMap: { of: map, lists } };
+        : eitherText([
+            ...ways.map((way) => under(this.listOfKey(map, way.key) ?? [], way.under)),
+            ...(isAny ? [NOT_KNOWN] : []),
+          ]).filter((text) => canHold(conditionsOf(text)));
+    return { ...part, ...(list === undefined ? {} : { list }), inMap: { of: map, lists: isAny ? null : lists } };
   }
 
   /**
