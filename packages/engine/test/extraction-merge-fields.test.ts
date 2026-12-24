@@ -8,7 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parse } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseKey, type ComponentKey } from '../src/core/keys.ts';
@@ -123,9 +123,9 @@ describe('the merge fields of a text', () => {
     expect(namesOfTokens(parsed.tokens)).toHaveLength(count);
   });
 
-  it('never throws, loses no closed merge field and agrees with a regular expression on any text', () => {
+  it('never throws, loses no closed merge field and agrees with a regular expression on any text', async () => {
     const piece = fc.constantFrom('{!', '{', '}', '!', 'a', 'b.c', ' ', '\n', '$Record', '😀', '"');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(piece, { maxLength: 24 }), (pieces) => {
         const text = pieces.join('');
         const { fields, notClosed } = mergeFieldsOf(text);
@@ -188,7 +188,7 @@ describe('the merge fields of a Lightning email template', () => {
     expect(mixed.notClosed).toEqual([0, 13]);
   });
 
-  it('are those a plain reading of the text finds, whatever is left open (decision record 0229)', () => {
+  it('are those a plain reading of the text finds, whatever is left open (decision record 0229)', async () => {
     // The rule, written once more without the places the reader keeps: a merge field is opened by two braces or by
     // three, holds no brace, and is closed by as many as open it. One that is not is left behind its opening braces.
     const plainly = (text: string): { fields: string[]; notClosed: number[] } => {
@@ -214,7 +214,7 @@ describe('the merge fields of a Lightning email template', () => {
       }
     };
     const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '\t', '😀');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(piece, { maxLength: 30 }), (pieces) => {
         const text = pieces.join('');
         const read = mergeFieldsOf(text, 'lightning');
@@ -234,9 +234,9 @@ describe('the merge fields of a Lightning email template', () => {
     expect(never.notClosed).toHaveLength(2_000_000);
   });
 
-  it('never throw, and each lies between the three or the two braces that open it and as many that close it', () => {
+  it('never throw, and each lies between the three or the two braces that open it and as many that close it', async () => {
     const piece = fc.constantFrom('{{{', '}}}', '{{', '}}', '{', '}', 'a', 'b.c', ' ', '\n', '😀');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(piece, { maxLength: 24 }), (pieces) => {
         const text = pieces.join('');
         const { fields, notClosed } = mergeFieldsOf(text, 'lightning');
@@ -392,7 +392,7 @@ describe('a formula as a flow writes it', () => {
     }
   });
 
-  it('never throws, and gives every name at the place it says, for any text', () => {
+  it('never throws, and gives every name at the place it says, for any text', async () => {
     const piece = fc.constantFrom(
       '{!',
       '{',
@@ -411,7 +411,7 @@ describe('a formula as a flow writes it', () => {
       '1',
       'NOT',
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(piece, { maxLength: 24 }), (pieces) => {
         const text = pieces.join('');
         const parsed = parseFormula(text, { mergeFields: true });
