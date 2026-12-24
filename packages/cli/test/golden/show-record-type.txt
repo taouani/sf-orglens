@@ -1,0 +1,14 @@
+RecordType:invoice__c.credit_note (Invoice__c.Credit_Note), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml:2
+
+label        Credit Note
+active       yes
+description  Money that goes back to the account. A credit note is never sent by post.
+
+2 picklists:
+LINE  NAME         DEFAULT  VALUES
+7     Channels__c  -        Email
+14    Status__c    Draft    Draft, Void
+
+What refers to it is shown by: orglens impact RecordType:Invoice__c.Credit_Note --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access RecordType:Invoice__c.Credit_Note --source fixture --snapshot 1

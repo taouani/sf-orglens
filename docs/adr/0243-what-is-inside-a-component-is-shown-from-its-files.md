@@ -34,11 +34,28 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 3. **The first view is that of Apex** (`engines/view-apex.ts`). A class has the sections `variables`, `properties`,
    `constructors`, `methods`, `initializers` and `types`, a trigger the same, always all of them and in this order. The
    members and their keys are those of the analysis, by the same function. What the syntax does not keep, the arguments
-   of an annotation and the modifiers of an accessor, is read from the text, past comments and texts. The views of
-   objects and fields, of flows and workflow rules, and of the other analysed types follow, each in a pull request that
-   adds it to this record and to `docs/cli.md`. Until then such a component is shown by its elements.
+   of an annotation and the modifiers of an accessor, is read from the text, past comments and texts.
 
-4. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
+4. **The second one is that of objects** (`engines/view-objects.ts`): an object, a field, a validation rule, a record
+   type, a field set and a record of a custom metadata type. The sections of an object are the components the snapshot
+   knows below it, each read from the file that defines it, whether that is a file of its own or the file of the object,
+   and its entries have the attributes the part has alone, but not what its elements say beside them. A field that names a
+   global value set is shown with the values of that set. An attribute that an element of the file gives has the name of
+   that element, so that the Metadata API Developer Guide explains it.
+
+5. **A standard field, which mostly has no file, is shown from what describes its object**, with its type and what it
+   points at, and `from` says who said it: the org, where the snapshot holds its description (record
+   [0085](0085-an-org-describes-its-objects-through-the-rest-api.md)), and the model of the standard objects the engine ships (record
+   [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)) for a repository and for an object the org was not
+   asked about. Which of the two speaks is decided as for an analysis. The type is the word the description has for it,
+   such as `reference`, and is not translated into that of a file, which can be `Lookup` or `MasterDetail`. An object or
+   a field that nothing in the snapshot names is found this way too, and `inSnapshot` is then false. No file defines it,
+   so the answer is `not-held`, with what is known.
+
+6. The views of flows and workflow rules, and of the other analysed types follow, each in a pull request that adds it to
+   this record and to `docs/cli.md`. Until then such a component is shown by its elements.
+
+7. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
    snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the
    snapshot holds no code (`code-missing`), the file cannot be read (`not-read`), or the file that should hold a part
    does not (`not-found`). Where the org listed a component and Salesforce did not hand it out, the answer says so, also
@@ -46,32 +63,35 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    that is read (record [0214](0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the
    files of the others, which are not shown.
 
-5. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
+8. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
    that stands beside it, as in a record of a custom metadata type, in a field update or in the input of an action. The
    rule is that of the log (`core/redact.ts`), without the suffix of a custom name and a number at its end. A number, `true`, `false` and the name of a resource of a
    flow are not masked, and neither are formulas, text templates and custom labels, which are mostly messages. It is a
    help and no protection: a secret under a harmless name is shown, and the files of a
    snapshot hold every value as Salesforce handed it out.
 
-6. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component has
+9. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component has
    no section of is the new error `SECTION_UNKNOWN` with the exit code `2`, which names those it has: a list that is
    empty and a name that is misspelled must not look alike.
 
-7. **The files of a component are found from the file that defines it**, by rules for a folder of a bundle, for a static
-   resource beside its file and for a part in the file of another (`filesOf`, `OTHER_PARTS`), and not from what the
-   analysis resolved the files into: that is kept for the comparison and is read only by the version that wrote it
-   (record [0151](0151-an-analysis-keeps-what-it-resolved-the-files-into.md)). Tests hold the lists of types against the
-   Salesforce library. On the eight public codebases, the files found so were those the analysis had resolved for every
-   component compared, of the largest one a sample, but for a translation of an object that lies in two folders, whose
-   second file is named in `otherDefinitions`.
+10. **The files of a component are found from the file that defines it**, by rules for a folder of a bundle, for a static
+    resource beside its file and for a part in the file of another (`filesOf`, `OTHER_PARTS`), and not from what the
+    analysis resolved the files into: that is kept for the comparison and is read only by the version that wrote it
+    (record [0151](0151-an-analysis-keeps-what-it-resolved-the-files-into.md)). Tests hold the lists of types against the
+    Salesforce library. On the eight public codebases, the files found so were those the analysis had resolved for every
+    component compared, of the largest one a sample, but for a translation of an object that lies in two folders, whose
+    second file is named in `otherDefinitions`.
 
 ## Consequences
 
 - The JSON form has one shape for every type, and the names of attributes and sections are part of the contract from
   `0.1.0` on, as `docs/cli.md` lists them.
-- `show` says what a file says, not what an org does: the description of an object by an org, the values a global value
-  set gives to a field and what an element of a flow does at run time are not in it. The view of an object can use the
-  descriptions a snapshot holds for its standard fields, which no file defines.
+- `show` says what a file says, not what an org does. The label of a standard field, the values of a standard picklist
+  and whether a field can be left empty are in no file and in no description that a snapshot holds, so they are not shown.
+- An answer about a standard object of a repository always ends with `5`: the project does not hold its settings, and the
+  fields are those of a list that an org can differ from.
+- An object is read with every file of its parts, which takes longer the more it has: a file for each field, record type,
+  list view and record.
 - The variables that the body of a trigger declares are not listed: the parser reads them as variables of its code, and
   the analysis has no component for them.
 - The code of a class is read again for each question. A question about one method reads its whole class.
@@ -88,4 +108,4 @@ metadata it read, byte for byte, and the readers of the analysis are there.
   thousand is what the question wants to be spared.
 - **A command for each type**, such as `orglens class`. The name of a component says its type, and the commands that
   exist take any component.
-- **To show an empty answer for a section that does not exist.** Point 6 says why not.
+- **To show an empty answer for a section that does not exist.** Point 9 says why not.

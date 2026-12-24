@@ -1,0 +1,14 @@
+CustomMetadata:billing_rule.invoice_amount (Billing_Rule.Invoice_Amount), in snapshot #1 of "fixture".
+File: force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml:2
+
+label      Invoice Amount
+protected  no
+
+4 values:
+LINE  NAME           TYPE    VALUE
+5     Field_Name__c  string  see Amount__c of the invoice
+9     Field__c       string  Amount__c
+13    Max_Amount__c  double  10000.0
+17    Object__c      string  Invoice__c
+
+What refers to it is shown by: orglens impact CustomMetadata:Billing_Rule.Invoice_Amount --source fixture --snapshot 1

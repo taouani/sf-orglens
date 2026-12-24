@@ -1,0 +1,7 @@
+CustomField:account.fax (Account.Fax), in snapshot #1 of "fixture".
+Not everything of it is shown. No file of the snapshot defines it. Its type and what it points at are from the list of standard fields that OrgLens ships, from which an org can differ.
+
+type  phone
+from  standard-model
+
+Nothing in the snapshot refers to it, as far as it was analysed.

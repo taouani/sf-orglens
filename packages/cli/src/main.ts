@@ -444,11 +444,14 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .description(
       'Shows what is inside a component of the latest snapshot of a source, from the files the snapshot holds. ' +
         'For an Apex class or a trigger: its variables, properties, constructors, methods, initializers and inner ' +
-        'types, each with its access, its modifiers, its type, its parameters and its line. For a component of any ' +
-        'other type: the elements of its file of metadata with their values. ' +
+        'types, each with its access, its modifiers, its type, its parameters and its line. For an object: its ' +
+        'settings, its fields with their types, its record types, validation rules and field sets, and what else it ' +
+        'has. For a field: its type, its attributes and the values of its picklist. For a validation rule, a record ' +
+        'type, a field set and a record of a custom metadata type: what each says. For a component of any other type: ' +
+        'the elements of its file of metadata with their values. ' +
         'The component is named as for impact: by its name, by its type and name or by its key. A member of a class ' +
         '(InvoicePricing.round) or an element of a flow (Invoice_After_Save.Update_Account) can be shown alone. ' +
-        '--only shows one section, such as methods, or attributes or elements. ' +
+        '--only shows one section, such as methods or fields, or attributes or elements. ' +
         'A value whose name says that it is a password, a secret or a token is masked, unless it is a number, true or ' +
         'false. A question reads only. ' +
         'The exit code is 5 if something of the component is not shown: the snapshot holds no file of it, Salesforce ' +
@@ -459,7 +462,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .argument('<component>', 'the name or the key of the component')
     .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
     .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
-    .option('--only <section>', 'show one section alone, such as methods, attributes or elements')
+    .option('--only <section>', 'show one section alone, such as methods, fields, attributes or elements')
     .action((component: string, options: ShowCommandOptions, command: Command) =>
       run('show', (context) => show(context, component, options))(command),
     );

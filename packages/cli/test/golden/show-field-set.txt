@@ -1,0 +1,17 @@
+FieldSet:invoice__c.invoice_summary (Invoice__c.Invoice_Summary), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml:2
+
+label        Invoice Summary
+description  What a summary of an invoice shows. Total__c is not in it.
+
+3 displayed fields:
+LINE  NAME                REQUIRED  MANAGED
+10    Name                no        no
+15    Amount__c           yes       no
+20    Account__r.Tier__c  no        no
+
+1 available field:
+LINE  NAME         REQUIRED  MANAGED
+4     Due_Date__c  no        no
+
+What refers to it is shown by: orglens impact FieldSet:Invoice__c.Invoice_Summary --source fixture --snapshot 1

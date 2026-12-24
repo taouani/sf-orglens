@@ -5,18 +5,26 @@
  * source listed a component that the snapshot does not hold, and keeps one section of the answer where one is asked for.
  */
 import { EngineError, isEngineError } from '../core/errors.ts';
-import { foldName, parseKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, foldName, parseKey, type ComponentKey } from '../core/keys.ts';
 import { findComponent, impactComponent } from '../engines/impact.ts';
 import { showComponent } from '../engines/show.ts';
-import type { ComponentView, SnapshotFiles } from '../engines/view.ts';
+import type {
+  ComponentToShow,
+  ComponentView,
+  DescribedObject,
+  SnapshotContents,
+  SnapshotFiles,
+} from '../engines/view.ts';
 import { loadApexReader } from '../extraction/apex-reader.ts';
 import type { SourceTree } from '../sources/tree.ts';
-import { sqlGraph, type GraphComponent } from '../store/graph.ts';
+import { objectsWithFiles, readDescription, readObjectList } from '../store/descriptions.ts';
+import { sqlGraph, type GraphComponent, type SnapshotGraph } from '../store/graph.ts';
 import { listedUnderName } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
 import { readPackages } from '../store/packages.ts';
 import { readCoverage, readIssuesOf, snapshotTree, snapshotTreeBelow } from '../store/snapshots.ts';
 import { analysedSnapshot, type ImpactReport, type ImpactReportComponent } from './impact.ts';
+import { shippedStandardModel, standardObjectsFor } from './standard-model.ts';
 
 export interface ShowQuery {
   /** The snapshot to ask. Default: the latest finished snapshot of the source. */
@@ -31,7 +39,10 @@ export interface ShowQuery {
 /** A component with what is inside it. */
 export interface ShownComponent extends ComponentView {
   readonly key: ComponentKey;
-  /** The name as the source spells it. `null` for a component the snapshot does not hold. */
+  /**
+   * The name as the source spells it, or for an object or a field without a file as its description does. `null` for
+   * any other component the snapshot does not hold.
+   */
   readonly name: string | null;
   /**
    * The files of a repository that define the component once more, in another folder, sorted. OrgLens reads a component
@@ -51,6 +62,12 @@ export interface ShowReport {
    */
   readonly sameName: readonly ComponentKey[];
   /**
+   * Whether the snapshot knows the component itself: a file defines it, or something in the snapshot refers to it or
+   * stands below it. False for a standard object or field that only its description knows, which the other commands do
+   * not find.
+   */
+  readonly inSnapshot: boolean;
+  /**
    * What the question asked to see alone, as the answer spells it. `null` where everything is shown, and for a component
    * that no file defines.
    */
@@ -65,6 +82,91 @@ export interface ShowReport {
    * component of `shown`.
    */
   readonly complete: boolean;
+}
+
+/**
+ * What is known of an object beside the files of a snapshot: what the org said when it described the object for the
+ * snapshot, or the model of the standard objects the engine ships. Which of the two speaks is decided as for an analysis
+ * (`standard-model.ts`): of an object the org was asked about, only the org does.
+ */
+function describedObject(
+  store: Store,
+  snapshot: { readonly id: number; readonly kind: 'org' | 'sandbox' | 'git' },
+  object: string,
+): DescribedObject | null {
+  const ofOrg = snapshot.kind !== 'git';
+  const described = ofOrg ? readDescription(store, snapshot.id, object) : undefined;
+  if (described !== undefined) return { by: 'org', name: described.name, fields: described.fields };
+  const objects = shippedStandardModel().objects.filter((one) => foldName(one.name) === object);
+  if (objects.length === 0) return null;
+  const list = ofOrg ? readObjectList(store, snapshot.id) : undefined;
+  const listed = list?.state === 'whole' ? list.objects : undefined;
+  const [one] = standardObjectsFor(
+    { objects },
+    ofOrg ? { described: [], withFiles: objectsWithFiles(store, snapshot.id), listed } : undefined,
+  );
+  return one === undefined ? null : { by: 'standard-model', name: one.name, fields: one.fields };
+}
+
+const toShow = ({ key, version }: GraphComponent): ComponentToShow => ({
+  key,
+  name: version?.name ?? null,
+  path: version?.path ?? null,
+});
+
+/** What a view asks a snapshot for. What is known of an object beside its files is read once. */
+function contentsOf(
+  store: Store,
+  snapshot: { readonly id: number; readonly kind: 'org' | 'sandbox' | 'git' },
+  graph: SnapshotGraph,
+): SnapshotContents {
+  const objects = new Map<string, DescribedObject | null>();
+  return {
+    ...filesOfSnapshot(store, snapshot.id),
+    component: (key) => {
+      const found = graph.find(key);
+      return found === undefined ? null : toShow(found);
+    },
+    partsOf: (key) => {
+      const found = graph.find(key);
+      return found === undefined ? [] : graph.childrenOf(found.id).map(toShow);
+    },
+    described: (object) => {
+      let known = objects.get(object);
+      if (known === undefined) {
+        known = describedObject(store, snapshot, object);
+        objects.set(object, known);
+      }
+      return known;
+    },
+  };
+}
+
+/** The name of an object or a field that no file defines, as its description spells it. `null` where nothing knows it. */
+function describedName(contents: SnapshotContents, key: ComponentKey): string | null {
+  const { type, name } = parseKey(key);
+  const [object = '', field] = name.split('.');
+  if (type === 'CustomObject') return contents.described(object)?.name ?? null;
+  if (type !== 'CustomField' || field === undefined) return null;
+  const known = contents.described(object);
+  const said = known?.fields.find((one) => foldName(one.name) === field);
+  return known === null || said === undefined ? null : `${known.name}.${said.name}`;
+}
+
+/**
+ * The object or the field of a name that no component of the snapshot has, where the org or the model of the standard
+ * objects knows it: nothing in the snapshot defines it or refers to it, and what is known of it can be shown.
+ */
+function knownBeside(contents: SnapshotContents, asked: string): GraphComponent | undefined {
+  const match = /^(?:(customobject|customfield):)?(\w+)(?:\.(\w+))?$/i.exec(asked);
+  const [, type, object = '', field] = match ?? [];
+  if (match === null || (type !== undefined && (foldName(type) === 'customfield') !== (field !== undefined))) return;
+  const key = buildKey(
+    field === undefined
+      ? { type: 'CustomObject', fullName: object }
+      : { type: 'CustomField', fullName: `${object}.${field}` },
+  );
+  return describedName(contents, key) === null ? undefined : { id: -1, key, parentId: null, version: null };
 }
 
 /** The files of a snapshot. A folder is read once. */
@@ -191,7 +293,9 @@ export async function showOf(
 ): Promise<ShowReport> {
   const { snapshot, analysis } = analysedSnapshot(store, source, query.snapshot);
   const graph = sqlGraph(store, snapshot.id);
+  const contents = contentsOf(store, snapshot, graph);
   let found: ReturnType<typeof findComponent>;
+  let beside = false;
   try {
     found = findComponent(
       graph,
@@ -199,31 +303,33 @@ export async function showOf(
       readCoverage(store, snapshot.id).map((one) => one.type),
     );
   } catch (error) {
-    throw isEngineError(error) && error.code === 'COMPONENT_NOT_FOUND'
-      ? notFoundAsListed(store, { id: snapshot.id, source }, component.trim(), error)
-      : error;
+    if (!isEngineError(error) || error.code !== 'COMPONENT_NOT_FOUND') throw error;
+    const known = knownBeside(contents, component.trim());
+    if (known === undefined) throw notFoundAsListed(store, { id: snapshot.id, source }, component.trim(), error);
+    found = { component: known, sameName: [], overloads: [] };
+    beside = true;
   }
 
   const { component: asked, overloads } = found;
   const { type } = parseKey(asked.key);
   const apex = type === 'ApexClass' || type === 'ApexTrigger' ? await loadApexReader() : null;
-  const files = filesOfSnapshot(store, snapshot.id);
   let only: string | null = null;
-  const show = ({ key, version }: GraphComponent): ShownComponent => {
-    let view = showComponent({ key, name: version?.name ?? null, path: version?.path ?? null }, files, apex);
+  const show = (one: GraphComponent): ShownComponent => {
+    const component = toShow(one);
+    const { key, name, path } = component;
+    let view = showComponent(component, contents, apex);
     if (view.notShown?.reason === 'not-held' && isListed(store, snapshot.id, key)) {
       const message = `The org lists it, and Salesforce did not hand it out. ${view.notShown.message}`;
       view = { ...view, notShown: { reason: 'not-held', message } };
     }
-    // A component that no file defines has no sections to choose from: the answer says why nothing of it is shown.
-    if (query.only !== undefined && view.notShown?.reason !== 'not-held')
+    // A component that no file defines mostly has no sections to choose from: the answer says why nothing is shown.
+    if (query.only !== undefined && (view.notShown?.reason !== 'not-held' || view.sections.length > 0))
       ({ view, name: only } = onlyPart(view, query.only));
-    const path = version?.path ?? null;
     return {
       key,
-      name: version?.name ?? null,
+      name: name ?? describedName(contents, key),
       ...view,
-      otherDefinitions: path === null ? [] : otherDefinitions(store, snapshot.id, key, path, files),
+      otherDefinitions: path === null ? [] : otherDefinitions(store, snapshot.id, key, path, contents),
     };
   };
   const shown = [asked, ...overloads].sort((one, other) => (one.key < other.key ? -1 : 1)).map(show);
@@ -238,6 +344,7 @@ export async function showOf(
     },
     component: { ...impactComponent(asked), package: readPackages(store, snapshot.id).of(asked.key) },
     sameName: found.sameName,
+    inSnapshot: !beside,
     only,
     shown,
     complete: shown.every((one) => one.notShown === null && one.otherDefinitions.length === 0),

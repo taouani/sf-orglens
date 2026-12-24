@@ -1,0 +1,75 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomField:account.name",
+    "type": "CustomField",
+    "name": null,
+    "file": null,
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomField:account.name",
+      "name": "Account.Name",
+      "file": null,
+      "line": null,
+      "files": [],
+      "notShown": {
+        "reason": "not-held",
+        "message": "No file of the snapshot defines it. Its type and what it points at are from the list of standard fields that OrgLens ships, from which an org can differ."
+      },
+      "attributes": {
+        "label": null,
+        "type": "string",
+        "length": null,
+        "precision": null,
+        "scale": null,
+        "required": null,
+        "unique": null,
+        "externalId": null,
+        "caseSensitive": null,
+        "defaultValue": null,
+        "formula": null,
+        "formulaTreatBlanksAs": null,
+        "summaryOperation": null,
+        "summarizedField": null,
+        "summaryForeignKey": null,
+        "referenceTo": [],
+        "relationshipName": null,
+        "relationshipLabel": null,
+        "deleteConstraint": null,
+        "valueSetName": null,
+        "restricted": null,
+        "sorted": null,
+        "controllingField": null,
+        "displayFormat": null,
+        "startingNumber": null,
+        "description": null,
+        "inlineHelpText": null,
+        "from": [
+          "standard-model"
+        ]
+      },
+      "sections": [
+        {
+          "name": "values",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": false
+}

@@ -8,7 +8,10 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'nod
 import { join, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ShowReport } from '../src/api/show.ts';
+import { shippedStandardModel } from '../src/api/standard-model.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import type { JsonValue } from '../src/core/errors.ts';
+import { parentKey, type ComponentKey } from '../src/core/keys.ts';
 import type { ShownElement } from '../src/engines/view.ts';
 import { addInventory } from '../src/store/journal.ts';
 import { openStore, type Store } from '../src/store/open.ts';
@@ -45,6 +48,15 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['the start of a flow', 'Flow:Invoice_After_Save#element:flow-start', 'flow-start'],
   ['a label, which stands in the file of all labels', 'CustomLabel:Overdue_Notice', 'label'],
   ['a field', 'Invoice__c.Status__c', 'field'],
+  ['a field whose values another field controls', 'Invoice__c.Sub_Status__c', 'field-controlled'],
+  ['a field with the values of a global value set', 'Account.Billing_Region__c', 'field-global-values'],
+  ['a standard field, which has no file', 'Account.Name', 'field-standard'],
+  ['an object, here a custom setting', 'Billing_Settings__c', 'object'],
+  ['a custom metadata type with its records', 'Billing_Rule__mdt', 'metadata-type'],
+  ['a record of a custom metadata type', 'Billing_Rule.Invoice_Amount', 'record'],
+  ['a record type', 'RecordType:Invoice__c.Credit_Note', 'record-type'],
+  ['a validation rule', 'Invoice__c.Tax_Rate_Matches_Code', 'validation-rule'],
+  ['a field set', 'Invoice__c.Invoice_Summary', 'field-set'],
   ['a rule in the file of the workflow rules of its object', 'Invoice__c.Remind_When_Sent', 'workflow-rule'],
   ['a Lightning web component', 'invoiceBadge', 'lightning'],
 ];
@@ -57,6 +69,25 @@ const ENTITIES: Readonly<Record<string, string>> = {
   '&apos;': "'",
   '&amp;': '&',
 };
+
+/** Values of an answer as `name=value`, those in a list and in an object among them. */
+const pairs = (name: string, value: JsonValue): string[] => {
+  if (Array.isArray(value)) return (value as readonly JsonValue[]).flatMap((one) => pairs(name, one));
+  if (typeof value === 'object' && value !== null)
+    return Object.entries(value).flatMap(([inside, one]) => pairs(inside, one));
+  return value === null ? [] : [`${name}=${String(value)}`];
+};
+
+/**
+ * What a file says in an element that an answer has under another name: the name of an entry, what controls the value of
+ * a picklist, and of a record type the values of a picklist with those that are chosen at first.
+ */
+const saidAs = (element: string, value: string): string[] => [
+  `${element}=${value}`,
+  ...(['field', 'fullName', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
+  ...(element === 'controllingFieldValue' ? [`controlledBy=${value}`] : []),
+  ...(element === 'fullName' ? [`values=${value}`, `the component=${value}`] : []),
+];
 
 /** The leaves among elements. */
 const leaves = (elements: readonly ShownElement[]): ShownElement[] =>
@@ -120,17 +151,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       for (const key of components) {
         const [one] = (await workspace.show('fixture', key)).shown;
         if (one === undefined) throw new Error(`${key} is not shown`);
-        const given = leaves(one.elements).map((element) => `${element.name}=${element.value ?? ''}`);
-        for (const attribute of ['apiVersion', 'status']) {
-          const value = one.attributes[attribute];
-          if (typeof value === 'string') given.push(`${attribute}=${value}`);
+        const given = [
+          ...leaves(one.elements).map((element) => `${element.name}=${element.value ?? ''}`),
+          ...pairs('', one.attributes),
+          `the component=${(one.name ?? '').replace(/^\w+\./, '')}`,
+        ];
+        for (const { items } of one.sections) {
+          given.push(...items.flatMap((item) => [`an entry=${item.name}`, ...pairs('', item.attributes)]));
+          // A standard field has a key where something refers to it, and no file that defines it.
+          const defined = items.filter(
+            (item) => !/^\["(?:org|standard-model)"\]$/.test(JSON.stringify(item.attributes['from'] ?? null)),
+          );
+          entries.push(...defined.flatMap((item) => (item.key === null ? [] : [item.key])));
         }
-        entries.push(...one.sections.flatMap((section) => section.items.map((item) => String(item.key))));
+        // The answer lists the values that a record type chooses at first, and not those it does not.
+        if (key.startsWith('RecordType:')) given.push('default=true', 'default=false');
         const file = one.files.find((path) => path.endsWith('-meta.xml'));
         if (file !== undefined && !key.includes('#')) shown.set(file, [...(shown.get(file) ?? []), ...given]);
       }
-      // Every member the analysis found is an entry of what holds it.
-      expect(entries.sort()).toEqual(components.filter((key) => /^Apex(?:Class|Trigger):.*#/.test(key)).sort());
+      // Every member and every part the analysis found is an entry of what holds it.
+      const parts = components.filter((key) => {
+        const parent = parentKey(key as ComponentKey);
+        return (
+          parent !== undefined && /^(?:Apex(?:Class|Trigger)|CustomObject):/.test(parent) && components.includes(parent)
+        );
+      });
+      expect(entries.sort()).toEqual(parts.sort());
       const files = readdirSync(project, { recursive: true, encoding: 'utf8' })
         .map((path) => path.split(sep).join('/'))
         .filter((path) => path.endsWith('-meta.xml'));
@@ -141,13 +187,20 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         const given = new Set(shown.get(file));
         for (const [, element = '', value = ''] of text.matchAll(/<(\w+)(?:\s[^>]*)?>([^<]*)<\/\1>/g)) {
           const plain = value.replace(/&(?:lt|gt|quot|apos|amp);/g, (entity) => ENTITIES[entity] ?? entity);
-          expect(given, `${file}: ${element}`).toContain(`${element}=${plain}`);
+          const said = saidAs(element, plain);
+          expect(said.some((one) => given.has(one)) ? said : [...given], `${file}: ${element}`).toEqual(said);
         }
       }
     });
 
     it('shows one section, the attributes or the elements alone', async () => {
-      const workspace = await setUp();
+      const workspace = await setUp((folder) => {
+        writeFileSync(
+          join(folder, 'classes/Kiosk.cls'),
+          'public class Kiosk {\n    String shut = Label.kiln.Shut_Out;\n}\n',
+        );
+        cpSync(join(folder, 'classes/InvoiceBatch.cls-meta.xml'), join(folder, 'classes/Kiosk.cls-meta.xml'));
+      });
       const only = async (component: string, section: string): Promise<ShowReport> =>
         workspace.show('fixture', component, { only: section });
       const methods = await only('InvoiceBatch', ' METHODS ');
@@ -156,21 +209,74 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(methods.shown[0]?.sections.map((section) => section.name)).toEqual(['methods']);
       const attributes = await only('InvoiceBatch', 'attributes');
       expect(attributes.shown[0]).toMatchObject({ attributes: { kind: 'class' }, sections: [], elements: [] });
-      const elements = await only('Invoice__c.Status__c', 'elements');
+      const elements = await only('Invoice__c', 'elements');
       expect(elements.shown[0]?.elements).not.toHaveLength(0);
 
       expect(await failure(async () => only('Invoice__c.Status__c', 'methods'))).toEqual({
         code: 'SECTION_UNKNOWN',
         message: 'The component has no section "methods".',
-        hint: 'Name one of attributes, elements.',
-        details: { section: 'methods', sections: ['attributes', 'elements'] },
+        hint: 'Name one of attributes, values, elements.',
+        details: { section: 'methods', sections: ['attributes', 'values', 'elements'] },
       });
-      // Nothing of the object is in the snapshot, so the answer says that, whatever section it was asked for.
-      expect(await only('Account', 'fields')).toMatchObject({
+      // No file defines the object, and its fields are shown all the same.
+      const account = await only('Account', 'fields');
+      expect(account).toMatchObject({
+        only: 'fields',
+        complete: false,
+        shown: [{ name: 'Account', notShown: { reason: 'not-held' }, attributes: {}, sections: [{ name: 'fields' }] }],
+      });
+      // Of a component of another type nothing is known without its file, so the answer says that, whatever section it
+      // was asked for.
+      expect(await only('CustomLabel:kiln__Shut_Out', 'fields')).toMatchObject({
         only: null,
         complete: false,
-        shown: [{ notShown: { reason: 'not-held' } }],
+        shown: [{ name: null, notShown: { reason: 'not-held' }, sections: [] }],
       });
+    });
+
+    it('shows a standard object and a field of it that nothing in the snapshot names', async () => {
+      const workspace = await setUp();
+      const model = shippedStandardModel().objects;
+      for (const asked of ['Opportunity', 'customobject:opportunity']) {
+        const report = await workspace.show('fixture', asked);
+        const [shown] = report.shown;
+        expect(report).toMatchObject({
+          component: { key: 'CustomObject:opportunity', name: null, file: null, package: null },
+          inSnapshot: false,
+          complete: false,
+        });
+        expect(shown).toMatchObject({ name: 'Opportunity', attributes: { kind: 'standard-object', label: null } });
+        expect(shown?.sections[0]?.items.map((field) => [field.key, field.name, field.attributes['type']])).toEqual(
+          model.find((one) => one.name === 'Opportunity')?.fields.map((field) => [null, field.name, field.type]),
+        );
+      }
+      expect(await workspace.show('fixture', 'account.FAX')).toMatchObject({
+        component: { key: 'CustomField:account.fax' },
+        inSnapshot: false,
+        shown: [{ name: 'Account.Fax', attributes: { type: 'phone', from: ['standard-model'] } }],
+      });
+      // The snapshot knows a standard field that its code reads, and names it by its key.
+      const account = await workspace.show('fixture', 'Account', { only: 'fields' });
+      expect(account.inSnapshot).toBe(true);
+      const fields = account.shown[0]?.sections[0]?.items ?? [];
+      const about = (name: string): unknown => {
+        const field = fields.find((one) => one.name === name);
+        return [field?.key, field?.attributes['type'], field?.attributes['referenceTo'], field?.attributes['from']];
+      };
+      expect(about('Industry')).toEqual(['CustomField:account.industry', 'picklist', [], ['standard-model']]);
+      expect(about('Fax')).toEqual([null, 'phone', [], ['standard-model']]);
+      expect(about('Tier__c')).toEqual(['CustomField:account.tier__c', 'Picklist', [], ['file']]);
+      expect(about('ParentId')).toMatchObject({ 1: 'reference', 2: ['Account'] });
+      // A name of the form that no standard object has, and one of another type.
+      for (const asked of [
+        'Opportunity.Nowhere',
+        'CustomField:Opportunity',
+        'CustomObject:Account.Fax',
+        'Profile:Case',
+      ])
+        expect(await failure(() => workspace.show('fixture', asked)), asked).toMatchObject({
+          code: 'COMPONENT_NOT_FOUND',
+        });
     });
 
     it('names the other definitions of a component that lies in two folders', async () => {
@@ -232,7 +338,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         details: listed('Document', 'Papers/Terms.pdf', 'Papers/Terms'),
       });
       expect((await workspace.show('fixture', 'Account')).shown[0]?.notShown?.message).toBe(
-        'The org lists it, and Salesforce did not hand it out. No file of the snapshot defines it. The snapshot knows its name from what refers to it or from what it contains.',
+        'The org lists it, and Salesforce did not hand it out. No file of the snapshot defines it, so its settings are not known. Its fields that have no file are from the list of standard fields that OrgLens ships, from which an org can differ.',
       );
       // A row of the listing is about the component and not about a part of it.
       inStore((store) => {

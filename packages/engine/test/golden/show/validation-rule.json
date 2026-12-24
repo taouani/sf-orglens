@@ -1,0 +1,44 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ValidationRule:invoice__c.tax_rate_matches_code",
+    "type": "ValidationRule",
+    "name": "Invoice__c.Tax_Rate_Matches_Code",
+    "file": "force-app/main/default/objects/Invoice__c/validationRules/Tax_Rate_Matches_Code.validationRule-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "ValidationRule:invoice__c.tax_rate_matches_code",
+      "name": "Invoice__c.Tax_Rate_Matches_Code",
+      "file": "force-app/main/default/objects/Invoice__c/validationRules/Tax_Rate_Matches_Code.validationRule-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Invoice__c/validationRules/Tax_Rate_Matches_Code.validationRule-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "active": true,
+        "description": null,
+        "errorConditionFormula": "AND(\n  NOT(ISBLANK(Tax_Code_Name__c)),\n  Tax_Rate__c <> VLOOKUP(\n    $ObjectType.Tax_Code__c.Fields.Rate__c,\n    $ObjectType.Tax_Code__c.Fields.Name,\n    Tax_Code_Name__c\n  )\n)",
+        "errorDisplayField": "Tax_Rate__c",
+        "errorMessage": "The tax rate is not the rate of the tax code."
+      },
+      "sections": [],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

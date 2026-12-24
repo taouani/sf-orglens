@@ -34,7 +34,7 @@ Salesforce.
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
 | `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
-| `orglens show <component>`           | Shows what is inside a component: the members of a class, or what the file of metadata of any other component says.                                             | No data                  |
+| `orglens show <component>`           | Shows what is inside a component: the members of a class, the fields of an object, or what the file of any other component says.                                | No data                  |
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
@@ -2596,22 +2596,78 @@ sections are:
 The line of an entry is the one its name stands in, and `lastLine` the one it ends in. A member that is shown alone has
 the attributes of its entry, and an inner class its sections too.
 
+**An object and what belongs to it.** An attribute that an element of the file gives has the name of that element, which
+the Metadata API Developer Guide of Salesforce explains.
+
+```
+$ orglens show Tax_Code__c
+CustomObject:tax_code__c (Tax_Code__c), in snapshot #1 of "repo".
+File: force-app/main/default/objects/Tax_Code__c/Tax_Code__c.object-meta.xml:2
+
+kind              custom-object
+label             Tax Code
+pluralLabel       Tax Codes
+description       A tax code and its rate. A validation rule looks the rate up by the name. Fixture object of the OrgLens tests.
+nameField         label Tax Code, type Text
+sharingModel      ReadWrite
+deploymentStatus  Deployed
+
+1 field:
+NAME     LABEL  TYPE
+Rate__c  Rate   Percent(5, 2)
+
+What refers to it is shown by: orglens impact CustomObject:Tax_Code__c --source repo --snapshot 1
+Who is given access to it is shown by: orglens access CustomObject:Tax_Code__c --source repo --snapshot 1
+```
+
+| Type             | Attributes                                                                                                                                                                                                                                                                                                                                                                                                                                        | Sections                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CustomObject`   | `kind`, `label`, `pluralLabel`, `description`, `nameField` with what the file says of it, `sharingModel`, `externalSharingModel`, `deploymentStatus`, `visibility`, `customSettingsType`, `eventType`, `publishBehavior`                                                                                                                                                                                                                          | `fields`, `records`, `recordTypes`, `validationRules`, `fieldSets`, `actionOverrides`, `businessProcesses`, `compactLayouts`, `indexes`, `listViews`, `sharingReasons`, `webLinks` |
+| `CustomField`    | `label`, `type`, `length`, `precision`, `scale`, `required`, `unique`, `externalId`, `caseSensitive`, `defaultValue`, `formula`, `formulaTreatBlanksAs`, `summaryOperation`, `summarizedField`, `summaryForeignKey`, `referenceTo` as a list, `relationshipName`, `relationshipLabel`, `deleteConstraint`, `valueSetName`, `restricted`, `sorted`, `controllingField`, `displayFormat`, `startingNumber`, `description`, `inlineHelpText`, `from` | `values`: each value of a picklist, with `label`, `default`, `isActive`, and `controlledBy`, the values of the controlling field it can be chosen with                             |
+| `ValidationRule` | `active`, `description`, `errorConditionFormula`, `errorDisplayField`, `errorMessage`                                                                                                                                                                                                                                                                                                                                                             | None                                                                                                                                                                               |
+| `RecordType`     | `label`, `active`, `description`, `businessProcess`, `compactLayoutAssignment`                                                                                                                                                                                                                                                                                                                                                                    | `picklistValues`: each picklist the file names, with its `values` for the record type and those of them that are the `default`                                                     |
+| `FieldSet`       | `label`, `description`                                                                                                                                                                                                                                                                                                                                                                                                                            | `displayedFields` and `availableFields`, in their order, each with `isRequired` and `isFieldManaged`                                                                               |
+| `CustomMetadata` | `label`, `description`, `protected`                                                                                                                                                                                                                                                                                                                                                                                                               | `values`: each field, with the `type` the file gives its value and the `value` as a text. A value of `null` is one the record leaves out                                           |
+
+- `kind` of an object is `custom-object`, `standard-object`, `custom-setting`, `custom-metadata-type`, `platform-event`,
+  `external-object`, `big-object` or `knowledge-object`.
+- The sections of an object are what the snapshot holds below it, sorted by name, whether it has files of its own or
+  stands in the file of the object. An entry of `fields`, `recordTypes` and `validationRules` has the attributes the part
+  has alone. One of `fields` has `values` too, the names of its values, and one of `fieldSets` the names of its fields as
+  `displayedFields` and `availableFields`. One of `records` has the attributes of the record without its values, one of
+  `actionOverrides` its `type`, `content` and `formFactor`, and any other its `label`. What the elements of a part say
+  beside them is shown when the part is shown alone.
+- The values of a global value set are shown with each field that names it, where the snapshot holds the set.
+- An entry can have more attributes than the table names: what the file says of it beside them, by the name of the
+  element, such as the `color` of a value.
+- The text shows a field with its type as `Currency(16, 2)`, with the precision and the scale, or as `Lookup(Account)`,
+  and names what is special about it. Of the `actionOverrides` it counts those of the type `Default`, which override
+  nothing.
+
+**A standard field** mostly has no file. Its `type` and what it points at (`referenceTo`) are then what the org said when
+it described the object for the snapshot, or for a repository, and for an object the org was not asked about, those of
+the list of standard fields that OrgLens ships. `from` says who said it: `file`, `org` or `standard-model`, or two of
+them where a file says a part of it. The type is then a word of the REST API, such as `reference` or `string`, where a file
+says `Lookup` or `Text`. A label, the values of a standard picklist and whether the field can be left empty are not
+known. An object that no file of the snapshot defines is shown with these fields and with those the snapshot holds a file
+of. An answer about such an object or field has `notShown` with the reason `not-held`. `inSnapshot` is false where the
+snapshot itself does not know it: no file defines it and nothing refers to it, so `impact` does not find it.
+
 **A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file. What
-has files of its own is not in the answer, and the answer does not name it, such as the fields of an object of a
-repository: ask for each by its name. A
+has files of its own is not in the answer, and the answer does not name it. A
 component that stands in the file of another, such as a custom label, a workflow rule or an element of a flow, is shown
 by its own part of that file. Of a Lightning web component, an Aura component, a Visualforce page or a static resource,
 the other files are named, and what they hold is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 
-| `notShown.reason` | Situation                                                                                                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not-held`        | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. |
-| `code-hidden`     | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                        |
-| `code-missing`    | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                 |
-| `not-read`        | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML.                                                              |
-| `not-found`       | The file that should hold the component does not hold it under its name.                                                                                                |
+| `notShown.reason` | Situation                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `not-held`        | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown. |
+| `code-hidden`     | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                                                                               |
+| `code-missing`    | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                        |
+| `not-read`        | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML.                                                                                                                     |
+| `not-found`       | The file that should hold the component does not hold it under its name.                                                                                                                                                       |
 
 `complete` is also false where a repository defines the component in another folder once more. OrgLens reads the
 definition whose path sorts first (decision record [0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)), and
@@ -2626,7 +2682,7 @@ or `false`. The name is that of its element, such as `consumerSecret`, or one th
 record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
 input in a flow, what an assignment of a flow sets, and the name of a parameter of a named credential. It is a help and no
 protection. A secret under another name is shown, and so are the formulas and text templates of a flow and custom labels,
-so read an answer before you pass it on. An XML attribute of an element is not shown.
+so read an answer before you pass it on. An XML attribute of an element is not shown, but for the type of a value of a record.
 
 ### Comparison
 

@@ -8,7 +8,7 @@ import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ShowReport } from '@sf-orglens/engine';
+import type { ShownItem, ShowReport } from '@sf-orglens/engine';
 import { showLines } from '../src/show-lines.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -47,6 +47,7 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
     package: null,
   },
   sameName: [],
+  inSnapshot: true,
   only,
   shown: [
     {
@@ -76,6 +77,12 @@ describe('orglens show', () => {
       [['InvoicePricing.round'], 'overloads'],
       [['InvoiceBatch', '--only', 'methods'], 'only-methods'],
       [['Invoice__c.Status__c'], 'field'],
+      [['Invoice__c.Sub_Status__c'], 'field-controlled'],
+      [['Invoice__c.Tax_Rate_Matches_Code'], 'validation-rule'],
+      [['RecordType:Invoice__c.Credit_Note'], 'record-type'],
+      [['Invoice__c.Invoice_Summary'], 'field-set'],
+      [['Billing_Rule__mdt'], 'metadata-type'],
+      [['Billing_Rule.Invoice_Amount'], 'record'],
       [['Invoice_After_Save.Update_Account'], 'flow-element'],
       [['invoiceBadge'], 'lightning'],
       // The name alone means the object, and the answer names the tab and the file of workflow rules of the name.
@@ -86,6 +93,20 @@ describe('orglens show', () => {
       await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
       const json = await orglensJson(dir, ['show', ...args]);
       expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
+    }
+  });
+
+  it('prints a standard object and its fields, and ends with 5 as no file defines them', async () => {
+    const dir = await fixtureWorkspace();
+    for (const [asked, file] of [
+      ['User', 'standard-object'],
+      ['Account.Name', 'standard-field'],
+      ['Account.Fax', 'standard-field-unnamed'],
+    ] as const) {
+      const shown = await orglens(dir, ['show', asked]);
+      expect(shown, file).toMatchObject({ code: 5, stderr: '' });
+      await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
+      expect(await orglensJson(dir, ['show', asked]), file).toMatchObject({ code: 5, ok: true });
     }
   });
 
@@ -103,7 +124,9 @@ describe('orglens show', () => {
     });
     const standard = await orglens(dir, ['show', 'Account', '--only', 'fields']);
     expect(standard).toMatchObject({ code: 5, stderr: '' });
-    expect(standard.stdout).toContain('Not everything of it is shown. No file of the snapshot defines it.');
+    expect(standard.stdout).toContain(
+      'Not everything of it is shown. No file of the snapshot defines it, so its settings are not known.',
+    );
   });
 
   it('refuses a section the component does not have and a name no component has with the exit code 2', async () => {
@@ -163,6 +186,49 @@ describe('the text of a component', () => {
       'What refers to it is shown by: orglens impact ApexClass:Kiosk --source prod --snapshot 7',
       'Who is given access to it is shown by: orglens access ApexClass:Kiosk --source prod --snapshot 7',
     ]);
+  });
+
+  it('counts the action overrides that override nothing, and lists the others with all they say', () => {
+    const override = (name: string, type: string, more = {}): ShownItem => ({
+      key: null,
+      name,
+      line: 3,
+      attributes: { type, content: null, formFactor: null, ...more },
+    });
+    const text = (...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name: 'actionOverrides', items }] })).slice(3, -3);
+    const nothing = [override('New', 'Default'), override('Edit', 'Default')];
+    expect(text(...nothing)).toEqual(['2 action overrides, 2 of type Default, which override nothing.']);
+    expect(text(...nothing, override('View', 'Flexipage', { content: 'Stall_Page', comment: 'ours' }))).toEqual([
+      '3 action overrides, 2 of type Default, which override nothing:',
+      'LINE  NAME  TYPE       CONTENT     ALSO',
+      '3     View  Flexipage  Stall_Page  comment ours',
+    ]);
+  });
+
+  it('says of a value what the other columns do not, and tells a value that is none from one that is empty', () => {
+    const value = (name: string, attributes: ShownItem['attributes']): ShownItem => ({
+      key: null,
+      name,
+      line: null,
+      attributes,
+    });
+    const text = (...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name: 'values', items }] })).slice(3, -3);
+    expect(
+      text(
+        value('Birch', { label: 'Birch', default: true, isActive: null, controlledBy: [], color: '#00FF00' }),
+        value('Timber', { label: 'Wood', default: false, isActive: null, controlledBy: ['A', 'B'] }),
+      ),
+    ).toEqual([
+      '2 values:',
+      'NAME    LABEL  DEFAULT  CONTROLLED BY  ALSO',
+      'Birch   Birch  yes      -              color #00FF00',
+      'Timber  Wood   no       A, B           -',
+    ]);
+    expect(
+      text(value('One__c', { type: 'string', value: 'a\n  b' }), value('Two__c', { type: null, value: null })),
+    ).toEqual(['2 values:', 'NAME    TYPE    VALUE', 'One__c  string  a b', 'Two__c  -       (no value)']);
   });
 
   it('lays out a file of any length', () => {

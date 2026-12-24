@@ -2,18 +2,75 @@ CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
 The name also fits CustomTab:invoice__c, Workflow:invoice__c. To show one of them, name it by its key.
 File: force-app/main/default/objects/Invoice__c/Invoice__c.object-meta.xml:2
 
-Its file of metadata says:
-deploymentStatus  Deployed
+kind              custom-object
+label             Invoice
+pluralLabel       Invoices
 description       An invoice sent to an account. Fixture object of the OrgLens tests.
+nameField         displayFormat INV-{00000}, label Invoice Number, type AutoNumber
+sharingModel      ReadWrite
+deploymentStatus  Deployed
+
+35 fields:
+NAME                      LABEL                  TYPE                 DETAILS
+Account__c                Account                Lookup(Account)      -
+Account_Industry__c       Account Industry       Text                 formula
+Account_Tier__c           Account Tier           Text                 formula
+Amount__c                 Amount                 Currency(16, 2)      -
+Approver__c               Approver               Lookup(User)         -
+Approver_Backup_Email__c  Approver Backup Email  Text                 formula
+Billing_Contact__c        Billing Contact        Lookup(Contact)      -
+Channels__c               Channels               MultiselectPicklist  3 values, restricted
+Days_Overdue__c           Days Overdue           Number(18, 0)        formula
+Due_Date__c               Due Date               Date                 default TODAY() + 30
+External_Id__c            External Id            Text(40)             unique, external id
+Footnote__c               Footnote               Text(80)             -
+Grand_Total__c            Grand Total            Currency(16, 2)      formula
+Is_Mine__c                Is Mine                Checkbox             formula
+Is_My_Region__c           In My Region           Checkbox             formula
+Late_Fee__c               Late Fee               Currency(18, 2)      formula
+Legacy_Code__c            Legacy Code            Text(20)             -
+Line_Count__c             Line Count             Summary              count of Invoice_Line__c.Invoice__c
+Lines_Total__c            Lines Total            Summary              sum of Invoice_Line__c.Line_Amount__c
+Open_Billable_Total__c    Open Billable Total    Summary              sum of Invoice_Line__c.Line_Amount__c
+Owner_Label__c            Owner Label            Text                 formula
+Owner_Manager_Email__c    Owner Manager Email    Text                 formula
+Paid_Date__c              Paid Date              Date                 -
+Parent_Account_Name__c    Parent Account Name    Text                 formula
+Region__c                 Region                 Text(40)             default $User.Department
+Replaces__c               Replaces               Lookup(Invoice__c)   -
+Status__c                 Status                 Picklist             4 values, restricted
+Status_Notice__c          Status Notice          Text                 formula
+Status_Rank__c            Status Rank            Number(18, 0)        formula
+Sub_Status__c             Sub Status             Picklist             2 values, restricted, depends on Status__c
+Summary__c                Summary                Text                 formula
+Tax_Code_Name__c          Tax Code               Text(40)             -
+Tax_Rate__c               Tax Rate               Percent(5, 2)        default 0.2
+Total__c                  Total                  Currency(16, 2)      formula
+Unused_Field__c           Unused Field           Text(50)             -
+
+2 record types:
+NAME              ACTIVE  LABEL             DESCRIPTION
+Credit_Note       yes     Credit Note       Money that goes back to the account. A credit note is never sent by post.
+Standard_Invoice  yes     Standard Invoice  An invoice for goods or services. It can take every value of Status__c.
+
+8 validation rules:
+NAME                           ACTIVE  MESSAGE
+Amount_Within_Credit_Limit     yes     The amount is above the credit limit of the account.
+Credit_Note_Is_Negative        yes     The amount of a credit note is negative.
+Large_Amount_Needs_Permission  yes     An amount above the limit of the billing rule needs the permission to approve large invoices.
+Locked_When_Paid               yes     A paid invoice cannot change its amount.
+Paid_Cannot_Be_Reopened        yes     A paid invoice can only be voided.
+Paid_Requires_Paid_Date        yes     A paid invoice needs a paid date.
+Tax_Rate_Matches_Code          yes     The tax rate is not the rate of the tax code.
+Void_Needs_Admin               yes     Only an administrator or the finance department can void an invoice.
+
+1 field set:
+NAME             LABEL            DISPLAYED FIELDS
+Invoice_Summary  Invoice Summary  Name, Amount__c, Account__r.Tier__c
+
+Its file of metadata also says:
 enableActivities  true
 enableSearch      true
-label             Invoice
-nameField
-  displayFormat  INV-{00000}
-  label          Invoice Number
-  type           AutoNumber
-pluralLabel       Invoices
-sharingModel      ReadWrite
 
 What refers to it is shown by: orglens impact CustomObject:Invoice__c --source fixture --snapshot 1
 Who is given access to it is shown by: orglens access CustomObject:Invoice__c --source fixture --snapshot 1

@@ -1,0 +1,108 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomField:account.billing_region__c",
+    "type": "CustomField",
+    "name": "Account.Billing_Region__c",
+    "file": "force-app/main/default/objects/Account/fields/Billing_Region__c.field-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomField:account.billing_region__c",
+      "name": "Account.Billing_Region__c",
+      "file": "force-app/main/default/objects/Account/fields/Billing_Region__c.field-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Account/fields/Billing_Region__c.field-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Billing Region",
+        "type": "Picklist",
+        "length": null,
+        "precision": null,
+        "scale": null,
+        "required": false,
+        "unique": null,
+        "externalId": null,
+        "caseSensitive": null,
+        "defaultValue": null,
+        "formula": null,
+        "formulaTreatBlanksAs": null,
+        "summaryOperation": null,
+        "summarizedField": null,
+        "summaryForeignKey": null,
+        "referenceTo": [],
+        "relationshipName": null,
+        "relationshipLabel": null,
+        "deleteConstraint": null,
+        "valueSetName": "Billing_Region",
+        "restricted": true,
+        "sorted": null,
+        "controllingField": null,
+        "displayFormat": null,
+        "startingNumber": null,
+        "description": null,
+        "inlineHelpText": null,
+        "from": [
+          "file"
+        ]
+      },
+      "sections": [
+        {
+          "name": "values",
+          "items": [
+            {
+              "key": null,
+              "name": "EMEA",
+              "line": null,
+              "attributes": {
+                "label": "EMEA",
+                "default": false,
+                "isActive": null,
+                "controlledBy": []
+              }
+            },
+            {
+              "key": null,
+              "name": "AMER",
+              "line": null,
+              "attributes": {
+                "label": "AMER",
+                "default": false,
+                "isActive": null,
+                "controlledBy": []
+              }
+            },
+            {
+              "key": null,
+              "name": "APAC",
+              "line": null,
+              "attributes": {
+                "label": "APAC",
+                "default": false,
+                "isActive": null,
+                "controlledBy": []
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

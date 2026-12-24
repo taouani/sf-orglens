@@ -495,7 +495,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the `elements` of a component, in one JSON form for every type. A view says what of the files of its type becomes an
   attribute or a section, and what it does not say stays in the elements, so nothing a file of metadata says is lost
   without a word: a test holds every file of the fixture project against a second reading of its text. `view-apex.ts` is
-  the view of a class, a trigger and their members, with the members and keys of `readApexUnit`. A component of any other
+  the view of a class, a trigger and their members, with the members and keys of `readApexUnit`. `view-objects.ts` is that
+  of an object, a field, a validation rule, a record type, a field set and a record of a custom metadata type: the
+  sections of an object are the components the snapshot knows below it, and a field without a file has the type and the
+  objects that the description of its object gives, of the org or of the model the engine ships, which `from` says, also
+  where nothing in the snapshot names it (`inSnapshot` false). An attribute that an element gives has its name. A
+  view reads its facts with `Facts` (`view.ts`), which keeps what was not read for the elements. A component of any other
   type has no view of its own yet and is shown by its elements, a part of another component by its own entry. A value
   whose element, or the name beside it, says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`).
   `notShown` says what cannot be shown, `otherDefinitions` names the files of a component that a repository defines once

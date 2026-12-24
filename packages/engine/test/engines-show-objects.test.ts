@@ -1,0 +1,362 @@
+/**
+ * What is inside an object, its parts and a record of a custom metadata type (decision record 0243), read from files
+ * that a test writes: the forms the fixture project does not have.
+ */
+import { describe, expect, it } from 'vitest';
+import { showComponent } from '../src/engines/show.ts';
+import type { ComponentToShow, ComponentView, DescribedObject } from '../src/engines/view.ts';
+import type { DescribedField } from '../src/sources/describe.ts';
+import { entries, held, said, saying, snapshot } from './helpers/views.ts';
+import { XMLNS, HEAD, xml } from './helpers/written-source.ts';
+
+const field = (name: string, type: string, ...referenceTo: string[]): DescribedField => ({
+  name,
+  type,
+  referenceTo,
+  relationshipName: null,
+});
+
+/** Shows one component of a snapshot of the given files. The first of `components` is shown. */
+const show = (
+  files: Readonly<Record<string, string>>,
+  components: readonly ComponentToShow[],
+  described: readonly DescribedObject[] = [],
+): ComponentView => {
+  const [first] = components;
+  if (first === undefined) throw new Error('nothing to show');
+  return showComponent(first, snapshot(files, components, described), null);
+};
+
+const FIELD = 'objects/Stall__c/fields/Hatch__c.field-meta.xml';
+const shownField = (...lines: string[]): ComponentView =>
+  show({ [FIELD]: xml('CustomField', '<fullName>Hatch__c</fullName>', ...lines) }, [
+    held('CustomField:Stall__c.Hatch__c', FIELD),
+  ]);
+
+describe('what is inside a field', () => {
+  it('says what it cannot read as a fact as the file writes it', () => {
+    const view = shownField(
+      '<length>many</length>',
+      '<required>maybe</required>',
+      '<label>One</label>',
+      '<label>Two</label>',
+      '<description></description>',
+      '<precision>18</precision>',
+      '<trackHistory>true</trackHistory>',
+    );
+    expect(saying(view.attributes)).toEqual({ precision: 18, from: ['file'] });
+    expect(said(view.elements)).toEqual([
+      'length=many',
+      'required=maybe',
+      'label=One',
+      'label=Two',
+      'description=',
+      'trackHistory=true',
+    ]);
+  });
+
+  it('gives each value of a picklist with everything its file says of it', () => {
+    const view = shownField(
+      '<type>Picklist</type>',
+      '<valueSet>',
+      '<controllingField>Latch__c</controllingField>',
+      '<restricted>true</restricted>',
+      '<valueSetDefinition><sorted>true</sorted>',
+      '<value><fullName>Birch</fullName><color>#00FF00</color><default>true</default><isActive>false</isActive><label>Birch wood</label></value>',
+      '<value><fullName>Timber</fullName><default>false</default></value>',
+      '</valueSetDefinition>',
+      '<valueSettings><controllingFieldValue>A</controllingFieldValue><controllingFieldValue>B</controllingFieldValue><valueName>Birch</valueName></valueSettings>',
+      '<valueSettings><controllingFieldValue>C</controllingFieldValue><valueName>Birch</valueName></valueSettings>',
+      '<valueSettings><controllingFieldValue>A</controllingFieldValue><valueName>Gone</valueName></valueSettings>',
+      '</valueSet>',
+    );
+    expect(saying(view.attributes)).toEqual({
+      type: 'Picklist',
+      restricted: true,
+      sorted: true,
+      controllingField: 'Latch__c',
+      from: ['file'],
+    });
+    expect(entries(view, 'values')).toEqual([
+      {
+        line: 9,
+        name: 'Birch',
+        label: 'Birch wood',
+        default: true,
+        isActive: false,
+        controlledBy: ['A', 'B', 'C'],
+        color: '#00FF00',
+      },
+      { line: 10, name: 'Timber', default: false },
+    ]);
+    // What a file says of a value that the field does not have is not lost.
+    expect(said(view.elements)).toEqual(['valueSet(valueSettings(controllingFieldValue=A valueName=Gone))']);
+  });
+
+  it('takes the values of a global value set from its file, where the snapshot holds it', () => {
+    const set = 'globalValueSets/Bench_Kind.globalValueSet-meta.xml';
+    const files = {
+      [FIELD]: xml(
+        'CustomField',
+        '<type>Picklist</type>',
+        '<valueSet><valueSetName>Bench_Kind</valueSetName></valueSet>',
+      ),
+      [set]: xml('GlobalValueSet', '<customValue><fullName>Birch</fullName><default>false</default></customValue>'),
+      'broken.xml': '<GlobalValueSet>',
+    };
+    const asked = held('CustomField:Stall__c.Hatch__c', FIELD);
+    // The value stands in another file, so it has no line in that of the field.
+    const view = show(files, [asked, held('GlobalValueSet:Bench_Kind', set)]);
+    expect(entries(view, 'values')).toEqual([{ line: null, name: 'Birch', default: false }]);
+    expect(view.attributes).toMatchObject({ valueSetName: 'Bench_Kind' });
+    expect(entries(show(files, [asked]), 'values')).toEqual([]);
+    expect(entries(show(files, [asked, held('GlobalValueSet:Bench_Kind', null)]), 'values')).toEqual([]);
+    expect(entries(show(files, [asked, held('GlobalValueSet:Bench_Kind', 'broken.xml')]), 'values')).toEqual([]);
+  });
+
+  it('takes from the description of its object only what its file does not say', () => {
+    const asked = held('CustomField:Stall__c.Hatch__c', FIELD);
+    const described: DescribedObject = {
+      by: 'org',
+      name: 'Stall__c',
+      fields: [field('Hatch__c', 'reference', 'Contact', 'Lead')],
+    };
+    const from = (...lines: string[]): unknown => {
+      const {
+        type,
+        referenceTo,
+        from: by,
+      } = show({ [FIELD]: xml('CustomField', ...lines) }, [asked], [described]).attributes;
+      return { type, referenceTo, by };
+    };
+    expect(from('<trackHistory>true</trackHistory>')).toEqual({
+      type: 'reference',
+      referenceTo: ['Contact', 'Lead'],
+      by: ['file', 'org'],
+    });
+    expect(from('<type>Lookup</type>')).toEqual({
+      type: 'Lookup',
+      referenceTo: ['Contact', 'Lead'],
+      by: ['file', 'org'],
+    });
+    expect(from('<type>Lookup</type>', '<referenceTo>Case</referenceTo>')).toEqual({
+      type: 'Lookup',
+      referenceTo: ['Case'],
+      by: ['file'],
+    });
+    const none = show({}, [held('CustomField:Stall__c.Hatch__c', null)], [described]);
+    expect(none.notShown).toEqual({
+      reason: 'not-held',
+      message: 'No file of the snapshot defines it. Its type and what it points at are as the org described them.',
+    });
+    expect(saying(none.attributes)).toEqual({ type: 'reference', referenceTo: ['Contact', 'Lead'], from: ['org'] });
+    expect(show({}, [held('CustomField:Stall__c.Latch__c', null)], [described])).toMatchObject({
+      notShown: { message: expect.stringContaining('from what refers to it') as string },
+      attributes: { type: null, from: [] },
+    });
+  });
+});
+
+/** An object in the form of the Metadata API: one file with everything in it. */
+const WHOLE = 'objects/Stall__c.object';
+const STALL = xml(
+  'CustomObject',
+  '<actionOverrides><actionName>View</actionName><comment>ours</comment><content>Stall_Page</content><type>Flexipage</type></actionOverrides>',
+  '<actionOverrides><actionName>New</actionName><type>Default</type></actionOverrides>',
+  '<enableFeeds>false</enableFeeds>',
+  '<fields><fullName>Hatch__c</fullName><trackHistory>true</trackHistory><type>Text</type><length>12</length></fields>',
+  '<fields><fullName>Nowhere__c</fullName><type>Text</type></fields>',
+  '<label>Stall</label>',
+  '<listViews><fullName>All</fullName><filterScope>Everything</filterScope><label>All stalls</label></listViews>',
+  '<nameField><label>Stall Name</label><trackHistory>false</trackHistory><type>Text</type></nameField>',
+  '<validationRules><fullName>Hatch_Is_Shut</fullName><active>false</active><errorMessage>Shut it.</errorMessage></validationRules>',
+  '<webLinks><fullName>Print</fullName><masterLabel>Print it</masterLabel></webLinks>',
+);
+
+describe('what is inside an object', () => {
+  const parts = [
+    held('CustomObject:Stall__c', WHOLE),
+    held('CustomField:Stall__c.Hatch__c', WHOLE),
+    held('ListView:Stall__c.All', WHOLE),
+    held('ValidationRule:Stall__c.Hatch_Is_Shut', WHOLE),
+    held('WebLink:Stall__c.Print', WHOLE),
+  ];
+
+  it('gives the parts that stand in its own file with their lines, and keeps what no part of the snapshot is', () => {
+    const view = show({ [WHOLE]: STALL }, parts);
+    expect(view).toMatchObject({ file: WHOLE, line: 2, files: [WHOLE], notShown: null });
+    expect(saying(view.attributes)).toEqual({
+      kind: 'custom-object',
+      label: 'Stall',
+      nameField: { label: 'Stall Name', trackHistory: false, type: 'Text' },
+    });
+    expect(entries(view, 'fields')).toEqual([{ line: 6, name: 'Hatch__c', type: 'Text', length: 12, from: ['file'] }]);
+    expect(entries(view, 'validationRules')).toEqual([
+      { line: 11, name: 'Hatch_Is_Shut', active: false, errorMessage: 'Shut it.' },
+    ]);
+    expect(entries(view, 'listViews')).toEqual([{ line: 9, name: 'All', label: 'All stalls' }]);
+    expect(entries(view, 'webLinks')).toEqual([{ line: 12, name: 'Print', label: 'Print it' }]);
+    expect(entries(view, 'actionOverrides')).toEqual([
+      { line: 3, name: 'View', type: 'Flexipage', content: 'Stall_Page', comment: 'ours' },
+      { line: 4, name: 'New', type: 'Default' },
+    ]);
+    expect(said(view.elements)).toEqual(['enableFeeds=false', 'fields(fullName=Nowhere__c type=Text)']);
+    // A part alone has everything its entry says.
+    const alone = show({ [WHOLE]: STALL }, [held('CustomField:Stall__c.Hatch__c', WHOLE)]);
+    expect(alone).toMatchObject({ file: WHOLE, line: 6, attributes: { type: 'Text', length: 12 } });
+    expect(said(alone.elements)).toEqual(['trackHistory=true']);
+  });
+
+  it('names what kind of object it is', () => {
+    const kind = (name: string, ...lines: string[]): unknown =>
+      show({ 'one.object': xml('CustomObject', ...lines) }, [held(`CustomObject:${name}`, 'one.object')]).attributes[
+        'kind'
+      ];
+    expect(
+      ['Stall__c', 'Stall__mdt', 'Stall__e', 'Stall__x', 'Stall__b', 'Stall__kav', 'kiln__Stall__c', 'Case'].map(
+        (name) => kind(name),
+      ),
+    ).toEqual([
+      'custom-object',
+      'custom-metadata-type',
+      'platform-event',
+      'external-object',
+      'big-object',
+      'knowledge-object',
+      'custom-object',
+      'standard-object',
+    ]);
+    expect(kind('Stall__c', '<customSettingsType>List</customSettingsType>')).toBe('custom-setting');
+  });
+
+  it('puts the fields only a description knows among those of the files', () => {
+    const files = {
+      [WHOLE]: xml('CustomObject', '<label>Stall</label>'),
+      [FIELD]: xml('CustomField', '<fullName>Hatch__c</fullName>', '<type>Text</type>'),
+    };
+    const view = show(
+      files,
+      [
+        held('CustomObject:Stall__c', WHOLE),
+        held('CustomField:Stall__c.Hatch__c', FIELD),
+        held('CustomField:Stall__c.Name', null),
+        held('CustomField:Stall__c.Gone__c', null),
+      ],
+      [
+        {
+          by: 'org',
+          name: 'Stall__c',
+          fields: [
+            field('Id', 'id'),
+            field('Name', 'string'),
+            field('hatch__C', 'string'),
+            field('AwningId', 'reference', 'Awning'),
+          ],
+        },
+      ],
+    );
+    expect(view.notShown).toBeNull();
+    const fields = view.sections[0]?.items ?? [];
+    expect(fields.map((one) => [one.key, one.name, one.attributes['type'], one.attributes['from']])).toEqual([
+      [null, 'AwningId', 'reference', ['org']],
+      ['CustomField:stall__c.hatch__c', 'Hatch__c', 'Text', ['file']],
+      [null, 'Id', 'id', ['org']],
+      ['CustomField:stall__c.name', 'Name', 'string', ['org']],
+    ]);
+  });
+
+  it('says which of its parts cannot be read, and shows the others', () => {
+    const files = {
+      [WHOLE]: xml('CustomObject', '<label>Stall</label>'),
+      'one.xml': '<CustomField>',
+      'two.xml': '<RecordType',
+      'three.xml': xml('ValidationRule', '<active>true</active>'),
+    };
+    const components = [
+      held('CustomObject:Stall__c', WHOLE),
+      held('CustomField:Stall__c.Hatch__c', 'one.xml'),
+      held('RecordType:Stall__c.Birch', 'two.xml'),
+      held('ValidationRule:Stall__c.Timber', 'three.xml'),
+    ];
+    const view = show(files, components);
+    expect(view.notShown).toEqual({
+      reason: 'not-read',
+      message: expect.stringMatching(/^2 of its parts cannot be read\. The first: one\.xml, line \d+: /) as string,
+    });
+    expect(entries(view, 'fields')).toEqual([{ line: null, name: 'Hatch__c' }]);
+    expect(entries(view, 'recordTypes')).toEqual([{ line: null, name: 'Birch' }]);
+    expect(entries(view, 'validationRules')).toEqual([{ line: null, name: 'Timber', active: true }]);
+    expect(show(files, components.slice(0, 2)).notShown?.message).toMatch(/^One of its parts cannot be read\. /);
+  });
+});
+
+describe('what is inside a record of a custom metadata type', () => {
+  const record = 'customMetadata/Lantern.Birch.md-meta.xml';
+  const shownRecord = (...lines: string[]): ComponentView => {
+    const root = `<CustomMetadata xmlns="${XMLNS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">`;
+    return show({ [record]: [HEAD, root, ...lines, '</CustomMetadata>'].join('\n') }, [
+      held('CustomMetadata:Lantern.Birch', record),
+    ]);
+  };
+
+  it('gives every field with its value as the file writes it', () => {
+    const view = shownRecord(
+      '<label>Birch</label>',
+      '<values><field>Note__c</field><value xsi:type="xsd:string">  two\n lines</value></values>',
+      '<values><field>Empty__c</field><value xsi:type="xsd:string"></value></values>',
+      '<values><field>None__c</field><value xsi:nil="true"/></values>',
+      '<values><field>Bare__c</field></values>',
+      '<values><field>On__c</field><value xsi:type="xsd:boolean">true</value></values>',
+    );
+    expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
+      ['Note__c', { type: 'string', value: '  two\n lines' }],
+      ['Empty__c', { type: 'string', value: '' }],
+      ['None__c', { type: null, value: null }],
+      ['Bare__c', { type: null, value: null }],
+      ['On__c', { type: 'boolean', value: 'true' }],
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('masks a value whose field says that it is a secret', () => {
+    const view = shownRecord(
+      '<values><field>Api_Token__c</field><value xsi:type="xsd:string">abc123</value></values>',
+      '<values><field>Shop_Password__c</field><value xsi:type="xsd:double">12.0</value></values>',
+    );
+    expect(entries(view, 'values')).toEqual([
+      { line: 3, name: 'Api_Token__c', type: 'string', value: '[REDACTED]' },
+      { line: 4, name: 'Shop_Password__c', type: 'double', value: '12.0' },
+    ]);
+  });
+});
+
+describe('what is inside a record type and a field set', () => {
+  it('keeps what an entry says beside the facts of a view', () => {
+    const type = show(
+      {
+        'one.xml': xml(
+          'RecordType',
+          '<active>true</active>',
+          '<picklistValues><picklist>Hatch__c</picklist><values><fullName>Birch</fullName><default>true</default></values><values><fullName>Timber</fullName><default>false</default><label>Wood</label></values></picklistValues>',
+        ),
+      },
+      [held('RecordType:Stall__c.Birch', 'one.xml')],
+    );
+    expect(entries(type, 'picklistValues')).toEqual([
+      { line: 4, name: 'Hatch__c', values: ['Birch', 'Timber'], default: ['Birch'] },
+    ]);
+    expect(said(type.elements)).toEqual(['picklistValues(values(label=Wood))']);
+
+    const set = show(
+      {
+        'two.xml': xml(
+          'FieldSet',
+          '<displayedFields><field>Hatch__c</field><isRequired>true</isRequired><note>x</note></displayedFields>',
+        ),
+      },
+      [held('FieldSet:Stall__c.Front', 'two.xml')],
+    );
+    expect(entries(set, 'displayedFields')).toEqual([{ line: 3, name: 'Hatch__c', isRequired: true, note: 'x' }]);
+    expect(entries(set, 'availableFields')).toEqual([]);
+  });
+});
