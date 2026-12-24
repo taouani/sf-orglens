@@ -4,6 +4,7 @@ The answer is not complete: 3 types are not analysed yet, and 4 types are read o
 
 2 components refer to it, all of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                    CONFIDENCE  KIND   REFERS TO                 WHERE
 1      Flow:invoice_after_save                      confirmed   calls  Flow:invoice_recalculate  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251

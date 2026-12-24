@@ -336,6 +336,7 @@ describe('the rules against the validations of the test org', () => {
       'delete EmailTemplate merge-field (any type)',
       'delete Flow text (any type)',
       'delete ReportType listed-field (any type)',
+      'delete RecordType listed-field (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',

@@ -7,6 +7,8 @@ The answer is not complete: 3 types are not analysed yet, and 4 types are read o
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+The direct ones, by type: 32 ApexClass with 88 members, 1 ApexPage, 1 ApexTrigger, 1 AuraDefinitionBundle, 1 CustomApplication, 2 CustomField, 2 CustomMetadata, 2 EmailTemplate, 8 Flow with 33 elements, 1 Layout, 1 LightningComponentBundle, 1 MutingPermissionSet, 2 PermissionSet, 1 Profile, 1 QuickAction, 1 ReportType, 1 WorkflowAlert, 3 WorkflowFieldUpdate, 1 WorkflowOutboundMessage, 4 WorkflowRule, 1 WorkflowTask.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND         REFERS TO                                                                          WHERE
 1      ApexClass:accountinvoices                                                           no    confirmed   references   CustomField:invoice__c.account__c                                                  force-app/main/default/classes/AccountInvoices.cls:21

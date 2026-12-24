@@ -663,19 +663,20 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component gets the strongest verdict of its references, each by the line of `RULES` for the change, its type (`Apex`
   for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and a
   reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
-  (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
-  constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
-  start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
-  line has a test, and a test holds every verdict of key v5, or its `alone`, against the references of the key. A change
-  of type is of a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two
-  commits, a removed component is judged on its delete, and a field whose type changed on that change, with the type of
-  the first commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers.
-  A result that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a
-  removed field or object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a
-  property that the second commit takes away from a class it keeps, a result is judged by the rules where the second
-  commit still calls it by the class or as a call the class does not declare (decision records 0143 and 0152), `reached`
-  where it names a member of the class of the same kind and name in its place, or is of Apex and changes so that no
-  reference shows a call of the method, and `unknown` where the class can have the method from what the snapshot does
+  (`judgeChain`; behind one that breaks, it breaks where it runs it or its markup holds it, decision record 0236), the
+  strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a constructor also the
+  strongest of the part it is listed with and of what it holds of its depth or nearer. What the start holds besides the
+  component, the flow of an element or the constructors of an initialiser, still works. Each line has a test, and a test
+  holds every verdict of key v5, or its `alone`, against the references of the key. A change of type is of a field, to a
+  type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a removed component is
+  judged on its delete, and a field whose type changed on that change, with the type of the first commit
+  (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers. A result that the
+  second commit removes as well is `reached`, and so is one it changes so that nothing of it names a removed field or
+  object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a property that the
+  second commit takes away from a class it keeps, a result is judged by the rules where the second commit still calls it
+  by the class or as a call the class does not declare (decision records 0143 and 0152), `reached` where it names a
+  member of the class of the same kind and name in its place, or is of Apex and changes so that no reference shows a
+  call of the method, and `unknown` where the class can have the method from what the snapshot does
   not hold (`attrs.outside` of the call). A changed result of Apex of a removed variable or property is `reached` where
   no file of it in the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of
   `api/changes.ts`, decision record 0153). Any other is judged as the rules say. `--fail-on refused|breaks|unknown` ends

@@ -4,6 +4,8 @@
 - Date: 2026-12-02
 - Decisions: none (builds part A of work package 5 of the Phase 4 plan and record 0107, with the choices the author
   made in it, which the maintainer can strike)
+- Changed by: [0236](0236-a-record-type-loses-the-values-of-a-deleted-field.md), in the table of the rules, which gets a
+  line for a record type, and in what a result gets behind one that breaks: a component whose markup holds it breaks too
 
 ## Context
 

@@ -7,6 +7,8 @@ The answer is not complete: 3 types are not analysed yet, and 4 types are read o
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 REFERS TO can name a component of a managed package, which is left out.
+The direct ones, by type: 3 ApexClass with 3 members, 1 CustomField, 1 CustomMetadata, 1 Flow with 1 element, 1 PermissionSet, 1 ValidationRule.
+The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND        REFERS TO                                               WHERE
 1      ApexClass:invoiceservice                                             no    confirmed   reads       CustomField:account.credit_limit__c                     force-app/main/default/classes/InvoiceService.cls:36
