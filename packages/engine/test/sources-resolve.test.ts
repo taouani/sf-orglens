@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
@@ -486,6 +486,23 @@ describe('resolving components', () => {
       'core/labels/CustomLabels.labels-meta.xml',
     );
     expect(both.notRead).toEqual([]);
+  });
+
+  it('lets the library write nothing to the terminal about a file it skips', async () => {
+    // The library knows a type whose files are of the type JSON in a folder of this name, below another folder.
+    const root = project({
+      ...projectFiles('core/main'),
+      'core/main/testdata/dataActions/sample.json': '{}',
+    });
+    const { tree } = readFolders(root, ['core']);
+    const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    try {
+      const { unresolved } = await resolveComponents(tree, ['core']);
+      expect(unresolved).toContain('core/main/testdata/dataActions/sample.json');
+      expect(warned).not.toHaveBeenCalled();
+    } finally {
+      warned.mockRestore();
+    }
   });
 
   it('skips a folder that the tree does not have', async () => {

@@ -21,7 +21,7 @@ import { redactText } from '../core/redact.ts';
  * - `JWT_INVALID`: a variable for a login with a key holds something that cannot be used.
  * - `JWT_REJECTED`: Salesforce refused the login with the key.
  * - `JWT_USER_HAS_LOGIN`: the user of the key also has a login of the Salesforce CLI on this machine.
- * - `SESSION_EXPIRED`: the login is no longer valid and could not be renewed.
+ * - `SESSION_EXPIRED`: the login is no longer valid and could not be renewed, or the key it is bound to is gone.
  * - `ORG_UNREACHABLE`: no answer came from the org.
  * - `REQUEST_FAILED`: the org answered with something else than expected.
  */

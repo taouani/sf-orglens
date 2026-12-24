@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0241](0241-a-session-that-is-bound-to-a-key.md), in what is read for a login that is bound to a key, and
+  in the requests of the library when it renews a login
 
 ## Context
 
@@ -101,15 +103,20 @@ Some of these rows need words:
   the user name or the private key, and no login file is written. A test runs the login in two processes in a row
   and requires that the home folder holds exactly these two files afterwards. With the keychain of the system in
   use, the library would put that key there instead of in `key.json`.
-- **Renewing an expired session is the library's work, and it asks the org more than OrgLens does.** When the
-  session of a Salesforce CLI login has expired, the library renews it with the stored refresh token. Before it
-  stores the result, it makes three requests of its own: a query that finds out whether the org is a Dev Hub, the
-  list of API versions, and a query that reads the name, the instance, the kind, the namespace and the trial end
-  date of the org. It writes all of that into the login file with the new session, the newest API version
-  included. The Salesforce CLI does the same whenever it renews a login. The code of OrgLens makes none of these
-  requests. A test pins the full list of requests, so that a new version of the library that asks for more
-  fails it. These requests run with the time limit of the library, which is 30 minutes, not with the 30 seconds
-  of the requests OrgLens makes. If the process is stopped during a renewal, the lock file can stay behind.
+- **Renewing an expired session is the library's work, and it asks the org more than OrgLens does.** When the session of
+  a Salesforce CLI login has expired, the library renews it with the stored refresh token. Before it stores the result,
+  it makes four requests of its own: the list of API versions, a query that finds out whether the org is a Dev Hub, the
+  list of API versions once more, and a query that reads the name, the instance, the kind, the namespace and the trial
+  end date of the org. Where a version is set for the Salesforce CLI (`org-api-version` or `SF_ORG_API_VERSION`), it
+  sends both queries to that version, and asks for the list only where the org does not have it. It writes all of that
+  into the login file with the new session, the newest API version included. The Salesforce CLI does the same whenever
+  it renews a login. The code of OrgLens makes none of these requests. A test pins the full list of requests, so that a
+  new version of the library that asks for more fails it. These requests run with the time limit of the library, which
+  is 30 minutes, not with the 30 seconds of the requests OrgLens makes. If the process is stopped during a renewal, the
+  lock file can stay behind.
+- **A login can be bound to a private key.** The Salesforce CLI then keeps the key in the keychain of the system or in
+  `.sfdx/dpop/<name>.key`, and the login file names it. The library reads the key when it connects. OrgLens does not
+  read it (decision record 0241).
 - **The workspace log.** `source check` writes one line to the log of the workspace: the name of the source, its
   kind and the route of the login. In a folder that holds the configuration and nothing else, as a fresh clone on
   a build server does, the file that keeps `.orglens` out of Git is written first.

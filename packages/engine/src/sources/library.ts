@@ -33,10 +33,20 @@ export function loadCore(): Promise<typeof Core> {
   return core;
 }
 
-/** `@salesforce/source-deploy-retrieve`: which files make up which metadata component. */
+/**
+ * `@salesforce/source-deploy-retrieve`: which files make up which metadata component.
+ *
+ * What the library warns about, such as a file it skips, it writes to the terminal itself where nothing listens, with
+ * the path of the tree it was handed. OrgLens says itself which files are of no component, so the warnings are taken
+ * and dropped.
+ */
 export function loadSourceLibrary(): Promise<typeof SourceLibrary> {
   quiet();
-  sourceLibrary ??= import('@salesforce/source-deploy-retrieve');
+  sourceLibrary ??= (async () => {
+    const [library, { Lifecycle }] = await Promise.all([import('@salesforce/source-deploy-retrieve'), loadCore()]);
+    Lifecycle.getInstance().onWarning(() => Promise.resolve());
+    return library;
+  })();
   return sourceLibrary;
 }
 

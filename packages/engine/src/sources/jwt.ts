@@ -316,7 +316,7 @@ export async function loginWithKey(
     settings.source,
     `Salesforce refused the login with a key for the source "${settings.source}": ${saidBy(new Error(`${said.error}${said.description === '' ? '' : ` (${said.description})`}`))}`,
     {
-      hint: `Check ${names.username} and ${names.clientId}, that the certificate of the key is uploaded to the app, that the user is allowed to use the app, and that the login URL is the one of the org.`,
+      hint: `Check ${names.username} and ${names.clientId}, that the certificate of the key is uploaded to the app, that the user is allowed to use the app, that the app does not demand proof of a key for each request (DPoP), and that the login URL is the one of the org.`,
       details: { error: saidBy(new Error(said.error)) },
     },
   );

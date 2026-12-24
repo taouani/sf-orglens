@@ -11,9 +11,14 @@
  * Then it answers the Metadata API as well, and describes the objects of
  * the metadata through the REST API. With rows of the Dependency API
  * (`mock-dependencies.ts`) it answers the queries for them.
+ *
+ * A session can be bound to a key (`bound`). Then every request needs a
+ * proof signed with that key, as RFC 9449 describes it: of this method,
+ * this address and this session, used once, and with the text the org
+ * wants in it (`nonce`), where it wants one.
  */
-import { createVerify } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createHash, createPublicKey, createVerify, verify, type JsonWebKey } from 'node:crypto';
+import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import type { MockDependencies } from './mock-dependencies.ts';
@@ -26,6 +31,12 @@ interface MockRequest {
   readonly query: URLSearchParams;
   /** The session the request was made with, or `null`. */
   readonly session: string | null;
+  /** How the session was named in a header of the request, `Bearer` or `DPoP`, or `null`. */
+  readonly scheme: string | null;
+  /** The proof that came with the request, in a header or in the message to the Metadata API, or `null`. */
+  readonly proof: string | null;
+  /** The headers of the request, by their names in small letters. */
+  readonly headers: IncomingHttpHeaders;
   readonly form: URLSearchParams;
   /** The body as it was sent. */
   readonly body: string;
@@ -55,6 +66,10 @@ export interface MockOrg {
   readonly requests: MockRequest[];
   /** The sessions the org accepts. A test adds the session of a login it has seeded, and removes one to let it expire. */
   readonly sessions: Set<string>;
+  /** The sessions, and the tokens that renew one, that are bound to a key, each with the thumbprint of the key. */
+  readonly bound: Map<string, string>;
+  /** The text the org wants in the proof of a session that is bound to a key. `null`: none. */
+  nonce: string | null;
   /** The refresh tokens the org accepts. */
   readonly refreshTokens: Set<string>;
   /** The login with a key the org accepts. `null`: none. */
@@ -82,31 +97,99 @@ const json = (value: unknown, status = 200): MockAnswer => ({ status, body: JSON
 const refused = (description: string): MockAnswer =>
   json({ error: 'invalid_grant', error_description: description }, 400);
 
+/** The proof in the header of a request, which is named once. */
+const proofIn = (header: string | string[] | undefined): string | null => (typeof header === 'string' ? header : null);
+
+/** What a proof says, where it is well formed and signed with the key it names. */
+interface Proof {
+  readonly thumbprint: string;
+  readonly said: Readonly<Record<string, unknown>>;
+}
+
+function readProof(proof: string): Proof | null {
+  const [head = '', claims = '', signature = ''] = proof.split('.');
+  try {
+    const { typ, alg, jwk } = JSON.parse(Buffer.from(head, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (typ !== 'dpop+jwt' || alg !== 'ES256') return null;
+    const { crv, kty, x, y } = jwk as JsonWebKey;
+    const key = createPublicKey({ key: { crv, kty, x, y } as JsonWebKey, format: 'jwk' });
+    const signed = Buffer.from(`${head}.${claims}`);
+    if (!verify('sha256', signed, { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))) return null;
+    return {
+      thumbprint: createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url'),
+      said: JSON.parse(Buffer.from(claims, 'base64url').toString('utf8')) as Record<string, unknown>,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function startMockOrg(options: { orgId?: string; versions?: readonly string[] } = {}): Promise<MockOrg> {
   const orgId = options.orgId ?? '00Dxx0000000001EAA';
   const userId = '005xx000000001AAAA';
   const versions = [...(options.versions ?? ['65.0', '66.0', '9.0'])];
   let issued = 0;
   let url = '';
+  /** The proofs the org took. It takes none a second time. */
+  const taken = new Set<string>();
 
-  const session = (scope: string): MockAnswer => {
+  /**
+   * What is wrong with the proof of a request made with a session, or with a token that renews one, that is bound to a
+   * key, or `null`. A proof names the session, but not a token that renews one.
+   */
+  const wrongProof = (
+    request: MockRequest,
+    session: string,
+    renews = false,
+  ): 'use_dpop_nonce' | 'invalid_dpop_proof' | null => {
+    const thumbprint = org.bound.get(session);
+    if (thumbprint === undefined) return null;
+    const proof = request.proof === null ? null : readProof(request.proof);
+    if (proof?.thumbprint !== thumbprint) return 'invalid_dpop_proof';
+    const { htm, htu, ath, jti, nonce } = proof.said;
+    // The library signs only for addresses of the web that are encrypted, which this org is not (`bound-login.ts`).
+    const address = `${url.replace('http:', 'https:')}${request.path}`;
+    const fits =
+      htm === request.method &&
+      htu === address &&
+      ath === (renews ? undefined : createHash('sha256').update(session).digest('base64url')) &&
+      typeof jti === 'string' &&
+      !taken.has(jti);
+    if (!fits) return 'invalid_dpop_proof';
+    if (org.nonce !== null && nonce !== org.nonce) return 'use_dpop_nonce';
+    taken.add(jti);
+    return null;
+  };
+  const withNonce = (answer: MockAnswer, wrong: string): MockAnswer => ({
+    ...answer,
+    headers: {
+      'WWW-Authenticate': `DPoP error="${wrong}"`,
+      ...(org.nonce === null ? {} : { 'DPoP-Nonce': org.nonce }),
+    },
+  });
+
+  const session = (scope: string, boundTo: string | null): MockAnswer => {
     issued += 1;
     const accessToken = `session-${String(issued)}`;
     org.sessions.add(accessToken);
+    if (boundTo !== null) org.bound.set(accessToken, boundTo);
     return json({
       access_token: accessToken,
       instance_url: url,
       id: `${url}/id/${orgId}/${userId}`,
-      token_type: 'Bearer',
+      token_type: boundTo === null ? 'Bearer' : 'DPoP',
       scope,
     });
   };
 
-  const token = (form: URLSearchParams): MockAnswer => {
+  const token = (request: MockRequest): MockAnswer => {
+    const { form } = request;
     if (form.get('grant_type') === 'refresh_token') {
-      return org.refreshTokens.has(form.get('refresh_token') ?? '')
-        ? session('api refresh_token')
-        : refused('expired access/refresh token');
+      const renewing = form.get('refresh_token') ?? '';
+      if (!org.refreshTokens.has(renewing)) return refused('expired access/refresh token');
+      const wrong = wrongProof(request, renewing, true);
+      if (wrong !== null) return withNonce(json({ error: wrong, error_description: 'invalid proof' }, 400), wrong);
+      return session('api refresh_token', org.bound.get(renewing) ?? null);
     }
     if (form.get('grant_type') !== 'urn:ietf:params:oauth:grant-type:jwt-bearer') {
       return json({ error: 'unsupported_grant_type', error_description: 'grant type not supported' }, 400);
@@ -129,7 +212,7 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
     if (!(key.audiences ?? [url]).includes(String(said.aud))) return refused('audience is invalid');
     if (typeof said.exp !== 'number' || said.exp * 1000 <= Date.now()) return refused('expired authorization code');
     if (said.sub !== key.username) return refused("user hasn't approved this consumer");
-    return session('api');
+    return session('api', null);
   };
 
   const answer = async (request: MockRequest): Promise<MockAnswer> => {
@@ -140,9 +223,11 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
       const session = /<sessionId>([^<]*)<\/sessionId>/.exec(request.body)?.[1] ?? '';
       if (!org.sessions.has(session))
         return soapFault('INVALID_SESSION_ID', 'Invalid Session ID found in SessionHeader');
+      const wrong = wrongProof(request, session);
+      if (wrong !== null) return withNonce(soapFault('INVALID_DPOP_PROOF', wrong), wrong);
       return org.metadata.answer(request.body);
     }
-    if (request.path === '/services/oauth2/token' && request.method === 'POST') return token(request.form);
+    if (request.path === '/services/oauth2/token' && request.method === 'POST') return token(request);
     if (request.path === '/services/data' || request.path === '/services/data/') {
       return json(
         versions.map((version) => ({ label: `Release ${version}`, url: `/services/data/v${version}`, version })),
@@ -150,6 +235,10 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
     }
     if (request.session === null || !org.sessions.has(request.session)) {
       return json([{ message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' }], 401);
+    }
+    const wrong = wrongProof(request, request.session);
+    if (wrong !== null || (org.bound.has(request.session) && request.scheme !== 'DPoP')) {
+      return withNonce(json([{ message: wrong, errorCode: 'INVALID_DPOP_PROOF' }], 401), wrong ?? 'invalid_token');
     }
     if (/^\/services\/data\/v\d+\.\d\/?$/.test(request.path)) {
       return json({ identity: `${url}/id/${orgId}/${userId}`, metadata: `${request.path}/metadata` });
@@ -205,7 +294,10 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
         method: incoming.method ?? '',
         path: address.pathname,
         query: address.searchParams,
-        session: /^Bearer (.+)$/.exec(incoming.headers.authorization ?? '')?.[1] ?? null,
+        session: /^(?:Bearer|DPoP) (.+)$/.exec(incoming.headers.authorization ?? '')?.[1] ?? null,
+        scheme: /^(\w+) /.exec(incoming.headers.authorization ?? '')?.[1] ?? null,
+        proof: proofIn(incoming.headers['dpop']) ?? /<proof>([^<]*)<\/proof>/.exec(sent)?.[1] ?? null,
+        headers: incoming.headers,
         form: new URLSearchParams(sent),
         body: sent,
       };
@@ -249,6 +341,8 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
     versions,
     requests: [],
     sessions: new Set(),
+    bound: new Map(),
+    nonce: null,
     refreshTokens: new Set(),
     key: null,
     metadata: null,

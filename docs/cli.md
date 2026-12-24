@@ -3074,7 +3074,7 @@ For `LOGIN_FAILED`, `details.reason` is one of:
 | `JWT_INVALID`        | A variable holds something that cannot be used (`details.variable`): no key, no login URL.                      |
 | `JWT_REJECTED`       | Salesforce refused the login with the key. `details.error` is its error code, the message its text.             |
 | `JWT_USER_HAS_LOGIN` | The user of the key also has a Salesforce CLI login on this machine. Unset the variables, or log that user out. |
-| `SESSION_EXPIRED`    | The login is no longer valid and could not be renewed. Log in again with the Salesforce CLI.                    |
+| `SESSION_EXPIRED`    | The login is no longer valid, or the key it is bound to is gone. Log in again with the Salesforce CLI.          |
 | `ORG_UNREACHABLE`    | No answer came from the org. `details.network` is the code of the failure, or `TIMEOUT`.                        |
 | `REQUEST_FAILED`     | The org, or what answers at its address, answered with something else than expected.                            |
 
