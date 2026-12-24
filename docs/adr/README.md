@@ -251,6 +251,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0236](0236-a-record-type-loses-the-values-of-a-deleted-field.md)                   | A record type loses the values of a deleted field, and markup breaks with what it holds                                  | Accepted                                                               |            |
 | [0237](0237-a-text-that-a-loop-only-changes-is-another-one-in-each-round.md)        | A text that a loop only changes is another one in each round                                                             | Accepted                                                               |            |
 | [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md)        | A field of a describe is one of the object that a call names                                                             | Accepted                                                               |            |
+| [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)    | The keys of a map of lists are texts, and each goes with its own list                                                    | Accepted                                                               |            |
 
 ## Writing a record
 

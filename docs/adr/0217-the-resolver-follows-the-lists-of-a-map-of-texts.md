@@ -14,7 +14,9 @@
   round finds more in a list of the map, so the rule for an `add` that finds no list is gone, and a `String.join` in the
   loop holds what an earlier round added after it; and
   [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 5: a map of lists that a
-  variable of a class keeps is followed
+  variable of a class keeps is followed; and
+  [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in points 1 and 3: `keySet()` gives
+  the keys of the map, and a key of which only some are known gives their lists
 
 ## Context
 

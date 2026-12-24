@@ -13,6 +13,8 @@
   a call that is handed one of them; [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2: a text
   that a call hands to a method is what the method makes of it with `toLowerCase`, `trim` and the like (point 8); and
   [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 8, which left this open
+- Changed by: [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in point 9: a loop
+  through `keySet()` of such a map is followed
 
 ## Context
 

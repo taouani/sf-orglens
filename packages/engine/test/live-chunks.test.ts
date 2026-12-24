@@ -87,7 +87,7 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
     const tmp = dirs.next();
     const { abandoned } = await chunksOrg(log, { env: environment(), tmp, smallWeight: 20 });
     expect(abandoned).toEqual([]);
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     const lines = shown(log.lines);
     expect(lines[0]).toBe(
       'What the chunks of a snapshot change in what the test org hands out (decision records 0154 and 0161): three whole snapshots, the second with smaller chunks.',
@@ -125,7 +125,7 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
         : undefined;
     const log = publicLog(() => undefined);
     await chunksOrg(log, { env: environment(), tmp: dirs.next(), smallWeight: 20 });
-    expect(log.failed).toBe(false);
+    expect(log.failed ? log.lines : []).toEqual([]);
     expect(log.lines.slice(5)).toEqual([
       '1 component differs for the chunks alone, 1 difference of its files in all: the second snapshot holds it otherwise than the first and the third, which hold it alike. By type: CustomTab 1.',
       'The comparison of the first and the second snapshot counts no translation that differs.',

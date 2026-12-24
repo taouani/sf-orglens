@@ -13,6 +13,9 @@
   [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in point 3, and
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md), in point 4: a list of texts and the variable of a
   loop through one are followed within the same limits
+- Changed by: [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in points 1, 2 and 5:
+  what is kept of a value that is cut keeps its conditions on a variable, and a list is of one form however many items
+  of a form it holds
 
 ## Context
 

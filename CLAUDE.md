@@ -254,63 +254,66 @@ packages/cli   the `orglens` binary                            imports only `@sf
   texts, or a map of texts to such lists, that a variable of a class keeps holds every item that the code of the file of
   the class puts in it, in whatever order its members run, where only that code changes it, in the ways that are
   followed of a list of a member: no property, not `global`, and no annotation but `@TestVisible` (`heldVar`,
-  `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). What `toLowerCase`, `trim`, `removeEnd` and the
-  like make of a parameter or of an item of such a variable is made once its text is there (`changedBy`), also of an end
-  of which the code writes a part beside it. Where they take away more than the text holds, the text is not known, but
-  where that is white space and none stands beside it (`trimmedBeside`). A token or a describe of an object that a text
-  names keeps the texts that name it, and a field that `getMap().get` takes from it is one of each object its text can
-  go with, also where a call gives the two or where a condition gives the describe of one of two objects (`NamedObject`,
-  `pairsOf`, decision record 0238). A part that is not known is a `possible` reference to its object, or a
-  `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does with a text it is handed as a
-  `String` is read again at each call of it, with the text the call gives, and the call reports the names its own
-  characters make (decision record 0091). Of a query or a search it reports what the method does not report itself, each
-  name with how the query runs and each warning, which the analysis asks of the method (`sayingOf`, decision record
-  0234). A method that only calls of the snapshot reach, and no call on a value of no known class can reach, says
-  nothing of such a parameter, but still of what it does not know itself; a method that calls itself, also through
-  others, keeps what it says. A call on a value reaches no static method, a call of no known class reaches a private one
-  only from code of the same outermost class, unless it is `@TestVisible`, and a value of a type the resolver does not
-  find is of a class of the snapshot only where one extends or implements a type of that name or has that name (decision
-  record 0156). A text that a method makes or gives back in a way of a condition on a `String` parameter it never
-  assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`, `equalsIgnoreCase` or a `when` of
-  a `switch`, remembers the condition, a text is not built of values whose conditions rule each other out, and a call
-  reads such a text unless an argument that is every text it can be, a literal text, `null` or such a constant, rules
-  the conditions out. A variable does only where it is declared with such a value and never assigned again (decision
-  record 0230), since any other can be `null` or a text a loop builds, and a `catch` runs under the conditions around
-  its `try` (decision record 0170). A condition moves to the calls of the caller only where the argument is a parameter
-  of the caller, or a variable declared with it and never assigned again (`shown`). A `Boolean` parameter the method
-  never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with `true`, `false` or a constant
-  of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such a constant chooses the ways
-  of what the method gives back and, where the method has a `String` parameter, of what it does with it, in whose text
-  the flag stands as a part that is not known. A call into a method of a group that calls each other rules out no way of
-  it (decision record 0173). Such a group is worked out again once it is found, in an order of its own, and a method
-  that is met only then and calls back joins it (`workAgain`, decision record 0230). `get` of a map that a variable of a
-  class keeps, where its value or code of the snapshot that assigns to it is `Schema.getGlobalDescribe()`, names an
-  object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt` `object` and `details.keptIn`, the key of the
-  variable, stands where the text stands (decision record 0112). A constant that holds the map is the map itself. A
-  field of a record of a custom metadata type that holds a text by its file, or by the files of its records where no
-  file of the snapshot defines it (decision record 0224), gives the texts the records of the snapshot hold, of the
-  records the code names with `getInstance` or `getAll().get`, of those that can meet the conditions of the query in
-  brackets that gives them, the ones `AND` joins that compare a field with a text or a flag (decision record 0223), or
-  by `=` or `!=` with a value the code writes or a `String` or `Boolean` parameter the method never assigns, whose value
-  each call says, also of the records the method gives back (`chosen` and `recordsGiven`, decision record 0230), or of
-  every one, at the place where the code reads the field, and a field set the code names, by a text or a token, reads
-  the fields it shows there (decision record 0092). Where the code reads the field on a local variable, a parameter or
-  the variable of a loop that it never assigns again and whose fields it does not set, each text is made under the
-  condition that the variable holds a record that holds it, so the texts of two fields read on one variable go together
-  only as one record holds them. A call drops such a condition on a variable of the method it calls and keeps one on the
-  caller's, and a variable declared before a loop drops those on the variables of the loop (decision record 0171). A
-  value is followed as at most 16 forms of texts, as at most 1,024 texts of one form, which differ only in what metadata
-  holds, as the texts the records of a type hold in one field, and as at most 1,048,576 pieces in all. Two values of
-  more than 1,024 pairs are put together by their forms: the texts of two forms of that many pairs or fewer each with
-  each, and of two forms of more, two texts where one record makes both, and a text beside a part that is not known,
-  which stands for the texts of the other form (`formOf`, `paired` and `standIn` of `extraction/apex-texts.ts`, decision
-  record 0220). Each name in a text says in `attrs.step` which step of decision record 0012 found it, `written`,
-  `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text leads to has `details.via` `text`, and the coverage of
-  `parser:apex` counts both (`texts`, decision record 0093). A name that `get` of a record reads is no field where it is
-  an alias of the select list of a query in brackets that gives records of the object, in the code of the snapshot, and
-  no file, description or short list knows a field of that name: it gives nothing (`isAlias`, decision record 0140).
-  `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
-  (decision record 0101).
+  `HeldVariables` of `extraction/apex-held.ts`, decision record 0235). `keySet()` of a map of lists gives its keys as a
+  list of texts, and each goes with its own list only, also where a call hands it to a method (`asRounds`, `tiedArgs`,
+  decision record 0239). A member that takes the list of a key that its class keeps out of a map it is handed says
+  itself that the names are not known, as no call of it can give them (`handsOn`, decision record 0239). What
+  `toLowerCase`, `trim`, `removeEnd` and the like make of a parameter or of an item of such a variable is made once its
+  text is there (`changedBy`), also of an end of which the code writes a part beside it. Where they take away more than
+  the text holds, the text is not known, but where that is white space and none stands beside it (`trimmedBeside`). A
+  token or a describe of an object that a text names keeps the texts that name it, and a field that `getMap().get` takes
+  from it is one of each object its text can go with, also where a call gives the two or where a condition gives the
+  describe of one of two objects (`NamedObject`, `pairsOf`, decision record 0238). A part that is not known is a
+  `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
+  snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
+  and the call reports the names its own characters make (decision record 0091). Of a query or a search it reports what
+  the method does not report itself, each name with how the query runs and each warning, which the analysis asks of the
+  method (`sayingOf`, decision record 0234). A method that only calls of the snapshot reach, and no call on a value of
+  no known class can reach, says nothing of such a parameter, but still of what it does not know itself; a method that
+  calls itself, also through others, keeps what it says. A call on a value reaches no static method, a call of no known
+  class reaches a private one only from code of the same outermost class, unless it is `@TestVisible`, and a value of a
+  type the resolver does not find is of a class of the snapshot only where one extends or implements a type of that name
+  or has that name (decision record 0156). A text that a method makes or gives back in a way of a condition on a
+  `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of literal texts, `equals`,
+  `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of values whose conditions
+  rule each other out, and a call reads such a text unless an argument that is every text it can be, a literal text,
+  `null` or such a constant, rules the conditions out. A variable does only where it is declared with such a value and
+  never assigned again (decision record 0230), since any other can be `null` or a text a loop builds, and a `catch` runs
+  under the conditions around its `try` (decision record 0170). A condition moves to the calls of the caller only where
+  the argument is a parameter of the caller, or a variable declared with it and never assigned again (`shown`). A
+  `Boolean` parameter the method never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with
+  `true`, `false` or a constant of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such
+  a constant chooses the ways of what the method gives back and, where the method has a `String` parameter, of what it
+  does with it, in whose text the flag stands as a part that is not known. A call into a method of a group that calls
+  each other rules out no way of it (decision record 0173). Such a group is worked out again once it is found, in an
+  order of its own, and a method that is met only then and calls back joins it (`workAgain`, decision record 0230).
+  `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
+  `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
+  `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
+  constant that holds the map is the map itself. A field of a record of a custom metadata type that holds a text by its
+  file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
+  the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that
+  can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with a
+  text or a flag (decision record 0223), or by `=` or `!=` with a value the code writes or a `String` or `Boolean`
+  parameter the method never assigns, whose value each call says, also of the records the method gives back (`chosen`
+  and `recordsGiven`, decision record 0230), or of every one, at the place where the code reads the field, and a field
+  set the code names, by a text or a token, reads the fields it shows there (decision record 0092). Where the code reads
+  the field on a local variable, a parameter or the variable of a loop that it never assigns again and whose fields it
+  does not set, each text is made under the condition that the variable holds a record that holds it, so the texts of
+  two fields read on one variable go together only as one record holds them. A call drops such a condition on a variable
+  of the method it calls and keeps one on the caller's, and a variable declared before a loop drops those on the
+  variables of the loop (decision record 0171). A value is followed as at most 16 forms of texts, as at most 1,024 texts
+  of one form, which differ only in what metadata holds, as the texts the records of a type hold in one field, and as at
+  most 1,048,576 pieces in all. Two values of more than 1,024 pairs are put together by their forms: the texts of two
+  forms of that many pairs or fewer each with each, and of two forms of more, two texts where one record makes both, and
+  a text beside a part that is not known, which stands for the texts of the other form (`formOf`, `paired` and `standIn`
+  of `extraction/apex-texts.ts`, decision record 0220). Each name in a text says in `attrs.step` which step of decision
+  record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text leads to has `details.via`
+  `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093). A name that `get` of a record
+  reads is no field where it is an alias of the select list of a query in brackets that gives records of the object, in
+  the code of the snapshot, and no file, description or short list knows a field of that name: it gives nothing
+  (`isAlias`, decision record 0140). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
+  misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
   a DML statement (the `via` `soql`, `sosl`, `dml` or `text`) says how its statement runs where the code says so:
