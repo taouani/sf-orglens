@@ -4263,7 +4263,7 @@ class Resolver implements ApexResolver {
     return value.texts !== undefined || type.k === 'other' || (type.k === 'prim' && type.name === 'string');
   }
 
-  /** Whether an item of a list of this type can be a text that names something: a `String` or an `Object`. */
+  /** Whether an item of a list or a key of a map of this type can be a text that names something. */
   private static holdsTexts(type: Type): boolean {
     return type.k === 'prim' && (type.name === 'string' || type.name === 'object');
   }
@@ -5979,6 +5979,18 @@ class Resolver implements ApexResolver {
             Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined)),
           );
         }
+        if (
+          method === 'get' &&
+          args.length === 1 &&
+          args[0] !== undefined &&
+          type.value.k === 'fieldToken' &&
+          Resolver.holdsTexts(type.key)
+        ) {
+          // A map of fields by texts that is not known to be the one of an object, as a method of the class gives it
+          // back or a variable keeps it: the text names a field of an object that nothing says (decision record 0240).
+          this.fieldByName(args[0], { k: 'fieldMap', object: undefined }, expr.name);
+          return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
+        }
         if (method === 'put' && args.length === 2 && args[1] !== undefined) {
           const key = this.ev(args[0] ?? args[1]);
           const value = this.given(this.ev(args[1]), type.value);
@@ -6013,6 +6025,10 @@ class Resolver implements ApexResolver {
             ? { k: 'fieldToken', object: type.object, field: undefined, described: false }
             : { k: 'objectToken', object: undefined };
         if (method === 'values') return { type: { k: 'list', of: item, coll: 'list' } };
+        if (method === 'clone' || method === 'deepclone') {
+          // The code can put fields of other objects into a copy, which is what a copy is for (decision record 0240).
+          return { type: type.k === 'fieldMap' ? { k: 'fieldMap', object: undefined } : type };
+        }
         return method === 'keyset' ? { type: { k: 'list', of: prim('string'), coll: 'set' } } : VALUE;
       }
       case 'instance':
@@ -9327,19 +9343,17 @@ function keptMessage(names: readonly string[], kept: string): string {
   return `${what} ${several ? 'are' : 'is'} taken from the map of every object that the class keeps in "${kept}", so ${several ? 'they were' : 'it was'} not followed.`;
 }
 
-/** `Schema.getGlobalDescribe()`, also cast, as a way of a choice or on a side of `??`. */
+/** `Schema.getGlobalDescribe()`, also cast, copied, as a way of a choice or on a side of `??`. */
 function isGlobalDescribe(expr: Expr | undefined): boolean {
   if (expr === undefined) return false;
   if (expr.kind === 'cast') return isGlobalDescribe(expr.expr);
   if (expr.kind === 'ternary') return isGlobalDescribe(expr.then) || isGlobalDescribe(expr.else);
   if (expr.kind === 'binary' && expr.op === '??') return isGlobalDescribe(expr.left) || isGlobalDescribe(expr.right);
-  return (
-    expr.kind === 'call' &&
-    expr.args.length === 0 &&
-    foldName(expr.name.text) === 'getglobaldescribe' &&
-    expr.target?.kind === 'name' &&
-    foldName(expr.target.name.text) === 'schema'
-  );
+  if (expr.kind !== 'call' || expr.args.length !== 0) return false;
+  const method = foldName(expr.name.text);
+  // A copy names the same objects (decision record 0240).
+  if (method === 'clone' || method === 'deepclone') return isGlobalDescribe(expr.target);
+  return method === 'getglobaldescribe' && expr.target?.kind === 'name' && foldName(expr.target.name.text) === 'schema';
 }
 
 /** The code of a member: the body of a trigger, a method or an initialiser, the accessors of a property, a value. */

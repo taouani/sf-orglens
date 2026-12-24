@@ -382,7 +382,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 118 },
+    issues: { PATH_NOT_FOLLOWED: 119 },
   },
   npsp: {
     components: 29_761,
@@ -439,7 +439,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1883, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2292, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -482,7 +482,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 77 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 78 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -525,7 +525,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 206 },
+    issues: { PATH_NOT_FOLLOWED: 359 },
   },
   'outbound-funds': {
     components: 841,
@@ -642,7 +642,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     },
     // Four `PATH_NOT_FOLLOWED` are custom columns of a related list of Salesforce in a page layout (decision record
     // 0228).
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 448 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 567 },
   },
 };
 
@@ -1185,12 +1185,12 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 12, metadata: 2, built: 46, possible: 0, pathsNotFollowed: 27 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 423 },
-  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 90 },
-  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1473 },
+  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 542 },
+  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 91 },
+  npsp: { written: 507, metadata: 74, built: 1123, possible: 274, pathsNotFollowed: 1882 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 75 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 197 },
+  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 76 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 50, pathsNotFollowed: 350 },
 };
 
 /**

@@ -252,6 +252,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0237](0237-a-text-that-a-loop-only-changes-is-another-one-in-each-round.md)        | A text that a loop only changes is another one in each round                                                             | Accepted                                                               |            |
 | [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md)        | A field of a describe is one of the object that a call names                                                             | Accepted                                                               |            |
 | [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)    | The keys of a map of lists are texts, and each goes with its own list                                                    | Accepted                                                               |            |
+| [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md)                | A name in a map of fields of no known object is said not to be followed                                                  | Accepted                                                               |            |
 
 ## Writing a record
 
