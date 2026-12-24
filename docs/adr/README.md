@@ -247,6 +247,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md)                | A loop is read again with what an earlier round left                                                                     | Accepted                                                               |            |
 | [0233](0233-a-call-says-that-it-gives-more-names-than-are-followed.md)              | A call says that it gives a method more names than are followed                                                          | Accepted                                                               |            |
 | [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md)                 | A call says of a query what the method does not say                                                                      | Accepted                                                               |            |
+| [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)    | A variable of a class holds the texts that the code of its file puts in it                                               | Accepted                                                               |            |
 
 ## Writing a record
 

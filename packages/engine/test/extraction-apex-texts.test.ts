@@ -9,12 +9,12 @@ import {
   argList,
   argText,
   canHold,
+  changedAs,
   composed,
   conditionsOf,
   credentialIn,
   distinct,
   either,
-  escaped,
   formatted,
   heldText,
   holePlaces,
@@ -22,6 +22,7 @@ import {
   itemsOf,
   joined,
   known,
+  listOf,
   literalText,
   loosened,
   MOST_HELD,
@@ -34,16 +35,14 @@ import {
   ownIn,
   paramList,
   placed as placedAt,
-  reshaped,
   separated,
-  trimmed,
   under,
   usedAt,
-  withoutEnd,
-  withoutStart,
   wordText,
+  type Change,
   type Condition,
   type Text,
+  type Texts,
 } from '../src/extraction/apex-texts.ts';
 
 /** Each character of the characters a text knows with its column, and a part that is not known as `?`. */
@@ -264,9 +263,8 @@ describe('a text of Apex', () => {
     // go (decision record 0230).
     expect(usedAt(template, at, [[holeText(undefined, 'text', 2)]]).flatMap(conditionsOf)).toEqual([]);
     // A parameter that a method of a text changed is no longer the parameter: the conditions go.
-    const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)], asItIs);
-    expect(changed.flatMap(conditionsOf)).toEqual([]);
-    expect(reshaped(literalText(at, 'Name'))).toEqual(literalText(at, 'Name'));
+    const lower = changedAs([holeText(undefined, 'text', 2)], ['lower']);
+    expect(usedAt(template, at, [lower], asItIs).flatMap(conditionsOf)).toEqual([]);
   });
 
   it('goes with the fields of the record it is a field of, where a variable that holds one record gives it', () => {
@@ -759,20 +757,189 @@ describe('a text of Apex', () => {
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {
     const text = literalText({ line: 1, column: 1 }, "  it's  ");
-    expect(placed(trimmed(text))).toBe("i4 t5 '6 s7");
-    expect(placed(withoutEnd(trimmed(text), "'s"))).toBe('i4 t5');
-    expect(placed(withoutStart(trimmed(text), 'it'))).toBe("'6 s7");
-    expect(withoutEnd(text, 'no')).toBe(text);
-    expect(placed(escaped(trimmed(text)))).toBe("i4 t5 | \\6 '6 | s7");
+    const trim = ['trimmed-start', 'trimmed-end'] as const;
+    const made = (of: Text, ...changes: Change[]): string => changedAs([of], changes).map(placed).join(' or ');
+    expect(made(text, ...trim)).toBe("i4 t5 '6 s7");
+    expect(made(text, ...trim, { end: "'s" })).toBe('i4 t5');
+    expect(made(text, ...trim, { start: 'it' })).toBe("'6 s7");
+    expect(changedAs([text], [{ end: 'no' }])[0]).toBe(text);
+    expect(changedAs([[]], [{ end: 'no' }])).toEqual([[]]);
+    expect(changedAs([[]], ['trimmed-end'])).toEqual([[]]);
+    expect(made(text, ...trim, 'escaped')).toBe("i4 t5 | \\6 '6 | s7");
+    expect(made(text, ...trim, 'upper')).toBe("I4 T5 '6 S7");
     // Across the pieces of a text put together: a piece of spaces only, and an end or a start in two pieces.
     const two: Text = [
       ...literalText({ line: 1, column: 1 }, ' '),
       ...literalText({ line: 2, column: 1 }, ' Name, '),
       ...literalText({ line: 3, column: 1 }, ', '),
     ];
-    expect(placed(trimmed(two))).toBe('N3 a4 m5 e6 ,7  8 | ,2');
-    expect(placed(withoutEnd(two, ', , '))).toBe(' 2 |  2 N3 a4 m5 e6');
-    expect(placed(withoutStart(two, '  Na'))).toBe('m5 e6 ,7  8 | ,2  3');
+    expect(made(two, ...trim)).toBe('N3 a4 m5 e6 ,7  8 | ,2');
+    expect(made(two, { end: ', , ' })).toBe(' 2 |  2 N3 a4 m5 e6');
+    expect(made(two, { start: '  Na' })).toBe('m5 e6 ,7  8 | ,2  3');
+  });
+
+  it('is changed where a call gives it, as the method that is given it changes it', () => {
+    const at = { line: 7, column: 1 };
+    const param = holeText(undefined, 'text', 0);
+    const written = (text: string): Text => literalText(at, text);
+    const gives = (of: Text, changes: Change[], text: string): (string | undefined)[] =>
+      usedAt(changedAs([of], changes), at, [[written(text)]]).map(known);
+    expect(gives(param, ['lower'], 'Red__c')).toEqual(['red__c']);
+    expect(gives(param, ['trimmed-start', 'trimmed-end'], ' Red__c ')).toEqual(['Red__c']);
+    expect(gives(param, ['escaped'], "a'b")).toEqual(["a\\'b"]);
+    expect(gives(param, [{ end: 'x' }, { start: 'S.' }, 'upper'], 'S.Red__cx')).toEqual(['RED__C']);
+    // One after the other: the other case after an end that was taken away, and the last case where nothing is between.
+    expect(gives(param, ['upper', { end: 'C' }, 'lower'], 'Red__c')).toEqual(['red__']);
+    expect(gives(param, ['upper', 'lower', 'upper', 'lower'], 'Red__c')).toEqual(['red__c']);
+    expect(gives(param, ['lower', { end: 'x' }, 'lower'], 'Red__cX')).toEqual(['red__c']);
+    expect(gives(param, ['escaped', 'escaped'], "a'b")).toEqual(["a\\\\'b"]);
+    // Of one text that holds the parameter as it is and changed, each part is what it is.
+    expect(gives([...param, ...(changedAs([param], ['lower'])[0] ?? [])], [], 'Ab')).toEqual(['Abab']);
+    // Only what stands at the end or at the start is what is taken from there.
+    expect(gives([...param, ...written('__c')], [{ end: '__c' }], 'Red__c')).toEqual(['Red__c']);
+    expect(gives([...written('S.'), ...param], [{ end: '__c' }], 'Red__c')).toEqual(['S.Red']);
+    expect(gives([...param, ...written(' ')], ['trimmed-end'], 'Red__c ')).toEqual(['Red__c']);
+    // An end or a start that goes over into the part the call gives: what the code writes of it stays where the part
+    // lacks the rest.
+    const inTwo: Text = [...param, ...written('_old')];
+    expect(gives(inTwo, [{ end: '__old' }], 'Red_')).toEqual(['Red']);
+    expect(gives(inTwo, [{ end: '__old' }], 'Red')).toEqual(['Red_old']);
+    expect(gives(inTwo, [{ end: '__old' }], '')).toEqual(['_old']);
+    expect(gives([...written('S'), ...param], [{ start: 'S.' }], '.Red')).toEqual(['Red']);
+    expect(gives([...written('S'), ...param], [{ start: 'S.' }], 'Red')).toEqual(['SRed']);
+    expect(gives([...written('x_old'), ...param, ...written('d')], [{ end: '_old' }], '')).toEqual(['x_oldd']);
+    // So where it goes over once more, into what the caller of the caller gives.
+    const thrice = (text: string): (string | undefined)[] =>
+      usedAt(usedAt(changedAs([inTwo], [{ end: '-__old' }]), at, [[[...param, ...written('_')]]]), at, [
+        [written(text)],
+      ]).map(known);
+    expect(['Red-', 'Red'].flatMap(thrice)).toEqual(['Red', 'Red__old']);
+    const twice = (text: string): (string | undefined)[] =>
+      usedAt(
+        usedAt(changedAs([[...written('S'), ...param]], [{ start: 'S.-' }]), at, [[[...written('.'), ...param]]]),
+        at,
+        [[written(text)]],
+      ).map(known);
+    expect(['-Red', 'Red'].flatMap(twice)).toEqual(['Red', 'S.Red']);
+    // Into a part that no call gives, it is not known what is left of them.
+    const other = holeText({ line: 3, column: 2 }, 'number');
+    expect(changedAs([[...written('Red'), ...other, ...written('c')]], [{ end: '__c' }])).toEqual([
+      [...written('Red'), ...holeText({ line: 3, column: 2 }, 'text')],
+    ]);
+    // A part that is changed again and again, as in a loop, is not known in the end, but where that changes nothing.
+    expect(gives(param, new Array<Change>(9).fill('lower'), 'Red__c')).toEqual(['red__c']);
+    const often = Array.from({ length: 9 }, (_, index) => ({ end: String(index) }));
+    expect(gives(param, often.slice(1), 'Red__c')).toEqual(['Red__c']);
+    expect(gives(param, often, 'Red__c')).toEqual([undefined]);
+    // White space at the start and at the end is one change.
+    const trimmed = often.slice(0, 4).flatMap((end): Change[] => ['trimmed-start', 'trimmed-end', end]);
+    expect(gives(param, trimmed, ' Red__c ')).toEqual(['Red__c']);
+    expect(gives(param, [...trimmed, 'trimmed-end'], ' Red__c ')).toEqual([undefined]);
+    // A part that is not known is made under the conditions of what it stands for.
+    const warm: Condition = { param: 1, is: true, values: ['warm'], folded: false };
+    const changed = (changes: Change[]): Texts => changedAs(under([[...param, ...written('c')]], [warm]), changes);
+    expect([often, [{ end: '__c' }], ['lower' as const]].map((changes) => changed(changes).map(conditionsOf))).toEqual([
+      [[warm]],
+      [[warm]],
+      [[warm]],
+    ]);
+    expect(changedAs(under([[...param]], [warm]), often).map(conditionsOf)).toEqual([[warm]]);
+    const [cut = []] = changedAs([[...written('Red_'), ...param]], [{ end: '_x' }]);
+    expect(usedAt([cut], at, [under([written('x')], [warm])]).map(conditionsOf)).toEqual([[warm]]);
+    // So is an empty text beside which there is no white space to take away.
+    const second = holeText(undefined, 'text', 1);
+    const both = usedAt(changedAs([[...second, ...param]], ['trimmed-end']), at, [
+      under([written(' ')], [warm]),
+      [written('Red')],
+    ]);
+    expect([both.map(known), both.map(conditionsOf)]).toEqual([['Red'], [[warm]]]);
+  });
+
+  it('leaves a mark of an empty text at the argument that gives it, also where two arguments give one text', () => {
+    const at = { line: 7, column: 1 };
+    const given = [literalText({ line: 5, column: 1 }, '_x')];
+    const places = [
+      { line: 7, column: 5 },
+      { line: 7, column: 9 },
+    ];
+    const changed = changedAs(
+      [0, 1].map((param) => holeText(undefined, 'text', param)),
+      [{ end: '_x' }],
+    );
+    expect(usedAt(changed, at, [given, given], [], undefined, undefined, places)).toEqual(
+      places.map((place) => [{ k: 'chars', text: '', at: place }]),
+    );
+  });
+
+  it('is not known where a call gives less than a change takes away, and the rest can stand beside it', () => {
+    const at = { line: 7, column: 1 };
+    const param = holeText(undefined, 'text', 0);
+    const written = (text: string): Text => literalText(at, text);
+    const gives = (of: Text, change: Change, ...given: string[]): (string | undefined)[] =>
+      given.flatMap((text) => usedAt(changedAs([of], [change]), at, [[written(text)]]).map(known));
+    const behind = (text: string): Text => [...written(text), ...param];
+    const before = (text: string): Text => [...param, ...written(text)];
+    expect(gives(behind('Red_o'), { end: '_old' }, '', 'ld', 'old', 'x_old')).toEqual([
+      ...[undefined, undefined, undefined],
+      'Red_ox',
+    ]);
+    expect(gives(before('ld_Red'), { start: 'old_' }, '', 'o', 'old', 'old_x')).toEqual([
+      ...[undefined, undefined, undefined],
+      'xld_Red',
+    ]);
+    // Nothing beside the part starts what is taken away.
+    expect(gives(behind('Red'), { end: '_old' }, '', 'old', '_old')).toEqual(['Red', 'Redold', 'Red']);
+    expect(gives(before('Red'), { start: 'old_' }, '', 'old', 'old_')).toEqual(['Red', 'oldRed', 'Red']);
+    expect(gives(behind('Red '), 'trimmed-end', '', ' ', 'x ')).toEqual([undefined, undefined, 'Red x']);
+    expect(gives(before(' Red'), 'trimmed-start', '', ' ', ' x')).toEqual([undefined, undefined, 'x Red']);
+    expect(gives(behind('Red'), 'trimmed-end', '', ' ')).toEqual(['Red', 'Red']);
+    // Another part that is not known stands beside it, or behind characters that are less than what is taken away.
+    const open = holeText({ line: 3, column: 2 }, 'text');
+    const lastOf = (of: Text, change: Change, text: string): (string | undefined)[] =>
+      usedAt(changedAs([of], [change]), at, [[written(text)]]).map((made) => known(made.slice(1)));
+    expect(lastOf([...open, ...param], { end: '_old' }, 'ld')).toEqual([undefined]);
+    expect(lastOf([...open, ...behind('o')], { end: '_old' }, 'ld')).toEqual([undefined]);
+    expect(lastOf([...open, ...behind('x')], { end: '_old' }, 'ld')).toEqual(['xld']);
+    expect(lastOf([...open, ...param], 'trimmed-end', ' ')).toEqual([undefined]);
+    // The text that a call gives holds a parameter of the caller, which its own call gives.
+    const twice = usedAt(changedAs([behind('Red_')], [{ end: '_old' }]), at, [[[...written('o'), ...param]]]);
+    expect(usedAt(twice, at, [[written('ld')], [written('x')]]).map(known)).toEqual([undefined]);
+    expect(usedAt(twice, at, [[written('x')]]).map(known)).toEqual(['Red_ox']);
+  });
+
+  it('stands at the argument where a change leaves nothing of it, or nothing that is known', () => {
+    const at = { line: 7, column: 1 };
+    const place = { line: 9, column: 4 };
+    const param = holeText(undefined, 'text', 0);
+    const made = (of: Text, given: Text): Texts => usedAt([of], at, [[given]], [], undefined, undefined, [place]);
+    const [trimmed = []] = changedAs([param], ['trimmed-start', 'trimmed-end']);
+    expect(made(trimmed, literalText({ line: 1, column: 1 }, ' '))).toEqual([[{ k: 'chars', text: '', at: place }]]);
+    const [cut = []] = changedAs([[...literalText(at, 'Red_'), ...param]], [{ end: '_x' }]);
+    expect(made(cut, literalText({ line: 1, column: 1 }, 'x')).map((text) => text.at(-1))).toEqual([
+      { k: 'hole', at: place, of: 'text' },
+    ]);
+  });
+
+  it('is not known where nothing is left of a part that is given without a place, and white space can have gone', () => {
+    const at = { line: 7, column: 1 };
+    const param = holeText(undefined, 'text', 0);
+    const written: Text = [...param, ...param, ...literalText(at, 'Red')];
+    const [cut = []] = changedAs(changedAs([written], ['trimmed-start', 'trimmed-end']), [{ end: ' Red' }]);
+    // Java leaves `Red`: `trim` takes the white space that the end starts with.
+    expect(usedAt([cut], at, [[literalText(at, ' ')]]).map(known)).toEqual([undefined]);
+  });
+
+  it('stands at the argument beside an item of a variable of which a change leaves nothing', () => {
+    const at = { line: 7, column: 1 };
+    const places = [
+      { line: 9, column: 4 },
+      { line: 9, column: 8 },
+    ];
+    const item: Text = [{ k: 'hole', at: undefined, of: 'text', variable: 3, spread: 'each' }];
+    const texts = [0, 1].map((param): Text => [...item, ...holeText(undefined, 'text', param)]);
+    const given = [[literalText({ line: 1, column: 1 }, ' Red')], [literalText({ line: 1, column: 1 }, ' Blue')]];
+    const made = usedAt(changedAs(texts, ['trimmed-start']), at, given, [], undefined, () => [listOf([[]])], places);
+    expect(made.map(([first]) => first)).toEqual(places.map((place) => ({ k: 'hole', at: place, of: 'text' })));
   });
 
   it('places a part that a branch does not know where the value enters a text', () => {

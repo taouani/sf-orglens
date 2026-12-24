@@ -1,0 +1,187 @@
+/**
+ * What the variables of classes hold (decision record 0235): a list or a set of texts, or a map of texts to such lists,
+ * that only the code of its class fills.
+ *
+ * A variable keeps what one member of the class puts into it while the others run, in an order that nothing says. So
+ * what it can hold is every item that any member puts into it, each once, whatever else happens to it: an item that the
+ * code takes out again counts too. What a member puts into a variable can be what another variable holds: such a part is
+ * filled in here, once what each member does is known.
+ */
+import {
+  freed,
+  type HeldLists,
+  holdsVariable,
+  holeText,
+  known,
+  listOf,
+  listParts,
+  madeLater,
+  type Text,
+  type Texts,
+  textKey,
+  variableAlone,
+  variablesIn,
+  withHeld,
+} from './apex-texts.ts';
+
+/** What a member puts into a variable of a class. */
+export interface Put {
+  readonly variable: number;
+  /** Of a map, the key whose list the items go to. */
+  readonly key: Text | undefined;
+  /** The list it is given, or that is added to it, one text for each way it can be. */
+  readonly list: Texts;
+}
+
+/** The most pieces of a list that is followed, as of a list that methods fill (`MOST_ADDED` of the resolver). */
+export const MOST_PIECES_OF_A_LIST = 4096;
+
+const NOT_KNOWN: Text = holeText(undefined, 'text');
+
+/** What a variable was found to hold. */
+interface Holds {
+  /** By the key of a map, and by the empty text for a list, the items by what tells them apart. */
+  readonly lists: Map<string, Map<string, Text>>;
+  /** Whether the code puts something under a key that is not known, or can change it in a way that is not seen. */
+  open: boolean;
+}
+
+/** The key of the one list of a variable that is no map. */
+const ALONE = '';
+
+export class HeldVariables {
+  private readonly putsOf: (variable: number) => { readonly puts: readonly Put[]; readonly open: boolean };
+  private readonly holds = new Map<number, Holds>();
+  private readonly reached = new Map<number, ReadonlySet<number>>();
+  private readonly made = new Map<string, Texts | null | undefined>();
+
+  /** `putsOf` gives what the code puts into a variable, and whether it can hold something else too (`open`). */
+  constructor(putsOf: (variable: number) => { readonly puts: readonly Put[]; readonly open: boolean }) {
+    this.putsOf = putsOf;
+  }
+
+  /**
+   * The list a variable holds, or the list of a key of a map: one text with every item, `null` where the map holds no
+   * list of the key, and `undefined` where nothing is known of it, to which a list that no code puts an item into
+   * belongs.
+   */
+  list(variable: number, key?: string): Texts | null | undefined {
+    const id = JSON.stringify([variable, key]);
+    if (!this.made.has(id)) this.made.set(id, this.make(variable, key));
+    return this.made.get(id);
+  }
+
+  private make(variable: number, key: string | undefined): Texts | null | undefined {
+    const { lists, open } = this.solved(variable);
+    const items = lists.get(key ?? ALONE);
+    if (items === undefined && key !== undefined && !open) return null;
+    if (items === undefined || items.size === 0) return undefined;
+    const kept: Text[] = [];
+    let pieces = 0;
+    for (const item of items.values()) {
+      pieces += item.length + 1;
+      if (pieces > MOST_PIECES_OF_A_LIST) break;
+      kept.push(item);
+    }
+    const whole = kept.length === items.size && !open;
+    return [listOf(whole ? kept : [...kept, NOT_KNOWN])];
+  }
+
+  private solved(variable: number): Holds {
+    const known = this.holds.get(variable);
+    if (known !== undefined) return known;
+    // The variables whose lists go round between them, as each is a copy of another: what each holds is what any holds.
+    const group = new Set([variable]);
+    for (const one of this.reach(variable)) if (this.reach(one).has(variable)) group.add(one);
+    for (const one of group) for (const next of this.nextOf(one)) if (!group.has(next)) this.solved(next);
+    for (const one of group) this.holds.set(one, { lists: new Map(), open: this.putsOf(one).open });
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const one of group) {
+        for (const put of this.putsOf(one).puts) if (this.take(one, put, group)) changed = true;
+      }
+    }
+    return this.holds.get(variable) ?? { lists: new Map(), open: true };
+  }
+
+  /** The variables whose lists the code puts into a variable, or uses as a key of it. */
+  private nextOf(variable: number): Set<number> {
+    return new Set(
+      this.putsOf(variable).puts.flatMap(({ key, list }) =>
+        [...(key === undefined ? [] : [key]), ...list].flatMap(variablesIn),
+      ),
+    );
+  }
+
+  /** The variables that a variable can hold something of, through any number of others. */
+  private reach(variable: number): ReadonlySet<number> {
+    const known = this.reached.get(variable);
+    if (known !== undefined) return known;
+    const all = this.nextOf(variable);
+    // A set gives what is added to it while it is read.
+    for (const one of all) for (const next of this.nextOf(one)) all.add(next);
+    this.reached.set(variable, all);
+    return all;
+  }
+
+  /** Takes what a member puts into a variable, and says whether the variable holds more for it. */
+  private take(variable: number, { key, list }: Put, group: ReadonlySet<number>): boolean {
+    const holds = this.holds.get(variable);
+    if (holds === undefined) return false;
+    let changed = false;
+    const keys = key === undefined ? [ALONE] : [];
+    for (const one of key === undefined ? [] : this.copied(key, group)) {
+      const text = known(one);
+      if (text !== undefined) keys.push(text);
+      else if (!holds.open) {
+        holds.open = true;
+        changed = true;
+      }
+    }
+    for (const name of keys) {
+      const items = holds.lists.get(name) ?? new Map<string, Text>();
+      const { size } = items;
+      holds.lists.set(name, items);
+      const add = (item: Text): void => {
+        const free = freed(item);
+        const id = textKey(free);
+        if (!items.has(id)) items.set(id, free);
+      };
+      for (const way of list) {
+        const { before, items: own } = listParts(way);
+        if (before.length > 0) for (const item of this.copied(before, group)) add(item);
+        for (const item of own) for (const one of this.copied(item, group)) add(one);
+      }
+      if (items.size > size) changed = true;
+    }
+    return changed;
+  }
+
+  /**
+   * An item, or what stands for a whole list, with what the variables in it hold: every item of a variable that it is
+   * alone, as methods of a text change it, and else the item with each text of the variables. An item that is made of the
+   * list of a variable that it goes into again would grow at every turn, so the variable is a part that is not known
+   * there, and so is an item that is changed on such a way.
+   */
+  private copied(item: Text, group: ReadonlySet<number>): Texts {
+    if (!holdsVariable(item)) return [item];
+    const alone = variableAlone(item);
+    if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
+    if (alone !== undefined) {
+      const { lists, open } = this.holds.get(alone.variable) ?? {
+        lists: new Map<string, Map<string, Text>>(),
+        open: true,
+      };
+      const items = lists.get(alone.key ?? ALONE);
+      if (items === undefined) {
+        return (alone.key !== undefined && !open) || (alone.key === undefined && group.has(alone.variable))
+          ? []
+          : [NOT_KNOWN];
+      }
+      const none = items.size === 0 && !group.has(alone.variable);
+      return madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
+    }
+    const heldLists: HeldLists = (variable, key) => (group.has(variable) ? undefined : this.list(variable, key));
+    return withHeld(item, heldLists);
+  }
+}

@@ -67,6 +67,34 @@ export interface Mark {
   readonly file: string;
 }
 
+/**
+ * What a method of a text makes of it, where the text keeps its names: every character in lower or in upper case, a
+ * backslash in front of each single quote, no white space at the start or the end, or no `start` or `end` there.
+ */
+export type Change =
+  | 'lower'
+  | 'upper'
+  | 'escaped'
+  | 'trimmed-start'
+  | 'trimmed-end'
+  | { readonly start: string }
+  | { readonly end: string };
+
+/** A change of a part of a text, made once the text of the part is known (`changedLater`). */
+export interface Later {
+  readonly change: Change;
+  /**
+   * The characters beside the part that are a piece of the start or the end to take away, as `old` of `_old` behind the
+   * part: they stand there again where the part lacks the rest of it.
+   */
+  readonly back?: string;
+  /**
+   * Where the part is less than the change takes away, the change goes over into what stands beside the part. `taken`
+   * says that a later change took that away as if this one had left it whole.
+   */
+  readonly over?: true | 'taken';
+}
+
 type Piece = (
   | {
       readonly k: 'chars';
@@ -94,15 +122,21 @@ type Piece = (
        */
       readonly arg?: number;
       /**
-       * The text of the parameter, changed by a method of a text such as `toLowerCase` or `removeEnd`: no longer the
-       * parameter as it is, so a condition on it is not one on the parameter (decision record 0170).
+       * What methods of a text such as `toLowerCase` or `removeEnd` make of the text that takes the place of the piece,
+       * one after the other (decision record 0235). It is no longer the parameter as it is, so a condition on it is not
+       * one on the parameter (decision record 0170).
        */
-      readonly changed?: true;
+      readonly changed?: readonly Later[];
       /**
        * It stands before each item of a list of texts (`ITEM`, decision record 0180), and `String.join` puts the text
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /**
+       * Nothing is left of a part whose white space is taken away at its start, its end or both, and there may be more to
+       * take away beside it, behind the part or in front of it (`trimmedBeside`).
+       */
+      readonly trims?: 'start' | 'end' | 'both';
       /** The text of the variable that a loop adds to (`OWN`, decision record 0232). No text of a variable holds it. */
       readonly own?: true;
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
@@ -113,8 +147,16 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
-      /** Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). */
+      /**
+       * Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). So of
+       * a variable of a class (`variable`), where the key can be a parameter of the member as well.
+       */
       readonly key?: string;
+      /**
+       * The list that a variable of a class holds, by the number of the variable, where a member is worked out for its
+       * callers (decision record 0235): what it holds is known once every member that fills it was worked out.
+       */
+      readonly variable?: number;
       readonly of: HoleOf;
     }
 ) & {
@@ -234,6 +276,23 @@ export const argList = (arg: number, key?: string): Text => [
   { k: 'hole', at: undefined, of: 'text', arg, spread: 'list', ...(key === undefined ? {} : { key }) },
 ];
 
+/** The list that a variable of a class holds, or the list of a key of a map that it holds (`Piece.variable`). */
+export const heldList = (variable: number, key?: string): Text => [
+  { k: 'hole', at: undefined, of: 'text', variable, spread: 'list', ...(key === undefined ? {} : { key }) },
+];
+
+/**
+ * What the list of a variable of a class is where a text is used (decision record 0235), of the variable of a number and
+ * of a key of it: `null` where the map holds no list of the key, and `undefined` where it is not known. `given` says
+ * what the call gives a parameter, which the key can be.
+ */
+export type HeldLists = (
+  variable: number,
+  key: string | undefined,
+  given: (param: number) => Given | undefined,
+  at: Pos | undefined,
+) => Texts | null | undefined;
+
 /** Whether a list of a map that is a parameter is the list that a call gives, with or without items after it. */
 export function startsAsGiven([first]: Text): boolean {
   return first?.k === 'hole' && first.spread === 'list';
@@ -247,9 +306,33 @@ export type ListsGiven = (key: string) => Texts | null | undefined;
 /** What a call gives a parameter: the texts it can be, the list it is, or the lists of a map. */
 export type Given = Texts | ListsGiven;
 
-/** Whether a text holds a parameter of a method, which a call gives. */
+/** The key of a map that is a parameter of the method that is read, as the call gives it (decision record 0231). */
+export const keyOfParam = (param: number): string => `\u0000${String(param)}`;
+
+/** The parameter that a key of a map is, or `undefined` for a key that the code knows. */
+export const paramOfKey = (key: string): number | undefined =>
+  key.startsWith('\u0000') ? Number(key.slice(1)) : undefined;
+
+/** The parameter that gives a part of a text what stands there, or the key of the list that does. */
+const paramFor = ({ param, key }: Extract<Piece, { k: 'hole' }>): number | undefined =>
+  param ?? (key === undefined ? undefined : paramOfKey(key));
+
+/** The text that a key of a map is, which stands nowhere. */
+export const keyText = (key: string): Text => {
+  const param = paramOfKey(key);
+  return param === undefined ? [{ k: 'chars', text: key, at: undefined }] : holeText(undefined, 'text', param);
+};
+
+/** Whether a text holds a parameter of a method, which a call gives, also as the key of a map (`Piece.variable`). */
 export const holdsParam = (texts: Texts): boolean =>
-  texts.some((text) => text.some((piece) => piece.k === 'hole' && piece.param !== undefined));
+  texts.some((text) =>
+    text.some(
+      (piece) =>
+        piece.k === 'hole' &&
+        (piece.param !== undefined ||
+          (piece.variable !== undefined && piece.key !== undefined && paramOfKey(piece.key) !== undefined)),
+    ),
+  );
 
 /**
  * The places where a parameter of the member that is read entered the texts (`argText`, `args`), and those where
@@ -295,7 +378,8 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
 
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
-  piece.at === undefined && (piece.k === 'chars' || (piece.param === undefined && piece.item !== true));
+  piece.at === undefined &&
+  (piece.k === 'chars' || (piece.param === undefined && piece.variable === undefined && piece.item !== true));
 
 /**
  * The texts of a value as they enter a text at `at`: a part that a way of a branch did not know, which has no place
@@ -309,12 +393,15 @@ export function placed(texts: Texts, at: Pos | undefined): Texts {
 
 /**
  * The texts with those parameters only that `stands` says a call gives a text for: any other, as a number or an `Id`, is
- * a part that the member does not know, whatever a call gives (decision record 0234).
+ * a part that the member does not know, whatever a call gives (decision record 0234), and so is the list of a key that is
+ * such a parameter.
  */
 export function withParams(texts: Texts, stands: readonly boolean[]): Texts {
   return texts.map((text) =>
     text.map((piece) => {
-      if (piece.k !== 'hole' || piece.param === undefined || stands[piece.param] === true) return piece;
+      if (piece.k !== 'hole') return piece;
+      const param = paramFor(piece);
+      if (param === undefined || stands[param] === true) return piece;
       const { k, at, of } = piece;
       return { k, at, of };
     }),
@@ -483,7 +570,7 @@ function spreadAs(piece: Piece, how: 'each' | { readonly between: Texts }): Piec
   if (piece.k !== 'hole') return piece;
   const { spread, ...rest } = piece;
   if (spread !== 'list') return piece;
-  return piece.param === undefined ? rest : { ...rest, spread: how };
+  return piece.param === undefined && piece.variable === undefined ? rest : { ...rest, spread: how };
 }
 
 /**
@@ -528,6 +615,63 @@ export function itemsOf(list: Texts): Texts {
   }
   return distinct(all);
 }
+
+/** What stands for a list in a text: the list, each of its items, or the text that `String.join` makes of it. */
+function spreadOf(list: Texts, spread: 'list' | 'each' | { readonly between: Texts } | undefined): Texts {
+  if (spread === undefined || spread === 'list') return list;
+  return spread === 'each' ? itemsOf(list) : separated(list, spread.between);
+}
+
+/** Whether a text holds the list of a variable of a class (`Piece.variable`). */
+export const holdsVariable = (text: Text): boolean =>
+  text.some((piece) => piece.k === 'hole' && piece.variable !== undefined);
+
+/** The variables of classes that a text holds lists of. */
+export const variablesIn = (text: Text): number[] =>
+  text.flatMap((piece) => (piece.k === 'hole' && piece.variable !== undefined ? [piece.variable] : []));
+
+/** The list of a variable of a class, and what methods of a text make of each of its items. */
+interface AloneVariable {
+  readonly variable: number;
+  readonly key: string | undefined;
+  readonly changed: readonly Later[] | undefined;
+}
+
+/**
+ * The list that an item, or what stands before the items, is as a whole: the list of a variable of a class, or each of
+ * its items, with nothing beside it. So a list is copied into another, whatever it holds.
+ */
+export function variableAlone(text: Text): AloneVariable | undefined {
+  const [piece, more] = text;
+  if (more !== undefined || piece?.k !== 'hole' || piece.variable === undefined) return undefined;
+  const { variable, key, spread, changed } = piece;
+  return spread === 'list' || spread === 'each' ? { variable, key, changed } : undefined;
+}
+
+/** A way of a list, as what stands before its first item and its items (`partsOf`). */
+export const listParts: (text: Text) => { readonly before: Text; readonly items: readonly Text[] } = partsOf;
+
+/** A list that holds items, one after the other. */
+export const listOf = (items: readonly Text[]): Text => items.flatMap((item) => [ITEM, ...item]);
+
+/** A text with what the variables of classes hold where it holds their lists, and every other part as it is. */
+export function withHeld(text: Text, heldLists: HeldLists): Texts {
+  let made: Texts = [[]];
+  for (const piece of text) {
+    if (piece.k !== 'hole' || piece.variable === undefined) {
+      made = made.map((start) => [...start, piece]);
+      continue;
+    }
+    const list = heldLists(piece.variable, piece.key, () => undefined, undefined);
+    if (list === null) return [];
+    const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece.spread);
+    made = joined(made, madeLater(fill, piece.changed));
+  }
+  return trimmedBeside(made);
+}
+
+/** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
+export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
 
 /** A piece without the conditions it is made under. */
 function unconditioned(piece: Piece): Piece {
@@ -1161,12 +1305,24 @@ export function othersAt(texts: Texts, place: Pos): Texts {
 export type Shown = 'whole' | 'handed' | undefined;
 
 /**
+ * The texts that a call gives a parameter, as the method makes them of what the call gives it: an item of a list, or a text
+ * that methods change. A part that is not known for that reason stands at the argument, `place`, and so does a text that
+ * is empty, which keeps a mark there as one that the call gives as it is (`Resolver.handed`).
+ */
+function givenAt(texts: Texts, place: Pos | undefined, at: Pos): Texts {
+  const made = placed(texts, place ?? at);
+  if (place === undefined) return made;
+  return made.map((text) => (text.length === 0 ? [{ k: 'chars', text: '', at: place }] : text));
+}
+
+/**
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
  * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `shown` says of each
  * argument what its texts show: only one that they show whole rules a way of the method out (decision record 0170), and
  * for one that is a parameter of the caller its calls choose in turn. `stands`, where it is given, says of each argument whether its texts
  * stand in the text, or whether it only chooses the ways, as a flag that a use of a method is read again with (decision
- * record 0173), and leaves a part that is not known.
+ * record 0173), and leaves a part that is not known. `places` are the places of the arguments, where a call that reads the
+ * use of a text again gives them (`givenAt`).
  */
 export function usedAt(
   texts: Texts,
@@ -1174,28 +1330,41 @@ export function usedAt(
   args: readonly (Given | undefined)[] = [],
   shown: readonly Shown[] = [],
   stands?: readonly boolean[],
+  heldLists: HeldLists = () => undefined,
+  places: readonly (Pos | undefined)[] = [],
 ): Texts {
   // What a call makes of the conditions of a text depends on those conditions alone, and what it gives a parameter on
   // the argument and on the way the method reads it: each is worked out once, not for each text of many (decision
   // record 0220).
   const fitted = new Map<string, ReturnType<typeof fitting>>();
   const given = new Map<Texts | undefined, Map<string, Texts>>();
-  const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined): Texts => {
-    const { spread } = piece;
-    const how = `${piece.of} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}`;
+  const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined, text: Text): Texts => {
+    const { spread, changed } = piece;
+    const param = paramFor(piece);
+    const place = param === undefined ? undefined : places[param];
+    // What a change takes from the text a call gives, once the list of a variable of the class gives less than the change
+    // takes away, is for the call to say: it is not known there because of what the call gives.
+    const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
+    const how = `${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
     // 0219).
-    const filled =
-      from === undefined || spread === undefined || spread === 'list'
-        ? from
-        : spread === 'each'
-          ? itemsOf(from)
-          : separated(from, spread.between);
-    const fill = filled ?? [holeText(at, piece.of)];
+    const made =
+      from === undefined
+        ? [holeText(at, piece.of)]
+        : madeLater(spreadOf(from, spread), changed, edge === undefined ? undefined : places[edge]);
+    const fill = from === undefined || spread === 'list' ? made : givenAt(made, place, at);
     given.set(from, (given.get(from) ?? new Map<string, Texts>()).set(how, fill));
     return fill;
+  };
+  const lists = new Map<string, Texts | null | undefined>();
+  /** The list of a variable of a class (decision record 0235), worked out once where the call has no say in the key. */
+  const heldBy = (variable: number, key: string | undefined, argOf: (param: number) => Given | undefined) => {
+    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
+    const id = JSON.stringify([variable, key]);
+    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at));
+    return lists.get(id);
   };
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): Use | undefined => {
@@ -1203,18 +1372,30 @@ export function usedAt(
     if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
-    /** What the call gives for a piece: `undefined` where the piece is no parameter, `null` for a list it lacks. */
+    const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
+    const listGiven = (param: number, key: string | undefined): Texts | null | undefined => {
+      const arg = argOf(param);
+      return typeof arg === 'function' ? arg(key ?? '') : arg;
+    };
+    /**
+     * What stands for a piece at the call: `undefined` where the piece is no parameter and no variable of a class, and
+     * `null` for a list that a map lacks.
+     */
     const fillAt = (piece: Piece): Texts | null | undefined => {
-      if (piece.k !== 'hole' || piece.param === undefined) return undefined;
-      // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
-      const enters = stands === undefined || stands[piece.param] === true;
-      const arg = fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
-      const from = typeof arg === 'function' ? arg(piece.key ?? '') : arg;
-      // The map the call gives holds no list of the key: `get` gives `null`, on which the method does nothing.
+      if (piece.k !== 'hole' || (piece.param === undefined && piece.variable === undefined)) return undefined;
+      const from =
+        piece.variable !== undefined
+          ? heldBy(piece.variable, piece.key, argOf)
+          : piece.param === undefined
+            ? undefined
+            : listGiven(piece.param, piece.key);
+      // The map holds no list of the key: `get` gives `null`, on which the method does nothing.
       if (from === null) return null;
-      if (typeof piece.spread !== 'object') return fillOf(piece, enters ? from : undefined);
-      // What the method puts between the items of a list the call gives is the method's, but for its parameters
-      // (decision record 0234).
+      // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
+      const enters = piece.param === undefined || stands === undefined || stands[piece.param] === true;
+      const fill = enters ? from : undefined;
+      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text);
+      // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
       const between = piece.spread.between.flatMap((one) =>
         filled(
           one,
@@ -1222,7 +1403,7 @@ export function usedAt(
           at,
         ),
       );
-      return fillOf({ ...piece, spread: { between } }, enters ? from : undefined);
+      return fillOf({ ...piece, spread: { between } }, fill, text);
     };
     const fills: (Texts | undefined)[] = [];
     for (const piece of text) {
@@ -1351,7 +1532,38 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
           : { k: 'hole', at, of: piece.of };
     made = made.map((start) => [...start, moved]);
   });
-  return made;
+  return trimmedBeside(made);
+}
+
+/** The first parameter of a text whose argument has a place. */
+const paramWithPlace = (text: Text, places: readonly (Pos | undefined)[]): number | undefined =>
+  text
+    .map((piece) => (piece.k === 'hole' ? paramFor(piece) : undefined))
+    .find((param) => param !== undefined && places[param] !== undefined);
+
+/**
+ * The texts once each part of them that a call or a variable of a class gives is there. A part of which `trim` left
+ * nothing (`trims`) is no text at all where what stands beside it holds no white space to take away there. Otherwise it
+ * is a part that is not known, and so is one beside another part of which nothing is left: once that is decided, what
+ * is put beside it later says nothing of it.
+ */
+function trimmedBeside(texts: Texts): Texts {
+  const isTrimming = (piece: Piece): boolean => piece.k === 'hole' && piece.trims !== undefined;
+  if (!texts.some((text) => text.some(isTrimming))) return texts;
+  /** Whether nothing stands behind or in front of a part that `trim` can take white space from. */
+  const isDone = (beside: Text, white: RegExp): boolean => {
+    const next = beside.find((one) => one.k !== 'hole' || one.trims === undefined);
+    return next?.k === 'chars' ? next.text !== '' && !white.test(next.text) : next === undefined || next.item === true;
+  };
+  return texts.map((text) =>
+    text.map((piece, index): Piece => {
+      if (piece.k !== 'hole' || piece.trims === undefined) return piece;
+      const { trims, at, under: conditions } = piece;
+      if (trims !== 'end' && !isDone(text.slice(index + 1), /^\s/)) return unknownFor(piece);
+      if (trims !== 'start' && !isDone(text.slice(0, index).reverse(), /\s$/)) return unknownFor(piece);
+      return { k: 'chars', text: '', at, ...(conditions === undefined ? {} : { under: conditions }) };
+    }),
+  );
 }
 
 /**
@@ -1407,7 +1619,7 @@ function fitting(
 export function handedOn(given: Texts): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-  return piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
+  return piece?.k === 'hole' && piece.changed === undefined ? (piece.param ?? piece.arg) : undefined;
 }
 
 /**
@@ -1460,75 +1672,183 @@ function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece
   ];
 }
 
+/** The most changes of one part of a text that are followed. Code that changes a text in a loop makes one more each time. */
+const MOST_CHANGES = 8;
+
+/** Whether a part is known once a call gives it, or once a variable of a class is filled in. */
+const isGiven = (piece: Extract<Piece, { k: 'hole' }>): boolean =>
+  piece.param !== undefined || piece.arg !== undefined || piece.variable !== undefined;
+
 /**
- * The text, with the text of each parameter in it marked as changed by a method of a text (decision record 0170): it is
- * no longer the parameter as it is.
+ * A piece whose text is known once a call gives it or a variable of a class is filled in, as `later` makes it then, and
+ * any other piece as it is. A part that is changed more often than is followed is not known.
  */
-export function reshaped(text: Text): Text {
-  return text.map((piece) =>
-    piece.k === 'hole' && (piece.param !== undefined || piece.arg !== undefined) && piece.changed !== true
-      ? { ...piece, changed: true }
-      : piece,
+function changedLater(piece: Piece, later: Later): Piece {
+  if (piece.k !== 'hole' || !isGiven(piece)) return piece;
+  const { changed = [], ...rest } = piece;
+  const { change } = later;
+  // The same once more, with no start or end taken away in between, makes the one before it needless. A quote that has
+  // its backslash gets another one.
+  const last = changed.findLastIndex((one) => typeof one.change !== 'string') + 1;
+  const isKept = (one: Later, index: number): boolean =>
+    index < last || typeof change !== 'string' || change === 'escaped' || one.change !== change || one.over === 'taken';
+  const all = [...changed.filter(isKept), later];
+  // `trim` is one change, which takes white space from the start and from the end.
+  const count = all.filter((one) => one.change !== 'trimmed-start').length;
+  return count <= MOST_CHANGES ? { ...rest, changed: all } : unknownFor(piece);
+}
+
+/** The part that is not known in the place of one that is changed in a way that cannot be told. */
+const unknownFor = ({ at, under: conditions }: Piece): Piece => ({
+  ...{ k: 'hole', at, of: 'text' },
+  ...(conditions === undefined ? {} : { under: conditions }),
+});
+
+/**
+ * Whether a change that takes `whole`, or white space, from the start or the end of a part of a text can go over into
+ * `others`, the pieces beside the part, where a call gives less than the change takes away. `more` says whether anything
+ * stands beyond them.
+ */
+function goesOver(whole: string | undefined, others: Text, atStart: boolean, more: boolean): boolean {
+  // The characters beside the part up to the next one that is not known, the closest first.
+  const closestFirst = (text: string): string => (atStart ? text : Array.from(text).reverse().join(''));
+  const beside = atStart ? others : [...others].reverse();
+  const hole = beside.findIndex((piece) => piece.k === 'hole');
+  const chars = beside
+    .slice(0, hole === -1 ? undefined : hole)
+    .map((piece) => (piece.k === 'chars' ? closestFirst(piece.text) : ''))
+    .join('');
+  const beyond = more || hole !== -1;
+  if (whole === undefined) return chars === '' ? beyond : /^\s/.test(chars);
+  const wanted = closestFirst(whole);
+  return Array.from(wanted, (_, index) => wanted.slice(index)).some(
+    (left) => chars.startsWith(left) || (beyond && left.startsWith(chars)),
   );
 }
 
+/**
+ * The text as a method of a text makes it: its characters changed, and each part that a call or a variable of a class
+ * gives a text to change once it has it (`changedLater`). A start or an end to take away that goes over from characters
+ * into such a part is taken away once the part shows the rest of it (`back`), and into any other part it is not known what
+ * is left of the text there. `over` says that something stands beside the text that the change goes over into, where the
+ * text is less than it takes away: a part that is not known, at `place`, takes the place of the text then.
+ */
+function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos): Text {
+  switch (change) {
+    case 'lower':
+      return mapped(text, (chars) => chars.toLowerCase()).map((piece) => changedLater(piece, { change }));
+    case 'upper':
+      return mapped(text, (chars) => chars.toUpperCase()).map((piece) => changedLater(piece, { change }));
+    case 'escaped':
+      return escaped(text).map((piece) => changedLater(piece, { change }));
+  }
+  const atStart = change === 'trimmed-start' || (typeof change === 'object' && 'start' in change);
+  const side = atStart ? ('start' as const) : ('end' as const);
+  // The start or the end to take away. White space is taken away up to the first character that is none.
+  const whole = typeof change === 'string' ? undefined : 'start' in change ? change.start : change.end;
+  const beside = (rest: Text, ...made: Piece[]): Text => (atStart ? [...made, ...rest] : [...rest, ...made]);
+  /** The text as it is, where it does not start or end so. */
+  const kept = (): Text => (back === '' ? text : beside(text, { k: 'chars', text: back, at: undefined }));
+  const pieces = [...text];
+  let left = whole;
+  while (left !== '') {
+    const edge = atStart ? pieces.shift() : pieces.pop();
+    if (edge === undefined) {
+      if (over === undefined) return left === undefined ? [] : kept();
+      const trims = left === undefined && over === true ? { trims: side } : {};
+      const [unknown = []] = under([[{ k: 'hole', at: place, of: 'text', ...trims }]], conditionsOf(text));
+      return unknown;
+    }
+    if (edge.k === 'hole') {
+      if (!isGiven(edge)) {
+        if (left !== undefined || (edge.trims !== undefined && over === 'taken')) {
+          return beside(pieces, unknownFor(edge));
+        }
+        // Nothing is left of the part, and `trim` goes on beside it at this side too.
+        const isBoth = over === true && edge.trims !== undefined && edge.trims !== side;
+        return beside(pieces, isBoth ? { ...edge, trims: 'both' } : edge);
+      }
+      const goes = goesOver(left, pieces, atStart, over !== undefined) ? { over: over ?? (true as const) } : {};
+      if (left === undefined || whole === undefined) return beside(pieces, changedLater(edge, { change, ...goes }));
+      // What was taken from the characters beside the part stands there again where the part lacks the rest of it.
+      const taken = atStart ? back + whole.slice(0, whole.length - left.length) : whole.slice(left.length) + back;
+      const rest: Change = atStart ? { start: left } : { end: left };
+      return beside(pieces, changedLater(edge, { change: rest, ...(taken === '' ? {} : { back: taken }), ...goes }));
+    }
+    const { length } = edge.text;
+    let taken: number;
+    if (left === undefined) taken = length - (atStart ? edge.text.trimStart() : edge.text.trimEnd()).length;
+    else {
+      taken = Math.min(left.length, length);
+      const from = atStart ? 0 : length - taken;
+      const start = atStart ? 0 : left.length - taken;
+      if (edge.text.slice(from, from + taken) !== left.slice(start, start + taken)) return kept();
+      left = atStart ? left.slice(taken) : left.slice(0, start);
+    }
+    if (taken < length) {
+      pieces[atStart ? 'unshift' : 'push'](...(atStart ? slice(edge, taken) : slice(edge, 0, length - taken)));
+      break;
+    }
+  }
+  return withTaken(pieces, atStart, whole);
+}
+
+/**
+ * A text of which characters were taken away at its start or its end. A part that nothing but white space stands beside
+ * now may have had to take white space from what is gone, where `trim` left nothing of the part itself (`Later.over`).
+ * Where what is gone, `whole`, held white space on the side of the parts, each part may have had to, since any number of
+ * parts can hold nothing.
+ */
+function withTaken(text: Text, atStart: boolean, whole: string | undefined): Text {
+  const isEdge = (piece: Piece): boolean => piece.k === 'hole' || piece.text.trim() !== '';
+  const index = atStart ? text.findIndex(isEdge) : text.findLastIndex(isEdge);
+  const each = whole !== undefined && (atStart ? /\s$/ : /^\s/).test(whole);
+  const isOver = (piece: Piece): piece is Extract<Piece, { k: 'hole' }> =>
+    piece.k === 'hole' && piece.changed?.some((one) => one.over === true) === true;
+  return text.map((piece, at) => {
+    if ((at !== index && !each) || !isOver(piece)) return piece;
+    const changed = piece.changed?.map((one): Later => (one.over === true ? { ...one, over: 'taken' } : one)) ?? [];
+    return { ...piece, changed };
+  });
+}
+
+/** The texts as methods of a text make them, one after the other. */
+export const changedAs = (texts: Texts, changes: readonly Change[]): Texts =>
+  changes.reduce((made, change) => made.map((text) => changedBy(text, { change })), texts);
+
+/** Whether a text is empty or white space. */
+const isBlank = (text: Text): boolean => known(text)?.trim() === '';
+
+/**
+ * The texts that take the place of a part of a text, as the methods that change the part make them (`Later`). A part
+ * that is not known since the change goes over its edge stands at `place`. An end that is taken away can start with the
+ * white space a text starts with: a `trim` before it may have had to take that, where nothing stands in front, and then
+ * the end was not there. So what a later `trim` leaves of the text is not known. The same goes for a start. A text of
+ * which nothing is left stays as an empty one, so that what stands beside it is not taken for what stood there.
+ */
+export const madeLater = (texts: Texts, changed: readonly Later[] = [], place?: Pos): Texts =>
+  changed.length === 0
+    ? texts
+    : texts.map((text) => {
+        let made = text;
+        let isGone = false;
+        for (const later of changed) {
+          const before = made;
+          made = changedBy(before, isGone && later.over === true ? { ...later, over: 'taken' } : later, place);
+          if (typeof later.change === 'object' && isBlank(made) && known(before) !== known(made)) {
+            isGone ||= 'end' in later.change ? /^\s/.test(later.change.end) : /\s$/.test(later.change.start);
+          }
+        }
+        return made.length === 0 && text.length > 0 ? [{ k: 'chars', text: '', at: undefined }] : made;
+      });
+
 /** The text, with each piece of characters changed by `change`, which keeps its length. */
-export function mapped(text: Text, change: (chars: string) => string): Text {
+function mapped(text: Text, change: (chars: string) => string): Text {
   return text.map((piece) => (piece.k === 'chars' ? { ...piece, text: change(piece.text) } : piece));
 }
 
-/** The text without the white space it starts and ends with, as far as its characters say. */
-export function trimmed(text: Text): Text {
-  const pieces = [...text];
-  // Pieces of white space alone go, up to the first piece that holds more or is not known.
-  while (pieces[0]?.k === 'chars') {
-    const first = pieces[0];
-    const start = first.text.length - first.text.trimStart().length;
-    pieces.splice(0, 1, ...slice(first, start));
-    if (start < first.text.length) break;
-  }
-  for (let last = pieces.at(-1); last?.k === 'chars'; last = pieces.at(-1)) {
-    const end = last.text.trimEnd().length;
-    pieces.splice(pieces.length - 1, 1, ...slice(last, 0, end));
-    if (end > 0) break;
-  }
-  return pieces;
-}
-
-/** The text without `end` at its end, where its last characters are `end`, also over several pieces. */
-export function withoutEnd(text: Text, end: string): Text {
-  if (end === '') return text;
-  const pieces = [...text];
-  let left = end;
-  while (left !== '') {
-    const last = pieces.at(-1);
-    if (last?.k !== 'chars') return text;
-    const take = Math.min(left.length, last.text.length);
-    if (last.text.slice(last.text.length - take) !== left.slice(left.length - take)) return text;
-    pieces.splice(pieces.length - 1, 1, ...slice(last, 0, last.text.length - take));
-    left = left.slice(0, left.length - take);
-  }
-  return pieces;
-}
-
-/** The text without `start` at its start, where its first characters are `start`, also over several pieces. */
-export function withoutStart(text: Text, start: string): Text {
-  if (start === '') return text;
-  const pieces = [...text];
-  let left = start;
-  while (left !== '') {
-    const first = pieces[0];
-    if (first?.k !== 'chars') return text;
-    const take = Math.min(left.length, first.text.length);
-    if (first.text.slice(0, take) !== left.slice(0, take)) return text;
-    pieces.splice(0, 1, ...slice(first, take));
-    left = left.slice(take);
-  }
-  return pieces;
-}
-
 /** The text with a backslash in front of each single quote, as `String.escapeSingleQuotes` gives it. */
-export function escaped(text: Text): Text {
+function escaped(text: Text): Text {
   return text.flatMap((piece): Piece[] => {
     if (piece.k !== 'chars' || !piece.text.includes("'")) return [piece];
     const pieces: Piece[] = [];
