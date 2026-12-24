@@ -255,6 +255,8 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md)                | A name in a map of fields of no known object is said not to be followed                                                  | Accepted                                                               |            |
 | [0241](0241-a-session-that-is-bound-to-a-key.md)                                    | A session that is bound to a key is sent with a proof                                                                    | Accepted                                                               |            |
 | [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md)       | Null leaves a list its other items and a text its other parts                                                            | Accepted                                                               |
+| [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md)                 | The trial of process discovery runs beside the correctness gate                                                          | Accepted                                                               |            |
+| [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md) | The reference app of the process trial is deployed to a scratch org of its own                                           | Accepted                                                               |            |
 
 ## Writing a record
 
