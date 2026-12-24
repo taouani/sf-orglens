@@ -8,7 +8,7 @@
  *
  * `fast-xml-parser` is the second opinion for values only. It knows no places.
  */
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { XMLNS_NAMESPACE, readXml, sourceOf } from '../src/extraction/xml.ts';
 import type { XmlDocument, XmlElement, XmlText } from '../src/extraction/xml.ts';
@@ -77,7 +77,12 @@ const model: fc.Arbitrary<Model> = fc.letrec<{ element: Model }>((tie) => ({
     attributes: fc
       .uniqueArray(fc.constantFrom(...ATTRIBUTES), { maxLength: 3 })
       .chain((names) => fc.tuple(...names.map((name) => fc.tuple(fc.constant(name), value)))),
-    children: fc.oneof({ depthSize: 'small' }, fc.constant([]), fc.array(tie('element'), { maxLength: 4 })),
+    // Without `size`, `fast-check` makes a list in a long list mostly empty, and few documents are deep.
+    children: fc.oneof(
+      { depthSize: 'small' },
+      fc.constant([]),
+      fc.array(tie('element'), { maxLength: 4, size: 'max' }),
+    ),
     text: value,
   }),
 })).element;
@@ -353,8 +358,8 @@ function checkElement(
 }
 
 describe('reading random documents', () => {
-  it('gives back the names and values that were written, and the place of each', () => {
-    fc.assert(
+  it('gives back the names and values that were written, and the place of each', async () => {
+    await fc.assert(
       fc.property(model, fc.integer(), (root, seed) => {
         const { file, written, mark, plain, fallback } = write(root, seed);
         const bytes = encode(file, mark);
@@ -370,8 +375,8 @@ describe('reading random documents', () => {
     );
   });
 
-  it('gives the values that fast-xml-parser gives', () => {
-    fc.assert(
+  it('gives the values that fast-xml-parser gives', async () => {
+    await fc.assert(
       fc.property(model, fc.integer(), (root, seed) => {
         const { file } = write(root, seed);
         const reading = readXml(encode(file, false));
@@ -383,13 +388,13 @@ describe('reading random documents', () => {
     );
   });
 
-  it('gives a tree or an issue, and no exception, for a document with a character changed', () => {
+  it('gives a tree or an issue, and no exception, for a document with a character changed', async () => {
     const change = fc.record({
       at: fc.nat(),
       remove: fc.integer({ min: 0, max: 3 }),
       insert: fc.constantFrom('', '<', '>', '&', '"', "'", '/', '!', '?', ']', '-', ' ', ';', '#', 'x', '=', ':', '\r'),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(model, fc.integer(), fc.array(change, { minLength: 1, maxLength: 3 }), (root, seed, changes) => {
         let { file } = write(root, seed);
         for (const { at, remove, insert } of changes) {
@@ -410,15 +415,15 @@ describe('reading random documents', () => {
     );
   });
 
-  it('gives a tree or an issue, and no exception, for any bytes', () => {
-    fc.assert(
+  it('gives a tree or an issue, and no exception, for any bytes', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 200 }), (bytes) => {
         const reading = readXml(bytes);
         expect(reading.document === null).toBe(reading.issue !== null);
       }),
       { numRuns: 2000 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc
           .array(fc.constantFrom(...Array.from('<>/a b="\'&;#x1!-[]?:CDATA\n')), { maxLength: 40 })

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { EngineError } from '../src/core/errors.ts';
 import { logicTierTypes } from '../src/core/tiers.ts';
@@ -484,16 +484,16 @@ describe('properties of keys', () => {
   const upper = (subs: readonly SubComponent[]): SubComponent[] =>
     subs.map((sub) => ({ kind: sub.kind, name: sub.name.toUpperCase() }));
 
-  it('folding is idempotent', () => {
-    fc.assert(
+  it('folding is idempotent', async () => {
+    await fc.assert(
       fc.property(nameText, (text) => {
         expect(foldName(foldName(text))).toBe(foldName(text));
       }),
     );
   });
 
-  it('every key that is built parses, and its parts rebuild the same key', () => {
-    fc.assert(
+  it('every key that is built parses, and its parts rebuild the same key', async () => {
+    await fc.assert(
       fc.property(keyParts, (parts) => {
         const key = buildKey(parts);
         const parsed = parseKey(key);
@@ -505,9 +505,9 @@ describe('properties of keys', () => {
     );
   });
 
-  it('a key does not depend on the case of an ASCII name', () => {
+  it('a key does not depend on the case of an ASCII name', async () => {
     // This holds for ASCII only. For other scripts upper case is not the reverse of lower case: "ß" becomes "SS".
-    fc.assert(
+    await fc.assert(
       fc.property(asciiName, fc.array(asciiSub, { maxLength: 3 }), (fullName, subs) => {
         const key = buildKey({ type: 'ApexClass', fullName, subs });
         expect(buildKey({ type: 'APEXCLASS', fullName: fullName.toUpperCase(), subs: upper(subs) })).toBe(key);
@@ -516,14 +516,14 @@ describe('properties of keys', () => {
     );
   });
 
-  it('two paths of sub-components give the same key exactly when they fold to the same path', () => {
+  it('two paths of sub-components give the same key exactly when they fold to the same path', async () => {
     const paths = fc.array(asciiSub, { maxLength: 3 });
     // Half of the pairs are the same path in another case, so that both outcomes are tried.
     const pair = fc.oneof(
       fc.tuple(paths, paths),
       paths.map((path): [SubComponent[], SubComponent[]] => [path, upper(path)]),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(pair, ([a, b]) => {
         const fold = (subs: readonly SubComponent[]): string =>
           JSON.stringify(subs.map((sub) => [sub.kind, foldName(sub.name)]));
@@ -534,8 +534,8 @@ describe('properties of keys', () => {
     );
   });
 
-  it('the parent of a sub-component is the key without its last step', () => {
-    fc.assert(
+  it('the parent of a sub-component is the key without its last step', async () => {
+    await fc.assert(
       fc.property(keyParts, subComponent, (parts, last) => {
         const child = buildKey({ ...parts, subs: [...parts.subs, last] });
         expect(parentKey(child)).toBe(buildKey(parts));
@@ -555,15 +555,15 @@ describe('properties of keys', () => {
     }
   };
 
-  it('parseKey never throws anything but KEY_INVALID, whatever the text', () => {
-    fc.assert(
+  it('parseKey never throws anything but KEY_INVALID, whatever the text', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary' }), (text) => {
         expectParsesOrIsInvalid(text);
       }),
     );
   });
 
-  it('a key with one character changed either parses to itself or is rejected', () => {
+  it('a key with one character changed either parses to itself or is rejected', async () => {
     // Random text almost never parses. A valid key with one change does about one time in three.
     const change = fc.record({
       at: fc.nat(),
@@ -571,7 +571,7 @@ describe('properties of keys', () => {
       insert: fc.constantFrom('', '#', '/', '%', ':', '.', '(', ')', ',', ' ', 'a', 'A', '2', '\u0000', '\uD800'),
     });
     let parsed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(keyParts, change, (parts, { at, remove, insert }) => {
         const key = buildKey(parts);
         const position = at % (key.length + 1);

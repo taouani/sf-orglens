@@ -7,7 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import {
@@ -323,13 +323,13 @@ describe('a formula that is not read', () => {
     expect(problemOf(nested(100_000))).toBe('200: The formula is nested more than 200 deep.');
   });
 
-  it('never throws, and gives a tree or a problem, whatever the text holds', () => {
+  it('never throws, and gives a tree or a problem, whatever the text holds', async () => {
     const pieces = fc.constantFrom(
       ...['a', 'Amount__c', '$User.Id', 'IF', 'NOT', 'TRUE', '1', '.5', '"t"', "'t'", '"', "'", '\\', '/*', '*/'],
       ...['(', ')', ',', '+', '-', '*', '/', '^', '=', '==', '<>', '!=', '<=', '>=', '&&', '||', '!', '&', '<', '>'],
       ...[' ', '\n', '@', '[', ']', '{', '}', '.', ':', '#', '$', '\u00E9', '\u{1F600}', '\uD83D'],
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(pieces, { maxLength: 40 }), (parts) => {
         const text = parts.join('');
         const parsed = parseFormula(text);
@@ -453,14 +453,14 @@ describe('what a name of a formula stands for', () => {
     expect(uses('$constructor.Name')).toBeNull();
   });
 
-  it('gives parts that are texts and stand where they say, whatever the name holds', () => {
+  it('gives parts that are texts and stand where they say, whatever the name holds', async () => {
     const pieces = fc.constantFrom(
       ...['Owner', 'Queue', 'User', 'QueueName', 'Name', 'A__c', 'B__r', 'X__mdt', 'Fields', 'Std', '1', ''],
       ...['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', 'prototype'],
       ...['$User', '$Label', '$Setup', '$CustomMetadata', '$ObjectType', '$Permission', '$RecordType', '$Api'],
     );
     const separators = fc.constantFrom('.', '.', '.', ':', '$', '#');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.tuple(pieces, separators), { minLength: 1, maxLength: 7 }), (parts) => {
         const name = parts
           .map(([piece, separator]) => piece + separator)

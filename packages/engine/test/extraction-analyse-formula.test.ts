@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parse } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Reference } from '../src/core/references.ts';
@@ -763,14 +763,14 @@ describe('a formula that a stranger wrote', () => {
     expect(long.analysis.issues[0]?.details).toMatchObject({ relationship });
   });
 
-  it('never costs its component the analysis, whatever it holds', () => {
+  it('never costs its component the analysis, whatever it holds', async () => {
     const pieces = fc.constantFrom(
       ...['Amount__c', 'Account__r.Tier__c', 'Owner:Queue.QueueName', 'Owner:User.', 'constructor', '$User.Id'],
       ...['$Label.Gone', '$CustomMetadata.Rule__mdt.Std.Limit__c', '$ObjectType.Account', '$Setup.', '$Action.X'],
       ...['IF', 'ISPICKVAL', 'PRIORVALUE', 'NOT', 'TRUE', '1', '.5', '"t"', "'t'", '"', '/*', '*/', '\\'],
       ...['(', ')', ',', '+', '*', '=', '&amp;&amp;', '&amp;', '&lt;', '&gt;', '!', ' ', '\n', '.', ':', '#', '@', '['],
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(pieces, { maxLength: 25 }), (parts) => {
         const source = billing();
         source.field('Invoice__c', 'Probe__c', `<formula>${parts.join('')}</formula>`, '<type>Text</type>');
