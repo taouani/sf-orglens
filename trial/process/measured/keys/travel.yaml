@@ -1,0 +1,103 @@
+# Answer key: travel-application
+#
+# Notes of the key writer
+#
+# How the processes are cut
+# - The rule, the same in the four keys of the flow set: one process is one goal of a person, or one event that starts
+#   the work, on one kind of main record, which is the record that the work creates or carries. Several places to start
+#   with the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only
+#   keep a copy, a name, a count or a derived value in step are no process.
+# - The path of a variant names the people or queues that the work goes to after its start, in their order. The person who
+#   starts it is not repeated there, and an empty path means that nobody else takes part.
+# - The README describes two applications, "Travel Request" and "Travel App", with an approval process each. They have
+#   their own main record and share nothing, so they are two processes.
+#
+# What is outside the measured folder
+# - The wizard for a foreign travel request and the questionnaire after the trip are OmniStudio parts. They are files in
+#   the folder `json`, outside force-app. What force-app has is the record with its fields and pages, the flow
+#   Mission_Approval that submits it, the approval process TR_Approval and the status path. So P1 is in the key, its
+#   first start is written in plain words, and the questionnaire is its last outcome and no process of its own.
+#
+# What the documentation does not say, and where it differs from the files
+# - The README describes the travel request step by step. Of the Travel App it says only that it exists, with its record
+#   pages and its approval process. P2 is marked `documentation` for that, and its steps, its variants and its ends were
+#   read by hand.
+# - The README says that both flows are deployed inactive and that the administrator activates them. In the files
+#   Mission_Approval is active and Out_of_State_Travel_Flag is obsolete. So the traveler ticks the field
+#   Out_of_State__c by hand now, and the flow is under not_processes.
+# - The README says that a manager rejects a request. The file then sets the status of the travel request to Cancelled.
+# - The list of statuses of a travel request also has a second approval, named SSO Approval, and the value
+#   Completed. Nothing in the project sets them, and the README does not tell of them.
+# - The approver of the second step of P2 is one named user in the file. The key says "Travel coordinator", which is what
+#   the step is called.
+#
+# What I was unsure of
+# - The value Questionnaire Complete stands in the list of statuses in force-app. No component of force-app sets it. The
+#   README says only that the questionnaire updates the section "Foreign Travel After Action" of the record.
+# - The questionnaire could be a process of its own, with the traveler's report as the goal. It is kept in P1, because it
+#   is on the same record, by the same person, and only possible after the approval.
+# - Expense items belong to P2: the approval takes only a travel approval with a total above zero. Nothing in the project
+#   pays an expense back, so there is no process for expenses.
+version: 1
+project: travel-application
+processes:
+  - id: P1
+    family: approval
+    name: Travel request
+    source: documentation
+    starts:
+      - who: Traveler
+        where: Wizard for a foreign travel request, opened with a button on the home page of the app Travel Request
+        kind: component
+      - who: Traveler
+        where: Mission_Approval # a travel request is saved with the status Awaiting Mission Approval
+        kind: record-change
+    main_record: Travel_Request__c
+    roles: [Traveler, Manager]
+    outcomes:
+      - name: travel approved
+        proof: { object: Travel_Request__c, field: Status__c, value: Fully Approved }
+      - name: travel rejected
+        proof: { object: Travel_Request__c, field: Status__c, value: Cancelled }
+      - name: questionnaire after the trip filled in
+        proof: { object: Travel_Request__c, field: Status__c, value: Questionnaire Complete }
+    variants:
+      count: 0
+      written_out: []
+  - id: P2
+    family: approval
+    name: Travel approval
+    source: documentation
+    starts:
+      - who: Traveler
+        where: Travel_Approval_Request
+        kind: button
+    main_record: Travel_Approval__c
+    roles: [Traveler, Manager, Travel coordinator]
+    outcomes:
+      - name: travel approved
+        proof: { object: Travel_Approval__c, field: Status__c, value: Approved }
+      - name: travel rejected
+        proof: { object: Travel_Approval__c, field: Status__c, value: Rejected }
+    variants:
+      count: 2
+      written_out:
+        - id: P2-V1
+          name: trip inside the state
+          selects: { Out_of_State__c: false }
+          path: [Manager]
+        - id: P2-V2
+          name: trip out of the state
+          selects: { Out_of_State__c: true }
+          path: [Manager, Travel coordinator]
+not_processes:
+  - what: Out_of_State_Travel_Flag
+    why: not active, and it only fills in the field that says whether a trip leaves the state
+  - what: Trip_end_date_after_start_date
+    why: a check of two dates when a travel approval is saved
+  - what: Department__c
+    why: a list of departments that a travel approval points to, nobody carries it through steps
+  - what: Destination__c
+    why: a part of a travel request, one place of the trip
+  - what: Expense_Item__c
+    why: a part of a travel approval, one cost of the trip
