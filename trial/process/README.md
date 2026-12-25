@@ -157,6 +157,15 @@ everything the steps set by then. So a value that a later step always replaces i
 link of its own to a trigger of the object, since the save that set the flow off sets the trigger off as well, and that
 save has the link.
 
+**What a subflow leaves behind** goes on in the flow that calls it. A record that a subflow created or found and gives
+back, as itself or by its id, is known to the caller by the step of the call and that of the subflow
+(`{ created: 'make_it>create_it' }`), which is the name the finder gives it, with the fields the subflow saved in it. A
+value the subflow took from the caller is the value the caller gave. What a subflow saved in a record it was handed is
+kept with that record too. `leaves` of a flow holds both. Where the snapshot does not hold the subflow, or it hides what
+it does, is not active or leads back to its caller, the record is open: what the caller saved in it before is not taken
+to stand, and what it takes back is not known. That is counted as `subflows.outputAssignments` and
+`subflows.inputAssignments`. A variable that more than one step fills is open and not counted.
+
 **A condition** has one form, whatever wrote it: tests joined by and, or and not, also by a logic such as
 `1 AND (2 OR 3)`. The formulas of flows and rules are read into it where they are made of comparisons, `AND`, `OR`,
 `NOT`, `IF`, `ISPICKVAL`, `ISBLANK`, `ISCHANGED`, `ISNEW` and `PRIORVALUE`. The answer to one is yes, no, or open, and an
@@ -249,8 +258,6 @@ A review of the facts named 24 things. These are not done:
 - Some elements of a flow are still left aside without a count: the object, the filters and the sort of a record choice
   set, the limit of a step that sorts a list, and other elements that `flow-file.ts` leaves aside in place and not
   through `LEFT_ASIDE`. The sentence below on `LEFT_ASIDE` is true only of that table.
-- What a subflow gives back is not followed. A caller that submits or updates a record its subflow made is a step of
-  the user, which is `probable`.
 - A text in the form of a user name (`x@y.z`) is not masked in conditions, values and the inputs of actions.
 - The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
   yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:

@@ -89,6 +89,8 @@ export interface FlowInputValue {
  * the step with the folded name `created` creates.
  */
 export type Hands = 'record' | { readonly rows: string } | { readonly created: string };
+// A record that a subflow found or created and gives back has the name of the step that calls it in front of that of the
+// step in the subflow, `make_it>create_it`, and so on for a subflow of a subflow.
 
 interface FlowAction {
   /** The type of the action, such as `emailAlert`, `submit`, `apex` or `flow`. */
@@ -186,9 +188,34 @@ export interface FlowFacts {
   readonly submits: readonly Submit[];
   /** The folded names of the variables that a caller can fill and no step changes. */
   readonly inputs: readonly string[];
+  /** What a flow that calls this one has of it afterwards. */
+  readonly leaves: Leaves;
   /** Whether the file shows nothing of what the flow does, as that of a flow of a managed package. */
   readonly hidden: boolean;
   readonly notRead: readonly NotRead[];
+}
+
+/** Fields of a record, by their folded names, with the name as the file writes it. */
+type FieldsHeld = ReadonlyMap<string, { readonly path: string; readonly values: readonly Holding[] }>;
+
+/** What an output variable of a flow holds where the flow ends. */
+interface GivenBack {
+  /** The record it stands for, as itself or by its id. `given` is one that the caller handed over in that variable. */
+  readonly is: Hands | { readonly given: string } | null;
+  /** The object of a record that the flow found or created. */
+  readonly object: ComponentKey | null;
+  /** What the flow knows of the fields that record is stored with. */
+  readonly saved: FieldsHeld;
+  readonly values: readonly Value[];
+  /** The fields that were set in the variable, stored or not. */
+  readonly fields: FieldsHeld;
+}
+
+/** What a flow leaves to its caller, each by the folded name of a variable. */
+interface Leaves {
+  readonly outputs: ReadonlyMap<string, GivenBack>;
+  /** The fields it saved in the records it was handed. */
+  readonly inputs: ReadonlyMap<string, FieldsHeld>;
 }
 
 /** Which flow to read, and what the snapshot stores of it. */
@@ -197,6 +224,11 @@ export interface FlowInput {
   readonly name: string;
   readonly path: string;
   readonly references: (from: ComponentKey) => readonly Reference[];
+  /**
+   * The facts of a flow that this one calls, by its name. `null` where nobody knows what it does: the snapshot does not
+   * hold it, it hides that, it is not active, or it calls this one again.
+   */
+  readonly called: (name: string) => FlowFacts | null;
 }
 
 /** A field that no step on one of the ways has set. */
@@ -281,7 +313,7 @@ class Walk {
   /** The variables that a lookup puts its rows into, and no other step anything. */
   readonly #keepers = new Map<string, FileStep>();
   /** The fields that steps set, by their folded names, as the file writes them. */
-  readonly #spelled: ReadonlyMap<string, string>;
+  readonly #spelled: Map<string, string>;
   /** The variables that some step sets. */
   readonly #set: ReadonlySet<string>;
   /** The formulas and variables that are being looked up, so that one that names itself comes to an end. */
@@ -291,10 +323,12 @@ class Walk {
   #cuts = 0;
   /** Whether the flow runs before the record is stored, so that what it sets in the record is no save of its own. */
   readonly #beforeSave: boolean;
+  readonly #called: FlowInput['called'];
   readonly notRead: NotRead[] = [];
 
-  constructor(file: FlowFile) {
+  constructor(file: FlowFile, called: FlowInput['called']) {
     this.#file = file;
+    this.#called = called;
     this.#beforeSave = file.start?.trigger === 'RecordBeforeSave';
     // Two elements of one name are a fault of the file. The first one is taken, as the engine does.
     this.#steps = new Map([...file.steps].reverse().map((one) => [foldName(one.name), one]));
@@ -348,6 +382,8 @@ class Walk {
       return distinct(given).map((one) => ({ ...one, asked: field.name }));
     }
     if (path !== '') {
+      const step = this.#steps.get(folded);
+      if (step?.group === 'subflows') this.#calledBy(step);
       const rows = this.rowsOf(head);
       const value = rows === null ? undefined : fixedBy(rows.of.filters).get(foldName(path));
       return [value ?? (rows === null ? notKnown(name) : { is: 'field', of: 'row', path, rows: rows.name })];
@@ -392,17 +428,96 @@ class Walk {
 
   /** The record or the rows that a step writes to, as far as the flow says which those are. */
   targetOf(step: FileStep): RecordTarget {
-    const of = (name: string): RecordTarget => ({
+    if (step.record !== null) return this.#targetNamed(step.record);
+    const id = idAskedFor(step.filters);
+    return id === null ? NO_TARGET : this.targetWithId(id);
+  }
+
+  /** The record in a variable. */
+  #targetNamed(name: string): RecordTarget {
+    const back = this.backOf(name);
+    if (back !== null) return back;
+    if (name.includes('.')) return NO_TARGET;
+    return {
+      ...NO_TARGET,
       ofTrigger: this.isRecord(name),
       rows: this.rowsOf(name),
       created: this.createOf(name),
-    });
-    if (step.record !== null) return step.record.includes('.') ? NO_TARGET : of(step.record);
-    const id = idAskedFor(step.filters);
-    if (id === null) return NO_TARGET;
+      given: this.#givenOf(name),
+    };
+  }
+
+  /** The record with an id. */
+  targetWithId(id: string): RecordTarget {
+    const back = this.backOf(id);
+    if (back !== null) return back;
     const [head, field] = splitName(id);
-    if (foldName(field) === 'id') return of(head);
-    return { ofTrigger: false, rows: this.rowsWithId(id), created: field === '' ? this.createOf(id) : null };
+    if (foldName(field) === 'id') return this.#targetNamed(head);
+    const alone = field === '' ? id : null;
+    return {
+      ...NO_TARGET,
+      rows: this.rowsWithId(id),
+      created: alone === null ? null : this.createOf(alone),
+      given: alone === null ? null : this.#givenOf(alone),
+    };
+  }
+
+  /** The record a name stands for, whether it is that of a variable with the record or with its id. */
+  #recordIn(name: string): RecordTarget {
+    const named = this.#targetNamed(name);
+    return isTarget(named) ? named : this.targetWithId(name);
+  }
+
+  /** The folded name of a variable, where it holds what a caller put into it and no step puts anything else there. */
+  #givenOf(name: string): string | null {
+    const folded = foldName(name);
+    const variable = this.#file.variables.find((one) => foldName(one.name) === folded);
+    return variable?.input === true && !variable.collection && !this.#set.has(folded) ? folded : null;
+  }
+
+  /** The facts of the flow that a step calls. Where the flow takes something from it that nobody knows, that is counted. */
+  #calledBy(step: FileStep): FlowFacts | null {
+    const called = step.flow === null ? null : this.#called(step.flow);
+    if (called === null) this.notRead.push({ what: 'subflows.outputAssignments', line: step.line });
+    return called;
+  }
+
+  /**
+   * The record that a subflow gave back under a name: that of the variable the flow keeps it in, or that of the step and
+   * the variable of the subflow, `Make_It.waiver`. The name of an id stands for the record as well. `null` where the
+   * name is of something else, or where other steps put something there too.
+   */
+  backOf(name: string): RecordTarget | null {
+    const folded = foldName(name).replace(/\.id$/, '');
+    const found = this.#file.steps.flatMap((step) => {
+      if (step.group !== 'subflows') return [];
+      const own = `${foldName(step.name)}.`;
+      const kept = step.outputs.filter(({ to }) => foldName(to) === folded).map((one) => foldName(one.name ?? ''));
+      return [...kept, ...(folded.startsWith(own) ? [folded.slice(own.length)] : [])].map((out) => ({ step, out }));
+    });
+    const [one, more] = found;
+    if (one === undefined || more !== undefined || this.#isSetElsewhere(folded)) return null;
+    const { step, out } = one;
+    const given = this.#calledBy(step)?.leaves.outputs.get(out);
+    if (given === undefined || given.is === null) return null;
+    if (given.is !== 'record' && 'given' in given.is) {
+      const { given: variable } = given.is;
+      const handed = step.action?.inputs.find((input) => foldName(input.name) === variable)?.value;
+      if (handed?.is !== 'reference') return null;
+      return this.#once(`back ${folded}`, () => this.#recordIn(handed.text));
+    }
+    const is = withCall(given.is, step);
+    return is === null ? null : { ...NO_TARGET, back: { is, object: given.object } };
+  }
+
+  /** Whether a step that is no subflow puts something into a variable. */
+  #isSetElsewhere(folded: string): boolean {
+    return this.#file.steps.some(
+      ({ group, record, outputs, settings }) =>
+        group !== 'subflows' &&
+        ((group === 'recordCreates' && foldName(record ?? '') === folded) ||
+          [...outputs, ...settings].some(({ to }) => foldName(to) === folded)),
+    );
   }
 
   /** Whether a step sets fields of the record that is being saved, in a flow that runs before the record is stored. */
@@ -460,6 +575,8 @@ class Walk {
 
   /** The record that a name stands for, or the id in it. */
   handed(name: string): Hands | null {
+    const back = this.backOf(name);
+    if (back !== null) return handsOf(back);
     const [head, path] = splitName(name);
     if (path !== '' && foldName(path) !== 'id') return null;
     if (this.isRecord(head)) return 'record';
@@ -642,6 +759,7 @@ class Walk {
         if (this.#beforeSave && target.ofTrigger) held.set(`$record.${field}`, now);
       }
     }
+    if (step.group === 'subflows') this.#comeBack(step, before, held);
     for (const field of step.asks) {
       const typed: Value = { ...notKnown(field.name), asked: field.name };
       if (field.bound !== null) held.set(foldName(field.bound), [typed]);
@@ -665,6 +783,154 @@ class Walk {
     }
     this.#answers.delete(held);
     return held;
+  }
+
+  /** What a subflow leaves behind: what it saved in the records it was handed, and what it gives back. */
+  #comeBack(step: FileStep, before: Held, held: Map<string, readonly Holding[]>): void {
+    const inputs = step.action?.inputs ?? [];
+    const handed = inputs.flatMap(({ name, value }) => {
+      const into = value.is === 'reference' ? savedIn(this.#recordIn(value.text)) : null;
+      return into === null ? [] : [{ name: foldName(name), into }];
+    });
+    const own = foldName(step.name);
+    // A second run of the subflow gives other records back.
+    for (const kind of ['rows', 'created']) forgetSaved(held, `$saved:${kind}:${own}>`);
+    const called = step.flow === null ? null : this.#called(step.flow);
+    if (called === null) {
+      if (step.outputs.length > 0) this.#calledBy(step);
+      if (handed.length > 0) this.notRead.push({ what: 'subflows.inputAssignments', line: step.line });
+      // It can have changed the records it was handed, so what this flow saved in one is not known to stand any more.
+      for (const { into } of handed)
+        for (const name of held.keys()) if (name.startsWith(into)) held.set(name, [notKnown(step.name)]);
+      return;
+    }
+
+    /** What a value of the subflow is for this flow. */
+    const meant = (one: Holding): readonly Holding[] => {
+      if (one === UNSET || one.is === 'empty') return [one];
+      if (one.is === 'literal') return [literal(one.text)];
+      const inside = notKnown(`${step.name}.${one.is === 'field' ? one.path : one.text}`);
+      if (one.is === 'field')
+        return [one.of === 'row' && one.rows !== undefined ? { ...one, rows: `${own}>${one.rows}` } : inside];
+      const [head, path] = splitName(one.text);
+      const given = called.inputs.includes(foldName(head))
+        ? inputs.find(({ name }) => foldName(name) === foldName(head))?.value
+        : undefined;
+      if (given === undefined) return [inside];
+      if (path === '') return this.resolve(given, before);
+      return given.is === 'reference' ? this.valuesOf(`${given.text}.${path}`, before) : [inside];
+    };
+    const put = (start: string, fields: FieldsHeld): void => {
+      for (const [field, { path, values }] of fields) {
+        const name = `${start}${field}`;
+        if (!this.#spelled.has(field)) this.#spelled.set(field, path);
+        const had = held.get(name) ?? [UNSET];
+        held.set(name, distinctHeld(values.flatMap((one) => (one === UNSET ? had : meant(one)))));
+      }
+    };
+    for (const { name, into } of handed) put(into, called.leaves.inputs.get(name) ?? new Map());
+    for (const [out, given] of called.leaves.outputs) {
+      const kept = step.outputs.filter(({ name }) => foldName(name ?? '') === out).map(({ to }) => foldName(to));
+      for (const name of [`${own}.${out}`, ...kept]) {
+        forget(held, name);
+        // A name for a record stays that name, and the fields of the record are kept beside it.
+        if (given.is === null) held.set(name, distinctHeld(given.values.flatMap(meant)));
+        put(`${name}.`, given.fields);
+      }
+      const back =
+        given.is === null || (given.is !== 'record' && 'given' in given.is) ? null : withCall(given.is, step);
+      if (back !== null) put(savedIn({ ...NO_TARGET, back: { is: back, object: null } }) ?? '', given.saved);
+    }
+  }
+
+  /**
+   * What the flow leaves to its caller, from what holds at each step. `asked` gives the object of a record, and what the
+   * filters that found it say of its fields.
+   */
+  leaves(
+    states: ReadonlyMap<string, State>,
+    asked: (target: RecordTarget) => { object: ComponentKey | null; fields: ReadonlyMap<string, Known> },
+  ): Leaves {
+    // A way for a fault that leads nowhere ends the caller too, and the way into a loop is not the one out of it.
+    const ends = [...states].flatMap(([name, { held }]) => {
+      const step = this.#steps.get(name);
+      if (step === undefined) return [];
+      if (step.ways.length === 0) return [this.after(step, held)];
+      const leaving = this.#leaving(step, name, held);
+      return step.ways.flatMap(({ way, to }, index) =>
+        (to !== null && this.#steps.has(to)) || way === 'fault' || way === 'each' ? [] : [leaving[index] ?? held],
+      );
+    });
+    const fieldsAt = (start: string, of: readonly Held[]): FieldsHeld => {
+      const names = new Set(of.flatMap((held) => [...held.keys()].filter((name) => name.startsWith(start))));
+      return new Map(
+        [...names].map((name) => {
+          const field = name.slice(start.length);
+          const values = distinctHeld(of.flatMap((held) => held.get(name) ?? [UNSET]));
+          return [field, { path: this.#spelled.get(field) ?? field, values }];
+        }),
+      );
+    };
+    /** What was saved in a record that was found with some fields. What was not saved on every way can still hold those. */
+    const over = (found: ReadonlyMap<string, Known>, saved: FieldsHeld): FieldsHeld => {
+      const all = new Map(saved);
+      for (const [field, known] of found) {
+        const had = known.map((one) => (one === null ? EMPTY : literal(one)));
+        const { path = field, values = [UNSET] } = saved.get(field) ?? {};
+        all.set(field, { path, values: distinctHeld(values.flatMap((one) => (one === UNSET ? had : [one]))) });
+      }
+      return all;
+    };
+    const outputs = this.#file.variables
+      .filter(({ output }) => output)
+      .map(({ name }): [string, GivenBack] => {
+        const target = this.#standsFor(name);
+        const given = target.given === null ? null : { given: target.given };
+        const saved = savedIn(target);
+        // Where the flow ends without having created the record, there is none to know anything of.
+        const { object, fields } = asked(target);
+        const at = isCreated(handsOf(target))
+          ? ends.filter((held) => saved !== null && [...held.keys()].some((one) => one.startsWith(saved)))
+          : ends;
+        return [
+          foldName(name),
+          {
+            is: handsOf(target) ?? given,
+            object,
+            saved: saved === null || given !== null ? new Map() : over(fields, fieldsAt(saved, at)),
+            values: distinct(ends.flatMap((held) => this.valuesOf(name, held))),
+            fields: fieldsAt(`${foldName(name)}.`, ends),
+          },
+        ];
+      });
+    const inputs = this.inputs().map((name): [string, FieldsHeld] => [
+      name,
+      new Map(
+        // A lookup that asks for the id of the record finds that record.
+        [
+          savedIn({ ...NO_TARGET, given: name }),
+          savedIn({ ...NO_TARGET, rows: this.rowsWithId(name) }),
+          savedIn({ ...NO_TARGET, rows: this.rowsWithId(`${name}.Id`) }),
+        ].flatMap((start) => (start === null ? [] : [...fieldsAt(start, ends)])),
+      ),
+    ]);
+    return { outputs: new Map(outputs), inputs: new Map(inputs) };
+  }
+
+  /** The one record that a variable stands for, also where assignments put it there from other names. */
+  #standsFor(name: string): RecordTarget {
+    const folded = foldName(name);
+    const settings = this.#file.steps.flatMap((step) => step.settings.filter(({ to }) => foldName(to) === folded));
+    const own = this.#recordIn(name);
+    const all = [
+      ...(isTarget(own) ? [own] : []),
+      ...settings.flatMap(({ operator, value }) => {
+        if (value.is === 'empty') return [];
+        return [operator === 'Assign' && value.is === 'reference' ? this.#recordIn(value.text) : NO_TARGET];
+      }),
+    ];
+    const [first = NO_TARGET, ...others] = all;
+    return others.every((one) => savedIn(one) === savedIn(first)) ? first : NO_TARGET;
   }
 
   /**
@@ -699,6 +965,23 @@ class Walk {
     return come;
   }
 
+  /** What the resources hold on each of the ways that lead out of a step. */
+  #leaving(step: FileStep, name: string, got: Held): Held[] {
+    const after = this.after(step, got);
+    return step.ways.map(({ way }) => {
+      if (way === 'fault') return this.after(step, got, true);
+      if (way !== 'each' && step.group !== 'collectionProcessors') return after;
+      const passed = new Map(after);
+      copyRecord(passed, foldName(step.list ?? ''), name, false);
+      if (way === 'each') {
+        for (const { to } of step.outputs) copyRecord(passed, name, foldName(to), false);
+        // The next row of a loop is another record than the one the flow saved something in.
+        forgetSaved(passed, `$saved:rows:${name}.`);
+      }
+      return passed;
+    });
+  }
+
   /** Every step the flow comes to, by its folded name, with what holds when it does. */
   states(): ReadonlyMap<string, State> {
     const held = this.#carry<Held>(
@@ -712,21 +995,7 @@ class Walk {
       merged,
       (one, other) =>
         one.size === other.size && [...one].every(([name, values]) => other.get(name)?.length === values.length),
-      (step, name, got) => {
-        const after = this.after(step, got);
-        return step.ways.map(({ way }) => {
-          if (way === 'fault') return this.after(step, got, true);
-          if (way !== 'each' && step.group !== 'collectionProcessors') return after;
-          const passed = new Map(after);
-          copyRecord(passed, foldName(step.list ?? ''), name, false);
-          if (way === 'each') {
-            for (const { to } of step.outputs) copyRecord(passed, name, foldName(to), false);
-            // The next row of a loop is another record than the one the flow saved something in.
-            forgetSaved(passed, `$saved:rows:${name}.`);
-          }
-          return passed;
-        });
-      },
+      (step, name, got) => this.#leaving(step, name, got),
     );
     // The conditions are read once it is known what every resource can hold, since a loop can come back to one.
     const guards = this.#carry<Guards>(
@@ -819,22 +1088,43 @@ interface RecordTarget {
   readonly ofTrigger: boolean;
   readonly rows: ReturnType<Walk['rowsOf']>;
   readonly created: FileStep | null;
+  /** The folded name of a variable in which the caller handed the record over, or its id. */
+  readonly given: string | null;
+  /** A record that a subflow found or created and gave back, and its object. */
+  readonly back: { readonly is: Exclude<Hands, 'record'>; readonly object: ComponentKey | null } | null;
 }
-const NO_TARGET: RecordTarget = { ofTrigger: false, rows: null, created: null };
+const NO_TARGET: RecordTarget = { ofTrigger: false, rows: null, created: null, given: null, back: null };
+
+/** The record as another step or another flow knows it. One that the caller handed over is known by its variable. */
+const handsOf = ({ ofTrigger, rows, created, back }: RecordTarget): Hands | null =>
+  ofTrigger
+    ? 'record'
+    : rows !== null
+      ? { rows: rows.name }
+      : created !== null
+        ? { created: foldName(created.name) }
+        : (back?.is ?? null);
+const isTarget = (target: RecordTarget): boolean => savedIn(target) !== null;
+const isCreated = (is: Hands | null): boolean => is !== null && is !== 'record' && 'created' in is;
+
+/** The name of a record of a subflow for the flow that calls it. `null` for the record the subflow was set off by. */
+function withCall(is: Hands, { name }: FileStep): Exclude<Hands, 'record'> | null {
+  if (is === 'record') return null;
+  const call = foldName(name);
+  return 'rows' in is ? { rows: `${call}>${is.rows}` } : { created: `${call}>${is.created}` };
+}
 
 /**
  * The start of the names under which the fields are kept that the flow has saved in a record, beside its resources:
  * `$Record` keeps the values it had at the start, and a row those it was found with. `null` where the flow does not
  * say which record it is.
  */
-const savedIn = ({ ofTrigger, rows, created }: RecordTarget): string | null =>
-  ofTrigger
-    ? '$saved:record.'
-    : rows !== null
-      ? `$saved:rows:${rows.name}.`
-      : created !== null
-        ? `$saved:created:${foldName(created.name)}.`
-        : null;
+function savedIn(target: RecordTarget): string | null {
+  const is = handsOf(target);
+  if (is === null) return target.given === null ? null : `$saved:given:${target.given}.`;
+  if (is === 'record') return '$saved:record.';
+  return 'rows' in is ? `$saved:rows:${is.rows}.` : `$saved:created:${is.created}.`;
+}
 
 function forgetSaved(held: Map<string, readonly Holding[]>, saved: string | null): void {
   if (saved !== null) for (const name of [...held.keys()]) if (name.startsWith(saved)) held.delete(name);
@@ -898,9 +1188,9 @@ const foldNameOf = (name: string | undefined): string | null => (name === undefi
 const isLookup = ({ toType, attrs }: Reference): boolean => toType === 'CustomObject' && attrs?.['op'] === 'lookup';
 
 /** Reads a flow. */
-export function readFlow(document: XmlDocument, { key, name, path, references }: FlowInput): FlowFacts {
+export function readFlow(document: XmlDocument, { key, name, path, references, called }: FlowInput): FlowFacts {
   const file = readFlowFile(document, key, name);
-  const walk = new Walk(file);
+  const walk = new Walk(file, called);
   const states = walk.states();
   const atOnce = walk.atOnce();
   const foreign = walk.foreign();
@@ -1012,6 +1302,13 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     return new Map([...found].flatMap(([field, values]) => (values === null ? [] : [[field, values]])));
   };
 
+  const objectOfTarget = ({ ofTrigger, rows, created, back }: RecordTarget): ComponentKey | null => {
+    if (ofTrigger) return sets?.to ?? null;
+    if (created !== null) return objectOf(created.name)?.object ?? null;
+    if (rows !== null) return storedOf(rows.of.name).find(isLookup)?.to ?? null;
+    return back?.object ?? null;
+  };
+
   const effects: Effect[] = [];
   const submits: Submit[] = [];
   const effectsOf = (step: FileStep, state: State, when: Condition, later: boolean): void => {
@@ -1020,13 +1317,13 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     const wrote = WRITES[step.group];
     const setsRecord = walk.setsRecord(step);
     if (wrote !== undefined && !setsRecord) {
-      const found = objectOf(step.name);
+      const target = walk.targetOf(step);
+      const back = target.back?.object ?? null;
+      const found = objectOf(step.name) ?? (back === null ? null : { object: back, tier: 'probable' as const });
       if (found === null) notRead.push({ what: `${step.group}.object`, line: step.line });
       const creates = step.group === 'recordCreates';
-      const { ofTrigger } = walk.targetOf(step);
-      const before = creates
-        ? new Map<string, Known>()
-        : knownOf(walk.targetOf(step), step.filters, when, state, step.line);
+      const { ofTrigger } = target;
+      const before = creates ? new Map<string, Known>() : knownOf(target, step.filters, when, state, step.line);
       const object = found?.object ?? null;
       const isDelete = step.group === 'recordDeletes';
       const head = foldName(splitName(step.record ?? '')[0]);
@@ -1070,16 +1367,17 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
       return one?.is === 'literal' && more === undefined ? one.text : null;
     };
     const id = given('objectId');
-    const [head] = splitName(id?.is === 'reference' ? id.text : '');
-    const rows = walk.rowsOf(head) ?? (id?.is === 'reference' ? walk.rowsWithId(id.text) : null);
+    const named = id?.is === 'reference' ? id.text : '';
+    const [head] = splitName(named);
     const create = walk.createOf(head);
     // A record that the flow created holds what it was created with, and what the flow saved in it since.
     const target: RecordTarget =
-      create === null ? { ofTrigger: walk.isRecord(head), rows, created: null } : { ...NO_TARGET, created: create };
-    let object = target.ofTrigger ? (sets?.to ?? null) : null;
+      walk.backOf(named) ??
+      (create === null
+        ? { ...NO_TARGET, ofTrigger: walk.isRecord(head), rows: walk.rowsOf(head) ?? walk.rowsWithId(named) }
+        : { ...NO_TARGET, created: create });
     const before = knownOf(target, null, when, state, line);
-    if (create !== null) object = objectOf(create.name)?.object ?? null;
-    else if (target.rows !== null) object = storedOf(target.rows.of.name).find(isLookup)?.to ?? null;
+    const object = objectOfTarget(target);
     if (object === null) notRead.push({ what: 'actionCalls.objectId', line });
     return {
       from,
@@ -1241,6 +1539,10 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     effects,
     submits,
     inputs: walk.inputs(),
+    leaves: walk.leaves(states, (target) => ({
+      object: objectOfTarget(target),
+      fields: target.rows === null ? new Map() : knownOf({ ...target, ofTrigger: false }, null, ALWAYS, none, 1),
+    })),
     hidden: file.hidden,
     // The conditions of a step are read more than once, and what is not read of them counts once.
     notRead: [

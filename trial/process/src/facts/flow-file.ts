@@ -96,6 +96,15 @@ interface StageStep {
   readonly line: number;
 }
 
+/** A resource that gets something a step gives back. */
+interface Output {
+  readonly to: string;
+  /** The field of the row it comes from, where the file names one. */
+  readonly from: string | null;
+  /** The variable of the subflow, or the output of the action, that it comes from. */
+  readonly name: string | null;
+}
+
 /** An element of a flow. What its kind does not have is `null` or empty. */
 export interface FileStep {
   readonly name: string;
@@ -116,8 +125,8 @@ export interface FileStep {
   readonly fields: readonly Setting[];
   /** The resources it sets, in the order of the file. */
   readonly settings: readonly Setting[];
-  /** The resources that get something the step gives back, with the field it comes from where the file names one. */
-  readonly outputs: readonly { readonly to: string; readonly from: string | null }[];
+  /** The resources that get something the step gives back. */
+  readonly outputs: readonly Output[];
   readonly upserts: boolean;
   readonly rules: readonly FileRule[];
   /** The list a loop goes over, or a step that filters or sorts one. */
@@ -152,6 +161,8 @@ interface FileVariable {
   readonly name: string;
   readonly dataType: string | null;
   readonly input: boolean;
+  /** Whether a flow that calls this one gets it back. */
+  readonly output: boolean;
   readonly collection: boolean;
   readonly value: Written | null;
 }
@@ -399,15 +410,15 @@ function actionIn(part: Part, prefix = 'action', inputs = 'inputParameters'): Fi
 }
 
 /** The variables that get what an element gives back. */
-function outputsIn(part: Part): { to: string; from: string | null }[] {
+function outputsIn(part: Part): Output[] {
   const single = ['outputReference', 'assignRecordIdToReference', 'assignNextValueToReference'].flatMap((name) => {
     const to = part.text(name);
-    return to === null ? [] : [{ to, from: null }];
+    return to === null ? [] : [{ to, from: null, name: null }];
   });
   const listed = [...part.parts('outputAssignments'), ...part.parts('outputParameters')].flatMap((one) => {
-    one.aside(['processMetadataValues', 'name']);
-    const to = one.text('assignToReference');
-    return to === null ? [] : [{ to, from: one.text('field') }];
+    one.aside(['processMetadataValues']);
+    const [to, name] = [one.text('assignToReference'), one.text('name')];
+    return to === null ? [] : [{ to, from: one.text('field'), name }];
   });
   return [...single, ...listed];
 }
@@ -721,12 +732,13 @@ export function readFlowFile(document: XmlDocument, key: ComponentKey, name: str
     first: first === null ? null : foldName(first),
     steps,
     variables: flow.parts('variables').map((one) => {
-      one.aside(['apexClass', 'description', 'isOutput', 'objectType', 'processMetadataValues', 'scale']);
+      one.aside(['apexClass', 'description', 'objectType', 'processMetadataValues', 'scale']);
       const value = one.part('value');
       return {
         name: one.text('name') ?? '',
         dataType: one.text('dataType'),
         input: one.flag('isInput') === true,
+        output: one.flag('isOutput') === true,
         collection: one.flag('isCollection') === true,
         value: value === null ? null : writtenIn(value),
       };
