@@ -139,10 +139,14 @@ name: Live org
 # a step shows only the words of a short list of everyday words. The step
 # "process app" names the components and files of the app, which is invented
 # and public, and of what Salesforce says of its deploy it masks each word
-# that is neither of that list nor of the metadata of Salesforce nor of the
-# files of the app (decision record 0246). The tools
+# that is neither of that list nor of a list of its own nor of the metadata
+# of Salesforce nor of the files of the app, and whatever has the form of an
+# address or of the name of a user (decision record 0246). Only a deploy
+# that Salesforce refused with a problem of a component counts as a failed
+# deploy of the app. The tools
 # do their work in a process without output, which can only send such lines
-# to the step (own-output.ts). The files of the org are not kept and not
+# to the step (own-output.ts), and each line is made safe for the runner
+# before it is printed: no name in it begins a command of the runner. The files of the org are not kept and not
 # uploaded. The one file a run keeps is the model of the step "standard":
 # the names and types of the standard objects and fields of a scratch org
 # that holds nothing else, which the step checks by its form before it
