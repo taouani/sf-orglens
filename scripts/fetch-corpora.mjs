@@ -6,7 +6,8 @@
  *   node scripts/fetch-corpora.mjs npsp       fetch the named ones
  *   node scripts/fetch-corpora.mjs --list     print the manifest and fetch nothing
  *   node scripts/fetch-corpora.mjs --from trial/process/measured/projects.toml
- *                                             read another file of pins, of the same form
+ *                                             read another file of pins, of the same form. The path is read from the
+ *                                             root of the repository, not from the folder the script is run in
  *
  * A corpus that is already at its commit, with no file changed and the history its `depth` asks for, is left alone,
  * so the script can run again at any time. Any other content of its folder is deleted and fetched again. Only the one
