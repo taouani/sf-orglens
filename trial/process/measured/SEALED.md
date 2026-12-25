@@ -23,3 +23,10 @@ d0eba7defac41bc05bfca54f3290aade681cfa341464556b0576d99078cf837a  keys/volunteer
 
 The keys were checked with `trial/process/src/check-key.ts` of the branch `claude/process-trial-ground` at `2d4ca45d`:
 all seven are accepted, with 40 processes and 73 variants.
+
+An org accepted the app on 25 December 2026, in run 86 of "Live org", at the commit `99c117a2`. From then on
+`reference-sfdx/` is sealed as well.
+
+`manifests/` holds the manifest of the measured runs of the app, written by the runner, and the rows of `exports/` in the
+form of an export from an org (`manifests/rows/`). It is an input of a run and no part of what is measured. It was
+written before the first measured run, and a change to it would be told in the results.
