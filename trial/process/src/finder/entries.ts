@@ -236,7 +236,10 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     for (const { piece, object: own } of automation) {
       if (isCovered(piece, reached)) continue;
       const home = homeOf(piece, own);
-      const about = home === null ? begins(piece, own) : { object: own, field: home };
+      // A record with a state has a life that is seen here, and what a save of it sets off is part of the work on it:
+      // such automation is of its object, beside the processes of the state fields. Without a state field it tidies.
+      const ofObject = statesOf(own).length > 0 ? { object: own, field: null } : null;
+      const about = home === null ? (begins(piece, own) ?? ofObject) : { object: own, field: home };
       if (about === null) {
         tidy.push(piece);
         continue;

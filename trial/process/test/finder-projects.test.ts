@@ -102,20 +102,20 @@ describe('the finder from flows', () => {
   it('finds the processes of the billing project that need no Apex', () => {
     const { report, scored } = runOf('billing-sfdx');
     expect(matched(runOf('billing-sfdx'))).toEqual([
-      // What a new invoice sets off neither writes nor asks for a state field, so it is listed apart and is no process.
-      ['P1', null, { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
+      // What a new invoice sets off neither writes nor asks for a state field. An invoice has one, so it is a process of
+      // the object. Its variants are those of the first decision, by a threshold, and not the record types of the key.
+      ['P1', 'CustomObject:invoice__c', { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
       ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 4, outcomes: 1 }],
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
       // It starts at a component of a page, and its steps are of Apex.
       ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
     ]);
-    expect(report.processes).toHaveLength(2);
+    expect(report.processes).toHaveLength(3);
     expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
-    expect(report.housekeeping.map(({ component }) => component)).toEqual([
-      'Flow:invoice_before_save',
-      'Flow:invoice_ledger_notice',
-      'WorkflowRule:invoice__c.stamp_code_when_paid',
-    ]);
+    expect(report.processes.find(({ key }) => key === 'CustomObject:invoice__c')?.starts.map((one) => one.component)).toEqual(
+      ['Flow:invoice_before_save', 'Flow:invoice_ledger_notice', 'WorkflowRule:invoice__c.stamp_code_when_paid'],
+    );
+    expect(report.housekeeping).toEqual([]);
   });
 
   it.each(PROJECTS)('lists nothing of %s that its key calls no process', (project) => {
