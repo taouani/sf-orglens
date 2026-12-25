@@ -1633,6 +1633,7 @@
         "snapshot",
         "component",
         "sameName",
+        "restricted",
         "grants",
         "muted",
         "withoutGrantLookedFor",
@@ -1660,6 +1661,10 @@
           },
           "uniqueItems": true
         },
+        "restricted": {
+          "description": "For a flow: true where its file restricts who runs it to the profiles and the permission sets that grant it, and false where it does not, so that the user permission `RunFlow` lets a user run it too. Null where the snapshot does not tell, and for a component of another type.",
+          "type": ["boolean", "null"]
+        },
         "grants": {
           "description": "The profiles and the permission sets that grant it, profiles first and then by key.",
           "type": "array",
@@ -1675,13 +1680,13 @@
           }
         },
         "withoutGrantLookedFor": {
-          "description": "For an object or a field: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for a component of another type.",
+          "description": "For an object, a field, and a flow that is not known to be restricted: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for any other component.",
           "type": "object",
           "required": ["user", "ofObject"],
           "additionalProperties": false,
           "properties": {
             "user": {
-              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`.",
+              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`, or for a flow `RunFlow`.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -1697,7 +1702,7 @@
           }
         },
         "withoutGrant": {
-          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. The answer does not decide what they give.",
+          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. Of an object or a field, the answer does not decide what they give.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/accessWithoutGrant"

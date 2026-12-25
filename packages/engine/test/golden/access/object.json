@@ -19,6 +19,7 @@
     "CustomTab:invoice__c",
     "Workflow:invoice__c"
   ],
+  "restricted": null,
   "grants": [
     {
       "key": "Profile:billing_clerk",

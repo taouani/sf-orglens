@@ -16,6 +16,7 @@
     "package": null
   },
   "sameName": [],
+  "restricted": false,
   "grants": [
     {
       "key": "PermissionSet:invoice_manager",
@@ -39,7 +40,9 @@
   ],
   "muted": [],
   "withoutGrantLookedFor": {
-    "user": [],
+    "user": [
+      "RunFlow"
+    ],
     "ofObject": []
   },
   "withoutGrant": [],

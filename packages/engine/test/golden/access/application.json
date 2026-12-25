@@ -16,6 +16,7 @@
     "package": null
   },
   "sameName": [],
+  "restricted": null,
   "grants": [
     {
       "key": "Profile:billing_clerk",

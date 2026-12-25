@@ -301,6 +301,96 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.access('fixture', 'InvoiceController')).withoutGrant).toEqual([]);
     });
 
+    /** Two holders of the user permission RunFlow: a profile, and a permission set of the group Billing_Team. */
+    const withRunFlow = (root: string): void => {
+      const runFlow =
+        '    <userPermissions>\n        <enabled>true</enabled>\n        <name>RunFlow</name>\n    </userPermissions>\n';
+      insert(root, 'profiles/Billing_Clerk.profile-meta.xml', '</Profile>', runFlow);
+      insert(root, 'permissionsets/Invoice_Viewer.permissionset-meta.xml', '</PermissionSet>', runFlow);
+      insert(
+        root,
+        'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
+        '</MutingPermissionSet>',
+        runFlow,
+      );
+    };
+    const REVIEW = 'flows/Invoice_Review_Screen.flow-meta.xml';
+
+    it('names who holds the user permission RunFlow for a flow that does not restrict who runs it', async () => {
+      const workspace = await setUp(withRunFlow);
+      const report = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(report).toMatchObject({ restricted: false, complete: true });
+      expect(report.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_manager']);
+      expect(report.withoutGrantLookedFor).toEqual({ user: ['RunFlow'], ofObject: [] });
+      expect(report.withoutGrant.map((one) => [one.key, one.userPermissions, one.groups])).toEqual([
+        ['Profile:billing_clerk', ['RunFlow'], []],
+        [
+          'PermissionSet:invoice_viewer',
+          ['RunFlow'],
+          [
+            {
+              group: 'PermissionSetGroup:billing_team',
+              name: 'Billing_Team',
+              mutedBy: [{ key: 'MutingPermissionSet:invoice_no_create', name: 'Invoice_No_Create' }],
+              takesAway: ['RunFlow'],
+              nothingLeft: true,
+            },
+          ],
+        ],
+      ]);
+      // The permission is of flows alone, and only a flow says whether it is restricted.
+      const ofClass = await workspace.access('fixture', 'InvoiceController');
+      expect(ofClass).toMatchObject({ restricted: null, withoutGrant: [] });
+      const ofObject = await workspace.access('fixture', 'Invoice__c');
+      expect(ofObject).toMatchObject({ restricted: null, withoutGrant: [] });
+    });
+
+    it('names the grants alone for a flow that restricts who runs it', async () => {
+      const workspace = await setUp((root) => {
+        withRunFlow(root);
+        insert(
+          root,
+          REVIEW,
+          '    <label>Invoice Review Screen</label>',
+          '    <isAdditionalPermissionRequiredToRun>true</isAdditionalPermissionRequiredToRun>\n',
+        );
+      });
+      const report = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(report.restricted).toBe(true);
+      expect(report.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_manager']);
+      expect(report.withoutGrantLookedFor).toEqual({ user: [], ofObject: [] });
+      expect(report.withoutGrant).toEqual([]);
+    });
+
+    it('says that it does not know whether a flow is restricted where its file does not tell', async () => {
+      const workspace = await setUp((root) => {
+        withRunFlow(root);
+        // What Salesforce hands out of a flow of a package that does not show its content: settings, and no status.
+        writeFileSync(
+          join(root, DEFAULT, REVIEW),
+          [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<Flow xmlns="http://soap.sforce.com/2006/04/metadata">',
+            '    <apiVersion>65.0</apiVersion>',
+            '    <label>Invoice Review Screen</label>',
+            '</Flow>',
+            '',
+          ].join('\n'),
+        );
+        // A file that ends inside a tag.
+        writeFileSync(join(root, DEFAULT, 'flows/Invoice_Recalculate.flow-meta.xml'), '<Flow><label>Invoice');
+      });
+      for (const flow of ['Invoice_Review_Screen', 'Flow:Invoice_Recalculate']) {
+        const report = await workspace.access('fixture', flow);
+        expect(report.restricted).toBe(null);
+        expect(report.withoutGrantLookedFor.user).toEqual(['RunFlow']);
+        expect(report.withoutGrant.map((one) => one.key)).toEqual([
+          'Profile:billing_clerk',
+          'PermissionSet:invoice_viewer',
+        ]);
+      }
+    });
+
     it('says where the muting permission sets of a group take all of a grant away', async () => {
       const workspace = await setUp((root) => {
         insert(

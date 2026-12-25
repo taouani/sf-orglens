@@ -12,6 +12,7 @@ import {
   CODE_TYPES,
   findAccess,
   GRANTED_TYPES,
+  restrictsWhoRuns,
   type AccessCode,
   type AccessGrant,
   type AccessMuted,
@@ -32,6 +33,7 @@ import type { Store } from '../store/open.ts';
 import { readPackages } from '../store/packages.ts';
 import { countAnalysisErrorsOf, countIssues, readAnalysisWarnings, readCoverage } from '../store/snapshots.ts';
 import { analysedSnapshot, flowsWithoutAccess, type ImpactReport, type ImpactReportComponent } from './impact.ts';
+import { filesOfSnapshot } from './show.ts';
 
 export interface AccessQuery {
   /** The snapshot to ask. Default: the latest finished snapshot of the source. */
@@ -54,13 +56,19 @@ export interface AccessReport {
    * the name fits an object and more: the answer is about the object (decision record 0064).
    */
   readonly sameName: readonly ComponentKey[];
+  /**
+   * For a flow: whether its file restricts who runs it to the profiles and the permission sets that grant it. Where it
+   * does not, the user permission `RunFlow` lets a user run it too (decision record 0247). `null` where the snapshot
+   * does not say it, and for a component of another type.
+   */
+  readonly restricted: boolean | null;
   /** The profiles and the permission sets that grant it, profiles first, each with the groups that hold a set. */
   readonly grants: readonly (AccessGrant & OfPackage)[];
   /** The muting permission sets that take something of it away from the permission sets of their groups. */
   readonly muted: readonly (AccessMuted & OfPackage)[];
   /**
-   * For an object or a field: the user permissions and what a grant of the object of a field gives that can give
-   * access without a grant on it, which the answer looked for. Empty lists for a component of another type.
+   * For an object, a field or a flow that is not restricted: the user permissions and what a grant of the object of a
+   * field gives that can give access without a grant on it, which the answer looked for. Empty lists for any other.
    */
   readonly withoutGrantLookedFor: { readonly user: readonly string[]; readonly ofObject: readonly string[] };
   /** The profiles and the permission sets that hold one of them. The answer does not decide what they give. */
@@ -95,7 +103,9 @@ export function accessOf(store: Store, source: string, component: string, query:
   if (!(GRANTED_TYPES as readonly string[]).includes(asked.type) || found.key.includes('#')) {
     throw notGranted(asked.key, asked.type);
   }
-  const access = findAccess(graph, found);
+  const file = asked.type === 'Flow' ? (found.version?.path ?? null) : null;
+  const restricted = file === null ? null : restrictsWhoRuns(filesOfSnapshot(store, snapshot.id).read(file));
+  const access = findAccess(graph, found, restricted);
   const packages = readPackages(store, snapshot.id);
   const withPackage = <T extends { readonly key: ComponentKey }>(one: T): T & OfPackage => ({
     ...one,
@@ -151,6 +161,7 @@ export function accessOf(store: Store, source: string, component: string, query:
     },
     component: { ...asked, package: packages.of(asked.key) },
     sameName,
+    restricted: access.restricted,
     grants: access.grants.map(withPackage),
     muted: access.muted.map(withPackage),
     withoutGrantLookedFor: access.withoutGrantLookedFor,

@@ -208,7 +208,7 @@ function findShown(
 }
 
 /** The files of a snapshot. A folder is read once. */
-function filesOfSnapshot(store: Store, snapshotId: number): SnapshotFiles {
+export function filesOfSnapshot(store: Store, snapshotId: number): SnapshotFiles {
   const trees = new Map<string, SourceTree>();
   const treeOf = (folder: string): SourceTree => {
     let tree = trees.get(folder);

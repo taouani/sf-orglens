@@ -501,7 +501,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   object or a field it names the profiles and the sets that hold `ViewAllData` or `ModifyAllData`, or for a field
   `view-all-fields` in a grant of its object, and decides nothing of them, and lists each `reads` and `writes` of it from
   Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
-  analysis keeps from its file of metadata, and how the statement runs. No user is named. What it does not cover is told
+  analysis keeps from its file of metadata, and how the statement runs. For a flow it says whether the file of the flow
+  restricts who runs it (`restricted`, read from the file when the question is asked), and where it does not, it names
+  the profiles and the sets that hold `RunFlow` (decision record 0247). No user is named. What it does not cover is told
   as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
   `orglens compare --access`, and always the changes of `impact --base --head`, hold the access of two snapshots against
   each other (`engines/access-changes.ts`, decision record 0132): for each profile, permission set and muting permission

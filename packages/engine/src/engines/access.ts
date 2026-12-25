@@ -9,7 +9,8 @@
  * Some user permissions and object permissions give access to an object or a field without a grant on it, by the
  * documentation of Salesforce: "View All Data" and "Modify All Data" to every object, and "View All Fields" of an
  * object to each of its fields. The answer names the profiles and the sets that hold one, and does not decide what it
- * gives: how they meet the grants of a field is not verified on an org.
+ * gives: how they meet the grants of a field is not verified on an org. "Run Flows" lets a user run every flow whose
+ * file does not restrict who runs it (decision record 0247).
  *
  * For an object or a field, the answer names each read and write of it in Apex, with the keyword of sharing of the
  * class of the member and the version of the API its file is saved at, and how the statement runs where the code says
@@ -18,6 +19,9 @@
 import type { JsonValue } from '../core/errors.ts';
 import { parentKey, type ComponentKey } from '../core/keys.ts';
 import type { ConfidenceTier } from '../core/references.ts';
+import { holdsNoContent } from '../extraction/flows.ts';
+import { textOf } from '../extraction/values.ts';
+import { childOf, readXml } from '../extraction/xml.ts';
 import type { GraphComponent, GraphReference, SnapshotGraph } from '../store/graph.ts';
 import { impactComponent } from './impact.ts';
 
@@ -45,14 +49,28 @@ export const APEX_TYPES = ['ApexClass', 'ApexTrigger'] as const;
 
 /**
  * What gives access to a component of a type without a grant on it, by the documentation of Salesforce: user
- * permissions, by their names in the Metadata API, and what a grant of the object of a field gives (decision record
- * 0131).
+ * permissions, by their names in the Metadata API, and what a grant of the object of a field gives (decision records
+ * 0131 and 0247). That of a flow counts only where the flow is not restricted.
  */
 const WITHOUT_A_GRANT: ReadonlyMap<string, { readonly user: readonly string[]; readonly ofObject: readonly string[] }> =
   new Map([
     ['CustomObject', { user: ['ViewAllData', 'ModifyAllData'], ofObject: [] }],
     ['CustomField', { user: ['ViewAllData', 'ModifyAllData'], ofObject: ['view-all-fields'] }],
+    ['Flow', { user: ['RunFlow'], ofObject: [] }],
   ]);
+
+/**
+ * Whether the file of a flow restricts who runs it to the profiles and the permission sets that grant it. Salesforce
+ * takes a file that does not say it as one that does not. `null` where the file cannot be read, and for a flow of a
+ * managed package that hands out only settings and does not say it.
+ */
+export function restrictsWhoRuns(file: Uint8Array): boolean | null {
+  const { document } = readXml(file);
+  if (document === null) return null;
+  const said = textOf(childOf(document.root, 'isAdditionalPermissionRequiredToRun'));
+  if (said === 'true' || said === 'false') return said === 'true';
+  return holdsNoContent(document) ? null : false;
+}
 
 /** The order of the holders of an answer: profiles first. */
 const HOLDER_ORDER = ['Profile', 'PermissionSet', 'MutingPermissionSet'];
@@ -149,6 +167,11 @@ export interface AccessCode {
 
 /** What gives access to a component, and the code that reads or writes it. */
 export interface AccessFound {
+  /**
+   * For a flow: whether only a profile or a permission set that grants it lets a user run it. `null` where that is not
+   * known, and for a component of another type.
+   */
+  readonly restricted: boolean | null;
   readonly grants: readonly AccessGrant[];
   readonly muted: readonly AccessMuted[];
   /** The user permissions and object permissions that are looked for, or empty for a component of another type. */
@@ -264,9 +287,10 @@ const topOf = (key: ComponentKey): ComponentKey =>
 
 /**
  * What gives access to a component and the code that reads or writes it, from the references of a snapshot. The
- * component is of one of `GRANTED_TYPES`.
+ * component is of one of `GRANTED_TYPES`. `restricted`: what the file of a flow says of who runs it, and `null` where
+ * nothing says it.
  */
-export function findAccess(graph: SnapshotGraph, component: GraphComponent): AccessFound {
+export function findAccess(graph: SnapshotGraph, component: GraphComponent, restricted: boolean | null): AccessFound {
   const type = typeOf(component.key);
   const references = graph.referencesTo(component.id);
   const groups = groupsOf(graph);
@@ -311,10 +335,11 @@ export function findAccess(graph: SnapshotGraph, component: GraphComponent): Acc
     }))
     .sort(byHolder);
 
-  const lookedFor = WITHOUT_A_GRANT.get(type) ?? { user: [], ofObject: [] };
+  const lookedFor = (restricted === true ? undefined : WITHOUT_A_GRANT.get(type)) ?? { user: [], ofObject: [] };
   const withoutGrant = withoutAGrant(graph, component, lookedFor, groups);
   const code = CODE_TYPES.has(type) ? codeOf(graph, references) : [];
   return {
+    restricted,
     grants,
     muted,
     withoutGrantLookedFor: lookedFor,

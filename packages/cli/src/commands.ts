@@ -2770,8 +2770,7 @@ function runsCell(code: AccessReport['code'][number]): string {
 export function accessLines(report: AccessReport): string[] {
   const { component, snapshot, notCovered } = report;
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
-  const objectOrField =
-    report.withoutGrantLookedFor.user.length > 0 || report.withoutGrantLookedFor.ofObject.length > 0;
+  const objectOrField = component.type === 'CustomObject' || component.type === 'CustomField';
   const lines = [`Who is given access to ${named}, in snapshot #${String(snapshot.id)} of "${snapshot.source}".`];
   if (component.package !== null) {
     lines.push(`It is of the managed package ${component.package}, which is installed in the org.`);
@@ -2795,7 +2794,10 @@ export function accessLines(report: AccessReport): string[] {
   const { grants } = report;
   lines.push('');
   if (grants.length === 0) {
-    lines.push('No profile and no permission set grants it.');
+    // Of a flow, what follows can give access all the same.
+    lines.push(
+      `No profile and no permission set grants it${component.type === 'Flow' ? ' by an entry of its own' : ''}.`,
+    );
   } else {
     const profiles = grants.filter((grant) => grant.type === 'Profile').length;
     const sets = grants.length - profiles;
@@ -2842,9 +2844,27 @@ export function accessLines(report: AccessReport): string[] {
     );
   }
 
-  // What can give access without a grant: the answer names it and does not decide what it gives.
+  // What can give access without a grant: the answer names it and does not decide what it gives of an object or a
+  // field. A flow that does not restrict who runs it is run by anyone with the permission (decision record 0247).
+  const { user, ofObject } = report.withoutGrantLookedFor;
+  if (component.type === 'Flow') {
+    const holders = report.withoutGrant.length;
+    lines.push(
+      '',
+      report.restricted === true
+        ? 'The flow restricts who runs it: only a profile or a permission set that grants it lets a user run it. The user permission RunFlow ("Run Flows" in Setup) does not.'
+        : `${
+            report.restricted === null
+              ? 'Whether the flow restricts who runs it is not known. If it does not, the'
+              : 'The flow does not restrict who runs it, so the'
+          } user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant, and so does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ${
+            holders === 0
+              ? 'No profile and no permission set holds RunFlow.'
+              : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} RunFlow:`
+          }`,
+    );
+  }
   if (objectOrField) {
-    const { user, ofObject } = report.withoutGrantLookedFor;
     const looked = [
       user.length > 0 ? `the user permission${user.length === 1 ? '' : 's'} ${user.join(' and ')}` : null,
       ofObject.length > 0 ? `${ofObject.join(' and ')} in a grant of its object` : null,
@@ -2860,22 +2880,22 @@ export function accessLines(report: AccessReport): string[] {
           : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} one of them, and the answer does not decide what ${holders === 1 ? 'it gives' : 'they give'}:`
       }`,
     );
-    if (holders > 0) {
-      lines.push(
-        ...table(
-          ['TYPE', 'NAME', 'HOLDS'],
-          report.withoutGrant.map((one) => [
-            one.type,
-            holderName(one),
-            [...one.userPermissions, ...one.ofObject.map((what) => `${what} of the object`)].join(', '),
-          ]),
-        ),
-        ...groupLines(
-          report.withoutGrant.filter((one) => one.type === 'PermissionSet'),
-          'A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:',
-        ),
-      );
-    }
+  }
+  if (report.withoutGrant.length > 0) {
+    lines.push(
+      ...table(
+        ['TYPE', 'NAME', 'HOLDS'],
+        report.withoutGrant.map((one) => [
+          one.type,
+          holderName(one),
+          [...one.userPermissions, ...one.ofObject.map((what) => `${what} of the object`)].join(', '),
+        ]),
+      ),
+      ...groupLines(
+        report.withoutGrant.filter((one) => one.type === 'PermissionSet'),
+        'A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:',
+      ),
+    );
   }
 
   // The code that reads and writes it, with the sharing of its class and how each statement runs (decision record

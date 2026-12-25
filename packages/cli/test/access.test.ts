@@ -4,7 +4,7 @@
  * The answers themselves are tested in the engine. Here the fixture project is asked through the command line,
  * and what is printed is held against golden files.
  */
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -37,6 +37,7 @@ describe('orglens access', () => {
     ['an object, of which a muting permission set takes something away', 'Invoice__c', 'object'],
     ['a field that only View All Fields of its object gives', 'Tax_Code__c.Rate__c', 'rate'],
     ['a class', 'InvoiceController', 'class'],
+    ['a flow', 'Invoice_Review_Screen', 'flow'],
   ])('prints the answer for %s as its golden file says', async (_what, component, file) => {
     const dir = await fixtureWorkspace();
     const shown = await orglens(dir, ['access', component]);
@@ -114,6 +115,41 @@ describe('orglens access', () => {
     const rows = lines.filter((line) => line.startsWith('ApexClass:'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((line) => !/ (yes|no) +unknown +65\.0 /.test(line))).toEqual([]);
+  });
+
+  it('says for a flow what the user permission RunFlow gives, and lists who holds it', async () => {
+    const dir = await fixtureWorkspace((project) => {
+      const profile = join(project, 'force-app/main/default/profiles/Billing_Clerk.profile-meta.xml');
+      writeFileSync(
+        profile,
+        readFileSync(profile, 'utf8').replace(
+          '</Profile>',
+          '    <userPermissions>\n        <enabled>true</enabled>\n        <name>RunFlow</name>\n    </userPermissions>\n</Profile>',
+        ),
+      );
+    });
+    // No profile and no permission set has an entry for this flow, and the answer does not end there.
+    const { code, stdout } = await orglens(dir, ['access', 'Invoice_Recalculate']);
+    expect(code).toBe(0);
+    expect(stdout.split('\n').slice(4)).toEqual([
+      'No profile and no permission set grants it by an entry of its own.',
+      '',
+      'The flow does not restrict who runs it, so the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant, and so does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds RunFlow:',
+      'TYPE     NAME           HOLDS',
+      'Profile  Billing_Clerk  RunFlow',
+      '',
+    ]);
+    const report = (await orglensJson(dir, ['access', 'Invoice_Recalculate'])).data as AccessReport;
+    const unknown = accessLines({ ...report, restricted: null }).join('\n');
+    expect(unknown).toContain(
+      'Whether the flow restricts who runs it is not known. If it does not, the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant, and so does',
+    );
+    expect(unknown).toContain('1 profile or permission set holds RunFlow:');
+    const none = { user: [], ofObject: [] };
+    const restricted = accessLines({ ...report, restricted: true, withoutGrantLookedFor: none, withoutGrant: [] });
+    expect(restricted.at(-1)).toBe(
+      'The flow restricts who runs it: only a profile or a permission set that grants it lets a user run it. The user permission RunFlow ("Run Flows" in Setup) does not.',
+    );
   });
 
   it('ends with 2 for a name that no component has', async () => {
