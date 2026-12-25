@@ -1,0 +1,303 @@
+# Answer key: pmm (Program Management Module)
+#
+# Notes of the key writer
+#
+# Which addresses were tried, each once, on 2026-12-25, and what came back
+# - https://powerofus.force.com/PMM_Documentation, the user documentation: no connection, the network of the machine
+#   refuses the host (403 from the proxy).
+# - https://github.com/SalesforceFoundation/PMM/wiki: 403, the machine may not read this page.
+# - https://github.com/SalesforceFoundation/PMM/releases: 403, the machine may not read this repository.
+# - https://github.com/SalesforceFoundation/pmm/labels/bug: 403, the machine may not read this page.
+# - https://github.com/SalesforceFoundation/ProductLicenses/blob/master/SFDOBase.md: 403, not this repository either.
+# - The user group on trailhead.salesforce.com, the known issues on trailblazer.salesforce.com and the ideas on
+#   ideas.salesforce.com: no connection, the network refuses the hosts (403 from the proxy).
+# - The addresses of two licences and of one picture in README.md were not tried.
+# So nothing of the user documentation was read. The key rests on README.md, on the product description in
+# metadeploy/labels_en.json, on the labels, help texts and descriptions in force-app, on the names and descriptions of
+# its reports, and on its other files, read by hand.
+#
+# How the processes are cut
+# - The rule, the same as in the keys of the flow set: one process is one goal of a person, or one event that starts the
+#   work, on one kind of main record, which is the record that the work creates or carries. Several places to start with
+#   the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only keep
+#   a copy, a name, a count or a derived value in step are no process.
+# - The path of a variant names the people or queues that the work goes to after its start, in their order. The person
+#   who starts it is not repeated there, and an empty path means that nobody else takes part.
+# - The product calls itself a framework to track, manage and deliver programs, services, and service deliveries. The
+#   list follows that order: a program is planned, clients are enrolled in it, sessions are planned, clients are put on
+#   a schedule, attendance is taken, and services that are given outside a session are recorded.
+# - `source: documentation` means here that a label, a help text or a description that is written for users tells of the
+#   work and what it is for. All six have such a text. Steps, starts and values were read in the files.
+# - Outcomes are the results that matter. Planned and Active of a program, Applied, Waitlisted and Active of a program
+#   engagement, and Waitlisted of a service participant are stations on the way and not listed.
+#
+# Pieces that belong to a listed process and are no process of their own
+# - Services and cohorts are parts of P1. Each has its own list of statuses, with the same values as the program.
+# - The quick action ProgramEngagement__c.Add_to_Program_Cohort puts several clients of a program into a cohort at once.
+#   It is a step of P2.
+# - A new contact can be made inside the window for a new program engagement. Taking in a client is a step of P2.
+# - The page and the tab Attendance hold the component of P5 for printing. A label says that the tab is used for nothing
+#   else. They are not under not_processes, because the component has the same name.
+# - The window serviceDeliveryModal holds the component of P6. It is there for pages that a customer builds. No page of
+#   the project opens it, so it is not a start.
+#
+# What the texts do not say
+# - No role is named beyond "service provider" and "program manager". The project has three permission sets, labelled
+#   "PMM : Deliver", "PMM : Manage" and "PMM : View". `who` names the smallest one that allows the start.
+# - Nothing in force-app moves a program engagement, a program or a participant from one status to the next. People do
+#   it by hand, on a path in the case of the program engagement. The one status that code sets is that of a session,
+#   when its attendance is submitted. An administrator can choose another value than Complete for that.
+# - The help texts speak of a process that fills in dates and names of a program engagement. It lies in unpackaged/, not
+#   in force-app, and only fills in values.
+#
+# What I was unsure of
+# - P1 runs through people on standard pages alone. It is listed because the README and the help texts of the program
+#   (its status, its planned start and end, the people it is for) tell that planning and running programs is what the
+#   product is for.
+# - Setting up a service and running a cohort could be processes of their own, because each has a status.
+# - P3 joins three things: planning a series of sessions, adding sessions to it, and deleting what is left of it. They
+#   could be three. They are one here, because all three have the goal that the right sessions are on the calendar.
+# - P4 could be a part of P3, because the wizard for a new schedule also asks for the participants. It is kept apart: it
+#   has its own record with its own status, its own button, and people may do it who may not make a schedule.
+# - The present and absent clients of P5 are results for each client, and the status is the result for the session. Both
+#   are listed as outcomes.
+# - The main record of P5 is the session, which the work carries from Pending to Complete. The records it creates are
+#   service deliveries, so that object could be named instead.
+# - The three roles of P2 are counted as variants, because the help text calls the role the relationship of the contact
+#   with the program. A benefit for a whole household, with the field Account__c, is a further difference.
+# - `family` is `other` everywhere. An application for a program can be denied, but the project has no approval for it.
+version: 1
+project: pmm
+processes:
+  - id: P1
+    family: other
+    name: Plan and run a program with its services and cohorts
+    source: documentation
+    starts:
+      - who: PMDM_Manage
+        where: New program
+        kind: page
+    main_record: Program__c
+    roles: [PMDM_Manage]
+    outcomes:
+      - name: program completed
+        proof: { object: Program__c, field: Status__c, value: Completed }
+      - name: program canceled
+        proof: { object: Program__c, field: Status__c, value: Canceled }
+    variants:
+      count: 0
+      written_out: []
+  - id: P2
+    family: other
+    name: Enroll a client in a program and follow them to the end
+    source: documentation
+    starts:
+      - who: PMDM_Deliver
+        where: Contact.AddContactToProgram # opens the standard form for a new program engagement
+        kind: button
+      - who: PMDM_Deliver
+        where: Program__c.AddContactToProgram # opens the standard form for a new program engagement
+        kind: button
+      - who: PMDM_Deliver
+        where: newProgramEngagement # a window in the lists of clients of P3, P4 and P6, for a client not enrolled yet
+        kind: component
+      - who: PMDM_Deliver
+        where: New program engagement
+        kind: page
+    main_record: ProgramEngagement__c
+    roles: [PMDM_Deliver, PMDM_Manage]
+    outcomes:
+      - name: client has a place in the program
+        proof: { object: ProgramEngagement__c, field: Stage__c, value: Enrolled }
+      - name: application denied
+        proof: { object: ProgramEngagement__c, field: Stage__c, value: Application Denied }
+      - name: client completed the program
+        proof: { object: ProgramEngagement__c, field: Stage__c, value: Completed }
+      - name: client withdrew
+        proof: { object: ProgramEngagement__c, field: Stage__c, value: Withdrawn }
+    variants:
+      count: 3
+      written_out:
+        - id: P2-V1
+          name: a client who receives services
+          selects: { Role__c: Client }
+          path: []
+        - id: P2-V2
+          name: a volunteer of the program
+          selects: { Role__c: Volunteer }
+          path: []
+        - id: P2-V3
+          name: a service provider of the program
+          selects: { Role__c: Service Provider }
+          path: []
+  - id: P3
+    family: other
+    name: Plan the sessions of a service
+    source: documentation
+    starts:
+      - who: PMDM_Manage
+        where: createServiceSchedule # the button New of a service schedule opens it, a wizard of four steps
+        kind: component
+      - who: PMDM_Manage
+        where: addMoreSessions # quick action ServiceSchedule__c.Add_More_Sessions
+        kind: component
+      - who: PMDM_Manage
+        where: deleteFutureSessions # quick action ServiceSchedule__c.Delete_Future_Sessions
+        kind: component
+    main_record: ServiceSchedule__c
+    roles: [PMDM_Manage]
+    outcomes:
+      - name: sessions planned
+        proof: { object: ServiceSession__c, field: Status__c, value: Pending }
+      - name: series ended early
+        proof: { words: "The service schedule has no session after the date that was chosen." }
+    variants:
+      count: 4
+      written_out:
+        - id: P3-V1
+          name: a single session
+          selects: { Frequency__c: One Time }
+          path: []
+        - id: P3-V2
+          name: a daily series
+          selects: { Frequency__c: Daily }
+          path: []
+        - id: P3-V3
+          name: a weekly series, on chosen days of the week
+          selects: { Frequency__c: Weekly }
+          path: []
+        - id: P3-V4
+          name: a monthly series
+          selects: { Frequency__c: Monthly }
+          path: []
+  - id: P4
+    family: other
+    name: Put clients on the schedule of a service
+    source: documentation
+    starts:
+      - who: PMDM_Deliver
+        where: addMoreParticipants # quick action ServiceSchedule__c.Add_More_Participants
+        kind: component
+      - who: PMDM_Manage
+        where: createServiceSchedule # the third step of the wizard asks for the participants
+        kind: component
+      - who: PMDM_Deliver
+        where: New service participant
+        kind: page
+    main_record: ServiceParticipant__c
+    roles: [PMDM_Deliver, PMDM_Manage]
+    outcomes:
+      - name: client has a place
+        proof: { object: ServiceParticipant__c, field: Status__c, value: Enrolled }
+      - name: client withdrew
+        proof: { object: ServiceParticipant__c, field: Status__c, value: Withdrawn }
+    variants:
+      count: 0
+      written_out: []
+  - id: P5
+    family: other
+    name: Hold a session and track attendance
+    source: documentation
+    starts:
+      - who: PMDM_Deliver
+        where: attendance # on the page of the service session
+        kind: component
+    main_record: ServiceSession__c
+    roles: [PMDM_Deliver, PMDM_Manage]
+    outcomes:
+      - name: attendance taken and session complete
+        proof: { object: ServiceSession__c, field: Status__c, value: Complete }
+      - name: session canceled
+        proof: { object: ServiceSession__c, field: Status__c, value: Canceled }
+      - name: client was present and the service counts as delivered
+        proof: { object: ServiceDelivery__c, field: AttendanceStatus__c, value: Present }
+      - name: client was absent with an excuse
+        proof: { object: ServiceDelivery__c, field: AttendanceStatus__c, value: Excused Absence }
+      - name: client was absent without an excuse
+        proof: { object: ServiceDelivery__c, field: AttendanceStatus__c, value: Unexcused Absence }
+    variants:
+      count: 0
+      written_out: []
+  - id: P6
+    family: other
+    name: Record services that were delivered
+    source: documentation
+    starts:
+      - who: PMDM_Deliver
+        where: bulkServiceDeliveryUI # on the tab Bulk Service Deliveries
+        kind: component
+      - who: PMDM_Deliver
+        where: Contact.CreateServiceDelivery # opens the standard form for a new service delivery
+        kind: button
+      - who: PMDM_Deliver
+        where: ProgramEngagement__c.CreateServiceDelivery # opens the standard form for a new service delivery
+        kind: button
+      - who: PMDM_Deliver
+        where: Service__c.CreateServiceDelivery # opens the standard form for a new service delivery
+        kind: button
+      - who: PMDM_Deliver
+        where: NewServiceDelivery # on the page of a service delivery, opens the standard form for a further one
+        kind: button
+      - who: PMDM_Deliver
+        where: New service delivery
+        kind: page
+    main_record: ServiceDelivery__c
+    roles: [PMDM_Deliver, PMDM_Manage]
+    outcomes:
+      - name: service recorded for the client
+        proof: { words: "A service delivery exists for the client, with the service, the date and the quantity." }
+    variants:
+      count: 2 # for one client, for a group of clients such as a drop-in at a workshop, and no field keeps the choice
+      written_out: []
+not_processes:
+  # Recalculation
+  - what: ServiceDeliveryTrigger
+    why: housekeeping, counts present and absent clients and the last service date again when a service delivery changes
+  - what: ServiceParticipantTrigger
+    why: housekeeping, counts the enrolled participants of a schedule
+  - what: ContactRollupsSchedulable
+    why: housekeeping, a scheduled recalculation of the counts on contacts
+  - what: ProgramEngagementRollupsSchedulable
+    why: housekeeping, a scheduled recalculation of the counts on program engagements
+  - what: ServiceRollupsSchedulable
+    why: housekeeping, a scheduled recalculation of the counts on services
+  - what: ServiceScheduleRollupsSchedulable
+    why: housekeeping, a scheduled recalculation of the counts on service schedules
+  - what: SessionRollupsSchedulable
+    why: housekeeping, a scheduled recalculation of the counts on service sessions
+  - what: ServiceDeliveryRollupsBatch
+    why: housekeeping, the job behind the five scheduled recalculations
+  # A correction
+  - what: deleteServiceDeliveries
+    why: a correction, takes back the attendance that was entered for one session
+  # Lists to read
+  - what: recentSessions
+    why: a list on the home page that leads to a session, the work starts on the page of the session
+  - what: Contacts_with_3_Consecutive_Absences_p3K
+    why: a report on who might need support, the project does not say what is done then
+  - what: Contacts_Absent_for_Last_Svc_Delivery_qwd
+    why: a report on who might need support, the project does not say what is done then
+  - what: Contacts_wo_Recent_Service_Deliveries_2SV
+    why: a report on who might need support, the project does not say what is done then
+  # Technical classes
+  - what: InstallScript
+    why: runs when the package is upgraded, and sends usage figures to its maker
+  - what: TelemetryService
+    why: sends usage figures to the maker of the package
+  - what: TelemetryQueueable
+    why: sends usage figures to the maker of the package
+  # Standard actions that the project has no work for
+  - what: LogACall
+    why: a standard action that Salesforce ships
+  - what: NewCase
+    why: a standard action that Salesforce ships, the project has no work on cases
+  - what: NewContact
+    why: a standard action that Salesforce ships, a client is taken in with P2
+  - what: NewEvent
+    why: a standard action that Salesforce ships
+  - what: NewLead
+    why: a standard action that Salesforce ships, the project has no work on leads
+  - what: NewOpportunity
+    why: a standard action that Salesforce ships, the project has no work on opportunities
+  - what: NewTask
+    why: a standard action that Salesforce ships
