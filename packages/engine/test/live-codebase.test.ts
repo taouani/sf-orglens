@@ -26,16 +26,15 @@ import {
   codebaseNames,
   codebaseOf,
   codebaseProject,
-  codebaseWords,
   crossCheckCodebase,
   cutLines,
-  definitionLine,
   doubtLines,
   notAsWrittenLines,
   type Codebase,
 } from './live/deploy-codebase.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
 import { createScratchOrg, removeScratchOrg, signupCode, type ScratchOrgs } from './live/scratch-org.ts';
+import { definitionLine, projectWords } from './live/scratch-project.ts';
 
 const HUB_ID = '00Dxx0000000002EAA';
 const SCRATCH_ID = '00Dxx0000000003EAA';
@@ -783,7 +782,7 @@ describe('the words a codebase may be named by', () => {
       Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), Buffer.from(' gamma ')]),
     );
     writeFileSync(join(folder, 'src', 'empty.bin'), Buffer.from([0, 0x64, 0x65, 0x6c, 0x74, 0x61]));
-    const words = codebaseWords({ name: 'made-up', folder, commit: '', paths: ['src'] });
+    const words = projectWords({ folder, paths: ['src'] });
     expect([...words].sort()).toEqual(['alpha', 'beta_2', 'bin', 'empty', 'logo', 'png', 'readme', 'src', 'txt']);
   });
 });

@@ -11,7 +11,8 @@
  * for the org, 20 for the deploy and 30 for the snapshot, and logs in to the Dev Hub again for the delete, as the
  * session of the first login can have expired. If the tool is stopped from outside, the org ends with its day.
  *
- * The scratch org is created, logged in to and deleted as `scratch-org.ts` says: with the key of the Dev Hub, by the
+ * What the step shares with that of the reference app of the process trial is in `scratch-project.ts`. The scratch org
+ * is created, logged in to and deleted as `scratch-org.ts` says: with the key of the Dev Hub, by the
  * Salesforce library as the Salesforce CLI creates one, with the app of Salesforce for the signup (decision record
  * 0181). The library keeps its login of the scratch org in a home folder of the tool's own, which is deleted at the
  * end, and the snapshot logs in with it. Record 0182 lists what the library asks the two orgs on the way.
@@ -33,16 +34,10 @@
  *   node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import type { SourceComponent } from '@salesforce/source-deploy-retrieve';
-import JSZip from 'jszip';
 import { workspacePaths } from '../../src/api/layout.ts';
-import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
-import type { CoverageReport } from '../../src/api/snapshot.ts';
-import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey } from '../../src/core/keys.ts';
-import { loadSourceLibrary } from '../../src/sources/library.ts';
 import type { DependencyCut, DependencyRow, FlowVersionIds, NotAsWritten } from '../../src/sources/dependency-api.ts';
 import {
   readDependencyReading,
@@ -58,27 +53,22 @@ import { deploy, failureLinesOf, type Known, type Place } from './deploy-fixture
 import { asStep } from './own-output.ts';
 import type { PublicLog } from './public-log.ts';
 import { crossCheckLines, missedOutsideLines, type Named } from './read-org.ts';
+import { isObject, onScratchOrg, plural, type Json, type OnScratchOrg, type ScratchOrgOptions } from './scratch-org.ts';
 import {
-  isObject,
-  onScratchOrg,
-  plural,
-  SCRATCH_NAME,
-  until,
-  type Json,
-  type ScratchOrgOptions,
-} from './scratch-org.ts';
+  definitionLine,
+  missingLines,
+  plainPath,
+  projectWords,
+  projectZip,
+  scratchSnapshot,
+  withinSnapshotTime,
+  WORD,
+  type ProjectComponent,
+} from './scratch-project.ts';
 import { failureLines } from './test-org.ts';
 
 /** The codebases this step deploys, as `fixtures/corpora.toml` names them (decision record 0147). */
 export const CODEBASES: readonly string[] = ['apex-recipes', 'nebula-logger'];
-
-/** How many components that did not come back are named at most. */
-const MISSING_SHOWN = 20;
-/**
- * How long the snapshot of the scratch org is waited for, so that the org is deleted before the workflow stops the step:
- * the step has 90 minutes, of which the creation and the deploy take 20 each at most.
- */
-const SNAPSHOT_MS = 30 * 60_000;
 
 /** A codebase as the step reads it. */
 export interface Codebase {
@@ -96,13 +86,6 @@ export function codebaseOf(name: string): Codebase | undefined {
   if (!CODEBASES.includes(name) || corpus === undefined) return undefined;
   return { name, folder: join(root, '.corpora', name), commit: corpus.commit, paths: corpus.paths };
 }
-
-/** A path of a project file, as it is compared: forward slashes, without `./` before it or `/` after it. */
-const plainPath = (path: string): string =>
-  path
-    .replace(/\\/g, '/')
-    .replace(/^(?:\.\/)+/, '')
-    .replace(/\/+$/, '');
 
 /** What the step takes from the project file of a codebase: its API version and the file of its scratch org definition. */
 export interface CodebaseProject {
@@ -149,23 +132,6 @@ export function codebaseProject(codebase: Codebase): CodebaseProject {
   };
 }
 
-/** What a definition of a scratch org asks for, in words that are its own keys and numbers. */
-export function definitionLine(log: PublicLog, project: CodebaseProject): string {
-  const { definition } = project;
-  const edition = log.name(definition['edition']);
-  const features = Array.isArray(definition['features'])
-    ? definition['features'].length
-    : typeof definition['features'] === 'string'
-      ? definition['features'].split(/[;,]/).filter((one) => one.trim() !== '').length
-      : 0;
-  const settings = isObject(definition['settings']) ? Object.keys(definition['settings']).length : 0;
-  return (
-    `The definition of its scratch org, ${project.definitionFile}, asks for the edition ${edition ?? '(not shown)'}, ` +
-    `${plural(features, 'feature', 'features')} and settings of ${plural(settings, 'kind', 'kinds')}` +
-    `${definition['hasSampleData'] === true ? ', with the sample data of Salesforce' : ''}.`
-  );
-}
-
 /** The commit the folder of a codebase is at, and whether a file of it differs from that commit. */
 function checkout(folder: string): { readonly commit: string | null; readonly clean: boolean } {
   // Git is started without the variables of a repository it may run for, as the script that fetched the codebase does,
@@ -178,35 +144,6 @@ function checkout(folder: string): { readonly commit: string | null; readonly cl
   const head = git('rev-parse', 'HEAD');
   const status = git('status', '--porcelain');
   return { commit: head.ok ? head.out : null, clean: status.ok && status.out === '' };
-}
-
-const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
-
-/**
- * Every word of the paths and the files of the folders of a codebase that are deployed, in lower case. A file that is
- * no text, such as an image, gives the words of its path only.
- */
-export function codebaseWords(codebase: Codebase): Set<string> {
-  const words = new Set<string>();
-  const text = new TextDecoder('utf-8', { fatal: true });
-  const walk = (dir: string, prefix: string): void => {
-    for (const name of readdirSync(dir).sort()) {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path, `${prefix}${name}/`);
-      else {
-        let content = '';
-        try {
-          const read = text.decode(readFileSync(path));
-          if (!read.includes('\0')) content = read;
-        } catch {
-          // Not a text.
-        }
-        for (const [word] of `${prefix}${name} ${content}`.matchAll(WORD)) words.add(word.toLowerCase());
-      }
-    }
-  };
-  for (const path of codebase.paths) walk(join(codebase.folder, path), `${plainPath(path)}/`);
-  return words;
 }
 
 /** The most components of the codebase that the lines of what may be missing name. */
@@ -371,83 +308,6 @@ export function codebaseNames(log: PublicLog, words: ReadonlySet<string>, codeba
   };
 }
 
-/** The codebase in the form the Metadata API takes, and what it holds. */
-async function codebaseZip(
-  codebase: Codebase,
-  apiVersion: string | null,
-): Promise<{
-  zip: Buffer;
-  entries: Set<string>;
-  files: number;
-  components: { type: string; fullName: string }[];
-}> {
-  const { ComponentSet, MetadataConverter } = await loadSourceLibrary();
-  const set = ComponentSet.fromSource({ fsPaths: codebase.paths.map((path) => join(codebase.folder, path)) });
-  if (apiVersion !== null) {
-    set.apiVersion = apiVersion;
-    set.sourceApiVersion = apiVersion;
-  }
-  // Each component with the parts it holds in files of their own, such as the fields of an object, which the org lists
-  // on their own.
-  const components: { type: string; fullName: string }[] = [];
-  const add = (one: SourceComponent): void => {
-    components.push({ type: one.type.name, fullName: one.fullName });
-    for (const child of one.getChildren()) add(child);
-  };
-  for (const one of set.getSourceComponents()) add(one);
-  components.sort((a, b) => (`${a.type}:${a.fullName}` < `${b.type}:${b.fullName}` ? -1 : 1));
-  const converted = await new MetadataConverter().convert(set, 'metadata', { type: 'zip' });
-  if (converted.zipBuffer === undefined) throw new Error('The codebase could not be converted.');
-  const archive = await JSZip.loadAsync(converted.zipBuffer);
-  return {
-    zip: converted.zipBuffer,
-    entries: new Set(Object.keys(archive.files)),
-    files: Object.values(archive.files).filter((one) => !one.dir).length,
-    components,
-  };
-}
-
-/** The components of the codebase that the snapshot lacks: those the org did not list, and those it did not hand out. */
-function missingLines(
-  log: PublicLog,
-  databaseFile: string,
-  snapshotId: number,
-  components: readonly { type: string; fullName: string }[],
-  codebase: string,
-): { lines: string[]; missing: number } {
-  const store = openStore({ path: databaseFile, readOnly: true });
-  try {
-    const states = components.map((component) => {
-      const row = store.get(
-        'SELECT listed, retrieved FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?',
-        snapshotId,
-        component.type,
-        component.fullName,
-      );
-      return {
-        component,
-        listed: Number(row?.['listed'] ?? 0) === 1,
-        retrieved: Number(row?.['retrieved'] ?? 0) === 1,
-      };
-    });
-    const missing = states.filter((one) => !one.listed || !one.retrieved);
-    const lines = [
-      `Components of the codebase ${codebase}: ${String(components.length)}. Listed by the scratch org: ${String(states.filter((one) => one.listed).length)}. Retrieved: ${String(states.filter((one) => one.retrieved).length)}.`,
-    ];
-    for (const { component, listed, retrieved } of missing.slice(0, MISSING_SHOWN)) {
-      // A name of the codebase, as the project files of the codebase write it.
-      const name = log.clean(component.fullName) ? component.fullName : '(a name that is not shown)';
-      lines.push(
-        `- ${log.name(component.type) ?? '(a type that is not shown)'} ${name}: ${listed ? 'listed' : 'not listed'}, ${retrieved ? 'retrieved' : 'not retrieved'}`,
-      );
-    }
-    if (missing.length > MISSING_SHOWN) lines.push(`- and ${String(missing.length - MISSING_SHOWN)} more components.`);
-    return { lines, missing: missing.length };
-  } finally {
-    store.close();
-  }
-}
-
 /**
  * Deploys a codebase to a scratch org of its own, cross-checks a snapshot of it and deletes it. `codebase` and
  * `scratchOrgs` stand in for the pinned codebase and the Dev Hub in a test.
@@ -488,15 +348,15 @@ export async function crossCheckCodebase(
     return;
   }
   let project: CodebaseProject;
-  let sent: Awaited<ReturnType<typeof codebaseZip>>;
+  let sent: Awaited<ReturnType<typeof projectZip>>;
   try {
     project = codebaseProject(codebase);
-    sent = await codebaseZip(codebase, project.apiVersion);
+    sent = await projectZip(codebase, project.apiVersion);
   } catch (error) {
     log.fail(failureLines(log, `${what} was not sent, because it could not be read`, error));
     return;
   }
-  const words = codebaseWords(codebase);
+  const words = projectWords(codebase);
   const named = codebaseNames(log, words, codebase.name);
   const place: Place = {
     project: what,
@@ -517,89 +377,33 @@ export async function crossCheckCodebase(
   );
   log.say(definitionLine(log, project));
 
-  await onScratchOrg(
-    log,
-    `${what} was not deployed`,
-    project.definition,
-    project.apiVersion,
-    options,
-    async ({ scratch, username, env, work, after, abandon }) => {
-      const outcome = await deploy(log, scratch.connection.metadata, sent.zip, what, known, options);
-      if (outcome === undefined) return;
-      if (!outcome.succeeded) {
-        log.fail([...outcome.lines, ...failureLinesOf(log, outcome.failures, known)]);
-        return;
-      }
-      for (const line of outcome.lines) log.say(line);
-      log.say(`${after()}: ${what} is in the scratch org. No Apex test was run.`);
+  await onScratchOrg(log, `${what} was not deployed`, project.definition, project.apiVersion, options, async (org) => {
+    const { scratch, after, abandon } = org;
+    const outcome = await deploy(log, scratch.connection.metadata, sent.zip, what, known, options);
+    if (outcome === undefined) return;
+    if (!outcome.succeeded) {
+      log.fail([...outcome.lines, ...failureLinesOf(log, outcome.failures, known)]);
+      return;
+    }
+    for (const line of outcome.lines) log.say(line);
+    log.say(`${after()}: ${what} is in the scratch org. No Apex test was run.`);
 
-      const snapshotMs = options.snapshotMs ?? SNAPSHOT_MS;
-      let listening = true;
-      const snapshot = snapshotLines(
-        until(log, () => listening),
-        codebase.name,
-        work,
-        env,
-        username,
-        sent.components,
-        named,
-        after,
-      );
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<'late'>((resolve) => {
-        timer = setTimeout(() => {
-          resolve('late');
-        }, snapshotMs);
-      });
-      try {
-        if ((await Promise.race([snapshot, late])) === 'late') {
-          // It goes on until the org is deleted, says nothing more, and is waited for a little after that, before its
-          // folder goes.
-          listening = false;
-          abandon(snapshot.catch(() => undefined));
-          log.fail([
-            `The snapshot of the scratch org did not end within ${String(Math.round(snapshotMs / 60_000))} minutes. It was not waited for, so that the org is deleted before the step is stopped.`,
-          ]);
-        }
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-  );
+    await withinSnapshotTime(log, abandon, options.snapshotMs, (listened) =>
+      snapshotLines(listened, codebase.name, org, sent.components, named),
+    );
+  });
 }
 
 /** Takes the snapshot of the scratch org and says what came of it, as the step "read" says it of the test org. */
 async function snapshotLines(
   log: PublicLog,
   codebase: string,
-  work: string,
-  env: Readonly<Record<string, string | undefined>>,
-  username: string,
-  components: readonly { type: string; fullName: string }[],
+  org: OnScratchOrg,
+  components: readonly ProjectComponent[],
   named: Named,
-  after: () => string,
 ): Promise<void> {
-  writeFileSync(join(work, 'orglens.toml'), `schema_version = 1\n\n[sources.${SCRATCH_NAME}]\nkind = "org"\n`);
-  const onProgress = (event: SnapshotProgress): void => {
-    if (event.step === 'planned') {
-      log.say(
-        `${after()}: the scratch org lists ${plural(event.components, 'component', 'components')}. They are retrieved in ${plural(event.chunks, 'chunk', 'chunks')}.`,
-      );
-    } else if (event.step === 'cross-checking' && event.requests === 0) {
-      log.say(`${after()}: the Dependency API is asked.`);
-    } else if (event.step === 'analysing') {
-      log.say(`${after()}: the snapshot is analysed.`);
-    }
-  };
-  let report: CoverageReport;
-  try {
-    const workspace = await openWorkspace({ root: work, env });
-    await workspace.sources.link(SCRATCH_NAME, username);
-    report = await workspace.snapshot(SCRATCH_NAME, { onProgress });
-  } catch (error) {
-    log.fail(failureLines(log, 'The snapshot of the scratch org did not end', error));
-    return;
-  }
+  const report = await scratchSnapshot(log, org);
+  if (report === undefined) return;
   const { snapshot } = report;
   const issues = new Map<string, number>();
   for (const issue of report.issues) {
@@ -608,11 +412,11 @@ async function snapshotLines(
   }
   log.say('');
   log.say(
-    `${after()}: the snapshot of the scratch org is ${log.name(snapshot.status) ?? 'in a state that is not shown'}. ` +
+    `${org.after()}: the snapshot of the scratch org is ${log.name(snapshot.status) ?? 'in a state that is not shown'}. ` +
       `Its analysis has ${plural(issues.get('error') ?? 0, 'error', 'errors')} and ${plural(issues.get('warning') ?? 0, 'warning', 'warnings')}.`,
   );
-  const databaseFile = workspacePaths(work).databaseFile;
-  const whole = missingLines(log, databaseFile, snapshot.id, components, codebase);
+  const databaseFile = workspacePaths(org.work).databaseFile;
+  const whole = missingLines(log, databaseFile, snapshot.id, components, `the codebase ${codebase}`);
   for (const line of whole.lines) log.say(line);
 
   const store = openStore({ path: databaseFile, readOnly: true });
