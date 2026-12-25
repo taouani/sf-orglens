@@ -169,7 +169,8 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
 
   const found = new Map<string, FoundOutcome>();
   for (const set of sets) {
-    const { act, tier } = set.taken;
+    const { act } = set.taken;
+    const tier = weakest(set.taken.tier, set.write.tier ?? 'confirmed');
     // A field that is emptied is in no state.
     if (set.value.is === 'empty') continue;
     const value = set.value.is === 'literal' ? set.value.text : null;

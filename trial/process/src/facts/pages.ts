@@ -11,6 +11,7 @@ import { foldName, type ComponentKey } from '../../../../packages/engine/src/cor
 import type { ConfidenceTier, Reference } from '../../../../packages/engine/src/core/references.ts';
 import { readStrings } from '../../../../packages/engine/src/extraction/javascript.ts';
 import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/extraction/markup.ts';
+import type { XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
 import { keyOf, type Place } from './model.ts';
@@ -172,6 +173,24 @@ function indexOf(text: string, line: number, column: number): number {
   return start + column - 1;
 }
 
+/** The elements by which a Lightning page and a tab name what they open. No reference of the analysis says it. */
+const OPENS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  FlexiPage: { componentName: ['AuraDefinitionBundle', 'LightningComponentBundle'] },
+  CustomTab: {
+    auraComponent: ['AuraDefinitionBundle'],
+    lwcComponent: ['LightningComponentBundle'],
+    page: ['ApexPage'],
+  },
+};
+
+/** The names of pages and components in an element and everything below it, each with the types it can be of. */
+function openedIn(element: XmlElement, names: Readonly<Record<string, readonly string[]>>): ComponentKey[] {
+  // A component of the project stands alone or with `c:`, and one of Salesforce or of a package with its namespace.
+  const [, name] = /^(?:c:)?(\w+)$/i.exec(element.text?.value.trim() ?? '') ?? [];
+  const own = name === undefined ? [] : (names[element.local] ?? []).flatMap((type) => keyOf(type, name) ?? []);
+  return [...own, ...element.children.flatMap((one) => openedIn(one, names))];
+}
+
 /**
  * Reads every page and component of the snapshot. `supertypes` are the classes that a class extends, as `readApex`
  * found them: an action of a page can be a method of a class that its controller extends.
@@ -244,6 +263,13 @@ export function readScreens(
         { to, line: location?.line ?? 1, column: location?.column ?? 1 },
       ]);
     } else if (isPage(from) && via === 'attribute' && toType === 'CustomObject') holder.object ??= to;
+  }
+
+  for (const component of components.values()) {
+    const names = OPENS[typeOf(component.key)];
+    if (names === undefined) continue;
+    for (const key of files.read(component, ({ element }) => openedIn(element, names)) ?? [])
+      own.get(key)?.openedBy.add(component.key);
   }
 
   /** The method that a page means by the name of an action: of an extension first, as Visualforce takes it. */

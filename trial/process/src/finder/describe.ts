@@ -238,7 +238,11 @@ function listedProcess(
     }),
     // What starts in Apex rests on code of which no condition is read, whatever links follow.
     // What the chain only comes by does not make it less sure.
-    tier: weakest(...linksOf(process, rowsOf, false).map(({ tier }) => tier), startsInApex ? 'probable' : 'confirmed'),
+    tier: weakest(
+      ...linksOf(process, rowsOf, false).map(({ tier }) => tier),
+      startsInApex ? 'probable' : 'confirmed',
+      process.tier,
+    ),
     evidence: evidence.places,
     links,
     unknowns: unknownsOf(parts, facts),

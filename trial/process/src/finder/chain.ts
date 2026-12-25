@@ -172,10 +172,11 @@ export class Walker {
 
   /**
    * The chain that starts with everything some pieces do. It is walked once: the groups are put together again each time
-   * an approval process turns out to be a start, and most of them stay as they were.
+   * an approval process turns out to be a start, and most of them stay as they were. `atMost` is how sure it is that
+   * the pieces are starts.
    */
-  from(starts: readonly Piece[]): Chain {
-    const name = starts
+  from(starts: readonly Piece[], atMost: ConfidenceTier = 'confirmed'): Chain {
+    const numbers = starts
       .map((piece) => {
         // Two pieces can have one key, as those of a class that is both open to a caller and scheduled.
         const number = this.#numbers.get(piece) ?? this.#counted++;
@@ -183,8 +184,9 @@ export class Walker {
         return number;
       })
       .join();
+    const name = `${numbers} ${atMost}`;
     let chain = this.#chains.get(name);
-    if (chain === undefined) this.#chains.set(name, (chain = this.#chainFrom(starts)));
+    if (chain === undefined) this.#chains.set(name, (chain = this.#chainFrom(starts, atMost)));
     return chain;
   }
 
@@ -192,26 +194,26 @@ export class Walker {
    * A record that the chain submits for approval is submitted by nobody else, so a step of a user into the same approval
    * process is left out where the chain gets there without it.
    */
-  #chainFrom(starts: readonly Piece[]): Chain {
+  #chainFrom(starts: readonly Piece[], atMost: ConfidenceTier): Chain {
     const submitted = (chain: Chain, among: (key: ComponentKey) => boolean): ReadonlySet<ComponentKey> =>
       new Set(chain.links.flatMap(({ kind, to }) => (kind === 'flow-to-approval-process' && among(to) ? [to] : [])));
-    let chain = this.#walk(starts, new Set());
+    let chain = this.#walk(starts, atMost, new Set());
     const { links } = chain;
     const isTwice = (key: ComponentKey): boolean =>
       links.some(({ kind, to }) => kind === 'step-left-to-a-user' && to === key);
     for (let without = submitted(chain, isTwice); without.size > 0;) {
-      chain = this.#walk(starts, without);
+      chain = this.#walk(starts, atMost, without);
       const left = submitted(chain, (key) => without.has(key));
       if (left.size === without.size) break;
       // The chain submits it only behind the step of the user, so that step stays.
       without = left;
-      if (left.size === 0) chain = this.#walk(starts, left);
+      if (left.size === 0) chain = this.#walk(starts, atMost, left);
     }
     return chain;
   }
 
   /** `without`: the approval processes that no user puts a record into. */
-  #walk(starts: readonly Piece[], without: ReadonlySet<ComponentKey>): Chain {
+  #walk(starts: readonly Piece[], atMost: ConfidenceTier, without: ReadonlySet<ComponentKey>): Chain {
     const visits = new Map<ComponentKey, OpenVisit>();
     const links = new Map<string, OpenLink>();
     let next = new Map<Act, OpenVisit>();
@@ -222,7 +224,7 @@ export class Walker {
     for (const piece of starts) {
       const visit: OpenVisit = { piece, depth: 0, acts: new Map(), carried: NOTHING_KNOWN };
       visits.set(piece.key, visit);
-      for (const act of piece.acts) take(visit, act, 0, act.tier, false);
+      for (const act of piece.acts) take(visit, act, 0, weakest(act.tier, atMost), false);
     }
     for (let depth = 1; depth <= MOST_LINKS && next.size > 0; depth++) {
       // A round goes on from what the round before reached, so that no order among the acts of one round matters.

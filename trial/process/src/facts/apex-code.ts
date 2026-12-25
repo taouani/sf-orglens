@@ -648,7 +648,8 @@ class MemberReader {
     for (const one of this.#submitted) {
       const record = one.kind === 'dot' && foldName(one.name.text) === 'id' ? one.target : one;
       const held = record.kind === 'index' ? record.target : record;
-      const ofTrigger = held.kind === 'dot' && isNamed(held.target, 'trigger');
+      const origins = this.#resolved(this.#originsOf(held));
+      const ofTrigger = origins.size === 1 && origins.has('trigger');
       const type = this.#typeOf(held);
       // The type of the elements says what a record of a list is.
       const named = type?.args.at(-1) ?? type;

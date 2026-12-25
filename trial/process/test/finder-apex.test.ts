@@ -303,7 +303,7 @@ describe('a project with Apex in the forms that projects use', () => {
       ['ApexClass:waivermail>CustomObject:waiver__c', ['api']],
       ['ApexClass:waiverroute>CustomObject:waiver_note__c', ['api']],
       ['CustomField:waiver__c.waiver_stage__c', ['schedule']],
-      ['Flow:waiver_intake>CustomObject:waiver__c', ['screen-flow']],
+      ['Flow:waiver_intake>CustomObject:waiver_log__c', ['screen-flow']],
     ]);
     // Both triggers and the flow that goes on behind them are later steps of what a person starts.
     expect(report.coverage).toMatchObject({ triggers: { listed: 2, of: 2 }, activeFlows: { listed: 3, of: 3 } });
@@ -360,12 +360,13 @@ describe('a project with Apex in the forms that projects use', () => {
     ]);
   });
 
-  it('does not take the main record from a helper that many starts share', () => {
-    // The method updates waivers and the log creates a record. The log is shared by every start.
-    expect(startingAt(report, 'Waiver_Intake').mainRecord).toBe('Waiver__c');
-    // Neither object has a state field, and the log is written last.
+  it('takes the main record from what a start creates, and from shared code only where nothing else decides', () => {
+    // The method updates waivers and the log creates a record, so the rule of the plan takes the log.
+    expect(startingAt(report, 'Waiver_Intake').mainRecord).toBe('Waiver_Log__c');
+    // This one creates both, and the waiver has a state.
+    expect(startingAt(report, 'WaiverInbox').mainRecord).toBe('Waiver__c');
+    // Neither object has a state field, and the log is written last. Every start shares its code.
     expect(startingAt(report, 'WaiverRoute').mainRecord).toBe('Waiver_Note__c');
-    expect(report.processes.map(({ mainRecord }) => mainRecord)).not.toContain('Waiver_Log__c');
   });
 
   it('starts a process at a class that a caller outside the org can call, with the name of the class', () => {

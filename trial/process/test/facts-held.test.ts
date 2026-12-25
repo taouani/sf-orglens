@@ -246,6 +246,27 @@ const FILES = {
     initialSubmissionActions: updates('Note_Lodged', 'Note_By_Formula'),
     finalRejectionActions: updates('Note_Withdrawn'),
   }),
+  // A record that does not meet the condition of a step ends there: with a no at the first, with a yes at the second.
+  [onSteps('Round_Four')]: process(4, {
+    ...enters('Dispute_Status__c', 'Settled'),
+    initialSubmissionActions: updates('Note_Lodged'),
+    approvalStep: [
+      answers('Lead_Answers', {
+        ...enters(NOTE, 'Hardship'),
+        ifCriteriaNotMet: 'RejectRecord',
+        approvalActions: updates('Note_Upheld'),
+        rejectionActions: updates('Note_Dismissed'),
+      }),
+      answers('Controller_Answers', {
+        ...enters(NOTE, 'Goodwill'),
+        ifCriteriaNotMet: 'ApproveRecord',
+        approvalActions: updates('Note_Overruled'),
+        rejectionActions: updates('Note_Dismissed'),
+      }),
+    ],
+    finalApprovalActions: updates('Note_Withdrawn'),
+    finalRejectionActions: updates('Note_Withdrawn'),
+  }),
   'workflows/Dispute__c.workflow-meta.xml': xml('Workflow', {
     fieldUpdates: [
       ...['Lodged', 'Upheld', 'Dismissed', 'Overruled', 'Withdrawn'].map((value) =>
@@ -348,6 +369,9 @@ describe('an approval process', () => {
     expect(heldAt('recall')).toEqual([['Lodged', 'Upheld', 'Overruled']]);
     // Without a step, nothing was set but at the submit.
     expect(heldAt('reject', 'round_two')).toEqual([['Lodged']]);
+    // A record that no step takes is rejected or approved with what it holds then.
+    expect(heldAt('reject', 'round_four')).toEqual([['Lodged', 'Dismissed']]);
+    expect(heldAt('approve', 'round_four')).toEqual([['Overruled', 'Upheld']]);
     // What a formula gives is not known, and takes the place of what was.
     expect(heldAt('reject', 'round_three')).toEqual([undefined]);
   });

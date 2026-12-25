@@ -142,6 +142,8 @@ export interface FlowStep {
    */
   readonly record: { readonly name: string; readonly is: Hands | null } | null;
   readonly action: FlowAction | null;
+  /** The resources that get something the step gives back, each with the name it has there. */
+  readonly fills: readonly { readonly name: string | null; readonly to: string }[];
   readonly asks: readonly ScreenField[];
   readonly stageSteps: readonly FlowStageStep[];
   readonly targets: readonly Target[];
@@ -1463,6 +1465,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
         rowsOf: foldNameOf(walk.rowsOf(step.name)?.of.name),
         record: recordOf(step),
         action: step.action === null ? null : actionOf(step.action, held),
+        fills: step.outputs.map(({ name, to }) => ({ name, to })),
         asks: step.asks,
         stageSteps: step.stageSteps.map((one) => ({
           name: one.name,

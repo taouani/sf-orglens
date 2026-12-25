@@ -338,6 +338,75 @@ const FIELDS: Record<string, string> = {
     `        Waiver__c one = new Waiver__c(Id = recordId);
         merge one recordId;`,
   ),
+  // Records that the caller hands over, of which nobody says the object or a field.
+  ...cls(
+    'WaiverQuiet',
+    'public class WaiverQuiet { @AuraEnabled public static void keep(List<SObject> all) { update all; } }',
+  ),
+  // What runs once the class is used, and once an instance is made.
+  ...start(
+    'WaiverStatic',
+    '        WaiverHeld held = new WaiverHeld();',
+    "static { insert new Waiver__c(Waiver_Stage__c = 'Lodged'); }",
+  ),
+  ...cls(
+    'WaiverHeld',
+    `public class WaiverHeld extends WaiverMiddle {
+    private Integer count = keep();
+    private Integer keep() { insert new Dispute__c(Dispute_Status__c = 'Lodged'); return 1; }
+}`,
+  ),
+  ...cls(
+    'WaiverMiddle',
+    `public virtual class WaiverMiddle {
+    { insert new Dispute__c(Dispute_Status__c = 'Settled'); }
+}`,
+  ),
+  // A job that comes from somewhere else, whose class has its method from the class above it.
+  ...cls(
+    'WaiverRoot',
+    `public abstract class WaiverRoot implements Queueable {
+    public void execute(QueueableContext context) { this.work(); }
+    protected abstract void work();
+}`,
+  ),
+  ...cls(
+    'WaiverEnd',
+    `public class WaiverEnd extends WaiverRoot {
+    protected override void work() { insert new Waiver__c(Waiver_Stage__c = 'Withdrawn'); }
+}`,
+  ),
+  ...start(
+    'WaiverTable',
+    '        WaiverEnd job = jobs.get(note);\n        System.enqueueJob(job);',
+    'private static Map<String, WaiverEnd> jobs;',
+  ),
+  // A trigger that runs after the save sets a field too late, and one that is turned off does nothing.
+  ...trigger(
+    'Waiver_Root',
+    `trigger Waiver_Root on Waiver__c (after insert) {
+    for (Waiver__c one : Trigger.new) { one.Waiver_Stage__c = 'Upheld'; }
+}`,
+  ),
+  ...trigger(
+    'Waiver_End',
+    'trigger Waiver_End on Waiver__c (before insert) { Trigger.new[0].Step_Answer__c = null; }',
+    'Inactive',
+  ),
+  ...cls(
+    'WaiverSkips',
+    `public class WaiverSkips {
+    @AuraEnabled
+    public static void go(Id recordId, String note) {
+        Waiver__c one = new Waiver__c(Id = recordId);
+        Approval.ProcessSubmitRequest request = new Approval.ProcessSubmitRequest();
+        request.setObjectId(one.Id);
+        request.setProcessDefinitionNameOrId('Waiver_Desk');
+        request.setSkipEntryCriteria(true);
+        Approval.process(request);
+    }
+}`,
+  ),
   ...start('WaiverUpsert', "        upsert new Waiver__c(Waiver_Stage__c = 'Lodged');"),
   ...start(
     'WaiverSubmits',
@@ -431,6 +500,38 @@ describe('the save that a field goes with', () => {
     expect(countOf(made.facts, 'Apex.ProcessWorkitemRequest')).toBe(1);
     const finish = key('ApexClass:waiverrunner#method:finish(database.batchablecontext)');
     expect(savesOf(reachFrom(made.facts.apex, finish))).toEqual(['waiver__c update later: Waiver_Stage__c=Withdrawn']);
+  });
+
+  it('is kept without a field where it says no object and nothing is set', () => {
+    const reach = reachFrom(made.facts.apex, key('ApexClass:waiverquiet#method:keep(list<sobject>)'));
+    expect(savesOf(reach)).toEqual(['no object update: ']);
+  });
+
+  it('is also one that an initialiser makes, of the class itself, of one that is made and of one above that', () => {
+    expect(saves('WaiverStatic')).toEqual([
+      'dispute__c create: Dispute_Status__c=Lodged',
+      'dispute__c create: Dispute_Status__c=Settled',
+      'waiver__c create: Waiver_Stage__c=Lodged',
+    ]);
+  });
+
+  it('is that of the class of a job that is handed on, though nothing on the way makes it', () => {
+    expect(saves('WaiverTable')).toEqual(['waiver__c create later: Waiver_Stage__c=Withdrawn']);
+  });
+
+  it('is the one that is going on only where the trigger runs before it', () => {
+    const reach = reachFrom(made.facts.apex, key('ApexTrigger:waiver_root'));
+    expect([reach.effects, reach.unstored.map(({ path }) => path)]).toEqual([[], ['Waiver_Stage__c']]);
+    // One that is turned off is no start.
+    expect(startsOf(made.facts.apex).flatMap(({ member, by }) => (by === 'trigger' ? [member] : []))).toEqual([
+      'ApexTrigger:waiver_root',
+    ]);
+  });
+
+  it('knows which approval process the code submits to, and whether it skips the entry criteria', () => {
+    expect(goOf(made.facts, 'WaiverSkips').submits).toMatchObject([
+      { object: 'CustomObject:waiver__c', process: 'Waiver_Desk', skipsCriteria: true, ofTrigger: false },
+    ]);
   });
 
   it('does not rest on the order of the stored calls', () => {

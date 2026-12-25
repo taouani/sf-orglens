@@ -511,7 +511,7 @@ export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
         const placeAt = (line: number): Place => ({ component: key, path, line });
         const ownObject = triggers.find(({ component }) => component === key)?.object ?? null;
         const submits = (said?.submits ?? []).map((one): ApexSubmit => {
-          const object = one.ofTrigger ? ownObject : objectOf(one.type);
+          const object = (one.ofTrigger ? ownObject : null) ?? objectOf(one.type);
           if (object === null && !one.ofTrigger)
             files.count('element-not-read', 'Apex.submit of no known object', key, path, one.at.line);
           const { ofTrigger, process, skipsCriteria } = one;

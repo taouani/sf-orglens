@@ -679,18 +679,27 @@ export class Pieces {
           createdAs.set(foldName(one.name), `created ${frame.prefix}${foldName(one.name)}`);
         if (one.record !== null && made !== null && made !== 'record' && 'created' in made)
           createdAs.set(one.record.name, `created ${frame.prefix}${made.created}`);
+        // A subflow gives a record it created back, or its id, in a variable of its own and in those the caller fills.
+        for (const [out, { is }] of this.#called(one.action)?.leaves.outputs ?? []) {
+          if (is === null || is === 'record' || !('created' in is)) continue;
+          const words = `created ${frame.prefix}${foldName(one.name)}>${is.created}`;
+          createdAs.set(`${foldName(one.name)}.${out}`, words);
+          for (const { name, to } of one.fills) if (foldName(name ?? '') === out) createdAs.set(foldName(to), words);
+        }
       }
-      /** The records created before whose ids an effect writes: `Create_It`, `created.Id`, or what a caller handed over. */
+      /**
+       * The records created before whose ids an effect writes: `Create_It`, `created.Id`, `Subflow.newId`, or what a
+       * caller handed over.
+       */
       const idsIn = (effect: Effect): string[] => [
         ...new Set(
           effect.fields.flatMap(({ values }) =>
             values.flatMap((value) => {
               if (value.is !== 'not-known') return [];
-              const [head = '', path, more] = value.text.split('.');
-              if (more !== undefined || (path !== undefined && foldName(path) !== 'id')) return [];
-              const here = createdAs.get(foldName(head));
+              const name = foldName(value.text).replace(/\.id$/, '');
+              const here = createdAs.get(name);
               if (here !== undefined) return [here];
-              const given = handed.record(null, foldName(head));
+              const given = name.includes('.') ? null : handed.record(null, name);
               return given !== null && given !== 'record' && 'created' in given ? [`created ${given.created}`] : [];
             }),
           ),

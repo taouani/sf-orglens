@@ -222,8 +222,10 @@ export function linkOf(effect: Effect, listener: Listener, objects: Objects, ord
     ...(answered ? ['the order after an answer in an approval process'] : []),
   ];
   const apex = by === 'trigger' || effect.by === 'apex';
+  const tested = new Set(testedPaths(condition).map(canonical));
+  const written = effect.fields.flatMap(({ path, tier }) => (tested.has(canonical(path)) ? (tier ?? []) : []));
   return {
-    tier: weakest(effect.tier, listener.tier, apex || parts.length > 0 ? 'probable' : 'confirmed'),
+    tier: weakest(effect.tier, listener.tier, ...written, apex || parts.length > 0 ? 'probable' : 'confirmed'),
     open: parts,
   };
 }

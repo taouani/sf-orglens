@@ -34,6 +34,8 @@ export interface FieldWrite {
   readonly always: boolean;
   /** Where the value is given, where that is another place than the one of the effect. */
   readonly place?: Place;
+  /** How sure it is that the effect holds the field, where that can be less sure than the effect: in Apex. */
+  readonly tier?: ConfidenceTier;
 }
 
 /**
