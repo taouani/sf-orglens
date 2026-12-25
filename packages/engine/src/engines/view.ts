@@ -383,8 +383,9 @@ export class Facts {
 
   /**
    * Reads the one element of a name as a whole, or not at all. `read` takes what it understands of the element, and where
-   * that is everything the element says, the element is taken with it. Where the element says more, or stands twice,
-   * nothing of it is taken and the result is `null`, so that `rest` has all of it as the file writes it.
+   * that is everything the element says that was not taken before, the element is taken. Where the element says more,
+   * or stands twice, nothing of it is taken and the result is `null`, so that `rest` has all of it as the file writes
+   * it.
    */
   whole<T>(name: string, read: (held: Facts) => T): T | null {
     const one = this.once(name);
@@ -395,7 +396,7 @@ export class Facts {
     const held = new Facts(this.document, one, '', both, this.secret || this.secrets.has(one.local));
     const result = read(held);
     if (held.rest().length > 0) return null;
-    for (const part of tried) taken.add(part);
+    // Nothing looks into an element that is taken, so what `read` took of it is not kept.
     taken.add(one);
     return result;
   }

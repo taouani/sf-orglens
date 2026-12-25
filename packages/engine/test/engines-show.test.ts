@@ -13,8 +13,9 @@ import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
 import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
 import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
 import { OTHER_TYPES } from '../src/engines/view-others.ts';
-import { joined, noFacts, type ComponentView } from '../src/engines/view.ts';
+import { Facts, joined, noFacts, type ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import { readXml } from '../src/extraction/xml.ts';
 import { typesBelow } from './helpers/library-types.ts';
 import { entries, said, snapshot } from './helpers/views.ts';
 import { xml } from './helpers/written-source.ts';
@@ -597,6 +598,23 @@ describe('what an entry has of its file beside what a view read of it', () => {
     );
     const [first] = view.sections.find((one) => one.name === 'classAccesses')?.items ?? [];
     expect(JSON.stringify(first?.attributes)).toBe('{"enabled":true,"__proto__":"one","constructor":"two"}');
+  });
+
+  it('reads an element as a whole where what it says more was read before', () => {
+    const read = (text: string): Facts => {
+      const { document } = readXml(new TextEncoder().encode(text));
+      if (document === null) throw new Error('no document');
+      return new Facts(document, document.root);
+    };
+    const facts = read('<Tray><objects><note>kept</note><object>Stall__c</object></objects></Tray>');
+    expect(facts.group('objects')?.text('note')).toBe('kept');
+    expect(facts.whole('objects', (list) => list.texts('object'))).toEqual(['Stall__c']);
+    expect(facts.rest()).toEqual([]);
+
+    // Where nothing read the note, the element says more than the list, and stays as the file writes it.
+    const more = read('<Tray><objects><note>kept</note><object>Stall__c</object></objects></Tray>');
+    expect(more.whole('objects', (list) => list.texts('object'))).toBeNull();
+    expect(said(more.rest())).toEqual(['objects(note=kept object=Stall__c)']);
   });
 
   it('reads nothing where a view has no file of metadata to read', () => {

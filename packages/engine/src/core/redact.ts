@@ -71,19 +71,16 @@ function isSecretLabel(name: string): boolean {
   return SECRET_WHOLE_NAMES.has(folded) || SECRET_LABEL.test(folded);
 }
 
-const SIGN = /[-_.\s]/;
 const isDigit = (code: number): boolean => code >= 48 && code <= 57;
 
 /**
- * A name without the number at its end and the signs before it: `Password` of `Password_1`. It is cut from the end,
- * one character after the other, since a pattern for it takes a time that grows with the square of a long run of
- * digits or of signs in a name, which a file can hold.
+ * A name without the number at its end: `Password_` of `Password_1`. The signs before the number count for nothing in
+ * a label. The number is cut from the end, one character after the other, since a pattern for it takes a time that
+ * grows with the square of a long run of digits or of signs in a name, which a file can hold.
  */
 function withoutNumber(name: string): string {
   let end = name.length;
   while (end > 0 && isDigit(name.charCodeAt(end - 1))) end -= 1;
-  if (end === name.length) return name;
-  while (end > 0 && SIGN.test(name.charAt(end - 1))) end -= 1;
   return name.slice(0, end);
 }
 

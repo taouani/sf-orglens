@@ -415,6 +415,11 @@ describe('what is inside a report type, a quick action and an email template', (
     );
     expect(view.attributes).toMatchObject({ recipientType: 'Contact', relatedToType: 'Stall__c' });
     expect(view.notShown).toBeNull();
+    // The name of the tag is compared without case, as those of its attributes are.
+    expect(shown('<Messaging:EmailTemplate recipienttype="Lead"/>').attributes).toMatchObject({
+      recipientType: 'Lead',
+      relatedToType: null,
+    });
     // A body that starts with another tag, and one of a template of another kind, says neither.
     expect(shown('<p recipientType="Contact"/>').attributes).toMatchObject({
       recipientType: null,
@@ -1060,6 +1065,7 @@ describe('what a file says in a form that a view does not read', () => {
             '<objects><object>Stall__c</object></objects><objects><object>Crate__c</object></objects>' +
             '<supportedFormFactors><supportedFormFactor type="Small"/></supportedFormFactors>' +
             '</targetConfig>',
+          '<targetConfig targets="lightning__HomePage"><objects/><supportedFormFactors/></targetConfig>',
         ),
       ),
     });
@@ -1076,8 +1082,24 @@ describe('what a file says in a form that a view does not read', () => {
         objects: [{ object: 'Stall__c' }, { object: 'Crate__c' }],
         supportedFormFactors: ['Small'],
       },
+      // An element that holds nothing is a list of nothing.
+      { line: 3, name: 'lightning__HomePage' },
     ]);
+    expect(view.sections[0]?.items[2]?.attributes).toEqual({ objects: [], supportedFormFactors: [] });
     expect(view.elements).toEqual([]);
+  });
+
+  it('gives what can stand more than once as a list, also where it stands once in an entry that has none', () => {
+    const view = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        entry('relatedLists', of('relatedList', 'Crate__c.Stall__c'), of('relatedObjects', 'Crate__c')),
+      ),
+    });
+    // No related list has related objects. The name is that of a list of a layout, so what it holds is a list here too.
+    expect(entries(view, 'relatedLists')).toEqual([
+      { line: 3, name: 'Crate__c.Stall__c', relatedObjects: ['Crate__c'] },
+    ]);
   });
 
   it('keeps what an entry writes under a name that the answer uses for something of its own', () => {
@@ -1174,6 +1196,67 @@ describe('what a file says in a form that a view does not read', () => {
     ]);
   });
 
+  it('keeps it apart also where the answer says nothing under that name', () => {
+    const layout = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        // A section without a label and without a column, and one whose item shows nothing.
+        entry('layoutSections', of('itemsInColumns', 'many')),
+        entry(
+          'layoutSections',
+          entry('layoutColumns', entry('layoutItems', of('section', 'other'), of('shows', 'all'))),
+        ),
+      ),
+    });
+    expect(entries(layout, 'layoutSections')).toEqual([
+      { line: 3, name: '', '(written)': { itemsInColumns: 'many' } },
+      { line: 4, name: '', itemsInColumns: [1] },
+    ]);
+    expect(entries(layout, 'layoutItems')).toEqual([
+      { line: 4, name: '', column: 1, '(written)': { section: 'other', shows: 'all' } },
+    ]);
+
+    const action = show('QuickAction:Stall__c.Sweep', {
+      'quickActions/Stall__c.Sweep.quickAction-meta.xml': xml(
+        'QuickAction',
+        entry('quickActionLayout', of('itemsInColumns', 'few')),
+      ),
+    });
+    expect(action.attributes['quickActionLayout']).toEqual({
+      layoutSectionStyle: null,
+      itemsInColumns: [],
+      '(written)': { itemsInColumns: 'few' },
+    });
+
+    const report = show('ReportType:Stalls_With_Crates', {
+      'reportTypes/Stalls_With_Crates.reportType-meta.xml': xml(
+        'ReportType',
+        entry('sections', entry('columns', of('field', 'Name'), of('section', 'other'))),
+      ),
+    });
+    expect(entries(report, 'columns')).toEqual([{ line: 3, name: 'Name', '(written)': { section: 'other' } }]);
+
+    const template = show('EmailTemplate:Jottings/Howdy', {
+      'email/Jottings/Howdy.email-meta.xml': xml(
+        'EmailTemplate',
+        entry(
+          'attachments',
+          of('name', 'odd.txt'),
+          '<content kind="plain">QUJD</content>',
+          of('contentLength', 'long'),
+        ),
+      ),
+    });
+    expect(entries(template, 'attachments')).toEqual([
+      {
+        line: 3,
+        name: 'odd.txt',
+        content: { kind: 'plain', '(text)': 'QUJD' },
+        '(written)': { contentLength: 'long' },
+      },
+    ]);
+  });
+
   it('says how long each content of an attachment is, and none of the contents', () => {
     const view = show('EmailTemplate:Jottings/Howdy', {
       'email/Jottings/Howdy.email-meta.xml': xml(
@@ -1183,6 +1266,11 @@ describe('what a file says in a form that a view does not read', () => {
         entry('attachments', of('name', 'none.txt')),
         entry('attachments', of('name', 'empty.txt'), of('content', '')),
         entry('attachments', of('name', 'odd.txt'), '<content kind="plain">QUJD</content>'),
+        entry(
+          'attachments',
+          of('name', 'nil.txt'),
+          '<content xsi:nil="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>',
+        ),
       ),
     });
     expect(entries(view, 'attachments')).toEqual([
@@ -1192,6 +1280,8 @@ describe('what a file says in a form that a view does not read', () => {
       { line: 6, name: 'empty.txt', contentLength: 0 },
       // A content whose tag says more is not understood as one, and is what the file writes.
       { line: 7, name: 'odd.txt', content: { kind: 'plain', '(text)': 'QUJD' } },
+      // A content that says it has no value has no length.
+      { line: 8, name: 'nil.txt' },
     ]);
     expect(view.elements).toEqual([]);
   });
@@ -1375,6 +1465,8 @@ describe('the names of markup, which are compared without case', () => {
         '<aura:method NAME="reload"><Aura:Attribute Name="force" Type="Boolean" DEFAULT="false"/></aura:method>',
         '<aura:handler EVENT="c:stallSaved" Action="{!c.saved}"/>',
         '<c:stallRow/><C:StallRow/><c:STALLROW/>',
+        '<AURA:ATTRIBUTE NAME="apiToken" DEFAULT="abc"/>',
+        '<aura:handler NAME="saved" EVENT="c:stallSaved"/>',
         '</aura:component>',
       ].join('\n'),
     });
@@ -1382,13 +1474,39 @@ describe('the names of markup, which are compared without case', () => {
     expect(entries(view, 'auraAttributes')).toEqual([
       // An attribute that no table names has the name the markup writes.
       { ...at, name: 'shouted', fileLine: 2, type: 'String', default: 'loud', Grip: 'firm' },
+      // The default of what is declared under the name of a secret is masked, however its tag is written.
+      { ...at, name: 'apiToken', fileLine: 6, default: '[REDACTED]' },
     ]);
     expect(entries(view, 'auraMethods')).toEqual([
       { ...at, name: 'reload', fileLine: 3, parameters: [{ name: 'force', type: 'Boolean', default: 'false' }] },
     ]);
-    expect(entries(view, 'handlers')).toEqual([{ ...at, name: 'c:stallSaved', fileLine: 4, action: '{!c.saved}' }]);
+    expect(entries(view, 'handlers')).toEqual([
+      { ...at, name: 'c:stallSaved', fileLine: 4, action: '{!c.saved}' },
+      // An attribute that can name an entry and does not name this one has its name of the answers too.
+      { ...at, name: 'saved', fileLine: 7, event: 'c:stallSaved' },
+    ]);
     // A tag that the markup writes in three ways is one component, under the name of the first.
     expect(entries(view, 'components')).toEqual([{ ...at, name: 'c:stallRow', fileLine: 5, times: 3 }]);
+  });
+
+  it('take no element of SVG for a component, and no other tag in a method for a parameter', () => {
+    const card = show('LightningComponentBundle:stallCard', {
+      'lwc/stallCard/stallCard.js-meta.xml': xml('LightningComponentBundle'),
+      'lwc/stallCard/stallCard.html':
+        '<template><svg><FONT-FACE/><font-face-src/></svg><C-STALL-ROW/><c-stall-row/></template>',
+    });
+    expect(entries(card, 'components')).toEqual([
+      { line: null, file: 'lwc/stallCard/stallCard.html', name: 'C-STALL-ROW', fileLine: 1, times: 2 },
+    ]);
+
+    const panel = show('AuraDefinitionBundle:stallPanel', {
+      'aura/stallPanel/stallPanel.cmp-meta.xml': xml('AuraDefinitionBundle'),
+      'aura/stallPanel/stallPanel.cmp':
+        '<aura:component>\n<aura:method name="reload"><aura:attribute name="force"/><c:stallRow/></aura:method>\n</aura:component>',
+    });
+    const [method] = panel.sections.find((one) => one.name === 'auraMethods')?.items ?? [];
+    expect(method?.attributes['parameters']).toEqual([{ name: 'force' }]);
+    expect(names(panel, 'components')).toEqual(['c:stallRow']);
   });
 
   it('show the tokens of a bundle of tokens, what it imports, and what a design file says beside its attributes', () => {
@@ -1460,6 +1578,13 @@ describe('the names of markup, which are compared without case', () => {
       `${folder}/tools/sums.js`,
     ]);
     expect(view.notShown).toBeNull();
+
+    // Only a Lightning web component has tests in its folder, as the analysis reads it.
+    const panel = show('AuraDefinitionBundle:stallPanel', {
+      'aura/stallPanel/stallPanel.cmp-meta.xml': xml('AuraDefinitionBundle'),
+      'aura/stallPanel/__tests__/stallPanel.cmp': '<aura:component><aura:attribute name="heading"/></aura:component>',
+    });
+    expect(names(panel, 'auraAttributes')).toEqual(['heading']);
   });
 });
 

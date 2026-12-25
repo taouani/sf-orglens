@@ -210,6 +210,8 @@ describe('namesSecret', () => {
       'kit__Api_Token__c',
       'Token__mdt',
       'token2__c',
+      'Secret_10',
+      'apiKey9',
     ];
     expect(secrets.filter((name) => !namesSecret(name))).toEqual([]);
     const others = [

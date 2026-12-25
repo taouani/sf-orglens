@@ -447,13 +447,15 @@ describe('the tables of what is written in markup and code', () => {
       { name: 'bare' },
       { type: 'String' },
       {},
+      // A type that the markup names without a value is none.
+      { name: 'loose', type: null },
     ];
     expect(ofPanel('auraMethods', { action: '{!c.reload}', access: 'public', parameters }, 'reload')).toEqual([
       'AT=stallPanel.cmp:2',
       'NAME=reload',
       'ACTION={!c.reload}',
       'ACCESS=public',
-      'PARAMETERS=force (Boolean) [default false, description Also where nothing changed.], bare, (no name) (String), (no name)',
+      'PARAMETERS=force (Boolean) [default false, description Also where nothing changed.], bare, (no name) (String), (no name), loose',
     ]);
     expect(ofPanel('handlers', { event: 'c:stallSaved', action: '{!c.saved}', phase: 'capture' }, 'saved')).toEqual([
       'AT=stallPanel.cmp:2',

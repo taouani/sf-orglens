@@ -293,8 +293,13 @@ describe('what an element and a resource of a flow say', () => {
         '<kind>odd</kind><element>other</element><next>Windup</next><reached>never</reached>',
         to('Windup', 'connector', '<way>back</way><to>nowhere</to><name>mine</name><isGoTo>true</isGoTo>'),
       ),
-      element('assignments', 'Windup'),
-      element('variables', 'varRate', '<kind>odd</kind><dataType>Number</dataType>'),
+      // A connector that leads nowhere, and a resource, which has no way and is not reached.
+      element('assignments', 'Windup', '<connector><to>nowhere</to></connector>'),
+      element(
+        'variables',
+        'varRate',
+        '<kind>odd</kind><reached>yes</reached><next>Windup</next><dataType>Number</dataType>',
+      ),
       `<start>${to('Mark')}</start>`,
     ]);
     expect(entries(view, 'flowElements').slice(1)).toEqual([
@@ -307,10 +312,22 @@ describe('what an element and a resource of a flow say', () => {
         // The name of the element of the file is an attribute only of a kind that is not known.
         '(written)': { kind: 'odd', element: 'other', next: 'Windup', reached: 'never' },
       },
-      { line: 4, name: 'Windup', kind: 'assignment', next: [way('next', null)], reached: true },
+      {
+        line: 4,
+        name: 'Windup',
+        kind: 'assignment',
+        next: [{ ...way('next', null), '(written)': { to: 'nowhere' } }],
+        reached: true,
+      },
     ]);
     expect(entries(view, 'variables')).toEqual([
-      { line: 5, name: 'varRate', kind: 'variable', dataType: 'Number', '(written)': { kind: 'odd' } },
+      {
+        line: 5,
+        name: 'varRate',
+        kind: 'variable',
+        dataType: 'Number',
+        '(written)': { kind: 'odd', reached: 'yes', next: 'Windup' },
+      },
     ]);
     expect(view.elements).toEqual([]);
 
@@ -361,10 +378,17 @@ describe('what an element and a resource of a flow say', () => {
       element('textTemplates', 'note', '<text> Hello  </text>'),
       element('formulas', 'both', '<expression>  A &amp; B </expression>'),
     ]);
-    expect(entries(view, 'flowElements')).toMatchObject([{ name: 'Opening', kind: 'start' }]);
-    expect(items(view, 'flowElements').map((item) => item.name)).toEqual(['flow-start']);
+    // The entry of a start is called `flow-start`, and the name its file writes is an attribute of it.
+    expect(entries(view, 'flowElements')).toMatchObject([
+      { name: 'flow-start', '(attribute) name': 'Opening', kind: 'start' },
+    ]);
     expect(entries(view, 'textTemplates')).toMatchObject([{ text: ' Hello  ' }]);
     expect(entries(view, 'formulas')).toMatchObject([{ expression: '  A & B ' }]);
+
+    // A text whose tag says something says more than a text, and is what the file writes.
+    const odd = flow([element('formulas', 'both', '<expression kind="plain"> A </expression>')]);
+    expect(entries(odd, 'formulas')).toMatchObject([{ expression: { kind: 'plain', '(text)': ' A ' } }]);
+    expect(odd.elements).toEqual([]);
   });
 
   it('is not known of a flow of a package that does not show its content', () => {

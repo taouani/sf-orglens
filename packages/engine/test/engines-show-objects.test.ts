@@ -485,6 +485,7 @@ describe('what is inside a record of a custom metadata type', () => {
       '<values><field>Note__c</field><value xsi:type="xsd:string">two</value><type>odd</type></values>',
       '<values><field>Kind__c</field><value xsi:type="xsd:string" grip="firm">oak</value></values>',
       '<values><field>Rate__c</field><value xsi:type="xsd:double">1</value><value xsi:type="xsd:double">2</value></values>',
+      '<values><field>Due__c</field><value>soon</value><type>odd</type></values>',
     );
     expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
       ['Note__c', { type: 'string', value: 'two', '(written)': { type: 'odd' } }],
@@ -500,6 +501,8 @@ describe('what is inside a record of a custom metadata type', () => {
           ],
         },
       ],
+      // A value whose tag names no type has none, also where the entry writes an element of that name.
+      ['Due__c', { type: null, value: 'soon', '(written)': { type: 'odd' } }],
     ]);
     expect(view.elements).toEqual([]);
   });
