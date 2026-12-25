@@ -155,7 +155,10 @@ export function readScreens(
 
   /** The methods of each class that take no argument, by their folded names: only such a one can be an action. */
   const actions = new Map<ComponentKey, Map<string, ComponentKey>>();
+  /** The classes whose code the snapshot shows something of. One of a managed package shows nothing. */
+  const shown = new Set<ComponentKey>();
   for (const { key, parent } of components.values()) {
+    if (parent !== null) shown.add(parent);
     const [, name] = /[#/]method:([^(/]+)\(\)$/.exec(key) ?? [];
     if (parent === null || name === undefined) continue;
     const known = actions.get(parent) ?? new Map<string, ComponentKey>();
@@ -244,18 +247,22 @@ export function readScreens(
     };
     const named = classes.get(key) ?? [];
     const behind = [...named.filter((one) => !isController(one)), ...named.filter(isController)].map(({ to }) => to);
+    /** How many classes the page names. A reference leads only to one the snapshot holds. */
+    const written = (first?.attributes ?? []).flatMap(({ name, value }) =>
+      /^(controller|extensions)$/i.test(name) ? (value ?? '').split(',').filter((one) => one.trim() !== '') : [],
+    ).length;
     for (const element of elements) {
       for (const { name, value, valueStart } of element.attributes) {
         if (foldName(name) !== 'action' || value === null) continue;
         const place = placeAt(valueStart);
-        const [, written] = /^\{!\s*([A-Za-z_]\w*)\s*\}$/.exec(value.trim()) ?? [];
-        if (written === undefined) {
+        const [, called] = /^\{!\s*([A-Za-z_]\w*)\s*\}$/.exec(value.trim()) ?? [];
+        if (called === undefined) {
           // An address is no method. A formula can name one, and nobody reads it.
           if (value.trim().startsWith('{!'))
             files.count('element-not-read', 'ApexPage.action of another form', key, path, place.line);
           continue;
         }
-        const action = foldName(written);
+        const action = foldName(called);
         const method = actionOf(behind, action);
         if (method !== null) {
           const onLoad = element === first;
@@ -263,7 +270,10 @@ export function readScreens(
         } else if (said.object !== null && STANDARD_WRITES.has(action)) {
           said.direct.push({ how: 'standard-controller', object: said.object, action, from: key, place });
         } else if (said.object === null || !STANDARD_OTHERS.has(action)) {
-          files.count('element-not-read', 'ApexPage.action of no known method', key, path, place.line);
+          // A class that shows no code can have the method: that of a managed package, or one the source leaves out.
+          const kind =
+            behind.length < written || behind.some((one) => !shown.has(one)) ? 'managed-package' : 'element-not-read';
+          files.count(kind, 'ApexPage.action of no known method', key, path, place.line);
         }
       }
     }

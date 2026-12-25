@@ -167,6 +167,14 @@ const FILES: Record<string, string> = {
 </apex:page>
 `,
   ),
+  // A page whose controller the project does not hold, as one of a managed package.
+  ...page(
+    'Lodge_A_Dispute',
+    `<apex:page controller="Billing_Controller">
+    <apex:form><apex:commandButton action="{!lodge}" value="Lodge it"/></apex:form>
+</apex:page>
+`,
+  ),
   'components/Dispute_Strip.component': `<apex:component controller="DisputePageBase">
     <apex:form><apex:actionFunction name="settleNow" action="{!settle}"/></apex:form>
 </apex:component>
@@ -401,6 +409,7 @@ describe('a project made for the test', () => {
     expect(counted(made.facts, /^(ApexPage|ApexComponent|Lightning|Aura)/)).toEqual({
       'element-not-read ApexPage.action of another form': 1,
       'element-not-read ApexPage.action of no known method': 1,
+      'managed-package ApexPage.action of no known method': 1,
       'page-script-not-read JavaScript remoting': 1,
       'page-script-not-read record form': 1,
       'page-script-not-read script': 1,

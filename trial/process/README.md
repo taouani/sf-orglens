@@ -333,7 +333,8 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   Service, and the events `e.force:createRecord` and `e.force:editRecord`. Each is in `direct` with `how`. The scripts
   are searched as text, so a comment that holds such a word counts too.
 - **Counted as `element-not-read`:** an action of a page in another form than `{!name}`, such as a formula, and one
-  that names no method the snapshot shows. A component whose files are `(hidden)` is `managed-package`.
+  that names no method the snapshot shows. Such an action is `managed-package` where a class behind the page shows no
+  code or is not in the snapshot, and so is a component whose files are `(hidden)`.
 - **A platform event.** An effect of Apex has `published`, true for `EventBus.publish`. It stays an effect that creates
   a record of the event, so `linksFrom` leads to the flows and the triggers that the event sets off, and
   `reach.published` names each event with its triggers.
