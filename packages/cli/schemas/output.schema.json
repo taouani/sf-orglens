@@ -1421,7 +1421,7 @@
           "additionalProperties": false,
           "properties": {
             "readErrors": {
-              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A component that the source listed and did not hand out is counted in `coverage`, not here.",
+              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning for a type outside the logic tier, and it is counted too. A component that the source listed and did not hand out is counted in `coverage`, not here.",
               "type": "integer",
               "minimum": 0
             },

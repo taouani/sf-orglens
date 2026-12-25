@@ -53,7 +53,8 @@ export interface ListReport {
   readonly mayLack: {
     /**
      * The errors of the reading that name the type, or no type: a file or a folder that could not be read, of which
-     * nothing says what it held. What the listing tells, a component it listed that did not come back, is in
+     * nothing says what it held. A snapshot of an org writes such an error as a warning for a type outside the logic
+     * tier, and it is counted too. What the listing tells, a component it listed that did not come back, is in
      * `coverage` and not here.
      */
     readonly readErrors: number;

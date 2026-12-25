@@ -12,7 +12,7 @@ import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { engineVersion } from '../src/core/version.ts';
 import { addInventory } from '../src/store/journal.ts';
 import { openStore, type Store } from '../src/store/open.ts';
-import { addCoverage, readCoverage, type SnapshotIssue, type TypeCoverage } from '../src/store/snapshots.ts';
+import { addCoverage, addIssue, readCoverage, type SnapshotIssue, type TypeCoverage } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
@@ -481,6 +481,42 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(names(await workspace.list('fixture', 'ApexClass', { match: 'a' }))).not.toContain('Adrift');
     });
 
+    it('leaves to the counts what the listing tells, and counts what an org writes as a warning', async () => {
+      const workspace = await setUp();
+      const reading = (severity: SnapshotIssue['severity'], code: string, details: SnapshotIssue['details']): void => {
+        inStore((store) => {
+          addIssue(store, 1, { severity, code, message: 'Made for the test.', componentKey: null, details });
+        });
+      };
+      const count = async (type: string): Promise<number> => {
+        const list = await workspace.list('fixture', type);
+        expect(list.complete, type).toBe(list.mayLack.readErrors === 0);
+        return list.mayLack.readErrors;
+      };
+      const counts = async (): Promise<number[]> => [await count('ApexClass'), await count('EmailFolder')];
+      // A component that was listed and did not come back, a listing that failed and a retrieve that failed are in the
+      // counts of the type: `retrieved` is below `listed`, or the listing is not `ok`.
+      reading('error', 'NOT_RETRIEVED', { type: 'ApexClass', name: 'InvoiceBatch', tier: 'logic' });
+      reading('error', 'LISTING_FAILED', { type: 'EmailFolder', tier: 'logic' });
+      reading('error', 'RETRIEVE_FAILED', { tier: 'logic' });
+      // A warning or a note of a repository says of nothing that it is missing.
+      reading('warning', 'FILES_NOT_METADATA', { count: 1, paths: ['notes.txt'] });
+      reading('info', 'COMMIT_UNKNOWN', null);
+      expect(await counts()).toEqual([0, 0]);
+      // A snapshot of an org writes as a warning what is an error in the logic tier, for a type outside it (decision
+      // record 0046): a folder it could not read as metadata, with the types the folder can hold.
+      reading('warning', 'RESOLVE_FAILED', { at: 'email/Billing', types: ['EmailFolder'], tier: 'other' });
+      expect(await counts()).toEqual([0, 1]);
+      // An error that names several types counts for each, and one that names none for every type.
+      reading('error', 'RESOLVE_FAILED', { at: 'main', types: ['ApexClass', 'EmailFolder'], tier: 'logic' });
+      expect(await counts()).toEqual([1, 2]);
+      reading('error', 'RESOLVE_FAILED', { at: 'classes/A.cls-meta.xml' });
+      expect(await counts()).toEqual([2, 3]);
+      // An error names its type as `type` or among `types`.
+      reading('error', 'RESOLVE_FAILED', { at: 'email', type: 'EmailFolder' });
+      expect(await counts()).toEqual([2, 4]);
+    });
+
     it('counts an error of the analysis about a file for every type', async () => {
       // A file of workflow rules that is cut off gives no rule, and the counts of the rules do not show it.
       let whole = 0;
@@ -542,6 +578,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       error('KEY_COLLISION', 'CustomField:invoice__c.amount__c', { kept: 'A', dropped: 'a' });
       error('KEY_COLLISION', 'Flow:invoice_after_save#element:check_result', { kept: 'A', dropped: 'a' });
       error('KEY_COLLISION', 'FlowDefinition:invoice_after_save', { kept: 'A', dropped: 'a' });
+      // A type can have the name of another with a digit after it, as `Territory2` has, which sorts before the colon.
+      error('KEY_COLLISION', 'Flow2:invoice_after_save', { kept: 'A', dropped: 'a' });
       expect(await counts()).toEqual([0, 1, 0, 1]);
       // An error that names no component and no type counts for every type: a file that could not be read or placed,
       // an element without a name, and a name of which the error does not say the type.
@@ -573,6 +611,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Where the reading did not see every row, a warning says how many the org did not list, named or not.
       notListed({ type: 'EmailTemplate', components: 5, rows: 9, cutOff: true });
       notListed({ type: 'Layout', components: 1, rows: 1, cutOff: true });
+      notListed({ type: 'EmailTemplate', components: 3, rows: 4, cutOff: true });
       expect([await count('EmailTemplate'), await count('Layout'), await count('ApexClass')]).toEqual([5, 1, 0]);
     });
 

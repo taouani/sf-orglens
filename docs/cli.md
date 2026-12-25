@@ -1788,7 +1788,8 @@ What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_
     analysis keeps one of two components whose names differ only in the case of letters, which are one to Salesforce,
     and none of a name that no key can hold.
   - An error of the reading names the type, or no type (`mayLack.readErrors`): a file or a folder that could not be
-    read as metadata, of which nothing says what it held.
+    read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning where
+    it is about a type outside the logic tier, and it counts all the same.
   - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a file that could not
     be read or placed, an element without a name, a name of the type that no key can hold, or two names of the type
     that give one key. An error about a file names no type, since nothing says which components the file held, so it
