@@ -80,7 +80,7 @@ class Reader {
         return first === undefined ? unknown : this.values(first);
       case 'priorvalue': {
         const values = first === undefined ? [] : this.values(first);
-        // Of a new record it is the present value, as Salesforce documents it.
+        // Of a new record it is the present value, as far as is known of what Salesforce documents.
         return values.map((one) =>
           one.is === 'field' && one.of === 'record'
             ? { ...one, of: 'before', elseNow: true }

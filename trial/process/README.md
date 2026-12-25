@@ -147,6 +147,16 @@ and the filters of the step. **A listener** is a flow, a process of Process Buil
 its object, its events and its condition. An effect of an approval process is linked as any other, and `linksOfSubmit`
 and `linkOfUser` of `links.ts` say which approval process a record can enter, by a flow and by a user.
 
+**What a flow leaves in a record** is followed for three kinds of record: the one that set the flow off, a row that a
+lookup found, and a record that a step created. What the flow saved in one of them is kept beside what its filters and
+the conditions on the way say of it, so a later update, a submit and a link start from it. The next row of a loop and a
+lookup that runs again start anew, and on the way of a fault the record holds what it held before the save. A flow
+that runs before the record is stored makes no save of its own: "Update Triggering Record" there is an assignment to
+`$Record`, and the flow has one effect for each step after which it can end without setting the record again, with
+everything the steps set by then. So a value that a later step always replaces is never an effect. Such an effect has no
+link of its own to a trigger of the object, since the save that set the flow off sets the trigger off as well, and that
+save has the link.
+
 **A condition** has one form, whatever wrote it: tests joined by and, or and not, also by a logic such as
 `1 AND (2 OR 3)`. The formulas of flows and rules are read into it where they are made of comparisons, `AND`, `OR`,
 `NOT`, `IF`, `ISPICKVAL`, `ISBLANK`, `ISCHANGED`, `ISNEW` and `PRIORVALUE`. The answer to one is yes, no, or open, and an
@@ -159,7 +169,27 @@ open. That is not counted as an unknown.
   it can give. What a user types, what is computed and what a field of another record holds is not known, and a test of
   it is open.
 - **A new record that is not given a field has its default or nothing**, since the source does not say which. A default
-  is an open answer for that reason. A field without a default is empty, and a checkbox without one is `false`.
+  is an open answer for that reason, and so is the default that a record type gives a picklist, since a new record can
+  be of any record type. A field without a default is empty, and a checkbox without one is `false`.
+- **A record that is created is known in full only where the flow built it from an empty variable.** A copy of a row
+  that was found, the output of a transform and a record that a component of a screen gives back hold fields nobody
+  read, so `complete` is false for them and a field that was not set is open. An update is `complete` also for a row
+  that was found, since the flow knows what it changed in it.
+- **A record came to meet a condition only where the value before is excluded.** A field that changes held another
+  value before, and that is all that is known of it: an update to `A` came to meet `Status = A`, and may have met
+  `Status <> C` before, which is open. `PRIORVALUE` of a new record is taken as its present value, as the review says
+  Salesforce documents it, which was not looked up here, and `$Record__Prior` of a flow is empty there.
+- **Days and moments are compared only in the ISO form**, a day with a day and a moment with a moment. A day in
+  another form, such as `1/31/2027` or `TODAY`, is open. So is the number of a formula against a percent field, which
+  the formula sees as a fraction, and a test for the empty text on a field without a value.
+- **The name of an outcome of a decision that is compared with `true` is the condition of the outcome**, with none of
+  the outcomes before it. Process Builder asks so whether a field has changed.
+- **A field of a screen that takes several choices can give a text nobody knows**, `A;B`, beside each choice, and a
+  required field that a rule of the screen can hide can stay empty. The rule itself is not read.
+- **An object without a file is taken as the flow writes it**, where a record or an event of it sets the flow off. The
+  listener and what the flow sets before the save are `probable` then.
+- **A task that a rule or an approval process starts is a `Task` that is created**, in a save of its own, with the
+  status and the priority of its element. Its subject, its date and the one it is assigned to are not read.
 - **Two texts in other letters are neither the same nor different.** The answer is open. So it is for the label of a
   picklist value where a condition should hold its name.
 - **A field counts as changed where it is set**, unless what was known of it before says that it held the value already.
@@ -169,8 +199,11 @@ open. That is not counted as an unknown.
   no description says is counted, and is none. A value Apex writes is not read yet, so it does not count as a sign. A
   value that a flow hands to a subflow, which writes it, does count.
 - **A flow without a status counts as active**, since a repository can leave that to the deployment.
-- **No workflow rule runs on an answer in an approval process**, unless a field update asks for the rules to be
-  looked at again. Then the link is `probable`.
+- **No workflow rule runs on an answer in an approval process**, also where a field update asks for the rules to be
+  looked at again: "Considerations for Field Update Actions" in the help of Salesforce says that a field update of an
+  approval action sets off no workflow rule. A web search found that page by the sentence, and its text was not read
+  here. A link from such an answer to a flow or a trigger is `probable` at most, with the open part "the order after an
+  answer in an approval process", since no org confirmed the order.
 - **Names of users are not kept.** An approver or an assignee that is one user is kept by the type alone. Queues,
   roles and groups keep theirs.
 
@@ -192,7 +225,9 @@ and one approval process with every element that the types of the Metadata API k
   conditions of stages, operators on dates such as `IsToday`, `In` and `NotIn`, triggers of a flow other than records,
   platform events and a schedule, a formula that does not parse, a standard value set that is not in the table, an export or a column of it that is not there, and a file that cannot be read. Each component of a type
   without a reader is counted once: assignment, escalation and auto-response rules, entitlement processes, quick actions,
-  and the others in `TYPES_NOT_READ` of `facts.ts`. What the analysis of the engine could not follow in Apex and in
+  and the others in `TYPES_NOT_READ` of `facts.ts`. The definition of a flow (`FlowDefinition`) is none of them: an org
+  hands one out for each flow, and a repository mostly holds none, so a count of it would differ between the two for
+  one project. What the analysis of the engine could not follow in Apex and in
   Lightning components is counted as `analysis:` and its code.
 - `apex-condition-not-read`: each trigger, once.
 - `apex-value-no-literal`: each write of a field in Apex. Work package 5 reads the literals among them.
@@ -202,6 +237,21 @@ and one approval process with every element that the types of the Metadata API k
 
 Elements that say nothing of what a flow does, such as places on the canvas, are left aside and not counted. `LEFT_ASIDE`
 of `flow-file.ts` lists them.
+
+### What the review of the facts left open
+
+A review of the facts named 24 things. These are not done:
+
+- Some elements of a flow are still left aside without a count: the object, the filters and the sort of a record choice
+  set, the limit of a step that sorts a list, and other elements that `flow-file.ts` leaves aside in place and not
+  through `LEFT_ASIDE`. The sentence below on `LEFT_ASIDE` is true only of that table.
+- What a subflow gives back is not followed. A caller that submits or updates a record its subflow made is a step of
+  the user, which is `probable`.
+- A text in the form of a user name (`x@y.z`) is not masked in conditions, values and the inputs of actions.
+- The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
+  yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:
+  `MOST_WAYS`, copied field values, the open parts of earlier approval processes, `goesBack`, `enableHistory`, an
+  ambiguous record type and a default that is a formula.
 
 ### What is left to the packages after this one
 
