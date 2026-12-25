@@ -1717,9 +1717,8 @@ issues about the version of a flow above.
 `orglens list <type>` lists the components of one metadata type that a snapshot holds (decision record
 [0243](adr/0243-what-is-inside-a-component-is-shown-from-its-files.md)), so that one can be named for `show`, `impact`
 and `access`. The type is named as Salesforce names it, in any case of letters, such as `ApexClass`, `CustomObject`,
-`CustomField` or `Flow`. `orglens coverage <source>` shows the types of a snapshot, with how many components of each
-the source listed. The list is read from the database, so it needs no new snapshot and no connection, and it changes
-nothing.
+`CustomField` or `Flow`. `orglens coverage <source>` shows the types the source lists components of, with how many of
+each. The list is read from the database, so it needs no new snapshot and no connection, and it changes nothing.
 
 ```
 $ orglens list ApexTrigger
@@ -1758,22 +1757,49 @@ What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_
   such as a method of a class or an element of a flow, is of no type and is not listed: `show` lists what is inside a
   component.
 - The components are sorted by key: by name, without the case of letters.
-- `NAME` is the name the other commands take, alone or after the type and a colon, as the last line writes it. `FILE`
-  is the file that defines the component, for most types its file of metadata. `no file` stands for an object of which
-  the snapshot holds only parts, as a repository holds the custom fields of `Account` and no file of the object. A
-  column `TEST` says which components are tests where one of them is, and a column `PACKAGE` names the managed package
-  of a component where one of them is of a package.
+- `NAME` is the name the other commands take after the type and a colon, as the last line writes it: every name of a
+  list is found so. Most names are found alone too, with three exceptions. A name that an object has means the object,
+  as `Invoice__c` is the object and not its file of workflow rules. A name that several components of other types have
+  is refused as ambiguous. And a name alone is not looked for in a type that `coverage` has no line of and the engine
+  does not know by name, such as a custom button in the file of its object in a repository in the metadata format.
+- `FILE` is the file that defines the component, for most types its file of metadata. `no file` stands for an object
+  of which the snapshot holds only parts, as a repository holds the custom fields of `Account` and no file of the
+  object. A column `TEST` says which components are tests where one of them is, and a column `PACKAGE` names the
+  managed package of a component where one of them is of a package.
+- The command of the last line can be run as it is printed in bash, zsh and PowerShell. It names the first component of
+  the list whose name all three read alike: as it is, in double quotes, or in single quotes where the name holds a
+  `$`, a backtick, a `"`, a backslash or a `!`. Where no component of the list has such a name, as one that holds both
+  a `'` and a `$`, or that ends with a blank, the line writes `"<type>:<name>"`, to say where a name goes. `cmd.exe`
+  reads no single quotes.
 - A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`, with the exit code `2`, and no empty list.
-  The hint names the types whose names hold the text, or the command that shows the types, and `details.types` lists
-  them. The snapshot knows a type where the source said something of it when the snapshot was taken, which is a line of
-  `coverage`, or where it holds a component of it. An org says something of every type it knows, also of one it has no
-  component of: its list is empty, and the command ends with `0`. A repository says something only of the types it holds
-  files of, so there the name of a type it has no component of is refused.
+  The hint names the types whose names hold the text, or `coverage`, and `details.types` of the error lists every type
+  that can be asked for. The text of `coverage` leaves some of them out: it sums up the types the source has no
+  component of in one line, and has no line of a type whose components stand in the files of others and are not
+  analysed. The snapshot knows a type where the coverage of the snapshot has a line of it, or where it holds a
+  component of it. An org says something of every type it knows, also of one it has no component of: its list is
+  empty, and the command ends with `0`. A repository says something only of the types it holds files of, so there the
+  name of a type it has no component of is refused.
 - The command ends with `5`, and `complete` is `false`, where the snapshot may hold fewer components of the type than
-  the source has: the source lists more than are in the snapshot with all their files, it refused to list them,
-  Salesforce never lists them, as it is for standard value sets, or `exclude_types` of the source leaves the type out.
-  The list is printed all the same, and a sentence before it says which of these it is and names `coverage`, which
-  shows what is missing and why.
+  the source has. The list is printed all the same, and a sentence for each reason stands before it, followed by
+  `coverage`, which shows the counts and the issues of the snapshot. The reasons:
+  - The source lists more than are in the snapshot with all their files, it refused to list them, Salesforce never
+    lists them, as it is for standard value sets, or `exclude_types` of the source leaves the type out.
+  - The snapshot has the files of more components of the type than it holds: `held` is less than `retrieved`. The
+    analysis keeps one of two components whose names differ only in the case of letters, which are one to Salesforce,
+    and none of a name that no key can hold.
+  - An error of the reading names the type, or no type (`mayLack.readErrors`): a file or a folder that could not be
+    read as metadata, of which nothing says what it held.
+  - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a file that could not
+    be read or placed, an element without a name, a name of the type that no key can hold, or two names of the type
+    that give one key. An error about a file names no type, since nothing says which components the file held, so it
+    counts for every type. An error about a component the snapshot holds, such as a class that does not parse, does not
+    count: the class is in the list.
+  - Salesforce reports references of components of the type that the org did not list, so that the snapshot does not
+    hold them (`mayLack.notListed`, decision record
+    [0226](adr/0226-a-component-the-org-did-not-list-is-named.md)), as an email template in the private
+    folder of a user. `impact` names such a component, and no list can.
+- What a list cannot know is not said: a component that the source itself does not show, such as a second label of
+  one name in the file of labels, of which the Salesforce library hands on one.
 
 With `--json`, `data` has:
 
@@ -1784,9 +1810,13 @@ With `--json`, `data` has:
   the files, so it can differ from `retrieved` of `coverage`: an object of which the snapshot holds only parts counts,
   and so does a field that stands in the file of its object in a repository in the metadata format, which lists no
   field on its own.
-- `coverage`: `listed`, `retrieved` and `listing` of the type, as `coverage` gives them, or `null` where the source said
-  nothing of the type.
-- `complete`: `false` where the command ends with `5`.
+- `coverage`: `listed`, `retrieved` and `listing` of the line of the type in the coverage of the snapshot, as `coverage`
+  gives them. `null` where the coverage has no line of the type: its components stand in the files of other components,
+  and nothing counted them.
+- `mayLack`: what the issues of the snapshot say it may lack of the type, as three numbers that are `0` where they say
+  nothing: `readErrors`, `analysisErrors` and `notListed`, as the reasons above explain them.
+- `complete`: `false` where the command ends with `5`: by the counts of `coverage`, where `held` is less than
+  `retrieved`, or where a number of `mayLack` is not `0`.
 - `components`: the components that are listed, in the order of the text, each with `key`, `type`, `name`, `file`,
   `test` and `package`, as a component of an impact answer.
 

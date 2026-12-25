@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ListReport } from '@sf-orglens/engine';
 import { listLines } from '../src/list-lines.ts';
+import { argument, inEveryShell } from '../src/show-lines.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -57,6 +58,7 @@ const report = (type: string, components: readonly Listed[], more: Partial<ListR
   match: null,
   held: components.length,
   coverage: { listed: components.length, retrieved: components.length, listing: 'ok' },
+  mayLack: { readErrors: 0, analysisErrors: 0, notListed: 0 },
   complete: true,
   components,
   ...more,
@@ -151,7 +153,7 @@ describe('orglens list', () => {
       error: {
         code: 'TYPE_UNKNOWN',
         message: 'The snapshot knows no type "Nonsense".',
-        hint: 'The types of the snapshot are shown by: orglens coverage fixture --snapshot 1',
+        hint: 'The types the source lists components of are shown by: orglens coverage fixture --snapshot 1. With --json, this error names every type that can be asked for.',
         details: { type: 'Nonsense', snapshot: 1 },
       },
     });
@@ -287,6 +289,144 @@ describe('orglens list', () => {
       'What is inside it is shown by: orglens show ApexClass:Kiosk --source "my org" --snapshot 7',
     ]);
   });
+  it('says each reason for which the snapshot may hold fewer components, a sentence for each', () => {
+    const coverage = 'What is missing, and why, is shown by: orglens coverage prod --snapshot 7';
+    const first = 'Snapshot #7 of "prod" holds no component of the type ApexClass.';
+    const one = [component('ApexClass', 'Kiosk')];
+    const lines = (more: Partial<ListReport>, components: readonly Listed[] = one): string[] =>
+      listLines(report('ApexClass', components, { complete: false, ...more }));
+    const counted = (listed: number, retrieved: number): ListReport['coverage'] => ({
+      listed,
+      retrieved,
+      listing: 'ok',
+    });
+    // The snapshot has the files of more components than it holds.
+    expect(lines({ held: 37, coverage: counted(39, 39) }).slice(1, 4)).toEqual([
+      'The snapshot has the files of 39 components of the type, and holds only 37 of them as components.',
+      coverage,
+      '',
+    ]);
+    expect(lines({ held: 1, coverage: counted(2, 2) })[1]).toBe(
+      'The snapshot has the files of 2 components of the type, and holds only 1 of them as a component.',
+    );
+    expect(lines({ held: 0, coverage: counted(2, 2) }, [])).toEqual([
+      first,
+      'The snapshot has the files of 2 components of the type, and holds none of them as components.',
+      coverage,
+    ]);
+    expect(lines({ held: 0, coverage: counted(1, 1) }, [])).toEqual([
+      first,
+      'The snapshot has the files of 1 component of the type, and does not hold it as a component.',
+      coverage,
+    ]);
+    // The source lists more than came back, and fewer are held than came back.
+    expect(lines({ held: 1, coverage: counted(5, 3) }).slice(1, 4)).toEqual([
+      'The source lists 5, and 3 of them are in the snapshot with all their files.',
+      'The snapshot has the files of 3 components of the type, and holds only 1 of them as a component.',
+      coverage,
+    ]);
+    // What the issues of the snapshot say, one and several.
+    const reading = 'the type or no type, so components of the type may be missing.';
+    const analysis =
+      'may have cost a component of the type: a file that was not read or placed, or a name that was not kept.';
+    const said = (mayLack: Partial<ListReport['mayLack']>): string[] =>
+      lines({ mayLack: { readErrors: 0, analysisErrors: 0, notListed: 0, ...mayLack } }, []).slice(1);
+    expect(said({ readErrors: 1 })).toEqual([`1 error of the reading names ${reading}`, coverage]);
+    expect(said({ readErrors: 2 })).toEqual([`2 errors of the reading name ${reading}`, coverage]);
+    expect(said({ analysisErrors: 1 })).toEqual([`1 error of the analysis ${analysis}`, coverage]);
+    expect(said({ analysisErrors: 3 })).toEqual([`3 errors of the analysis ${analysis}`, coverage]);
+    expect(said({ notListed: 1 })).toEqual([
+      'Salesforce reports 1 component of the type that the org did not list, so the snapshot does not hold it.',
+      coverage,
+    ]);
+    expect(said({ notListed: 4 })).toEqual([
+      'Salesforce reports 4 components of the type that the org did not list, so the snapshot does not hold them.',
+      coverage,
+    ]);
+    // Every reason at once, in one order, and the command that shows more once, before the table.
+    const every = lines({
+      held: 1,
+      coverage: counted(5, 3),
+      mayLack: { readErrors: 2, analysisErrors: 1, notListed: 4 },
+    });
+    expect(every.slice(1, 8)).toEqual([
+      'The source lists 5, and 3 of them are in the snapshot with all their files.',
+      'The snapshot has the files of 3 components of the type, and holds only 1 of them as a component.',
+      `2 errors of the reading name ${reading}`,
+      `1 error of the analysis ${analysis}`,
+      'Salesforce reports 4 components of the type that the org did not list, so the snapshot does not hold them.',
+      coverage,
+      '',
+    ]);
+    // A listing that failed says so, and what the issues say stands after it.
+    expect(
+      lines(
+        {
+          coverage: { listed: 0, retrieved: 0, listing: 'failed' },
+          mayLack: { readErrors: 0, analysisErrors: 0, notListed: 1 },
+        },
+        [],
+      ).slice(1),
+    ).toEqual([
+      'The source refused to say which components of the type it has, so it may have more than the snapshot holds.',
+      'Salesforce reports 1 component of the type that the org did not list, so the snapshot does not hold it.',
+      coverage,
+    ]);
+  });
+
+  it('names in its last line a command that bash, zsh and PowerShell read alike', () => {
+    const where = '--source prod --snapshot 7';
+    const last = (...layouts: string[]): string =>
+      listLines(
+        report(
+          'Layout',
+          layouts.map((name) => component('Layout', name)),
+        ),
+      ).at(-1) ?? '';
+    const shown = (written: string, of = 'it'): string =>
+      `What is inside ${of} is shown by: orglens show ${written} ${where}`;
+    // As it is where it holds only letters, digits and `_ . : / -`.
+    expect(last('Crate__c-Crate_Layout')).toBe(shown('Layout:Crate__c-Crate_Layout'));
+    expect(last('Billing/Late.Notice-2')).toBe(shown('Layout:Billing/Late.Notice-2'));
+    // In double quotes where a shell would split it or read a character of it, and nothing in it is replaced there.
+    for (const name of [
+      'Crate__c-Crate Layout',
+      "Crate__c-Keeper's (new) #2 & more; 50% <a|b> *?",
+      'Crate__c-Gr\u00f6\u00dfe \u03a3\u039f\u03a6\u039f\u03a3',
+      '-Starts with a dash',
+    ]) {
+      expect(last(name), name).toBe(shown(`"Layout:${name}"`));
+    }
+    // In single quotes, between which every shell keeps every character, where double quotes would not keep one.
+    for (const name of [
+      'unfiled$public/Hello',
+      'Crate__c-A `tick` Layout',
+      'Crate__c-Now! Layout',
+      'Crate__c-A "quoted" Layout',
+      'Crate__c-back\\slash Layout',
+    ]) {
+      expect(last(name), name).toBe(shown(`'Layout:${name}'`));
+      expect(inEveryShell(`Layout:${name}`), name).toBe(`'Layout:${name}'`);
+    }
+    // No one form is read alike where a single quote stands beside such a character, or a blank at an end, which a
+    // command takes off a name. The line then says where a name goes.
+    const formless = ["Crate__c-Keeper's $ Layout", 'Crate__c-Ends with a blank ', 'Crate__c-Ends with a tab\t'];
+    for (const name of formless) {
+      expect(inEveryShell(name), name).toBeNull();
+      expect(last(name), name).toBe(shown('"Layout:<name>"'));
+    }
+    expect(inEveryShell(' starts with a blank')).toBeNull();
+    expect(last(...formless)).toBe(shown('"Layout:<name>"', 'one of them'));
+    // The first component that has a form is the one the line names.
+    expect(last(...formless, 'unfiled$public/Hello', 'Crate__c-Crate_Layout')).toBe(
+      shown("'Layout:unfiled$public/Hello'", 'one of them'),
+    );
+    // A hint of another command that has to name such a component writes it as bash and zsh read it.
+    expect(argument("Crate__c-Keeper's $ Layout")).toBe("'Crate__c-Keeper'\\''s $ Layout'");
+    expect(argument('Crate__c-Ends with a blank ')).toBe("'Crate__c-Ends with a blank '");
+    expect(argument('my org')).toBe('"my org"');
+    expect(argument('prod')).toBe('prod');
+  });
 });
 
 /** A key pair made for the test. No key is ever kept in the repository. */
@@ -400,7 +540,7 @@ describe('orglens list of a snapshot of an org', () => {
         error: {
           code: 'TYPE_UNKNOWN',
           message: `The snapshot knows no type "${none}".`,
-          hint: 'The types of the snapshot are shown by: orglens coverage prod --snapshot 1',
+          hint: 'The types the source lists components of are shown by: orglens coverage prod --snapshot 1. With --json, this error names every type that can be asked for.',
           details: { type: none, types: ['ApexClass', 'Dashboard', 'Report'] },
         },
       });

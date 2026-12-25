@@ -1378,7 +1378,7 @@
     "list": {
       "description": "The components of one type that a snapshot holds (decision record 0243).",
       "type": "object",
-      "required": ["snapshot", "type", "match", "held", "coverage", "complete", "components"],
+      "required": ["snapshot", "type", "match", "held", "coverage", "mayLack", "complete", "components"],
       "additionalProperties": false,
       "properties": {
         "snapshot": {
@@ -1394,12 +1394,12 @@
           "type": ["string", "null"]
         },
         "held": {
-          "description": "How many components of the type the snapshot holds, whatever their names.",
+          "description": "How many components of the type the snapshot holds, whatever their names. It can be more than `retrieved` of `coverage`: an object of which the snapshot holds only parts counts, and so does a part that stands in the file of another component. Where it is less, the snapshot has the files of components it does not hold, and `complete` is false.",
           "type": "integer",
           "minimum": 0
         },
         "coverage": {
-          "description": "What the source said of the type when the snapshot was taken, as `coverage` gives it. Null where it said nothing of the type: the snapshot then holds no component of it.",
+          "description": "The line of the type in the coverage of the snapshot, as `coverage` gives it. Null where the coverage has no line of the type: its components stand in the files of other components, and nothing counted them.",
           "oneOf": [
             { "type": "null" },
             {
@@ -1414,8 +1414,31 @@
             }
           ]
         },
+        "mayLack": {
+          "description": "What the issues of the snapshot say it may lack of the type. Every number is 0 where they say nothing.",
+          "type": "object",
+          "required": ["readErrors", "analysisErrors", "notListed"],
+          "additionalProperties": false,
+          "properties": {
+            "readErrors": {
+              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A component that the source listed and did not hand out is counted in `coverage`, not here.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "analysisErrors": {
+              "description": "How many errors of the analysis can have cost a component of the type: an error that names no component, such as a file that could not be read or placed, which counts for every type, a name of the type that no key can hold, and two names of the type that give one key, of which one is kept. An error about a component the snapshot holds is not counted.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "notListed": {
+              "description": "How many components of the type Salesforce reports references of that the org did not list, so that the snapshot does not hold them (decision record 0226). 0 for a snapshot of a repository.",
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "complete": {
-          "description": "False where the snapshot holds less of the type than the source has: the source lists more components than are in the snapshot with all their files, an org refused to list them, or the configuration of the source leaves the type out. The exit code is then 5.",
+          "description": "False where the snapshot may hold fewer components of the type than the source has: the source lists more components than are in the snapshot with all their files, an org refused to list them, Salesforce never lists them, the configuration of the source leaves the type out, `held` is less than `retrieved` of `coverage`, or a number of `mayLack` is not 0. The exit code is then 5.",
           "type": "boolean"
         },
         "components": {

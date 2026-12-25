@@ -577,7 +577,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   an object, and a part after `#`, such as a method, is of none (`ofType` of the graph). The type is named in any case
   and is one the source said something of when the snapshot was taken, a line of `coverage`, or one the snapshot holds
   a component of (`typesOfKeys`): any other name is `TYPE_UNKNOWN`, never an empty list. `complete` is false, and the
-  command ends with `5`, where the snapshot may hold fewer components of the type than the source has.
+  command ends with `5`, where the snapshot may hold fewer components of the type than the source has: by the counts of
+  the listing, where it holds fewer than came back (`held` below `retrieved`), and where a number of `mayLack` is not 0,
+  the errors of the reading that name the type or no type, the errors of the analysis that can have cost a component
+  of it (`countAnalysisErrorsThatCost`: one of no component counts for every type), and the components of the type
+  that Salesforce reports and the org did not list. The last line names a command of `show` that bash, zsh and
+  PowerShell read alike (`inEveryShell` of the CLI), for the first component whose name has such a form.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

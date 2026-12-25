@@ -617,6 +617,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         details: { type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT, origin: 'dependency-api' },
       });
       expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+      // The list of the type says that Salesforce reports three components of it that the snapshot does not hold, and
+      // the list of another type lacks nothing (decision record 0243).
+      const nothing = { readErrors: 0, analysisErrors: 0, notListed: 0 };
+      expect(await workspace.list('prod', 'EmailTemplate')).toMatchObject({
+        mayLack: { ...nothing, notListed: 3 },
+        complete: false,
+      });
+      expect(await workspace.list('prod', 'ApexClass')).toMatchObject({ mayLack: nothing, complete: true });
+      // A snapshot of the org as it was before, without the rows of the templates, lacks nothing of the type.
+      expect(await whole.list('prod', 'EmailTemplate')).toMatchObject({ mayLack: nothing, complete: true });
       // An answer about the field names the templates apart from its results, and says that it may miss something.
       // One about another field does not, and the warnings are counted with neither.
       const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));

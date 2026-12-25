@@ -463,7 +463,9 @@ list". It is built beside work package 5.
   all, the components the database holds of it, and `orglens show` showed each of their 22,160 components by the name
   the list gives. Of the texts and the attributes of tags in the files of metadata of the types the fourth pull request
   reads, and of the types without a view of their own, none is missing in its answer. Each pull request was reviewed by
-  a separate agent, and every finding is corrected or answered. One of them is tracked as issue 334: a label that a file
+  a separate agent, and every finding is corrected or answered. The review of the fifth made snapshots of which a list
+  called itself whole though they held less than their source, and a list now says so where the counts or an issue of
+  the snapshot show it. One finding is tracked as issue 334: a label that a file
   of labels holds twice becomes one component. Decision record 0243 has the choices, and
   [gate-wp10.md](../test-plans/gate-wp10.md) the steps for you. Not verified: either command on a real org.
 

@@ -548,6 +548,32 @@ export function countAnalysisErrors(store: Store, snapshotId: number, except: re
   return Number(row?.['n'] ?? 0);
 }
 
+/**
+ * How many errors of the analysis of a snapshot can mean that it holds fewer components of one type than its files
+ * define (decision record 0243). An error of no component is about a file that could not be read or placed, and
+ * nothing says what the file held: it counts for every type, but for a name that could not be given a key, which names
+ * its type. Two components of the type whose names give one key count, since one of them is kept and the other is not.
+ * Any other error of a component is about what that component holds, and the component is in the snapshot.
+ */
+export function countAnalysisErrorsThatCost(store: Store, snapshotId: number, type: string): number {
+  const row = store.get(
+    `SELECT COUNT(*) AS n
+       FROM snapshot_issue
+      WHERE snapshot_id = ? AND stage = 'analysis' AND severity = 'error'
+        AND ((component_key IS NULL
+              AND NOT (code = 'KEY_INVALID'
+                       AND json_type(COALESCE(details, '{}'), '$.type') IS 'text'
+                       AND json_extract(details, '$.type') <> ?))
+             OR (code = 'KEY_COLLISION' AND component_key > ? AND component_key < ?
+                 AND instr(component_key, '#') = 0))`,
+    snapshotId,
+    type,
+    `${type}:`,
+    `${type};`,
+  );
+  return Number(row?.['n'] ?? 0);
+}
+
 /** The issues of a snapshot with one code, in the order they were recorded. */
 export function readIssuesOf(store: Store, snapshotId: number, code: string): StoredIssue[] {
   return store.all(`${ISSUE} AND code = ? ORDER BY id`, snapshotId, code).map(issueOf);

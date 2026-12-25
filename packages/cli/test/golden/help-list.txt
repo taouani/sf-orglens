@@ -3,15 +3,17 @@ Usage: orglens list [options] <type>
 Lists the components of a type in the latest snapshot of a source, sorted, each
 with the file that defines it, so that one can be named for show, impact and
 access. The type is named as Salesforce names it, in any case, such as
-ApexClass, CustomObject, CustomField or Flow. Which types a snapshot holds is
-shown by coverage. --match keeps the components whose names hold a text, in any
-case. A part of a component, such as a method of a class or an element of a
-flow, is not listed: show lists what is inside a component. A question reads
-only. The exit code is 5 if the snapshot may hold fewer components of the type
-than the source has: the source lists more than are in the snapshot with all
-their files, it refused to list them, Salesforce never lists them, or the
-configuration of the source leaves the type out. It is 2 if the name is no type
-the snapshot knows.
+ApexClass, CustomObject, CustomField or Flow. The types a source lists
+components of are shown by coverage. --match keeps the components whose names
+hold a text, in any case. A part of a component, such as a method of a class or
+an element of a flow, is not listed: show lists what is inside a component. A
+question reads only. The exit code is 5 if the snapshot may hold fewer
+components of the type than the source has: the source lists more than are in
+the snapshot with all their files, it refused to list them, Salesforce never
+lists them, the configuration of the source leaves the type out, the snapshot
+has the files of more components than it holds, or an issue of the snapshot says
+that components of the type may be missing. It is 2 if the name is no type the
+snapshot knows.
 
 Arguments:
   type                  the metadata type, such as ApexClass

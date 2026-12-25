@@ -4,7 +4,7 @@
  * The source is the fixture project. What it does not hold, such as a type of which the source has more than the
  * snapshot, is written into the database of a snapshot of it here.
  */
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ListReport } from '../src/api/list.ts';
@@ -12,7 +12,7 @@ import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { engineVersion } from '../src/core/version.ts';
 import { addInventory } from '../src/store/journal.ts';
 import { openStore, type Store } from '../src/store/open.ts';
-import { addCoverage, readCoverage, type TypeCoverage } from '../src/store/snapshots.ts';
+import { addCoverage, readCoverage, type SnapshotIssue, type TypeCoverage } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
@@ -36,16 +36,23 @@ const timeless = (report: ListReport): unknown => ({
 
 const names = (report: ListReport): (string | null)[] => report.components.map((one) => one.name);
 
+/** What the issues of a snapshot say it may lack of a type, where they say nothing. */
+const NOTHING: ListReport['mayLack'] = { readErrors: 0, analysisErrors: 0, notListed: 0 };
+
 describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
   'listing the components of a type with %s',
   (name, driver) => {
     const env = { ORGLENS_SQLITE_DRIVER: name };
     let database = '';
 
-    /** A workspace with a copy of the fixture project as the source `fixture`, and a snapshot of it. */
-    async function setUp(): Promise<Workspace> {
+    /**
+     * A workspace with a copy of the fixture project as the source `fixture`, and a snapshot of it. `prepare` changes
+     * the copy before the snapshot is taken.
+     */
+    async function setUp(prepare?: (project: string) => void): Promise<Workspace> {
       const root = temp.next();
       cpSync(join(FIXTURES_DIR, 'billing-sfdx'), join(root, 'project'), { recursive: true });
+      prepare?.(join(root, 'project'));
       writeFileSync(
         join(root, 'orglens.toml'),
         'schema_version = 1\n[sources.fixture]\nkind = "git"\nrepo = "project"\n',
@@ -63,6 +70,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       } finally {
         store.close();
       }
+    }
+
+    /** Adds an issue of the analysis to the snapshot, as the analysis stores one. */
+    function analysisIssue(issue: SnapshotIssue): void {
+      inStore((store) =>
+        store.run(
+          `INSERT INTO snapshot_issue (snapshot_id, severity, code, component_key, message, details, stage)
+           VALUES (1, ?, ?, ?, ?, ?, 'analysis')`,
+          issue.severity,
+          issue.code,
+          issue.componentKey,
+          issue.message,
+          issue.details === null ? null : JSON.stringify(issue.details),
+        ),
+      );
     }
 
     /** The row of a type in the coverage of the snapshot, changed. */
@@ -271,7 +293,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(await failure(() => workspace.list('fixture', written))).toMatchObject({
           code: 'TYPE_UNKNOWN',
           message: `The snapshot knows no type "${written.trim()}".`,
-          hint: 'The types of the snapshot are shown by: orglens coverage fixture --snapshot 1',
+          hint: 'The types the source lists components of are shown by: orglens coverage fixture --snapshot 1. With --json, this error names every type that can be asked for.',
           details: { type: written.trim(), types: [...types, 'CustomSite'].sort() },
         });
       }
@@ -369,6 +391,262 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
       expect(names(classes)).toContain('InvoiceBatch');
       expect(names(classes).length).toBeGreaterThan(1);
+    });
+
+    it('calls every list of the fixture project whole', async () => {
+      const workspace = await setUp();
+      const types = new Set((await workspace.coverage('fixture')).types.map((one) => one.type));
+      for (const { key } of inStore((store) => store.all("SELECT key FROM component WHERE instr(key, '#') = 0"))) {
+        types.add(String(key).slice(0, String(key).indexOf(':')));
+      }
+      expect(types.size).toBeGreaterThan(30);
+      for (const type of types) {
+        const list = await workspace.list('fixture', type);
+        expect(list, type).toMatchObject({ complete: true, mayLack: NOTHING });
+        // The snapshot holds what came back, and what stands in the files of others besides.
+        if (list.coverage !== null) expect(list.held, type).toBeGreaterThanOrEqual(list.coverage.retrieved);
+      }
+    });
+
+    it('says that the snapshot holds one of two components whose names differ only in case', async () => {
+      // A second folder of the project holds a class whose name is that of another in capital letters. The two are one
+      // to Salesforce and have one key, so the analysis keeps one (`KEY_COLLISION`), and the counts of the source do
+      // not show it: both were read.
+      const workspace = await setUp((project) => {
+        writeFileSync(
+          join(project, 'sfdx-project.json'),
+          JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }, { path: 'kiln' }] }),
+        );
+        const classes = join(project, 'force-app', 'main', 'default', 'classes');
+        mkdirSync(join(project, 'kiln', 'main', 'default', 'classes'), { recursive: true });
+        for (const ending of ['.cls', '.cls-meta.xml']) {
+          cpSync(
+            join(classes, `InvoiceBatch${ending}`),
+            join(project, 'kiln', 'main', 'default', 'classes', `INVOICEBATCH${ending}`),
+          );
+        }
+      });
+      const classes = await workspace.list('fixture', 'ApexClass');
+      const said = classes.coverage ?? { listed: 0, retrieved: 0 };
+      expect(said).toMatchObject({ listed: said.retrieved, listing: 'ok' });
+      expect(classes).toMatchObject({
+        held: said.retrieved - 1,
+        mayLack: { ...NOTHING, analysisErrors: 1 },
+        complete: false,
+      });
+      expect(names(classes).filter((one) => one?.toLowerCase() === 'invoicebatch')).toHaveLength(1);
+      // The error is about a key of the classes, so the list of another type lacks nothing.
+      expect(await workspace.list('fixture', 'ApexTrigger')).toMatchObject({ mayLack: NOTHING, complete: true });
+    });
+
+    it('says that the snapshot holds fewer components than came back, also where no issue says why', async () => {
+      const workspace = await setUp();
+      const triggers = await workspace.list('fixture', 'ApexTrigger');
+      expect(triggers).toMatchObject({ held: 3, coverage: { listed: 3, retrieved: 3 }, complete: true });
+      // As many as came back, and one more than came back: an object the snapshot holds only parts of is such a one.
+      cover('ApexTrigger', { listed: 2, retrieved: 2 });
+      expect(await workspace.list('fixture', 'ApexTrigger')).toMatchObject({ held: 3, complete: true });
+      cover('ApexTrigger', { listed: 4, retrieved: 4 });
+      expect(await workspace.list('fixture', 'ApexTrigger')).toMatchObject({
+        held: 3,
+        coverage: { listed: 4, retrieved: 4, listing: 'ok' },
+        mayLack: NOTHING,
+        complete: false,
+      });
+    });
+
+    it('counts an error of the reading for the types it names, and for every type where it names none', async () => {
+      // A class without its file of metadata is an error that names the two types of Apex. A file of metadata without
+      // its class could not be read as metadata, and nothing says what it is of.
+      const workspace = await setUp((project) => {
+        const classes = join(project, 'force-app', 'main', 'default', 'classes');
+        cpSync(join(classes, 'InvoiceBatch.cls'), join(classes, 'Adrift.cls'));
+        cpSync(join(classes, 'InvoiceBatch.cls-meta.xml'), join(classes, 'Astray.cls-meta.xml'));
+      });
+      const codes = (await workspace.coverage('fixture')).issues
+        .filter((issue) => issue.stage === 'read' && issue.severity === 'error')
+        .map((issue) => issue.code);
+      expect(codes.sort()).toEqual(['APEX_FILE_UNRESOLVED', 'RESOLVE_FAILED']);
+      for (const [type, readErrors] of [
+        ['ApexClass', 2],
+        ['ApexTrigger', 2],
+        ['Flow', 1],
+        ['CustomField', 1],
+      ] as const) {
+        const list = await workspace.list('fixture', type);
+        expect(list, type).toMatchObject({ mayLack: { ...NOTHING, readErrors }, complete: false });
+        // The counts say nothing of it: every component the source resolved came back.
+        expect(list.coverage?.retrieved, type).toBe(list.coverage?.listed);
+      }
+      expect(names(await workspace.list('fixture', 'ApexClass', { match: 'a' }))).not.toContain('Adrift');
+    });
+
+    it('counts an error of the analysis about a file for every type', async () => {
+      // A file of workflow rules that is cut off gives no rule, and the counts of the rules do not show it.
+      let whole = 0;
+      const workspace = await setUp((project) => {
+        const file = join(project, 'force-app', 'main', 'default', 'workflows', 'Invoice_Line__c.workflow-meta.xml');
+        const text = readFileSync(file, 'utf8');
+        whole = text.split('<rules>').length - 1;
+        writeFileSync(file, text.slice(0, text.indexOf('<rules>') + 20));
+      });
+      expect(whole).toBeGreaterThan(0);
+      const rules = await workspace.list('fixture', 'WorkflowRule');
+      expect(names(rules).filter((one) => one?.startsWith('Invoice_Line__c.'))).toEqual([]);
+      expect(rules.coverage?.retrieved).toBe(rules.coverage?.listed);
+      expect(rules.complete).toBe(false);
+      expect(rules.mayLack.analysisErrors).toBeGreaterThan(0);
+      // Nothing says which types the file could hold, so the list of the classes is not called whole either.
+      const classes = await workspace.list('fixture', 'ApexClass');
+      expect(classes).toMatchObject({ mayLack: { analysisErrors: rules.mayLack.analysisErrors }, complete: false });
+    });
+
+    it('counts only the errors of the analysis that can have cost a component of the type', async () => {
+      const workspace = await setUp();
+      const count = async (type: string): Promise<number> => {
+        const list = await workspace.list('fixture', type);
+        expect(list.complete, type).toBe(list.mayLack.analysisErrors === 0);
+        expect(list.mayLack, type).toMatchObject({ readErrors: 0, notListed: 0 });
+        return list.mayLack.analysisErrors;
+      };
+      const counts = async (): Promise<number[]> =>
+        Promise.all(['ApexClass', 'CustomField', 'Flow', 'Layout'].map(async (type) => count(type)));
+      const error = (code: string, componentKey: string | null, details: SnapshotIssue['details'] = null): void => {
+        analysisIssue({ severity: 'error', code, message: 'Made for the test.', componentKey, details });
+      };
+      expect(await counts()).toEqual([0, 0, 0, 0]);
+      // An error about a component the snapshot holds costs no component: the class is in the list.
+      error('APEX_MALFORMED', 'ApexClass:invoicebatch');
+      error('ANALYSIS_FAILED', 'Flow:invoice_after_save', { type: 'Flow', path: null });
+      error('REFERENCE_MISSED', 'Layout:invoice__c-invoice layout');
+      // Neither does a warning or a note, whatever it is about.
+      analysisIssue({
+        severity: 'warning',
+        code: 'NAME_NOT_READ',
+        message: 'Made.',
+        componentKey: null,
+        details: null,
+      });
+      analysisIssue({
+        severity: 'info',
+        code: 'XML_BARE_AMPERSAND',
+        message: 'Made.',
+        componentKey: null,
+        details: null,
+      });
+      expect(await counts()).toEqual([0, 0, 0, 0]);
+      // A name that no key can hold counts for the type the error names.
+      error('KEY_INVALID', null, { type: 'Layout', path: 'layouts/A.layout-meta.xml' });
+      expect(await counts()).toEqual([0, 0, 0, 1]);
+      // Two names of one key count for the type of the key, and a part after `#` is a component of no type.
+      error('KEY_COLLISION', 'CustomField:invoice__c.amount__c', { kept: 'A', dropped: 'a' });
+      error('KEY_COLLISION', 'Flow:invoice_after_save#element:check_result', { kept: 'A', dropped: 'a' });
+      error('KEY_COLLISION', 'FlowDefinition:invoice_after_save', { kept: 'A', dropped: 'a' });
+      expect(await counts()).toEqual([0, 1, 0, 1]);
+      // An error that names no component and no type counts for every type: a file that could not be read or placed,
+      // an element without a name, and a name of which the error does not say the type.
+      error('XML_MALFORMED', null, { path: 'objects/A.object', line: 1, column: 1 });
+      expect(await counts()).toEqual([1, 2, 1, 2]);
+      error('FILES_NOT_PLACED', null, { count: 1, paths: ['classes/A.cls'] });
+      error('METADATA_UNEXPECTED', null, { path: 'objects/A.object', line: 4, column: 5 });
+      error('KEY_INVALID', null);
+      expect(await counts()).toEqual([4, 5, 4, 5]);
+    });
+
+    it('counts the components of the type that Salesforce reports and the org did not list', async () => {
+      const workspace = await setUp();
+      const notListed = (details: SnapshotIssue['details']): void => {
+        analysisIssue({ severity: 'warning', code: 'NOT_LISTED', message: 'Made.', componentKey: null, details });
+      };
+      const count = async (type: string): Promise<number> => {
+        const list = await workspace.list('fixture', type);
+        expect(list.complete, type).toBe(list.mayLack.notListed === 0);
+        expect(list.mayLack, type).toMatchObject({ readErrors: 0, analysisErrors: 0 });
+        return list.mayLack.notListed;
+      };
+      // A warning names one such component with one component it refers to, so a component can have several.
+      notListed({ type: 'EmailTemplate', name: 'Receipt_Note', to: 'CustomField:invoice__c.amount__c' });
+      notListed({ type: 'EmailTemplate', name: 'Receipt_Note', to: 'ApexClass:invoicebatch' });
+      notListed({ type: 'EmailTemplate', name: 'Glow_Note', to: 'ApexClass:invoicebatch' });
+      notListed({ type: 'Layout', name: 'Lamp_Note', to: 'ApexClass:invoicebatch' });
+      expect([await count('EmailTemplate'), await count('Layout'), await count('ApexClass')]).toEqual([2, 1, 0]);
+      // Where the reading did not see every row, a warning says how many the org did not list, named or not.
+      notListed({ type: 'EmailTemplate', components: 5, rows: 9, cutOff: true });
+      notListed({ type: 'Layout', components: 1, rows: 1, cutOff: true });
+      expect([await count('EmailTemplate'), await count('Layout'), await count('ApexClass')]).toEqual([5, 1, 0]);
+    });
+
+    it('finds a text in a name in whatever way its letters are written', async () => {
+      // A layout is named as a person names it. Its name has a letter with an accent as one character, and a word in
+      // capital Greek letters, whose last letter has a form of its own in small letters.
+      const name = 'Invoice__c-Caf\u00e9 \u03a3\u039f\u03a6\u039f\u03a3 Layout';
+      const workspace = await setUp((project) => {
+        const layouts = join(project, 'force-app', 'main', 'default', 'layouts');
+        cpSync(join(layouts, 'Invoice__c-Invoice Layout.layout-meta.xml'), join(layouts, `${name}.layout-meta.xml`));
+      });
+      const found = async (match: string): Promise<(string | undefined)[]> =>
+        names(await workspace.list('fixture', 'Layout', { match })).map((one) => one?.normalize('NFC'));
+      // The accent as a character of its own, in capital letters, and the Greek word in small letters, with the form
+      // of the last letter and without it.
+      for (const match of [
+        'CAFE\u0301',
+        'caf\u00e9',
+        '\u03c3\u03bf\u03c6\u03bf\u03c2',
+        '\u03c3\u03bf\u03c6\u03bf\u03c3 lay',
+      ]) {
+        expect(await found(match), match).toEqual([name]);
+      }
+      expect(await found('cafe ')).toEqual([]);
+    });
+
+    it('has no line of the coverage for a type whose components stand unread in the file of another', async () => {
+      // A repository in the metadata format keeps the parts of an object in its file. The analysis reads the fields
+      // and counts them, and reads neither the list views nor the custom links, which nothing counts.
+      const root = temp.next();
+      mkdirSync(join(root, 'repo', 'src', 'objects'), { recursive: true });
+      writeFileSync(
+        join(root, 'repo', 'src', 'objects', 'Crate__c.object'),
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">',
+          '    <fields><fullName>Hinge__c</fullName><label>Hinge</label><length>20</length><type>Text</type></fields>',
+          '    <label>Crate</label>',
+          '    <listViews><fullName>Spare</fullName><filterScope>Everything</filterScope><label>Spare</label></listViews>',
+          '    <nameField><label>Crate Name</label><type>Text</type></nameField>',
+          '    <pluralLabel>Crates</pluralLabel>',
+          '    <sharingModel>ReadWrite</sharingModel>',
+          '    <webLinks><fullName>Print_Slip</fullName><availability>online</availability>',
+          '        <displayType>button</displayType><linkType>url</linkType><masterLabel>Print slip</masterLabel>',
+          '        <openType>newWindow</openType><protected>false</protected><url>https://example.com/</url></webLinks>',
+          '</CustomObject>',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(root, 'orglens.toml'),
+        'schema_version = 1\n[sources.fixture]\nkind = "git"\nrepo = "repo"\npaths = ["src"]\n',
+      );
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('fixture');
+      const lines = (await workspace.coverage('fixture')).types.map((one) => one.type);
+      expect(lines).toEqual(['CustomField', 'CustomObject']);
+      expect(await workspace.list('fixture', 'CustomField')).toMatchObject({
+        held: 1,
+        coverage: { listed: 0, retrieved: 0, listing: 'ok' },
+        complete: true,
+      });
+      for (const [type, name] of [
+        ['ListView', 'Crate__c.Spare'],
+        ['WebLink', 'Crate__c.Print_Slip'],
+      ] as const) {
+        const list = await workspace.list('fixture', type);
+        expect(list).toMatchObject({ held: 1, coverage: null, mayLack: NOTHING, complete: true });
+        expect(names(list)).toEqual([name]);
+      }
+      // The error of a name that is no type lists them with the types the coverage has a line of.
+      expect((await failure(() => workspace.list('fixture', 'Flow')))['details']).toMatchObject({
+        types: ['CustomField', 'CustomObject', 'ListView', 'WebLink'],
+      });
     });
   },
 );

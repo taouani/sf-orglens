@@ -3,14 +3,14 @@
  */
 import type { ListReport } from '@sf-orglens/engine';
 import { table } from './output.ts';
-import { argument } from './show-lines.ts';
+import { argument, inEveryShell } from './show-lines.ts';
 
 /** A number with what it counts. */
 const count = (number: number, one: string, many: string): string => `${String(number)} ${number === 1 ? one : many}`;
 
-/** Why the snapshot may hold less of the type than the source has, in a sentence. Nothing where it holds all of it. */
-function missing({ coverage, complete }: ListReport): string[] {
-  if (coverage === null || complete) return [];
+/** What the counts of the type say the snapshot holds less of, a sentence for each. */
+function countedLess({ coverage, held }: ListReport): string[] {
+  if (coverage === null) return [];
   if (coverage.listing === 'excluded') {
     return [
       'The configuration of the source leaves the type out of its snapshots, so the source was not asked for it.',
@@ -25,9 +25,43 @@ function missing({ coverage, complete }: ListReport): string[] {
     return ['Salesforce never says which components of the type an org has, and they are not read yet.'];
   }
   const { listed, retrieved } = coverage;
-  const held = retrieved === 0 ? 'none of them is' : `${String(retrieved)} of them ${retrieved === 1 ? 'is' : 'are'}`;
+  const back = retrieved === 0 ? 'none of them is' : `${String(retrieved)} of them ${retrieved === 1 ? 'is' : 'are'}`;
   return [
-    `The source lists ${String(listed)}, and ${held} in the snapshot with all ${retrieved > 1 ? 'their' : 'its'} files.`,
+    ...(retrieved < listed
+      ? [
+          `The source lists ${String(listed)}, and ${back} in the snapshot with all ${retrieved > 1 ? 'their' : 'its'} files.`,
+        ]
+      : []),
+    // The analysis keeps one of two components whose names give one key, and none of a name no key can hold.
+    ...(held < retrieved
+      ? [
+          `The snapshot has the files of ${count(retrieved, 'component', 'components')} of the type, and ${retrieved === 1 ? 'does not hold it as a component' : `holds ${held === 0 ? 'none' : `only ${String(held)}`} of them as ${held === 1 ? 'a component' : 'components'}`}.`,
+        ]
+      : []),
+  ];
+}
+
+/** Why the snapshot may hold less of the type than the source has, a sentence for each reason. None where it is whole. */
+function missing(report: ListReport): string[] {
+  if (report.complete) return [];
+  const { readErrors, analysisErrors, notListed } = report.mayLack;
+  return [
+    ...countedLess(report),
+    ...(readErrors > 0
+      ? [
+          `${count(readErrors, 'error of the reading names', 'errors of the reading name')} the type or no type, so components of the type may be missing.`,
+        ]
+      : []),
+    ...(analysisErrors > 0
+      ? [
+          `${count(analysisErrors, 'error', 'errors')} of the analysis may have cost a component of the type: a file that was not read or placed, or a name that was not kept.`,
+        ]
+      : []),
+    ...(notListed > 0
+      ? [
+          `Salesforce reports ${count(notListed, 'component', 'components')} of the type that the org did not list, so the snapshot does not hold ${notListed === 1 ? 'it' : 'them'}.`,
+        ]
+      : []),
   ];
 }
 
@@ -52,11 +86,15 @@ export function listLines(report: ListReport): string[] {
       `What is missing, and why, is shown by: orglens coverage ${argument(snapshot.source)} --snapshot ${String(snapshot.id)}`,
     );
   }
-  const [first] = components;
-  if (first === undefined) return lines;
+  if (components.length === 0) return lines;
   // The package of a component is shown where one of them is of a package, and whether it is a test where one is.
   const tests = components.some((one) => one.test);
   const ofPackages = components.some((one) => one.package !== null);
+  // The command of the last line names the first component whose name bash, zsh and PowerShell all read alike, so that
+  // the line can be run as it is printed. Where none has such a name, the line says where a name goes.
+  const named = components
+    .map((one) => inEveryShell(one.name === null ? one.key : `${type}:${one.name}`))
+    .find((one) => one !== null);
   return [
     ...lines,
     '',
@@ -70,6 +108,6 @@ export function listLines(report: ListReport): string[] {
       ]),
     ),
     '',
-    `What is inside ${components.length === 1 ? 'it' : 'one of them'} is shown by: orglens show ${argument(first.name === null ? first.key : `${type}:${first.name}`)} ${where}`,
+    `What is inside ${components.length === 1 ? 'it' : 'one of them'} is shown by: orglens show ${named ?? `"${type}:<name>"`} ${where}`,
   ];
 }

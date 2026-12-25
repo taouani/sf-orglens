@@ -15,6 +15,11 @@
     "retrieved": 1,
     "listing": "ok"
   },
+  "mayLack": {
+    "readErrors": 0,
+    "analysisErrors": 0,
+    "notListed": 0
+  },
   "complete": true,
   "components": [
     {

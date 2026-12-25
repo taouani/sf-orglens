@@ -440,8 +440,27 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
 /** The types whose tables leave something to the answer about a part alone, and what a part of each is called. */
 const SUMMARISED: Readonly<Record<string, string>> = { Flow: 'element', Workflow: 'rule or action' };
 
-/** An argument of a command line, in quotes where a shell would read it as something else. */
-export const argument = (text: string): string => (/^[\w.:/-]+$/.test(text) ? text : `"${text}"`);
+/** What bash, zsh or PowerShell replaces or ends a text at inside double quotes. */
+const NOT_KEPT_IN_DOUBLE_QUOTES = /["$`\\!]/;
+
+/**
+ * An argument of a command line as bash, zsh and PowerShell all read it: bare where it holds only letters, digits and
+ * `_ . : / -`, in double quotes where it holds nothing they replace there, and otherwise in single quotes, between
+ * which all three keep every character. `null` where no one form does: the text holds a single quote beside a character
+ * that double quotes do not keep, or it starts or ends with white space, which a command takes off a name.
+ */
+export function inEveryShell(text: string): string | null {
+  if (/^[\w.:/-]+$/.test(text)) return text;
+  if (text !== text.trim()) return null;
+  if (!NOT_KEPT_IN_DOUBLE_QUOTES.test(text)) return `"${text}"`;
+  return text.includes("'") ? null : `'${text}'`;
+}
+
+/**
+ * An argument of a command line, in quotes where a shell would read it as something else. Where no form is read alike
+ * by every shell, it is written as bash and zsh read it.
+ */
+export const argument = (text: string): string => inEveryShell(text) ?? `'${text.replaceAll("'", "'\\''")}'`;
 
 /** The text of an answer. `after` are lines that go below the first one. */
 export function showLines(report: ShowReport, after: readonly string[] = []): string[] {
