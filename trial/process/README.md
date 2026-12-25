@@ -6,9 +6,10 @@ a Salesforce project so that they match what its documentation says it does? The
 [0244](../../docs/adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md) says why it runs beside the
 correctness gate. The folder is not part of the engine and is not shipped.
 
-**What is built so far is the ground** (work package 1): the invented project, the keys of the development data, the
-reader of a stored snapshot, and the scorer with its sheets and numbers. There is no finder yet, and so no command that
-makes a report. The scorer has only been tried on reports made by hand.
+**What is built so far is the ground and the facts** (work packages 1 and 2): the invented project, the keys of the
+development data, the reader of a stored snapshot, the scorer with its sheets and numbers, and the facts that both
+finders rest on. There is no finder yet, and so no command that makes a report. The scorer has only been tried on reports
+made by hand.
 
 ## What is here
 
@@ -23,6 +24,7 @@ makes a report. The scorer has only been tried on reports made by hand.
 | `src/names.ts`             | When a name of a key means a name of a report.                                                       |
 | `src/score.ts`             | Rules 1 to 6 of the match rule.                                                                      |
 | `src/sheets.ts`            | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
+| `src/facts/`               | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
 | `src/run-folder.ts`        | The folder of a run: what is written into it, and what is read from it.                              |
 | `src/tally.ts`             | The file of numbers.                                                                                 |
 | `src/checked.ts`, `csv.ts` | Checks of what a file gives, and CSV.                                                                |
@@ -97,6 +99,98 @@ configuration:
 The format is in the plan. Two things about it are decided here: `who` may be left out where nobody starts a process,
 such as a schedule, and `roles` and `not_processes` may be left out altogether. An unknown field is an error, and so is
 a `count` below the number of variants that are written out.
+
+## The facts
+
+`readFacts(snapshot, configuration)` of `src/facts/facts.ts` gives everything a finder needs of a snapshot, and
+`linksFrom(facts, effect)` what an effect sets off. Both only read. The facts are:
+
+| Part                   | What it holds                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flows`                | Each flow with what starts it, its scheduled paths, and its steps: the ways that lead on, `when` a step is reached, the outcomes of a decision, lookups, actions, the fields of a screen, and stage steps. |
+| `rules`, `actions`     | Each workflow rule with its condition, and each field update, mail, task and message a rule or an approval process starts.                                                                                 |
+| `approvals`            | Each approval process with its entry condition, its steps and approvers, and what it does on submit, approve, reject and recall.                                                                           |
+| `apex`                 | Triggers, what each method calls, reads and writes, the classes above a class, and who calls Apex from outside.                                                                                            |
+| `objects`              | Labels, fields with their values and whether their history is tracked, record types and paths.                                                                                                             |
+| `exports`              | The rows of the configuration objects, by object and by id.                                                                                                                                                |
+| `effects`, `listeners` | The two forms below, of the automation that is active.                                                                                                                                                     |
+| `stateFields`          | The picklists with a path, or with two of the other three signs, and what gives each sign.                                                                                                                 |
+| `unknowns`             | Everything that was not read, by the kinds of the plan, with its name and place.                                                                                                                           |
+
+**An effect** is a record that is created, changed, deleted or restored, with the fields that are set and every value
+each can get. It says whether it is a save of its own or a part of the save that set its automation off (`save`),
+whether it runs later, and what is known of the record beforehand (`before`), from the start of the flow, its decisions
+and the filters of the step. **A listener** is a flow, a process of Process Builder, a workflow rule or a trigger, with
+its object, its events and its condition. An effect of an approval process is linked as any other, and `linksOfSubmit`
+and `linkOfUser` of `links.ts` say which approval process a record can enter, by a flow and by a user.
+
+**A condition** has one form, whatever wrote it: tests joined by and, or and not, also by a logic such as
+`1 AND (2 OR 3)`. The formulas of flows and rules are read into it where they are made of comparisons, `AND`, `OR`,
+`NOT`, `IF`, `ISPICKVAL`, `ISBLANK`, `ISCHANGED`, `ISNEW` and `PRIORVALUE`. The answer to one is yes, no, or open, and an
+open one names the parts nobody can decide, in the words of the source. Any other function in a formula leaves its part
+open. That is not counted as an unknown.
+
+### What was decided where the plan leaves room
+
+- **A value is known only where the source writes it out.** Of a formula such as `IF` or `CASE` that is each value
+  it can give. What a user types, what is computed and what a field of another record holds is not known, and a test of
+  it is open.
+- **A new record that is not given a field has its default or nothing**, since the source does not say which. A default
+  is an open answer for that reason. A field without a default is empty, and a checkbox without one is `false`.
+- **Two texts in other letters are neither the same nor different.** The answer is open. So it is for the label of a
+  picklist value where a condition should hold its name.
+- **A field counts as changed where it is set**, unless what was known of it before says that it held the value already.
+- **What is set in a save that goes on links only where the listener tests it.** The save sets the listener off with or
+  without it.
+- **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file and
+  no description says is counted, and is none. A value Apex writes is not read yet, so it does not count as a sign.
+- **A flow without a status counts as active**, since a repository can leave that to the deployment.
+- **No workflow rule runs on an answer in an approval process**, unless a field update asks for the rules to be
+  looked at again. Then the link is `probable`.
+- **Names of users are not kept.** An approver or an assignee that is one user is kept by the type alone. Queues,
+  roles and groups keep theirs.
+
+### What was not checked
+
+Which automation runs in a save, and in which order, follows the order of execution as I know it from the documentation
+of Salesforce: flows before the record is stored by their `triggerOrder`, then triggers, then workflow rules with their
+field updates, then flows after it. No org confirmed it. Where the order is not given, a link is `probable` with the open
+part "the order in the save". Which fields have the values of a standard value set is said by a table in `objects.ts`, for no
+file says it. A test holds its names against the Salesforce library, and its fields against the model of the standard
+objects that the engine ships, as far as that has them.
+
+### What is counted and not read
+
+A reader marks each element it takes, and what is left at the end is counted. The tests make one flow, one workflow rule
+and one approval process with every element that the types of the Metadata API know, and list what of it is counted.
+
+- `element-not-read`: transforms, the conditions of collection filters, visibility and validation rules of screens, exit
+  conditions of stages, operators on dates such as `IsToday`, `In` and `NotIn`, triggers of a flow other than records,
+  platform events and a schedule, a formula that does not parse, a standard value set that is not in the table, an export or a column of it that is not there, and a file that cannot be read. Each component of a type
+  without a reader is counted once: assignment, escalation and auto-response rules, entitlement processes, quick actions,
+  and the others in `TYPES_NOT_READ` of `facts.ts`. What the analysis of the engine could not follow in Apex and in
+  Lightning components is counted as `analysis:` and its code.
+- `apex-condition-not-read`: each trigger, once.
+- `apex-value-no-literal`: each write of a field in Apex. Work package 5 reads the literals among them.
+- `page-script-not-read`: each script of a Visualforce page.
+- `managed-package`: a flow or code whose content is hidden, a call into a class that is in no snapshot, and a field of a
+  package that would be a state field if it were a picklist.
+
+Elements that say nothing of what a flow does, such as places on the canvas, are left aside and not counted. `LEFT_ASIDE`
+of `flow-file.ts` lists them.
+
+### What is left to the packages after this one
+
+- A chain through Apex: the calls are there, and nothing follows them. An effect of Apex holds the fields that the same
+  method sets on the object. What a trigger sets on its own records without a save is in `writes` of the member only.
+- The methods that a Visualforce page names in `action`, and whether it saves through its standard controller, are
+  neither read nor counted.
+- `readFacts` has no switch for Apex. A run without Apex leaves out the effects whose `by` is `apex` and the triggers.
+- What a flow hands to a subflow is in `inputs` of the action of the step. Nothing binds it to the variables of the
+  subflow yet, so a value that comes in that way is not known there.
+- A flow can set itself off again. The link is there, as the condition says, and a chain has to stop at it.
+- Change data capture: a listener on such an event is counted, and no effect leads to it.
+- A name in a repository of a package does not carry the namespace of its own, and nothing here knows it.
 
 ## How the match rule is read
 

@@ -929,7 +929,13 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
           label: one.label,
           action: actionOf(one.action, held),
           condition: walk.conditionOf(one.entry, held, one.line),
-          assignees: one.assignees.map(({ type, value }) => ({ type, values: walk.resolve(value, held) })),
+          assignees: one.assignees.map(({ type, value }) => ({
+            type,
+            // The name of one user has no place in a report.
+            values: walk
+              .resolve(value, held)
+              .map((who) => (type === 'User' && who.is === 'literal' ? notKnown('a user') : who)),
+          })),
         })),
         targets: storedOf(step.name).flatMap(({ to, kind, attrs, confidence, location }) =>
           to !== null && (kind === 'calls' || attrs?.['via'] === 'action')

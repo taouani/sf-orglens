@@ -286,7 +286,11 @@ const FILES = {
         name: 'Desk_Decides',
         actionName: 'Found_Waiver',
         actionType: 'stepBackground',
-        assignees: { assignee: { stringValue: 'Waiver_Desk' }, assigneeType: 'Queue' },
+        assignees: [
+          { assignee: { stringValue: 'Waiver_Desk' }, assigneeType: 'Queue' },
+          { assignee: { stringValue: 'someone@example.com' }, assigneeType: 'User' },
+          { assignee: { elementReference: '$Record.OwnerId' }, assigneeType: 'User' },
+        ],
         entryConditionLogic: 'and',
         entryConditions: says('$Record.Waiver_Kind__c', 'EqualTo', 'Goodwill'),
         label: 'Desk decides',
@@ -536,7 +540,12 @@ describe('stages, waits and paths that run later', () => {
     expect(round).toMatchObject({
       label: 'Desk decides',
       action: { type: 'stepBackground', name: 'Found_Waiver' },
-      assignees: [{ type: 'Queue', values: [literal('Waiver_Desk')] }],
+      assignees: [
+        { type: 'Queue', values: [literal('Waiver_Desk')] },
+        // The name of one user is not kept.
+        { type: 'User', values: [notKnown('a user')] },
+        { type: 'User', values: [{ is: 'field', of: 'record', path: 'OwnerId' }] },
+      ],
     });
     expect(round !== undefined && conditionText(round.condition)).toBe('$Record.Waiver_Kind__c EqualTo Goodwill');
   });
