@@ -339,12 +339,13 @@ export function everydayWords(said: unknown, names: ReadonlySet<string> = new Se
  */
 const HOST_ENDS = 'com|net|org|edu|gov|mil|io|example|invalid|localhost';
 /**
- * What is an address, the name of a user or an id by its form, whatever words it is made of: something with `://`, an
- * `@` between two words, also as `%40`, the name of a host, an address of numbers, and an id written in groups.
+ * What is an address, the name of a user or an id by its form, whatever words it is made of: something with `://`, with
+ * an `@` anywhere, also as `%40`, the name of a host, an address of numbers, and an id written in groups. A sign of full
+ * width, such as `\uFF20`, is read as the plain one.
  */
 const ADDRESS_FORMS: readonly RegExp[] = [
   /:\/\//,
-  /\w@\w/,
+  /@/,
   /%40/,
   new RegExp(`(?:^|[^\\w.-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:${HOST_ENDS})(?![\\w-])`, 'i'),
   /\d{1,3}(?:\.\d{1,3}){3}/,
@@ -352,6 +353,12 @@ const ADDRESS_FORMS: readonly RegExp[] = [
   /[0-9a-f]{8}-[0-9a-f]{4}-/i,
   /\d{5,}-\d/,
 ];
+/**
+ * What Salesforce writes in front of a name and is the same in every org: the namespace of the Metadata API before an
+ * element of a file, and the scheme before a component of markup or a class. Each looks like an address, and would mask
+ * the name that is glued to it.
+ */
+const SAME_EVERYWHERE = /\{http:\/\/soap\.sforce\.com\/2006\/04\/metadata\}|\b(?:markup|apex):\/\/(?=\w)/g;
 /** What stands before and after a word or an address in a sentence and is no part of it. */
 const AROUND = /^([\s'"\u2018\u2019\u201C\u201D`([{<]*)(.*?)([\s'"\u2018\u2019\u201C\u201D`)\]}>.,:;!?]*)$/s;
 /** A word in any script, with the ending of "doesn't" or "flow's". */
@@ -377,8 +384,11 @@ export interface MaskedText {
  * holds nothing else: `words` are those of the files of the project and of the metadata of Salesforce. Unlike
  * `everydayWords`, it keeps the marks, what stands in quotes and the number of the words.
  *
- * An address, the name of a user and an id are masked by their form, also where every word of them is of a list, and so
- * is what holds a word that this log must not print. A number is shown up to six digits.
+ * Between two spaces, what has the form of an address, of the name of a user or of an id is masked as a whole, also
+ * where every word of it is of a list, and so is what holds a word that this log must not print (`ADDRESS_FORMS`). An id
+ * of 15 or 18 characters and the name of a host with another ending than those of `HOST_ENDS` have no form of their own:
+ * of them each word is masked that is of no list. A number is shown up to six digits. The namespace of the Metadata API
+ * and the scheme of a component, which are the same in every org, are left out (`SAME_EVERYWHERE`).
  */
 export function maskedText(log: PublicLog, said: unknown, words: ReadonlySet<string>): MaskedText {
   let masked = 0;
@@ -396,6 +406,7 @@ export function maskedText(log: PublicLog, said: unknown, words: ReadonlySet<str
     return '…';
   };
   const text = (typeof said === 'string' ? said : '')
+    .replace(SAME_EVERYWHERE, '')
     // Whatever is no letter, number, mark or sign, such as a line end, parts two words.
     .replace(/[^\p{L}\p{N}\p{M}\p{P}\p{S}]+/gu, ' ')
     // Two of them begin a command of GitHub Actions, wherever they stand in a line.
@@ -404,7 +415,8 @@ export function maskedText(log: PublicLog, said: unknown, words: ReadonlySet<str
     .split(' ')
     .map((chunk) => {
       const [, before = '', core = '', after = ''] = AROUND.exec(chunk) ?? [];
-      if (core !== '' && (ADDRESS_FORMS.some((form) => form.test(core)) || !log.clean(core))) {
+      const plain = core.normalize('NFKC');
+      if (core !== '' && (ADDRESS_FORMS.some((form) => form.test(plain)) || !log.clean(plain))) {
         return `${before}${mask()}${after}`;
       }
       return chunk.replace(ANY_WORD, (word) => {

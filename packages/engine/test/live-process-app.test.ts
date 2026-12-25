@@ -183,6 +183,12 @@ describe('a text of which the words are masked that may not be printed', () => {
     [`The user ${SCRATCH_USER} is not valid.`, 'The user … is not valid.', 1],
     ['The user <invoice@overdue.com> is not valid.', 'The user <…> is not valid.', 1],
     ['The user invoice%40overdue is not valid.', 'The user … is not valid.', 1],
+    // Whatever holds an @, also where nothing stands on one side of it and in the forms of other scripts.
+    ['The user @invoice, or invoice@, or invoice.overdue@my is not valid.', 'The user …, or …, or … is not valid.', 3],
+    ['The user invoice\uff20overdue or invoice\ufe6boverdue is not valid.', 'The user … or … is not valid.', 2],
+    ['See https\uff1a\uff0f\uff0finvoice\uff0emy for invoice', '… … for invoice', 2],
+    // The name of a host with an ending that is not known is masked by its words alone.
+    ['The host invoice.overdue.example is not invoice.overdue.initech', 'The … … is not invoice.overdue.…', 3],
     // An id, in its two lengths, with a word before it, in groups, and one that is only a number.
     ['No record with id 005xx000001X8UzAAK or 005xx000001X8Uz', 'No record with id … or …', 2],
     ['No record with id=a0Bxx000001X8UzAAK', 'No record with id=…', 1],
@@ -197,6 +203,16 @@ describe('a text of which the words are masked that may not be printed', () => {
     ['The org invoice-overdue-dev is not available', 'The org … is not available', 1],
     // A word in another script, and a sign that is no word.
     ['The object Référence is unknown \u2014 100 %', 'The object … is unknown \u2014 100 %', 1],
+    // The namespace of the Metadata API and the scheme of a component are the same in every org, and what is glued to
+    // them is read as anywhere.
+    [
+      'field {http://soap.sforce.com/2006/04/metadata}amount__c, {http://soap.sforce.com/2006/04/metadata}secret',
+      'field amount__c, …',
+      1,
+    ],
+    ['component markup://my:invoice, markup://my:secret, apex://Invoice', 'component my:invoice, my:…, Invoice', 1],
+    ['{http://soap.sforce.com/2006/04/metadata}invoice@overdue or markup://invoice.my.salesforce.com', '… or …', 2],
+    ['{http://soap.sforce.example/2006/04/metadata}invoice', '{…', 1],
     // One line stays one line, and nothing in it is a command of GitHub Actions.
     ['The field\r\n\tis required', 'The field is required', 0],
     ['Invoice ##[error] is unknown', 'Invoice #[error] is unknown', 0],
