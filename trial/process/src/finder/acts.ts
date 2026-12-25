@@ -67,10 +67,10 @@ export interface Act {
   /** The pieces it runs by itself, with no record in between: the flow that Apex starts. */
   readonly runs: readonly { readonly to: ComponentKey; readonly tier: ConfidenceTier }[];
   /**
-   * How many calls lie between its piece and the code that does it: 0 for what a flow, a rule or a trigger does itself,
-   * 1 for the method that is called, and one more for each call behind it. A helper that many share is far.
+   * For an act of Apex, how many triggers and methods that something outside Apex calls or Salesforce runs reach the
+   * code that does it. 0 for what is no Apex. A helper that many share says little of what a start is about.
    */
-  readonly far: number;
+  readonly shared: number;
 }
 
 /** Automation that runs as a whole. */
@@ -188,7 +188,7 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
   isFinal: false,
   idsOf: [],
   runs: [],
-  far: 0,
+  shared: 0,
 };
 
 /** What a piece has that calls no flow. */
@@ -292,6 +292,8 @@ export class Pieces {
   /** The methods that an element of a flow calls. */
   #apexCalled: ReadonlyMap<ComponentKey, Act['runs']> | null = null;
   readonly #reaches = new Map<ComponentKey, ApexReach>();
+  #shared: ReadonlyMap<ComponentKey, number> | null = null;
+  readonly #together = new Map<string, Piece>();
 
   constructor(facts: ProjectFacts) {
     this.#facts = facts;
@@ -320,6 +322,72 @@ export class Pieces {
     const { apex, usesApex } = this.#facts;
     this.#apexStarts ??= new Map((usesApex ? startsOf(apex) : []).map((one) => [one.member, one]));
     return this.#apexStarts;
+  }
+
+  /** Every trigger, and every method that something outside Apex calls or Salesforce runs. None in a run without Apex. */
+  startsInApex(): readonly ApexStart[] {
+    return [...this.#startsInApex().values()];
+  }
+
+  /** How many of those starts reach each member over the stored calls. */
+  #sharing(): ReadonlyMap<ComponentKey, number> {
+    if (this.#shared === null) {
+      const { members } = this.#facts.apex;
+      const counts = new Map<ComponentKey, number>();
+      for (const start of this.#startsInApex().keys()) {
+        const seen = new Set([start]);
+        const open = [start];
+        for (let at = open.pop(); at !== undefined; at = open.pop()) {
+          counts.set(at, (counts.get(at) ?? 0) + 1);
+          for (const { to } of members.get(at)?.calls ?? []) {
+            if (seen.has(to)) continue;
+            seen.add(to);
+            open.push(to);
+          }
+        }
+      }
+      this.#shared = counts;
+    }
+    return this.#shared;
+  }
+
+  /**
+   * Some methods taken together as one piece that no record sets off: those a class offers to a caller outside the org,
+   * those Salesforce runs of a scheduled or a batch class, or those a component calls. `key` is the class or the
+   * component, and `as` tells two pieces of one class apart.
+   */
+  ofMethods(key: ComponentKey, as: string, methods: readonly ComponentKey[]): Piece {
+    const name = `${as} ${key}`;
+    let piece = this.#together.get(name);
+    if (piece !== undefined) return piece;
+    const { apex } = this.#facts;
+    const acts: Act[] = [];
+    const runs = new Set([key]);
+    for (const member of methods) {
+      const base = { piece: key, name: '', when: open('Apex'), later: false, tier: 'probable' as const, position: [] };
+      const called = this.#actsOfApex(member, base, false);
+      acts.push(...called.acts);
+      for (const one of called.classes) runs.add(one);
+    }
+    // No fact gives the line of a class or a method, so it stands at the top of a file that holds code of it.
+    const inside = [...apex.members.values()].find((one) => one.key.startsWith(`${key}#`));
+    const path = [...(inside?.calls ?? []), ...(inside?.writes ?? []), ...(inside?.effects ?? [])]
+      .map((one) => one.place?.path)
+      .find((one) => one !== undefined);
+    piece = {
+      key,
+      label: apex.classes.get(key)?.name ?? null,
+      place: { component: key, path: path ?? acts[0]?.place.path ?? '', line: 1 },
+      object: null,
+      listener: null,
+      acts,
+      runs,
+      flows: new Map(),
+      lookups: new Map(),
+      calls: [],
+    };
+    this.#together.set(name, piece);
+    return piece;
   }
 
   /** The methods of Apex that an element of a flow calls, as the snapshot stores the calls. */
@@ -352,16 +420,7 @@ export class Pieces {
     let reach = this.#reaches.get(member);
     if (reach === undefined) this.#reaches.set(member, (reach = reachFrom(this.#facts.apex, member)));
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
-    const from = new Map(reach.members.map((one) => [one.member, one.from]));
-    const farOf = (key: ComponentKey): number => {
-      let far = ofTrigger ? 0 : 1;
-      const seen = new Set<ComponentKey>();
-      for (let at = from.get(key) ?? null; at !== null && !seen.has(at); at = from.get(at) ?? null) {
-        seen.add(at);
-        far += 1;
-      }
-      return far;
-    };
+    const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];
@@ -379,7 +438,7 @@ export class Pieces {
         // The records of a trigger are those that set it off. A method that a flow calls is handed ids, and no record.
         effect: { ...effect, later, ofTrigger: ofTrigger && effect.ofTrigger },
         record: ofTrigger && effect.ofTrigger ? 'record' : null,
-        far: farOf(effect.from),
+        shared: sharedBy(effect.from),
       });
     }
     for (const [index, one] of reach.submits.entries()) {
@@ -405,7 +464,7 @@ export class Pieces {
           skipsCriteria: one.skipsCriteria,
           when: base.when,
         },
-        far: farOf(at),
+        shared: sharedBy(at),
       });
     }
     for (const [index, { flow, place }] of reach.flows.entries()) {
@@ -419,7 +478,7 @@ export class Pieces {
         later: base.later,
         tier,
         runs: flow === null || this.#runnable(flow) === null ? [] : [{ to: flow, tier: 'probable' }],
-        far: farOf(place.component),
+        shared: sharedBy(place.component),
       });
     }
     return { acts, classes: [...new Set(reach.members.map((one) => whole(one.member)))] };

@@ -5,6 +5,7 @@
  * put together by object and state field, so that a list of processes does not become a list of automation.
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import type { ClassRole } from '../facts/apex.ts';
 import { limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
 import { canonical } from '../facts/links.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
@@ -42,6 +43,16 @@ export interface Processes {
    */
   readonly withoutRecord: readonly Piece[];
 }
+
+/** What a class is open as to a caller outside the org. Such a class is a start of the kind `api`. */
+const OPEN_TO_OUTSIDE: ReadonlySet<ClassRole> = new Set(['rest', 'webservice', 'inbound-mail']);
+/** What Salesforce runs at a time of its own, as a schedule of a flow does. */
+const RUNS_AT_ITS_TIME: ReadonlySet<ClassRole> = new Set(['schedulable', 'batch']);
+/**
+ * What calls Apex for a person, by the type of its component, with the kind of start it is. It is empty: a Lightning
+ * component and a Visualforce page get a line each, once the facts give the methods they call as they give the others.
+ */
+const KIND_OF_CALLER: ReadonlyMap<string, Start['kind']> = new Map();
 
 const byKey = (one: { readonly key: string }, other: { readonly key: string }): number =>
   one.key < other.key ? -1 : one.key > other.key ? 1 : 0;
@@ -141,6 +152,9 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
         details.set(object, (details.get(object) ?? new Set()).add(other.object));
       }
     }
+    // Of two objects that are equal otherwise the one written last decides. Code of Apex that many starts share is a
+    // helper, such as one that keeps a log, so what the fewest share stands last. Nothing moves where no Apex writes.
+    made.sort((one, other) => other.act.shared - one.act.shared);
     return (
       deciding(
         made.map(({ object }) => object),
@@ -191,6 +205,16 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const main = mainOfChain(chain);
     if (main === null) withoutRecord.set(piece.key, piece);
     return main === null ? [] : [{ piece, chain, main }];
+  });
+
+  // A class that a caller outside the org can call is a start as a screen flow is, where it writes a record.
+  const inApex = startsInApex(pieces);
+  const open = inApex.flatMap(({ piece, kind }) => {
+    if (kind === 'schedule') return [];
+    const chain = walker.from([piece]);
+    const main = mainOfChain(chain);
+    if (main === null) withoutRecord.set(piece.key, piece);
+    return main === null ? [] : [{ piece, chain, main, kind }];
   });
 
   /** The automation that a record sets off, with the object it is about. */
@@ -286,7 +310,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   let groups: Map<string, Group>;
   let tidying: readonly Piece[];
   for (;;) {
-    const humans = [...screens, ...buttons.values()].map(({ chain }) => chain);
+    const humans = [...screens, ...open, ...buttons.values()].map(({ chain }) => chain);
     ({ groups, tidying } = groupsOf(humans));
     const all = [...humans, ...[...groups.values()].flatMap(({ chain }) => chain ?? [])];
     const reached = new Set(all.flatMap((chain) => brings(chain)));
@@ -308,6 +332,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
 
   const found: Process[] = [
     ...screens.map(({ piece, chain, main }) => processOf(piece, 'screen-flow', chain, main)),
+    ...open.map(({ piece, chain, main, kind }) => processOf(piece, kind, chain, main)),
     ...[...buttons.values()].map(({ piece, chain }) =>
       processOf(piece, 'button', chain, piece.object ?? mainOfChain(chain)),
     ),
@@ -336,7 +361,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return { key: `${piece.key}>${main}`, chain, starts: [{ kind, piece }], later: [], mainRecord: main, field: null };
   }
 
-  /** Puts each scheduled flow to the process whose state field it writes. */
+  /** Puts each scheduled flow, and each scheduled or batch class, to the process whose state field it writes. */
   function withSchedules(before: readonly Process[]): {
     processes: readonly Process[];
     housekeeping: readonly Piece[];
@@ -344,7 +369,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const list = new Map(before.map((one) => [one.key, one]));
     const cleans: Piece[] = [];
     const scheduled = [...facts.flows.values()].filter(({ schedule }) => schedule !== null).sort(byKey);
-    for (const piece of scheduled.flatMap(({ key }) => pieces.of(key) ?? [])) {
+    const classes = inApex.flatMap(({ piece, kind }) => (kind === 'schedule' ? [piece] : []));
+    /** Whether a person starts it. A group of automation can be without a state field as well. */
+    const isOfPerson = ({ starts }: Process): boolean =>
+      starts.some(({ kind }) => kind !== 'record-change' && kind !== 'schedule');
+    for (const piece of [...scheduled.flatMap(({ key }) => pieces.of(key) ?? []), ...classes]) {
       const fields = writtenBy(piece.acts);
       const field = strongest(fields);
       const object = field === null ? undefined : stateFields.get(field)?.field.object;
@@ -356,7 +385,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       // Of several starts of a person that lead to the field, the schedule goes on with the one that leaves a value its
       // filter asks for. Where none or several do, nothing says which, and it is a process of its own.
       const humans = [...list.values()].filter(
-        (one) => one.field === null && one.mainRecord === object && writtenBy(actsOf(one.chain)).includes(field),
+        (one) => isOfPerson(one) && one.mainRecord === object && writtenBy(actsOf(one.chain)).includes(field),
       );
       const path = objects.field(field).name;
       const filter = facts.flows.get(piece.key)?.schedule?.condition;
@@ -371,7 +400,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       const group = [...list.values()].find((one) => one.field === field);
       const joined = group ?? (more === undefined ? only : undefined);
       // In a process of a person the schedule is a later step. Among automation, and alone, it is where things start.
-      const isLater = joined?.field === null;
+      const isLater = joined !== undefined && isOfPerson(joined);
       const starts = [...(joined?.starts ?? []), ...(isLater ? [] : [{ kind: 'schedule' as const, piece }])];
       const later = [...(joined?.later ?? []), ...(isLater ? [piece] : [])];
       const chain = walker.from([...starts.map((one) => one.piece), ...later]);
@@ -441,6 +470,31 @@ function firstOf(
           (behind.get(key)?.has(other) !== true || other < key),
       ),
   );
+}
+
+/**
+ * The starts in Apex that no record sets off, each with the methods that run there taken together: a class that is open
+ * to a caller outside the org, a scheduled or a batch class, and whatever calls Apex for a person.
+ */
+function startsInApex(pieces: Pieces): { readonly piece: Piece; readonly kind: Start['kind'] }[] {
+  const found = new Map<string, { key: ComponentKey; kind: Start['kind']; methods: ComponentKey[] }>();
+  const add = (key: ComponentKey, kind: Start['kind'], method: ComponentKey): void => {
+    const known = found.get(`${key} ${kind}`) ?? { key, kind, methods: [] };
+    found.set(`${key} ${kind}`, known);
+    if (!known.methods.includes(method)) known.methods.push(method);
+  };
+  const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
+  for (const { member, as, callers } of pieces.startsInApex()) {
+    if (as.some((one) => OPEN_TO_OUTSIDE.has(one))) add(whole(member), 'api', member);
+    if (as.some((one) => RUNS_AT_ITS_TIME.has(one))) add(whole(member), 'schedule', member);
+    for (const { from } of callers) {
+      const kind = KIND_OF_CALLER.get(from.slice(0, from.indexOf(':')));
+      if (kind !== undefined) add(whole(from), kind, member);
+    }
+  }
+  return [...found.entries()]
+    .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+    .map(([, { key, kind, methods }]) => ({ kind, piece: pieces.ofMethods(key, kind, [...methods].sort()) }));
 }
 
 /** The screen flows that a person starts. One that only other flows call belongs to them. */

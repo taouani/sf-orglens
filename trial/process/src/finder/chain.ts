@@ -281,7 +281,7 @@ export class Walker {
       });
       ways = [
         ...(act.effect === null ? [] : this.#fromEffect(act, withKnown(act.effect))),
-        ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit), act.effect?.by === 'apex' || act.far > 0)),
+        ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit), act.shared > 0)),
         ...this.#fromCall(act),
       ];
       of.set(name, ways);
