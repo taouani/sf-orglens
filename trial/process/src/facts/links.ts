@@ -214,7 +214,13 @@ export function linkOf(effect: Effect, listener: Listener, objects: Objects, ord
   if (events.length === 0) return null;
   const { holds, open } = meets(effect, condition, events, objects);
   if (holds === false) return null;
-  const parts = [...open, ...(known === null ? ['the order in the save'] : [])];
+  // No org confirmed in which order a flow or a trigger runs after an answer in an approval process.
+  const answered = effect.by === 'approval-process' && by !== 'workflow-rule';
+  const parts = [
+    ...open,
+    ...(known === null ? ['the order in the save'] : []),
+    ...(answered ? ['the order after an answer in an approval process'] : []),
+  ];
   const apex = by === 'trigger' || effect.by === 'apex';
   return {
     tier: weakest(effect.tier, listener.tier, apex || parts.length > 0 ? 'probable' : 'confirmed'),

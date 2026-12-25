@@ -55,7 +55,6 @@ const TYPES_NOT_READ: ReadonlySet<string> = new Set([
   'Bot',
   'EntitlementProcess',
   'EscalationRules',
-  'FlowDefinition',
   'MilestoneType',
   'OmniIntegrationProcedure',
   'OmniScript',

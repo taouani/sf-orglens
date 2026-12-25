@@ -378,8 +378,12 @@ describe('an approval process', () => {
   it('sets off flows and triggers with its answer, and no workflow rule', () => {
     const last = effects().at(-1);
     const links = last === undefined ? [] : linksFrom(made.facts, last);
+    // The values meet the flow as written, and no org confirmed that it runs after an answer: probable at most.
+    expect(links.find(({ to }) => to.component === 'Flow:dispute_is_upheld')?.open).toEqual([
+      'the order after an answer in an approval process',
+    ]);
     expect(links.map(({ to: listener, tier }) => [listener.component, tier])).toEqual([
-      ['Flow:dispute_is_upheld', 'confirmed'],
+      ['Flow:dispute_is_upheld', 'probable'],
       ['Flow:goodwill_disputes', 'probable'],
       ['Flow:goodwill_is_marked', 'probable'],
       ['Flow:heavy_disputes', 'probable'],

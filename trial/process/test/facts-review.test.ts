@@ -139,6 +139,23 @@ const FILES: Record<string, string> = {
     Dispute_Note__c: { type: 'Text', length: 255 },
   }),
 
+  // A record type that gives the status a default of its own, and the definition of a flow as an org hands it out.
+  'objects/Dispute__c/recordTypes/Kind_By_Type.recordType-meta.xml': xml('RecordType', {
+    fullName: 'Kind_By_Type',
+    active: true,
+    label: 'Kind by type',
+    picklistValues: {
+      picklist: STATUS,
+      values: [
+        { fullName: 'Lodged', default: false },
+        { fullName: 'Upheld', default: true },
+      ],
+    },
+  }),
+  'flowDefinitions/Open_Built.flowDefinition-meta.xml': xml('FlowDefinition', { activeVersionNumber: 1 }),
+  'triggers/Dispute_Sleeper.trigger': 'trigger Dispute_Sleeper on Dispute__c (before insert, after insert) {}\n',
+  'triggers/Dispute_Sleeper.trigger-meta.xml': xml('ApexTrigger', { apiVersion: '65.0', status: 'Active' }),
+
   // What listens.
   'flows/Hears_Lodged.flow-meta.xml': hears({ [STATUS]: 'Lodged' }, { recordTriggerType: 'Create' }),
   'flows/Hears_Lodged_Update.flow-meta.xml': hears({ [STATUS]: 'Lodged' }, { recordTriggerType: 'Update' }),
@@ -568,9 +585,18 @@ describe('a record that a flow creates', () => {
   it('is known in full only where the flow built it from an empty variable', () => {
     expect(flow('Clone_It').effects.map(({ complete }) => complete)).toEqual([false]);
     expect(flow('Open_Built').effects.map(({ complete }) => complete)).toEqual([true]);
-    // The copy can hold any status, and the record that was built holds none.
+    // The copy can hold any status, and the record that was built holds none, or the default of a record type.
     expect(only(setsOff('Clone_It'), ['hears_lodged'])).toEqual({ hears_lodged: 'probable' });
-    expect(only(setsOff('Open_Built'), ['hears_lodged'])).toEqual({});
+    expect(only(setsOff('Open_Built'), ['hears_lodged', 'hears_upheld'])).toEqual({ hears_upheld: 'probable' });
+  });
+
+  it('sets off a trigger of its object, which what a flow sets before the save does not do once more', () => {
+    expect(only(setsOff('Open_Built'), ['dispute_sleeper'])).toEqual({ dispute_sleeper: 'probable' });
+    expect(only(setsOff('Lodge_Before'), ['dispute_sleeper'])).toEqual({});
+  });
+
+  it('counts no definition of a flow as something that was not read', () => {
+    expect(made.facts.unknowns.filter(({ what }) => what === 'FlowDefinition')).toEqual([]);
   });
 
   it('keeps each value of a list that was filled on one of two ways and after they met', () => {

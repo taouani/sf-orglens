@@ -234,6 +234,8 @@ export class Objects {
   readonly #noHistory = new Set<ComponentKey>();
   readonly #described: StoredSnapshot['described'];
   readonly #fields = new Map<ComponentKey, FieldFacts>();
+  /** The values that record types make the default of a picklist, by the field. */
+  readonly #typeDefaults = new Map<ComponentKey, string[]>();
 
   constructor(snapshot: Pick<StoredSnapshot, 'components' | 'described'>, files: Files) {
     this.#described = snapshot.described;
@@ -323,11 +325,15 @@ export class Objects {
     const values = new Map<ComponentKey, readonly string[]>();
     for (const one of part.parts('picklistValues')) {
       const field = fieldOf(object, one.text('picklist') ?? '');
+      const defaults: string[] = [];
       const allowed = one.parts('values').flatMap((value) => {
         value.aside(value.element.children.map(({ local }) => local));
-        return value.text('fullName') ?? [];
+        const name = value.text('fullName');
+        if (name !== null && value.flag('default') === true) defaults.push(decoded(name));
+        return name ?? [];
       });
       if (field !== null) values.set(field, allowed.map(decoded));
+      if (field !== null) this.#typeDefaults.set(field, [...(this.#typeDefaults.get(field) ?? []), ...defaults]);
     }
     const process = part.text('businessProcess');
     const status = OF_BUSINESS_PROCESS[objectName];
@@ -398,7 +404,8 @@ export class Objects {
       values: kind === 'picklist' ? values : null,
       tracked: file?.read.tracked === true && !this.#noHistory.has(object),
       computed,
-      unset: file === undefined || computed ? null : unsetValue(file.read, kind, values),
+      unset:
+        file === undefined || computed ? null : unsetValue(file.read, kind, values, this.#typeDefaults.get(key) ?? []),
       leadsTo,
       isDetail: type === 'masterdetail',
       place: file?.component.path == null ? null : { component: key, path: file.component.path, line: 1 },
@@ -479,15 +486,20 @@ function unsetValue(
   { defaultValue }: FieldFile,
   kind: FieldKind | null,
   values: readonly PicklistValue[] | null,
+  ofTypes: readonly string[],
 ): Known | null {
   const written = defaultValue === null ? null : writtenDefault(defaultValue);
   if (defaultValue !== null && written === null) return null;
   // A checkbox always holds an answer.
   if (kind === 'checkbox') return [written ?? 'false'];
   if (kind === null) return null;
+  // A record type can give a picklist a default of its own, and a new record can be of any record type.
   const defaults = [
-    ...(written === null ? [] : [written]),
-    ...(values ?? []).flatMap((one) => (one.isDefault ? [one.name] : [])),
+    ...new Set([
+      ...(written === null ? [] : [written]),
+      ...(values ?? []).flatMap((one) => (one.isDefault ? [one.name] : [])),
+      ...ofTypes,
+    ]),
   ];
   // A picklist whose values are not known can have a default that is not known either.
   return kind === 'picklist' && values === null ? null : [...defaults, null];
