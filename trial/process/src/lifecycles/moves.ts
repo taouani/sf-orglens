@@ -3,15 +3,16 @@
  * effect that sets a state field to one value, with the state it leaves where a condition on the same field says so.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
-import { limitsOf, type Known } from '../facts/conditions.ts';
+import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
+import { limitsOf, type Condition, type Known } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { canonical } from '../facts/links.ts';
-import { fieldOf } from '../facts/model.ts';
+import { fieldOf, weakest } from '../facts/model.ts';
 import type { FieldFacts, RecordTypeFacts } from '../facts/objects.ts';
 import type { Value } from '../facts/values.ts';
 import type { Act, Piece } from '../finder/acts.ts';
 import { rowsOfLookup } from '../finder/variants.ts';
-import { isBirth, type Deed } from './origins.ts';
+import { canCreate, isBirth, type Deed } from './origins.ts';
 
 /** What a move leads to where the source does not write the value out. */
 export const UNKNOWN = null;
@@ -26,6 +27,8 @@ export interface Move {
   readonly from: readonly string[] | null;
   /** Whether a new record can get the value in the save that creates it, for all that the conditions say. */
   readonly atBirth: boolean;
+  /** How sure it is that the save holds the value. In Apex that can be less sure than the save. */
+  readonly tier: ConfidenceTier;
 }
 
 const RECORD_TYPE = canonical('RecordTypeId');
@@ -41,7 +44,7 @@ export function stateNamed({ values }: FieldFacts, text: string): string {
 }
 
 /** What a field of the record holds before an act, as far as the conditions on the way to it say so. */
-export function heldBefore({ effect, record, when }: Act, field: string): Known | null {
+function heldBefore({ effect, record, when }: Act, field: string): Known | null {
   for (const [path, values] of effect?.before ?? []) if (canonical(path) === field) return values;
   if (record !== 'record') return null;
   const limits = [...limitsOf(when)];
@@ -59,25 +62,47 @@ export const defaultsOf = (field: FieldFacts): string[] =>
   ].map((one) => stateNamed(field, one));
 
 /**
- * Whether what an act asks of the record rules a new one out: a picklist holds its default in a new record, or what the
- * automation that creates one writes. A user can choose another value there, but that is not how a record starts.
+ * Whether a file lists the values of a picklist. Where none does, or only record types name some of them, nothing says
+ * which ones close the record. Only a list of its own has labels.
  */
-function isPastBirth({ act }: Deed, all: readonly Deed[], facts: ProjectFacts, object: ComponentKey): boolean {
-  if (act.record !== 'record') return false;
-  return [...limitsOf(act.when)].some(([name, values]) => {
+export const listsValues = ({ unset, values }: FieldFacts): boolean =>
+  values !== null && (unset !== null || values.some(({ label }) => label !== null));
+/** Whether the source says what a new record has in a picklist, be it nothing. A default can also be a formula. */
+export const saysDefault = (field: FieldFacts): boolean =>
+  listsValues(field) && (field.place === null || field.unset !== null);
+
+/**
+ * Whether what a condition asks of the record rules a new one out: a picklist and a checkbox hold their default in a new
+ * record, or what the automation that creates one writes. A user can choose another value there, but that is not how a
+ * record starts. `first` are the states a record starts in, of the fields for which they are worked out.
+ */
+export function rulesOutNew(
+  when: Condition,
+  all: readonly Deed[],
+  { objects }: ProjectFacts,
+  object: ComponentKey,
+  first: ReadonlyMap<ComponentKey, ReadonlySet<string>> = new Map(),
+): boolean {
+  return [...limitsOf(when)].some(([name, values]) => {
     if (!name.startsWith('record:')) return false;
-    const key = fieldOf(object, name.slice('record:'.length));
-    const field = key === null ? null : facts.objects.field(key);
-    if (field?.kind !== 'picklist') return false;
-    const born = all
-      .filter(isBirth)
-      .flatMap(({ effect }) => effect.fields.flatMap((one) => (one.field === field.key ? one.values : [])));
-    if (born.some(({ is }) => is !== 'literal')) return false;
-    const possible = new Set([
-      ...defaultsOf(field),
-      ...born.flatMap((one) => (one.is === 'literal' ? [stateNamed(field, one.text)] : [])),
-    ]);
-    return possible.size > 0 && !values.some((one) => one !== null && possible.has(stateNamed(field, one)));
+    const path = name.slice('record:'.length);
+    const key = fieldOf(object, path);
+    const field = key === null ? null : objects.field(key);
+    if (field?.kind !== 'picklist' && field?.kind !== 'checkbox') return false;
+    const writtenBy = (which: (deed: Deed) => boolean): Value[] =>
+      all
+        .filter(which)
+        .flatMap(({ effect }) => effect.fields.flatMap((one) => (one.field === field.key ? one.values : [])));
+    if (writtenBy(canCreate).some(({ is }) => is !== 'literal')) return false;
+    const textsOf = (some: readonly Value[]): string[] =>
+      some.flatMap((one) => (one.is === 'literal' ? [stateNamed(field, one.text)] : []));
+    let possible = [...(first.get(field.key) ?? []), ...defaultsOf(field), ...textsOf(writtenBy(isBirth))];
+    // What saves a new record and a stored one alike says how one starts only where nothing else does.
+    if (possible.length === 0) possible = textsOf(writtenBy(canCreate));
+    const isPossible = (one: string): boolean =>
+      possible.includes(stateNamed(field, one)) ||
+      (field.kind === 'checkbox' && possible.some((other) => objects.same(object, path, one, other) !== false));
+    return possible.length > 0 && !values.some((one) => one !== null && isPossible(one));
   });
 }
 
@@ -114,27 +139,33 @@ export function movesOf(key: ComponentKey, deeds: readonly Deed[], facts: Projec
   const state = (text: string): string => stateNamed(field, text);
   return deeds.flatMap((deed) => {
     const { act, piece, effect } = deed;
-    const write = effect.fields.find((one) => one.field === key);
-    if (write === undefined) return [];
+    // An effect of Apex has a write for each place that sets the field.
+    const writes = effect.fields.filter((one) => one.field === key);
+    if (writes.length === 0) return [];
     const held = isBirth(deed) ? null : heldBefore(act, name);
     const from = held === null ? null : held.map((one) => (one === null ? NO_STATE : state(one)));
     const isOfNew =
-      effect.events.includes('create') ||
+      (effect.events.includes('create') && (isBirth(deed) || !canCreate(deed))) ||
       (act.record === 'record' && !act.later && piece.listener?.events.includes('create') === true);
-    const isNew = isOfNew && !isPastBirth(deed, deeds, facts, field.object);
+    const isNew = isOfNew && !(act.record === 'record' && rulesOutNew(act.when, deeds, facts, field.object));
     const found = new Map<string, Move>();
-    const add = (to: string | null, left: readonly string[] | null): void => {
-      const move = { deed, to, from: left, atBirth: isNew && (left === null || left.includes(NO_STATE)) };
-      found.set(JSON.stringify([to, left]), move);
+    const add = (to: string | null, left: readonly string[] | null, tier: ConfidenceTier): void => {
+      const key = JSON.stringify([to, left]);
+      const known = found.get(key);
+      // The surest of the places that set the value counts.
+      if (known !== undefined && weakest(known.tier, tier) === tier) return;
+      found.set(key, { deed, to, from: left, atBirth: isNew && (left === null || left.includes(NO_STATE)), tier });
     };
-    for (const value of write.values.length === 0 ? [null] : write.values) {
-      if (value?.is === 'literal') add(state(value.text), from);
-      else if (value?.is === 'empty') add(NO_STATE, from);
-      else {
-        const cells = value === null ? null : fromRows(value, piece, name, facts);
-        if (cells === null) add(UNKNOWN, from);
-        for (const cell of cells ?? [])
-          add(cell.to === null ? UNKNOWN : state(cell.to), cell.from === null ? from : [state(cell.from)]);
+    for (const { values, tier = 'confirmed' } of writes) {
+      for (const value of values.length === 0 ? [null] : values) {
+        if (value?.is === 'literal') add(state(value.text), from, tier);
+        else if (value?.is === 'empty') add(NO_STATE, from, tier);
+        else {
+          const cells = value === null ? null : fromRows(value, piece, name, facts);
+          if (cells === null) add(UNKNOWN, from, tier);
+          for (const cell of cells ?? [])
+            add(cell.to === null ? UNKNOWN : state(cell.to), cell.from === null ? from : [state(cell.from)], tier);
+        }
       }
     }
     return [...found.values()];

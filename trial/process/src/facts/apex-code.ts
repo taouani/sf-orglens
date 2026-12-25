@@ -45,7 +45,7 @@ interface SetField extends Spot {
 }
 
 /** A statement that saves records, or a call of `Database` that does, with every way the member came by them. */
-export interface SavedInCode extends Spot {
+interface SavedInCode extends Spot {
   readonly records: readonly RecordOrigin[];
 }
 

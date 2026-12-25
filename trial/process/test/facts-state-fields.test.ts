@@ -179,6 +179,85 @@ describe('a state field', () => {
   });
 });
 
+describe('a project made for one rule', () => {
+  it('has a state field that only a trigger before the save writes', async () => {
+    const trigger = (event: string, active = true): Record<string, string> => ({
+      ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld', 'Withdrawn']) }),
+      'triggers/Waiver_Handling.trigger': `trigger Waiver_Handling on Waiver__c (${event}) {
+        for (Waiver__c one : Trigger.new) {
+          if (one.Name == 'A') one.Waiver_Stage__c = 'Upheld';
+          else one.Waiver_Stage__c = 'Withdrawn';
+        }
+      }\n`,
+      'triggers/Waiver_Handling.trigger-meta.xml': xml('ApexTrigger', {
+        apiVersion: '65.0',
+        status: active ? 'Active' : 'Inactive',
+      }),
+      [`objects/Waiver__c/validationRules/Not_Withdrawn.validationRule-meta.xml`]: xml('ValidationRule', {
+        fullName: 'Not_Withdrawn',
+        active: true,
+        errorConditionFormula: 'ISPICKVAL(Waiver_Stage__c, "Withdrawn")',
+        errorMessage: 'No.',
+      }),
+    });
+    const written = async (files: Record<string, string>, apex = true): Promise<(readonly string[])[]> => {
+      const { facts, close } = await madeProject(files, [], { apex });
+      close();
+      return [...facts.stateFields.values()].map((one) => one.written);
+    };
+    expect(await written(trigger('before insert, before update'))).toEqual([['Upheld', 'Withdrawn']]);
+    // What it sets after the save is not saved, and one that is not active, or a run without Apex, sets nothing.
+    expect(await written(trigger('after update'))).toEqual([]);
+    expect(await written(trigger('before update', false))).toEqual([]);
+    expect(await written(trigger('before update'), false)).toEqual([]);
+  });
+
+  it('is one that a flow takes from one value to another, also where the flow runs for new records too', async () => {
+    const found = async (recordTriggerType: string, more: Record<string, string>): Promise<boolean[]> => {
+      const { facts, close } = await madeProject({
+        ...objectFiles('Dispute__c', { Dispute_Kind__c: picklist(['Goodwill', 'Hardship']) }),
+        'flows/Dispute_Goes_On.flow-meta.xml': flowOn(
+          'Dispute__c',
+          {
+            triggerType: 'RecordBeforeSave',
+            recordTriggerType,
+            filters: filter('Dispute_Kind__c', 'Goodwill'),
+            connector: to('Change_It'),
+          },
+          {
+            recordUpdates: {
+              name: 'Change_It',
+              label: 'Change it',
+              inputReference: '$Record',
+              inputAssignments: { field: 'Dispute_Kind__c', value: { stringValue: 'Hardship' } },
+            },
+          },
+        ),
+        ...more,
+      });
+      close();
+      return [...facts.stateFields.values()].map(({ moves }) => moves);
+    };
+    // The rule asks for the field, which is one sign. That the flow takes it from here to there is the second one.
+    const asked = rule('Rule_On_Lodged', true, 'ISPICKVAL(Dispute_Kind__c, "Goodwill")');
+    for (const events of ['Update', 'CreateAndUpdate']) {
+      expect(await found(events, asked)).toEqual([true]);
+      // Without the rule the flow may only correct a value, whichever records it runs for.
+      expect(await found(events, {})).toEqual([]);
+    }
+    // A flow for new records only takes nothing from anywhere.
+    expect(await found('Create', asked)).toEqual([]);
+  });
+
+  it('is read where it adds fields to standard objects and has no file of an object', async () => {
+    const { snapshot, close } = await madeProject(
+      objectFiles('Account', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']) }),
+    );
+    close();
+    expect([...snapshot.components.keys()]).toEqual(['CustomObject:account', 'CustomField:account.waiver_stage__c']);
+  });
+});
+
 describe('the rows of configuration objects', () => {
   it('have their cells by the names of the columns, and the line they stand on', () => {
     const steps = made.facts.exports.of(STEP);

@@ -108,9 +108,9 @@ describe('the finder from flows', () => {
     const { report, scored } = runOf('billing-sfdx');
     expect(matched(runOf('billing-sfdx'))).toEqual([
       // What a new invoice sets off neither writes nor asks for a state field. An invoice has one, so it is a process of
-      // the object. Its variants are those of the first decision, by a threshold, and not the record types of the key.
-      ['P1', 'CustomObject:invoice__c', { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 4, outcomes: 1 }],
+      // the object. Its variants are the record types, since its first decision only goes by a threshold.
+      ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 2, outcomes: 1 }],
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
       // It starts at a component of a page, and its steps are of Apex.
       ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
@@ -169,19 +169,20 @@ describe('the finder from flows', () => {
       // tells the ledger is still of the object, and its variants are the record types.
       ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
       // The batch class voids invoices, so it is a start of the process of the status, of the kind `schedule`.
-      ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 4, outcomes: 2 }],
+      ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 2, outcomes: 2 }],
       // The screen calls a method that marks the invoice as paid.
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 1 }],
       // Two components pay an invoice with the same method. Each is a start, so each is a process of its own.
       [
         'P4',
         'AuraDefinitionBundle:invoicepanel>CustomObject:invoice__c',
-        { variants: 0, of: 0, beyond: 4, outcomes: 1 },
+        { variants: 0, of: 0, beyond: 2, outcomes: 1 },
       ],
     ]);
-    expect(report.processes).toHaveLength(6);
-    // The process of the other state field shares with P2, and the second component with P4.
-    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([2, 0]);
+    expect(report.processes).toHaveLength(7);
+    // The process of the other state field shares with P2, as the class that reminds does, and the second component
+    // with P4.
+    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([3, 0]);
     const ofStatus = report.processes.find(({ key }) => key === 'CustomField:invoice__c.status__c');
     expect(ofStatus?.starts.map(({ kind, component }) => [kind, component])).toEqual([
       ['record-change', 'Flow:invoice_before_save'],
@@ -192,9 +193,18 @@ describe('the finder from flows', () => {
       'Void',
       'probable',
     ]);
-    // The class that reminds creates tasks and writes no state field.
-    expect(report.housekeeping.map(({ component }) => component)).toEqual(['ApexClass:invoicereminderschedule']);
+    // The class that reminds writes no state field. It leaves a task for somebody, so it is a process of its own, and
+    // the key has it as a start of P2.
+    const reminds = report.processes.find(({ key }) => key.startsWith('ApexClass:invoicereminderschedule'));
+    expect([reminds?.mainRecord, reminds?.starts.map(({ kind }) => kind)]).toEqual(['Invoice__c', ['schedule']]);
+    expect(report.housekeeping).toEqual([]);
     expect(report.coverage?.triggers).toEqual({ listed: 2, of: 3 });
+  });
+
+  it('writes the sample report of the trial from the project for waivers, byte for byte', async () => {
+    // The command wrote it for the snapshot of this test. `vitest -u` writes the sample anew.
+    const written = readFileSync(path('run-apex-waiver-sfdx/process-report.json'), 'utf8');
+    await expect(written).toMatchFileSnapshot('../sample/process-report.json');
   });
 
   it.each(PROJECTS)('gives the same bytes of %s from a second run with Apex', (project) => {

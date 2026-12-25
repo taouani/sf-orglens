@@ -302,8 +302,10 @@ describe('a project with Apex in the forms that projects use', () => {
       ['ApexClass:waiverinbox>CustomObject:waiver__c', ['api']],
       ['ApexClass:waivermail>CustomObject:waiver__c', ['api']],
       ['ApexClass:waiverroute>CustomObject:waiver_note__c', ['api']],
+      // The others come to it, and none of them is about a dispute.
+      ['ApprovalProcess:dispute__c.dispute_desk>CustomObject:dispute__c', ['button']],
       ['CustomField:waiver__c.waiver_stage__c', ['schedule']],
-      ['Flow:waiver_intake>CustomObject:waiver_log__c', ['screen-flow']],
+      ['Flow:waiver_intake>CustomObject:waiver__c', ['screen-flow']],
     ]);
     // Both triggers and the flow that goes on behind them are later steps of what a person starts.
     expect(report.coverage).toMatchObject({ triggers: { listed: 2, of: 2 }, activeFlows: { listed: 3, of: 3 } });
@@ -352,8 +354,8 @@ describe('a project with Apex in the forms that projects use', () => {
   });
 
   it('ends where two triggers set each other off, and reaches the approval process that the code submits to', () => {
-    // No process starts with the button of the approval process: the chain submits the dispute.
-    expect(report.processes.flatMap(({ starts }) => starts.map(({ kind }) => kind))).not.toContain('button');
+    // The chain submits the dispute, so it is not sure that a user presses the button of the approval process.
+    expect(startingAt(report, 'Dispute__c.Dispute_Desk').tier).toBe('probable');
     const inbox = startingAt(report, 'WaiverInbox');
     expect(inbox.links?.filter(({ kind }) => kind === 'flow-to-approval-process')).toEqual([
       { kind: 'flow-to-approval-process', tier: 'probable', count: 1 },
@@ -361,8 +363,8 @@ describe('a project with Apex in the forms that projects use', () => {
   });
 
   it('takes the main record from what a start creates, and from shared code only where nothing else decides', () => {
-    // The method updates waivers and the log creates a record, so the rule of the plan takes the log.
-    expect(startingAt(report, 'Waiver_Intake').mainRecord).toBe('Waiver_Log__c');
+    // The method updates waivers, and the only record it creates is one of the log, on which nobody works.
+    expect(startingAt(report, 'Waiver_Intake').mainRecord).toBe('Waiver__c');
     // This one creates both, and the waiver has a state.
     expect(startingAt(report, 'WaiverInbox').mainRecord).toBe('Waiver__c');
     // Neither object has a state field, and the log is written last. Every start shares its code.

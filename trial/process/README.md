@@ -14,27 +14,28 @@ record. The finder from lifecycles has only been tried on invented projects.
 
 ## What is here
 
-| File                       | What it is                                                                                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `fixture/waiver-sfdx/`     | An invented project with two processes, and the rows of its two configuration objects in `exports/`. |
-| `fixture/keys/`            | The answer keys of the two projects for development, `waiver-sfdx` and `fixtures/billing-sfdx`.      |
-| `src/snapshot.ts`          | Reads a stored snapshot, with the workspace database opened read-only.                               |
-| `src/answer-key.ts`        | The types and the reader of an answer key.                                                           |
-| `src/manifest.ts`          | The types and the reader of a manifest.                                                              |
-| `src/report.ts`            | The types and the reader of the process report, `process-report/0-trial`.                            |
-| `src/names.ts`             | When a name of a key means a name of a report, and which components a kind of start can mean.        |
-| `src/score.ts`             | Rules 1 to 6 of the match rule.                                                                      |
-| `src/sheets.ts`            | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
-| `src/facts/`               | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
-| `src/finder/`              | The finder from flows. The section "The finder from flows" says more.                                |
-| `src/lifecycles/`          | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
-| `src/run.ts`               | The command that runs a finder and writes the folder of the run.                                     |
-| `src/run-folder.ts`        | The folder of a run: what is written into it, and what is read from it.                              |
-| `src/tally.ts`             | The file of numbers.                                                                                 |
-| `src/checked.ts`, `csv.ts` | Checks of what a file gives, and CSV.                                                                |
-| `src/numbers.ts`           | The command that writes the numbers of a run, or of a set of runs.                                   |
-| `src/check-key.ts`         | The command that checks keys before they are sealed.                                                 |
-| `test/`                    | The tests. They run with `pnpm run test`.                                                            |
+| File                         | What it is                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `fixture/waiver-sfdx/`       | An invented project with two processes, and the rows of its two configuration objects in `exports/`. |
+| `fixture/keys/`              | The answer keys of the two projects for development, `waiver-sfdx` and `fixtures/billing-sfdx`.      |
+| `src/snapshot.ts`            | Reads a stored snapshot, with the workspace database opened read-only.                               |
+| `src/answer-key.ts`          | The types and the reader of an answer key.                                                           |
+| `src/manifest.ts`            | The types and the reader of a manifest.                                                              |
+| `src/report.ts`              | The types and the reader of the process report, `process-report/0-trial`.                            |
+| `src/names.ts`               | When a name of a key means a name of a report, and which components a kind of start can mean.        |
+| `src/score.ts`               | Rules 1 to 6 of the match rule.                                                                      |
+| `src/sheets.ts`              | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
+| `src/facts/`                 | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
+| `src/finder/`                | The finder from flows. The section "The finder from flows" says more.                                |
+| `src/lifecycles/`            | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
+| `src/run.ts`                 | The command that runs a finder and writes the folder of the run.                                     |
+| `src/run-folder.ts`          | The folder of a run: what is written into it, and what is read from it.                              |
+| `src/tally.ts`               | The file of numbers.                                                                                 |
+| `src/checked.ts`, `csv.ts`   | Checks of what a file gives, and CSV.                                                                |
+| `src/numbers.ts`             | The command that writes the numbers of a run, or of a set of runs.                                   |
+| `sample/process-report.json` | The sample report. The section "The sample report" says how to read it.                              |
+| `src/check-key.ts`           | The command that checks keys before they are sealed.                                                 |
+| `test/`                      | The tests. They run with `pnpm run test`.                                                            |
 
 ## Commands
 
@@ -104,6 +105,17 @@ configuration:
 - A run writes into a folder outside the repository, and never over another run. A report that could not be read back is
   refused before anything is written.
 
+### The sample report
+
+`sample/process-report.json` is what `run.ts` writes for the waiver project with the finder from flows and with Apex. A
+process has its `starts`, `steps`, `branches`, `outcomes` and `variants`, and the numbers in `at` of each are places in
+its own `evidence`, counted from 0, which name the component, the file and the line it was read from. `tier` says how
+sure a part is, from `confirmed` over `probable` to `possible`, and what stands beside `processes`, such as
+`housekeeping`, was seen and is listed as no process.
+
+A test in `finder-projects.test.ts` runs the command again and compares the two byte for byte. After a change that is
+meant, it writes the sample anew with `-u`.
+
 ### The key
 
 The format is in the plan. Two things about it are decided here: `who` may be left out where nobody starts a process,
@@ -135,9 +147,9 @@ unknown is of Apex. `apex` itself stays, for the coverage counts the triggers th
 | `approvals`            | Each approval process with its entry condition, its steps and approvers, and what it does on submit, approve, reject and recall.                                                                           |
 | `apex`                 | Triggers, what each method calls, reads, writes with its value, submits, starts and hands to Salesforce, what a class is to a caller outside, the classes above a class, and who calls Apex from outside.  |
 | `objects`              | Labels, fields with their values and whether their history is tracked, record types and paths.                                                                                                             |
-| `exports`              | The rows of the configuration objects, by object and by id.                                                                                                                                                |
+| `exports`              | The rows of the configuration objects and the records of custom metadata types, by object and by id.                                                                                                       |
 | `effects`, `listeners` | The two forms below, of the automation that is active.                                                                                                                                                     |
-| `stateFields`          | The picklists with a path, or with two of the other three signs, and what gives each sign.                                                                                                                 |
+| `stateFields`          | The picklists with a path or with two of the other four signs, and what gives each sign.                                                                                                                   |
 | `people`               | How many profiles and permission sets give access to a flow or an object, what an approver can be named by, and the flows that something else than a flow opens.                                           |
 | `unknowns`             | Everything that was not read, by the kinds of the plan, with its name and place.                                                                                                                           |
 
@@ -205,9 +217,11 @@ open. That is not counted as an unknown.
 - **A field counts as changed where it is set**, unless what was known of it before says that it held the value already.
 - **What is set in a save that goes on links only where the listener tests it.** The save sets the listener off with or
   without it.
-- **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file and
-  no description says is counted, and is none. A value that Apex writes out counts as a sign, as one that a flow writes does. A
-  value that a flow hands to a subflow, which writes it, does count.
+- **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file
+  and no description says is counted, and is none. A value that Apex writes out counts as a sign, as one that a flow
+  writes does, also one that a trigger sets before the save. A value that a flow hands to a subflow, which writes it,
+  does count. Automation that asks for one value and writes another one is one more sign, see "Extensions after the
+  first measured run".
 - **A flow without a status counts as active**, since a repository can leave that to the deployment.
 - **No workflow rule runs on an answer in an approval process**, also where a field update asks for the rules to be
   looked at again: "Considerations for Field Update Actions" in the help of Salesforce says that a field update of an
@@ -254,8 +268,8 @@ and one approval process with every element that the types of the Metadata API k
   again, no value of an enum and no label. One side of `? :` is enough. A write that the code holds in a text, as with
   `put`, is counted too where the place does not fit.
 - `page-script-not-read`: each script of a Visualforce page, and each page or component that writes with no Apex the
-  snapshot shows: `JavaScript remoting` of a page, a `record form` of Salesforce in the markup of a component, and the
-  `user interface API` or Lightning Data Service in its script.
+  snapshot shows: `JavaScript remoting` of a page that names no method the snapshot shows, a `record form` of Salesforce
+  in the markup of a component, and the `user interface API` or Lightning Data Service in its script.
 - `managed-package`: a flow or code whose content is hidden, a call into a class that is in no snapshot, and a field of a
   package that would be a state field if it were a picklist.
 
@@ -359,14 +373,20 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
   Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
   page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
-- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page, once per
-  page, also where the page writes the method out as `$RemoteAction.Class.method`, since the plan leaves unread what a
-  script calls. A method with `@RemoteAction` stays what its class offers. And a form of Salesforce in the markup of a
-  component (`lightning-record-form`, `lightning-record-edit-form` and their Aura forms, with the object where
-  `object-api-name` is written out), and in a script `createRecord`, `updateRecord` or `deleteRecord` of
-  `lightning/uiRecordApi`, `saveRecord` of Lightning Data Service, and the events `e.force:createRecord` and
-  `e.force:editRecord`. Each is in `direct` with `how`. The scripts are searched as text without their comments, and a
-  page without what a comment of its markup holds.
+- **A remote action that a script of a page names** is a method of the page, `probable` and with the `via` `remoting`:
+  `$RemoteAction.Class.method`, the first argument of `Visualforce.remoting.Manager.invokeAction`, and `Class.method(`
+  where the class is a controller or an extension of the page. The name is all that is read of the script. A method with
+  `@RemoteAction` stays what its class offers.
+- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page whose name
+  is built or of no class of the snapshot, once per page. And a form of Salesforce in the markup of a component
+  (`lightning-record-form`, `lightning-record-edit-form` and their Aura forms, with the object where `object-api-name`
+  is written out), and in a script `createRecord`, `updateRecord` or `deleteRecord` of `lightning/uiRecordApi`,
+  `saveRecord` of Lightning Data Service, and the events `e.force:createRecord` and `e.force:editRecord`. Each is in
+  `direct` with `how`, with `action` where only one of creating, updating and deleting can be meant, and in a Lightning
+  web component with the object where the script imports the names of only one from `@salesforce/schema`. A form with
+  `mode="readonly"` writes nothing and is none of these. An object that says how the org is set up, such as `User`, is
+  not taken for the object of any of them (`isSetup` of `model.ts`): scripts name it to show who works with the record.
+  The scripts are searched as text without their comments, and a page without what a comment of its markup holds.
 - **Counted as `element-not-read`:** an action of a page in another form than `{!name}`, such as a formula, and one
   that names no method the snapshot shows. Such an action is `managed-package` where a class behind the page shows no
   code or is not in the snapshot, and so is a component whose files are `(hidden)`.
@@ -386,14 +406,18 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 `findFromFlows(facts)` of `src/finder/flows.ts` gives the report. The rules are those of the plan, under "The finder
 from flows".
 
-| File          | What it does                                                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `acts.ts`     | One form for a flow with the flows it calls, a workflow rule, an approval process and Apex: a **piece** with its **acts** in order. |
-| `chain.ts`    | The walk from the acts of a start to what they set off, at most six links far. It keeps each link with both of its ends.            |
-| `entries.ts`  | Where processes start, their main records, the groups of what no person starts, and the schedules.                                  |
-| `outcomes.ts` | The values of state fields that nothing in the chain follows.                                                                       |
-| `variants.ts` | The variants, from the first source that has some.                                                                                  |
-| `describe.ts` | The report: steps, branches, names, labels, evidence, links, unknowns and coverage.                                                 |
+| File               | What it does                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `acts.ts`          | One form for a flow with the flows it calls, a workflow rule, an approval process and Apex: a **piece** with its **acts** in order. |
+| `chain.ts`         | The walk from the acts of a start to what they set off, at most six links far. It keeps each link with both of its ends.            |
+| `entries.ts`       | Where processes start, their main records, the groups of what no person starts, and the schedules.                                  |
+| `outcomes.ts`      | The values of state fields that nothing in the chain follows.                                                                       |
+| `variants.ts`      | The variants, from the first source that tells the ways of a process apart.                                                         |
+| `telling.ts`       | What a field and its values say: which kind a record is, how far it has come, or how the work goes on.                              |
+| `read-rows.ts`     | The variants of rows that Apex reads, by the fields that the manifest names or a custom metadata type shows.                        |
+| `approval-ways.ts` | The variants of approval processes: the chains of steps that different records go through.                                          |
+| `words.ts`         | The words in a name, and whether it is that of a log.                                                                               |
+| `describe.ts`      | The report: steps, branches, names, labels, evidence, links, unknowns and coverage.                                                 |
 
 A flow that another one calls stands in its caller, once for each call, with what the caller hands over in place of its
 variables. So ten screen flows that call one subflow are ten processes, and each has the values it hands over itself.
@@ -404,21 +428,20 @@ variables. So ten screen flows that call one subflow are ten processes, and each
 | -------------- | ---- | -------------------------- | ------------------------- | ------ | ------ | --------------------------------- | ------------------------------ |
 | `waiver-sfdx`  | off  | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
 | `waiver-sfdx`  | on   | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
-| `billing-sfdx` | off  | 3 of 4                     | 3 of 5                    | 6 of 9 | 3      | 0                                 | 0                              |
-| `billing-sfdx` | on   | 4 of 4                     | 5 of 5                    | 9 of 9 | 6      | 2, both splits                    | 0                              |
+| `billing-sfdx` | off  | 3 of 4                     | 5 of 5                    | 8 of 9 | 3      | 0                                 | 0                              |
+| `billing-sfdx` | on   | 4 of 4                     | 5 of 5                    | 9 of 9 | 7      | 3, all splits                     | 0                              |
 
 Mark 2 is a judgement of the key writer and is not made here: the column before the last says what the match rule
 proposes for it. The process that is missed without Apex, to pay an invoice, starts at two components of a page. With
 Apex both are starts, and since they are two components they are two processes that share the one of the key: a split.
-The process that a new invoice starts is found again (see "Groups" below). Without Apex
-its variants are the two ways of a decision by a threshold, which are not the record types of its key. With Apex the
-flow with that decision belongs to the status, which Apex makes a state field, and the record types are left. With Apex
-the screen that reviews an invoice has the outcome that its method writes, the batch class that voids invoices is a
-start of the process of the status, and the class that reminds, which writes no state field, is housekeeping, though the
-key names it as a start. The process of the other state field of an invoice is then listed beside the one of the status
-and shares with the same process of the key: the other split. The process that sends an invoice lists four variants beyond its
-key, from the criteria of a process of Process Builder. The finder was written with both projects in view, so this says
-that it does what was meant, and nothing of how good it is.
+The process that a new invoice starts is found again (see "Groups" below). Its variants are the record types: the first
+decision in its chain goes by a threshold and names no kind. With Apex the screen that reviews an invoice has the
+outcome that its method writes, the batch class that voids invoices is a start of the process of the status, and the
+class that reminds, which writes no state field and leaves a task, is a process of its own, though the key names it as a
+start of the one of the status: the second split. The process of the other state field of an invoice is then listed
+beside the one of the status and shares with the same process of the key: the third split. The process that sends an
+invoice lists the two record types beyond its key, which has no variants for it. The finder was written with both
+projects in view, so this says that it does what was meant, and nothing of how good it is.
 
 ### What was decided where the plan leaves room
 
@@ -433,16 +456,19 @@ that it does what was meant, and nothing of how good it is.
 - **A record that is given the id of another record the same start created is its detail**, whatever the type of the
   field and whether a file defines it: an order and its lines, an account and its contact. So is a record with a
   master-detail field to another. Of the objects a start creates, the one with a state field decides, then the one that
-  is no detail, then the one whose code the fewest starts share, then the one created last. The id is known where a field is set to the step that created the record, to
-  the record variable it saved or to its `Id`, also through a call of a flow and where a subflow gives the record or its
-  id back. An id that a step only stores in a variable of its own (`assignRecordIdToReference`) is not followed.
+  is no detail, then the one that the name of the start speaks of, then the one whose code the fewest starts share, then
+  the one created last. The id is known where a field is set to the step that created the record, to the record variable
+  it saved or to its `Id`, also through a call of a flow and where a subflow gives the record or its id back. An id that
+  a step only stores in a variable of its own (`assignRecordIdToReference`) is not followed.
 - **A detail of a record that is updated beside it does not decide.** Neither do activities, notes, files, posts and
   shares, wherever the start writes any other record: a flow that sets a status and leaves a task behind is about the
   record with the status, and one that creates a case and a task is about the case. The list of these objects is in
-  `entries.ts`, and holds standard objects of every org.
+  `entries.ts`, and holds standard objects of every org. A log of what a program did does not decide either. Which object
+  is one is said in "Extensions after the first measured run".
 - **A flow that an event starts has no record of its own**, so its main record is what it creates or updates.
 - **A screen flow that only other flows call belongs to them**, unless a quick action, an application or a page opens
-  it. Of screen flows that call each other in a circle the first by its key is the start.
+  it, or exactly one flow calls it and it is about a record of its own. Of screen flows that call each other in a circle
+  the first by its key is the start.
 - **An orchestration that nothing starts by itself is the start of the screen flows that its steps show**, as one process
   of the kind `screen-flow`, since the plan has no kind for it and a person meets it on those screens. A screen flow
   that a page opens as well is a start of its own too.
@@ -472,11 +498,13 @@ that it does what was meant, and nothing of how good it is.
 
 - **Automation is left out of the groups only where every act of it that does something is reached by a start of a
   person.** So one flow can stand in a process of a screen flow and in a group as well.
-- A group is of the state field its automation writes, or else asks for. **On an object without a state field there
-  is no group.** Automation there that a record sets off only tidies: it is listed apart in `housekeeping`, is no listed
-  process and is counted in no mark, unless a listed process sets it off, and then it is a later step of that one. Two
-  things make it a process all the same: it creates a record of an object that has a state field, and is then of that
-  object and field, or it submits a record for approval, and is then of the object it submits.
+- A group is of the state field its automation writes, or else asks for. **On an object without a state field there is
+  no group.** Automation there that a record sets off only tidies: it is listed apart in `housekeeping`, is no listed
+  process and is counted in no mark, unless a listed process sets it off, and then it is a later step of that one. Three
+  things make it a process all the same: it creates a record of an object that has a state field or moves such a field
+  in another record, and is then of that object and field; it submits a record for approval, and is then of the object
+  it submits; or it leaves work to somebody, as "Extensions after the first measured run" says, and is then of its own
+  object.
 - **On an object that has a state field, automation that neither writes nor asks for one is one process of the
   object**, beside the processes of its state fields. Its key is the key of the object, it is named by the object, and
   it has no outcomes. This is the answer to a question the review of the finder left open. Rule 4 of the plan groups
@@ -493,9 +521,9 @@ that it does what was meant, and nothing of how good it is.
   its starts is named in `not_processes`.
 - **A schedule** joins the group of the state field it writes, and is a start of it, of the kind `schedule`. Otherwise
   it joins the only process of a person that writes the field, or of several the one that writes a value which the
-  filter of the schedule asks for. There it is a later step and no start, since the person started what it goes on
-  with, and its steps stand after all the others. Where no process of a person or several fit, it is a process of its
-  own.
+  filter of the schedule asks for. There it is a later step and no start, since the person started what it goes on with,
+  and its steps stand after all the others. Where no process of a person or several fit, it is a process of its own. A
+  schedule that writes no state field is one where it leaves work to somebody, and housekeeping otherwise.
 
 **Outcomes**
 
@@ -519,13 +547,100 @@ that it does what was meant, and nothing of how good it is.
 - **An id with 15 characters is the one with 18 that starts with it**, where the rows of two exports are put together.
 - **The path** of a variant is the column that holds names of roles, queues, groups, permission sets or profiles, or else
   the first column a flow uses, or else `Name`. A cell with the id or the mail address of a user is left out.
-- **A decision** counts where two of its branches lead somewhere and one asks for a field of the main record that is no
-  state and that the chain does not change: the first such decision, whatever its operators are. A branch that asks
-  whether the field equals a value selects that value. Any other, such as one by a threshold, selects none and has the
-  key of its decision and its rule. Where the default way leads at once to another decision on the same field, as each
-  criterion of a process of Process Builder does, the rules of both count, and so on. A choice on a screen counts where
-  the flow stores it in such a field. The branch that is left over selects a value where only one is left.
+- **A decision** counts where two of its branches do something that the others do not, and one asks for a field of the
+  main record that is no state and that the chain does not change, whatever its operators are. The first such decision
+  counts, but where no value of it names a kind and a later one has such a value. Where there is none, one counts whose
+  branches only get something different ready, such as who gets the record, and then one that does something on one
+  branch and nothing on the other. A branch that only shows a screen, such as one that says what is wrong, does nothing,
+  and one that comes back to its decision, as "Add another line?" does, is no way. A branch that asks whether the field
+  equals a value selects that value. Any other, such as one by a threshold, selects none and has the key of its decision
+  and its rule. Where the default way leads at once to another decision on the same field, as each criterion of a process
+  of Process Builder does, the rules of both count, and so on. A choice on a screen counts where the flow stores it in
+  such a field. The branch that is left over selects a value where only one is left.
+- **A state selects no variant**, neither the one of the process nor another one, also of another record. Which picklists
+  are states here is said in the next section, in the row on those that automation only fills in new records. A field
+  that is no state selects none either where the chain changes it. What creates a record changes nothing in it, and
+  neither does a flow for new and for changed records that fills in what is empty or writes what a user gave.
 - **Record types** count where the start leaves at least two of them open.
+- More sources stand among these: rows that Apex reads, the steps of approval processes, automation that asks for
+  different values of one field, and decisions on something else than the main record. The next section has them, and
+  says which source is taken.
+
+### Extensions after the first measured run
+
+The first measured run gave the author of the finder numbers for each source, by the kind of start and the cause of a
+miss, and nothing of what a source or its key says. Most of what was missed was variants. The rules below were added for
+the forms in which Salesforce projects in general keep such things. Each form was first built on invented data, where
+the finder missed it (`finder-forms-variants.test.ts` and `finder-forms-starts.test.ts`). A review of the rules then
+found forms in which they hid true variants and processes or listed false ones. What was changed for it is held by
+`finder-variants-review.test.ts` and `finder-starts-review.test.ts`. The rules of the plan stand as they were, and each
+line says what it could list wrongly. How often it does that is not known: nothing here was tried on a real project.
+
+**Variants** (rule 7 of the finder from flows). The plan names three sources: rows, a decision and record types. The
+rows of an object that the manifest names come first, whatever they say. Of the others the first counts that tells two
+to ten ways apart, at least one of them by a value, in this order:
+
+1. records of custom metadata;
+2. the steps of approval processes, or a decision on the main record where more of its ways have a value;
+3. a decision whose branches only get something different ready, and then one that does something on one branch only;
+4. what a user chose on a screen;
+5. automation that asks for values of one field;
+6. record types.
+
+Where none of them does, the first that says anything counts, such as a decision by a threshold or a choice that no field
+keeps. The last is a decision on something else than the main record. Before the review the first source that said anything counted, so that a
+threshold or an amount in an approval process hid the kinds that a later source names.
+
+| Extension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Why                                                                                                                                                                             | What it adds                                                                                              | What it could list wrongly                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The records of a custom metadata type are rows, though no manifest names them, where they make two to ten ways and either differ by a picklist or the record type of the main record or name roles or queues. A row for a value that the picklist lacks is left out.                                                                                                                                                                                                                                                    | They are configuration and stand in the source. An id is made of the type and the name, so rows can name each other.                                                            | The rows that a flow looks up.                                                                            | Records that hold a setting for each value of a picklist, such as the text of a mail, and no way of the work.                                                                                                                                           |
+| Rows count where a flow reads all of them and a decision in its loop compares a row with the record.                                                                                                                                                                                                                                                                                                                                                                                                                    | A flow that looks for the one that fits does so in a loop as often as in a filter.                                                                                              | The same variants as a filter would give.                                                                 | Nothing more than a filter does.                                                                                                                                                                                                                        |
+| Rows count where Apex reads them: by the fields that the manifest names in `selects`, and of a custom metadata type by the columns with the name of a field of the main record that is no state and no checkbox and that does not only count the rows. The path is the column with names of roles and queues, also of rows that hold the id of such a row, in the order of a column that counts 1, 2, 3.                                                                                                                | No condition of Apex is read. The manifest says what selects a row, and a column with the name of a field of the record is meant for it.                                        | The rows of an approval matrix that a class reads.                                                        | A table that code reads for another purpose and that shares the name of a picklist with the record. The settings of triggers, such as which handler runs, are the most common one.                                                                      |
+| The chains of steps in the approval processes of the main record. Values that make a difference to a criterion are tried, also none where a criterion asks for a blank field, at most 500 combinations. The processes are asked in their order, and a step that is passed, or that ends the process, is taken as its element says. Each chain is a way, with the value that all its records share. A step whose criteria cannot be decided stands in every chain. Where there are more than ten chains, none is listed. | A step with a criterion of its own sends some records to one more approver, which is what a document calls a kind of case.                                                      | One variant for each chain, where there are two to ten.                                                   | A chain that no real record goes through, since the values that go together in practice are not known. The number of chains doubles with each optional step: three tick boxes make eight ways, and a fourth one makes the finder say nothing.           |
+| A decision counts by what its branches do that the others do not, and not by where they lead: a check that lets a user go on, shows what is wrong or fills in what is missing is passed over.                                                                                                                                                                                                                                                                                                                           | Most flows check first and tell records apart afterwards.                                                                                                                       | The ways of the later decision, in place of "right" and "wrong".                                          | A decision about a detail of the work, where an earlier one that did nothing on one side was the true one.                                                                                                                                              |
+| A decision on what a user chose on a screen counts, though no field keeps the choice, where two of its ways do something that the others do not. It counts too where another object keeps the choice, where the flow asks whether a choice was selected, and where the flow that asks hands the answer to the one that decides. Not where every choice only says how the work goes on: yes or no, a number, now or later, new or existing, approve or reject.                                                           | "What do you want to do?" is how a screen flow says which kind of case it is.                                                                                                   | One variant for each such choice, without a value that selects it, or with the field of the other object. | A choice about the course of the work in other words than those the finder knows, which are English. Where the ways only set the state and tell somebody, it is an answer and not listed. A choice that no field keeps loses to two record types.       |
+| A decision on a field of a record that the flow is handed in a variable counts as one on the record.                                                                                                                                                                                                                                                                                                                                                                                                                    | A flow that a button starts gets the whole record.                                                                                                                              | The ways of such a flow.                                                                                  | Nothing more than a decision does.                                                                                                                                                                                                                      |
+| Several acts that ask for different values of one field of the main record, in their start or on the way to them, are one way for each value, where there are two to ten.                                                                                                                                                                                                                                                                                                                                               | Many projects have a flow, a rule or an alert for each kind, and no decision that names them all.                                                                               | A variant for each value, of the field with the most values.                                              | Values that only pick the text of a mail.                                                                                                                                                                                                               |
+| Last, a decision on a field of another record that is no state of it, also one behind a relationship, of the project or of Salesforce, and then one that compares any other resource with a word. Two of its ways have to do something that the others do not, and one of the words has to name a kind: not yes or no, no number and not that there is none.                                                                                                                                                            | What kind of case it is can be the kind of the customer or the place, or a word that a page hands to the flow.                                                                  | The ways of such a decision, where nothing else was found.                                                | A decision that is about the other record alone.                                                                                                                                                                                                        |
+| For the variants, a state field without a path is no state where automation writes two or more values of it and only in new records, so it can select a variant. It is one all the same where its name holds status, stage or phase, or where automation waits for people to change it. Either of the two makes a state of a picklist with fewer than two signs as well.                                                                                                                                                | Two values that nothing changes say which kind a record is. That no automation changes them does not say that nobody does: a name and a flow that waits can say that people do. | Decisions and rows by that field.                                                                         | A state that is set at the beginning and then moved by people only, where neither its name nor automation says so. A kind is lost where its field is called a status, or where it has two signs and a flow for new and for changed records fills it in. |
+| A way of a decision names who works on it: the approvers on the way, the steps of the approval process it submits to by name, and the roles, queues and groups it names.                                                                                                                                                                                                                                                                                                                                                | The plan gives a variant its path, and rows did this already.                                                                                                                   | `path` of a decision, which can match a variant of a key without `selects`.                               | A group that only gets a message.                                                                                                                                                                                                                       |
+
+**Processes** (rules 1, 2 and 4 of the finder from flows).
+
+| Extension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Why                                                                                                                                                                | What it adds                                                                                                     | What it could list wrongly                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A schedule without a state field is a process where it leaves work to somebody: it creates a record that is no log, no post and no copy, submits one, or hands it to another owner. It is about that record, or where it only leaves a task about the record it goes through. A picklist that it sets does not count: a job that works out a level every night writes several values, and one that closes old records writes one.                                                                          | "Every month the visits are planned" is a process that people know. Housekeeping was meant for what only corrects, adds up, logs or deletes, and that stays there. | A process of the kind `schedule` for each.                                                                       | A job that makes technical records. A job that moves a state which nothing else shows to be one is housekeeping, and so missed.                                                                                               |
+| What a record without a state sets off is a process of its object where it creates a record that is no log, no copy and no part of it, or gives it a new owner. An owner that is copied from another record counts for nothing, here and on a schedule. A copy is a record of a custom object that takes over a field beside links and the name and gets no owner and no value of a picklist, of an object with no state, record types or approval process. Code that several starts share does not count. | The same. A contact that follows the owner of its account, and a snapshot beside each contact, only keep fields in step.                                           | One process for the object.                                                                                      | Automation that makes a technical record with nothing but links beside each new one, or an owner that Apex takes over through a variable or a map. A record that people do work on and that only takes over fields is missed. |
+| What a record sets off that moves the state of another record belongs to the process of that state.                                                                                                                                                                                                                                                                                                                                                                                                        | The work is on the other record.                                                                                                                                   | A start of a listed process, and seldom a new process.                                                           | A side effect as a start.                                                                                                                                                                                                     |
+| Automation that asks for one value of a picklist and writes another is one more sign of a state field, beside the four of the plan, also where it runs for new records too. That the same automation asks for the value is no second sign.                                                                                                                                                                                                                                                                 | It says that the record goes from here to there. A correction, from `UK` to `GB` or from `Low` to `High`, does so too, and so it is not enough alone.              | State fields with one step that is automatic, where the history is tracked or something else asks for the field. | A classification that automation corrects and that has a second sign.                                                                                                                                                         |
+| A screen flow is one process for each main record where a user picks one of several listed choices, the choices lead to records of different objects, and nothing beside them writes one. What a user types or ticks is no such choice, and yes or no is none. A way that only leaves an activity or a log is about no record of its own. Two ways that write one object, or of which one writes the parts of the other one's, stay together.                                                              | Such a flow is a menu.                                                                                                                                             | One process more for each further object.                                                                        | Two halves of one job on two objects. A menu that a component of the project draws is not seen.                                                                                                                               |
+| Where two ways of a listed choice give the state field of one stored record different values, the flow is about that record, and not about what only one of the ways creates.                                                                                                                                                                                                                                                                                                                              | "Approve" sets the state and creates an order, and "Reject" sets the state. The plan takes what is created, and then the request and both its outcomes are lost.   | Nothing more to list. It changes the main record and its outcomes.                                               | A flow that is told as one about the new record, though it also answers the old one. The process and its variants are lost then.                                                                                              |
+| A screen flow that exactly one flow calls, and that is about a record of its own which is no part of the caller's, is a process, and its caller is a start of it too.                                                                                                                                                                                                                                                                                                                                      | A project splits a long flow into its parts, and a document describes each.                                                                                        | One process for each such flow.                                                                                  | A part of the work that nobody would name alone.                                                                                                                                                                              |
+| A start of a person takes in only what is of its record: automation with a state on another object, and an approval process of another object, stay processes of their own and are its later steps as well. Such an approval process starts with the button as `probable`.                                                                                                                                                                                                                                 | One screen that comes by many objects swallowed the life of each.                                                                                                  | The processes of those objects.                                                                                  | A second process for what a document tells as one.                                                                                                                                                                            |
+| Of several records a start writes that the rules of the plan leave, those on the state field and on the details, the one decides whose name stands in the name of the start, by all its words. A first word with an article or "us" behind it is a verb: "Order a part" does not speak of an order.                                                                                                                                                                                                        | People name a flow after what it is about.                                                                                                                         | Nothing more to list. It changes the main record.                                                                | The wrong record, where a flow has an old name or a word means something else. A wrong main record loses the process and all its variants, whatever else is right.                                                            |
+| A log is never the main record where something else is written. An object is one by a word of its name (`debug`, `error`, `log`, `logger`, `logging`), and only where it has no state field, no record types and no approval process and the start of the person does not speak of it: "Log a call" is about the log of the call. Members of teams, roles of contacts and ways to reach a person go with another record, as activities do.                                                                 | They say nothing of the work.                                                                                                                                      | Nothing more to list. It changes the main record.                                                                | The wrong record, where an object keeps a log as its work and nothing of this shows it. That loses the process and its variants as well.                                                                                      |
+| A page is a start with the remote actions that its script names, and a component that writes through a form of Salesforce or the user interface API is one where its object is known. A form that is read-only by its `mode` writes nothing, and an object of the setup such as `User` is not taken for the object.                                                                                                                                                                                        | These are common ways to write without a method that the markup names.                                                                                             | A process for each such page or component.                                                                       | A small form that is a part of a larger page, and a form whose mode or fields are read-only in a way that only its script says. A component that changes users is missed.                                                     |
+
+**What stays a miss**, because nothing in the source says it or the plan leaves it unread: a process that people do with
+no automation at all; a way that only a condition of Apex or of a script tells apart; values that code, a label or a
+custom setting keeps; the ways of a class that is open to callers outside; records of a custom metadata type whose
+columns do not have the name of a field of the main record; ways of which a source names more than ten; which fields of a screen show for whom; and what a quick
+action or a custom button creates. Two components that run one method are two processes, for the reason below.
+
+**Why two components that run one method are not put together.** The file of numbers counts a split where both are
+listed for one process of a key, and a rule could make one process of two starts that reach the same methods and have
+the same main record. It was not built, because it does not hold:
+
+- The start differs in what it hands over, and that stands in a script, which nobody reads. One component calls
+  `move(id, 'Upheld')` and another one `move(id, 'Turned_Down')`, or two call `createCase(kind)` for a fault and for a
+  question. The facts of these two are the same as those of one button that stands in two places. A test keeps such a pair
+  as two processes.
+- Rule 4 of the plan says one process for each start of a person, and names a component.
+- The two mistakes do not weigh the same. A split leaves the process found, and both listed ones can be recognised. Two
+  processes put together are one at most by rule 2 of the match rule, so the other one is lost with its variants.
+
+What is one start for certain is one already: a component with everything it holds, and the same component opened in
+several places.
 
 ### Apex in the finder
 
@@ -551,16 +666,17 @@ nothing is followed from.
 - **A class that a caller outside the org can call** (`@RestResource`, `webservice`, a handler of inbound mail) is a
   start of the kind `api`, with all the methods it offers so taken together, where they write a record. Its name is the
   name of the class. One that writes none is in `withoutRecord`.
-- **A scheduled or a batch class** is put where a scheduled flow is put: to the process whose state field it writes,
-  and to `housekeeping` where it writes none. No filter of it is read, so of several processes of a person that write
-  the field none is chosen, and the class starts a process of the field. A batch class that other Apex starts is no
-  start: what it does belongs to the code that starts it, as with a queueable. Of batch classes that start each other in
-  a circle the first by its key is the start.
-- **The main record is decided over all that a start writes**, whoever of its code writes it, as rule 2 of the plan says:
-  what it creates before what it updates, and of several created ones the one with a state field. How many triggers and
-  called methods reach the code (`Act.shared`) only decides between objects that are alike in all of that, so that a log
-  that every class keeps comes last among them. The rule has a cost: a start that updates a record with a state and
-  creates a log is about the log, unless the log is a detail of the record.
+- **A scheduled or a batch class** is put where a scheduled flow is put: to the process whose state field it writes, and
+  where it writes none to a process of its own or to `housekeeping`. No filter of it is read, so of several processes of
+  a person that write the field none is chosen, and the class starts a process of the field. A batch class that other
+  Apex starts is no start: what it does belongs to the code that starts it, as with a queueable. Of batch classes that
+  start each other in a circle the first by its key is the start.
+- **The main record is decided over all that a start writes**, whoever of its code writes it, as rule 2 of the plan
+  says: what it creates before what it updates, and of several created ones the one with a state field. How many
+  triggers and called methods reach the code (`Act.shared`) only decides between objects that are alike in all of that,
+  so that a log that every class keeps comes last among them. The rule has a cost: a start that updates a record with a
+  state and creates a record of some other kind beside it is about that one, unless it is a detail of the record or its
+  name says that it is a log.
 - **A value that only Apex could follow stays an outcome.** No condition of Apex is read, so nothing says that its code
   sets a value after another one and not instead of it. A flow or a rule behind the code still takes a value out. A value
   that a `catch` sets is an outcome as well, since the plan takes every literal that is written. Where
@@ -576,15 +692,16 @@ nothing is followed from.
 
 - **A Visualforce page, a Lightning web component or an Aura component is a start where what it runs writes a record**:
   the methods that it and what it holds call, taken together, and the saves of a standard controller. It is a process
-  with its label for a name and with the profiles and permission sets that the facts give for `who`. One that only
-  reads is none and is in no list. One that deletes, or that writes where nothing reads what, in a script, a form of
-  Salesforce or `ui-api`, is in `withoutRecord`, and `page-script-not-read` counts it.
+  with its label for a name and with the profiles and permission sets that the facts give for `who`. One that only reads
+  is none and is in no list. One that writes through a form of Salesforce or `ui-api` and through no Apex is one as well
+  where its object is known. One that deletes, or that writes where nothing says what, is in `withoutRecord`, and
+  `page-script-not-read` counts it.
 - **One page is one process, by rule 4 of the plan**, whatever its buttons do, with one main record by rule 2. This
   has a cost. A page with a button that updates a dispute and another one that creates a record of some other object is
   about that other object, since what is created decides before what is updated, and the outcomes of the dispute are in
   no process of the page. The report shows the writes as steps, and nothing says which button each belongs to.
-- **Two components that call one method are two processes.** The rule is read as it stands, though they can be two ways
-  into one.
+- **Two components that call one method are two processes.** The end of "Extensions after the first measured run" says
+  why.
 - **A component that a screen flow shows belongs to the flow**, with everything its methods write, where nothing but
   flows opens it. Where a quick action, an application, a Lightning page or a tab opens it as well, it is a start too,
   and so is a component that another component holds.
@@ -624,12 +741,13 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
 - A loop is walked once. A flow is taken to do each of its acts for one record.
 - Two processes can hold the same step. No step is given to one of them alone.
 - A called flow is followed for at most 500 calls in one flow. A call beyond them is a step alone.
-- An outcome is a value of a state field, and the rule for state fields is that of the plan: two of four signs. A
-  picklist that only says what kind a record is, is a state field where automation writes two of its values and a rule
-  tests it, and its values are then outcomes. That is not corrected.
+- An outcome is a value of a state field, by the signs of the plan and the one added to them. A picklist that only says
+  what kind a record is, is a state field where automation writes two of its values and a rule tests it, and its values
+  are then outcomes. That is corrected for the variants only.
 - `who` of a start can hold the counts 0 and 0. For a flow that says nothing else: nobody is named for it, and it is
   open to everyone who may run flows.
-- What a script of a page or a form of Salesforce writes is counted and not read, and gives no step.
+- What a script of a page or a form of Salesforce writes is counted and not read. It gives a step only where no Apex of
+  the component writes and its object is known, and never a field.
 - A row that is found by an id through a relationship (`Waiver_Rule__r.Name`) needs the same form of the id in both
   exports. Only the step from one lookup to the next takes the two forms for one.
 
@@ -639,6 +757,8 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
   method inside the flow that calls it. The walk, the outcomes and the report ask nothing of where a piece comes from.
   `Act.effect` is the form of the facts, and `Act.shared` is above 0 for an act of Apex.
 - A page and a component are pieces too (`Pieces.ofScreen`), and `Pieces.shownByFlows` has those that a flow shows.
+- `Piece.members` has the members of Apex that run with a piece, by which the rows of a configuration object that code
+  reads are found.
 - `Taken.aside` and `ChainLink.aside` mark what a chain only comes by. Nothing is followed from it, and an outcome, a
   tier or a group never rests on it.
 - `Chain.links` has the act a link starts from and the piece it leads to, so a walk back from an outcome reads the same
@@ -653,12 +773,13 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
 `findFromLifecycles(facts)` of `src/lifecycles/lifecycles.ts` gives the report, and `run.ts --finder lifecycles` runs
 it. The rules are those of the plan, under "The finder from lifecycles". It asks which states a record goes through, where
 the finder from flows asks what a start sets off. Both rest on the same facts, and this one takes from the other the
-pieces, the walk along a chain, the entry points, the variants of configuration rows and the parts of the report.
+pieces, the walk along a chain, the entry points, the variants and the parts of the report.
 
 | File            | What it does                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `origins.ts`    | Every entry point with the chain behind it, and what each chain does to the records of an object: its **deeds**. |
-| `moves.ts`      | The **moves** of a state field: a deed that sets one value, with the states it can leave.                        |
+| `moves.ts`      | The **moves** of a state field: each value that a deed sets, with the states it can leave.                       |
+| `asked.ts`      | The values that automation asks for in the fields of a record.                                                   |
 | `states.ts`     | The states of one lifecycle: the first ones, their order, the ways out of each, and the ends.                    |
 | `find.ts`       | Which lifecycles there are, with their record types and starts, and which state fields are left apart.           |
 | `describe.ts`   | The report.                                                                                                      |
@@ -684,19 +805,23 @@ there, and why:
   payment. The other two endings of the review are words in the key and no states.
 - **To pay an invoice** (P4), without Apex. Only Apex writes the status, so without Apex the field has no sign but its
   tests. With Apex it is found once, with both components as its starts, where the finder from flows lists it twice.
-- **The variants.** Those of the key are record types and the ways of a decision. The plan gives a lifecycle the variants
-  of configuration rows, and the project has none.
+- **The variants.** Those of the key are of the two processes it misses, P1 and P3. The two lifecycles it lists with Apex
+  have three variants each, the ways of a decision, and the one without Apex has the two record types. The key names
+  none for them: they are beyond the key.
 - **Two of the four endings of P2.** Void is a state of the other field, and Billed is one of the lines.
 
 It finds no process of the two keys that the finder from flows misses with Apex. What it does better is the shape: with
-Apex it lists two processes in the billing project and not six, none of them a split, and none with variants beyond the
-key. This finder too was written with both projects in view, so the table says nothing of how good it is.
+Apex it lists two processes in the billing project and not seven, and none of them is a split. This finder too was
+written with both projects in view, so the table says nothing of how good it is.
 
 ### What was decided where the plan leaves room
 
 **A deed and its entry points.** What the automation does to a record is taken from the chains of all entry points that
 the finder from flows knows, housekeeping too, since a job that writes no state can still create the record that has one.
 A lifecycle keeps only that part of a chain that leads to a move or to the creation of the record.
+
+**A move** is each value that a deed sets, so a method of Apex that writes one state in one place and another state in
+the next one makes two. What the code asks before is not read, so either may be what happens.
 
 **The state a move leaves** is what a condition on the way asks of the field, now or before the change. Where the value
 comes from a row of a configuration object that was looked up by the state, the row says both. Where nothing says it,
@@ -705,18 +830,54 @@ that sets it sets, by another field it writes, the next move off for certain.
 
 **The first states** are the default of the field and what creates the record. Without either, they are the values that a
 save of a new record brings about, and on a path the first value of the picklist. A value is no first one where what writes it
-asks another picklist for a value that a new record does not have.
+asks another picklist or a checkbox for a value that a new record does not have. A default that no file says, as that of
+a standard field whose value set is not in the project, is not known, and not none: then only what listens to new
+records alone gives a first state.
+
+**What may create a record and may also save one**, an upsert or a page that saves through the controller of Salesforce,
+is a move where it sets a later state, and creates the record where it sets a first one. Where nothing else says the
+first state, it is the one among the values of all upserts that the picklist has first. It is a start beside the first
+moves, and beside what surely creates the record only where it sets a first state too.
 
 **Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
 where nothing else is known to create one. Where a user creates the record, the start is what gives it its first state,
-and where the field has a default, the first moves. If one of those runs because a user saves the record, then a page or
-a job that saves the same record for a reason of its own is no start. What creates records of another record type is no
-start either. Every other entry point that moves the record is a part of the chain, and its moves are steps.
+and where the field has a default, the first moves. If one of those is a flow, a rule or a trigger of the object itself,
+the start is that a user saves the record (`record-change`). A screen, a page or a button that is seen to set it off is
+a start beside that, unless another saved record of the object sets it off too: then what saves the same record for a
+reason of its own is no start, and a job never is one there. What only brings the record back to a first state, as a
+screen that opens it again does, is no start. What creates records of another record type is no start either. Where only
+a path speaks for the field, the start is what a new record sets off, but for automation that asks for a state or a kind
+that no new record has. Every other entry point that moves the record is a part of the chain, and its moves are steps.
 
-**Ends** are the states that a move leads to and none leaves. A value of the picklist that nothing sets is neither a step
-nor an end. In a **circle** no state is an end, so the one is taken from which every move leads back to a state nearer to
-the start. A move whose value the source does not write out (a formula, a field, a value Apex works out) gives an outcome
-without a value, which the match rule cannot hold against a key.
+**Ends** are the states that a move leads to and none leaves. In a **circle** no state is an end, so the one is taken from
+which every move leads back to a state nearer to the start. A move whose value the source does not write out (a formula, a
+field, a value Apex works out) gives an outcome without a value, which the match rule cannot hold against a key.
+
+- **It leans towards too many ends.** A move that does not say which state it leaves, as one of a screen without a
+  condition and nearly every one of Apex, may leave any state. Each other end is then `probable`, and `outcomesInDoubt`
+  of the process counts them. Screens that set "under assessment", "upheld" and "withdrawn" without a condition give
+  three ends, though the first of them is a state in the middle. A document names few states in the middle as results,
+  so a judge sees too many, and the match rule, which asks for one shared outcome, matches more easily than it should.
+- **The order of the picklist takes no end away.** It was looked at whether a state is no end where the same start or a
+  later step sets one that stands behind it in the picklist or on the path. It does not hold: "turned down" stands behind
+  "upheld", one screen sets either, and both are ends. The rule would take the first of every pair of answers away, which
+  are the outcomes a document does name. In the projects made for it nothing in the source told such a pair from two
+  states in a row.
+- **What the picklist says does.** Where it calls some states closed, as a standard value set can, and one of them is an
+  end, a state that it does not call closed and that something may leave is none.
+- **Ends that only people reach** are `probable`: the states that the picklist calls closed, with a path or without one.
+  Where it calls none so, they are the states that automation waits for, unless a move may lead on from there, and the
+  last state of the picklist where a path shows it and nothing else sets it. Where no file lists the values, or only a
+  business process or a record type names some, the last step of a path is no end, since neither has to show every state
+  or to say which ones close the record.
+
+**States that automation waits for.** A flow, a rule or an approval process can ask for a state that no default, no
+creation and no move gives. People bring the record there, so the field gives a lifecycle, `probable`, also without a
+move that was read. It then has no step for what people do, since no component does it, and no start where none is seen.
+Four things keep this from listing every picklist that a flow asks for. Automation that only new records set off asks
+how a record begins, and does not count. The first value of the picklist does not count where nothing says the first
+state. Nothing is waited for where a start writes a value that nobody can read, such as one that a user chooses. And where
+another state field of the object has a move or a path, one that is only asked for is left apart beside it.
 
 **Steps and branches.** The steps are the moves, first what creates the record, then what gives it its first state, then
 the others by how many moves lead to the state they set, and at one distance as the picklist has the states. A move that
@@ -733,22 +894,23 @@ the values that a record type allows. Three cases have no record type in the key
 - one that only allows fewer of the values than another. It goes through the same life and does not come to its end, so it
   is not listed beside it.
 
-**Moves only a user makes.** A path says that people take records through the states, so a field with an active path always
-gives a lifecycle. The states that no automation sets are steps of the user, with the key of the path, `probable` as the
-whole lifecycle then is. Its ends are those that the picklist calls closed, or else the last state of the picklist where
-only a user sets it. The path takes no end away from automation: a state that a flow sets stays an end though the path
-shows others after it, since a path puts "turned down" beside "upheld" and does not say which state is left. Where nothing
-but the path speaks for the field, the lifecycle can have no start, because the source has none.
+**Moves only a user makes.** A path says that people take records through the states, so a field with an active path
+always gives a lifecycle. The states that no automation sets are steps of the user, with the key of the path, `probable`
+as the whole lifecycle then is. The path takes no end away from automation: a state that a flow sets stays an end though
+the path shows others after it, since a path puts "turned down" beside "upheld" and does not say which state is left.
+Where nothing but the path speaks for the field, the lifecycle can have no start, because the source has none.
 
-**Variants** come from configuration rows alone, as the plan says. What a decision or a record type tells apart is a
-branch or a lifecycle of its own here.
+**Variants** come from the same sources as in the other finder, in the same order and over the whole chain, with those
+added after the first measured run. The plan names only configuration rows for this finder. A decision that leads to
+several states gives a branch for each as well. Where some record types have a lifecycle of their own, they are no
+variants of another one, and a record type that is left alone in a lifecycle is not listed.
 
 **Key and name.** The key is that of the state field, with `>` and the keys of the record types where it is for some of
 them. The name is the label of the object and the one of the field, "Waiver: Waiver Stage", with the labels of the record
 types in brackets.
 
 **Tier.** As in the other finder: the weakest link on the way, and `probable` at most where it starts in Apex or a user
-goes on along a path.
+goes on along a path, or where no move was read.
 
 **Housekeeping** is what the other finder calls so, and every schedule that is a part of no listed lifecycle.
 
@@ -757,23 +919,33 @@ goes on along a path.
 At most one listed process in five may be one that nobody recognises (mark 2), so a state field is not listed only
 because it has the signs of one. The report names each that is left out in `leftApart`, with one of these reasons:
 
-| Reason                     | When                                                                                                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-automation`            | No automation that was read sets it, and no path shows it. That people move it is likely, but nothing in the source says how.                                                                                                   |
-| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, and what a new record has can come back. Such a value says what kind a record is, or how it is classed at the moment. |
-| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                |
-| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                  |
-| `part-of-its-master`       | It is of a detail whose master has a state too, and no automation that a save of the detail sets off brings it on.                                                                                                              |
+| Reason                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `no-automation`            | No automation that was read sets it, none waits for a state of it, and no path shows it. That people move it is likely, but nothing in the source says how. Or something waits for a state of it, and another state field of the object has a move or a path.                                                                                                                                                                              |
+| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, what a new record has can come back, and no start writes it. Where the default is not known, one automation has to give a value on every way. Such a value says what kind a record is, or how it is classed at the moment. So it is as well where the moves of all record types together make a life and those of none alone do. |
+| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                                                                                                                                                                                                                           |
+| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                                                                                                                                                                                                                             |
+| `part-of-its-master`       | It is of a detail whose master has a state too, and each move of it is made by automation of the master or by a start that also moves the state of the master. A detail with a screen or automation of its own is worked on and has a lifecycle.                                                                                                                                                                                           |
+| `kept-by-programs`         | Only Apex creates the records and no person moves one, so far as was read, and either the name of the object says that it is a log or an error, or three or more places share the code that creates them and each start behind it writes another object as well. A log that people work through on a screen has a lifecycle.                                                                                                               |
 
-A field with an active path is never left apart.
+A field with an active path is never left apart. The name of a field plays no part here: one called a status that
+automation only gives to new records, and no automation waits for, is left apart as a `kind`, where the variants take it
+for a state.
 
 ### What it does not do
 
 - A process that moves no state is not seen. That is the finder and not a fault of it.
 - One lifecycle holds everything that moves a field, so two processes that a document tells apart by who does them, such
   as a review and a payment, are one here, and the match rule calls it a merge.
+- Two processes of one object that a field for the kind tells apart, such as a return and a repair, are one lifecycle too,
+  with a variant for each kind at best. Only record types tell lifecycles apart.
 - A record type is told apart by a condition that names it. One that is ruled out (`is not`) takes part in every way.
 - The creation of a record by a user is not seen, so a lifecycle whose record one odd job creates starts at that job.
+- What people do is a step only where a path shows it. A lifecycle that is listed because a flow waits for a state says
+  nothing of who brings the record there.
+- Conditions of Apex are not read, so its moves leave any state, and the ends beside them are in doubt.
+- A log is told by who writes it. One that a flow writes, or that fewer than three places share and whose name does not
+  say what it is, is listed.
 - The state of a parent that a child moves is a move of the parent. The state of the child is not brought together with it,
   but for a detail, which is left apart.
 - Two state fields that are moved by different automation are two lifecycles, also where a person sees one.
@@ -880,7 +1052,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with eight parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with nine parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -893,9 +1065,12 @@ stands there, and a test holds that.
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
 - `notStarted`: the active flows that nothing in the snapshot starts, each with its place, so that a reader can see and
   count them. They are no processes, and are counted in no mark.
-- `leftApart`: the state fields that gave no lifecycle, each with its place and one of five reasons (see "What it leaves
+- `leftApart`: the state fields that gave no lifecycle, each with its place and one of six reasons (see "What it leaves
   apart"). Only the finder from lifecycles writes it. They are no processes, and are counted in no mark.
 - `stepsLeftOut`, on a process: how many steps of a very long chain are not in `steps` (see "The time of a run").
+- `outcomesInDoubt`, on a process: how many of its outcomes something may lead on from, since a move does not say which
+  state it leaves (see "What was decided where the plan leaves room" of the finder from lifecycles). Only that finder
+  writes it.
 - `unknowns`, beside the processes: what was not read and belongs to no listed process, by kind and count, as each
   process lists its own. The file of numbers adds both up. An unknown of a flow that several processes call counts for
   each of them, also where the flow hides what it does, and so does one of an export file that could not be read, for

@@ -21,6 +21,7 @@ import {
   limitsOf,
   not,
   open,
+  test,
   withLogic,
   type Condition,
   type Known,
@@ -190,6 +191,8 @@ export interface FlowFacts {
   readonly submits: readonly Submit[];
   /** The folded names of the variables that a caller can fill and no step changes. */
   readonly inputs: readonly string[];
+  /** The object of each variable that holds one record, by the folded name of the variable. */
+  readonly records: ReadonlyMap<string, ComponentKey>;
   /** What a flow that calls this one has of it afterwards. */
   readonly leaves: Leaves;
   /** Whether the file shows nothing of what the flow does, as that of a flow of a managed package. */
@@ -300,7 +303,7 @@ const isWritten = (value: Value): boolean =>
 const wordsOfWritten = (value: Written): string => (value.is === 'empty' ? 'nothing' : value.text);
 
 /** The choices of one field of a screen are one value for a condition, which asks for what the user chose there. */
-function whatWasChosen(values: readonly Value[]): readonly Value[] {
+export function whatWasChosen(values: readonly Value[]): readonly Value[] {
   const [first] = values;
   const name = first?.asked;
   if (name === undefined || values.length === 1 || values.some(({ asked }) => asked !== name)) return values;
@@ -701,6 +704,8 @@ class Walk {
     sideOf?: (path: string) => Value,
   ): Condition {
     const written = `${left} ${operator ?? '?'} ${wordsOfWritten(right)}`;
+    const chosen = operator === 'WasSelected' && sideOf === undefined ? this.#wasSelected(left, right, held) : null;
+    if (chosen !== null) return chosen;
     // A test tells the empty text from no value, where a field that is stored does not.
     const isEmptyText = right.is === 'reference' && foldName(right.text) === '$globalconstant.emptystring';
     const rights = isEmptyText ? [EMPTY_TEXT] : this.resolve(right, held);
@@ -717,6 +722,23 @@ class Walk {
     const condition = flowTest(one, operator, other, written);
     if (condition === null) this.notRead.push({ what: `operator:${operator ?? ''}`, line });
     return condition ?? open(written);
+  }
+
+  /**
+   * Whether a user selected a choice, as a question for what the field of the screen holds. `null` where that field is
+   * not the only one with the choice, or takes several.
+   */
+  #wasSelected(choice: string, right: Written, held: Held): Condition | null {
+    const [field, more] = [...this.#screenFields.values()].filter(({ choices }) =>
+      choices.some((one) => foldName(one) === foldName(choice)),
+    );
+    const [value, others] = this.#fixed(choice, held);
+    const wanted = right.is === 'literal' ? right.text.toLowerCase() : null;
+    if (field === undefined || more !== undefined || /^MultiSelect/i.test(field.type ?? '')) return null;
+    if (value?.is !== 'literal' || others !== undefined || (wanted !== 'true' && wanted !== 'false')) return null;
+    const asked = { ...notKnown(field.name), asked: field.name };
+    const condition = test(asked, 'equals', value, `${choice} WasSelected true`);
+    return wanted === 'true' ? condition : not(condition);
   }
 
   /** The condition of an outcome of a decision. */
@@ -1545,6 +1567,12 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
     effects,
     submits,
     inputs: walk.inputs(),
+    records: new Map(
+      file.variables.flatMap(({ name, object: of, collection }) => {
+        const key = of === null || collection ? null : keyOf('CustomObject', of);
+        return key === null ? [] : [[foldName(name), key] as const];
+      }),
+    ),
     leaves: walk.leaves(states, (target) => ({
       object: objectOfTarget(target),
       fields: target.rows === null ? new Map() : knownOf({ ...target, ofTrigger: false }, null, ALWAYS, none, 1),

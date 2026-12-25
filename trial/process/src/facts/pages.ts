@@ -4,8 +4,9 @@
  *
  * Of a Lightning component the calls are those the analysis stores. Of a page the analysis stores the classes behind it
  * and not the methods, so the attributes `action` of its file are read here, with the reader of markup of the engine.
- * No script is read: a page or a component that writes from a script, through a form of Salesforce or through the user
- * interface API is told and counted, with the object only where the markup writes it out.
+ * Of a script only the names of the remote actions it calls are read: a page or a component that writes from a script, through a form of Salesforce or through the user
+ * interface API is told and counted. Its object is the one the markup writes out, or else the only one whose name or
+ * whose fields the script imports.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier, Reference } from '../../../../packages/engine/src/core/references.ts';
@@ -14,7 +15,7 @@ import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/
 import type { XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
-import { keyOf, type Place } from './model.ts';
+import { isSetup, keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
 import type { Grants } from './people.ts';
 
@@ -23,7 +24,10 @@ interface ScreenMethod {
   readonly method: ComponentKey;
   /** The page or the component that names it, which can be one that the start holds. */
   readonly from: ComponentKey;
-  /** `import` and `text` as the analysis stores them, and `action` for an attribute of a page. */
+  /**
+   * `import` and `text` as the analysis stores them, `action` for an attribute of a page, and `remoting` for the call of
+   * a remote action in its script.
+   */
   readonly via: string;
   readonly tier: ConfidenceTier;
   readonly place: Place;
@@ -39,9 +43,12 @@ interface DirectWrite {
    * interface API or Lightning Data Service in a script, `remoting` JavaScript remoting of a page.
    */
   readonly how: 'standard-controller' | 'record-form' | 'ui-api' | 'remoting';
-  /** The object, where the markup writes it out. */
+  /** The object, where the markup writes it out, or where the script of a Lightning web component imports only one. */
   readonly object: ComponentKey | null;
-  /** `save`, `quicksave` or `delete` of a standard controller. */
+  /**
+   * `save`, `quicksave` or `delete` of a standard controller, and `create`, `update` or `delete` where a script or a
+   * form says that it does nothing else.
+   */
   readonly action?: string;
   readonly from: ComponentKey;
   readonly place: Place;
@@ -107,11 +114,17 @@ const FORMS: ReadonlySet<string> = new Set([
   'force:recordedit',
 ]);
 const UI_API = /import\s*\{([^}]*)\}\s*from\s*['"]lightning\/uiRecordApi['"]/g;
-const UI_API_WRITES = /\b(createRecord|updateRecord|deleteRecord)\b/;
+const UI_API_WRITES = /\b(create|update|delete)Record\b/g;
 /** Lightning Data Service of an Aura component, and the events that open the form of Salesforce. */
 const AURA_WRITES = /\.(saveRecord|deleteRecord)\s*\(|\be\.force:(createRecord|editRecord)\b/;
-/** A call of a remote action in a script, and the name of one as an expression: `$RemoteAction.Class.method`. */
-const REMOTING = /\.remoting\s*\.\s*Manager\s*\.\s*invokeAction|\$RemoteAction\b/i;
+/**
+ * A call of a remote action in a script, with what it is given as a name, the name of one as an expression,
+ * `$RemoteAction.Class.method`, and any call of the form `Name.method(`, which is one where the name is that of a class.
+ */
+const REMOTING =
+  /\.remoting\s*\.\s*Manager\s*\.\s*invokeAction\s*\(\s*(?:(['"])([^'"\n]*)\1)?|\$RemoteAction\s*\.\s*([\w.]+)|(?<![\w$.])(\w+)\.(\w+)\s*\(/gi;
+/** The class and the method at the end of a name, which a namespace can stand before. */
+const REMOTE_NAME = /(\w+)\.(\w+)\s*\}?\s*$/;
 /** A comment of the markup, or a script with what it holds. Whichever starts first holds the other. */
 const COMMENT_OR_SCRIPT = /<!--[\s\S]*?-->|(<script\b[^>]*>)([\s\S]*?)<\/script\s*>/gi;
 
@@ -146,6 +159,8 @@ interface Own {
   heldBy: Set<ComponentKey>;
   openedBy: Set<ComponentKey>;
   object: ComponentKey | null;
+  /** The objects that a script imports, itself or a field of it. */
+  imports: Set<ComponentKey>;
 }
 
 /** The folder of each file of the snapshot, with its files: a Lightning component is a folder. */
@@ -211,12 +226,15 @@ export function readScreens(
         heldBy: new Set(),
         openedBy: new Set(),
         object: null,
+        imports: new Set(),
       });
   }
   if (own.size === 0) return new Map();
 
   /** The methods of each class that take no argument, by their folded names: only such a one can be an action. */
   const actions = new Map<ComponentKey, Map<string, ComponentKey>>();
+  /** Every method of a class by its folded name, whatever its arguments are. */
+  const methodsOf = new Map<ComponentKey, Map<string, ComponentKey[]>>();
   const constructors = new Map<ComponentKey, { readonly key: ComponentKey; readonly params: string }[]>();
   /** The classes whose code the snapshot shows something of. One of a managed package shows nothing. */
   const shown = new Set<ComponentKey>();
@@ -225,6 +243,11 @@ export function readScreens(
     const [, params] = /[#/]ctor:\(([^#]*)\)$/.exec(key) ?? [];
     if (parent !== null && params !== undefined)
       constructors.set(parent, [...(constructors.get(parent) ?? []), { key, params }]);
+    const [, method] = /[#/]method:([^(/]+)\([^#]*\)$/.exec(key) ?? [];
+    if (parent !== null && method !== undefined) {
+      const known = methodsOf.get(parent) ?? new Map<string, ComponentKey[]>();
+      methodsOf.set(parent, known.set(method, [...(known.get(method) ?? []), key]));
+    }
     const [, name] = /[#/]method:([^(/]+)\(\)$/.exec(key) ?? [];
     if (parent === null || name === undefined) continue;
     const known = actions.get(parent) ?? new Map<string, ComponentKey>();
@@ -263,6 +286,11 @@ export function readScreens(
         { to, line: location?.line ?? 1, column: location?.column ?? 1 },
       ]);
     } else if (isPage(from) && via === 'attribute' && toType === 'CustomObject') holder.object ??= to;
+    else if (via === 'import' && toType === 'CustomObject') holder.imports.add(to);
+    else if (via === 'import' && toType === 'CustomField') {
+      const object = keyOf('CustomObject', nameIn(to).split('.')[0] ?? '');
+      if (object !== null) holder.imports.add(object);
+    }
   }
 
   for (const component of components.values()) {
@@ -357,19 +385,48 @@ export function readScreens(
         }
       }
     }
-    // Which method a script calls is not read, also where the page writes its name as an expression. That it calls one
-    // is told once for the page, and counted.
-    const called = REMOTING.exec(pageWithoutComments(text));
-    if (called !== null) {
-      const place = placeAt(called.index);
+    // A script calls a remote action by the name of its class and its own, which is all that is read of the script. One
+    // whose name is built, or is of no class here, is told once for the page, and counted.
+    let isTold = false;
+    for (const { index, 2: given, 3: expression, 4: plain, 5: called } of pageWithoutComments(text).matchAll(
+      REMOTING,
+    )) {
+      const place = placeAt(index);
+      const [, name, method] =
+        plain === undefined ? (REMOTE_NAME.exec(given ?? expression ?? '') ?? []) : ['', plain, called];
+      const of = name === undefined ? null : keyOf('ApexClass', name);
+      // Only a class behind the page has its name in the script as it stands.
+      if (plain !== undefined && (of === null || !behind.includes(of))) continue;
+      const found = of === null ? [] : (methodsOf.get(of)?.get(foldName(method ?? '')) ?? []);
+      for (const one of found)
+        said.methods.push({ method: one, from: key, via: 'remoting', tier: 'probable', place, onLoad: false });
+      if (found.length > 0 || isTold) continue;
+      isTold = true;
       said.direct.push({ how: 'remoting', object: null, from: key, place });
       files.count('page-script-not-read', 'JavaScript remoting', key, path, place.line);
     }
   }
 
   function readBundle(key: ComponentKey, folder: string, said: Own): void {
-    const write = (how: DirectWrite['how'], object: ComponentKey | null, path: string, line: number): void => {
-      said.direct.push({ how, object, from: key, place: { component: key, path, line } });
+    // A component names a user to show who works with it, and no form of a setup object is work on a record.
+    const isRecord = (object: ComponentKey | null): object is ComponentKey => object !== null && !isSetup(object);
+    const [imported, others] = [...said.imports].filter(isRecord);
+    const onlyOne = others === undefined ? (imported ?? null) : null;
+    const write = (
+      how: DirectWrite['how'],
+      object: ComponentKey | null,
+      path: string,
+      line: number,
+      action?: string,
+    ): void => {
+      const place = { component: key, path, line };
+      said.direct.push({
+        how,
+        object: object === null ? onlyOne : isRecord(object) ? object : null,
+        ...(action === undefined ? {} : { action }),
+        from: key,
+        place,
+      });
       const what = how === 'record-form' ? 'record form' : 'user interface API';
       files.count('page-script-not-read', what, key, path, line);
     };
@@ -382,15 +439,18 @@ export function readScreens(
       else if (ending === 'js') {
         const script = scriptWithoutComments(text);
         for (const found of script.matchAll(UI_API)) {
-          if (UI_API_WRITES.test(found[1] ?? '')) write('ui-api', null, path, lineAt(text, found.index));
+          const writes = [...(found[1] ?? '').matchAll(UI_API_WRITES)].map(([, does]) => does);
+          const [only, more] = writes;
+          if (only !== undefined)
+            write('ui-api', null, path, lineAt(text, found.index), more === undefined ? only : undefined);
         }
         const aura = key.startsWith('Aura') ? AURA_WRITES.exec(script) : null;
         if (aura !== null)
           write(aura[2] === undefined ? 'ui-api' : 'record-form', null, path, lineAt(text, aura.index));
       } else {
         for (const element of readMarkup(text).elements) {
-          if (FORMS.has(foldName(element.name)))
-            write('record-form', objectOf(element), path, lineAt(text, element.start));
+          if (FORMS.has(foldName(element.name)) && !isReadOnly(element))
+            write('record-form', objectOf(element), path, lineAt(text, element.start), updates(element));
         }
       }
     }
@@ -465,6 +525,14 @@ export function readScreens(
     }),
   );
 }
+
+/** `update` where a form is given the record it shows. Without one it creates a record. */
+const updates = ({ attributes }: MarkupElement): string =>
+  attributes.some(({ name }) => /^record-?id$/i.test(name)) ? 'update' : 'create';
+
+/** Whether a form only shows its record. Without a mode, or in the mode "view", a user can still change it there. */
+const isReadOnly = ({ attributes }: MarkupElement): boolean =>
+  attributes.some(({ name, value }) => foldName(name) === 'mode' && foldName(value ?? '') === 'readonly');
 
 /** The object that a form names, where it writes the name out. */
 function objectOf({ attributes }: MarkupElement): ComponentKey | null {

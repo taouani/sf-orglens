@@ -112,7 +112,7 @@ describe('the finder from lifecycles', () => {
     const { report, scored } = runOf('billing-sfdx', false);
     expect(matched(runOf('billing-sfdx', false))).toEqual([
       ['P1', null, { ...NOTHING, of: 2 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { ...NOTHING, outcomes: 2 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { ...NOTHING, beyond: 2, outcomes: 2 }],
       ['P3', null, { ...NOTHING, of: 3 }],
       ['P4', null, NOTHING],
     ]);
@@ -126,9 +126,9 @@ describe('the finder from lifecycles', () => {
     expect(matched(runOf('billing-sfdx', true))).toEqual([
       // What a new invoice sets off moves no state, and the screen ends in the same state as the payment.
       ['P1', null, { ...NOTHING, of: 2 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { ...NOTHING, outcomes: 2 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { ...NOTHING, beyond: 3, outcomes: 2 }],
       ['P3', null, { ...NOTHING, of: 3 }],
-      ['P4', 'CustomField:invoice__c.status__c', { ...NOTHING, outcomes: 1 }],
+      ['P4', 'CustomField:invoice__c.status__c', { ...NOTHING, beyond: 3, outcomes: 1 }],
     ]);
     const [status, sub, more] = report.processes;
     expect(more).toBeUndefined();

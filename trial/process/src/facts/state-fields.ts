@@ -3,6 +3,8 @@
  *
  * The plan names four signs: automation writes at least two of the values, a rule or a decision tests the field, a path
  * shows it, and its history is tracked. Two of them make a state field, and a path alone does. There is no score.
+ * Automation that asks for one value and writes another one is a fifth sign: it takes the record from here to there. The
+ * test in that same automation says nothing beside it, or every correction of a value would make a state.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { Reference } from '../../../../packages/engine/src/core/references.ts';
@@ -17,6 +19,8 @@ export interface StateField {
   readonly field: FieldFacts;
   /** The values that automation writes, as the source writes them. The sign needs two. */
   readonly written: readonly string[];
+  /** Whether automation sets it in a record that is there already, and not only in a new one. */
+  readonly moves: boolean;
   /** The rules, the decisions and the starts of flows that test it. */
   readonly testedBy: readonly ComponentKey[];
   /** The paths that show it. */
@@ -84,6 +88,24 @@ export function stateFieldsOf(automation: Automation): {
 } {
   const { objects, effects, handedOn } = automation;
   const tested = tests(automation);
+  // What a flow is handed over is written by a flow that others call, which can do it to any record.
+  const moved = new Set(handedOn.map(({ field }) => field));
+  /** The fields that automation takes from one value it asks for to another one it writes out, with what does. */
+  const taken = new Map<ComponentKey, Set<string>>();
+  const automationOf = (key: ComponentKey): string => key.split('#')[0] ?? key;
+  for (const { from: by, object, events, fields, before } of effects) {
+    // An upsert, and a flow that runs for new and for changed records, does both.
+    if (events.every((event) => event === 'create')) continue;
+    for (const { field, path, values } of fields) {
+      moved.add(field);
+      const [from, more] = before.get(foldName(path)) ?? [];
+      const [to, others] = values;
+      if (from == null || more !== undefined || to?.is !== 'literal' || others !== undefined || object === null)
+        continue;
+      if (objects.same(object, path, from, to.text) === false)
+        taken.set(field, (taken.get(field) ?? new Set()).add(automationOf(by)));
+    }
+  }
   const written = new Map<ComponentKey, Map<string, string>>();
   for (const { field, values } of [...effects.flatMap((one) => one.fields), ...handedOn]) {
     const known = written.get(field) ?? new Map<string, string>();
@@ -104,11 +126,19 @@ export function stateFieldsOf(automation: Automation): {
     const found: StateField = {
       field,
       written: [...(written.get(key)?.values() ?? [])],
+      moves: moved.has(key),
       testedBy: [...(tested.get(key) ?? [])],
       paths: paths.flatMap((one) => (one.field === key ? [one.key] : [])),
       tracked: field.tracked,
     };
-    const signs = [found.written.length > 1, found.testedBy.length > 0, found.tracked].filter(Boolean).length;
+    const takenBy = taken.get(key);
+    const isTested = (by: ReadonlySet<string> = new Set()): boolean =>
+      found.testedBy.some((one) => by.size !== 1 || !by.has(automationOf(one)));
+    const others = [found.written.length > 1, found.tracked];
+    const signs = Math.max(
+      [...others, isTested()].filter(Boolean).length,
+      takenBy === undefined ? 0 : 1 + [...others, isTested(takenBy)].filter(Boolean).length,
+    );
     // Only a picklist has a path.
     if (found.paths.length === 0 && signs < 2) continue;
     if (field.kind === 'picklist' || found.paths.length > 0) fields.set(key, found);
