@@ -1449,7 +1449,7 @@
               "additionalProperties": false,
               "properties": {
                 "reason": {
-                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package, the content of a file of a component that is written in markup and code, or the body of a Visualforce email template; where another file of such a component is not read to its end, the message says both. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped; of a component that is written in markup and code, a file that is not read to its end or is no text, a module its code imports while it runs or an import of a form that is not known. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
                   "enum": [
                     "not-held",
                     "code-hidden",
@@ -1495,7 +1495,7 @@
                       "type": "string"
                     },
                     "line": {
-                      "description": "The line of `file` where its name stands, or where it starts for an entry of a file of metadata. Null where it is read from a file of its own, and where no file defines it.",
+                      "description": "The line of `file` where its name stands, or where it starts for an entry of a file of metadata. Null where it is read from a file of its own, where it stands in another file of a component that is written in markup and code, which its attributes `file` and `fileLine` name, and where no file defines it.",
                       "type": ["integer", "null"],
                       "minimum": 1
                     },
@@ -1526,10 +1526,13 @@
       "required": ["name", "line", "value", "elements"],
       "additionalProperties": false,
       "properties": {
-        "name": { "description": "Its name, as the Metadata API writes it.", "type": "string" },
+        "name": {
+          "description": "Its name, as the Metadata API writes it. What the tag of an element says by an attribute is an element in it, before the others, under the name of the attribute, and the text of an element whose tag has such attributes is one under the name `(text)`.",
+          "type": "string"
+        },
         "line": { "description": "The line of the file of metadata where it starts.", "type": "integer", "minimum": 1 },
         "value": {
-          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token. Null for an element that holds elements, and for one that says it has no value (`xsi:nil`).",
+          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token: what an element of such a name holds is masked whole. Null for an element that holds elements or whose tag says something by an attribute, and for one that says it has no value (`xsi:nil`).",
           "type": ["string", "null"]
         },
         "elements": {

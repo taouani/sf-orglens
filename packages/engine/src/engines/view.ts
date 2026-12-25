@@ -186,7 +186,7 @@ const secretsIn = (element: XmlElement, fullName = ''): ReadonlySet<string> =>
 type Taken = ReadonlySet<XmlElement | XmlAttribute>;
 
 /** The name of the text of an element whose tag has attributes. No element can have it. */
-export const TEXT = '(text)';
+const TEXT = '(text)';
 
 /** The attributes of a tag that say something of its element: not a namespace, and not `xsi:nil` or `xsi:type`. */
 const saidInTag = (element: XmlElement): readonly XmlAttribute[] =>
@@ -212,9 +212,9 @@ function elementOf(document: XmlDocument, element: XmlElement, taken: Taken, sec
 }
 
 /**
- * What an element holds, without what was `taken`: the attributes of its tag, then its elements, or its text where it
- * has attributes and no elements. `secret` says that the element is a secret by its name, or the value of something
- * whose name says so, and `secrets` names what in it is.
+ * What an element holds, without what was `taken`: the attributes of its tag, then its elements, or its text, under the
+ * name `(text)`, where it has no elements. `secret` says that the element is a secret by its name, or the value of
+ * something whose name says so, and `secrets` names what in it is.
  */
 function elementsOf(
   document: XmlDocument,
@@ -232,8 +232,10 @@ function elementsOf(
     });
   if (element.children.length === 0) {
     const text = element.text?.value ?? '';
-    // The text of an element without attributes in its tag is its value, which its own entry says.
-    if (text.trim() === '' || isNil(element) || saidInTag(element).length === 0) return inTag;
+    // The entry of an element whose tag has no attributes says its text as its value, and does not ask here. So this is
+    // the text of an element whose tag has attributes, and of one that a view reads as a group or as an entry of a list
+    // and that holds a text in the place of elements: its text is not lost.
+    if (text.trim() === '' || isNil(element)) return inTag;
     const { line } = document.place(element.start);
     return [...inTag, { name: TEXT, line, value: shownText(text, masked(element.local)), elements: [] }];
   }

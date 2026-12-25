@@ -124,10 +124,11 @@ const saidIn = (tag: MarkupElement | undefined, name: string): string | null =>
 const valueOf = (name: string, value: string | null, of: string): JsonValue =>
   value === null ? null : shownText(value, namesSecret(name) || (same(name, 'default') && namesSecret(of)));
 
-/** The attributes of a tag as written, without those of some names. */
+/** The attributes of a tag as written, without those of some names. Of two of one name, the first counts here too. */
 const writtenIn = (tag: MarkupElement, of: string, without: readonly string[]): Record<string, JsonValue> =>
   Object.fromEntries(
     tag.attributes
+      .filter(({ name }, at, all) => all.findIndex((one) => same(one.name, name)) === at)
       .filter(({ name }) => !without.some((one) => same(one, name)))
       .map(({ name, value }) => [name, valueOf(name, value, of)]),
   );
@@ -221,32 +222,30 @@ function saidByFirstTag(
   };
 }
 
-/** What is not shown where files of a component hold nothing that can be read, or are not read to their end. */
+/**
+ * What is not shown where files of a component hold nothing that can be read, or are not read to their end. Where both
+ * are so, the reason is that of the hidden files, and the sentence says both.
+ */
 function notShownOf({ hidden, failed }: Problems): NotShown | null {
   const [first] = hidden;
-  if (first !== undefined) {
-    const which = hidden.length === 1 ? first : `${first} and ${String(hidden.length - 1)} more`;
-    return {
-      reason: 'code-hidden',
-      message: `Salesforce hides the content of its files, as it does for a managed package: ${which} ${hidden.length === 1 ? 'holds' : 'hold'} "${HIDDEN_CODE}" and nothing else.`,
-    };
-  }
   const [problem] = failed;
-  if (problem === undefined) return null;
-  const more =
-    failed.length === 1 ? '' : ` ${String(failed.length - 1)} more places of its files are not shown either.`;
-  return { reason: 'not-read', message: `${problem}${more}` };
+  const more = failed.length < 2 ? '' : ` ${String(failed.length - 1)} more places of its files are not shown either.`;
+  const notRead = problem === undefined ? '' : `${problem}${more}`;
+  if (first === undefined) return notRead === '' ? null : { reason: 'not-read', message: notRead };
+  const which = hidden.length === 1 ? first : `${first} and ${String(hidden.length - 1)} more`;
+  const said = `Salesforce hides the content of its files, as it does for a managed package: ${which} ${hidden.length === 1 ? 'holds' : 'hold'} "${HIDDEN_CODE}" and nothing else.`;
+  return { reason: 'code-hidden', message: notRead === '' ? said : `${said} ${notRead}` };
 }
 
 /** The namespace of a tag: `c` of `c:invoiceBadge`. `null` for a tag of none, as one of HTML. */
 const namespaceOf = (name: string): string | null =>
   name.includes(':') ? name.slice(0, name.indexOf(':')).toLowerCase() : null;
-/** A tag of a namespace that is not one of the language itself. */
+/** A tag of another namespace than that of the language itself. */
 const componentOutside =
-  (...own: readonly string[]) =>
+  (own: string) =>
   (tag: string): boolean => {
     const namespace = namespaceOf(tag);
-    return namespace !== null && !own.includes(namespace);
+    return namespace !== null && namespace !== own;
   };
 
 const LISTS_OF_PAGE: ReadonlySet<string> = new Set(['extensions']);
@@ -375,7 +374,7 @@ export function viewOfMarkup(
       // A component in a template is a tag with a hyphen: `c-invoice-badge`, `lightning-card`.
       {
         name: 'components',
-        items: held(markupOf('.html'), (tag) => tag.includes('-') && !NO_COMPONENTS.has(tag.toLowerCase())),
+        items: held(markupOf('.html'), (tag) => tag.includes('-') && !NO_COMPONENTS.has(tag)),
       },
     ];
   } else if (type === 'AuraDefinitionBundle') {
@@ -393,7 +392,7 @@ export function viewOfMarkup(
       { name: 'registeredEvents', items: declarations(markup, 'aura:registerEvent', ['name']) },
       { name: 'dependencies', items: declarations(markup, 'aura:dependency', ['resource']) },
       { name: 'designAttributes', items: declarations(design, 'design:attribute', ['name']) },
-      { name: 'components', items: held(markup, componentOutside('aura', 'design')) },
+      { name: 'components', items: held(markup, componentOutside('aura')) },
     ];
   } else {
     const ofPage = type === 'ApexPage';
@@ -402,7 +401,7 @@ export function viewOfMarkup(
     attributes = { ...metadata, ...saidByFirstTag(markup[0]?.[1][0], known, LISTS_OF_PAGE) };
     sections = [
       ...(ofPage ? [] : [{ name: 'apexAttributes', items: declarations(markup, 'apex:attribute', ['name']) }]),
-      // A component of the org or of a package, and not a tag of Visualforce itself.
+      // A component of the org or of a package, or one of Salesforce in another namespace, such as `chatter:feed`.
       { name: 'components', items: held(markup, componentOutside('apex')) },
     ];
   }

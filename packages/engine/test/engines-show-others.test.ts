@@ -3,6 +3,8 @@
  * (decision record 0243), read from files that a test writes: the forms the fixture project does not have, and the
  * tables of the views held against the Salesforce library.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { showComponent } from '../src/engines/show.ts';
 import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
@@ -10,6 +12,7 @@ import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
 import { HELD_BY_ITEM, OTHER_TYPES, OTHER_VIEWS, SHOWN_BY_ITEM, VALUE_SETS } from '../src/engines/view-others.ts';
 import type { ViewTable } from '../src/engines/view-table.ts';
 import type { ComponentView } from '../src/engines/view.ts';
+import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { elementsOf, entryType, typesBelow } from './helpers/library-types.ts';
 import { entries, held, said, saying, snapshot } from './helpers/views.ts';
 import { xml } from './helpers/written-source.ts';
@@ -54,6 +57,8 @@ describe('what gives access', () => {
         ),
         entry('userPermissions', of('name', 'ViewSetup'), of('enabled', true)),
         entry('externalDataSourceAccesses', of('externalDataSource', 'Larder'), of('enabled', true)),
+        // The name of the profile, which the answer has already, is no element of it.
+        of('fullName', 'Clerks'),
       ),
     });
     expect(saying(view.attributes)).toEqual({
@@ -383,6 +388,11 @@ describe('what is inside a report type, a quick action and an email template', (
     expect(entries(view, 'attachments')).toEqual([{ line: 6, name: 'slip.txt', contentLength: 11 }]);
     expect(view.elements).toEqual([]);
     expect(view.notShown).toBeNull();
+    // The folder is what stands before the name, also where it lies in another folder.
+    const inner = show('EmailTemplate:Jottings/Later/Howdy', {
+      'email/Jottings/Later/Howdy.email-meta.xml': xml('EmailTemplate', of('name', 'Howdy')),
+    });
+    expect(inner.attributes).toMatchObject({ folder: 'Jottings/Later', name: 'Howdy' });
   });
 
   it('reads whom a Visualforce template is sent to and what it is about in the first tag of its body', () => {
@@ -402,6 +412,11 @@ describe('what is inside a report type, a quick action and an email template', (
       recipientType: null,
       relatedToType: null,
     });
+    const text = show('EmailTemplate:Jottings/Slip', {
+      'email/Jottings/Slip.email-meta.xml': xml('EmailTemplate', of('name', 'Slip'), of('type', 'text')),
+      'email/Jottings/Slip.email': '<messaging:emailTemplate recipientType="Contact" relatedToType="Stall__c"/>',
+    });
+    expect(text.attributes).toMatchObject({ recipientType: null, relatedToType: null });
     const hidden = shown('(hidden)');
     expect(hidden.attributes).toMatchObject({ recipientType: null, relatedToType: null });
     expect(hidden.notShown).toMatchObject({ reason: 'code-hidden' });
@@ -556,15 +571,16 @@ describe('what is inside an application, a credential, the labels and a value se
         of('masterLabel', 'Bench Kind'),
         of('sorted', true),
         value('customValue', 'Oak_Tree', of('isActive', false)),
-        value('customValue', 'Birch'),
+        value('customValue', 'Birch', of('controllingFieldValues', 'Oak_Tree')),
       ),
     });
     expect(saying(own.attributes)).toEqual({ masterLabel: 'Bench Kind', sorted: true });
-    // No field controls the values of a set that is shown alone, so nothing is said of that.
+    // No field controls the values of a set that is shown alone, so nothing is said of that, and a value keeps what
+    // its file says of it in the words of a field.
     expect(own.sections.map((one) => one.items.map((item) => item.attributes))).toEqual([
       [
         { label: 'Oak_Tree', default: false, isActive: false },
-        { label: 'Birch', default: false, isActive: null },
+        { label: 'Birch', default: false, isActive: null, controllingFieldValues: 'Oak_Tree' },
       ],
     ]);
     expect(names(own, 'values')).toEqual(['Oak_Tree', 'Birch']);
@@ -614,9 +630,12 @@ describe('what is inside a Lightning web component', () => {
         '</targetConfig>',
       '<targetConfig targets="lightning__FlowScreen" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
         '<property name="rows" type="Integer" min="1" role="inputOnly"/>' +
+        '<property name="shade" type="Boolean" required="false"/>' +
+        '<property name="width" type="Integer" required="sometimes"/>' +
         '<propertyType name="T" extends="SObject" label="Kind"/>' +
         '</targetConfig>',
     ),
+    entry('capabilities', of('capability', 'lightningCommunity__RelaxedCSP')),
   );
 
   it('gives where it can be used and what can be set there, from the attributes of the tags', () => {
@@ -625,6 +644,7 @@ describe('what is inside a Lightning web component', () => {
       apiVersion: '65.0',
       isExposed: true,
       targets: ['lightning__RecordPage', 'lightning__FlowScreen'],
+      capabilities: ['lightningCommunity__RelaxedCSP'],
     });
     expect(entries(view, 'targetConfigs')).toEqual([
       {
@@ -659,6 +679,9 @@ describe('what is inside a Lightning web component', () => {
         placeholder: 'none',
       },
       { line: 6, name: 'rows', targets: 'lightning__FlowScreen', type: 'Integer', min: '1', role: 'inputOnly' },
+      // Whether a property is required is a flag, and a text where the file writes neither `true` nor `false`.
+      { line: 6, name: 'shade', targets: 'lightning__FlowScreen', type: 'Boolean', required: false },
+      { line: 6, name: 'width', targets: 'lightning__FlowScreen', type: 'Integer', required: 'sometimes' },
     ]);
     expect(view.elements).toEqual([]);
     expect(view.notShown).toBeNull();
@@ -702,7 +725,7 @@ describe('what is inside a Lightning web component', () => {
         'Salesforce hides the content of its files, as it does for a managed package: lwc/stallCard/stallCard.js and 1 more hold "(hidden)" and nothing else.',
     });
     expect(names(hidden, 'imports')).toEqual([]);
-    expect(names(hidden, 'properties')).toEqual(['heading', 'apiToken', 'rows']);
+    expect(names(hidden, 'properties')).toEqual(['heading', 'apiToken', 'rows', 'shade', 'width']);
 
     const open = show('LightningComponentBundle:stallCard', {
       [META]: meta,
@@ -716,6 +739,18 @@ describe('what is inside a Lightning web component', () => {
       message:
         'lwc/stallCard/stallCard.js, line 2: a module that the code imports while it runs is not listed. 2 more places of its files are not shown either.',
     });
+
+    // Where one file is hidden and another is not read to its end, the answer says both.
+    const both = show('LightningComponentBundle:stallCard', {
+      [META]: meta,
+      'lwc/stallCard/stallCard.js': '(hidden)',
+      'lwc/stallCard/stallCard.html': '<template>\n<c-one></c-one>\n<c-two',
+    });
+    expect(both.notShown).toEqual({
+      reason: 'code-hidden',
+      message:
+        'Salesforce hides the content of its files, as it does for a managed package: lwc/stallCard/stallCard.js holds "(hidden)" and nothing else. lwc/stallCard/stallCard.html, line 3: a tag is not closed, so what the file holds after it is not shown.',
+    });
   });
 });
 
@@ -727,7 +762,7 @@ describe('what is inside an Aura component', () => {
     const view = show('AuraDefinitionBundle:stallPanel', {
       [META]: meta,
       'aura/stallPanel/stallPanel.cmp': [
-        '<aura:component Controller="Tally" implements="force:hasRecordId, flexipage:availableForAllPageTypes" access="global" extensible="true">',
+        '<aura:component Controller="Tally" implements="force:hasRecordId, flexipage:availableForAllPageTypes" access="global" access="public" extensible="true" Extensible="false">',
         '  <aura:attribute name="rows" type="Stall__c[]" default="[]"/>',
         '  <aura:attribute name="shopPassword" type="String" default="abc"/>',
         '  <aura:method name="reload" action="{!c.reload}" access="public">',
@@ -735,9 +770,9 @@ describe('what is inside an Aura component', () => {
         '  </aura:method>',
         '  <aura:handler name="init" value="{!this}" action="{!c.init}"/>',
         '  <aura:handler event="c:stallSaved" action="{!c.saved}"/>',
-        '  <aura:registerEvent name="closed" type="c:stallClosed"/>',
+        '  <aura:registerEvent name="closed" type="c:stallClosed" apiToken="abc"/>',
         '  <aura:dependency resource="markup://c:stallRow" type="COMPONENT"/>',
-        '  <aura:if isTrue="{!v.rows}"><c:stallRow/><lightning:card><c:stallRow/></lightning:card></aura:if>',
+        '  <aura:if isTrue="{!v.rows}"><c:stallRow/><lightning:card><c:stallRow/></lightning:card><Aura:text value="none"/></aura:if>',
         '</aura:component>',
       ].join('\n'),
       'aura/stallPanel/stallPanel.design':
@@ -750,6 +785,7 @@ describe('what is inside an Aura component', () => {
       element: 'aura:component',
       controller: 'Tally',
       implements: ['force:hasRecordId', 'flexipage:availableForAllPageTypes'],
+      // Of two attributes of one name, in any case of letters, the first counts.
       access: 'global',
       inTag: { extensible: 'true' },
     });
@@ -772,7 +808,10 @@ describe('what is inside an Aura component', () => {
       { ...at(7), name: 'init', value: '{!this}', action: '{!c.init}' },
       { ...at(8), name: 'c:stallSaved', action: '{!c.saved}' },
     ]);
-    expect(entries(view, 'registeredEvents')).toEqual([{ ...at(9), name: 'closed', type: 'c:stallClosed' }]);
+    // What a tag says under the name of a secret is masked too.
+    expect(entries(view, 'registeredEvents')).toEqual([
+      { ...at(9), name: 'closed', type: 'c:stallClosed', apiToken: '[REDACTED]' },
+    ]);
     expect(entries(view, 'dependencies')).toEqual([{ ...at(10), name: 'markup://c:stallRow', type: 'COMPONENT' }]);
     expect(entries(view, 'designAttributes')).toEqual([
       { ...at(2, 'aura/stallPanel/stallPanel.design'), name: 'heading', label: 'Heading', default: 'Stalls' },
@@ -905,6 +944,29 @@ describe('what a file of any type says in the tags of its elements', () => {
     ]);
     expect(view.elements.map((element) => element.line)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
+
+  it('keeps the text of an entry of a list that holds a text in the place of elements', () => {
+    const view = show('PermissionSet:Keepers', {
+      'permissionsets/Keepers.permissionset-meta.xml': xml('PermissionSet', entry('classAccesses', 'Tally')),
+    });
+    expect(view.sections.find((one) => one.name === 'classAccesses')?.items).toEqual([
+      { key: null, name: '', line: 3, attributes: { enabled: null, '(text)': 'Tally' } },
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('says once what the tag of a group says whose entries are a section', () => {
+    const view = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        '<platformActionList side="left"><actionListContext>Record</actionListContext>' +
+          '<platformActionListItems><actionName>Edit</actionName></platformActionListItems></platformActionList>',
+      ),
+    });
+    expect(view.attributes['platformActionList']).toEqual({ side: 'left', actionListContext: 'Record' });
+    expect(names(view, 'platformActionListItems')).toEqual(['Edit']);
+    expect(view.elements).toEqual([]);
+  });
 });
 
 describe('what the views know of the files', () => {
@@ -931,6 +993,62 @@ describe('what the views know of the files', () => {
       const known = [...(named === null ? [] : [named]), ...Object.keys(attributes)];
       expect(inEntry, `${type}.${name}`).toEqual(expect.arrayContaining(known));
     }
+  });
+
+  it('is the names its tables give an answer, which a script reads', async () => {
+    // The names of the attributes and of the sections are part of the contract of the JSON: a change shows here.
+    const listed = (names: readonly string[]): string => (names.length === 0 ? '(none)' : names.join(', '));
+    const lines = tables.flatMap(([type, { attributes, sections, lists }]) => [
+      type,
+      `  attributes: ${listed(Object.keys(attributes))}`,
+      ...Object.entries(sections).map(
+        ([name, { path, named, attributes: ofEntry }]) =>
+          `  section ${name}, at ${path.join('/')}, named by ${named ?? '(nothing)'}: ${listed(Object.keys(ofEntry))}`,
+      ),
+      `  lists: ${listed([...lists].sort())}`,
+    ]);
+    for (const [type, [value, attributes]] of Object.entries(VALUE_SETS)) {
+      lines.push(type, `  attributes: ${listed(Object.keys(attributes))}`, `  values: at ${value}`);
+    }
+    lines.push(
+      'An item of a layout',
+      `  shows by a text: ${listed(SHOWN_BY_ITEM)}`,
+      `  shows by a group: ${listed(HELD_BY_ITEM.map(([shows, named]) => `${shows} (${named})`))}`,
+    );
+    await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('./golden/show/tables.txt');
+  });
+
+  it.each(tables.filter(([type]) => type !== 'CustomLabel'))(
+    'gives every attribute its table names for a %s whose file says nothing of it',
+    (type, table) => {
+      // One entry for each list, which says its name and nothing else.
+      const inside = Object.values(table.sections).map(({ path, named }) =>
+        path.reduceRight((within, step) => entry(step, within), named === null ? '' : of(named, 'Tray')),
+      );
+      const view = show(`${type}:Tray`, { 'trays/Tray.tray-meta.xml': xml(type, ...inside) });
+      expect(Object.keys(view.attributes)).toEqual(expect.arrayContaining(Object.keys(table.attributes)));
+      for (const [name, { attributes }] of Object.entries(table.sections)) {
+        const [first] = view.sections.find((one) => one.name === name)?.items ?? [];
+        expect(first?.name, name).toBe('Tray');
+        expect(Object.keys(first?.attributes ?? {}), name).toEqual(Object.keys(attributes));
+      }
+      expect(view.elements).toEqual([]);
+    },
+  );
+
+  it('is every name of its tables in the document of the command', () => {
+    const document = readFileSync(join(FIXTURES_DIR, '..', 'docs', 'cli.md'), 'utf8');
+    const chapter = document.slice(document.indexOf('### What a component holds'), document.indexOf('### Comparison'));
+    const names = new Set<string>([...SHOWN_BY_ITEM, ...HELD_BY_ITEM.map(([shows]) => shows)]);
+    for (const [, { attributes, sections }] of tables) {
+      for (const name of Object.keys(attributes)) names.add(name);
+      for (const [name, { attributes: ofEntry }] of Object.entries(sections)) {
+        names.add(name);
+        for (const one of Object.keys(ofEntry)) names.add(one);
+      }
+    }
+    for (const [, attributes] of Object.values(VALUE_SETS)) for (const name of Object.keys(attributes)) names.add(name);
+    expect([...names].filter((name) => !chapter.includes(`\`${name}\``))).toEqual([]);
   });
 
   it('is each list of a profile and of a permission set as a section', () => {

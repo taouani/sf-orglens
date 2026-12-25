@@ -88,8 +88,7 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    branches of a flow, the actions a start can hold, the flags, the elements that name a value, the operators and the
    elements that say how conditions go together.
 
-   The views of the other analysed types follow in a pull request that adds them to this record and to `docs/cli.md`.
-   Until then such a component is shown by its elements.
+   The views of the other analysed types are point 11.
 
 7. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
    snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the
@@ -123,6 +122,54 @@ metadata it read, byte for byte, and the readers of the analysis are there.
     every component compared, of the largest one a sample, but for a translation of an object that lies in two folders,
     whose second file is named in `otherDefinitions`.
 
+11. **The other types that the analysis reads have views of their own, each by a table** (`engines/view-table.ts`). A
+    table names the attributes every component of its type has in an answer, and the lists of its file that are
+    sections, each with the element that names an entry and the attributes every entry has. Whatever else the file says
+    follows under the names of its elements, with an entry or among the elements of the component. So a table that names
+    too little hides nothing, and one that names what its type cannot say is found by a test, which holds every name of
+    every table against the types of the Salesforce library. An attribute that a table names is in the answer in any
+    case, `null` or an empty list where the file is silent, so a script finds one form.
+
+    - **What gives access** (`view-access.ts`): a profile, a permission set, a muting permission set and a permission
+      set group. An answer has the entries of the file as the file says them, and judges nothing: an entry that gives
+      nothing is an entry, and the answer about a muting permission set has `true` for what the set takes away, which
+      the text says in a line of its own. Who is given access to a component is the question of `orglens access` (record
+      [0131](0131-the-answer-about-access.md)). An entry is no component and has no key.
+    - **A page layout, an email template, a report type, a quick action, an application, a named and an external
+      credential, the custom labels, a value set and a custom permission** (`view-others.ts`). The items of the sections
+      of a layout are one list, each with its section and its column, and a section says how many items each of its
+      columns holds, since two sections can have one label. The layout of a quick action and the sections of a report
+      type have the same form. The body of an email template is a file of its own, which the answer names and does not
+      print, as it prints no code: of the body of a Visualforce template the first tag is read, which says whom it is
+      sent to and what it is about. The content of an attachment is the bytes of a file as a text, and the answer says
+      how long it is. A value set that is shown alone says nothing of what controls its values, which only a field can
+      say.
+    - **A Lightning web component, an Aura component, a Visualforce page and a Visualforce component**
+      (`view-markup.ts`). Their files of metadata say little, so their markup and code are read with the readers of the
+      analysis, which are no parsers (records [0094](0094-lightning-web-components.md) and
+      [0095](0095-aura-components.md)): what the first tag of the markup says, the tags that declare something, each
+      with its attributes as the markup writes them, the tags that are components, and the modules the JavaScript
+      imports. Such an entry says its file and the line in it. Nothing is resolved, and no expression and no code is
+      read: the properties that the code of a Lightning web component makes public are not listed, since no reader of
+      the engine reads a declaration of JavaScript. A file whose content Salesforce hides, a file that is not read to
+      its end and an import that is not listed are said in `notShown`. A component of which one file is hidden and
+      another is not read to its end says both, with the reason of the hidden one.
+    - **What the tag of an element says by an attribute is shown in every view**, among what the element holds, and the
+      text of such an element under the name `(text)`. The files of some types say most of what they say so, as the
+      configuration of a Lightning web component does. Since that shows values which were not shown before, what an
+      element with the name of a secret holds is masked whole: its text, what its tag says and the texts of the elements
+      in it. An element that a view reads as a group or as an entry of a list, and that holds a text in the place of
+      elements, keeps that text under the same name, so that no text of a file is lost.
+
+    The names of every table are held by a file that is read like code, and a test looks for each of them in the
+    document of the command. On the eight public codebases every component of these types was shown, 747 of them, with
+    every tenth of their 2,926 custom labels and the 13,361 components of 56 types without a view of their own. No
+    answer failed. Of the 97,501 texts of elements and the 176 attributes of tags in their files of metadata, none is
+    missing in its answer: 65 stand there under the name of a list, as the targets of a Lightning web component do. The
+    codebases hold no profile, so the view of a profile is held by the fixture project and the tests alone. On files
+    made for the purpose, the command shows a profile of 8.7 MB in 1.5 seconds, a file of 20,000 custom labels in 1.3
+    seconds, and a layout, a Lightning web component and an Aura component of 1.4 to 1.9 MB in half a second or less.
+
 ## Consequences
 
 - The JSON form has one shape for every type, and the names of attributes and sections are part of the contract from
@@ -139,8 +186,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - The variables that the body of a trigger declares are not listed: the parser reads them as variables of its code, and
   the analysis has no component for them.
 - The code of a class is read again for each question. A question about one method reads its whole class.
-- A file that is no XML, such as the content of a site, and the code of Lightning and Aura components and of pages are
-  named and not shown.
+- A file that is no XML, such as the content of a site, is named and not shown. Of the markup and the code of a
+  Lightning component, an Aura component and a page, the answer has what point 11 names, and not the rest.
 - The correctness gate is not touched: the command reads no reference and changes none.
 
 ## Alternatives considered

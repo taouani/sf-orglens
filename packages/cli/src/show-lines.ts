@@ -362,7 +362,7 @@ function componentLines(component: ShownComponent, only: string | null): string[
   if (only === null && others.length > 0)
     lines.push(`${others.length === 1 ? 'Other file' : 'Other files'}: ${others.join(', ')}`);
   const type = component.key.slice(0, component.key.indexOf(':'));
-  const readAs = component.key.includes('#') ? undefined : READ_AS[type];
+  const readAs = READ_AS[type];
   if (readAs !== undefined) lines.push(readAs);
   if (notShown !== null) lines.push(`Not everything of it is shown. ${notShown.message}`);
   if (component.otherDefinitions.length > 0) {

@@ -510,13 +510,27 @@ packages/cli   the `orglens` binary                            imports only `@sf
   flag only where the name is one of `FLAGS` (`flags.ts`): the text `true` of any other element stays a text. Tests hold
   these lists, and the operators and the logic the text of the CLI knows (`show-values.ts`), against the types of the
   Salesforce library. A view reads its facts with `Facts` (`view.ts`), which keeps what was not read for the elements,
-  and mostly by a table of attributes (`view-table.ts`). A component of any other type has no view of its own yet and is
-  shown by its elements, a part of another component by its own entry. A value whose element, or the name beside it
-  (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`). `notShown` says what
-  cannot be shown, `otherDefinitions` names the files of a component that a repository defines once more, and either
-  ends the command with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`.
-  The files of a component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`,
-  which tests hold against the Salesforce library.
+  and mostly by a table of attributes (`view-table.ts`). `view-access.ts` is the view of a profile, a permission set, a
+  muting permission set and a permission set group, and `view-others.ts` that of a page layout, an email template, a
+  report type, a quick action, an application, a named and an external credential, the custom labels, a value set and a
+  custom permission: each by a table (`ViewTable`) of the attributes of its type and of the lists of its file that are
+  sections, with the element that names an entry and the attributes every entry has. An entry is what the file says,
+  nothing of it is judged, and it is no component: what a muting permission set names is what it takes away, which the
+  text says in a line (`READ_AS`). A table names only what its type can say, and a test holds every name of every table
+  against the Salesforce library. The items of the sections of a layout are one list, each with its section and its
+  column, and a section says how many each of its columns holds (`itemsInColumns`), as do the layout of a quick action
+  and the sections of a report type. `view-markup.ts` is the view of a Lightning web component, an Aura component, a
+  Visualforce page and a Visualforce component, read with the readers of the analysis: what the first tag of the markup
+  says, the tags that declare something, each with its attributes as the markup writes them, the tags of components, and
+  the modules the JavaScript imports, each with its `file` and `fileLine` and no `line`. Nothing of it is resolved, and
+  no expression and no code is read. A component of any other type is shown by its elements, with what a tag says by an
+  attribute and the text of such an element as `(text)`, and a part of another component by its own entry. A value whose
+  element, or the name beside it (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of
+  `core/redact.ts`), and what an element of such a name holds is masked whole. `notShown` says what cannot be shown,
+  `otherDefinitions` names the files of a component that a repository defines once more, and either ends the command
+  with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`. The files of a
+  component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`, which tests hold
+  against the Salesforce library.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

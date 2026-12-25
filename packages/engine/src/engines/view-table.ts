@@ -15,8 +15,6 @@ export const text: ReadAttribute = (facts, name) => facts.text(name);
 export const written: ReadAttribute = (facts, name) => facts.written(name);
 export const flag: ReadAttribute = (facts, name) => facts.flag(name);
 export const number: ReadAttribute = (facts, name) => facts.number(name);
-/** A fact that the tag of the element says, as `targets` of a `targetConfig`. */
-export const inTag: ReadAttribute = (facts, name) => facts.attribute(name);
 export const texts: ReadAttribute = (facts, name) => facts.texts(name);
 /** An element that holds elements. `lists` are the names in it that are lists. */
 export const group =
@@ -57,11 +55,11 @@ export interface ViewTable {
 }
 
 /** The entries of a list, each with its facts, in the order of the file. */
-export const entriesAt = (facts: Facts, path: readonly string[]): Facts[] =>
+const entriesAt = (facts: Facts, path: readonly string[]): Facts[] =>
   path.reduce<Facts[]>((holders, step) => holders.flatMap((holder) => holder.each(step)), [facts]);
 
 /** The sections a table names, in its order. */
-export function sectionsBy(facts: Facts, { sections, lists }: ViewTable): ShownSection[] {
+function sectionsBy(facts: Facts, { sections, lists }: ViewTable): ShownSection[] {
   return Object.entries(sections).map(([name, { path, named, attributes }]) => ({
     name,
     items: entriesAt(facts, path).map((entry): ShownItem => ({
