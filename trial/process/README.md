@@ -233,7 +233,9 @@ and one approval process with every element that the types of the Metadata API k
 - `apex-value-no-literal`: each write of a field in Apex whose value the code does not write out: no literal, no
   constant of a class that is declared with one, no value of an enum and no label. A write that the code holds in a
   text, as with `put`, is counted too where the place does not fit.
-- `page-script-not-read`: each script of a Visualforce page.
+- `page-script-not-read`: each script of a Visualforce page, and each page or component that writes with no Apex the
+  snapshot shows: `JavaScript remoting` of a page, a `record form` of Salesforce in the markup of a component, and the
+  `user interface API` or Lightning Data Service in its script.
 - `managed-package`: a flow or code whose content is hidden, a call into a class that is in no snapshot, and a field of a
   package that would be a state field if it were a picklist.
 
@@ -257,10 +259,8 @@ A review of the facts named 24 things. These are not done:
 
 ### What is left to the packages after this one
 
-- The methods that a Visualforce page names in `action`, whether it saves through its standard controller, which page
-  includes which and which component contains which are neither read nor counted. `callers` holds what the snapshot
-  stores: the methods a component calls, and the classes behind a page.
-- A platform event that Apex publishes is an effect on its object (`__e`), and nothing tells it apart yet.
+- Pages and components are read, and a platform event that Apex publishes is told apart: the section "Pages and
+  components as starts" says how. The finder does not take them in yet.
 
 ### The facts of Apex
 
@@ -292,11 +292,58 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **A trigger on an object without a file** takes the object and the events of its first line, as `probable`.
 - **Counted:** a class that only `Type.forName` names (`Apex.Type.forName`), an instance handed to Salesforce of no
   known class, a submit of no known object, and code that does not parse, all as `element-not-read`.
-- **Not read:** every condition, what a variable or a parameter holds, the target of a DML statement, a flow that
-  `Flow.Interview.createInterview` names by a variable, and `Database.insert` and the like beyond what the analysis
-  stores. A controller that does `update record;` with no field named gives an effect without fields.
+- **Not read:** every condition, what a variable or a parameter holds, the target of a DML statement, and
+  `Database.insert` and the like beyond what the analysis stores. A flow that `Flow.Interview.createInterview` names by
+  a variable is counted (`Apex.flow of no written name`) and is in no `flows`. A controller that does `update record;`
+  with no field named gives an effect without fields.
 - Change data capture: a listener on such an event is counted, and no effect leads to it.
 - A name in a repository of a package does not carry the namespace of its own, and nothing here knows it.
+
+### Pages and components as starts
+
+`pages.ts` reads every Visualforce page and component, Lightning web component and Aura component into
+`apex.screens`, and `startsOf` gives the outermost ones after the starts it gave before, which are as they were.
+
+- **The shape.** Such a start has `by: 'page'` (a Visualforce page or component) or `by: 'component'` (a Lightning web
+  component or an Aura component), the key of the page or the component as `member`, no `callers`, no `as`, and
+  `screen`: its `name` and `label`, `methods` (each with the method, the page or component that names it, `via`, tier,
+  place and `onLoad`), `direct` (what it writes with no Apex), `holds`, `heldBy`, `outermost`, `openedBy` (the flows,
+  layouts, objects and applications that name it), `object` (of a standard controller) and `who`.
+  `reachFrom(apex, start.member)` takes such a key and walks from all its methods, so a finder needs no second way.
+  A start is given where the page or component is outermost and has a method or a direct write. Whether a method
+  writes a record is for the finder to ask of the walk: a component that only reads is a start with no effect.
+- **A Lightning component** runs the methods the snapshot stores as its calls. **A page** runs the methods its
+  attributes `action` name, read with the reader of markup of the engine: `{!name}` is the method of that name without
+  arguments of an extension, in the order the page lists them, then of the controller, each with the classes it
+  extends. Such a method is `probable`. The action of `apex:page` itself has `onLoad`.
+- **A standard controller.** `{!save}`, `{!quicksave}` and `{!delete}` that no class of the page declares are a direct
+  write of the kind `standard-controller`, with the object. `cancel`, `edit`, `view`, `list` and the like give nothing.
+- **What holds what.** A page or a component holds another where the snapshot stores a reference between the two that
+  is no link (`$Page.Name`), no selector of a style and no comment: a tag, an import of a module, `apex:include`,
+  `apex:composition`, a Visualforce component, `$Lightning.createComponent`, and what an Aura component extends. What it
+  holds runs with it, so the methods and the direct writes of everything below it are its own, and one that another
+  holds is no start. Of components that only hold each other, the first by its key is the start.
+- **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
+  Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
+  page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
+- **Written with no Apex, and counted** as `page-script-not-read`: JavaScript remoting of a page (`$RemoteAction`,
+  `invokeAction`), a form of Salesforce in the markup of a component (`lightning-record-form`,
+  `lightning-record-edit-form` and their Aura forms, with the object where `object-api-name` is written out), and in a
+  script `createRecord`, `updateRecord` or `deleteRecord` of `lightning/uiRecordApi`, `saveRecord` of Lightning Data
+  Service, and the events `e.force:createRecord` and `e.force:editRecord`. Each is in `direct` with `how`. The scripts
+  are searched as text, so a comment that holds such a word counts too.
+- **Counted as `element-not-read`:** an action of a page in another form than `{!name}`, such as a formula, and one
+  that names no method the snapshot shows. A component whose files are `(hidden)` is `managed-package`.
+- **A platform event.** An effect of Apex has `published`, true for `EventBus.publish`. It stays an effect that creates
+  a record of the event, so `linksFrom` leads to the flows and the triggers that the event sets off, and
+  `reach.published` names each event with its triggers.
+- **Decided where the plan leaves room:** a Visualforce component is read as a page and belongs to the page that holds
+  it. An import of a module of the project counts as holding it. The action of a page that runs when it opens is a
+  method like any other. A remote action is not matched to the script that calls it.
+- **Not done:** `apex:actionFunction` and the like are read by their attribute `action` only, an expression such as
+  `{!IF(...)}` is not read, a getter or a setter that writes is not a method of the page, and a flow or a Lightning
+  page that shows a component is in `openedBy` and gives the component no other start. The test of time holds 2,000
+  made classes: the facts parse each once, and the snapshot with the facts took 7 seconds.
 
 ## The finder from flows
 
