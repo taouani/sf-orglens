@@ -3,6 +3,7 @@
  *
  * The plan names four signs: automation writes at least two of the values, a rule or a decision tests the field, a path
  * shows it, and its history is tracked. Two of them make a state field, and a path alone does. There is no score.
+ * Automation that asks for one value and writes another one makes one as well: it takes the record from here to there.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { Reference } from '../../../../packages/engine/src/core/references.ts';
@@ -88,8 +89,18 @@ export function stateFieldsOf(automation: Automation): {
   const tested = tests(automation);
   // What a flow is handed over is written by a flow that others call, which can do it to any record.
   const moved = new Set(handedOn.map(({ field }) => field));
-  for (const { events, fields } of effects) {
-    if (!events.includes('create')) for (const { field } of fields) moved.add(field);
+  /** The fields that automation takes from one value it asks for to another one it writes out. */
+  const taken = new Set<ComponentKey>();
+  for (const { object, events, fields, before } of effects) {
+    if (events.includes('create')) continue;
+    for (const { field, path, values } of fields) {
+      moved.add(field);
+      const [from, more] = before.get(foldName(path)) ?? [];
+      const [to, others] = values;
+      if (from == null || more !== undefined || to?.is !== 'literal' || others !== undefined || object === null)
+        continue;
+      if (objects.same(object, path, from, to.text) === false) taken.add(field);
+    }
   }
   const written = new Map<ComponentKey, Map<string, string>>();
   for (const { field, values } of [...effects.flatMap((one) => one.fields), ...handedOn]) {
@@ -118,7 +129,7 @@ export function stateFieldsOf(automation: Automation): {
     };
     const signs = [found.written.length > 1, found.testedBy.length > 0, found.tracked].filter(Boolean).length;
     // Only a picklist has a path.
-    if (found.paths.length === 0 && signs < 2) continue;
+    if (found.paths.length === 0 && signs < 2 && !taken.has(key)) continue;
     if (field.kind === 'picklist' || found.paths.length > 0) fields.set(key, found);
     else if (field.kind === null) notKnown.push(found);
   }

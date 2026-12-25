@@ -5,7 +5,8 @@
  * Of a Lightning component the calls are those the analysis stores. Of a page the analysis stores the classes behind it
  * and not the methods, so the attributes `action` of its file are read here, with the reader of markup of the engine.
  * No script is read: a page or a component that writes from a script, through a form of Salesforce or through the user
- * interface API is told and counted, with the object only where the markup writes it out.
+ * interface API is told and counted. Its object is the one the markup writes out, or else the only one whose name or
+ * whose fields the script imports.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier, Reference } from '../../../../packages/engine/src/core/references.ts';
@@ -14,7 +15,7 @@ import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/
 import type { XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
-import { keyOf, type Place } from './model.ts';
+import { keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
 import type { Grants } from './people.ts';
 
@@ -39,9 +40,12 @@ interface DirectWrite {
    * interface API or Lightning Data Service in a script, `remoting` JavaScript remoting of a page.
    */
   readonly how: 'standard-controller' | 'record-form' | 'ui-api' | 'remoting';
-  /** The object, where the markup writes it out. */
+  /** The object, where the markup writes it out, or where the script of a Lightning web component imports only one. */
   readonly object: ComponentKey | null;
-  /** `save`, `quicksave` or `delete` of a standard controller. */
+  /**
+   * `save`, `quicksave` or `delete` of a standard controller, and `create`, `update` or `delete` where a script or a
+   * form says that it does nothing else.
+   */
   readonly action?: string;
   readonly from: ComponentKey;
   readonly place: Place;
@@ -107,7 +111,7 @@ const FORMS: ReadonlySet<string> = new Set([
   'force:recordedit',
 ]);
 const UI_API = /import\s*\{([^}]*)\}\s*from\s*['"]lightning\/uiRecordApi['"]/g;
-const UI_API_WRITES = /\b(createRecord|updateRecord|deleteRecord)\b/;
+const UI_API_WRITES = /\b(create|update|delete)Record\b/g;
 /** Lightning Data Service of an Aura component, and the events that open the form of Salesforce. */
 const AURA_WRITES = /\.(saveRecord|deleteRecord)\s*\(|\be\.force:(createRecord|editRecord)\b/;
 /** A call of a remote action in a script, and the name of one as an expression: `$RemoteAction.Class.method`. */
@@ -146,6 +150,8 @@ interface Own {
   heldBy: Set<ComponentKey>;
   openedBy: Set<ComponentKey>;
   object: ComponentKey | null;
+  /** The objects that a script imports, itself or a field of it. */
+  imports: Set<ComponentKey>;
 }
 
 /** The folder of each file of the snapshot, with its files: a Lightning component is a folder. */
@@ -211,6 +217,7 @@ export function readScreens(
         heldBy: new Set(),
         openedBy: new Set(),
         object: null,
+        imports: new Set(),
       });
   }
   if (own.size === 0) return new Map();
@@ -263,6 +270,11 @@ export function readScreens(
         { to, line: location?.line ?? 1, column: location?.column ?? 1 },
       ]);
     } else if (isPage(from) && via === 'attribute' && toType === 'CustomObject') holder.object ??= to;
+    else if (via === 'import' && toType === 'CustomObject') holder.imports.add(to);
+    else if (via === 'import' && toType === 'CustomField') {
+      const object = keyOf('CustomObject', nameIn(to).split('.')[0] ?? '');
+      if (object !== null) holder.imports.add(object);
+    }
   }
 
   for (const component of components.values()) {
@@ -368,8 +380,23 @@ export function readScreens(
   }
 
   function readBundle(key: ComponentKey, folder: string, said: Own): void {
-    const write = (how: DirectWrite['how'], object: ComponentKey | null, path: string, line: number): void => {
-      said.direct.push({ how, object, from: key, place: { component: key, path, line } });
+    const [imported, others] = said.imports;
+    const onlyOne = others === undefined ? (imported ?? null) : null;
+    const write = (
+      how: DirectWrite['how'],
+      object: ComponentKey | null,
+      path: string,
+      line: number,
+      action?: string,
+    ): void => {
+      const place = { component: key, path, line };
+      said.direct.push({
+        how,
+        object: object ?? onlyOne,
+        ...(action === undefined ? {} : { action }),
+        from: key,
+        place,
+      });
       const what = how === 'record-form' ? 'record form' : 'user interface API';
       files.count('page-script-not-read', what, key, path, line);
     };
@@ -382,7 +409,10 @@ export function readScreens(
       else if (ending === 'js') {
         const script = scriptWithoutComments(text);
         for (const found of script.matchAll(UI_API)) {
-          if (UI_API_WRITES.test(found[1] ?? '')) write('ui-api', null, path, lineAt(text, found.index));
+          const writes = [...(found[1] ?? '').matchAll(UI_API_WRITES)].map(([, does]) => does);
+          const [only, more] = writes;
+          if (only !== undefined)
+            write('ui-api', null, path, lineAt(text, found.index), more === undefined ? only : undefined);
         }
         const aura = key.startsWith('Aura') ? AURA_WRITES.exec(script) : null;
         if (aura !== null)
@@ -390,7 +420,7 @@ export function readScreens(
       } else {
         for (const element of readMarkup(text).elements) {
           if (FORMS.has(foldName(element.name)))
-            write('record-form', objectOf(element), path, lineAt(text, element.start));
+            write('record-form', objectOf(element), path, lineAt(text, element.start), updates(element));
         }
       }
     }
@@ -465,6 +495,10 @@ export function readScreens(
     }),
   );
 }
+
+/** `update` where a form is given the record it shows. Without one it creates a record. */
+const updates = ({ attributes }: MarkupElement): string =>
+  attributes.some(({ name }) => /^record-?id$/i.test(name)) ? 'update' : 'create';
 
 /** The object that a form names, where it writes the name out. */
 function objectOf({ attributes }: MarkupElement): ComponentKey | null {

@@ -13,7 +13,7 @@ import type { LookupTest } from '../facts/flows.ts';
 import { canonical } from '../facts/links.ts';
 import { fieldOf, keyOf, type Place } from '../facts/model.ts';
 import type { Value } from '../facts/values.ts';
-import { does, type Act, type Piece } from './acts.ts';
+import { actsOnWay, does, type Act, type Piece } from './acts.ts';
 import { approvalWays } from './approval-ways.ts';
 import type { Process } from './entries.ts';
 import { compared, isSameId, keyOfSelects, rowsReadByApex, type Variants } from './read-rows.ts';
@@ -393,29 +393,6 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         one.act.position.at(-1) === name &&
         one.act.position.slice(0, -1).every((part, index) => part === act.position[index]),
     ) ?? null;
-  /**
-   * What the flow of a decision does and shows on one of its ways, before it comes back to the decision. The ways of
-   * faults are left out.
-   */
-  const actsOn = ({ act, piece }: Held, to: string | null, passed: ReadonlySet<Act>): readonly Act[] => {
-    const before = act.position.slice(0, -1);
-    const steps = new Map((piece.flows.get(before.join('>'))?.steps ?? []).map((one) => [foldName(one.name), one]));
-    const closed = new Set([...passed].map(({ position }) => position.at(-1)));
-    const come = new Set(to === null ? [] : [foldName(to)]);
-    for (const one of come) {
-      if (closed.has(one)) continue;
-      // A set can grow while it is gone through.
-      for (const { way, to: next } of steps.get(one)?.ways ?? [])
-        if (way !== 'fault' && next !== null) come.add(foldName(next));
-    }
-    return piece.acts.filter(
-      ({ position }) =>
-        position.length > before.length &&
-        before.every((part, index) => position[index] === part) &&
-        come.has(position[before.length] ?? '') &&
-        !closed.has(position[before.length]),
-    );
-  };
   /** Whether an act does something. A call does where what it calls is not read. */
   const isDone = ({ act, piece }: { readonly act: Act; readonly piece: Piece }): boolean =>
     does(act) ||
@@ -465,7 +442,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const ways = [
       ...rules.map(({ name, to, values, by: of }) => ({ name: name ?? '', of, to, values })),
       { name: 'otherwise', of: last, to: otherwise, values: whatIsLeft(rules, question) },
-    ].map((one) => ({ ...one, on: actsOn(one.of, one.to, passed) }));
+    ].map((one) => ({ ...one, on: actsOnWay(one.of.piece, one.of.act, one.to, passed) }));
     return {
       by,
       rules,

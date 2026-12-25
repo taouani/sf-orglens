@@ -34,7 +34,9 @@ import {
 type Parts = Readonly<Record<string, Made>>;
 
 const folder = temporaryFolder();
-afterAll(() => { remove(folder); });
+afterAll(() => {
+  remove(folder);
+});
 /** The rows of a configuration object, as a manifest names them. */
 function exported(
   object: string,

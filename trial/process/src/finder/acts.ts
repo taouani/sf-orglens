@@ -166,6 +166,37 @@ export const does = ({ kind }: Act): boolean =>
   kind !== 'screen' && kind !== 'call' && kind !== 'decision' && kind !== 'lookup';
 
 /**
+ * What the flow of a decision does and shows on the way that leads to a step, before it comes back to the decision or to
+ * another one that was `passed`. The ways of faults are left out.
+ */
+export function actsOnWay(
+  piece: Piece,
+  decision: Act,
+  to: string | null,
+  passed: ReadonlySet<Act> = new Set([decision]),
+): readonly Act[] {
+  const before = decision.position.slice(0, -1);
+  const steps = new Map((piece.flows.get(before.join('>'))?.steps ?? []).map((one) => [foldName(one.name), one]));
+  const closed = new Set([...passed].map(({ position }) => position.at(-1)));
+  const come = new Set(to === null ? [] : [foldName(to)]);
+  // A set can grow while it is gone through.
+  for (const one of come) {
+    if (closed.has(one)) continue;
+    for (const { way, to: next } of steps.get(one)?.ways ?? [])
+      if (way !== 'fault' && next !== null) come.add(foldName(next));
+  }
+  return piece.acts.filter(({ position }) => {
+    const name = position[before.length];
+    return (
+      name !== undefined &&
+      before.every((part, index) => position[index] === part) &&
+      come.has(name) &&
+      !closed.has(name)
+    );
+  });
+}
+
+/**
  * A field that is set in a record while it is created, by a field update or by a flow before the record is saved, is an
  * update of that record: the record is created by whatever set the automation off. Only what deletes is a delete.
  */
@@ -407,7 +438,7 @@ export class Pieces {
       kind,
       members.map((member) => ({ member, of: null })),
     );
-    const saves = this.#savesOf(key, direct, '', ALWAYS);
+    const saves = this.#savesOf(key, direct, '', ALWAYS, !acts.some(does));
     return {
       key,
       label: label ?? name,
@@ -458,22 +489,23 @@ export class Pieces {
   }
 
   /**
-   * What the buttons of a standard controller do to its record. They are written out in the page, and whether the
-   * record is a new one is not. A form or a script that writes shows nobody what it writes, so it gives no act.
+   * What a page or a component saves with no Apex. The buttons of a standard controller are written out in the page, and
+   * whether the record is a new one is not. A form or a script that writes shows nobody what it writes. Where no Apex of
+   * the component writes a record (`isAll`) and one object is known, that it saves a record of it is an act all the same.
    */
-  #savesOf(piece: ComponentKey, direct: ScreenFacts['direct'], prefix: string, when: Condition): Act[] {
+  #savesOf(piece: ComponentKey, direct: ScreenFacts['direct'], prefix: string, when: Condition, isAll: boolean): Act[] {
     const name = ({ from, place, action }: ScreenFacts['direct'][number]): string =>
       `${from} ${String(place.line).padStart(9, '0')} ${action ?? ''}`;
     const inOrder = [...direct].sort((one, other) => (name(one) < name(other) ? -1 : 1));
     return inOrder.flatMap(({ how, object, action, from, place }, index): Act[] => {
-      if (how !== 'standard-controller' || object === null) return [];
+      if (object === null || (how !== 'standard-controller' && !isAll)) return [];
       const effect: Effect = {
         from,
         place,
         // The standard controller is code of Salesforce, and its conditions are not to be read either.
         by: 'apex',
         object,
-        events: action === 'delete' ? ['delete'] : ['create', 'update'],
+        events: action === 'delete' || action === 'create' || action === 'update' ? [action] : ['create', 'update'],
         save: 'own',
         fields: [],
         complete: false,
@@ -484,7 +516,7 @@ export class Pieces {
         reevaluates: false,
         tier: 'probable',
       };
-      const id = `${prefix}standard controller ${String(index)}`;
+      const id = `${prefix}${how.replace('-', ' ')} ${String(index)}`;
       const kind = kindOfEffect(effect);
       return [
         { ...NOTHING, id, piece, component: from, key: from, kind, label: null, place, when, tier: 'probable', effect },
@@ -745,7 +777,8 @@ export class Pieces {
         for (const screen of this.#shownBy(step)) {
           const { key: shown } = screen;
           for (const one of this.#heldBy(shown)) runs.add(one);
-          acts.push(...this.#savesOf(key, screen.direct, `${position.join('>')} ${shown} `, base.when));
+          const isAll = screen.methods.length === 0;
+          acts.push(...this.#savesOf(key, screen.direct, `${position.join('>')} ${shown} `, base.when, isAll));
           const tiers = Map.groupBy(screen.methods, ({ method }) => method);
           for (const [method, by] of [...tiers].sort()) runMethod(method, weakest(...by.map(({ tier }) => tier)));
         }

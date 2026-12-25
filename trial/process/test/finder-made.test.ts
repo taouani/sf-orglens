@@ -192,7 +192,9 @@ describe('the main record', () => {
         'Create_0',
       );
     const mainOf = async (files: Record<string, string>, objects: readonly string[]): Promise<string | undefined> => {
-      const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: creates(objects) });
+      // The name of the flow says nothing of a waiver, which would decide before all of this.
+      const flows = { [flow('Lodge_Something')]: creates(objects).replace('Ask for a waiver', 'Lodge something') };
+      const report = await madeReport({ ...files, ...flows });
       return report.processes[0]?.mainRecord;
     };
     const look = objectFiles('Waiver_Look__c', {});

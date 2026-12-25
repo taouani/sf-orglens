@@ -179,9 +179,10 @@ describe('the finder from flows', () => {
         { variants: 0, of: 0, beyond: 3, outcomes: 1 },
       ],
     ]);
-    expect(report.processes).toHaveLength(6);
-    // The process of the other state field shares with P2, and the second component with P4.
-    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([2, 0]);
+    expect(report.processes).toHaveLength(7);
+    // The process of the other state field shares with P2, as the class that reminds does, and the second component
+    // with P4.
+    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([3, 0]);
     const ofStatus = report.processes.find(({ key }) => key === 'CustomField:invoice__c.status__c');
     expect(ofStatus?.starts.map(({ kind, component }) => [kind, component])).toEqual([
       ['record-change', 'Flow:invoice_before_save'],
@@ -192,8 +193,11 @@ describe('the finder from flows', () => {
       'Void',
       'probable',
     ]);
-    // The class that reminds creates tasks and writes no state field.
-    expect(report.housekeeping.map(({ component }) => component)).toEqual(['ApexClass:invoicereminderschedule']);
+    // The class that reminds writes no state field. It leaves a task for somebody, so it is a process of its own, and
+    // the key has it as a start of P2.
+    const reminds = report.processes.find(({ key }) => key.startsWith('ApexClass:invoicereminderschedule'));
+    expect([reminds?.mainRecord, reminds?.starts.map(({ kind }) => kind)]).toEqual(['Invoice__c', ['schedule']]);
+    expect(report.housekeeping).toEqual([]);
     expect(report.coverage?.triggers).toEqual({ listed: 2, of: 3 });
   });
 
