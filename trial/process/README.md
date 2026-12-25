@@ -132,7 +132,7 @@ unknown is of Apex. `apex` itself stays, for the coverage counts the triggers th
 | `flows`                | Each flow with what starts it, its scheduled paths, and its steps: the ways that lead on, `when` a step is reached, the outcomes of a decision, lookups, actions, the fields of a screen, and stage steps. |
 | `rules`, `actions`     | Each workflow rule with its condition, and each field update, mail, task and message a rule or an approval process starts.                                                                                 |
 | `approvals`            | Each approval process with its entry condition, its steps and approvers, and what it does on submit, approve, reject and recall.                                                                           |
-| `apex`                 | Triggers, what each method calls, reads and writes, the classes above a class, and who calls Apex from outside.                                                                                            |
+| `apex`                 | Triggers, what each method calls, reads, writes with its value, submits, starts and hands to Salesforce, what a class is to a caller outside, the classes above a class, and who calls Apex from outside.  |
 | `objects`              | Labels, fields with their values and whether their history is tracked, record types and paths.                                                                                                             |
 | `exports`              | The rows of the configuration objects, by object and by id.                                                                                                                                                |
 | `effects`, `listeners` | The two forms below, of the automation that is active.                                                                                                                                                     |
@@ -166,7 +166,7 @@ open. That is not counted as an unknown.
 - **What is set in a save that goes on links only where the listener tests it.** The save sets the listener off with or
   without it.
 - **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file and
-  no description says is counted, and is none. A value Apex writes is not read yet, so it does not count as a sign. A
+  no description says is counted, and is none. A value that Apex writes out counts as a sign, as one that a flow writes does. A
   value that a flow hands to a subflow, which writes it, does count.
 - **A flow without a status counts as active**, since a repository can leave that to the deployment.
 - **No workflow rule runs on an answer in an approval process**, unless a field update asks for the rules to be
@@ -195,7 +195,9 @@ and one approval process with every element that the types of the Metadata API k
   and the others in `TYPES_NOT_READ` of `facts.ts`. What the analysis of the engine could not follow in Apex and in
   Lightning components is counted as `analysis:` and its code.
 - `apex-condition-not-read`: each trigger, once.
-- `apex-value-no-literal`: each write of a field in Apex. Work package 5 reads the literals among them.
+- `apex-value-no-literal`: each write of a field in Apex whose value the code does not write out: no literal, no
+  constant of a class that is declared with one, no value of an enum and no label. A write that the code holds in a
+  text, as with `put`, is counted too where the place does not fit.
 - `page-script-not-read`: each script of a Visualforce page.
 - `managed-package`: a flow or code whose content is hidden, a call into a class that is in no snapshot, and a field of a
   package that would be a state field if it were a picklist.
@@ -205,10 +207,44 @@ of `flow-file.ts` lists them.
 
 ### What is left to the packages after this one
 
-- A chain through Apex: the calls are there, and nothing follows them. An effect of Apex holds the fields that the same
-  method sets on the object. What a trigger sets on its own records without a save is in `writes` of the member only.
-- The methods that a Visualforce page names in `action`, and whether it saves through its standard controller, are
-  neither read nor counted.
+- The methods that a Visualforce page names in `action`, whether it saves through its standard controller, which page
+  includes which and which component contains which are neither read nor counted. `callers` holds what the snapshot
+  stores: the methods a component calls, and the classes behind a page.
+- A platform event that Apex publishes is an effect on its object (`__e`), and nothing tells it apart yet.
+
+### The facts of Apex
+
+`apex.ts` parses each class and trigger once, with the reader of the engine (`apex-code.ts`), and joins what it finds to
+the stored references by their places. It resolves no name itself, but the name of a class that is handed to Salesforce
+and the type of a record that is submitted. `apex-reader.ts` loads the grammar when the module is imported, so
+`readFacts` stays a plain function.
+
+- **The walk.** `startsOf(apex)` of `apex-graph.ts` gives every active trigger, every method that a flow or a component
+  calls, and every method a class offers: per verb of a REST resource, `webservice`, the handler of inbound mail,
+  `@InvocableMethod`, `@AuraEnabled`, `@RemoteAction`, and what Salesforce runs of a schedulable, a batch and a
+  queueable. `reachFrom(apex, start)` walks the stored calls from one, each member once, so it ends where methods call
+  each other. Making an instance also runs the start values of the variables of its class. Where the code hands an
+  instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or `System.scheduleBatch`, the walk goes
+  on to the methods Salesforce runs of its class, marked `later`. Every member is `probable` at most.
+- **Which fields a save holds.** An effect of a walk takes the fields that the members on the way set on its object. A
+  member that sets fields of a record it made or read itself stores that record and nothing others set. A save that only
+  creates takes no field of a record with an id, and one that does not create none of a new record. A trigger that runs
+  before the save sets fields of its own records with no statement: that is one effect with `save: 'before'` and
+  `ofTrigger`, `probable` where the code takes the record from `Trigger.new` itself and `possible` where a method is
+  handed it. A statement that stores records of no known object, as a unit of work does, takes the fields nothing else
+  stores, as `possible`. A field set on a record that nothing on the way stores is in `unstored` and is no effect.
+- **Values.** A write holds a literal, the value a `final` variable of a class is declared with, over four steps at
+  most, both sides of `? :`, the name of a value of an enum, and the text of a label. The constructor form is read too.
+  `record` says how the member came by the record, and `caught` whether the write stands in a `catch`.
+- **Submits.** `Approval.process` with a `ProcessSubmitRequest` is a submit of the member, with the object where the
+  member declares the record with a type or takes it from `Trigger.new`, the process it names and whether it skips the
+  entry criteria. A member with several requests gives one submit per kind of record.
+- **A trigger on an object without a file** takes the object and the events of its first line, as `probable`.
+- **Counted:** a class that only `Type.forName` names (`Apex.Type.forName`), an instance handed to Salesforce of no
+  known class, a submit of no known object, and code that does not parse, all as `element-not-read`.
+- **Not read:** every condition, what a variable or a parameter holds, the target of a DML statement, a flow that
+  `Flow.Interview.createInterview` names by a variable, and `Database.insert` and the like beyond what the analysis
+  stores. A controller that does `update record;` with no field named gives an effect without fields.
 - Change data capture: a listener on such an event is counted, and no effect leads to it.
 - A name in a repository of a package does not carry the namespace of its own, and nothing here knows it.
 
@@ -431,8 +467,8 @@ writes, for a field it empties.
 **The waiver project** follows the section "Invented data for development" of the plan. A row of `Waiver_Rule__c` stands
 for a pair of kind and amount band, and the rows of `Waiver_Step__c` below it are its chain of approvers. One chain has
 its rows in the wrong order on purpose: `Step_Order__c` gives the order. The approver whose turn it is answers in
-`Step_Answer__c`, and the flow `Waiver_Moves_On` hands the waiver on. The trigger on `Waiver__c` is not there yet, and
-comes with the fourth work package.
+`Step_Answer__c`, and the flow `Waiver_Moves_On` hands the waiver on. The trigger `Waiver_Has_Arrived` gives a new waiver the stage `Lodged` through its class `WaiverMoves`, before it is
+stored.
 
 No org has accepted this project. Its files were held once against the metadata types of `@jsforce/jsforce-node` 3.13.4.
 The fields those types do not know are newer than they are, as far as I know: those of flows, `viewAllFields` of a
