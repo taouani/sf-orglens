@@ -14,6 +14,8 @@ export default defineConfig(
     '.corpora/**',
     'fixtures/billing-sfdx/**',
     'fixtures/history/**',
+    'trial/process/fixture/waiver-sfdx/**',
+    'trial/process/measured/**',
   ]),
   js.configs.recommended,
   {

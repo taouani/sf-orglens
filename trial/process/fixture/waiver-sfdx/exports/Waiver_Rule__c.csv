@@ -1,0 +1,5 @@
+Id,Name,Waiver_Kind__c,Amount_Band__c
+RULE-1,Goodwill under 100,Goodwill,Under_100
+RULE-2,Goodwill from 100,Goodwill,From_100
+RULE-3,Hardship under 100,Hardship,Under_100
+RULE-4,Hardship from 100,Hardship,From_100

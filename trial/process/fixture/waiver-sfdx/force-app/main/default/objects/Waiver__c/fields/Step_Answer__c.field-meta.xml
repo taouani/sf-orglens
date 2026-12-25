@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Step_Answer__c</fullName>
+    <description>What the approver whose turn it is says. The flow Waiver Moves On empties it for the next one.</description>
+    <label>Step Answer</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>In_Favour</fullName>
+                <default>false</default>
+                <label>In Favour</label>
+            </value>
+            <value>
+                <fullName>Against</fullName>
+                <default>false</default>
+                <label>Against</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

@@ -143,6 +143,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   not part of the engine and is not shipped. Its tests run with the others. The maintainer chose
   `web-tree-sitter-sfapex` on 13 November 2026. The engine took both adapters from it (decision record 0083), and
   the trial stays as it was scored.
+- `trial/process` is the trial of process discovery (decision record 0244): code that lists the business processes of a
+  stored snapshot with no language model, held against answer keys. It opens a workspace read-only, imports the modules
+  of the engine by path, is not part of the engine and is not shipped. Its tests run with the others. Its ground is
+  built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. Its finders are
+  not built yet.
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.

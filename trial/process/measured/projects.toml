@@ -1,0 +1,39 @@
+# The four public projects that the trial of process discovery measures beside the two of fixtures/corpora.toml.
+#
+# Nothing of them is stored in this repository. `pnpm run corpora:fetch --from trial/process/measured/projects.toml`
+# downloads each one at the commit pinned here into the folder .corpora, which Git ignores. The keys have the meaning
+# they have in fixtures/corpora.toml. The other two projects of the trial, pmm and volunteers-for-salesforce, are pinned
+# there. The author of the finders opens neither this folder nor .corpora before the last measured run
+# (docs/plans/process-trial.md).
+
+[[corpus]]
+name = "fundraising-quick-start"
+url = "https://github.com/SFDC-Assets/PSA-Fundraising-Quick-Start.git"
+commit = "e64167be193e13a7ef04a3434673ec07fb5fc6a9"
+licence = "Apache-2.0"
+paths = ["force-app"]
+use = "Flow set of the process trial. Read from Git, never deployed."
+
+[[corpus]]
+name = "stakeholder-management-quick-start"
+url = "https://github.com/SFDC-Assets/PSA-Stakeholder-Management-Quick-Start.git"
+commit = "d36cdb57f8a9d4f5c3c482650a907bf8ad0cb2cd"
+licence = "Apache-2.0"
+paths = ["force-app"]
+use = "Flow set of the process trial. Read from Git, never deployed."
+
+[[corpus]]
+name = "employee-title-change"
+url = "https://github.com/SFDC-Assets/rc-employee-title-change.git"
+commit = "4998e60d07dc92eb912316577c64a4b4fa9eff19"
+licence = "MIT"
+paths = ["force-app"]
+use = "Flow set of the process trial. Read from Git, never deployed."
+
+[[corpus]]
+name = "travel-application"
+url = "https://github.com/SFDC-Assets/gps-dod-omnistudio-travel-application.git"
+commit = "1a6812cf0f29814e897e2052c5254657c81214e5"
+licence = "Apache-2.0"
+paths = ["force-app"]
+use = "Flow set of the process trial. Read from Git, never deployed."

@@ -1,0 +1,137 @@
+# The answer key of the fixture project fixtures/billing-sfdx, written by hand from its files before any code that
+# scores or finds. The project has no documentation of its processes, so every entry is read by hand.
+version: 1
+project: billing-sfdx
+processes:
+  # A clerk saves a new invoice. The flows and the trigger fill in what is missing, refuse one that is above the credit
+  # limit of the account, and tell the ledger.
+  - id: P1
+    family: other
+    name: Enter an invoice
+    source: read by hand
+    starts:
+      - who: Billing_Clerk
+        where: Invoice_Before_Save
+        kind: record-change
+      - who: Billing_Clerk
+        where: Invoice_Ledger_Notice
+        kind: record-change
+      - who: Billing_Clerk
+        where: InvoiceTrigger
+        kind: record-change
+    main_record: Invoice__c
+    roles: [Billing_Clerk, Invoice_Manager]
+    outcomes:
+      - name: entered as a draft
+        proof: { object: Invoice__c, field: Status__c, value: Draft }
+      - name: the ledger knows it
+        proof: { words: 'The ledger gets a message with the amount and the due date' }
+      - name: refused
+        proof: { words: 'The invoice is not saved, because its amount is above the credit limit of the account' }
+    variants:
+      count: 2
+      written_out:
+        - id: P1-V1
+          name: standard invoice
+          selects: { RecordType.DeveloperName: Standard_Invoice }
+        - id: P1-V2
+          name: credit note
+          selects: { RecordType.DeveloperName: Credit_Note }
+  # An invoice is sent. Its lines are billed and its amount is added up again. From then on it is chased: a reminder
+  # three days after the due date, the reminders of a job, and in the end a job that voids what is 90 days overdue.
+  - id: P2
+    family: other
+    name: Send an invoice and chase it
+    source: read by hand
+    starts:
+      - who: Billing_Clerk
+        where: Invoice_After_Save
+        kind: record-change
+      - who: Billing_Clerk
+        where: Invoice_Sent_Process
+        kind: record-change
+      - who: Billing_Clerk
+        where: Remind_When_Sent
+        kind: record-change
+      - where: InvoiceReminderSchedule
+        kind: schedule
+      - where: InvoiceBatch
+        kind: schedule
+    main_record: Invoice__c
+    roles: [Billing_Clerk, Invoice_Manager]
+    outcomes:
+      - name: lines billed
+        proof: { object: Invoice_Line__c, field: Status__c, value: Billed }
+      - name: reminded
+        proof: { object: Invoice__c, field: Sub_Status__c, value: Reminder Sent }
+      - name: held for approval
+        proof: { object: Invoice__c, field: Sub_Status__c, value: Awaiting Approval }
+      - name: void
+        proof: { object: Invoice__c, field: Status__c, value: Void }
+    variants:
+      count: 0
+  # A manager goes through an invoice on a screen. What happens then depends on the invoice: one with nothing left to
+  # pay is marked as paid, a credit note loses the lines that are not billable, and any other gets a new due date and
+  # tax code, and the late fee as a line.
+  - id: P3
+    family: other
+    name: Review an invoice
+    source: read by hand
+    starts:
+      - who: Invoice_Manager
+        where: Invoice_Review_Screen
+        kind: screen-flow
+    main_record: Invoice__c
+    roles: [Invoice_Manager]
+    outcomes:
+      - name: paid
+        proof: { object: Invoice__c, field: Status__c, value: Paid }
+      - name: corrected
+        proof: { words: 'The invoice has a new due date and tax code, and a line with the late fee' }
+      - name: credit note cleaned up
+        proof: { words: 'The lines of the credit note that are not billable are gone' }
+    variants:
+      count: 3
+      written_out:
+        # The files hardly allow this path. The decision Is_Paid_Now of Invoice_Review_Screen tests the amount before the
+        # record type, so a credit note with nothing left to pay is marked as paid. And Get_Invoice does not query the
+        # record type, so the test of it may never hold. The entry says what the screen is meant to do.
+        - id: P3-V1
+          name: credit note
+          selects: { RecordType.DeveloperName: Credit_Note }
+  # Someone presses "Pay" on one of two components. Both call the same method.
+  - id: P4
+    family: other
+    name: Pay an invoice
+    source: read by hand
+    starts:
+      - who: Invoice_Manager
+        where: invoiceSummary
+        kind: component
+      - who: Billing_Clerk
+        where: invoicePanel
+        kind: component
+    main_record: Invoice__c
+    roles: [Billing_Clerk, Invoice_Manager]
+    outcomes:
+      - name: paid
+        proof: { object: Invoice__c, field: Status__c, value: Paid }
+    variants:
+      count: 0
+not_processes:
+  - what: Invoice_Purge_Void
+    why: a draft that was never activated
+  - what: Invoice_Line_Orphan
+    why: tidies up one field of a line that has no invoice
+  - what: Invoice_Object_Name
+    why: hands a new invoice to an Apex action and does nothing with the answer
+  - what: Invoice_Recalculate
+    why: a step that the flow Invoice After Save starts
+  - what: Invoice_Desk_Actions
+    why: adds one line to an invoice, which is a part of entering it
+  - what: Follow_Up_When_Void
+    why: a rule that is not active
+  - what: InvoiceDetail
+    why: a page that only shows an invoice
+  - what: InvoiceList
+    why: a page that only lists invoices
