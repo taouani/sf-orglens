@@ -1,0 +1,17 @@
+<template>
+    <lightning-card title="Decision" icon-name="standard:approval">
+        <div class="slds-var-p-horizontal_medium">
+            <template lwc:if={question}>
+                <p>{question}</p>
+                <lightning-textarea label="Note" value={note} max-length="255" onchange={handleNote}></lightning-textarea>
+                <div class="slds-var-m-top_small">
+                    <lightning-button variant="brand" label="Yes" onclick={handleYes} disabled={isAtWork}></lightning-button>
+                    <lightning-button class="slds-var-m-left_x-small" label="No" onclick={handleNo} disabled={isAtWork}></lightning-button>
+                </div>
+            </template>
+            <template lwc:else>
+                <p>There is nothing to decide on this loan.</p>
+            </template>
+        </div>
+    </lightning-card>
+</template>
