@@ -6,18 +6,23 @@
 import { describe, expect, it } from 'vitest';
 import { findFromFlows } from '../src/finder/flows.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
-import { cls } from './lives.ts';
+import { cls, trigger } from './lives.ts';
 import {
   WAIVER,
+  filter,
   flow,
+  flowOn,
   keysOf,
   madeProject,
   madeReport,
+  objectFiles,
+  picklist,
   screenFlow,
   setTo,
   startingAt,
   step,
   to,
+  xml,
   type Made,
 } from './made.ts';
 import { FIELDS, creates } from './ways.ts';
@@ -98,6 +103,82 @@ global class WaiverDoor implements Schedulable {
     const report = await apexReport(files);
     expect(report.processes.map(({ starts }) => starts.map(({ kind }) => kind))).toEqual([['api'], ['schedule']]);
     expect(new Set(keysOf(report)).size).toBe(2);
+  });
+});
+
+describe('a new record that takes over a field', () => {
+  const SITE = objectFiles('Waiver_Site__c', { Next_Look__c: { type: 'Date' } });
+  const site = setTo('Waiver_Site__c', '@$Record.Id');
+  const copied = setTo('Next_Look__c', '@$Record.Next_Look__c');
+  /** A record that keeps the site and the day of the next look, with one more picklist that has a default. */
+  const welcome = (field: string): Files => ({
+    ...SITE,
+    ...objectFiles('Waiver_Welcome__c', {
+      Waiver_Site__c: { type: 'Lookup', referenceTo: 'Waiver_Site__c', relationshipName: 'Held_By' },
+      Next_Look__c: { type: 'Date' },
+      [field]: picklist(['Lodged', 'Settled'], true),
+    }),
+  });
+  const makes = step('Make_It', null, { object: 'Waiver_Welcome__c', inputAssignments: [site, copied] });
+  const byFlow = {
+    [flow('Site_Is_Welcomed')]: flowOn('Waiver_Site__c', { connector: to('Make_It') }, { recordCreates: makes }),
+  };
+  const byTrigger = trigger(
+    'WaiverSiteWelcome',
+    `trigger WaiverSiteWelcome on Waiver_Site__c (after insert) {
+  List<Waiver_Welcome__c> all = new List<Waiver_Welcome__c>();
+  for (Waiver_Site__c one : Trigger.new) {
+    all.add(new Waiver_Welcome__c(Waiver_Site__c = one.Id, Next_Look__c = one.Next_Look__c));
+  }
+  insert all;
+}`,
+  );
+  const bySchedule = {
+    [flow('Welcome_Again')]: xml('Flow', {
+      label: 'Welcome again',
+      processType: 'AutoLaunchedFlow',
+      status: 'Active',
+      start: {
+        object: 'Waiver_Site__c',
+        schedule: { frequency: 'Daily', startDate: '2026-01-01', startTime: '02:00:00.000Z' },
+        triggerType: 'Scheduled',
+        connector: to('Make_It'),
+      },
+      recordCreates: makes,
+    }),
+  };
+  /** Somebody settles it, and a flow waits for that. */
+  const awaited = (field: string): Files => ({
+    [flow('Welcome_Is_Settled')]: flowOn(
+      'Waiver_Welcome__c',
+      {
+        recordTriggerType: 'Update',
+        doesRequireRecordChangedToMeetCriteria: true,
+        filterLogic: 'and',
+        filters: filter(field, 'Settled'),
+        connector: to('Tell_Them'),
+      },
+      { actionCalls: tells('Tell_Them') },
+    ),
+  });
+
+  it('is a copy where nothing says that somebody works on it', async () => {
+    for (const more of [byFlow, byTrigger, bySchedule])
+      expect(keysOf(await apexReport({ ...welcome('Welcome_Look__c'), ...more }))).toEqual([]);
+  });
+
+  it('is work where a picklist has the name of a state', async () => {
+    const files = welcome('Welcome_Status__c');
+    for (const more of [byFlow, byTrigger])
+      expect(keysOf(await apexReport({ ...files, ...more }))).toEqual(['CustomObject:waiver_site__c']);
+    expect(keysOf(await apexReport({ ...files, ...bySchedule }))).toEqual([
+      'Flow:welcome_again>CustomObject:waiver_welcome__c',
+    ]);
+  });
+
+  it('is work where automation waits for a value of a picklist', async () => {
+    const files = { ...welcome('Welcome_Look__c'), ...awaited('Welcome_Look__c') };
+    expect(keysOf(await apexReport({ ...files, ...byFlow }))).toContain('CustomObject:waiver_site__c');
   });
 });
 

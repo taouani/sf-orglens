@@ -18,6 +18,7 @@ import type { Value } from '../facts/values.ts';
 import type { Start } from '../report.ts';
 import { actsOnWay, does, type Act, type Piece, type Pieces } from './acts.ts';
 import type { Chain, Walker } from './chain.ts';
+import { fieldsComeTo, namesState } from './telling.ts';
 import { isLog, NO_NAME, nameOfStart, speaksOf, wordsIn, type StartName } from './words.ts';
 
 /** A process before it is described. */
@@ -143,6 +144,15 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   /** The objects whose records somebody answers, or that come in several kinds. */
   const handled = new Set(
     [...facts.approvals.values(), ...objects.recordTypes.values()].flatMap((one) => (one.active ? [one.object] : [])),
+  );
+  const waitedFor = fieldsComeTo(facts.listeners);
+  /** The objects with a picklist that says how far a record has come, by its name or since automation waits for that. */
+  const withProgress = new Set(
+    objects
+      .fieldsWithFiles()
+      .flatMap(({ key, kind, name, object }) =>
+        kind === 'picklist' && (namesState(name) || waitedFor.has(key)) ? [object] : [],
+      ),
   );
   /**
    * Whether an object only keeps what programs did, so that nobody works on its records: by its name, and only where
@@ -378,12 +388,14 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   /**
    * Whether a new record only keeps what another one holds, such as a snapshot of it: a field is copied that is no link
    * and no name, and nothing says that somebody works on the new one. It gets no owner and no value of a picklist, has
-   * no state and no kinds, and is of an object of the project: a task or a case is there to be worked on.
+   * no state, no picklist that could be one and no kinds, and is of an object of the project: a task or a case is there
+   * to be worked on.
    */
   const isCopy = ({ object, fields }: Effect): boolean =>
     object !== null &&
     nameIn(object).endsWith('__c') &&
     statesOf(object).length === 0 &&
+    !withProgress.has(object) &&
     !handled.has(object) &&
     fields.some(
       ({ field, values }) =>
