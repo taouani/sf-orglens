@@ -147,8 +147,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   stored snapshot with no language model, held against answer keys. It opens a workspace read-only, imports the modules
   of the engine by path, is not part of the engine and is not shipped. Its tests run with the others. Its ground is
   built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. So are the
-  facts it reads from the files of a snapshot, also of Apex (`src/facts`), and the finder from flows (`src/finder`),
-  which does not follow Apex yet. The finder from lifecycles is not built yet.
+  facts it reads from the files of a snapshot, also of Apex, pages and components (`src/facts`), the finder from flows
+  (`src/finder`) and the finder from lifecycles (`src/lifecycles`). What they are measured on stays on a branch of its own
+  until the last measured run.
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.
