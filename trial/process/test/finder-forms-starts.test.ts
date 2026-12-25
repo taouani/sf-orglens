@@ -409,6 +409,46 @@ it('automation with a state of its own is a process beside the start of a person
   ]);
 });
 
+it('a page is a start with the methods of Apex that its script calls', async () => {
+  const report = await apexReport({
+    ...WAIVER,
+    ...PATH,
+    ...cls(
+      'WaiverPageController',
+      `public with sharing class WaiverPageController {
+    @RemoteAction
+    public static void lodge(String kind) {
+        insert new Waiver__c(Waiver_Stage__c = 'Lodged');
+    }
+    @RemoteAction
+    public static void withdraw(Id id) {
+        update new Waiver__c(Id = id, Waiver_Stage__c = 'Withdrawn');
+    }
+    @RemoteAction
+    public static void waive(Id id) {
+        update new Waiver__c(Id = id, Waiver_Stage__c = 'Waived');
+    }
+}
+`,
+    ),
+    'pages/WaiverBoardPage.page': `<apex:page controller="WaiverPageController">
+    <script>
+        Visualforce.remoting.Manager.invokeAction('{!$RemoteAction.WaiverPageController.lodge}', 'Goodwill', done);
+        WaiverPageController.withdraw(id, function (result, event) {});
+        // WaiverPageController.waive(id, done);
+    </script>
+</apex:page>
+`,
+    'pages/WaiverBoardPage.page-meta.xml': meta('ApexPage', { label: 'Waiver board' }),
+  });
+  const board = startingAt(report, 'WaiverBoardPage');
+  expect(board.mainRecord).toBe('Waiver__c');
+  expect(stepsOf(board)).toEqual([
+    'create waiverpagecontroller#method:lodge(string)',
+    'update waiverpagecontroller#method:withdraw(id)',
+  ]);
+});
+
 describe('a component that writes with no Apex', () => {
   const lwc = (name: string, js: string, html = '<template></template>'): Record<string, string> => ({
     [`lwc/${name}/${name}.js`]: js,

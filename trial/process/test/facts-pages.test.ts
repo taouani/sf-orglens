@@ -167,6 +167,7 @@ const FILES: Record<string, string> = {
     <apex:form><apex:commandButton action="{!lodge}" value="Lodge it"/></apex:form>
     <script>
         var address = 'https://example.com'; Visualforce.remoting.Manager.invokeAction('LodgeADisputeController.lodge');
+        Visualforce.remoting.Manager.invokeAction(address + '.lodge');
     </script>
 </apex:page>
 `,
@@ -407,6 +408,9 @@ describe('a project made for the test', () => {
       ['dispute_home', 'disputepage#method:arrive()', true],
       ['dispute_home', 'disputepagebase#method:settle()', false],
       ['dispute_home', 'disputepage#method:withdraw()', false],
+      // The scripts of the page and of the one it includes call remote actions by their names.
+      ['dispute_home', 'disputepage#method:tell(id)', false],
+      ['dispute_frame', 'lodgeadisputecontroller#method:lodge()', false],
       ['dispute_frame', 'lodgeadisputecontroller#method:lodge()', false],
       ['dispute_strip', 'disputepagebase#method:settle()', false],
     ]);
@@ -415,16 +419,16 @@ describe('a project made for the test', () => {
     expect(home?.direct.map(({ how, object, action }) => [how, object, action])).toEqual([
       ['standard-controller', 'CustomObject:dispute__c', 'save'],
       ['standard-controller', 'CustomObject:dispute__c', 'quicksave'],
-      // The scripts of the page and of the one it includes call remote actions, and which ones is not read.
-      ['remoting', null, undefined],
+      // The script of the page it includes builds the name of a remote action, so which one it calls is not read.
       ['remoting', null, undefined],
     ]);
-    expect(home?.direct.slice(-2).map(({ from, place }) => [from, place.line])).toEqual([
-      ['ApexPage:dispute_home', 16],
-      ['ApexPage:dispute_frame', 4],
+    expect(home?.direct.slice(-1).map(({ from, place }) => [from, place.line])).toEqual([
+      ['ApexPage:dispute_frame', 5],
     ]);
     expect(effectsOf(reachFrom(made.facts.apex, key('ApexPage:dispute_home')))).toEqual([
       'dispute__c create: Dispute_Status__c=Lodged',
+      // An action of a class it extends, and the remote action that its script calls.
+      'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Withdrawn',
     ]);
@@ -450,7 +454,7 @@ describe('a project made for the test', () => {
       'element-not-read ApexPage.action of another form': 1,
       'element-not-read ApexPage.action of no known method': 1,
       'managed-package ApexPage.action of no known method': 1,
-      'page-script-not-read JavaScript remoting': 2,
+      'page-script-not-read JavaScript remoting': 1,
       'page-script-not-read record form': 1,
       'page-script-not-read script': 2,
       // The user interface API of a Lightning web component, and Lightning Data Service of an Aura component.

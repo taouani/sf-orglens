@@ -160,6 +160,25 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return null;
   };
 
+  /**
+   * What decisions ask of the rows of a lookup: a flow that has read every row goes through them, and takes the one that
+   * fits the record. A decision that compares a row with something else than a record says nothing here.
+   */
+  const testsInLoops = ({ act, piece }: Held): LookupTest[] =>
+    piece.acts.flatMap(({ kind, rules, ...one }) =>
+      kind !== 'decision'
+        ? []
+        : rules.flatMap(({ condition }) =>
+            testsIn(condition).flatMap(({ left, operator, right }) => {
+              const isRow = (value: Value): value is Extract<Value, { is: 'field' }> =>
+                value.is === 'field' && value.of === 'row' && lookupIn(piece, value.rows ?? '') === act;
+              const [row, other] = isRow(left) ? [left, right] : [right, left];
+              if (!isRow(row) || sourceOf(other, { act: { kind, rules, ...one }, piece })?.is !== 'main') return [];
+              return [{ field: row.path, operator: operator === 'equals' ? 'EqualTo' : operator, values: [other] }];
+            }),
+          ),
+    );
+
   /** The rows a lookup finds, each with the values that lead to it. */
   const tableOf = (lookup: Held, within: readonly Act[] = []): Table | null => {
     const { act } = lookup;
@@ -171,7 +190,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const columns = new Set(['id', 'name', ...sorted]);
     let joins = 1;
     let choices: Choice[] = rows.map((row) => ({ row, selects: new Map<string, string>(), places: [row.place] }));
-    for (const test of act.tests) {
+    for (const test of [...act.tests, ...testsInLoops(lookup)]) {
       const { field } = test;
       const sources = test.values.map((value) => {
         const source = sourceOf(value, lookup);
@@ -481,6 +500,21 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   };
 
   /**
+   * Whether all that the ways do is to put the main record into one state or another, and to tell somebody. That is the
+   * answer a user gives at the end of one way, and no other kind of case.
+   */
+  const isAnswer = (ways: Asked['ways']): boolean =>
+    ways.every(({ own }) =>
+      own.every(
+        ({ kind, effect }) =>
+          kind === 'send' ||
+          (kind === 'update' &&
+            effect?.object === mainRecord &&
+            effect.fields.some(({ field }) => stateFields.has(field))),
+      ),
+    );
+
+  /**
    * The first decision that sends records different ways: one that asks for a field of the main record, where at least
    * two of its ways do something, or one that asks for what a user chose, where at least two do something of their own.
    * A check that only lets a user go on, or shows what is wrong, sends no record another way.
@@ -492,7 +526,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       if (main !== null && doing.length > 1) return variantsAt(main, doing);
       const choice = main === null ? askedAt(by, onChoice) : null;
       const chosen = choice?.ways.filter(({ own }) => own.length > 0) ?? [];
-      if (choice !== null && chosen.length > 1) return variantsAt(choice, chosen);
+      if (choice !== null && chosen.length > 1 && !isAnswer(chosen)) return variantsAt(choice, chosen);
     }
     // Where no decision has two such ways, one that does something for some records and nothing for the others counts.
     for (const by of held) {
@@ -671,6 +705,10 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     fromOthers();
   return found ?? { variants: [], rowsOf: [] };
 }
+
+/** The tests that all have to hold where a condition does. */
+const testsIn = (condition: Condition): Extract<Condition, { is: 'test' }>[] =>
+  condition.is === 'test' ? [condition] : condition.is === 'all' ? condition.of.flatMap(testsIn) : [];
 
 /** A condition with other values on the sides of its tests. */
 function withSides(condition: Condition, side: (value: Value) => Value): Condition {

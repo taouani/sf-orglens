@@ -281,6 +281,27 @@ describe('variants from decisions', () => {
     ]);
   });
 
+  it('are none where what a user chooses is the answer, and only sets the state', async () => {
+    const answer = (name: string, stage: string): Parts =>
+      step(name, null, {
+        object: 'Waiver__c',
+        filterLogic: 'and',
+        filters: { field: 'Id', operator: 'EqualTo', value: { elementReference: 'recordId' } },
+        inputAssignments: setTo('Waiver_Stage__c', stage),
+      });
+    const found = await startOf({
+      ...PATH,
+      [flow('Ask_For_A_Waiver')]: screenFlow('Review the waiver', 'What_To_Lodge', {
+        variables: { name: 'recordId', dataType: 'String', isCollection: false, isInput: true, isOutput: false },
+        choices: choicesOf(['Uphold', 'Dismiss']),
+        screens: step('What_To_Lodge', 'Which_Way', { fields: asked('Answer_Asked', ['Uphold', 'Dismiss']) }),
+        decisions: decide('Which_Way', [['Answer_Asked', 'Uphold', 'Uphold_It']], 'Turn_It_Down'),
+        recordUpdates: [answer('Uphold_It', 'Upheld'), answer('Turn_It_Down', 'Turned_Down')],
+      }),
+    });
+    expect(found.variants).toEqual([]);
+  });
+
   it('come from a choice that the flow asks for as chosen, and keeps in a field', async () => {
     const chosen = (name: string, choice: string, next: string): Parts => ({
       name,
@@ -483,6 +504,61 @@ describe('variants from rows', () => {
     expect(waysOf(startingAt(report, 'Waiver_Has_Arrived'))).toEqual([
       [{ Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']],
       [{ Waiver_Kind__c: 'Hardship' }, ['Billing_Controller']],
+    ]);
+  });
+
+  it('are read from rows that a flow goes through to find the one for a record', async () => {
+    // The column has another name than the field, so only the decision says what the two have to do with each other.
+    const rules = Object.fromEntries(
+      Object.entries(RULES).map(([path, text]) => [
+        path.replace('Waiver_Kind__c', 'Rule_Kind__c'),
+        text.replaceAll('Waiver_Kind__c', 'Rule_Kind__c'),
+      ]),
+    );
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      ...rules,
+      [flow('Waiver_Has_Arrived')]: flowOn(
+        'Waiver__c',
+        { recordTriggerType: 'Create', connector: to('Find_The_Rules') },
+        {
+          recordLookups: step('Find_The_Rules', 'Each_Rule', {
+            object: 'Waiver_Rule__mdt',
+            getFirstRecordOnly: false,
+            storeOutputAutomatically: true,
+          }),
+          loops: {
+            name: 'Each_Rule',
+            label: 'Each rule',
+            collectionReference: 'Find_The_Rules',
+            iterationOrder: 'Asc',
+            nextValueConnector: to('Is_It_This_One'),
+            noMoreValuesConnector: to('Take_It_On'),
+          },
+          decisions: decide(
+            'Is_It_This_One',
+            [['Each_Rule.Rule_Kind__c', '@$Record.Waiver_Kind__c', 'Keep_It']],
+            'Each_Rule',
+          ),
+          assignments: step('Keep_It', 'Each_Rule', {
+            assignmentItems: {
+              assignToReference: 'Role_Found',
+              operator: 'Assign',
+              value: valueOf('@Each_Rule.Approver_Role__c'),
+            },
+          }),
+          recordUpdates: step('Take_It_On', null, {
+            inputReference: '$Record',
+            inputAssignments: [setTo('Waiver_Stage__c', 'Under_Assessment'), setTo('Step_Answer__c', '@Role_Found')],
+          }),
+          variables: { name: 'Role_Found', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+        },
+      ),
+    });
+    expect(startingAt(report, 'Waiver_Has_Arrived').variants.map(({ selects }) => selects)).toEqual([
+      { Waiver_Kind__c: 'Goodwill' },
+      { Waiver_Kind__c: 'Hardship' },
     ]);
   });
 
