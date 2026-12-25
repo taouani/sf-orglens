@@ -615,6 +615,21 @@ describe('the step "process app"', () => {
     expect(asked.removed).toEqual([SCRATCH_USER]);
   });
 
+  it('names 20 components that the snapshot lacks, and how many more there are', async () => {
+    const classes = readdirSync(join(FIXTURES_DIR, 'billing-sfdx/force-app/main/default/classes'))
+      .filter((file) => file.endsWith('.cls'))
+      .map((file) => file.slice(0, -'.cls'.length));
+    for (const name of classes) metadata.withheld.add(`ApexClass:${name}`);
+    const { orgs } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    const named = text()
+      .split('\n')
+      .filter((line) => line.endsWith(': listed, not retrieved'));
+    expect(named).toHaveLength(20);
+    expect(text()).toContain(`${named.at(-1) ?? ''}\n- and ${String(classes.length - 20)} more components.\n`);
+  });
+
   it('shows every problem of a deploy Salesforce refuses, with what may be shown of its text, and deletes the org', async () => {
     metadata.deployProblems.push(
       {
@@ -923,10 +938,13 @@ describe('the step "process app"', () => {
 describe('fetching the app as data', () => {
   const script = fileURLToPath(new URL('../../../scripts/fetch-process-app.mjs', import.meta.url));
   const BRANCH = 'claude/process-trial-sealed';
-  const run = (...args: string[]): { code: number | null; output: string } => {
-    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: testGitEnvironment() });
+  const runWith = (variables: NodeJS.ProcessEnv, ...args: string[]): { code: number | null; output: string } => {
+    const env = { ...testGitEnvironment(), ...variables };
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env });
     return { code: result.status, output: `${result.stdout}${result.stderr}`.replaceAll('\r\n', '\n') };
   };
+  const run = (...args: string[]) => runWith({}, ...args);
+  const PROJECT_FILE = 'trial/process/measured/reference-sfdx/sfdx-project.json';
   /** A repository with a commit on `main` and, checked out, the branch of the app at the same commit. */
   const repository = (): TestRepo => {
     const repo = createRepo(dirs.next());
@@ -1011,5 +1029,104 @@ describe('fetching the app as data', () => {
         '::error::The reference app was not fetched. The folder trial/process/measured of the branch holds a link or another thing that is no plain file.\n',
     });
     expect(existsSync(target)).toBe(false);
+  });
+
+  /** An entry of a tree as Git keeps it: the mode, the name and the id. */
+  type Entry = readonly [mode: string, name: string, id: string];
+
+  it.each<[string, (outside: Entry, tree: (...entries: Entry[]) => string) => Entry]>([
+    ['a folder with the name ".."', (outside, tree) => ['40000', '..', tree(outside)]],
+    ['a name that begins with "../"', ([mode, name, id]) => [mode, `../${name}`, id]],
+    ['a name with a backslash', ([mode, name, id]) => [mode, `..\\${name}`, id]],
+  ])('refuses a path that leads out of the folder by %s, and leaves nothing behind', (_, leadingOut) => {
+    const repo = repository();
+    const raw = join(dirs.next(), 'raw');
+    // Git makes no tree with such a name by itself, and keeps one that it is given byte by byte.
+    const tree = (...entries: Entry[]): string => {
+      const bytes = entries.map(([mode, name, id]) =>
+        Buffer.concat([Buffer.from(`${mode} ${name}\0`), Buffer.from(id, 'hex')]),
+      );
+      writeFileSync(raw, Buffer.concat(bytes));
+      return repo.git('hash-object', '--literally', '-t', 'tree', '-w', raw);
+    };
+    writeFileSync(raw, '{}\n');
+    const blob = repo.git('hash-object', '-w', raw);
+    const app: Entry = ['40000', 'reference-sfdx', tree(['100644', 'sfdx-project.json', blob])];
+    const measured = tree(leadingOut(['100644', 'astray.txt', blob], tree), app);
+    const root = tree(['40000', 'trial', tree(['40000', 'process', tree(['40000', 'measured', measured])])]);
+    repo.git('update-ref', `refs/heads/${BRANCH}`, repo.git('commit-tree', '-m', 'A path', root));
+
+    const parent = dirs.next();
+    expect(run(join(parent, 'process-app'), repo.dir)).toEqual({
+      code: 1,
+      output:
+        '::error::The reference app was not fetched. A path of the folder trial/process/measured of the branch leads out of it.\n',
+    });
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  // The transport of Git that runs a program is started in another way on Windows. The workflow runs on Linux.
+  it.skipIf(process.platform === 'win32')(
+    'writes the files of the commit it prints, also where the branch moves',
+    () => {
+      const repo = repository();
+      repo.write(PROJECT_FILE, '"first"\n');
+      const first = repo.commit();
+      // GitHub hands out a commit by its id, also where it is no longer the one of a branch.
+      repo.git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+      // A repository that is reached through a program, which moves the branch once it has said where the branch is.
+      const folder = dirs.next();
+      const server = join(folder, 'server.mjs');
+      writeFileSync(
+        server,
+        `import { spawnSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+const [dir, moved, file] = process.argv.slice(2);
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+const served = spawnSync('git', ['upload-pack', dir], { stdio: 'inherit', env });
+if (!existsSync(moved)) {
+  writeFileSync(file, '"second"\\n');
+  const user = ['-c', 'user.name=OrgLens Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'];
+  const { status } = spawnSync('git', ['-C', dir, ...user, 'commit', '--quiet', '-am', 'second'], { stdio: 'ignore', env });
+  writeFileSync(moved, String(status));
+}
+process.exitCode = served.status ?? 1;
+`,
+      );
+      const moved = join(folder, 'moved');
+      const program = [process.execPath, server, repo.dir, moved, join(repo.dir, ...PROJECT_FILE.split('/'))];
+      // The script starts Git without the variables of Git, so what lets Git run a program stands in the home folder.
+      writeFileSync(join(folder, '.gitconfig'), '[protocol "ext"]\n\tallow = always\n');
+      const target = join(folder, 'process-app');
+      const address = `ext::${program.map((part) => part.replace(/[% ]/g, '%$&')).join(' ')}`;
+      expect(runWith({ HOME: folder }, target, address)).toEqual({
+        code: 0,
+        output:
+          `The reference app is taken from the commit ${first} of the branch ${BRANCH}.\n` +
+          'The folder trial/process/measured is written as data: 1 files, 8 bytes.\n',
+      });
+      expect(readFileSync(moved, 'utf8')).toBe('0');
+      expect(repo.git('rev-parse', BRANCH)).not.toBe(first);
+      expect(readFileSync(join(target, 'reference-sfdx/sfdx-project.json'), 'utf8')).toBe('"first"\n');
+    },
+  );
+
+  it('is led to no other repository by a variable of Git', () => {
+    const [repo, other] = [repository(), repository()];
+    for (const [one, text] of [
+      [repo, 'right'],
+      [other, 'wrong'],
+    ] as const) {
+      one.write(PROJECT_FILE, `"${text}"\n`);
+      one.commit();
+    }
+    const target = join(dirs.next(), 'process-app');
+    const variables = {
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: `url.${other.dir}.insteadOf`,
+      GIT_CONFIG_VALUE_0: repo.dir,
+    };
+    expect(runWith(variables, target, repo.dir).output).toContain(repo.git('rev-parse', 'HEAD'));
+    expect(readFileSync(join(target, 'reference-sfdx/sfdx-project.json'), 'utf8')).toBe('"right"\n');
   });
 });
