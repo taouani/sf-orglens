@@ -29,6 +29,22 @@ export interface Variants {
 export const keyOfSelects = (selects: ReadonlyMap<string, string>): string =>
   [...selects].map(([field, value]) => `${foldName(field)}=${foldName(value)}`).join(';');
 
+/**
+ * Gives each variant of a process a key that no other one has: the one it asks for first, or else its second choice, with
+ * a number behind it where that is taken as well. A rule of a decision can have any name, also the one that stands here
+ * for the way where no rule holds, and a report with a key twice cannot be read.
+ */
+export function keysOnce(): (wanted: string | null, own: string) => string {
+  const taken = new Set<string>();
+  return (wanted, own) => {
+    const isFree = (key: string): boolean => !taken.has(foldName(key));
+    let key = wanted !== null && isFree(wanted) ? wanted : own;
+    for (let count = 2; !isFree(key); count++) key = `${own} ${String(count)}`;
+    taken.add(foldName(key));
+    return key;
+  };
+}
+
 /** Whether two cells hold the same id. One export can hold the 15 characters that another one holds with 3 more. */
 export function isSameId(one: string | null | undefined, other: string): boolean {
   if (one == null) return false;

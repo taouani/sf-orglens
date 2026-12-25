@@ -1,7 +1,8 @@
 /**
  * The ways a process can go for different records: rule 7 of the section "The finder from flows". They come from one
  * source. The rows of a configuration object that the manifest names come first. After them comes the first source that
- * tells two to ten ways apart by values of a record (`isTelling`): records of custom metadata, the steps of the approval
+ * tells two to ten ways apart by values of a record (`isTelling`), and before all others one that names a kind or who
+ * works on it, and not only yes and no: records of custom metadata, the steps of the approval
  * processes it submits to or the decisions on the main record, whichever tells more, what a user chooses, automation that
  * asks for different values of one field, and the record types. Where none does, the first that says anything is taken.
  * The README says which of them the plan names, and which were added.
@@ -24,6 +25,7 @@ import {
   isOneUser,
   isSameId,
   keyOfSelects,
+  keysOnce,
   rowsReadByApex,
   type Variants,
 } from './read-rows.ts';
@@ -125,17 +127,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   const held = chain.visits.flatMap(({ piece, acts }) =>
     [...acts.values()].flatMap(({ act, aside }) => (aside ? [] : [{ act, piece }])),
   );
-  /** What the chain writes into a field of the main record. */
+  /**
+   * What the chain writes into a field of the main record. Where a flow looks a record type up by its name, the facts
+   * hold a write of the id and one of the name. They are one write, and only the name says which it is.
+   */
   const writesOf = (path: string): { readonly value: Value; readonly by: Held; readonly moves: boolean }[] =>
-    held.flatMap((by) =>
-      by.act.effect?.object !== mainRecord
-        ? []
-        : by.act.effect.fields
-            .filter((one) => canonical(one.path) === canonical(path))
-            .flatMap(({ values }) =>
-              values.map((value) => ({ value, by, moves: movesTo(value, path, by.act.effect) })),
-            ),
-    );
+    held.flatMap((by) => {
+      const { effect } = by.act;
+      if (effect?.object !== mainRecord) return [];
+      const all = effect.fields.filter((one) => canonical(one.path) === canonical(path));
+      const named = all.filter((one) => foldName(one.path) === canonical(RECORD_TYPE));
+      return (named.length > 0 ? named : all).flatMap(({ values }) =>
+        values.map((value) => ({ value, by, moves: movesTo(value, path, effect) })),
+      );
+    });
   /**
    * Whether a write changes what a record is, and does not only fill it in. What may be a new record is only filled in
    * where the field was empty, or where the value is not the automation's own: the one a user gives it.
@@ -620,7 +625,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return all.filter((one, index) => foldName(one) !== foldName(all[index - 1] ?? ''));
   };
   const variantsAt = ({ by }: Asked, ways: Asked['ways']): Variants => {
-    const taken = new Set<string>();
+    const keyFor = keysOnce();
     return {
       variants: ways.map(({ name, of, values, on }) => {
         const selects = new Map(
@@ -629,11 +634,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           ),
         );
         // A branch that no one value selects, as one by a threshold, is known by its decision and its rule.
-        const own = `${of.act.key}>${foldName(name)}`;
-        const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
-        taken.add(key);
         return {
-          key,
+          key: keyFor(selects.size === 0 ? null : keyOfSelects(selects), `${of.act.key}>${foldName(name)}`),
           selects,
           path: peopleOn(on),
           from: `branches of ${by.act.step?.name ?? ''}`,
@@ -690,7 +692,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   function* fromChoices(): Generator<Variants> {
     for (const by of held) {
       const asked = askedAt(by, onChoice);
-      if (asked === null || areOfTheCourse(textsOf(asked))) continue;
+      if (asked === null || areOfTheCourse(textsOf(asked), offeredTo(asked))) continue;
       if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1) yield ofWays(asked);
     }
   }
@@ -704,6 +706,14 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       }
     }
   }
+  /** What a user could choose in the fields of a screen that a decision asks for. Mostly no rule names the last choice. */
+  const offeredTo = ({ rules }: Asked): readonly string[] =>
+    rules.flatMap(({ condition, by }) => {
+      const names = new Set(askedIn(condition).map(foldName));
+      return by.piece.acts.flatMap(({ step }) =>
+        (step?.asks ?? []).flatMap(({ name, offers }) => (names.has(foldName(name)) ? offers : [])),
+      );
+    });
   /** The texts that the rules of a decision ask for. */
   const textsOf = ({ rules }: Asked): readonly string[] => rules.flatMap(({ values }) => [...values.values()].flat());
 
@@ -746,7 +756,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       (path) => isState(path) || writesOf(path).some(({ moves }) => moves),
     );
     if (ways.length === 0) return null;
-    const taken = new Set<string>();
+    const keyFor = keysOnce();
     return {
       variants: ways.map(({ process: { key: component, label, name, place }, steps, selects: values }) => {
         const selects = new Map(
@@ -756,10 +766,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           }),
         );
         const own = `${component}>${steps.map((one) => foldName(one.name)).join('>')}`;
-        const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
-        taken.add(key);
         return {
-          key,
+          key: keyFor(selects.size === 0 ? null : keyOfSelects(selects), own),
           selects,
           path: steps.flatMap(peopleOfStep),
           from: `steps of ${label ?? name}`,
@@ -858,19 +866,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   // works on it.
   const isDecisionFirst = decision !== null && (steps === null || toldApart(decision) > toldApart(steps));
   const byRecord = (isDecisionFirst ? [decision, steps] : [steps, decision]).flatMap((one) => one ?? []);
+  const sources = [
+    fromRowsOfMetadata,
+    () => byRecord,
+    fromPreparations,
+    fromSingleWays,
+    fromChoices,
+    fromConditions,
+    fromRecordTypes,
+  ];
   return (
-    first(
-      [
-        fromRowsOfMetadata,
-        () => byRecord,
-        fromPreparations,
-        fromSingleWays,
-        fromChoices,
-        fromConditions,
-        fromRecordTypes,
-      ],
-      isTelling,
-    ) ??
+    // A tick, such as "Urgent?", tells two ways apart and says little. Where another source names a kind or who works on
+    // it, that one counts.
+    first(sources, (one) => isTelling(one) && (nameKinds(one) || one.variants.some(({ path }) => path.length > 0))) ??
+    first(sources, isTelling) ??
     first([() => byRecord, fromChoices, fromSingleWays, fromConditions, fromRecordTypes, fromOthers]) ?? {
       variants: [],
       rowsOf: [],
@@ -895,6 +904,16 @@ function peopleOfStep({ approvers, label, name }: ApprovalFacts['steps'][number]
 /** The tests that all have to hold where a condition does. */
 const testsIn = (condition: Condition): Extract<Condition, { is: 'test' }>[] =>
   condition.is === 'test' ? [condition] : condition.is === 'all' ? condition.of.flatMap(testsIn) : [];
+
+/** The fields of screens that a condition asks for. */
+function askedIn(condition: Condition): string[] {
+  const names: string[] = [];
+  withSides(condition, (value) => {
+    if (value.asked !== undefined) names.push(value.asked);
+    return value;
+  });
+  return names;
+}
 
 /** A condition with other values on the sides of its tests. */
 function withSides(condition: Condition, side: (value: Value) => Value): Condition {

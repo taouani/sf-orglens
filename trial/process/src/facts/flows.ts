@@ -40,10 +40,12 @@ import {
 import { conditionOfFormula, valuesOfFormula, type FormulaNames } from './formulas.ts';
 import { fieldOf, keyOf, type Effect, type FieldWrite, type Listener, type Place, type RecordEvent } from './model.ts';
 import type { NotRead } from './part.ts';
-import { ADDRESS, distinct, EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from './values.ts';
+import { ADDRESS, distinct, EMPTY, EMPTY_TEXT, literal, notKnown, withoutAddresses, type Value } from './values.ts';
 
 /** A field of a screen, with the fields of records it fills. */
 interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line' | 'conditional'> {
+  /** The values of its choices that the file writes out. */
+  readonly offers: readonly string[];
   /** The fields of records it is bound to, or whose value it gives. */
   readonly fills: readonly ComponentKey[];
 }
@@ -1561,6 +1563,10 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
         required,
         component,
         choices,
+        offers: choices.flatMap((one) => {
+          const value = file.choices.get(foldName(one));
+          return value?.is === 'literal' ? [withoutAddresses(value.text)] : [];
+        }),
         fills: [...(fills.get(asked) ?? [])].sort(),
       })),
     })),

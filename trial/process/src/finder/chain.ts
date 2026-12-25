@@ -441,7 +441,8 @@ export class Walker {
 
   /** Whether an effect sets off an act of a piece by itself. The answer for an effect of the facts is kept. */
   setsOffAtOnce(effect: Effect, act: Act, { listener }: Piece): boolean {
-    if (listener === null) return false;
+    // Most acts of a long chain are about other objects, and nothing has to be kept of them.
+    if (listener?.object !== effect.object) return false;
     let known = this.#setsOff.get(effect);
     if (known === undefined) this.#setsOff.set(effect, (known = new Map<Act, boolean>()));
     let answer = known.get(act);

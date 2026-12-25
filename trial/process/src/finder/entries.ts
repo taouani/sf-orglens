@@ -18,6 +18,7 @@ import type { Value } from '../facts/values.ts';
 import type { Start } from '../report.ts';
 import { actsOnWay, does, type Act, type Piece, type Pieces } from './acts.ts';
 import type { Chain, Walker } from './chain.ts';
+import { fieldsComeTo, namesState } from './telling.ts';
 import { isLog, NO_NAME, nameOfStart, speaksOf, wordsIn, type StartName } from './words.ts';
 
 /** A process before it is described. */
@@ -136,7 +137,8 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     statesByObject.set(one.field.object, [...(statesByObject.get(one.field.object) ?? []), one]);
   const statesOf = (object: ComponentKey): readonly StateField[] => statesByObject.get(object) ?? [];
   const mastersOf = new Map<ComponentKey, Set<ComponentKey>>();
-  for (const { object, isDetail, leadsTo } of objects.fieldsWithFiles())
+  const allFields = objects.fieldsWithFiles();
+  for (const { object, isDetail, leadsTo } of allFields)
     if (isDetail) mastersOf.set(object, new Set([...(mastersOf.get(object) ?? []), ...leadsTo]));
   const isDetailOf = (object: ComponentKey, master: ComponentKey): boolean =>
     mastersOf.get(object)?.has(master) === true;
@@ -145,13 +147,49 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     [...facts.approvals.values(), ...objects.recordTypes.values()].flatMap((one) => (one.active ? [one.object] : [])),
   );
   /**
+   * With how many words the name of a start speaks of an object. One with all the words of `Waiver_Step__c` has those of
+   * `Waiver__c` too, and speaks of the step.
+   */
+  const heardOf = (name: StartName, object: ComponentKey): number => {
+    const own = wordsIn(objects.nameOf(object));
+    return speaksOf(name, own) ? own.length : 0;
+  };
+  const waitedFor = fieldsComeTo(facts.listeners);
+  /** The objects with a picklist that says how far a record has come, by its name or since automation waits for that. */
+  const withProgress = new Set(
+    allFields.flatMap(({ key, kind, name, object }) =>
+      kind === 'picklist' && (namesState(name) || waitedFor.has(key)) ? [object] : [],
+    ),
+  );
+  /**
    * Whether an object only keeps what programs did, so that nobody works on its records: by its name, and only where
    * nothing says otherwise. It has no state, no record types and no approval process, and the start of a person that
    * writes it, `name`, does not speak of it: "Log a call" is about the log of the call.
    */
   const isOnlyLog = (object: ComponentKey, name: StartName = NO_NAME): boolean => {
-    const called = objects.nameOf(object);
-    return isLog(called) && statesOf(object).length === 0 && !handled.has(object) && !speaksOf(name, wordsIn(called));
+    return (
+      isLog(objects.nameOf(object)) &&
+      statesOf(object).length === 0 &&
+      !handled.has(object) &&
+      heardOf(name, object) === 0
+    );
+  };
+  /**
+   * Whether a user fills in the records of an object on the screens of a start: more of the answers go there than into
+   * any other object. The hours that somebody enters are his work, whatever the name of their object is. A log of a change
+   * that keeps some of the answers beside the change is still a log.
+   */
+  const isFilledIn = (object: ComponentKey, acts: readonly Act[]): boolean => {
+    const answers = new Map<ComponentKey, Set<string>>();
+    for (const { effect } of acts) {
+      if (effect?.object == null) continue;
+      const known = answers.get(effect.object) ?? new Set<string>();
+      for (const { values } of effect.fields)
+        for (const { asked } of values) if (asked !== undefined) known.add(foldName(asked));
+      answers.set(effect.object, known);
+    }
+    const own = answers.get(object)?.size ?? 0;
+    return own > 0 && [...answers].every(([other, { size }]) => other === object || size < own);
   };
   /** Whether what happens to a record of an object is a part of a process about `main`, as far as the two are known. */
   const isWithin = (object: ComponentKey | undefined, main: ComponentKey | null): boolean =>
@@ -182,11 +220,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
           (other) => other !== object && (isDetailOf(object, other) || details.get(object)?.has(other) === true),
         ),
     );
-    // A name with all the words of `Waiver_Step__c` has those of `Waiver__c` too, and speaks of the step.
-    const named = left.flatMap((object) => {
-      const own = wordsIn(objects.nameOf(object));
-      return speaksOf(name, own) ? [{ object, count: own.length }] : [];
-    });
+    const named = left.map((object) => ({ object, count: heardOf(name, object) })).filter(({ count }) => count > 0);
     const most = Math.max(...named.map(({ count }) => count));
     const [spokenOf, others] = named.filter(({ count }) => count === most);
     if (spokenOf !== undefined && others === undefined) return spokenOf.object;
@@ -208,11 +242,27 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const updated = writing('update');
     const creates = writing('create');
     // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record. A
-    // log of what a program did does too.
-    const own = creates.filter(({ object }) => !goesWith(object) && !isOnlyLog(object, name));
+    // log of what a program did does too, but not one that a user fills in.
+    const own = creates.filter(
+      ({ object }) => !goesWith(object) && (!isOnlyLog(object, name) || isFilledIn(object, acts)),
+    );
+    const moved = new Set(
+      updated.flatMap(({ act, object }) =>
+        act.effect?.fields.some(({ field }) => stateFields.has(field)) ? object : [],
+      ),
+    );
+    /** Whether an act only leaves something without a state beside a record that the start moves, as a survey does. */
+    const isBeside = ({ act, object }: Written): boolean => {
+      if (statesOf(object).length > 0 || moved.has(object)) return false;
+      const [of] = (act.effect?.fields ?? [])
+        .flatMap(({ field }) => objects.field(field).leadsTo)
+        .filter((one) => moved.has(one));
+      // Where the name speaks of what is new and less of the other one, as in "Ask for a survey", it is about that.
+      return of !== undefined && heardOf(name, object) <= heardOf(name, of);
+    };
     // A detail of a record that is there already is a part of that record, and no record of its own.
     const made = (own.length > 0 || updated.length > 0 ? own : creates).filter(
-      ({ object }) => !updated.some((other) => isDetailOf(object, other.object)),
+      (one) => !updated.some((other) => isDetailOf(one.object, other.object)) && !isBeside(one),
     );
     // A record that is given the id of another one the same start created is a detail of it, whatever the field is.
     const details = new Map<ComponentKey, Set<ComponentKey>>();
@@ -270,15 +320,14 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   };
 
   /**
-   * The record that a user answers in a screen flow: two ways of a choice give one state field of a stored record
-   * different values, such as "Approve" and "Reject". What only one of the ways creates, such as the order after an
-   * approval, does not decide there. `null` where the flow is no such answer.
+   * The record that a user answers in a screen flow: two ways of an answer, picked, ticked or typed, give one state field
+   * of a stored record different values, such as "Approve" and "Reject". What only one of the ways creates, such as the
+   * order after an approval, does not decide there. `null` where the flow is no such answer.
    */
   const answeredIn = (piece: Piece, main: ComponentKey): ComponentKey | null => {
-    const offered = choicesIn(piece);
     for (const decision of piece.acts) {
       if (decision.kind !== 'decision') continue;
-      if (!decision.rules.some(({ condition }) => choicesAskedFor(condition, offered).length > 0)) continue;
+      if (!decision.rules.some(({ condition }) => choicesAskedFor(condition, null).length > 0)) continue;
       const ways = ownActsOfWays(piece, decision);
       const others = piece.acts.filter((act) => !ways.some((acts) => acts.includes(act)));
       if (objectsOf(others).has(main) || ways.filter((acts) => objectsOf(acts).has(main)).length !== 1) continue;
@@ -305,7 +354,8 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     /** The record that some acts are about, where it is one that somebody would start for. */
     const about = (acts: readonly Act[]): ComponentKey | null => {
       const main = mainOf(acts, name);
-      return main === null || goesWith(main) || isOnlyLog(main, name) ? null : main;
+      if (main === null || goesWith(main)) return null;
+      return isOnlyLog(main, name) && !isFilledIn(main, acts) ? null : main;
     };
     const isPart = (one: ComponentKey, other: ComponentKey): boolean =>
       isDetailOf(one, other) || isDetailOf(other, one);
@@ -378,12 +428,14 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   /**
    * Whether a new record only keeps what another one holds, such as a snapshot of it: a field is copied that is no link
    * and no name, and nothing says that somebody works on the new one. It gets no owner and no value of a picklist, has
-   * no state and no kinds, and is of an object of the project: a task or a case is there to be worked on.
+   * no state, no picklist that could be one and no kinds, and is of an object of the project: a task or a case is there
+   * to be worked on.
    */
   const isCopy = ({ object, fields }: Effect): boolean =>
     object !== null &&
     nameIn(object).endsWith('__c') &&
     statesOf(object).length === 0 &&
+    !withProgress.has(object) &&
     !handled.has(object) &&
     fields.some(
       ({ field, values }) =>
@@ -666,8 +718,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       if (field === null || object === undefined) {
         const main = workOf(piece);
         const own = main === null ? null : processOf(piece, 'schedule', walker.from([piece]), main);
-        if (own !== null) list.set(own.key, own);
-        else if (piece.acts.some(does)) cleans.push(piece);
+        if (own !== null) {
+          // A class that is open to a caller as well has a process of its own for each.
+          const key = list.has(own.key) ? `${own.key} schedule` : own.key;
+          list.set(key, { ...own, key });
+        } else if (piece.acts.some(does)) cleans.push(piece);
         else withoutRecord.set(piece.key, piece);
         continue;
       }
@@ -794,16 +849,18 @@ const choicesIn = ({ acts }: Piece): ReadonlySet<string> =>
 
 /**
  * The choices of a user that a condition asks for: a field of a screen that offers some (`offered`) is held against a
- * value that is written out. What a user types or ticks is no such choice.
+ * value that is written out. What a user types or ticks is no such choice, and counts where `offered` is `null`.
  */
-function choicesAskedFor(condition: Condition, offered: ReadonlySet<string>): string[] {
+function choicesAskedFor(condition: Condition, offered: ReadonlySet<string> | null): string[] {
   if (condition.is === 'all' || condition.is === 'any')
     return condition.of.flatMap((one) => choicesAskedFor(one, offered));
   if (condition.is === 'not' || condition.is === 'came') return choicesAskedFor(condition.of, offered);
   if (condition.is !== 'test') return [];
   const { left, right } = condition;
   const held = (one: Value, value: Value): string[] =>
-    one.asked !== undefined && offered.has(foldName(one.asked)) && value.is === 'literal' ? [foldName(value.text)] : [];
+    one.asked !== undefined && offered?.has(foldName(one.asked)) !== false && value.is === 'literal'
+      ? [foldName(value.text)]
+      : [];
   return [...held(left, right), ...held(right, left)];
 }
 
