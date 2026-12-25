@@ -1248,6 +1248,11 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
     writeFileSync(command, text);
     return command;
   };
+  /**
+   * What hears no signal it could handle, as an endless loop, far longer than the step waits for it. It ends all the
+   * same, so that a test that is broken off leaves no process that works for ever.
+   */
+  const BUSY = 'for (const end = Date.now() + 60_000; Date.now() < end; );';
   /** A command of which no run comes, in a moment. */
   const noRun = (): string => standInCommand('process.exitCode = 3;\n');
 
@@ -1278,7 +1283,7 @@ const ends = {
     const { openSnapshot } = await import(${JSON.stringify(pathToFileURL(join(TRIAL, 'src/snapshot.ts')).href)});
     openSnapshot('nowhere', 'nothing');
   },
-  'flows no-apex org': () => { for (;;); },
+  'flows no-apex org': () => { ${BUSY} },
   'lifecycles apex org': () => { throw new WaiverCourtesyError('Secret_Plan__c'); },
   'lifecycles no-apex org': () => { process.kill(process.pid, 'SIGUSR2'); return new Promise((done) => setTimeout(done, 9_000)); },
   'flows apex Git': () => { console.error('Secret_Plan__c is not known.'); process.exitCode = 1; },
@@ -1388,7 +1393,7 @@ await ends[which]();
       await scratchHolds();
       const { orgs } = standIns();
       const { log, text } = collected();
-      const orglensCommand = standInCommand('for (;;);\n');
+      const orglensCommand = standInCommand(`${BUSY}\n`);
       const options = { ...stepOptions(orgs), finders: ['flows'], orglensCommand, gitSnapshotMs: 1_000 };
       await processAppStep(log, fetchedFolder(), options);
       expect(log.failed).toBe(true);
