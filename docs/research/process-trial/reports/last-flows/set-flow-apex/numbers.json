@@ -11,9 +11,9 @@
   "passes": false,
   "sampleDrawn": true,
   "sampleChecked": {
-    "count": 0,
+    "count": 6,
     "of": 6,
-    "share": 0
+    "share": 1
   },
   "together": {
     "key": {
@@ -339,7 +339,7 @@
     },
     "sample": {
       "drawn": 6,
-      "checked": 0,
+      "checked": 6,
       "verdictsChanged": 0
     },
     "listed": {
@@ -719,7 +719,7 @@
       },
       "sample": {
         "drawn": 2,
-        "checked": 0,
+        "checked": 2,
         "verdictsChanged": 0
       },
       "listed": {
@@ -1093,7 +1093,7 @@
       },
       "sample": {
         "drawn": 2,
-        "checked": 0,
+        "checked": 2,
         "verdictsChanged": 0
       },
       "listed": {
@@ -1427,7 +1427,7 @@
       },
       "sample": {
         "drawn": 1,
-        "checked": 0,
+        "checked": 1,
         "verdictsChanged": 0
       },
       "listed": {
@@ -1764,7 +1764,7 @@
       },
       "sample": {
         "drawn": 1,
-        "checked": 0,
+        "checked": 1,
         "verdictsChanged": 0
       },
       "listed": {

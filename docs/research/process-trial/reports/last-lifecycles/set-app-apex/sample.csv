@@ -1,2 +1,2 @@
 project,process,name,start,main record,outcomes,match,verdict,your verdict,remark
-reference-sfdx,CustomField:case.status>RecordType:case.fault_report,Case: Status (Fault Report),screen-flow Flow:take_fault_call,Case,Case.Status = Closed; Case.Fault_Result__c = Fixed_On_Site; Case.Fault_Result__c = Not_Fixed,P6 Handling of a fault,recognised,,
+reference-sfdx,CustomField:case.status>RecordType:case.fault_report,Case: Status (Fault Report),screen-flow Flow:take_fault_call,Case,Case.Status = Closed; Case.Fault_Result__c = Fixed_On_Site; Case.Fault_Result__c = Not_Fixed,P6 Handling of a fault,recognised,recognised,

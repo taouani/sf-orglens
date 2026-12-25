@@ -11,9 +11,9 @@
   "passes": false,
   "sampleDrawn": true,
   "sampleChecked": {
-    "count": 0,
+    "count": 1,
     "of": 1,
-    "share": 0
+    "share": 1
   },
   "together": {
     "key": {
@@ -351,7 +351,7 @@
     },
     "sample": {
       "drawn": 1,
-      "checked": 0,
+      "checked": 1,
       "verdictsChanged": 0
     },
     "listed": {
@@ -714,7 +714,7 @@
       },
       "sample": {
         "drawn": 1,
-        "checked": 0,
+        "checked": 1,
         "verdictsChanged": 0
       },
       "listed": {

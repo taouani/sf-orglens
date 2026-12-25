@@ -164,7 +164,8 @@ than the one that wrote the keys, with the same brief. It had not seen the code 
 - **Variants beyond the key:** none in the last runs.
 
 **The sample of the maintainer.** A rule drew 18 of the 79 judged processes, one in five of each set and finder. The
-maintainer has not answered yet.
+maintainer read them on 25 December 2026, each with a short description, and agreed with all 18. So no verdict
+changed, and mark 2 stands as it is above.
 
 ## What was missed
 
