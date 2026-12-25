@@ -575,7 +575,7 @@ describe('a component that writes with no Apex', () => {
         'siteLook',
         `import { updateRecord } from 'lightning/uiRecordApi';
 import NEXT_LOOK from '@salesforce/schema/Waiver_Site__c.Next_Look__c';
-import ID_FIELD from '@salesforce/schema/Waiver_Site__c.Id';
+import WAIVER_ID_FIELD from '@salesforce/schema/Waiver_Site__c.Id';
 `,
       ),
       // Two objects are named, so nothing says which of them it writes.

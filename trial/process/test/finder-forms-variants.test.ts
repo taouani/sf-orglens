@@ -213,8 +213,8 @@ describe('variants from decisions', () => {
           {
             ...decide('Is_It_Large', [], 'Which_Kind'),
             rules: {
-              name: 'Too_Large',
-              label: 'Too large',
+              name: 'Above_Our_Limit',
+              label: 'Above our limit',
               conditionLogic: 'and',
               conditions: {
                 leftValueReference: 'Look_It_Up.Waiver_Amount__c',
