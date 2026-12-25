@@ -36,7 +36,9 @@ import { workspacePaths } from '../../src/api/layout.ts';
 import type { CoverageReport } from '../../src/api/snapshot.ts';
 import { shippedStandardModel } from '../../src/api/standard-model.ts';
 import { loadSourceLibrary } from '../../src/sources/library.ts';
+import { declaredNames } from '../helpers/library-types.ts';
 import { deploy, failureLinesOf, placesOf, PLATFORM_WORDS, type Known } from './deploy-fixture.ts';
+import { DEPLOY_WORDS } from './deploy-words.ts';
 import { asStep } from './own-output.ts';
 import { maskedText, type PublicLog } from './public-log.ts';
 import { isObject, onScratchOrg, plural, type Json, type OnScratchOrg, type ScratchOrgOptions } from './scratch-org.ts';
@@ -121,16 +123,23 @@ export function processAppOf(folder: string): ProcessApp | string {
   };
 }
 
+/** What a field of the standard objects is called that holds a user permission: `PermissionsViewSetup`. */
+const USER_PERMISSION = /^Permissions(?=[A-Z])/;
+
 /**
- * The words of the metadata of Salesforce, in lower case: those of Apex and of formulas a problem may name
- * (`PLATFORM_WORDS`), the names of the metadata types, and those of the standard objects, of their fields and of their
- * relationships, as the model holds them that OrgLens ships (decision record 0187).
+ * The words of a problem that are of Salesforce and not of a project, in lower case: the words of the problems of a
+ * deploy that are of this step (`DEPLOY_WORDS`), those of Apex and of formulas a problem may name (`PLATFORM_WORDS`),
+ * the names of the metadata types, of their elements and of the enums, as the Salesforce library declares them
+ * (`declaredNames`), and those of the standard objects, of their fields and of their relationships, as the model holds
+ * them that OrgLens ships (decision record 0187). A user permission is in the model as a field of a profile or a
+ * permission set, and a problem names it without the beginning of that field, as their files do.
  */
 export async function metadataWords(): Promise<Set<string>> {
-  const words = new Set(PLATFORM_WORDS);
+  const words = new Set([...DEPLOY_WORDS, ...PLATFORM_WORDS]);
   const add = (name: string | null): void => {
     if (name !== null) words.add(name.toLowerCase());
   };
+  for (const name of declaredNames()) add(name);
   const { registry } = await loadSourceLibrary();
   for (const type of Object.values(registry.types)) {
     add(type.name);
@@ -141,6 +150,7 @@ export async function metadataWords(): Promise<Set<string>> {
     for (const field of object.fields) {
       add(field.name);
       add(field.relationshipName);
+      if (USER_PERMISSION.test(field.name)) add(field.name.replace(USER_PERMISSION, ''));
     }
     for (const child of object.childRelationships) add(child.relationshipName);
   }

@@ -28,7 +28,7 @@ import {
   problemText,
   processAppOf,
 } from './live/deploy-process-app.ts';
-import { maskedText, publicLog, type PublicLog } from './live/public-log.ts';
+import { everydayWords, maskedText, publicLog, type PublicLog } from './live/public-log.ts';
 import type { ScratchOrgs } from './live/scratch-org.ts';
 
 const HUB_ID = '00Dxx0000000002EAA';
@@ -231,7 +231,7 @@ describe('a problem of a deploy of the app', () => {
   let words: Set<string>;
   beforeAll(async () => {
     words = await metadataWords();
-    for (const word of ['invoice__c', 'amount__c', 'invoiceservice', 'post', 'billing_clerk']) words.add(word);
+    for (const word of ['invoice__c', 'amount__c', 'invoiceservice', 'settle', 'billing_clerk']) words.add(word);
   });
   const { log } = collected();
   log.forbid(SCRATCH_USER);
@@ -241,14 +241,14 @@ describe('a problem of a deploy of the app', () => {
     ['Variable does not exist: Invoice__c.Amount__c', 'Variable does not exist: Invoice__c.Amount__c'],
     ['In field: assignedTo - no Queue named Billing_Clerk found', undefined],
     [
-      'Method does not exist or incorrect signature: void post(List<Invoice__c>) from the type InvoiceService',
+      'Method does not exist or incorrect signature: void settle(List<Invoice__c>) from the type InvoiceService',
       undefined,
     ],
     // At a name of a form a word that is of no list is masked, and the rest is kept.
     ['Variable does not exist: Secret_Plan__c', 'Variable does not exist: … (1 word masked)'],
     [
-      'Method does not exist or incorrect signature: void post(List<Secret_Plan__c>) from the type SecretPlan',
-      'Method does not exist or incorrect signature: void post(List<…>) from the type … (2 words masked)',
+      'Method does not exist or incorrect signature: void settle(List<Secret_Plan__c>) from the type SecretPlan',
+      'Method does not exist or incorrect signature: void settle(List<…>) from the type … (2 words masked)',
     ],
     [
       "No such column 'Secret_Plan__c' on entity 'Invoice__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.",
@@ -277,6 +277,185 @@ describe('a problem of a deploy of the app', () => {
     [undefined, '(Salesforce gave none)'],
   ])('is shown word for word but for the words that may not be: %s', (said, shown) => {
     expect(problemText(log, said, words)).toBe(shown ?? said);
+  });
+
+  it.each([
+    // Flows.
+    [
+      'Element {http://soap.sforce.com/2006/04/metadata}processType invalid at this location in type Flow (57:12)',
+      'Element processType invalid at this location in type Flow (57:12)',
+    ],
+    [
+      'Element {http://soap.sforce.com/2006/04/metadata}label is duplicated at this location in type FlowRecordUpdate',
+      'Element label is duplicated at this location in type FlowRecordUpdate',
+    ],
+    ['The filter logic references an undefined filter: 1 AND 2 AND 3.', undefined],
+    [
+      'field integrity exception: unknown (The formula expression is invalid: Field Amount__c does not exist. Check spelling.)',
+      undefined,
+    ],
+    ['The element "settle" references "Invoice__c", which doesn\'t exist or isn\'t the right data type.', undefined],
+    ['You can\'t activate this flow because the outcome "settle" doesn\'t have any conditions.', undefined],
+    ["'settle' is not a valid value for the enum 'FlowComparisonOperator'", undefined],
+    // Layouts.
+    ['Fields in mini layout must be a subset of fields in detail section', undefined],
+    ['Field Amount__c is not found in the detail section of the layout', undefined],
+    ['Layout must contain an item for required layout field: Amount__c', undefined],
+    ['Field:Amount__c must not be Readonly', undefined],
+    // Permission sets and approval processes.
+    ['You cannot deploy to a required field: Invoice__c.Amount__c', undefined],
+    ['Permission Edit Invoice__c depends on permission(s): Read Account', undefined],
+    ["The user license doesn't allow the permission: Modify All Invoice__c", undefined],
+    [
+      'You must specify the next automated approver when an approval step is assigned automatically using a user hierarchy field.',
+      undefined,
+    ],
+    ['In field: template - no EmailTemplate named unfiled$public/Billing_Clerk found', undefined],
+    // Lightning pages and components.
+    ["We couldn't retrieve the design time component information for component c:settle.", undefined],
+    ["Something went wrong. We couldn't retrieve or load the information on the field: Record.Amount__c.", undefined],
+    [
+      'No COMPONENT named markup://c:settle found : [markup://c:secretPlan]',
+      'No COMPONENT named c:settle found : [c:…] (1 word masked)',
+    ],
+    // Queues, roles and sharing.
+    ["The queue 'Billing_Clerk' does not support the object 'Invoice__c'", undefined],
+    ['Cannot set sharingModel to ReadWrite on a CustomObject with a MasterDetail relationship field', undefined],
+    ['In field: parentRole - no Role named Billing_Clerk found', undefined],
+    // Fields, picklists and record types.
+    ["Must specify either 'required' or 'deleteConstraint'", undefined],
+    ['Picklist value: settle in picklist: Amount__c not found', undefined],
+    ['bad value for restricted picklist field: settle', undefined],
+    ['There is already a Child Relationship named settle on Account.', undefined],
+    ['A business process is required for a record type on this entity.', undefined],
+    [
+      'duplicate value found: DeveloperName duplicates value on record with id: 0Rh000000000001',
+      'duplicate value found: DeveloperName duplicates value on record with id: … (1 word masked)',
+    ],
+    ['invalid cross reference id', undefined],
+    // Apex.
+    ['Invalid loop variable type expected Invoice__c was Account', undefined],
+    ['A non foreign key field cannot be referenced in a path expression: Amount__c', undefined],
+    ['Constructor not defined: [InvoiceService].<Constructor>(String, List<Invoice__c>)', undefined],
+    ['Class InvoiceService must be declared with sharing, without sharing or inherited sharing.', undefined],
+    ['Compiled formula is too big to execute (5,432 characters). Maximum size is 5,000 characters', undefined],
+    // What the file as a whole is wrong in.
+    ['The element type "values" must be terminated by the matching end-tag "</values>".', undefined],
+    [
+      "An object 'InvoiceService' of type ApexClass was named in package.xml, but was not found in zipped directory",
+      undefined,
+    ],
+  ])('keeps its meaning: %s', (said, shown) => {
+    expect(problemText(log, said, words)).toBe(shown ?? said);
+  });
+
+  // More of them, written down from what is known of deploys and not recorded from an org, to see what each comes out
+  // as. The words they showed to be missing are in the list of the step now, and so are the user permissions.
+  it.each([
+    // Flows.
+    ["The version of the flow you're updating is active and can't be overwritten."],
+    ["We can't find an action with the name and action type that you specified."],
+    ['Because the "settle" element isn\'t connected to any other element, it never runs.'],
+    ["Scheduled paths aren't supported when the flow is triggered before the record is saved."],
+    ['The data type of the resource "settle" isn\'t compatible with the field Amount__c.'],
+    // Layouts and Lightning pages.
+    ['Invalid field:Amount__c in related list:Invoice__c.Account'],
+    ['Cannot specify a related list more than once on a layout: Invoice__c.Account'],
+    ["The component 'c:settle' isn't supported on this page type or form factor."],
+    ["The region 'main' doesn't exist in the page template."],
+    ['Each component instance on a Lightning page must have a unique identifier: settle'],
+    // Access, approval processes, queues and roles.
+    ['Unknown user permission: ViewRoles'],
+    ["You can't edit tab settings for Invoice__c, as it's not a valid tab."],
+    ["The approval process is active and its steps can't be reordered or removed."],
+    ['An approval process must have at least one approval step before it can be activated.'],
+    ['A queue must support at least one object.'],
+    ["A role can't report to itself or to one of its subordinates."],
+    ["The sharing rule can't share records with a public group that doesn't exist: Billing_Clerk"],
+    // Fields, picklists and record types.
+    ['Cannot have restricted picklists with more than 1,000 values.'],
+    ['duplicate value found: <unknown> duplicates value on record with id: <unknown>'],
+    ['Cannot change type due to existing data'],
+    ['Cannot delete record type through API'],
+    ['Must specify either cascade delete or restrict delete for required lookup foreign key'],
+    ['Cannot update a field to a Lookup, MasterDetail, or Hierarchy from something else (44:13)'],
+    ['Field Amount__c may not be used in this type of formula'],
+    ["Incorrect parameter type for operator '+'. Expected Number, received Text"],
+    ['Required field is missing: sharingModel'],
+    ["Property 'settle' not valid in version 58.0"],
+    ["The record type 'settle' can't be deactivated because it's the default record type of a profile."],
+    ['Amount__c: value not of required type: settle'],
+    // Apex and Lightning web components.
+    ['Illegal assignment from List<Invoice__c> to List<Account>'],
+    ['Comparison arguments must be compatible types: String, Integer'],
+    ['Initial term of field expression must be a concrete SObject: List<Invoice__c>'],
+    [
+      "sObject type 'Invoice__c' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names.",
+    ],
+    ['Average test coverage across all Apex Classes and Triggers is 0%, at least 75% test coverage is required.'],
+    ['Invalid constructor syntax, name=value pairs can only be used for SObjects: InvoiceService'],
+    ['Static method cannot be referenced from a non static context: void InvoiceService.settle()'],
+    ['Incompatible types since an instance of Account is never an instance of Invoice__c'],
+    ['Final members can only be assigned in their declaration, init blocks, or constructors: settle'],
+    ['Schedulable class has jobs pending or in progress'],
+    ['InvocableMethod methods do not support return type of Invoice__c'],
+    ["Unable to find Apex action class referenced as 'InvoiceService'."],
+    ['Invalid reference Invoice__c.Amount__c of type sobjectField in file settle.js'],
+    // The file or the deploy as a whole.
+    ['Error parsing file: Content is not allowed in prolog.'],
+    ['Not in package.xml'],
+    ["Entity of type 'ApexClass' named 'InvoiceService' cannot be found"],
+  ])('comes out as it is: %s', (said) => {
+    expect(problemText(log, said, words)).toBe(said);
+  });
+
+  it.each([
+    // A name that no file of the app holds is masked, and the rest says what is wrong with it.
+    [
+      "Unknown type name 'Flwo' specified in package.xml",
+      "Unknown type name '…' specified in package.xml (1 word masked)",
+    ],
+    [
+      "Didn't understand relationship 'Invoices__r' in FROM part of query call.",
+      "Didn't understand relationship '…' in FROM part of query call. (1 word masked)",
+    ],
+    ['Unknown function isblnk. Check spelling.', 'Unknown function …. Check spelling. (1 word masked)'],
+    [
+      'Cannot create a new component with the namespace: zeta. Only components in the same namespace as the organization can be created through the API',
+      'Cannot create a new component with the namespace: …. Only components in the same namespace as the organization can be created through the API (1 word masked)',
+    ],
+    // An id, the name of a host and the name of a user, whatever they are made of.
+    [
+      'An unexpected error occurred. Please include this ErrorId if you contact support: 1463289453-84163 (1549127834)',
+      'An unexpected error occurred. Please include this ErrorId if you contact support: … (…) (2 words masked)',
+    ],
+    [
+      'The formula references fields across 16 relationships while only 15 are allowed. Please contact support at salesforce.com for more assistance.',
+      'The formula references fields across 16 relationships while only 15 are allowed. Please contact support at … for more assistance. (1 word masked)',
+    ],
+    [
+      'In field: integrationUser - no User named integration.user@billing-fixture.invalid found',
+      'In field: integrationUser - no User named … found (1 word masked)',
+    ],
+    // An annotation of Apex and a decorator of a Lightning web component hold an @ as the name of a user does, and the
+    // code of a problem of such a component is a word of no list.
+    [
+      'Only one parameter is supported on methods with @InvocableMethod annotation',
+      'Only one parameter is supported on methods with … annotation (1 word masked)',
+    ],
+    [
+      'LWC1093: @api get settle and @api set settle detected in class declaration. Only one of the two needs to be decorated with @api.',
+      '…: … get settle and … set settle detected in class declaration. Only one of the two needs to be decorated with …. (4 words masked)',
+    ],
+  ])('loses only what the rules mask: %s', (said, shown) => {
+    expect(problemText(log, said, words)).toBe(shown);
+  });
+
+  it('is shown in more words than a step of the test org shows', () => {
+    // The list of this step is its own. The others keep the short one.
+    expect(everydayWords('The filter logic references an undefined filter: 1 AND 2')).toBe(
+      'The … references an undefined … AND …',
+    );
   });
 
   it('says so where the words that may be shown make one that this log must not print', () => {
@@ -430,6 +609,14 @@ describe('the step "process app"', () => {
         fileName: 'objects/Secret_Plan__c.object',
         problem: `The user ${SCRATCH_USER} may not read Amount__c at ${scratch.url} (${SCRATCH_ID})`,
       },
+      // Words that no file of the app holds: of the list of this step, of the declarations of the Metadata API and of
+      // the standard objects.
+      {
+        type: 'Flow',
+        fullName: 'Invoice_Recalculate',
+        fileName: 'flows/Invoice_Recalculate.flow',
+        problem: "The subset of ProcessInstanceWorkitem isn't a FlowComparisonOperator",
+      },
     );
     const { orgs, asked } = standIns();
     const { log, text } = collected();
@@ -440,12 +627,14 @@ describe('the step "process app"', () => {
     expect(first, text()).toBeGreaterThan(-1);
     expect(lines.slice(first + 1)).toEqual([
       'The deploy of the reference app ended as Failed after N seconds.',
-      'Components of the reference app: 177. Salesforce counted 96, deployed 0 and found errors in 2.',
-      expect.stringMatching(/^2 problems of components\. .* … stands for a word that is masked: /),
+      'Components of the reference app: 177. Salesforce counted 96, deployed 0 and found errors in 3.',
+      expect.stringMatching(/^3 problems of components\. .* … stands for a word that is masked: /),
       '1. ApexClass InvoiceService, file classes/InvoiceService.cls, line 3, column 5',
       '   Problem: Variable does not exist: Invoice__c.… (1 word masked)',
       '2. CustomField Invoice__c.… (1 word masked) (not a component of the reference app)',
       '   Problem: The user … may not read Amount__c at … (…) (3 words masked)',
+      '3. Flow Invoice_Recalculate, file flows/Invoice_Recalculate.flow',
+      "   Problem: The subset of ProcessInstanceWorkitem isn't a FlowComparisonOperator",
       'After N s: the scratch org is deleted.',
       'This run counts as one failed deploy of the app (decision record 0245, point 5).',
     ]);
@@ -473,7 +662,7 @@ describe('the step "process app"', () => {
     expect(text()).toContain('::error::The scratch org was created, and Salesforce refused the reference app.');
     expect(text()).toContain('Code of Salesforce for the deploy as a whole: LIMIT_EXCEEDED');
     expect(text()).toContain(
-      'What Salesforce says of the deploy as a whole: …: The org … has too many files (2 words masked)',
+      'What Salesforce says of the deploy as a whole: LIMIT_EXCEEDED: The org … has too many files (1 word masked)',
     );
     expect(text()).toContain('0 problems of components.');
     expect(text()).toContain('This run counts as one failed deploy of the app');

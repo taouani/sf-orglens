@@ -1,6 +1,7 @@
 /**
  * The types of the Metadata API as `@salesforce/types` declares them, in the version the pinned Salesforce library
- * brings: the tests hold the lists of names that the engine keeps against them.
+ * brings: the tests hold the lists of names that the engine keeps against them, and the step "process app" of the
+ * live-org workflow shows these names in a problem of a deploy.
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,6 +25,18 @@ export function elementsOf(type: string): readonly LibraryElement[] {
   return [
     ...bases.split('&').flatMap((base) => (['', type].includes(base.trim()) ? [] : elementsOf(base.trim()))),
     ...[...block.matchAll(/^ {4}(\w+)\??: (.+);$/gm)].map(([, name = '', of = '']) => ({ name, type: of })),
+  ];
+}
+
+/**
+ * Every name the library declares: of the types, of their elements, of the enums, and the values of the enums from four
+ * letters on. A shorter value is mostly the code of a country, a language or a currency, such as `CO`.
+ */
+export function declaredNames(): string[] {
+  return [
+    ...[...declared.matchAll(/^export type (\w+)/gm)].map(([, name = '']) => name),
+    ...[...declared.matchAll(/^ {4}(\w+)\??: /gm)].map(([, name = '']) => name),
+    ...[...declared.matchAll(/'(\w{4,})'/g)].map(([, value = '']) => value),
   ];
 }
 

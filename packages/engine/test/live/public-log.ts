@@ -30,9 +30,13 @@
  * - in the step "process app", names of the components and of the files of
  *   the reference app of the trial of process discovery, which is invented
  *   and public, and what Salesforce says of its deploy, with every word
- *   masked that is neither an everyday word of the list here nor a word of
- *   the metadata of Salesforce nor one of the files and paths of the app
- *   (`maskedText` here, `deploy-process-app.ts`, decision record 0246).
+ *   masked that is neither an everyday word of the list here nor one of
+ *   the words the step hands in: its own list of the words of the problems
+ *   of a deploy (`deploy-words.ts`), the words of the metadata of
+ *   Salesforce and those of the files and paths of the app. What has the
+ *   form of an address, of the name of a user or of an id written in
+ *   groups is masked whatever its words are (`maskedText` here,
+ *   `deploy-process-app.ts`, decision record 0246).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
