@@ -56,6 +56,8 @@ export interface FileField {
   readonly label: string | null;
   readonly type: string | null;
   readonly required: boolean;
+  /** Whether a rule says when the field is shown. The rule itself is not read. */
+  readonly conditional: boolean;
   /** The field of a record it is bound to, with the variable that holds the record: `varInvoice.Due_Date__c`. */
   readonly bound: string | null;
   /** The component of the screen, such as `c:invoiceSummary`. */
@@ -361,6 +363,7 @@ function fieldsIn(screen: Part): FileField[] {
       label: plain(field.written('fieldText')),
       type: field.text('fieldType'),
       required: field.flag('isRequired') === true,
+      conditional: field.element.children.some(({ local }) => local === 'visibilityRule'),
       bound: field.text('objectFieldReference'),
       component: field.text('extensionName'),
       choices: field.texts('choiceReferences'),

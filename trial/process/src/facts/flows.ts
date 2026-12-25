@@ -42,7 +42,7 @@ import type { NotRead } from './part.ts';
 import { distinct, EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from './values.ts';
 
 /** A field of a screen, with the fields of records it fills. */
-interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line'> {
+interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line' | 'conditional'> {
   /** The fields of records it is bound to, or whose value it gives. */
   readonly fills: readonly ComponentKey[];
 }
@@ -286,6 +286,9 @@ class Walk {
   readonly #set: ReadonlySet<string>;
   /** The formulas and variables that are being looked up, so that one that names itself comes to an end. */
   readonly #open = new Set<string>();
+  readonly #answers = new WeakMap<Held, Map<string, unknown>>();
+  /** How often a formula or a variable was met that is being looked up already. */
+  #cuts = 0;
   /** Whether the flow runs before the record is stored, so that what it sets in the record is no save of its own. */
   readonly #beforeSave: boolean;
   readonly notRead: NotRead[] = [];
@@ -337,7 +340,11 @@ class Walk {
     if (field !== undefined) {
       // A user chooses one of the choices, or none, and types what he likes into any other field.
       const chosen = path === '' ? field.choices.flatMap((choice) => this.#fixed(choice, held)) : [];
-      const given = chosen.length === 0 ? [notKnown(name)] : field.required ? chosen : [...chosen, EMPTY];
+      // A field that takes several choices gives them as one text, `A;B`.
+      const several = /^MultiSelect/i.test(field.type ?? '') && chosen.length > 1 ? [notKnown(name)] : [];
+      // A field that is required stays empty all the same where a rule of the screen does not show it.
+      const none = field.required && !field.conditional ? [] : [EMPTY];
+      const given = chosen.length === 0 ? [notKnown(name)] : [...chosen, ...several, ...none];
       return distinct(given).map((one) => ({ ...one, asked: field.name }));
     }
     if (path !== '') {
@@ -349,7 +356,25 @@ class Walk {
     if (constant !== undefined) return this.resolve(constant, held);
     const formula = this.#file.formulas.get(folded);
     if (formula === undefined) return [notKnown(name)];
-    return this.#once(folded, () => valuesOfFormula(formula, this.#names(held)))?.slice() ?? [notKnown(name)];
+    const values = this.#cached(held, `values of ${folded}`, () =>
+      this.#once(folded, () => valuesOfFormula(formula, this.#names(held))),
+    );
+    return values?.slice() ?? [notKnown(name)];
+  }
+
+  /**
+   * What a formula gives where the resources hold what they hold in `held`, worked out once: formulas that name each
+   * other several times would be read again for every name otherwise. An answer that was cut short because a formula
+   * names itself is not kept.
+   */
+  #cached<T>(held: Held, name: string, work: () => T): T {
+    const known = this.#answers.get(held) ?? new Map<string, unknown>();
+    this.#answers.set(held, known);
+    if (known.has(name)) return known.get(name) as T;
+    const cuts = this.#cuts;
+    const answer = work();
+    if (cuts === this.#cuts) known.set(name, answer);
+    return answer;
   }
 
   /**
@@ -472,7 +497,10 @@ class Walk {
   }
 
   #once<T>(name: string, work: () => T): T | null {
-    if (this.#open.has(name)) return null;
+    if (this.#open.has(name)) {
+      this.#cuts += 1;
+      return null;
+    }
     this.#open.add(name);
     try {
       return work();
@@ -489,11 +517,33 @@ class Walk {
     };
   }
 
-  /** The condition that a formula of the flow says. `null` for a name that is no formula. */
+  /** The condition that a formula of the flow says, or an outcome of a decision. `null` for a name that is neither. */
   #conditionNamed(name: string, held: Held): Condition | null {
-    const formula = this.#file.formulas.get(foldName(name));
-    if (formula === undefined) return null;
-    return this.#once(foldName(name), () => conditionOfFormula(formula, this.#names(held))) ?? open(name);
+    const folded = foldName(name);
+    const formula = this.#file.formulas.get(folded);
+    if (formula === undefined) return this.#outcomeNamed(name, held);
+    const condition = this.#cached(held, `condition of ${folded}`, () =>
+      this.#once(folded, () => conditionOfFormula(formula, this.#names(held))),
+    );
+    return condition ?? open(name);
+  }
+
+  /**
+   * The condition under which a decision takes the outcome of a name: its own, and none of those before it. Process
+   * Builder asks so whether a field has changed, with a decision of its own whose outcome the next one compares with
+   * `true`.
+   */
+  #outcomeNamed(name: string, held: Held): Condition | null {
+    const folded = foldName(name);
+    for (const { group, rules } of this.#file.steps) {
+      const index = group === 'decisions' ? rules.findIndex((rule) => foldName(rule.name ?? '') === folded) : -1;
+      const [rule, before] = [rules[index], rules.slice(0, Math.max(index, 0))];
+      if (rule === undefined) continue;
+      const taken = (): Condition =>
+        all([...before.map((one) => not(this.conditionOfRule(one, held))), this.conditionOfRule(rule, held)]);
+      return this.#once(`outcome ${folded}`, taken) ?? open(name);
+    }
+    return null;
   }
 
   resolve(value: Written, held: Held): Value[] {
@@ -600,6 +650,8 @@ class Walk {
     for (const { to, operator, value } of step.settings) {
       const target = foldName(to);
       const from = value.is === 'reference' ? foldName(value.text) : '';
+      // What a formula gave before the step set something is no answer any more.
+      this.#answers.delete(held);
       const values = this.resolve(value, held);
       if (operator === 'Assign') {
         if (!to.includes('.')) copyRecord(held, from, target, false);
@@ -611,6 +663,7 @@ class Walk {
         held.set(target, [notKnown(to)]);
       }
     }
+    this.#answers.delete(held);
     return held;
   }
 

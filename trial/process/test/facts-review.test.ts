@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ComponentKey } from '../../../packages/engine/src/core/keys.ts';
 import { linksFrom } from '../src/facts/facts.ts';
 import type { FlowFacts } from '../src/facts/flows.ts';
+import { conditionText } from '../src/facts/conditions.ts';
 import { linksOfSubmit } from '../src/facts/links.ts';
 import {
   decide,
@@ -231,6 +232,120 @@ const FILES: Record<string, string> = {
     variables: variable('New_Dispute'),
   }),
 
+  // A process of Process Builder asks whether a field has changed with a decision of its own.
+  'flows/Dispute_Watch.flow-meta.xml': xml('Flow', {
+    label: 'Dispute watch',
+    processType: 'Workflow',
+    status: 'Active',
+    startElementReference: 'Prior_Check',
+    processMetadataValues: [
+      { name: 'ObjectType', value: text(OBJECT) },
+      { name: 'ObjectVariable', value: named('myVariable_current') },
+      { name: 'OldObjectVariable', value: named('myVariable_old') },
+      { name: 'TriggerType', value: text('onAllChanges') },
+    ],
+    decisions: [
+      {
+        name: 'Prior_Check',
+        label: 'Prior check',
+        defaultConnector: to('Which_Way'),
+        rules: {
+          name: 'Newly_Other',
+          conditionLogic: 'and',
+          conditions: {
+            leftValueReference: `myVariable_current.${STATUS}`,
+            operator: 'NotEqualTo',
+            rightValue: named(`myVariable_old.${STATUS}`),
+          },
+          connector: to('Which_Way'),
+          label: 'Newly other',
+        },
+      },
+      {
+        name: 'Which_Way',
+        label: 'Which way',
+        rules: {
+          name: 'Add_First',
+          conditionLogic: 'and',
+          conditions: [
+            { leftValueReference: 'Newly_Other', operator: 'EqualTo', rightValue: { booleanValue: true } },
+            { leftValueReference: `myVariable_current.${STATUS}`, operator: 'EqualTo', rightValue: text('Upheld') },
+          ],
+          connector: to('Set_Kind'),
+          label: 'Add first',
+        },
+      },
+    ],
+    recordUpdates: step('Set_Kind', null, {
+      inputReference: 'myVariable_current',
+      inputAssignments: sets(KIND, 'Hardship'),
+    }),
+    variables: [variable('myVariable_current', { isInput: true }), variable('myVariable_old', { isInput: true })],
+  }),
+
+  // A screen with a field that takes several choices, and a required one that a rule can hide.
+  'flows/Open_Typed.flow-meta.xml': xml('Flow', {
+    label: 'Open typed',
+    processType: 'Flow',
+    status: 'Active',
+    start: { connector: to('Which_Way') },
+    choices: ['Goodwill', 'Hardship', 'Lodged'].map((name) => ({
+      name,
+      choiceText: name,
+      dataType: 'String',
+      value: text(name),
+    })),
+    screens: step('Which_Way', 'Open_It', {
+      fields: [
+        {
+          name: 'Typed_Kind',
+          choiceReferences: ['Goodwill', 'Hardship'],
+          dataType: 'String',
+          fieldText: 'Kind',
+          fieldType: 'MultiSelectCheckboxes',
+          isRequired: true,
+        },
+        {
+          name: 'Typed_Status',
+          choiceReferences: 'Lodged',
+          dataType: 'String',
+          fieldText: 'Status',
+          fieldType: 'DropdownBox',
+          isRequired: true,
+          visibilityRule: {
+            conditionLogic: 'and',
+            conditions: {
+              leftValueReference: 'Typed_Kind',
+              operator: 'EqualTo',
+              rightValue: text('Goodwill'),
+            },
+          },
+        },
+      ],
+    }),
+    recordCreates: step('Open_It', null, {
+      object: OBJECT,
+      inputAssignments: [sets(KIND, named('Typed_Kind')), sets(STATUS, named('Typed_Status'))],
+    }),
+  }),
+
+  // Formulas that name each other twice, in a chain.
+  'flows/Kind_Rule.flow-meta.xml': flowOf('Open_It', {
+    formulas: Array.from({ length: 16 }, (_, index) => {
+      const before = `{!Kind_Default${String(index - 1)}}`;
+      return {
+        name: `Kind_Default${String(index)}`,
+        dataType: 'String',
+        expression:
+          index === 0 ? '"Goodwill"' : `BLANKVALUE(${before}, BLANKVALUE(${before}, BLANKVALUE(${before}, ${before})))`,
+      };
+    }),
+    recordCreates: step('Open_It', null, {
+      object: OBJECT,
+      inputAssignments: sets(KIND, named('Kind_Default15')),
+    }),
+  }),
+
   // A list that gets a record on one of two ways, and one more after they meet.
   ...Object.fromEntries(
     (
@@ -417,6 +532,35 @@ describe('what a flow saved in a record it found or created', () => {
         ?.before.get('dispute_status__c');
     expect(before('set_kind')).toEqual(['Upheld']);
     expect(before('after_fault')).toEqual(['Lodged']);
+  });
+});
+
+describe('what a flow reads of its own resources', () => {
+  const written = (name: string, path: string): unknown[] | undefined =>
+    flow(name)
+      .effects.flatMap(({ fields }) => fields)
+      .find((one) => one.path === path)
+      ?.values.map((one) => (one.is === 'literal' ? one.text : one.is));
+
+  it('follows the name of an outcome of a decision that is compared with true', () => {
+    const { listener } = flow('Dispute_Watch');
+    expect(listener !== null && conditionText(listener.condition)).toBe(
+      `myVariable_current.${STATUS} NotEqualTo myVariable_old.${STATUS} AND ` +
+        `myVariable_current.${STATUS} EqualTo Upheld`,
+    );
+    // An update that leaves the status as it was does not set the process off, and one that changes it does.
+    expect(only(setsOff('Find_Then_Kind', 'Set_Kind'), ['dispute_watch'])).toEqual({});
+    expect(only(setsOff('Find_And_Move', 'Move_It'), ['dispute_watch'])).toEqual({ dispute_watch: 'confirmed' });
+  });
+
+  it('takes several choices of one field for a text of its own, and a field a rule can hide for one that can be empty', () => {
+    expect(written('Open_Typed', KIND)).toEqual(['Goodwill', 'Hardship', 'not-known']);
+    expect(written('Open_Typed', STATUS)).toEqual(['Lodged', 'empty']);
+  });
+
+  it('reads formulas that name each other once for each state', () => {
+    // Each of the 16 names the one before it four times, which is a thousand million readings without a memory.
+    expect(written('Kind_Rule', KIND)).toEqual(['Goodwill']);
   });
 });
 
