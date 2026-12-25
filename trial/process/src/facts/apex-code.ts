@@ -64,6 +64,14 @@ export interface HandedOn {
   readonly at: Pos;
 }
 
+/**
+ * What a record that a call gives back goes by where no variable holds it. It sorts behind the name of any variable, so
+ * that one that does hold it gives the name.
+ */
+const givenBackAt = (at: At): Origin => `@~${at}`;
+/** Whether some names of `Spot.on` say which records are meant. What a call gives back can be any. */
+export const saysWhich = (names: readonly string[]): boolean => names.some((one) => !one.startsWith('~'));
+
 /** A record that the code submits for approval, as far as the member says it. */
 interface SubmitInCode {
   readonly at: Pos;
@@ -93,6 +101,10 @@ export interface MemberCode {
   readonly saves: ReadonlyMap<At, SavedInCode>;
   /** The records it hands to a call, by the place of the name that is called: the names of `Spot.on`. */
   readonly handed: ReadonlyMap<At, readonly string[]>;
+  /** What the records that a call gives back are known by here, by the same place. */
+  readonly got: ReadonlyMap<At, readonly string[]>;
+  /** The records it gives back itself. */
+  readonly gives: readonly string[];
   /** The classes of `Some_Class.class`, as written. Such a class is handed to something that makes an instance of it. */
   readonly named: readonly string[];
   /** What it saves with `save()` of a standard controller, which stores the record of the page. */
@@ -177,6 +189,8 @@ class MemberReader {
   readonly sets = new Map<At, SetField>();
   readonly saves = new Map<At, SavedInCode>();
   readonly handed = new Map<At, readonly string[]>();
+  readonly got = new Map<At, readonly string[]>();
+  gives: readonly string[] = [];
   readonly caught = new Set<At>();
   readonly named: string[] = [];
   readonly savesOfPage: (Spot & { action: string; at: Pos })[] = [];
@@ -197,6 +211,7 @@ class MemberReader {
   readonly #setLater: { at: At; value: Expr; of: readonly Origin[]; order: number; branch: readonly string[] }[] = [];
   readonly #savedLater: { at: At; of: readonly Origin[]; order: number; branch: readonly string[] }[] = [];
   readonly #handedLater: { at: At; of: readonly Origin[] }[] = [];
+  readonly #returned: Origin[] = [];
   readonly #requests: Pos[] = [];
   readonly #submitted: Expr[] = [];
   readonly #processes: Expr[] = [];
@@ -231,7 +246,11 @@ class MemberReader {
     }
     for (const { at, of, order, branch } of this.#savedLater)
       this.saves.set(at, { records: [...this.#resolved(of)].sort(), on: onOf(of), order, branch });
-    for (const { at, of } of this.#handedLater) this.handed.set(at, onOf(of));
+    for (const { at, of } of this.#handedLater) {
+      this.handed.set(at, onOf(of));
+      this.got.set(at, onOf([givenBackAt(at)]));
+    }
+    this.gives = onOf(this.#returned);
     return { submits: this.#submits() };
   }
 
@@ -269,10 +288,11 @@ class MemberReader {
         if (isNamed(target, 'database')) return /^(query|getquerylocator)/.test(called) ? ['stored'] : ['open'];
         if (called === 'newsobject') return [args.length > 0 ? 'stored' : 'made'];
         const held = target === undefined ? [] : this.#originsOf(target);
-        if (held.includes('trigger') || GIVES_WHAT_IT_HOLDS.has(called)) return held.length > 0 ? held : ['open'];
+        if (held.includes('trigger') || GIVES_WHAT_IT_HOLDS.has(called))
+          return held.length > 0 ? held : [givenBackAt(atOf(name.at))];
         // A copy of a record is a new one unless it keeps the id. A copy of a list holds the same records.
         const isCopy = called === 'clone' || called === 'deepclone';
-        if (!isCopy || target === undefined) return ['open'];
+        if (!isCopy || target === undefined) return [givenBackAt(atOf(name.at))];
         const type = target.kind === 'name' ? this.#types.get(foldName(target.name.text)) : undefined;
         return isTrue(args[0]) || (called === 'clone' && type !== undefined && isCollection(type)) ? held : ['made'];
       }
@@ -410,8 +430,11 @@ class MemberReader {
           this.#declare(name.text, stmt.type, init);
         }
         return;
-      case 'expr':
       case 'return':
+        this.expr(stmt.expr);
+        this.#returned.push(...this.#originsOf(stmt.expr));
+        return;
+      case 'expr':
       case 'throw':
         this.expr(stmt.expr);
         return;
@@ -701,7 +724,21 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
     ): void => {
       const found = new MemberReader(outer, subs.at(-2)?.name ?? name);
       const { submits } = found.read({ params, bodies });
-      const { sets, saves, handed, savesOfPage, caught, named, flows, flowsNotNamed, handsOn, byName, answers } = found;
+      const {
+        sets,
+        saves,
+        handed,
+        got,
+        gives,
+        savesOfPage,
+        caught,
+        named,
+        flows,
+        flowsNotNamed,
+        handsOn,
+        byName,
+        answers,
+      } = found;
       const { annotations, modifiers } = declared;
       const called = syntax.kind === 'method' && !syntax.member.ctor ? foldName(syntax.member.name.text) : '';
       members.set(key, {
@@ -713,6 +750,8 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
         sets,
         saves,
         handed,
+        got,
+        gives,
         savesOfPage,
         caught,
         named,

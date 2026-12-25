@@ -53,6 +53,8 @@ export interface Call {
   readonly runsFor?: readonly ComponentKey[];
   /** The records it is handed, by the names of `Spot.on`. Left out where the code was not read. */
   readonly hands?: readonly string[];
+  /** What the records it gets back are known by there. */
+  readonly gets?: readonly string[];
 }
 
 /** A field that Apex sets, with what the code says of the record and of the value. */
@@ -118,6 +120,8 @@ export interface ApexMember {
   /** The variables and properties of classes that it reads or sets. */
   readonly uses: readonly ComponentKey[];
   /** What it saves through the standard controller of the page it runs for: `save`, `quicksave` or `delete`. */
+  /** The records it gives back to its caller, by the names of `Spot.on`. */
+  readonly gives: readonly string[];
   readonly savesOfPage: readonly { readonly action: string; readonly place: Place; readonly spot: Spot }[];
 }
 
@@ -502,10 +506,11 @@ export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
         );
         const said = code.members.get(key);
         const callsHere = calls.map(({ call, at }): Call => {
-          const hands = said?.handed.get(at);
+          const [hands, gets] = [said?.handed.get(at), said?.got.get(at)];
           const beside = calls.flatMap((other) => (other.at === at && other.call !== call ? [other.call.to] : []));
           const only = runsFor(call.to, beside);
-          return { ...call, ...(hands === undefined ? {} : { hands }), ...(only === null ? {} : { runsFor: only }) };
+          const passed = { ...(hands === undefined ? {} : { hands }), ...(gets === undefined ? {} : { gets }) };
+          return { ...call, ...passed, ...(only === null ? {} : { runsFor: only }) };
         });
         const path = codeOf(components.get(key.split('#')[0] as ComponentKey)?.path ?? '');
         const placeAt = (line: number): Place => ({ component: key, path, line });
@@ -545,6 +550,7 @@ export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
             submits,
             flows,
             handsOn,
+            gives: said?.gives ?? [],
             named: [...new Set([...named, ...(said?.named ?? []).flatMap((one) => classOf(one, key) ?? [])])].sort(),
             byName: (said?.byName ?? []).length > 0,
             uses: [...uses].sort(),

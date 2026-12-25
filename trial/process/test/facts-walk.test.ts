@@ -260,6 +260,16 @@ const FIELDS: Record<string, string> = {
         WaiverRules.waive(one);
         update one;`,
   ),
+  // A method makes the record, a second one hands it on, and the caller saves it.
+  ...cls(
+    'WaiverField',
+    `public class WaiverField {
+    public static Waiver__c make() { Waiver__c one = new Waiver__c(); one.Waiver_Stage__c = 'Lodged'; return one; }
+    public static Waiver__c again() { return make(); }
+}`,
+  ),
+  ...start('WaiverOpenJob', '        Waiver__c other = WaiverField.again();\n        insert other;'),
+  ...start('WaiverCloseJob', '        insert WaiverField.make();'),
   ...start(
     'WaiverPairs',
     `        Map<Id, Waiver__c> known = new Map<Id, Waiver__c>([SELECT Id FROM Waiver__c]);
@@ -449,6 +459,11 @@ describe('the save that a field goes with', () => {
   it('holds what a helper sets on the record beside what the member sets itself, and both of two records', () => {
     expect(saves('WaiverHelped')).toEqual(['waiver__c update: Step_Answer__c=note, Waiver_Stage__c=Waived']);
     expect(saves('WaiverPairs')).toEqual(['waiver__c update: Step_Answer__c=note, Waiver_Stage__c=Upheld']);
+  });
+
+  it('holds what the method that makes the record sets on it', () => {
+    for (const name of ['WaiverOpenJob', 'WaiverCloseJob'])
+      expect([name, saves(name)]).toEqual([name, ['waiver__c create: Waiver_Stage__c=Lodged']]);
   });
 
   it('is the next one of the record in the member, and none after the last one', () => {

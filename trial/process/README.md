@@ -295,8 +295,8 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   it goes with the next save of its record, by the place in the code and not by the order of work, which nobody reads,
   and with one save on each way of an `if`. A value set after the last save of its record is in no save. Else the save
   is that of the same variable of the class, then the nearest one in what the member calls, then in the members that
-  lead to it. Where the code shows the record on its way there, through arguments, the field is as sure as the save, and
-  else it is `possible` (`FieldWrite.tier`). A field that finds no save this way goes with any save of its object, so
+  lead to it. Where the code shows the record on its way there, as an argument or as what a call gives back, the field is
+  as sure as the save, and else it is `possible` (`FieldWrite.tier`). A field that finds no save this way goes with any save of its object, so
   that it is not lost. The two parts of a walk, what runs at once and what runs later, are dealt out apart.
 - **How a record came about** decides too. A new one is only created and a stored one only updated. One that is given an
   `Id` is stored, and a list is of the records it is made from. A statement that stores records of no known object, as a

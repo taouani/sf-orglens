@@ -9,14 +9,21 @@
  */
 import { parentKey, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ApexEffect, ApexWrite } from './apex.ts';
+import { saysWhich } from './apex-code.ts';
 import { weakest, type RecordEvent } from './model.ts';
 
 /** A member as one part of a walk runs it: at once, or in a job that runs later. */
 export interface Node {
   readonly member: ComponentKey;
   readonly later: boolean;
-  /** What it goes on to in the same part, with the records it hands over where the code says it (`Spot.on`). */
-  readonly next: readonly { readonly to: Node; readonly hands: readonly string[] | null }[];
+  /** The records it gives back, as `Spot.on` has them. */
+  readonly gives: readonly string[];
+  /** What it goes on to in the same part, with the records it hands over and those it gets back. */
+  readonly next: readonly {
+    readonly to: Node;
+    readonly hands: readonly string[];
+    readonly gets: readonly string[];
+  }[];
 }
 
 export interface SetIn {
@@ -74,7 +81,7 @@ const namesIn = ({ effect }: SaveIn): readonly string[] => effect.spot?.on ?? []
 /** Whether records that come from outside the member can be among those a save stores. */
 const isOpen = (save: SaveIn): boolean =>
   save.effect.records.length === 0 ||
-  namesIn(save).length === 0 ||
+  !saysWhich(namesIn(save)) ||
   namesIn(save).some(isOfClass) ||
   save.effect.records.some((one) => one !== 'made' && one !== 'stored');
 
@@ -169,8 +176,7 @@ export function dealOut(
     const isLeft = own.some(({ effect }) => (effect.spot?.order ?? 0) < (write.spot?.order ?? 0));
     const unclear = here.filter(
       (one) =>
-        (on.length === 0 || namesIn(one).length === 0) &&
-        (write.spot === null || effectComesAfter(one, write.spot.order)),
+        !(saysWhich(on) && saysWhich(namesIn(one))) && (write.spot === null || effectComesAfter(one, write.spot.order)),
     );
     if (!isLeft && take(fitting(write, unclear), true)) continue;
     // A variable of the class is the same one in all its members.
@@ -198,7 +204,7 @@ export function dealOut(
     object: ComponentKey | null,
     take: (some: readonly SaveIn[], isSure: boolean) => boolean,
   ): boolean {
-    /** The names of the records that a member on the way out hands towards the one that sets the field. */
+    /** What the record goes by in each member on the way out: it is handed towards the one that sets the field, or back. */
     const names = new Map<Node, readonly string[]>([[node, write.spot?.on ?? []]]);
     const isGiven = write.record === 'given' || write.record === 'open';
     const below = [...new Set([object, null])].map((one) => nearestTo(one, write));
@@ -206,14 +212,14 @@ export function dealOut(
       const sure: SaveIn[] = [];
       const maybe: SaveIn[] = [];
       for (const at of level) {
-        const known = at === node || isGiven ? (names.get(at) ?? []) : [];
+        const known = names.get(at) ?? [];
         for (const one of at === node ? [] : (byNode.get(at) ?? [])) {
           if (one.effect.object !== object && one.effect.object !== null) continue;
           if (shares(namesIn(one), known)) sure.push(one);
-          else if (namesIn(one).length === 0 || one.effect.records.includes('open')) maybe.push(one);
+          else if (!saysWhich(namesIn(one)) || one.effect.records.includes('open')) maybe.push(one);
         }
         for (const { to, hands } of at.next) {
-          const into = hands !== null && shares(hands, known) ? sure : maybe;
+          const into = shares(hands, known) ? sure : maybe;
           for (const nearest of below)
             for (const one of nearest.get(to) ?? []) if (one.node !== node && one.node !== at) into.push(one);
         }
@@ -222,11 +228,12 @@ export function dealOut(
       const inLevel = new Set(level);
       const out = new Set(level.flatMap((at) => [...(callers.get(at) ?? [])]).filter((one) => !names.has(one)));
       for (const caller of out) {
-        // It hands the record to the member itself, or to the constructor of the class that keeps it.
-        const hands = caller.next.flatMap(({ to, hands: handed }) =>
-          inLevel.has(to) || ofOneClass(to, node) ? (handed ?? []) : [],
-        );
-        names.set(caller, [...new Set(hands)]);
+        const passed = caller.next.flatMap(({ to, hands, gets }) => {
+          // It hands the record to the member itself, or to the constructor of the class that keeps it.
+          const handed = isGiven && (inLevel.has(to) || ofOneClass(to, node)) ? hands : [];
+          return shares(names.get(to) ?? [], to.gives) ? [...handed, ...gets] : handed;
+        });
+        names.set(caller, [...new Set(passed)]);
       }
       level = [...out];
     }

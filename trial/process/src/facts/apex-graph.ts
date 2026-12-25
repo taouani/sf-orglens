@@ -127,7 +127,7 @@ export function startsOf({ triggers, callers, classes, declared, screens }: Apex
 const ownerOf = (field: ComponentKey): ComponentKey | null => keyOf('CustomObject', nameIn(field).split('.')[0] ?? '');
 /** A member on the way, as the walk builds it. */
 interface OpenNode extends Node, Reached {
-  readonly next: { readonly to: Node; readonly hands: readonly string[] | null }[];
+  readonly next: Node['next'][number][];
 }
 
 const REACHES = new WeakMap<ApexFacts, Map<string, ApexReach>>();
@@ -182,18 +182,25 @@ function membersFrom(
     by: ConfidenceTier,
     from: OpenNode | null,
     isLater = false,
-    hands: readonly string[] | null = null,
+    { hands = [], gets = [] }: Pick<Call, 'hands' | 'gets'> = {},
   ): OpenNode => {
     const later = isLater || from?.later === true;
     const name = `${later ? 'later' : 'now'} ${member}`;
     let node = nodes.get(name);
     if (node === undefined) {
-      node = { member, tier: weakest(from?.tier ?? 'probable', by), later, from: from?.member ?? null, next: [] };
+      node = {
+        member,
+        tier: weakest(from?.tier ?? 'probable', by),
+        later,
+        from: from?.member ?? null,
+        gives: members.get(member)?.gives ?? [],
+        next: [],
+      };
       nodes.set(name, node);
       queue.push(node);
     }
     // What a job does later is no part of the save that came before it.
-    if (from?.later === later) from.next.push({ to: node, hands });
+    if (from?.later === later) from.next.push({ to: node, hands, gets });
     return node;
   };
   /** The start values and the initialisers of a class run once something of it does. */
@@ -249,7 +256,7 @@ function membersFrom(
       for (const call of said?.calls ?? []) {
         // A constructor makes an instance of its class, and so does `new` of a class that declares none.
         if (call.via === 'new') make(/[#/]ctor:/.test(call.to) ? (parentKey(call.to) ?? call.to) : call.to, node);
-        if (call.runsFor === undefined) enter(call.to, call.tier, node, false, call.hands ?? null);
+        if (call.runsFor === undefined) enter(call.to, call.tier, node, false, call);
         else waiting.add({ node, call, runsFor: call.runsFor });
       }
       for (const { to } of said?.handsOn ?? []) {
@@ -266,7 +273,7 @@ function membersFrom(
     for (const one of waiting) {
       if (!one.runsFor.some((each) => made.has(each))) continue;
       waiting.delete(one);
-      enter(one.call.to, one.call.tier, one.node, false, one.call.hands ?? null);
+      enter(one.call.to, one.call.tier, one.node, false, one.call);
     }
     if (queue.length === 0) break;
   }
