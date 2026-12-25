@@ -24,7 +24,9 @@ These rules come from the maintainer and apply to every phase.
    gets a record in `docs/adr/`.
 6. **Scope follows the plan.** No feature from a later phase is started early. No rider (automation order,
    integration map, security audit) and no language-model feature starts before the correctness gate has passed.
-   A command is added to the CLI only once it does something: no stubs.
+   A command is added to the CLI only once it does something: no stubs. One trial runs beside the gate, by the
+   maintainer's choice: the trial of process discovery, throwaway code in `trial/process` that changes nothing in the
+   engine and ships nothing (`docs/plans/process-trial.md`, decision record 0244).
 
 ## Data rules
 
@@ -72,14 +74,17 @@ These rules come from the maintainer and apply to every phase.
   A fourth tool asks the test org to validate the deletes and the changes of type of the history of the project
   (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
   record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it. Besides the
-  fixture project, only the public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a
-  scratch org of its own, at the commit and from the folders `fixtures/corpora.toml` names and without a change, by a
-  tool that creates the org from the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a
-  snapshot of it and deletes it, also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records
-  0147 and 0182). One more scratch org is created, for the model of the standard objects: with the definition of this
-  repository `fixtures/standard-model/scratch-def.json`, by a tool that sends it nothing but the settings of the
-  definition, describes its objects and deletes it, also after a failure
-  (`packages/engine/test/live/describe-standard.ts`, decision record 0186).
+  fixture project, and the reference app named at the end of this rule, only the public codebases apex-recipes and
+  nebula-logger are ever deployed to an org: each to a scratch org of its own, at the commit and from the folders
+  `fixtures/corpora.toml` names and without a change, by a tool that creates the org from the Dev Hub with the
+  definition the codebase holds for a scratch org, as it is, takes a snapshot of it and deletes it, also after a failure
+  (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182). One more scratch org is created, for
+  the model of the standard objects: with the definition of this repository `fixtures/standard-model/scratch-def.json`,
+  by a tool that sends it nothing but the settings of the definition, describes its objects and deletes it, also after a
+  failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186). One invented project may be deployed
+  as well: the reference app of the trial of process discovery (`trial/process/measured/reference-sfdx`), to a scratch
+  org of its own, as it is and with no record, by a step of "Live org" that takes a snapshot of it and deletes the org,
+  also after a failure (`docs/plans/process-trial.md`, decision record 0245). That step is not built yet.
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
