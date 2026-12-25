@@ -1,0 +1,253 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "lifecycles",
+  "apex": true,
+  "processes": [
+    {
+      "key": "CustomField:case.status",
+      "name": "Case: Status",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:agent_case_flow_title_change",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "record-change",
+          "component": "Flow:case_event_title_change",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            1
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "WorkflowFieldUpdate:case.status_approved",
+          "kind": "update",
+          "label": "Status_Approved",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Approved"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:case.status_rejected",
+          "kind": "update",
+          "label": "Status_Rejected",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Denied"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:close_case",
+          "kind": "update",
+          "label": "Close Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Employee Title Changed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_case",
+          "kind": "update",
+          "label": "Update Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Follow-up Needed"
+            },
+            {
+              "field": "Case.System_Error__c",
+              "value": null
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Workday Employee Title Change Error"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:employee_title_change#element:close_case",
+          "when": "New to Closed: days_since_hire GreaterThan 60.0 AND successMessage IsNull false",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_case",
+          "when": "New to Follow-up Needed: days_since_hire GreaterThan 60.0 AND NOT (successMessage IsNull false)",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:case.status_approved",
+          "when": "New to Approved: always",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:case.status_rejected",
+          "when": "New to Denied: always",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:close_case",
+          "when": "New to Closed: NOT (myVariable_event_record_count EqualTo 0.0) AND NOT (myVariable_event_record_count GreaterThan 1.0) AND myVariable_event_context.Reason EqualTo Employee Title Change AND myVariable_myEvent.Case_Status__c EqualTo Approved AND successMessage IsNull false",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_case",
+          "when": "New to Follow-up Needed: NOT (myVariable_event_record_count EqualTo 0.0) AND NOT (myVariable_event_record_count GreaterThan 1.0) AND myVariable_event_context.Reason EqualTo Employee Title Change AND myVariable_myEvent.Case_Status__c EqualTo Approved AND NOT (successMessage IsNull false)",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "outcomesInDoubt": 1,
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:agent_case_flow_title_change",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:case_event_title_change",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:employee_title_change#element:close_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 136
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 163
+        },
+        {
+          "component": "WorkflowFieldUpdate:case.status_approved",
+          "path": "force-app/main/default/workflows/Case.workflow-meta.xml",
+          "line": 13
+        },
+        {
+          "component": "WorkflowFieldUpdate:case.status_rejected",
+          "path": "force-app/main/default/workflows/Case.workflow-meta.xml",
+          "line": 23
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-approval-process",
+          "tier": "confirmed",
+          "count": 1
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 7
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "housekeeping": [],
+  "withoutRecord": [],
+  "notStarted": [],
+  "leftApart": [
+    {
+      "component": "CustomField:case.reason",
+      "path": "force-app/main/default/objects/Case/fields/Reason.field-meta.xml",
+      "line": 1,
+      "why": "no-automation"
+    }
+  ],
+  "unknowns": [
+    {
+      "kind": "apex-value-no-literal",
+      "count": 9
+    }
+  ],
+  "labels": {
+    "CustomField:case.status#value:approved": "Approved",
+    "CustomField:case.status#value:closed": "Closed",
+    "CustomField:case.status#value:denied": "Denied",
+    "CustomField:case.system_status__c": "System Status",
+    "Flow:agent_case_flow_title_change": "Agent Case Flow - Title Change",
+    "Flow:case_event_title_change": "Case Event (Title Change)",
+    "WorkflowFieldUpdate:case.status_approved": "Status_Approved",
+    "WorkflowFieldUpdate:case.status_rejected": "Status_Rejected"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 5,
+      "of": 7
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}

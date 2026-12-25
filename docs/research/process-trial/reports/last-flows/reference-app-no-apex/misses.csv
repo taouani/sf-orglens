@@ -1,0 +1,14 @@
+what,id,name,family,source,start kind,by rule,cause
+variant,P1-V1,"own sale, up to 10 percent",approval,documentation,screen-flow,,other
+variant,P1-V2,"own sale, up to 25 percent",approval,documentation,screen-flow,,other
+variant,P1-V3,"own sale, above 25 percent",approval,documentation,screen-flow,,other
+variant,P1-V4,"dealer sale, up to 10 percent",approval,documentation,screen-flow,,other
+variant,P1-V5,"dealer sale, up to 25 percent, past the sales director",approval,documentation,screen-flow,,other
+variant,P1-V6,"clearance, any discount",approval,documentation,screen-flow,,other
+process,P3,Release of a special build,approval,documentation,record-change,,chain-breaks-elsewhere
+process,P4,Loan of a machine,approval,documentation,component,,start-not-taken
+variant,P4-V1,trial at a customer,approval,documentation,component,,start-not-taken
+variant,P4-V2,stand-in while a machine is being repaired,approval,documentation,component,,start-not-taken
+process,P5,Admission of a dealer,approval,documentation,api outside,,no-start-found
+variant,P5-V1,sales partner,approval,documentation,api outside,,no-start-found
+variant,P5-V2,partner workshop,approval,documentation,api outside,,no-start-found

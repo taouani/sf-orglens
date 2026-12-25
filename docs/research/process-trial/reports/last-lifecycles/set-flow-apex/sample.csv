@@ -1,0 +1,3 @@
+project,process,name,start,main record,outcomes,match,verdict,your verdict,remark
+fundraising-quick-start,CustomField:giftrefund.status,GiftRefund: status,screen-flow Flow:fqs_refund_gift; screen-flow Flow:fqs_refund_gift_from_donor,GiftRefund,,P3 Refund a gift,recognised,,
+employee-title-change,CustomField:case.status,Case: Status,screen-flow Flow:agent_case_flow_title_change; record-change Flow:case_event_title_change,Case,Case.Status = Closed,P1 Employee title change,recognised,,

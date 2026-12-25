@@ -1,0 +1,3197 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "flows",
+  "apex": true,
+  "processes": [
+    {
+      "key": "ApexClass:dealerapplicationapi>CustomObject:dealer_application__c",
+      "name": "DealerApplicationApi",
+      "mainRecord": "Dealer_Application__c",
+      "starts": [
+        {
+          "kind": "api",
+          "component": "ApexClass:dealerapplicationapi",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:dealerapplicationapi#method:takeapplication(string,string,string)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Dealer_Application__c.Firm_Name__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Application__c.Firm_Email__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Application__c.Dealer_Kind__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Application__c.Applied_Through__c",
+              "value": "Company_Website"
+            },
+            {
+              "field": "Dealer_Application__c.Application_State__c",
+              "value": "Just_In"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:dealerapplicationhandler#method:startchecks(list<dealer_application__c>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Dealer_Check__c.Dealer_Application__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Check__c.Check_No__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Check__c.Check_Kind__c",
+              "value": null
+            },
+            {
+              "field": "Dealer_Check__c.Check_State__c",
+              "value": "Check_Open"
+            },
+            {
+              "field": "Dealer_Check__c.Check_State__c",
+              "value": "Check_Waiting"
+            },
+            {
+              "field": "Dealer_Check__c.ownerid",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApexClass:dealerapplicationhandler#method:startchecks(list<dealer_application__c>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Dealer_Application__c.ownerid",
+              "value": null
+            },
+            {
+              "field": "Dealer_Application__c.Application_State__c",
+              "value": "In_Checks"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [
+        {
+          "key": "dealer_kind__c=sales_partner",
+          "selects": {
+            "Dealer_Kind__c": "Sales_Partner"
+          },
+          "path": [
+            "Dealer_Desk",
+            "Credit_Desk",
+            "Sales_Director_Desk"
+          ],
+          "from": "rows of Check_Plan__c",
+          "at": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "key": "dealer_kind__c=workshop_partner",
+          "selects": {
+            "Dealer_Kind__c": "Workshop_Partner"
+          },
+          "path": [
+            "Dealer_Desk",
+            "Workshop_Audit_Team",
+            "Service_Director_Desk"
+          ],
+          "from": "rows of Check_Plan__c",
+          "at": [
+            7,
+            8,
+            9
+          ]
+        }
+      ],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "ApexClass:dealerapplicationapi",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerApplicationApi.cls",
+          "line": 5
+        },
+        {
+          "component": "ApexClass:dealerapplicationapi#method:takeapplication(string,string,string)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerApplicationApi.cls",
+          "line": 31
+        },
+        {
+          "component": "ApexClass:dealerapplicationhandler#method:startchecks(list<dealer_application__c>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerApplicationHandler.cls",
+          "line": 30
+        },
+        {
+          "component": "ApexClass:dealerapplicationhandler#method:startchecks(list<dealer_application__c>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerApplicationHandler.cls",
+          "line": 31
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 5
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 6
+        },
+        {
+          "component": "CustomObject:check_plan__c",
+          "path": "Check_Plan__c.csv",
+          "line": 7
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "configuration-rows",
+          "tier": "confirmed",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 8
+        }
+      ]
+    },
+    {
+      "key": "ApprovalProcess:limit_request__c.limit_raise_approval>CustomObject:limit_request__c",
+      "name": "Limit Raise Approval",
+      "mainRecord": "Limit_Request__c",
+      "starts": [
+        {
+          "kind": "button",
+          "component": "ApprovalProcess:limit_request__c.limit_raise_approval",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApprovalProcess:limit_request__c.limit_raise_approval",
+          "kind": "submit",
+          "label": "Limit Raise Approval",
+          "tier": "confirmed",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:limit_request__c.limit_state_in_approval",
+          "kind": "update",
+          "label": "Limit State In Approval",
+          "writes": [
+            {
+              "field": "Limit_Request__c.Limit_State__c",
+              "value": "In_Approval"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApprovalProcess:limit_request__c.limit_raise_approval#element:credit_desk_decides",
+          "kind": "approve",
+          "label": "Credit Desk Decides",
+          "approvers": [
+            "Credit_Desk"
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApprovalProcess:limit_request__c.limit_raise_approval#element:finance_signs_off",
+          "kind": "approve",
+          "label": "Finance Signs Off",
+          "approvers": [
+            "Finance_Sign_Off"
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:limit_request__c.limit_state_raised",
+          "kind": "update",
+          "label": "Limit State Raised",
+          "writes": [
+            {
+              "field": "Limit_Request__c.Limit_State__c",
+              "value": "Limit_Raised"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:limit_request__c.limit_state_kept",
+          "kind": "update",
+          "label": "Limit State Kept",
+          "writes": [
+            {
+              "field": "Limit_Request__c.Limit_State__c",
+              "value": "Limit_Kept"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:limit_request__c.limit_state_withdrawn",
+          "kind": "update",
+          "label": "Limit State Withdrawn",
+          "writes": [
+            {
+              "field": "Limit_Request__c.Limit_State__c",
+              "value": "Withdrawn"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:limit_approved_to_account#element:update_customer_limit",
+          "kind": "update",
+          "label": "Update Customer Limit",
+          "writes": [
+            {
+              "field": "Account.Credit_Limit__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Limit_Raised",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Limit_Kept",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Withdrawn",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "order_on_hold__c=true",
+          "selects": {
+            "Order_On_Hold__c": "true"
+          },
+          "path": [
+            "Finance_Sign_Off"
+          ],
+          "from": "steps of Limit Raise Approval",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "order_on_hold__c=false",
+          "selects": {
+            "Order_On_Hold__c": "false"
+          },
+          "path": [
+            "Credit_Desk"
+          ],
+          "from": "steps of Limit Raise Approval",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApprovalProcess:limit_request__c.limit_raise_approval>credit_desk_decides>finance_signs_off",
+          "selects": {
+            "Order_On_Hold__c": "false"
+          },
+          "path": [
+            "Credit_Desk",
+            "Finance_Sign_Off"
+          ],
+          "from": "steps of Limit Raise Approval",
+          "at": [
+            2,
+            3
+          ]
+        }
+      ],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "ApprovalProcess:limit_request__c.limit_raise_approval",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/approvalProcesses/Limit_Request__c.Limit_Raise_Approval.approvalProcess-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "WorkflowFieldUpdate:limit_request__c.limit_state_in_approval",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "ApprovalProcess:limit_request__c.limit_raise_approval",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/approvalProcesses/Limit_Request__c.Limit_Raise_Approval.approvalProcess-meta.xml",
+          "line": 17
+        },
+        {
+          "component": "ApprovalProcess:limit_request__c.limit_raise_approval",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/approvalProcesses/Limit_Request__c.Limit_Raise_Approval.approvalProcess-meta.xml",
+          "line": 38
+        },
+        {
+          "component": "WorkflowFieldUpdate:limit_request__c.limit_state_raised",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 23
+        },
+        {
+          "component": "WorkflowFieldUpdate:limit_request__c.limit_state_kept",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 13
+        },
+        {
+          "component": "WorkflowFieldUpdate:limit_request__c.limit_state_withdrawn",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 33
+        },
+        {
+          "component": "Flow:limit_approved_to_account#element:update_customer_limit",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Limit_Approved_To_Account.flow-meta.xml",
+          "line": 27
+        }
+      ],
+      "links": [
+        {
+          "kind": "other",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "key": "CustomField:case.status",
+      "name": "Case: Status",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:complaint_late_answer",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "record-change",
+          "component": "Flow:visit_result_to_case",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            1
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:complaint_late_answer#element:give_to_care_lead",
+          "kind": "update",
+          "label": "Give To Care Lead",
+          "writes": [
+            {
+              "field": "Case.OwnerId",
+              "value": null
+            },
+            {
+              "field": "Case.Status",
+              "value": "Escalated"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:visit_result_to_case#element:close_case_fixed",
+          "kind": "update",
+          "label": "Close Case Fixed",
+          "writes": [
+            {
+              "field": "Case.Fault_Result__c",
+              "value": "Fixed_On_Site"
+            },
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:visit_result_to_case#element:close_case_not_fixed",
+          "kind": "update",
+          "label": "Close Case Not Fixed",
+          "writes": [
+            {
+              "field": "Case.Fault_Result__c",
+              "value": "Not_Fixed"
+            },
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:complaint_late_answer#element:is_it_still_open",
+          "when": "$Record.Status NotEqualTo Closed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:visit_result_to_case#element:what_did_the_visit_bring",
+          "when": "$Record.Visit_State__c EqualTo Machine_Fixed",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Escalated",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Fault_Result__c",
+          "value": "Fixed_On_Site",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3,
+            4
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Fault_Result__c",
+          "value": "Not_Fixed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "recordtype.developername=customer_complaint",
+          "selects": {
+            "RecordType.DeveloperName": "Customer_Complaint"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "recordtype.developername=fault_report",
+          "selects": {
+            "RecordType.DeveloperName": "Fault_Report"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            8
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:complaint_late_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Complaint_Late_Answer.flow-meta.xml",
+          "line": 96
+        },
+        {
+          "component": "Flow:visit_result_to_case",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 106
+        },
+        {
+          "component": "Flow:complaint_late_answer#element:give_to_care_lead",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Complaint_Late_Answer.flow-meta.xml",
+          "line": 77
+        },
+        {
+          "component": "Flow:visit_result_to_case#element:close_case_fixed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 52
+        },
+        {
+          "component": "Flow:visit_result_to_case#element:close_case_not_fixed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 79
+        },
+        {
+          "component": "Flow:complaint_late_answer#element:is_it_still_open",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Complaint_Late_Answer.flow-meta.xml",
+          "line": 4
+        },
+        {
+          "component": "Flow:visit_result_to_case#element:what_did_the_visit_bring",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 4
+        },
+        {
+          "component": "RecordType:case.customer_complaint",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Customer_Complaint.recordType-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "RecordType:case.fault_report",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Fault_Report.recordType-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomField:price_request__c.price_state__c",
+      "name": "Price Request: Price State",
+      "mainRecord": "Price_Request__c",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:opp_lost_price_requests",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:opp_lost_price_requests#element:take_back_requests",
+          "kind": "update",
+          "label": "Take Back Requests",
+          "writes": [
+            {
+              "field": "Price_Request__c.Price_State__c",
+              "value": "Taken_Back"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "Taken_Back",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:opp_lost_price_requests",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Opp_Lost_Price_Requests.flow-meta.xml",
+          "line": 55
+        },
+        {
+          "component": "Flow:opp_lost_price_requests#element:take_back_requests",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Opp_Lost_Price_Requests.flow-meta.xml",
+          "line": 27
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomObject:bld_release__c",
+      "name": "Bld Release",
+      "mainRecord": "Bld_Release__c",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:bld_release_moves",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:bld_release_moves#element:task_open_points",
+          "kind": "create",
+          "label": "Task Open Points",
+          "writes": [
+            {
+              "field": "Task.Description",
+              "value": null
+            },
+            {
+              "field": "Task.OwnerId",
+              "value": null
+            },
+            {
+              "field": "Task.Priority",
+              "value": "Normal"
+            },
+            {
+              "field": "Task.Status",
+              "value": "Not Started"
+            },
+            {
+              "field": "Task.Subject",
+              "value": "Ask the customer about the open points of the special build"
+            },
+            {
+              "field": "Task.WhatId",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:bld_release_moves#element:give_to_plant",
+          "kind": "update",
+          "label": "Give To Plant",
+          "writes": [
+            {
+              "field": "Bld_Release__c.ownerid",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:bld_release_moves#element:task_not_buildable",
+          "kind": "create",
+          "label": "Task Not Buildable",
+          "writes": [
+            {
+              "field": "Task.OwnerId",
+              "value": null
+            },
+            {
+              "field": "Task.Priority",
+              "value": "Normal"
+            },
+            {
+              "field": "Task.Status",
+              "value": "Not Started"
+            },
+            {
+              "field": "Task.Subject",
+              "value": "The special build cannot be built. Talk to the customer about a machine of the catalogue"
+            },
+            {
+              "field": "Task.WhatId",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:bld_release_moves#element:new_state",
+          "when": "$Record.Bld_State__c EqualTo Sent_Back",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:bld_release_moves#element:new_state",
+          "when": "$Record.Bld_State__c EqualTo Feasible",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:bld_release_moves#element:new_state",
+          "when": "$Record.Bld_State__c EqualTo Not_Buildable",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "outcomes": [],
+      "variants": [
+        {
+          "key": "bld_state__c=sent_back",
+          "selects": {
+            "Bld_State__c": "Sent_Back"
+          },
+          "path": [],
+          "from": "branches of New_State",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "bld_state__c=feasible",
+          "selects": {
+            "Bld_State__c": "Feasible"
+          },
+          "path": [
+            "Plant_Planning"
+          ],
+          "from": "branches of New_State",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "bld_state__c=not_buildable",
+          "selects": {
+            "Bld_State__c": "Not_Buildable"
+          },
+          "path": [],
+          "from": "branches of New_State",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:bld_release_moves",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 202
+        },
+        {
+          "component": "Flow:bld_release_moves#element:task_open_points",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 117
+        },
+        {
+          "component": "Flow:bld_release_moves#element:give_to_plant",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 189
+        },
+        {
+          "component": "Flow:bld_release_moves#element:task_not_buildable",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 79
+        },
+        {
+          "component": "Flow:bld_release_moves#element:new_state",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 4
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomObject:case",
+      "name": "Case",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:fault_to_visit_planning",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:fault_to_visit_planning#element:give_to_visit_planning",
+          "kind": "update",
+          "label": "Give To Visit Planning",
+          "writes": [
+            {
+              "field": "Case.OwnerId",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [
+        {
+          "key": "recordtype.developername=customer_complaint",
+          "selects": {
+            "RecordType.DeveloperName": "Customer_Complaint"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "recordtype.developername=fault_report",
+          "selects": {
+            "RecordType.DeveloperName": "Fault_Report"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:fault_to_visit_planning",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Fault_To_Visit_Planning.flow-meta.xml",
+          "line": 68
+        },
+        {
+          "component": "Flow:fault_to_visit_planning#element:give_to_visit_planning",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Fault_To_Visit_Planning.flow-meta.xml",
+          "line": 55
+        },
+        {
+          "component": "RecordType:case.customer_complaint",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Customer_Complaint.recordType-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "RecordType:case.fault_report",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Fault_Report.recordType-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomObject:dealer_check__c",
+      "name": "Dealer Check",
+      "mainRecord": "Dealer_Check__c",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "ApexTrigger:dealerchecktrigger",
+          "who": {
+            "permissionSets": 4
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:dealercheckservice#method:admit(list<dealer_application__c>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Account.Name",
+              "value": null
+            },
+            {
+              "field": "Account.Dealer_Kind__c",
+              "value": null
+            },
+            {
+              "field": "Account.Dealer_Since__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:dealercheckservice#method:admit(list<dealer_application__c>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Dealer_Application__c.Application_State__c",
+              "value": "Admitted"
+            },
+            {
+              "field": "Dealer_Application__c.Dealer_Account__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApexClass:dealercheckservice#method:opennextoradmit(set<id>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Dealer_Check__c.Check_State__c",
+              "value": "Check_Open"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApexClass:dealercheckservice#method:turnaway(set<id>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Dealer_Application__c.Application_State__c",
+              "value": "Turned_Away"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "ApexTrigger:dealerchecktrigger",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/triggers/DealerCheckTrigger.trigger",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:dealercheckservice#method:admit(list<dealer_application__c>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerCheckService.cls",
+          "line": 78
+        },
+        {
+          "component": "ApexClass:dealercheckservice#method:admit(list<dealer_application__c>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerCheckService.cls",
+          "line": 90
+        },
+        {
+          "component": "ApexClass:dealercheckservice#method:opennextoradmit(set<id>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerCheckService.cls",
+          "line": 63
+        },
+        {
+          "component": "ApexClass:dealercheckservice#method:turnaway(set<id>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerCheckService.cls",
+          "line": 36
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "key": "CustomObject:opportunity",
+      "name": "Opportunity",
+      "mainRecord": "Opportunity",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:won_special_build",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:won_special_build#element:create_build_release",
+          "kind": "create",
+          "label": "Create Build Release",
+          "writes": [
+            {
+              "field": "Bld_Release__c.Bld_State__c",
+              "value": "Checking"
+            },
+            {
+              "field": "Bld_Release__c.Build_Wish__c",
+              "value": null
+            },
+            {
+              "field": "Bld_Release__c.Opportunity__c",
+              "value": null
+            },
+            {
+              "field": "Bld_Release__c.ownerid",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:won_special_build",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Won_Special_Build.flow-meta.xml",
+          "line": 87
+        },
+        {
+          "component": "Flow:won_special_build#element:create_build_release",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Won_Special_Build.flow-meta.xml",
+          "line": 27
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "Flow:answer_complaint>CustomObject:case",
+      "name": "Answer Complaint",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:answer_complaint",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:answer_complaint#element:write_answer",
+          "kind": "screen",
+          "label": "Write Answer",
+          "fields": [
+            {
+              "field": "Case.Complaint_Result__c",
+              "label": "Does the company accept the complaint?",
+              "required": true
+            },
+            {
+              "field": "Case.Remedy__c",
+              "label": "What does the customer get?",
+              "required": true
+            },
+            {
+              "field": "Customer_Email",
+              "label": "Email address of the customer",
+              "required": true
+            },
+            {
+              "field": "Answer_Text",
+              "label": "What do you write to the customer?",
+              "required": true
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:answer_complaint#element:send_answer",
+          "kind": "send",
+          "label": "Send Answer",
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:answer_complaint#element:close_complaint",
+          "kind": "update",
+          "label": "Close Complaint",
+          "writes": [
+            {
+              "field": "Case.Complaint_Result__c",
+              "value": "Made_Good"
+            },
+            {
+              "field": "Case.Complaint_Result__c",
+              "value": "Not_Accepted"
+            },
+            {
+              "field": "Case.Remedy__c",
+              "value": null
+            },
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:answer_complaint#element:complaint_is_closed",
+          "kind": "screen",
+          "label": "Complaint Is Closed",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:answer_complaint#element:sending_failed",
+          "kind": "screen",
+          "label": "Sending Failed",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:answer_complaint#element:nothing_to_answer",
+          "kind": "screen",
+          "label": "Nothing To Answer",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:answer_complaint#element:can_it_be_answered",
+          "when": "Get_Complaint.RecordType.DeveloperName EqualTo Customer_Complaint AND Get_Complaint.IsClosed EqualTo false",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Complaint_Result__c",
+          "value": "Made_Good",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Complaint_Result__c",
+          "value": "Not_Accepted",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "recordtype.developername=customer_complaint",
+          "selects": {
+            "RecordType.DeveloperName": "Customer_Complaint"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "recordtype.developername=fault_report",
+          "selects": {
+            "RecordType.DeveloperName": "Fault_Report"
+          },
+          "path": [],
+          "from": "record types of Case",
+          "at": [
+            9
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:answer_complaint",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:answer_complaint#element:write_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 218
+        },
+        {
+          "component": "Flow:answer_complaint#element:send_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:answer_complaint#element:close_complaint",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 131
+        },
+        {
+          "component": "Flow:answer_complaint#element:complaint_is_closed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 170
+        },
+        {
+          "component": "Flow:answer_complaint#element:sending_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 202
+        },
+        {
+          "component": "Flow:answer_complaint#element:nothing_to_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 186
+        },
+        {
+          "component": "Flow:answer_complaint#element:can_it_be_answered",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 55
+        },
+        {
+          "component": "RecordType:case.customer_complaint",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Customer_Complaint.recordType-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "RecordType:case.fault_report",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/objects/Case/recordTypes/Fault_Report.recordType-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "key": "Flow:ask_special_price>CustomObject:price_request__c",
+      "name": "Ask Special Price",
+      "mainRecord": "Price_Request__c",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:ask_special_price",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:ask_special_price#element:price_wish",
+          "kind": "screen",
+          "label": "Price Wish",
+          "fields": [
+            {
+              "field": "Price_Request__c.Sale_Kind__c",
+              "label": "Kind of sale",
+              "required": true
+            },
+            {
+              "field": "Price_Request__c.Discount_Percent__c",
+              "label": "Discount in percent",
+              "required": true
+            },
+            {
+              "field": "Price_Request__c.Price_Reason__c",
+              "label": "Why should the customer get this price?",
+              "required": true
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:ask_special_price#element:create_price_request",
+          "kind": "create",
+          "label": "Create Price Request",
+          "writes": [
+            {
+              "field": "Price_Request__c.Discount_Band__c",
+              "value": "Up_To_10"
+            },
+            {
+              "field": "Price_Request__c.Discount_Band__c",
+              "value": "Up_To_25"
+            },
+            {
+              "field": "Price_Request__c.Discount_Band__c",
+              "value": "Above_25"
+            },
+            {
+              "field": "Price_Request__c.Discount_Percent__c",
+              "value": null
+            },
+            {
+              "field": "Price_Request__c.Opportunity__c",
+              "value": null
+            },
+            {
+              "field": "Price_Request__c.Price_Reason__c",
+              "value": null
+            },
+            {
+              "field": "Price_Request__c.Price_State__c",
+              "value": "In_Review"
+            },
+            {
+              "field": "Price_Request__c.Sale_Kind__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:ask_special_price#element:create_price_steps",
+          "kind": "create",
+          "label": "Create Price Steps",
+          "writes": [
+            {
+              "field": "Price_Step__c.Price_Request__c",
+              "value": null
+            },
+            {
+              "field": "Price_Step__c.Step_No__c",
+              "value": null
+            },
+            {
+              "field": "Price_Step__c.Approver_Role__c",
+              "value": null
+            },
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "At_Approver"
+            },
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "Up_Next"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:ask_special_price#element:price_is_asked",
+          "kind": "screen",
+          "label": "Price Is Asked",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:ask_special_price#element:asking_failed",
+          "kind": "screen",
+          "label": "Asking Failed",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:ask_special_price#element:not_offered",
+          "kind": "screen",
+          "label": "Not Offered",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:ask_special_price#element:is_there_a_path",
+          "when": "Get_Price_Path IsNull false",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "In_Review",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "sale_kind__c=own_sale",
+          "selects": {
+            "Sale_Kind__c": "Own_Sale"
+          },
+          "path": [
+            "Regional_Sales_Lead",
+            "Regional_Sales_Lead",
+            "Regional_Sales_Lead",
+            "Sales_Director",
+            "Sales_Director",
+            "Finance_Director"
+          ],
+          "from": "rows of Price_Path_Step__c",
+          "at": [
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "key": "sale_kind__c=dealer_sale",
+          "selects": {
+            "Sale_Kind__c": "Dealer_Sale"
+          },
+          "path": [
+            "Dealer_Manager",
+            "Dealer_Manager",
+            "Finance_Director"
+          ],
+          "from": "rows of Price_Path_Step__c",
+          "at": [
+            17,
+            18,
+            19,
+            20,
+            21
+          ]
+        },
+        {
+          "key": "sale_kind__c=clearance",
+          "selects": {
+            "Sale_Kind__c": "Clearance"
+          },
+          "path": [
+            "Product_Manager"
+          ],
+          "from": "rows of Price_Path_Step__c",
+          "at": [
+            22,
+            23
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:ask_special_price",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:ask_special_price#element:price_wish",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 339
+        },
+        {
+          "component": "Flow:ask_special_price#element:create_price_request",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 130
+        },
+        {
+          "component": "Flow:ask_special_price#element:create_price_steps",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 181
+        },
+        {
+          "component": "Flow:ask_special_price#element:price_is_asked",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 323
+        },
+        {
+          "component": "Flow:ask_special_price#element:asking_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 291
+        },
+        {
+          "component": "Flow:ask_special_price#element:not_offered",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 307
+        },
+        {
+          "component": "Flow:ask_special_price#element:is_there_a_path",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+          "line": 48
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 5
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 6
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 7
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 8
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 5
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 9
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 6
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 10
+        },
+        {
+          "component": "CustomObject:price_path_step__c",
+          "path": "Price_Path_Step__c.csv",
+          "line": 11
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 7
+        }
+      ],
+      "links": [
+        {
+          "kind": "configuration-rows",
+          "tier": "confirmed",
+          "count": 2
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "Flow:price_step_decide>CustomObject:price_step__c",
+      "name": "Price Step Decide",
+      "mainRecord": "Price_Step__c",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:price_step_decide",
+          "who": {
+            "permissionSets": 4
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:price_step_decide#element:your_answer",
+          "kind": "screen",
+          "label": "Your Answer",
+          "fields": [
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "label": "Do you agree?",
+              "required": true
+            },
+            {
+              "field": "Price_Step__c.Step_Note__c",
+              "label": "Note"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:price_step_decide#element:save_answer",
+          "kind": "update",
+          "label": "Save Answer",
+          "writes": [
+            {
+              "field": "Price_Step__c.Step_Note__c",
+              "value": null
+            },
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "Said_Yes"
+            },
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "Said_No"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:price_step_decide#element:answer_is_saved",
+          "kind": "screen",
+          "label": "Answer Is Saved",
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:price_step_decide#element:answer_failed",
+          "kind": "screen",
+          "label": "Answer Failed",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:price_step_decide#element:not_your_turn",
+          "kind": "screen",
+          "label": "Not Your Turn",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:open_next_step",
+          "kind": "update",
+          "label": "Open Next Step",
+          "writes": [
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "At_Approver"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:agree_price",
+          "kind": "update",
+          "label": "Agree Price",
+          "writes": [
+            {
+              "field": "Price_Request__c.Decided_On__c",
+              "value": null
+            },
+            {
+              "field": "Price_Request__c.Price_State__c",
+              "value": "Price_Agreed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:write_discount",
+          "kind": "update",
+          "label": "Write Discount",
+          "writes": [
+            {
+              "field": "Opportunity.Agreed_Discount__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:refuse_request",
+          "kind": "update",
+          "label": "Refuse Request",
+          "writes": [
+            {
+              "field": "Price_Request__c.Decided_On__c",
+              "value": null
+            },
+            {
+              "field": "Price_Request__c.Price_State__c",
+              "value": "Price_Refused"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:skip_waiting_steps",
+          "kind": "update",
+          "label": "Skip Waiting Steps",
+          "writes": [
+            {
+              "field": "Price_Step__c.Step_State__c",
+              "value": "Never_Asked"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:price_step_decide#element:can_this_person_decide",
+          "when": "Get_Step.Step_State__c EqualTo At_Approver AND Get_Request.Price_State__c EqualTo In_Review AND $UserRole.DeveloperName EqualTo Get_Step.Approver_Role__c",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:which_answer",
+          "when": "$Record.Step_State__c EqualTo Said_Yes",
+          "at": [
+            12
+          ]
+        },
+        {
+          "key": "Flow:pricestep_after_decision#element:is_a_step_left",
+          "when": "Get_Next_Step IsNull false",
+          "at": [
+            13
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Price_Step__c",
+          "field": "Step_State__c",
+          "value": "Said_Yes",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "object": "Price_Step__c",
+          "field": "Step_State__c",
+          "value": "Said_No",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "object": "Price_Step__c",
+          "field": "Step_State__c",
+          "value": "Never_Asked",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:price_step_decide",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:price_step_decide#element:your_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 205
+        },
+        {
+          "component": "Flow:price_step_decide#element:save_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 124
+        },
+        {
+          "component": "Flow:price_step_decide#element:answer_is_saved",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 173
+        },
+        {
+          "component": "Flow:price_step_decide#element:answer_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 157
+        },
+        {
+          "component": "Flow:price_step_decide#element:not_your_turn",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 189
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:open_next_step",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 137
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:agree_price",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 107
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:write_discount",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 216
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:refuse_request",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 158
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:skip_waiting_steps",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 188
+        },
+        {
+          "component": "Flow:price_step_decide#element:can_this_person_decide",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 20
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:which_answer",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 29
+        },
+        {
+          "component": "Flow:pricestep_after_decision#element:is_a_step_left",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 4
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "key": "Flow:set_up_price_path>CustomObject:price_path__c",
+      "name": "Set Up Price Path",
+      "mainRecord": "Price_Path__c",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:set_up_price_path",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:set_up_price_path#element:path_details",
+          "kind": "screen",
+          "label": "Path Details",
+          "fields": [
+            {
+              "field": "Price_Path__c.Sale_Kind__c",
+              "label": "Kind of sale",
+              "required": true
+            },
+            {
+              "field": "Price_Path__c.Discount_Band__c",
+              "label": "Band of the discount (leave it empty for any discount)"
+            },
+            {
+              "field": "Price_Path_Step__c.Approver_Role__c",
+              "label": "First approver",
+              "required": true
+            },
+            {
+              "field": "Price_Path_Step__c.Approver_Role__c",
+              "label": "Second approver"
+            },
+            {
+              "field": "Price_Path_Step__c.Approver_Role__c",
+              "label": "Third approver"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:path_warning",
+          "kind": "screen",
+          "label": "Path Warning",
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:create_path",
+          "kind": "create",
+          "label": "Create Path",
+          "writes": [
+            {
+              "field": "Price_Path__c.Discount_Band__c",
+              "value": null
+            },
+            {
+              "field": "Price_Path__c.Discount_Band__c",
+              "value": ""
+            },
+            {
+              "field": "Price_Path__c.Path_Code__c",
+              "value": null
+            },
+            {
+              "field": "Price_Path__c.Path_In_Use__c",
+              "value": "true"
+            },
+            {
+              "field": "Price_Path__c.Sale_Kind__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:create_path_steps",
+          "kind": "create",
+          "label": "Create Path Steps",
+          "writes": [
+            {
+              "field": "Price_Path_Step__c.Price_Path__c",
+              "value": null
+            },
+            {
+              "field": "Price_Path_Step__c.Step_No__c",
+              "value": "1.0"
+            },
+            {
+              "field": "Price_Path_Step__c.Step_No__c",
+              "value": "2.0"
+            },
+            {
+              "field": "Price_Path_Step__c.Step_No__c",
+              "value": "3.0"
+            },
+            {
+              "field": "Price_Path_Step__c.Approver_Role__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:path_is_ready",
+          "kind": "screen",
+          "label": "Path Is Ready",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:path_failed",
+          "kind": "screen",
+          "label": "Path Failed",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:set_up_price_path#element:is_the_band_served",
+          "when": "Find_Same_Path IsNull false",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:second_role_given",
+          "when": "NOT (ISBLANK(Second_Role))",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:set_up_price_path#element:third_role_given",
+          "when": "NOT (ISBLANK(Third_Role))",
+          "at": [
+            9
+          ]
+        }
+      ],
+      "outcomes": [],
+      "variants": [
+        {
+          "key": "sale_kind__c=own_sale;discount_band__c=up_to_10",
+          "selects": {
+            "Sale_Kind__c": "Own_Sale",
+            "Discount_Band__c": "Up_To_10"
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            10
+          ]
+        },
+        {
+          "key": "sale_kind__c=own_sale;discount_band__c=up_to_25",
+          "selects": {
+            "Sale_Kind__c": "Own_Sale",
+            "Discount_Band__c": "Up_To_25"
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "sale_kind__c=own_sale;discount_band__c=above_25",
+          "selects": {
+            "Sale_Kind__c": "Own_Sale",
+            "Discount_Band__c": "Above_25"
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            12
+          ]
+        },
+        {
+          "key": "sale_kind__c=dealer_sale;discount_band__c=up_to_10",
+          "selects": {
+            "Sale_Kind__c": "Dealer_Sale",
+            "Discount_Band__c": "Up_To_10"
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            13
+          ]
+        },
+        {
+          "key": "sale_kind__c=dealer_sale;discount_band__c=up_to_25",
+          "selects": {
+            "Sale_Kind__c": "Dealer_Sale",
+            "Discount_Band__c": "Up_To_25"
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            14
+          ]
+        },
+        {
+          "key": "sale_kind__c=clearance;discount_band__c=",
+          "selects": {
+            "Sale_Kind__c": "Clearance",
+            "Discount_Band__c": ""
+          },
+          "path": [],
+          "from": "rows of Price_Path__c",
+          "at": [
+            15
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:set_up_price_path",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:set_up_price_path#element:path_details",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 362
+        },
+        {
+          "component": "Flow:set_up_price_path#element:path_warning",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 450
+        },
+        {
+          "component": "Flow:set_up_price_path#element:create_path",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 246
+        },
+        {
+          "component": "Flow:set_up_price_path#element:create_path_steps",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 285
+        },
+        {
+          "component": "Flow:set_up_price_path#element:path_is_ready",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 434
+        },
+        {
+          "component": "Flow:set_up_price_path#element:path_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 418
+        },
+        {
+          "component": "Flow:set_up_price_path#element:is_the_band_served",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 117
+        },
+        {
+          "component": "Flow:set_up_price_path#element:second_role_given",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 142
+        },
+        {
+          "component": "Flow:set_up_price_path#element:third_role_given",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Set_Up_Price_Path.flow-meta.xml",
+          "line": 167
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 5
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 6
+        },
+        {
+          "component": "CustomObject:price_path__c",
+          "path": "Price_Path__c.csv",
+          "line": 7
+        }
+      ],
+      "links": [
+        {
+          "kind": "configuration-rows",
+          "tier": "confirmed",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "key": "Flow:take_back_price_request>CustomObject:price_request__c",
+      "name": "Take Back Price Request",
+      "mainRecord": "Price_Request__c",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:take_back_price_request",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:take_back_price_request#element:confirm_take_back",
+          "kind": "screen",
+          "label": "Confirm Take Back",
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:take_back_price_request#element:set_taken_back",
+          "kind": "update",
+          "label": "Set Taken Back",
+          "writes": [
+            {
+              "field": "Price_Request__c.Price_State__c",
+              "value": "Taken_Back"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:take_back_price_request#element:request_taken_back",
+          "kind": "screen",
+          "label": "Request Taken Back",
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:take_back_price_request#element:take_back_failed",
+          "kind": "screen",
+          "label": "Take Back Failed",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:take_back_price_request#element:too_late",
+          "kind": "screen",
+          "label": "Too Late",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:take_back_price_request#element:is_it_in_review",
+          "when": "Get_Request.Price_State__c EqualTo In_Review",
+          "at": [
+            6
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "Taken_Back",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:take_back_price_request",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:take_back_price_request#element:confirm_take_back",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 100
+        },
+        {
+          "component": "Flow:take_back_price_request#element:set_taken_back",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 73
+        },
+        {
+          "component": "Flow:take_back_price_request#element:request_taken_back",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 119
+        },
+        {
+          "component": "Flow:take_back_price_request#element:take_back_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 135
+        },
+        {
+          "component": "Flow:take_back_price_request#element:too_late",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 151
+        },
+        {
+          "component": "Flow:take_back_price_request#element:is_it_in_review",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 4
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "Flow:take_fault_call>CustomObject:case",
+      "name": "Take Fault Call",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:take_fault_call",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:take_fault_call#element:which_machine",
+          "kind": "screen",
+          "label": "Which Machine",
+          "fields": [
+            {
+              "field": "Serial_Number",
+              "label": "Serial number of the machine",
+              "required": true
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:what_is_wrong",
+          "kind": "screen",
+          "label": "What Is Wrong",
+          "fields": [
+            {
+              "field": "Case.Subject",
+              "label": "The fault in a few words",
+              "required": true
+            },
+            {
+              "field": "Case.Description",
+              "label": "What does the customer say?",
+              "required": true
+            },
+            {
+              "field": "Case.Safety_Risk__c",
+              "label": "The fault could hurt somebody",
+              "required": true
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:create_fault_case",
+          "kind": "create",
+          "label": "Create Fault Case",
+          "writes": [
+            {
+              "field": "Case.AccountId",
+              "value": null
+            },
+            {
+              "field": "Case.Description",
+              "value": null
+            },
+            {
+              "field": "Case.Floor_Machine__c",
+              "value": null
+            },
+            {
+              "field": "Case.Origin",
+              "value": "Phone"
+            },
+            {
+              "field": "Case.recordtypeid",
+              "value": null
+            },
+            {
+              "field": "Case.RecordType.DeveloperName",
+              "value": "Fault_Report"
+            },
+            {
+              "field": "Case.Safety_Risk__c",
+              "value": null
+            },
+            {
+              "field": "Case.Service_Cover__c",
+              "value": null
+            },
+            {
+              "field": "Case.Status",
+              "value": "New"
+            },
+            {
+              "field": "Case.Subject",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:route_fault_case",
+          "kind": "call",
+          "label": "Route Fault Case",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "ApexClass:caseroutingaction#method:route(list<caseroutingaction.request>)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:call_is_taken",
+          "kind": "screen",
+          "label": "Call Is Taken",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:call_failed",
+          "kind": "screen",
+          "label": "Call Failed",
+          "tier": "confirmed",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:take_fault_call#element:machine_not_known",
+          "kind": "screen",
+          "label": "Machine Not Known",
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:fault_to_visit_planning#element:give_to_visit_planning",
+          "kind": "update",
+          "label": "Give To Visit Planning",
+          "writes": [
+            {
+              "field": "Case.OwnerId",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            9
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:take_fault_call#element:is_machine_known",
+          "when": "Find_Machine IsNull false",
+          "at": [
+            10
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "New",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:take_fault_call",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:take_fault_call#element:which_machine",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 312
+        },
+        {
+          "component": "Flow:take_fault_call#element:what_is_wrong",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 270
+        },
+        {
+          "component": "Flow:take_fault_call#element:create_fault_case",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 74
+        },
+        {
+          "component": "Flow:take_fault_call#element:route_fault_case",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "ApexClass:caseroutingaction#method:route(list<caseroutingaction.request>)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/CaseRoutingAction.cls",
+          "line": 20
+        },
+        {
+          "component": "Flow:take_fault_call#element:call_is_taken",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 238
+        },
+        {
+          "component": "Flow:take_fault_call#element:call_failed",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 222
+        },
+        {
+          "component": "Flow:take_fault_call#element:machine_not_known",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 254
+        },
+        {
+          "component": "Flow:fault_to_visit_planning#element:give_to_visit_planning",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Fault_To_Visit_Planning.flow-meta.xml",
+          "line": 55
+        },
+        {
+          "component": "Flow:take_fault_call#element:is_machine_known",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+          "line": 26
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "flow-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "key": "LightningComponentBundle:loandecision>CustomObject:machine_loan__c",
+      "name": "Loan decision",
+      "mainRecord": "Machine_Loan__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:loandecision",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:loandecisioncontroller#method:decide(id,boolean,string)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Machine_Loan__c.Loan_Note__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_State__c",
+              "value": "Not_Lent"
+            },
+            {
+              "field": "Machine_Loan__c.Loan_State__c",
+              "value": "With_Fleet"
+            },
+            {
+              "field": "Machine_Loan__c.ownerid",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_State__c",
+              "value": "Set_Aside"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "LightningComponentBundle:loandecision",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/lwc/loanDecision/loanDecision.js-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:loandecisioncontroller#method:decide(id,boolean,string)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/LoanDecisionController.cls",
+          "line": 25
+        }
+      ],
+      "links": [],
+      "unknowns": [
+        {
+          "kind": "apex-value-no-literal",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "LightningComponentBundle:loanmachinepicker>CustomObject:machine_loan__c",
+      "name": "Loan machine picker",
+      "mainRecord": "Machine_Loan__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:loanmachinepicker",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:loanmachinecontroller#method:askforloan(id,id,string,date,date,id)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Machine_Loan__c.Customer_Account__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Floor_Machine__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_Purpose__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_From__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_To__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.ownerid",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_State__c",
+              "value": "With_Sales"
+            },
+            {
+              "field": "Machine_Loan__c.Fault_Case__c",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.ownerid",
+              "value": null
+            },
+            {
+              "field": "Machine_Loan__c.Loan_State__c",
+              "value": "With_Fleet"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "LightningComponentBundle:loanmachinepicker",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/lwc/loanMachinePicker/loanMachinePicker.js-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:loanmachinecontroller#method:askforloan(id,id,string,date,date,id)",
+          "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/LoanMachineController.cls",
+          "line": 91
+        }
+      ],
+      "links": [],
+      "unknowns": [
+        {
+          "kind": "apex-value-no-literal",
+          "count": 8
+        }
+      ]
+    }
+  ],
+  "housekeeping": [
+    {
+      "component": "ApexClass:dealerturnoverjob",
+      "path": "trial/process/measured/reference-sfdx/force-app/main/default/classes/DealerTurnoverJob.cls",
+      "line": 4
+    },
+    {
+      "component": "Flow:machine_registry_check",
+      "path": "trial/process/measured/reference-sfdx/force-app/main/default/flows/Machine_Registry_Check.flow-meta.xml",
+      "line": 1
+    }
+  ],
+  "withoutRecord": [],
+  "notStarted": [],
+  "unknowns": [
+    {
+      "kind": "apex-value-no-literal",
+      "count": 2
+    },
+    {
+      "kind": "element-not-read",
+      "count": 5
+    }
+  ],
+  "labels": {
+    "ApprovalProcess:limit_request__c.limit_raise_approval": "Limit Raise Approval",
+    "CustomField:bld_release__c.bld_state__c": "Bld State",
+    "CustomField:bld_release__c.bld_state__c#value:checking": "Checking",
+    "CustomField:bld_release__c.bld_state__c#value:feasible": "Feasible",
+    "CustomField:bld_release__c.bld_state__c#value:not_buildable": "Not Buildable",
+    "CustomField:bld_release__c.bld_state__c#value:sent_back": "Sent Back",
+    "CustomField:case.complaint_result__c": "Complaint Result",
+    "CustomField:case.complaint_result__c#value:made_good": "Made Good",
+    "CustomField:case.complaint_result__c#value:not_accepted": "Not Accepted",
+    "CustomField:case.fault_result__c": "Fault Result",
+    "CustomField:case.fault_result__c#value:fixed_on_site": "Fixed On Site",
+    "CustomField:case.fault_result__c#value:not_fixed": "Not Fixed",
+    "CustomField:case.status#value:closed": "Closed",
+    "CustomField:case.status#value:escalated": "Escalated",
+    "CustomField:case.status#value:new": "New",
+    "CustomField:dealer_application__c.application_state__c": "Application State",
+    "CustomField:dealer_application__c.application_state__c#value:admitted": "Admitted",
+    "CustomField:dealer_application__c.application_state__c#value:in_checks": "In Checks",
+    "CustomField:dealer_application__c.application_state__c#value:just_in": "Just In",
+    "CustomField:dealer_application__c.application_state__c#value:turned_away": "Turned Away",
+    "CustomField:dealer_application__c.applied_through__c": "Applied Through",
+    "CustomField:dealer_application__c.applied_through__c#value:company_website": "Company Website",
+    "CustomField:dealer_application__c.dealer_kind__c": "Dealer Kind",
+    "CustomField:dealer_application__c.dealer_kind__c#value:sales_partner": "Sales Partner",
+    "CustomField:dealer_application__c.dealer_kind__c#value:workshop_partner": "Workshop Partner",
+    "CustomField:dealer_check__c.check_state__c": "Check State",
+    "CustomField:dealer_check__c.check_state__c#value:check_open": "Check Open",
+    "CustomField:dealer_check__c.check_state__c#value:check_waiting": "Check Waiting",
+    "CustomField:limit_request__c.limit_state__c": "Limit State",
+    "CustomField:limit_request__c.limit_state__c#value:in_approval": "In Approval",
+    "CustomField:limit_request__c.limit_state__c#value:limit_kept": "Limit Kept",
+    "CustomField:limit_request__c.limit_state__c#value:limit_raised": "Limit Raised",
+    "CustomField:limit_request__c.limit_state__c#value:withdrawn": "Withdrawn",
+    "CustomField:limit_request__c.order_on_hold__c": "Order On Hold",
+    "CustomField:machine_loan__c.loan_state__c": "Loan State",
+    "CustomField:machine_loan__c.loan_state__c#value:not_lent": "Not Lent",
+    "CustomField:machine_loan__c.loan_state__c#value:set_aside": "Set Aside",
+    "CustomField:machine_loan__c.loan_state__c#value:with_fleet": "With Fleet",
+    "CustomField:machine_loan__c.loan_state__c#value:with_sales": "With Sales",
+    "CustomField:price_path__c.discount_band__c": "Discount Band",
+    "CustomField:price_path__c.discount_band__c#value:above_25": "Above 25",
+    "CustomField:price_path__c.discount_band__c#value:up_to_10": "Up To 10",
+    "CustomField:price_path__c.discount_band__c#value:up_to_25": "Up To 25",
+    "CustomField:price_path__c.path_in_use__c": "Path In Use",
+    "CustomField:price_path__c.sale_kind__c": "Sale Kind",
+    "CustomField:price_path__c.sale_kind__c#value:clearance": "Clearance",
+    "CustomField:price_path__c.sale_kind__c#value:dealer_sale": "Dealer Sale",
+    "CustomField:price_path__c.sale_kind__c#value:own_sale": "Own Sale",
+    "CustomField:price_path_step__c.step_no__c": "Step No",
+    "CustomField:price_request__c.discount_band__c": "Discount Band",
+    "CustomField:price_request__c.discount_band__c#value:above_25": "Above 25",
+    "CustomField:price_request__c.discount_band__c#value:up_to_10": "Up To 10",
+    "CustomField:price_request__c.discount_band__c#value:up_to_25": "Up To 25",
+    "CustomField:price_request__c.price_state__c": "Price State",
+    "CustomField:price_request__c.price_state__c#value:in_review": "In Review",
+    "CustomField:price_request__c.price_state__c#value:price_agreed": "Price Agreed",
+    "CustomField:price_request__c.price_state__c#value:price_refused": "Price Refused",
+    "CustomField:price_request__c.price_state__c#value:taken_back": "Taken Back",
+    "CustomField:price_request__c.sale_kind__c": "Sale Kind",
+    "CustomField:price_request__c.sale_kind__c#value:clearance": "Clearance",
+    "CustomField:price_request__c.sale_kind__c#value:dealer_sale": "Dealer Sale",
+    "CustomField:price_request__c.sale_kind__c#value:own_sale": "Own Sale",
+    "CustomField:price_step__c.step_state__c": "Step State",
+    "CustomField:price_step__c.step_state__c#value:at_approver": "At Approver",
+    "CustomField:price_step__c.step_state__c#value:never_asked": "Never Asked",
+    "CustomField:price_step__c.step_state__c#value:said_no": "Said No",
+    "CustomField:price_step__c.step_state__c#value:said_yes": "Said Yes",
+    "CustomField:price_step__c.step_state__c#value:up_next": "Up Next",
+    "CustomObject:bld_release__c": "Bld Release",
+    "CustomObject:dealer_application__c": "Dealer Application",
+    "CustomObject:dealer_check__c": "Dealer Check",
+    "CustomObject:limit_request__c": "Limit Request",
+    "CustomObject:machine_loan__c": "Machine Loan",
+    "CustomObject:price_path__c": "Price Path",
+    "CustomObject:price_path_step__c": "Price Path Step",
+    "CustomObject:price_request__c": "Price Request",
+    "CustomObject:price_step__c": "Price Step",
+    "Flow:answer_complaint": "Answer Complaint",
+    "Flow:ask_special_price": "Ask Special Price",
+    "Flow:bld_release_moves": "Bld Release Moves",
+    "Flow:complaint_late_answer": "Complaint Late Answer",
+    "Flow:fault_to_visit_planning": "Fault To Visit Planning",
+    "Flow:opp_lost_price_requests": "Opp Lost Price Requests",
+    "Flow:price_step_decide": "Price Step Decide",
+    "Flow:set_up_price_path": "Set Up Price Path",
+    "Flow:take_back_price_request": "Take Back Price Request",
+    "Flow:take_fault_call": "Take Fault Call",
+    "Flow:visit_result_to_case": "Visit Result To Case",
+    "Flow:won_special_build": "Won Special Build",
+    "LightningComponentBundle:loandecision": "Loan decision",
+    "LightningComponentBundle:loanmachinepicker": "Loan machine picker",
+    "Queue:credit_desk": "Credit Desk",
+    "Queue:dealer_desk": "Dealer Desk",
+    "Queue:finance_sign_off": "Finance Sign Off",
+    "Queue:plant_planning": "Plant Planning",
+    "Queue:sales_director_desk": "Sales Director Desk",
+    "Queue:service_director_desk": "Service Director Desk",
+    "Queue:workshop_audit_team": "Workshop Audit Team",
+    "RecordType:case.customer_complaint": "Customer Complaint",
+    "RecordType:case.fault_report": "Fault Report",
+    "Role:dealer_manager": "Dealer Manager",
+    "Role:finance_director": "Finance Director",
+    "Role:product_manager": "Product Manager",
+    "Role:regional_sales_lead": "Regional Sales Lead",
+    "Role:sales_director": "Sales Director",
+    "WorkflowFieldUpdate:limit_request__c.limit_state_in_approval": "Limit State In Approval",
+    "WorkflowFieldUpdate:limit_request__c.limit_state_kept": "Limit State Kept",
+    "WorkflowFieldUpdate:limit_request__c.limit_state_raised": "Limit State Raised",
+    "WorkflowFieldUpdate:limit_request__c.limit_state_withdrawn": "Limit State Withdrawn"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 14,
+      "of": 15
+    },
+    "triggers": {
+      "listed": 2,
+      "of": 2
+    },
+    "callersOfApex": {
+      "listed": 2,
+      "of": 2
+    }
+  }
+}

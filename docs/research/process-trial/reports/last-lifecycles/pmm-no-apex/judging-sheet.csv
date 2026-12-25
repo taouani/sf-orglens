@@ -1,0 +1,2 @@
+process,name,start,main record,outcomes,proposed match,by rule,verdict,changed match,remark
+CustomField:programengagement__c.stage__c,Program Engagement: Stage,,ProgramEngagement__c,ProgramEngagement__c.Stage__c = Withdrawn,P2,,partly recognised,,"The way of a client through a program is known as such, but the row has no start: it is the list of stages on the page of the record. I hesitated and took the lower word."

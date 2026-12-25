@@ -1,0 +1,783 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "flows",
+  "apex": true,
+  "processes": [
+    {
+      "key": "AuraDefinitionBundle:addmoreparticipants>CustomObject:serviceparticipant__c",
+      "name": "addMoreParticipants",
+      "mainRecord": "ServiceParticipant__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "AuraDefinitionBundle:addmoreparticipants",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "ServiceParticipant__c.name",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ServiceSchedule__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Service__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ProgramEngagement__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Contact__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ServiceSchedule__c.ParticipantsEnrolled__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "possible",
+      "evidence": [
+        {
+          "component": "AuraDefinitionBundle:addmoreparticipants",
+          "path": "force-app/main/default/aura/addMoreParticipants/addMoreParticipants.cmp-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 55
+        },
+        {
+          "component": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "path": "force-app/main/default/classes/ServiceParticipantRollupsService.cls",
+          "line": 40
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "possible",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 14
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 2
+        },
+        {
+          "kind": "element-not-read",
+          "count": 19
+        }
+      ]
+    },
+    {
+      "key": "AuraDefinitionBundle:addmoresessions>CustomObject:serviceschedule__c",
+      "name": "addMoreSessions",
+      "mainRecord": "ServiceSchedule__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "AuraDefinitionBundle:addmoresessions",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "ServiceParticipant__c.name",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ServiceSchedule__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Service__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ProgramEngagement__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Contact__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.ServiceSchedule__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.PrimaryServiceProvider__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.OtherServiceProvider__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "kind": "create",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ServiceSchedule__c.ParticipantsEnrolled__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "possible",
+      "evidence": [
+        {
+          "component": "AuraDefinitionBundle:addmoresessions",
+          "path": "force-app/main/default/aura/addMoreSessions/addMoreSessions.cmp-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 55
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 22
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 25
+        },
+        {
+          "component": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "path": "force-app/main/default/classes/ServiceParticipantRollupsService.cls",
+          "line": 40
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "possible",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 14
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 4
+        },
+        {
+          "kind": "element-not-read",
+          "count": 19
+        }
+      ]
+    },
+    {
+      "key": "AuraDefinitionBundle:createserviceschedule>CustomObject:serviceschedule__c",
+      "name": "createServiceSchedule",
+      "mainRecord": "ServiceSchedule__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "AuraDefinitionBundle:createserviceschedule",
+          "who": {
+            "permissionSets": 2
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "ServiceParticipant__c.name",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ServiceSchedule__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Service__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.ProgramEngagement__c",
+              "value": null
+            },
+            {
+              "field": "ServiceParticipant__c.Contact__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.ServiceSchedule__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.PrimaryServiceProvider__c",
+              "value": null
+            },
+            {
+              "field": "ServiceSession__c.OtherServiceProvider__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "kind": "create",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ServiceSchedule__c.ParticipantsEnrolled__c",
+              "value": null
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "possible",
+      "evidence": [
+        {
+          "component": "AuraDefinitionBundle:createserviceschedule",
+          "path": "force-app/main/default/aura/createServiceSchedule/createServiceSchedule.cmp-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:insertrelatedrecords(list<sobject>)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 55
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 22
+        },
+        {
+          "component": "ApexClass:servicescheduledomain#method:upsertschedule(serviceschedule__c)",
+          "path": "force-app/main/default/classes/ServiceScheduleDomain.cls",
+          "line": 25
+        },
+        {
+          "component": "ApexClass:serviceparticipantrollupsservice#method:processparticipantrollups(list<serviceparticipant__c>)",
+          "path": "force-app/main/default/classes/ServiceParticipantRollupsService.cls",
+          "line": 40
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "possible",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 14
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 4
+        },
+        {
+          "kind": "element-not-read",
+          "count": 19
+        }
+      ]
+    },
+    {
+      "key": "LightningComponentBundle:attendance>CustomObject:servicedelivery__c",
+      "name": "Attendance",
+      "mainRecord": "ServiceDelivery__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:attendance",
+          "who": {
+            "permissionSets": 3
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicesessiondomain#method:updateservicesession(servicesession__c)",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ServiceSession__c.OmittedContactIds__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:servicedeliverydomain#method:insertservicedeliveries(list<servicedelivery__c>)",
+          "kind": "create",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "ApexClass:servicedeliverydomain#method:updateservicedeliveries(list<servicedelivery__c>)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "LightningComponentBundle:attendance",
+          "path": "force-app/main/default/lwc/attendance/attendance.js-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicesessiondomain#method:updateservicesession(servicesession__c)",
+          "path": "force-app/main/default/classes/ServiceSessionDomain.cls",
+          "line": 35
+        },
+        {
+          "component": "ApexClass:servicedeliverydomain#method:insertservicedeliveries(list<servicedelivery__c>)",
+          "path": "force-app/main/default/classes/ServiceDeliveryDomain.cls",
+          "line": 56
+        },
+        {
+          "component": "ApexClass:servicedeliverydomain#method:updateservicedeliveries(list<servicedelivery__c>)",
+          "path": "force-app/main/default/classes/ServiceDeliveryDomain.cls",
+          "line": 67
+        },
+        {
+          "component": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "path": "force-app/main/default/classes/SystemAccess.cls",
+          "line": 133
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 2
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 8
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 1
+        },
+        {
+          "kind": "element-not-read",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "key": "LightningComponentBundle:bulkservicedeliveryui>CustomObject:servicedelivery__c",
+      "name": "Bulk Service Delivery UI",
+      "mainRecord": "ServiceDelivery__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:bulkservicedeliveryui",
+          "who": {
+            "permissionSets": 3
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicedeliverydomain#method:upsertservicedeliveries(list<servicedelivery__c>,boolean)",
+          "kind": "create",
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "LightningComponentBundle:bulkservicedeliveryui",
+          "path": "force-app/main/default/lwc/bulkServiceDeliveryUI/bulkServiceDeliveryUI.js-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicedeliverydomain#method:upsertservicedeliveries(list<servicedelivery__c>,boolean)",
+          "path": "force-app/main/default/classes/ServiceDeliveryDomain.cls",
+          "line": 97
+        },
+        {
+          "component": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "path": "force-app/main/default/classes/SystemAccess.cls",
+          "line": 133
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 20
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 5
+        },
+        {
+          "kind": "element-not-read",
+          "count": 35
+        }
+      ]
+    },
+    {
+      "key": "LightningComponentBundle:servicedeliverymodal>CustomObject:servicedelivery__c",
+      "name": "Bulk Service Deliveries Modal",
+      "mainRecord": "ServiceDelivery__c",
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:servicedeliverymodal",
+          "who": {
+            "permissionSets": 3
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:servicedeliverydomain#method:upsertservicedeliveries(list<servicedelivery__c>,boolean)",
+          "kind": "create",
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "kind": "update",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "LightningComponentBundle:servicedeliverymodal",
+          "path": "force-app/main/default/lwc/serviceDeliveryModal/serviceDeliveryModal.js-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:servicedeliverydomain#method:upsertservicedeliveries(list<servicedelivery__c>,boolean)",
+          "path": "force-app/main/default/classes/ServiceDeliveryDomain.cls",
+          "line": 97
+        },
+        {
+          "component": "ApexClass:systemaccess#method:updaterecords(list<sobject>)",
+          "path": "force-app/main/default/classes/SystemAccess.cls",
+          "line": 133
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "apex-value-no-literal",
+          "count": 20
+        },
+        {
+          "kind": "page-script-not-read",
+          "count": 5
+        },
+        {
+          "kind": "element-not-read",
+          "count": 35
+        }
+      ]
+    }
+  ],
+  "housekeeping": [
+    {
+      "component": "ApexClass:contactrollupsschedulable",
+      "path": "force-app/main/default/classes/ContactRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:programengagementrollupsschedulable",
+      "path": "force-app/main/default/classes/ProgramEngagementRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:servicerollupsschedulable",
+      "path": "force-app/main/default/classes/ServiceRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:serviceschedulerollupsschedulable",
+      "path": "force-app/main/default/classes/ServiceScheduleRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:sessionrollupsschedulable",
+      "path": "force-app/main/default/classes/SessionRollupsSchedulable.cls",
+      "line": 10
+    }
+  ],
+  "withoutRecord": [
+    {
+      "component": "AuraDefinitionBundle:deletefuturesessions",
+      "path": "force-app/main/default/aura/deleteFutureSessions/deleteFutureSessions.cmp-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "AuraDefinitionBundle:deleteservicedeliveries",
+      "path": "force-app/main/default/aura/deleteServiceDeliveries/deleteServiceDeliveries.cmp-meta.xml",
+      "line": 1
+    }
+  ],
+  "notStarted": [],
+  "unknowns": [
+    {
+      "kind": "element-not-read",
+      "count": 27
+    }
+  ],
+  "labels": {
+    "CustomObject:servicedelivery__c": "Service Delivery",
+    "CustomObject:serviceparticipant__c": "Service Participant",
+    "CustomObject:serviceschedule__c": "Service Schedule",
+    "LightningComponentBundle:attendance": "Attendance",
+    "LightningComponentBundle:bulkservicedeliveryui": "Bulk Service Delivery UI",
+    "LightningComponentBundle:servicedeliverymodal": "Bulk Service Deliveries Modal"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 0,
+      "of": 0
+    },
+    "triggers": {
+      "listed": 2,
+      "of": 2
+    },
+    "callersOfApex": {
+      "listed": 10,
+      "of": 13
+    }
+  }
+}

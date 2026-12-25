@@ -1,0 +1,18 @@
+what,id,name,family,source,start kind,by rule,cause
+variant,P1 by number 1,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P1 by number 2,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P1 by number 3,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P2 by number 1,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P2 by number 2,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P2 by number 3,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P3 by number 1,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P3 by number 2,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P4 by number 1,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P4 by number 2,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P6 by number 1,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+variant,P6 by number 2,a variant the key does not write out,other,documentation,page,,variants-kept-elsewhere
+process,P7,Plan the repeating shifts of a job,other,documentation,record-change,,merged
+process,P9,"Send an email to the volunteers of a campaign, a job or a shift",other,documentation,page,,other
+variant,P9 by number 1,a variant the key does not write out,other,documentation,page,,other
+variant,P9 by number 2,a variant the key does not write out,other,documentation,page,,other
+variant,P9 by number 3,a variant the key does not write out,other,documentation,page,,other

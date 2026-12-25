@@ -1,0 +1,15 @@
+what,id,name,family,source,start kind,by rule,cause
+variant,P1-V1,"own sale, up to 10 percent",approval,documentation,screen-flow,,other
+variant,P1-V2,"own sale, up to 25 percent",approval,documentation,screen-flow,,other
+variant,P1-V3,"own sale, above 25 percent",approval,documentation,screen-flow,,other
+variant,P1-V4,"dealer sale, up to 10 percent",approval,documentation,screen-flow,,other
+variant,P1-V5,"dealer sale, up to 25 percent, past the sales director",approval,documentation,screen-flow,,other
+variant,P1-V6,"clearance, any discount",approval,documentation,screen-flow,,other
+variant,P2-V1,"small raise, up to 50,000",approval,documentation,button,,other
+variant,P2-V2,"large raise, above 50,000",approval,documentation,button,,other
+variant,P2-V3,"order on hold, any amount, past the credit controllers",approval,documentation,button,,other
+process,P3,Release of a special build,approval,documentation,record-change,,listed-as-housekeeping
+variant,P4-V1,trial at a customer,approval,documentation,component,,variants-kept-elsewhere
+variant,P4-V2,stand-in while a machine is being repaired,approval,documentation,component,,variants-kept-elsewhere
+variant,P5-V1,sales partner,approval,documentation,api outside,,chain-breaks-in-apex
+variant,P5-V2,partner workshop,approval,documentation,api outside,,chain-breaks-in-apex

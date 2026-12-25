@@ -1,0 +1,331 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "flows",
+  "apex": true,
+  "processes": [
+    {
+      "key": "ApprovalProcess:travel_approval__c.travel_approval_request>CustomObject:travel_approval__c",
+      "name": "Travel Approval Request",
+      "mainRecord": "Travel_Approval__c",
+      "starts": [
+        {
+          "kind": "button",
+          "component": "ApprovalProcess:travel_approval__c.travel_approval_request",
+          "who": {},
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApprovalProcess:travel_approval__c.travel_approval_request",
+          "kind": "submit",
+          "label": "Travel Approval Request",
+          "tier": "confirmed",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "ApprovalProcess:travel_approval__c.travel_approval_request#element:step_1",
+          "kind": "approve",
+          "label": "Step 1",
+          "approvers": [
+            "Manager"
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApprovalProcess:travel_approval__c.travel_approval_request#element:travel_coordinator_approval",
+          "kind": "approve",
+          "label": "Travel Coordinator Approval",
+          "users": 1,
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_approval__c.set_status_to_approved",
+          "kind": "update",
+          "label": "Set Status to Approved",
+          "writes": [
+            {
+              "field": "Travel_Approval__c.Status__c",
+              "value": "Approved"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_approval__c.set_status_to_rejected",
+          "kind": "update",
+          "label": "Set Status to Rejected",
+          "writes": [
+            {
+              "field": "Travel_Approval__c.Status__c",
+              "value": "Rejected"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "Travel_Approval__c",
+          "field": "Status__c",
+          "value": "Approved",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "object": "Travel_Approval__c",
+          "field": "Status__c",
+          "value": "Rejected",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "out_of_state__c=true",
+          "selects": {
+            "Out_of_State__c": "true"
+          },
+          "path": [
+            "Manager",
+            "Travel Coordinator Approval"
+          ],
+          "from": "steps of Travel Approval Request",
+          "at": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "out_of_state__c=false",
+          "selects": {
+            "Out_of_State__c": "false"
+          },
+          "path": [
+            "Manager"
+          ],
+          "from": "steps of Travel Approval Request",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "ApprovalProcess:travel_approval__c.travel_approval_request",
+          "path": "force-app/main/default/approvalProcesses/Travel_Approval__c.Travel_Approval_Request.approvalProcess-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "ApprovalProcess:travel_approval__c.travel_approval_request",
+          "path": "force-app/main/default/approvalProcesses/Travel_Approval__c.Travel_Approval_Request.approvalProcess-meta.xml",
+          "line": 12
+        },
+        {
+          "component": "ApprovalProcess:travel_approval__c.travel_approval_request",
+          "path": "force-app/main/default/approvalProcesses/Travel_Approval__c.Travel_Approval_Request.approvalProcess-meta.xml",
+          "line": 22
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_approval__c.set_status_to_approved",
+          "path": "force-app/main/default/workflows/Travel_Approval__c.workflow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_approval__c.set_status_to_rejected",
+          "path": "force-app/main/default/workflows/Travel_Approval__c.workflow-meta.xml",
+          "line": 14
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomField:travel_request__c.status__c",
+      "name": "Travel Request: Status",
+      "mainRecord": "Travel_Request__c",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:mission_approval",
+          "who": {},
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:mission_approval#element:submit_mission",
+          "kind": "submit",
+          "label": "Submit Mission",
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApprovalProcess:travel_request__c.tr_approval#element:step_1",
+          "kind": "approve",
+          "label": "Step 1",
+          "approvers": [
+            "Manager"
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_approved",
+          "kind": "update",
+          "label": "Mission Approved",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Fully Approved"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_not_approved",
+          "kind": "update",
+          "label": "Mission Not Approved",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Cancelled"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "Travel_Request__c",
+          "field": "Status__c",
+          "value": "Fully Approved",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "object": "Travel_Request__c",
+          "field": "Status__c",
+          "value": "Cancelled",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:mission_approval",
+          "path": "force-app/main/default/flows/Mission_Approval.flow-meta.xml",
+          "line": 48
+        },
+        {
+          "component": "Flow:mission_approval#element:submit_mission",
+          "path": "force-app/main/default/flows/Mission_Approval.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "ApprovalProcess:travel_request__c.tr_approval",
+          "path": "force-app/main/default/approvalProcesses/Travel_Request__c.TR_Approval.approvalProcess-meta.xml",
+          "line": 12
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_request__c.mission_approved",
+          "path": "force-app/main/default/workflows/Travel_Request__c.workflow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_request__c.mission_not_approved",
+          "path": "force-app/main/default/workflows/Travel_Request__c.workflow-meta.xml",
+          "line": 13
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-approval-process",
+          "tier": "confirmed",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "housekeeping": [],
+  "withoutRecord": [],
+  "notStarted": [],
+  "unknowns": [],
+  "labels": {
+    "ApprovalProcess:travel_approval__c.travel_approval_request": "Travel Approval Request",
+    "CustomField:travel_approval__c.out_of_state__c": "Out-of-State",
+    "CustomField:travel_approval__c.status__c": "Status",
+    "CustomField:travel_approval__c.status__c#value:approved": "Approved",
+    "CustomField:travel_approval__c.status__c#value:rejected": "Rejected",
+    "CustomField:travel_request__c.status__c": "Status",
+    "CustomField:travel_request__c.status__c#value:cancelled": "Cancelled",
+    "CustomField:travel_request__c.status__c#value:fully approved": "Fully Approved",
+    "CustomObject:travel_approval__c": "Travel Approval",
+    "CustomObject:travel_request__c": "Travel Request",
+    "Flow:mission_approval": "Mission Approval",
+    "WorkflowFieldUpdate:travel_approval__c.set_status_to_approved": "Set Status to Approved",
+    "WorkflowFieldUpdate:travel_approval__c.set_status_to_rejected": "Set Status to Rejected",
+    "WorkflowFieldUpdate:travel_request__c.mission_approved": "Mission Approved",
+    "WorkflowFieldUpdate:travel_request__c.mission_not_approved": "Mission Not Approved"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 1,
+      "of": 1
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}

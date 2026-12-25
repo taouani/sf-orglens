@@ -1,0 +1,2404 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "lifecycles",
+  "apex": true,
+  "processes": [
+    {
+      "key": "CustomField:campaign.status",
+      "name": "Campaign: Status",
+      "mainRecord": "Campaign",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_campaign_hierarchy_setup",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:fqs_campaignhierarchybuilder#method:build(list<fqs_campaignhierarchybuilder.buildrequest>)",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Campaign.Name",
+              "value": null
+            },
+            {
+              "field": "Campaign.StartDate",
+              "value": null
+            },
+            {
+              "field": "Campaign.Status",
+              "value": "In Progress"
+            },
+            {
+              "field": "Campaign.IsActive",
+              "value": "true"
+            },
+            {
+              "field": "Campaign.recordtypeid",
+              "value": null
+            },
+            {
+              "field": "Campaign.EndDate",
+              "value": null
+            },
+            {
+              "field": "Campaign.Status",
+              "value": "Completed"
+            },
+            {
+              "field": "Campaign.Status",
+              "value": "Planned"
+            },
+            {
+              "field": "Campaign.IsActive",
+              "value": "false"
+            },
+            {
+              "field": "Campaign.ParentId",
+              "value": null
+            },
+            {
+              "field": "Campaign.FQS_Campaign_Category__c",
+              "value": null
+            },
+            {
+              "field": "Campaign.FQS_Short_Name__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_campaign_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Campaign.Status",
+              "value": "Aborted"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:fqs_campaign_hierarchy_setup",
+          "path": "force-app/main/default/flows/FQS_Campaign_Hierarchy_Setup.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:fqs_campaignhierarchybuilder#method:build(list<fqs_campaignhierarchybuilder.buildrequest>)",
+          "path": "force-app/main/default/classes/FQS_CampaignHierarchyBuilder.cls",
+          "line": 170
+        },
+        {
+          "component": "ApexClass:fqs_campaignhierarchybuilder#method:build(list<fqs_campaignhierarchybuilder.buildrequest>)",
+          "path": "force-app/main/default/classes/FQS_CampaignHierarchyBuilder.cls",
+          "line": 226
+        },
+        {
+          "component": "ApexClass:fqs_campaignhierarchybuilder#method:build(list<fqs_campaignhierarchybuilder.buildrequest>)",
+          "path": "force-app/main/default/classes/FQS_CampaignHierarchyBuilder.cls",
+          "line": 261
+        },
+        {
+          "component": "PathAssistant:fqs_campaign_status",
+          "path": "force-app/main/default/pathAssistants/FQS_Campaign_Status.pathAssistant-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-value-no-literal",
+          "count": 26
+        },
+        {
+          "kind": "element-not-read",
+          "count": 27
+        }
+      ]
+    },
+    {
+      "key": "CustomField:giftcommitment.status",
+      "name": "GiftCommitment: status",
+      "mainRecord": "GiftCommitment",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            1
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            2
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            3
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gc_pledge",
+          "kind": "create",
+          "label": "Create GC — Pledged Commitment",
+          "writes": [
+            {
+              "field": "GiftCommitment.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.FQS_Gift_Commitment_Category__c",
+              "value": "Pledged Gift"
+            },
+            {
+              "field": "GiftCommitment.FQS_Gift_Commitment_Category__c",
+              "value": "Grant Payout"
+            },
+            {
+              "field": "GiftCommitment.FQS_Gift_Commitment_Category__c",
+              "value": "Recurring Gift"
+            },
+            {
+              "field": "GiftCommitment.status",
+              "value": "Active"
+            },
+            {
+              "field": "GiftCommitment.FormalCommitmentType",
+              "value": "Written"
+            },
+            {
+              "field": "GiftCommitment.FormalCommitmentType",
+              "value": "Verbal"
+            },
+            {
+              "field": "GiftCommitment.ExpectedTotalCmtAmount",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.expectedenddate",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.RecurrenceType",
+              "value": "FixedLength"
+            },
+            {
+              "field": "GiftCommitment.RecurrenceType",
+              "value": "OpenEnded"
+            },
+            {
+              "field": "GiftCommitment.effectivestartdate",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.isassettransferexpected",
+              "value": "false"
+            },
+            {
+              "field": "GiftCommitment.FQS_Match_Eligible__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftCommitment.FQS_Match_Eligible__c",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.name",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftCommitment.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.FulfillmentType",
+              "value": "Unconditional"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_recurring_gc",
+          "kind": "create",
+          "label": "Create Employer Recurring GiftCommitment",
+          "writes": [
+            {
+              "field": "GiftCommitment.donorid",
+              "value": ""
+            },
+            {
+              "field": "GiftCommitment.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.FQS_Gift_Commitment_Category__c",
+              "value": "Recurring Gift"
+            },
+            {
+              "field": "GiftCommitment.status",
+              "value": "Active"
+            },
+            {
+              "field": "GiftCommitment.FulfillmentType",
+              "value": "Unconditional"
+            },
+            {
+              "field": "GiftCommitment.FormalCommitmentType",
+              "value": "Verbal"
+            },
+            {
+              "field": "GiftCommitment.RecurrenceType",
+              "value": "OpenEnded"
+            },
+            {
+              "field": "GiftCommitment.effectivestartdate",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.isassettransferexpected",
+              "value": "false"
+            },
+            {
+              "field": "GiftCommitment.FQS_Match_Eligible__c",
+              "value": "true"
+            },
+            {
+              "field": "GiftCommitment.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftCommitment.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftCommitment.name",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "GiftCommitment",
+          "field": "status",
+          "value": "Failing",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            6,
+            7
+          ]
+        },
+        {
+          "object": "GiftCommitment",
+          "field": "status",
+          "value": "Lapsed",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            6,
+            8,
+            7
+          ]
+        },
+        {
+          "object": "GiftCommitment",
+          "field": "status",
+          "value": "Paused",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            6,
+            7
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>decide_gtd_after_pledge",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>otherwise",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            9
+          ]
+        }
+      ],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_GiftCommitment.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_HomePage.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Opportunity.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_recurring_gc",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Subflow_Employer_Match.flow-meta.xml",
+          "line": 887
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gc_pledge",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5041
+        },
+        {
+          "component": "PathAssistant:fqs_giftcommitment_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftCommitment_Status.pathAssistant-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:get_gc_active",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5198
+        },
+        {
+          "component": "Flow:fqs_campaign_member_status_on_commitment#element:is_status_downgrade",
+          "path": "force-app/main/default/flows/FQS_Campaign_Member_Status_On_Commitment.flow-meta.xml",
+          "line": 216
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 2801
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 23
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 83
+        }
+      ]
+    },
+    {
+      "key": "CustomField:giftrefund.status",
+      "name": "GiftRefund: status",
+      "mainRecord": "GiftRefund",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_refund_gift",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_refund_gift_from_donor",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            1
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:fqs_refund_gift#element:create_giftrefund",
+          "kind": "create",
+          "label": "Create Gift Refund",
+          "writes": [
+            {
+              "field": "GiftRefund.gifttransactionid",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.amount",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.date",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Donor Request"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Incorrect Amount"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Duplicate Gift"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Match Correction"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Bounced Check"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Test Transaction"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Fraudulent"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Chargeback"
+            },
+            {
+              "field": "GiftRefund.status",
+              "value": "Completed"
+            },
+            {
+              "field": "GiftRefund.processortransactionfee",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.processortransactionfee",
+              "value": "0"
+            },
+            {
+              "field": "GiftRefund.gatewaytransactionfee",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.gatewaytransactionfee",
+              "value": "0"
+            },
+            {
+              "field": "GiftRefund.lastgatewayerrormessage",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.External_Id__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:fqs_refund_gift_from_donor#element:create_giftrefund",
+          "kind": "create",
+          "label": "Create Gift Refund",
+          "writes": [
+            {
+              "field": "GiftRefund.amount",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.date",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.External_Id__c",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.gatewaytransactionfee",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.gatewaytransactionfee",
+              "value": "0"
+            },
+            {
+              "field": "GiftRefund.gifttransactionid",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.lastgatewayerrormessage",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.processortransactionfee",
+              "value": null
+            },
+            {
+              "field": "GiftRefund.processortransactionfee",
+              "value": "0"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Donor Request"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Incorrect Amount"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Duplicate Gift"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Match Correction"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Bounced Check"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Test Transaction"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Fraudulent"
+            },
+            {
+              "field": "GiftRefund.reason",
+              "value": "Chargeback"
+            },
+            {
+              "field": "GiftRefund.status",
+              "value": "Completed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_giftrefund_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftRefund.status",
+              "value": "Initiated"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_giftrefund_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftRefund.status",
+              "value": "Failed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:fqs_refund_gift",
+          "path": "force-app/main/default/flows/FQS_Refund_Gift.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_refund_gift_from_donor",
+          "path": "force-app/main/default/flows/FQS_Refund_Gift_From_Donor.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_refund_gift#element:create_giftrefund",
+          "path": "force-app/main/default/flows/FQS_Refund_Gift.flow-meta.xml",
+          "line": 99
+        },
+        {
+          "component": "Flow:fqs_refund_gift_from_donor#element:create_giftrefund",
+          "path": "force-app/main/default/flows/FQS_Refund_Gift_From_Donor.flow-meta.xml",
+          "line": 220
+        },
+        {
+          "component": "PathAssistant:fqs_giftrefund_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftRefund_Status.pathAssistant-meta.xml",
+          "line": 8
+        },
+        {
+          "component": "PathAssistant:fqs_giftrefund_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftRefund_Status.pathAssistant-meta.xml",
+          "line": 19
+        }
+      ],
+      "links": [],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 8
+        }
+      ]
+    },
+    {
+      "key": "CustomField:gifttransaction.fqs_gift_transaction_category__c",
+      "name": "GiftTransaction: Gift Transaction Category",
+      "mainRecord": "GiftTransaction",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            1
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            2
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            3
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt",
+          "kind": "create",
+          "label": "Create GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "In-Kind"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Other"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "true"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Send"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": "0.0"
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.NonTaxDeductibleAmount",
+              "value": "0.0"
+            },
+            {
+              "field": "GiftTransaction.NonTaxDeductibleAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Fair_Market_Value_Amount__c",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Donor_Tax_Date__c",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Restriction_Release_Date__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_custompastdate",
+          "kind": "create",
+          "label": "Create GTs — Custom Past-Date (collection)",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentscheduleid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Expected"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Grant Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_recurringfirstpayment",
+          "kind": "create",
+          "label": "Create GT — Recurring First Payment",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Recurring Gift Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_simplepastdate",
+          "kind": "create",
+          "label": "Create GT — Simple Past-Date Expected",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentscheduleid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Unpaid"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Grant Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_gt",
+          "kind": "create",
+          "label": "Create Employer Match GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Pending"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.FQS_Match_Status__c",
+              "value": "Received"
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:update_gt",
+          "kind": "update",
+          "label": "Update GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "In-Kind"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Other"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "true"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Send"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.id",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Donor_Tax_Date__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        },
+        {
+          "key": "Flow:fqs_auto_category_gift_transaction#element:set_category",
+          "kind": "update",
+          "label": "Set Transaction Category",
+          "writes": [
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Recurring Gift Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Grant Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": ""
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            9
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "GiftTransaction",
+          "field": "FQS_Gift_Transaction_Category__c",
+          "value": "Outright Gift",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            4,
+            10,
+            8
+          ]
+        },
+        {
+          "object": "GiftTransaction",
+          "field": "FQS_Gift_Transaction_Category__c",
+          "value": "Pledge Payment",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            9,
+            5,
+            6,
+            10,
+            8
+          ]
+        },
+        {
+          "object": "GiftTransaction",
+          "field": "FQS_Gift_Transaction_Category__c",
+          "value": "Recurring Gift Payment",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            9,
+            7
+          ]
+        },
+        {
+          "object": "GiftTransaction",
+          "field": "FQS_Gift_Transaction_Category__c",
+          "value": "Grant Payment",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            9,
+            5,
+            6
+          ]
+        },
+        {
+          "object": "GiftTransaction",
+          "field": "FQS_Gift_Transaction_Category__c",
+          "value": "Other",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            10,
+            8
+          ]
+        }
+      ],
+      "outcomesInDoubt": 5,
+      "variants": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>decide_gtd_after_pledge",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>otherwise",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            11
+          ]
+        }
+      ],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_GiftCommitment.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_HomePage.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Opportunity.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Subflow_Employer_Match.flow-meta.xml",
+          "line": 872
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_custompastdate",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 4922
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_simplepastdate",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5101
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_recurringfirstpayment",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5056
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 4938
+        },
+        {
+          "component": "Flow:fqs_auto_category_gift_transaction#element:set_category",
+          "path": "force-app/main/default/flows/FQS_Auto_Category_Gift_Transaction.flow-meta.xml",
+          "line": 5
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:update_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5682
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 2801
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 23
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "probable",
+          "count": 4
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 83
+        }
+      ]
+    },
+    {
+      "key": "CustomField:gifttransaction.status",
+      "name": "GiftTransaction: Status",
+      "mainRecord": "GiftTransaction",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            1
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            2
+          ]
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            3
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt",
+          "kind": "create",
+          "label": "Create GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "In-Kind"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Other"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "true"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Send"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": "0.0"
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.NonTaxDeductibleAmount",
+              "value": "0.0"
+            },
+            {
+              "field": "GiftTransaction.NonTaxDeductibleAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Fair_Market_Value_Amount__c",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Donor_Tax_Date__c",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Restriction_Release_Date__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_custompastdate",
+          "kind": "create",
+          "label": "Create GTs — Custom Past-Date (collection)",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentscheduleid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Expected"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Grant Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_recurringfirstpayment",
+          "kind": "create",
+          "label": "Create GT — Recurring First Payment",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Recurring Gift Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:create_gt_simplepastdate",
+          "kind": "create",
+          "label": "Create GT — Simple Past-Date Expected",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentscheduleid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Unpaid"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Credit Card"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "ACH"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Stock"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Grant Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_gt",
+          "kind": "create",
+          "label": "Create Employer Match GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.donorid",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.OriginalAmount",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Pending"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDueDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Check"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.FQS_Match_Status__c",
+              "value": "Received"
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:update_gt",
+          "kind": "update",
+          "label": "Update GT",
+          "writes": [
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "In-Kind"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": "Cash"
+            },
+            {
+              "field": "GiftTransaction.PaymentMethod",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.TransactionDate",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.donorid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Outright Gift"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Other"
+            },
+            {
+              "field": "GiftTransaction.FQS_Gift_Transaction_Category__c",
+              "value": "Pledge Payment"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "true"
+            },
+            {
+              "field": "GiftTransaction.FQS_In_Kind__c",
+              "value": "false"
+            },
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "To Be Sent"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Don't Send"
+            },
+            {
+              "field": "GiftTransaction.TaxReceiptStatus",
+              "value": "Send"
+            },
+            {
+              "field": "GiftTransaction.Name",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.giftcommitmentid",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Individual"
+            },
+            {
+              "field": "GiftTransaction.GiftType",
+              "value": "Organizational"
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": ""
+            },
+            {
+              "field": "GiftTransaction.CampaignId",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.id",
+              "value": null
+            },
+            {
+              "field": "GiftTransaction.FQS_Donor_Tax_Date__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:update_gt_confirmedpaid",
+          "kind": "update",
+          "label": "Update GT — Confirmed Paid",
+          "writes": [
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Paid"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_gifttransaction_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Failed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_gifttransaction_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Fully Refunded"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            12
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_gifttransaction_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Written-Off"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            13
+          ]
+        },
+        {
+          "key": "PathAssistant:fqs_gifttransaction_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "GiftTransaction.Status",
+              "value": "Canceled"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            14
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "GiftTransaction",
+          "field": "Status",
+          "value": null,
+          "checkable": false,
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>decide_gtd_after_pledge",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            15
+          ]
+        },
+        {
+          "key": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after>otherwise",
+          "selects": {},
+          "path": [],
+          "from": "branches of Decide_GTD_After",
+          "at": [
+            15
+          ]
+        }
+      ],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:fqs_guided_gift_entry_account",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_giftcommitment",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_GiftCommitment.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_homepage",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_HomePage.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_opportunity",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Opportunity.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_subflow_employer_match#element:create_employer_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Subflow_Employer_Match.flow-meta.xml",
+          "line": 872
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_custompastdate",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 4922
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_simplepastdate",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5101
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt_recurringfirstpayment",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5056
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:create_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 4938
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:update_gt_confirmedpaid",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5652
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:update_gt",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 5682
+        },
+        {
+          "component": "PathAssistant:fqs_gifttransaction_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftTransaction_Status.pathAssistant-meta.xml",
+          "line": 24
+        },
+        {
+          "component": "PathAssistant:fqs_gifttransaction_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftTransaction_Status.pathAssistant-meta.xml",
+          "line": 29
+        },
+        {
+          "component": "PathAssistant:fqs_gifttransaction_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftTransaction_Status.pathAssistant-meta.xml",
+          "line": 34
+        },
+        {
+          "component": "PathAssistant:fqs_gifttransaction_status",
+          "path": "force-app/main/default/pathAssistants/FQS_GiftTransaction_Status.pathAssistant-meta.xml",
+          "line": 37
+        },
+        {
+          "component": "Flow:fqs_guided_gift_entry_account#element:decide_gtd_after",
+          "path": "force-app/main/default/flows/FQS_Guided_Gift_Entry_Account.flow-meta.xml",
+          "line": 2801
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 23
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "element-not-read",
+          "count": 83
+        }
+      ]
+    }
+  ],
+  "housekeeping": [
+    {
+      "component": "Flow:fqs_auto_name_opportunity",
+      "path": "force-app/main/default/flows/FQS_Auto_Name_Opportunity.flow-meta.xml",
+      "line": 79
+    },
+    {
+      "component": "Flow:fqs_automatic_rollup_updates",
+      "path": "force-app/main/default/flows/FQS_Automatic_Rollup_Updates.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:fqs_gc_fulfillment_from_gdd_delete",
+      "path": "force-app/main/default/flows/FQS_GC_Fulfillment_From_GDD_Delete.flow-meta.xml",
+      "line": 68
+    },
+    {
+      "component": "Flow:fqs_gift_acknowledgement",
+      "path": "force-app/main/default/flows/FQS_Gift_Acknowledgement.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:fqs_stewardship_response",
+      "path": "force-app/main/default/flows/FQS_Stewardship_Response.flow-meta.xml",
+      "line": 1
+    }
+  ],
+  "withoutRecord": [
+    {
+      "component": "Flow:fqs_acknowledgement_stewardship_tax_guide",
+      "path": "force-app/main/default/flows/FQS_Acknowledgement_Stewardship_Tax_Guide.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:fqs_coordinate_gift_commitment_processing",
+      "path": "force-app/main/default/flows/FQS_Coordinate_Gift_Commitment_Processing.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:fqs_setup_stewardship_response_settings",
+      "path": "force-app/main/default/flows/FQS_Setup_Stewardship_Response_Settings.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:fqs_setup_tier_thresholds",
+      "path": "force-app/main/default/flows/FQS_Setup_Tier_Thresholds.flow-meta.xml",
+      "line": 1
+    }
+  ],
+  "notStarted": [],
+  "leftApart": [
+    {
+      "component": "CustomField:giftcommitment.fqs_gift_commitment_category__c",
+      "path": "force-app/main/default/objects/GiftCommitment/fields/FQS_Gift_Commitment_Category__c.field-meta.xml",
+      "line": 1,
+      "why": "kind"
+    }
+  ],
+  "unknowns": [
+    {
+      "kind": "element-not-read",
+      "count": 61
+    }
+  ],
+  "labels": {
+    "CustomField:giftcommitment.fqs_gift_commitment_category__c": "Gift Commitment Category",
+    "CustomField:giftcommitment.fqs_gift_commitment_category__c#value:grant payout": "Grant Payout",
+    "CustomField:giftcommitment.fqs_gift_commitment_category__c#value:pledged gift": "Pledged Gift",
+    "CustomField:giftcommitment.fqs_gift_commitment_category__c#value:recurring gift": "Recurring Gift",
+    "CustomField:giftcommitment.fqs_match_eligible__c": "Match Eligible",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c": "Gift Transaction Category",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c#value:grant payment": "Grant Payment",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c#value:other": "Other",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c#value:outright gift": "Outright Gift",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c#value:pledge payment": "Pledge Payment",
+    "CustomField:gifttransaction.fqs_gift_transaction_category__c#value:recurring gift payment": "Recurring Gift Payment",
+    "CustomField:gifttransaction.fqs_in_kind__c": "In-Kind",
+    "CustomField:gifttransaction.fqs_match_status__c": "Match Status",
+    "CustomField:gifttransaction.fqs_match_status__c#value:received": "Received",
+    "Flow:fqs_campaign_hierarchy_setup": "FQS Campaign Hierarchy Setup",
+    "Flow:fqs_guided_gift_entry_account": "FQS Guided Gift Entry — Account",
+    "Flow:fqs_guided_gift_entry_giftcommitment": "FQS Guided Gift Entry — Gift Commitment",
+    "Flow:fqs_guided_gift_entry_homepage": "FQS Guided Gift Entry — Home Page",
+    "Flow:fqs_guided_gift_entry_opportunity": "FQS Guided Gift Entry — Opportunity",
+    "Flow:fqs_refund_gift": "FQS Refund Gift",
+    "Flow:fqs_refund_gift_from_donor": "FQS Refund Gift From Donor",
+    "PathAssistant:fqs_campaign_status": "FQS Campaign Status Path",
+    "PathAssistant:fqs_giftrefund_status": "FQS Gift Refund Status Path",
+    "PathAssistant:fqs_gifttransaction_status": "FQS Gift Transaction Status Path"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 11,
+      "of": 36
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}

@@ -1,0 +1,4 @@
+process,name,start,main record,outcomes,proposed match,by rule,verdict,changed match,remark
+CustomField:case.reason,Case: Reason,record-change Flow:case_created_title_change,Case,,,a split of P1,partly recognised,,"One step: a new case with this reason gets the guided screen on its action list, and the row ends there."
+CustomField:case.status,Case: Status,record-change Flow:case_event_title_change,Case,Case.Status = Closed; Case.Status = Follow-up Needed,,a split of P1,partly recognised,,"The second half of the process, after the approval, under the name of a field."
+Flow:agent_case_flow_title_change>CustomObject:case,Agent Case Flow - Title Change,screen-flow Flow:agent_case_flow_title_change,Case,Case.Status = Closed; Case.Status = Follow-up Needed; Case.Status = Approved; Case.Status = Denied,P1,,recognised,,

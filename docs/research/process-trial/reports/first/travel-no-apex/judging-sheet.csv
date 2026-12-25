@@ -1,0 +1,3 @@
+process,name,start,main record,outcomes,proposed match,by rule,verdict,changed match,remark
+ApprovalProcess:travel_approval__c.travel_approval_request>CustomObject:travel_approval__c,Travel Approval Request,button ApprovalProcess:travel_approval__c.travel_approval_request,Travel_Approval__c,Travel_Approval__c.Status__c = Approved; Travel_Approval__c.Status__c = Rejected,P2,,recognised,,
+CustomField:travel_request__c.status__c,Travel Request: Status,record-change Flow:mission_approval,Travel_Request__c,Travel_Request__c.Status__c = Fully Approved; Travel_Request__c.Status__c = Cancelled,P1,,partly recognised,,"The approval runs from its start to both ends, but the name is that of a field and not of a thing people do. I hesitated and took the lower word."

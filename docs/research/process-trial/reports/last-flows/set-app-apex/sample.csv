@@ -1,0 +1,5 @@
+project,process,name,start,main record,outcomes,match,verdict,your verdict,remark
+reference-sfdx,Flow:set_up_price_path>CustomObject:price_path__c,Set Up Price Path,screen-flow Flow:set_up_price_path,Price_Path__c,,,not recognised,,
+reference-sfdx,LightningComponentBundle:loandecision>CustomObject:machine_loan__c,Loan decision,component LightningComponentBundle:loandecision,Machine_Loan__c,,,partly recognised,,
+reference-sfdx,Flow:ask_special_price>CustomObject:price_request__c,Ask Special Price,screen-flow Flow:ask_special_price,Price_Request__c,Price_Request__c.Price_State__c = In_Review,P1 Special price,partly recognised,,
+reference-sfdx,Flow:take_fault_call>CustomObject:case,Take Fault Call,screen-flow Flow:take_fault_call,Case,Case.Status = New,P6 Handling of a fault,partly recognised,,

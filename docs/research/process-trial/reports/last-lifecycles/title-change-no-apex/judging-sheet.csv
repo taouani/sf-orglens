@@ -1,0 +1,2 @@
+process,name,start,main record,outcomes,proposed match,by rule,verdict,changed match,remark
+CustomField:case.status,Case: Status,screen-flow Flow:agent_case_flow_title_change; record-change Flow:case_event_title_change,Case,Case.Status = Closed,P1,,recognised,,

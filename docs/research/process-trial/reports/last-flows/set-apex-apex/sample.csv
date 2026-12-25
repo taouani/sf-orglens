@@ -1,0 +1,5 @@
+project,process,name,start,main record,outcomes,match,verdict,your verdict,remark
+pmm,LightningComponentBundle:bulkservicedeliveryui>CustomObject:servicedelivery__c,Bulk Service Delivery UI,component LightningComponentBundle:bulkservicedeliveryui,ServiceDelivery__c,,P6 Record services that were delivered,recognised,,
+volunteers-for-salesforce,ApexPage:volunteersjoblisting>CustomObject:lead,VolunteersJobListing,page ApexPage:volunteersjoblisting,Lead,,,partly recognised,,
+volunteers-for-salesforce,ApexPage:personalsitereporthours>CustomObject:contact,PersonalSiteReportHours,page ApexPage:personalsitereporthours,Contact,,,partly recognised,,
+volunteers-for-salesforce,ApexPage:volunteerssignup>CustomObject:lead,VolunteersSignup,page ApexPage:volunteerssignup,Lead,,,recognised,,

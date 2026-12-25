@@ -1,0 +1,66 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "lifecycles",
+  "apex": true,
+  "processes": [],
+  "housekeeping": [
+    {
+      "component": "Flow:smqs_account_account_relationship_delete",
+      "path": "force-app/main/default/flows/SMQS_Account_Account_Relationship_Delete.flow-meta.xml",
+      "line": 83
+    },
+    {
+      "component": "Flow:smqs_contact_contact_relationship_delete",
+      "path": "force-app/main/default/flows/SMQS_Contact_Contact_Relationship_Delete.flow-meta.xml",
+      "line": 83
+    }
+  ],
+  "withoutRecord": [
+    {
+      "component": "Flow:smqs_screen_relatedlist_contactpointemail",
+      "path": "force-app/main/default/flows/SMQS_Screen_RelatedList_ContactPointEmail.flow-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "Flow:smqs_screen_relatedlist_contactpointphone",
+      "path": "force-app/main/default/flows/SMQS_Screen_RelatedList_ContactPointPhone.flow-meta.xml",
+      "line": 1
+    }
+  ],
+  "notStarted": [],
+  "leftApart": [
+    {
+      "component": "CustomField:accountcontactrelation.roles",
+      "path": "force-app/main/default/objects/AccountContactRelation/fields/Roles.field-meta.xml",
+      "line": 1,
+      "why": "goes-with-a-record"
+    },
+    {
+      "component": "CustomField:contactpointphone.map_to__c",
+      "path": "force-app/main/default/objects/ContactPointPhone/fields/Map_To__c.field-meta.xml",
+      "line": 1,
+      "why": "goes-with-a-record"
+    }
+  ],
+  "unknowns": [
+    {
+      "kind": "element-not-read",
+      "count": 149
+    }
+  ],
+  "labels": {},
+  "coverage": {
+    "activeFlows": {
+      "listed": 0,
+      "of": 40
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}

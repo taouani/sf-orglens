@@ -1,0 +1,25 @@
+what,id,name,family,source,start kind,by rule,cause
+process,P1,Sign up as a volunteer on the website,other,documentation,page,,start-not-taken
+variant,P1 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P1 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P1 by number 3,a variant the key does not write out,other,documentation,page,,start-not-taken
+process,P2,Sign up for a volunteer job or a shift on the website,other,documentation,page,,start-not-taken
+variant,P2 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P2 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P2 by number 3,a variant the key does not write out,other,documentation,page,,start-not-taken
+process,P3,Find volunteers and assign them to a job or a shift,other,documentation,page,,start-not-taken
+variant,P3 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P3 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+process,P4,Record the hours that volunteers worked,other,documentation,page,,start-not-taken
+variant,P4 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P4 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+process,P5,Look up and update your own information as a volunteer,other,documentation,page,,start-not-taken
+process,P6,Set up a volunteer campaign with its jobs and shifts,other,documentation,page,,start-not-taken
+variant,P6 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P6 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+process,P7,Plan the repeating shifts of a job,other,documentation,record-change,,no-start-found
+process,P8,Plan the repeating work of a volunteer,other,documentation,page,,start-not-taken
+process,P9,"Send an email to the volunteers of a campaign, a job or a shift",other,documentation,page,,start-not-taken
+variant,P9 by number 1,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P9 by number 2,a variant the key does not write out,other,documentation,page,,start-not-taken
+variant,P9 by number 3,a variant the key does not write out,other,documentation,page,,start-not-taken

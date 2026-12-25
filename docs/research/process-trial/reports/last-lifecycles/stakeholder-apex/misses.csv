@@ -1,0 +1,11 @@
+what,id,name,family,source,start kind,by rule,cause
+process,P1,Set up and keep a household,other,documentation,page screen-flow,,other
+variant,P1 by number 1,a variant the key does not write out,other,documentation,page screen-flow,,other
+variant,P1 by number 2,a variant the key does not write out,other,documentation,page screen-flow,,other
+process,P2,Keep the contact information of a stakeholder up to date,other,documentation,button screen-flow,,other
+variant,P2 by number 1,a variant the key does not write out,other,documentation,button screen-flow,,other
+variant,P2 by number 2,a variant the key does not write out,other,documentation,button screen-flow,,other
+variant,P2 by number 3,a variant the key does not write out,other,documentation,button screen-flow,,other
+process,P3,Record a relationship between two individuals,other,documentation,screen-flow,,other
+process,P4,Record the affiliation of an individual with an organization,other,documentation,screen-flow,,other
+process,P5,Record the affiliation between two groups,other,documentation,screen-flow,,other
