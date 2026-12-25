@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Dealer_Grade__c</fullName>
+    <description>Follows from the turnover. Worked out every night.</description>
+    <label>Dealer Grade</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Gold_Dealer</fullName>
+                <default>false</default>
+                <label>Gold Dealer</label>
+            </value>
+            <value>
+                <fullName>Silver_Dealer</fullName>
+                <default>false</default>
+                <label>Silver Dealer</label>
+            </value>
+            <value>
+                <fullName>Basic_Dealer</fullName>
+                <default>false</default>
+                <label>Basic Dealer</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

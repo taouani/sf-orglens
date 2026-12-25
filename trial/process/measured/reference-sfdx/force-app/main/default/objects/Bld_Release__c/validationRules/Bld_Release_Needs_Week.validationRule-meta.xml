@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Bld_Release_Needs_Week</fullName>
+    <active>true</active>
+    <description>A build is released only with the week in which the plant builds it.</description>
+    <errorConditionFormula>AND(
+    ISPICKVAL(Bld_State__c, &quot;Released&quot;),
+    ISBLANK(Build_Week__c)
+)</errorConditionFormula>
+    <errorDisplayField>Build_Week__c</errorDisplayField>
+    <errorMessage>Enter the week of the build before you release it.</errorMessage>
+</ValidationRule>

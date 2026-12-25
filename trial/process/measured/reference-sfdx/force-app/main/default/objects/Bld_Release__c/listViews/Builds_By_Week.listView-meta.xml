@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Builds_By_Week</fullName>
+    <columns>NAME</columns>
+    <columns>Opportunity__c</columns>
+    <columns>Build_Week__c</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>Bld_State__c</field>
+        <operation>equals</operation>
+        <value>Released</value>
+    </filters>
+    <label>Builds By Week</label>
+</ListView>

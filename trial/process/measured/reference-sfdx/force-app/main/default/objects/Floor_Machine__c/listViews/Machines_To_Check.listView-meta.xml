@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Machines_To_Check</fullName>
+    <columns>NAME</columns>
+    <columns>Serial_No__c</columns>
+    <columns>Machine_Line__c</columns>
+    <columns>Customer_Account__c</columns>
+    <columns>Loan_Fleet__c</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>Registry_State__c</field>
+        <operation>equals</operation>
+        <value>To_Check</value>
+    </filters>
+    <label>Machines To Check</label>
+</ListView>

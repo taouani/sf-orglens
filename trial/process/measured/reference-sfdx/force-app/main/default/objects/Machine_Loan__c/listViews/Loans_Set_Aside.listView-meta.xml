@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Loans_Set_Aside</fullName>
+    <columns>NAME</columns>
+    <columns>Customer_Account__c</columns>
+    <columns>Floor_Machine__c</columns>
+    <columns>Loan_From__c</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>Loan_State__c</field>
+        <operation>equals</operation>
+        <value>Set_Aside</value>
+    </filters>
+    <label>Loans Set Aside</label>
+</ListView>

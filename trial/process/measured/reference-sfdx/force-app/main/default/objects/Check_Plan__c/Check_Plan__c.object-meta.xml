@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <allowInChatterGroups>false</allowInChatterGroups>
+    <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Says which checks an application needs, in which order and by whom.</description>
+    <enableActivities>false</enableActivities>
+    <enableBulkApi>true</enableBulkApi>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>false</enableHistory>
+    <enableReports>true</enableReports>
+    <enableSearch>true</enableSearch>
+    <enableSharing>true</enableSharing>
+    <enableStreamingApi>true</enableStreamingApi>
+    <label>Check Plan</label>
+    <nameField>
+        <displayFormat>CP-{00000}</displayFormat>
+        <label>Check Plan No</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Check Plans</pluralLabel>
+    <sharingModel>Read</sharingModel>
+</CustomObject>

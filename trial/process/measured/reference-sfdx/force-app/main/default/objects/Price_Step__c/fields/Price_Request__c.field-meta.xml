@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Price_Request__c</fullName>
+    <description>The request the step belongs to.</description>
+    <label>Price Request</label>
+    <referenceTo>Price_Request__c</referenceTo>
+    <relationshipLabel>Price Steps</relationshipLabel>
+    <relationshipName>Price_Steps</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>false</reparentableMasterDetail>
+    <type>MasterDetail</type>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>

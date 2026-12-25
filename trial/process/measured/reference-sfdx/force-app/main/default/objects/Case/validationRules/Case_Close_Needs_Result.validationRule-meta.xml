@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Case_Close_Needs_Result</fullName>
+    <active>true</active>
+    <description>A case is closed only with the result of the fault or of the complaint.</description>
+    <errorConditionFormula>AND(
+    ISPICKVAL(Status, &quot;Closed&quot;),
+    ISBLANK(TEXT(Fault_Result__c)),
+    ISBLANK(TEXT(Complaint_Result__c))
+)</errorConditionFormula>
+    <errorMessage>Enter the result of the fault or of the complaint before you close the case.</errorMessage>
+</ValidationRule>

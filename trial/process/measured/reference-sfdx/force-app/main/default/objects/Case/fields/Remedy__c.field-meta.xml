@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Remedy__c</fullName>
+    <description>What the customer got, such as a new part or a free visit.</description>
+    <externalId>false</externalId>
+    <label>Remedy</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

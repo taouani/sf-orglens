@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Registry_State__c</fullName>
+    <description>Whether the record of the machine is complete. Set by a weekly check.</description>
+    <label>Registry State</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>In_Order</fullName>
+                <default>false</default>
+                <label>In Order</label>
+            </value>
+            <value>
+                <fullName>To_Check</fullName>
+                <default>false</default>
+                <label>To Check</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

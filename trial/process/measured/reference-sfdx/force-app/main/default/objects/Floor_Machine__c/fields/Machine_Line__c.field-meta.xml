@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Machine_Line__c</fullName>
+    <description>The line the machine is of.</description>
+    <label>Machine Line</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Scrubber</fullName>
+                <default>false</default>
+                <label>Scrubber</label>
+            </value>
+            <value>
+                <fullName>Sweeper</fullName>
+                <default>false</default>
+                <label>Sweeper</label>
+            </value>
+            <value>
+                <fullName>Vacuum</fullName>
+                <default>false</default>
+                <label>Vacuum</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Dealer_Since__c</fullName>
+    <description>Filled for a dealer or partner workshop only.</description>
+    <label>Dealer Since</label>
+    <required>false</required>
+    <type>Date</type>
+</CustomField>

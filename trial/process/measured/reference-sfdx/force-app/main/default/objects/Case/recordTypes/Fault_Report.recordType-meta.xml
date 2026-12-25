@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Fault_Report</fullName>
+    <active>true</active>
+    <businessProcess>Fault_Handling</businessProcess>
+    <description>A machine at a customer&apos;s site is out of order.</description>
+    <label>Fault Report</label>
+    <picklistValues>
+        <picklist>Fault_Result__c</picklist>
+        <values>
+            <fullName>Fixed_By_Phone</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Fixed_On_Site</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Not_Fixed</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Service_Cover__c</picklist>
+        <values>
+            <fullName>Full_Service</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Pay_Per_Visit</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>
