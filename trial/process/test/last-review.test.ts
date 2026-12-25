@@ -36,15 +36,30 @@ const selected = ({ variants }: ListedProcess): unknown[] => variants.map(({ sel
 /** The process that starts with the flow `Ask_For_A_Waiver`, on the waiver with its fields. */
 const askedFor = async (files: Files): Promise<ListedProcess> =>
   startingAt(await madeReport({ ...WAIVER, ...FIELDS, ...files }), 'Ask_For_A_Waiver');
-/** A decision on whether a resource is ticked. */
-const decideOn = (name: string, resource: string, yes: string, no: string | null): Parts => ({
+const pathOn = (object: string, field: string): Files => ({
+  [`pathAssistants/${object.replace('__c', '')}_Path.pathAssistant-meta.xml`]: xml('PathAssistant', {
+    active: true,
+    entityName: object,
+    fieldName: field,
+    masterLabel: 'A path',
+    recordTypeName: '__MASTER__',
+  }),
+});
+/** A decision on whether a resource is ticked, or holds another value. */
+const decideOn = (
+  name: string,
+  resource: string,
+  yes: string,
+  no: string | null,
+  rightValue: Parts = { booleanValue: true },
+): Parts => ({
   ...step(name, null, { defaultConnectorLabel: 'No' }),
   ...(no === null ? {} : { defaultConnector: to(no) }),
   rules: {
     name: `${name}_Yes`,
     label: 'Yes',
     conditionLogic: 'and',
-    conditions: { leftValueReference: resource, operator: 'EqualTo', rightValue: { booleanValue: true } },
+    conditions: { leftValueReference: resource, operator: 'EqualTo', rightValue },
     connector: to(yes),
   },
 });
@@ -196,6 +211,78 @@ describe('a new record that takes over a field', () => {
   });
 });
 
+describe('a screen on which a user goes on with a record', () => {
+  const WAIVERS = { ...WAIVER, ...PATH };
+  const recordId = { field: 'Id', operator: 'EqualTo', value: { elementReference: 'recordId' } };
+  const sets = (name: string, next: string | null, stage: string): Parts =>
+    step(name, next, {
+      object: 'Waiver__c',
+      filterLogic: 'and',
+      filters: recordId,
+      inputAssignments: setTo('Waiver_Stage__c', stage),
+    });
+  const beside = (object: string, ofWaiver: boolean, more: Parts = {}): Files =>
+    objectFiles(object, {
+      Next_Look__c: { type: 'Date' },
+      ...(ofWaiver ? { Waiver__c: { type: 'Lookup', referenceTo: 'Waiver__c', relationshipName: 'Held_By' } } : {}),
+      ...more,
+    });
+  const about = async (files: Files, name: string): Promise<unknown> => {
+    const { mainRecord, outcomes } = startingAt(await madeReport({ ...WAIVERS, ...files }), name);
+    return [mainRecord, outcomes.map(({ value }) => value).sort()];
+  };
+
+  it.each([
+    ['ticks', { dataType: 'Boolean', fieldType: 'InputField' }, { booleanValue: true }],
+    ['types', { dataType: 'String', fieldType: 'InputField' }, { stringValue: 'Uphold' }],
+  ])('is about the record that is answered where he %s the answer', async (_, field, rightValue) => {
+    const answers = {
+      ...beside('Waiver_Order__c', false),
+      [flow('Answer_The_Waiver')]: screenFlow('Answer the waiver', 'Say_More', {
+        variables: given('recordId'),
+        screens: step('Say_More', 'Which_Way', { fields: { name: 'Is_Right', isRequired: true, ...field } }),
+        decisions: decideOn('Which_Way', 'Is_Right', 'Uphold_It', 'Turn_It_Down', rightValue),
+        recordUpdates: [sets('Uphold_It', 'Leave_An_Order', 'Upheld'), sets('Turn_It_Down', null, 'Turned_Down')],
+        recordCreates: creates('Leave_An_Order', [], 'Waiver_Order__c'),
+      }),
+    };
+    expect(await about(answers, 'Answer_The_Waiver')).toEqual(['Waiver__c', ['Turned_Down', 'Upheld']]);
+  });
+
+  /** A flow that settles a waiver and leaves a card beside it. */
+  const settles = (label: string, card: readonly Parts[]): Files => ({
+    [flow('Lodge_More')]: screenFlow(label, 'Say_More', {
+      variables: given('recordId'),
+      screens: step('Say_More', 'Settle_It'),
+      recordUpdates: sets('Settle_It', 'Leave_A_Card', 'Withdrawn'),
+      recordCreates: creates('Leave_A_Card', card, 'Waiver_Card__c'),
+    }),
+  });
+  const ofWaiver = [setTo('Waiver__c', '@recordId')];
+
+  it('is about the record whose state it sets, and not about what it leaves beside it', async () => {
+    const card = beside('Waiver_Card__c', true);
+    expect(await about({ ...card, ...settles('Close it', ofWaiver) }, 'Lodge_More')).toEqual([
+      'Waiver__c',
+      ['Withdrawn'],
+    ]);
+  });
+
+  it('is about what it creates where that has a state, names no such record or is what the start is called', async () => {
+    const card = beside('Waiver_Card__c', true);
+    const stateful = {
+      ...beside('Waiver_Card__c', true, { Card_Stage__c: { ...picklist(['Lodged', 'Settled'], true) } }),
+      ...pathOn('Waiver_Card__c', 'Card_Stage__c'),
+    };
+    for (const files of [
+      { ...stateful, ...settles('Close it', ofWaiver) },
+      { ...card, ...settles('Close it', []) },
+      { ...card, ...settles('Write a waiver card', ofWaiver) },
+    ])
+      expect((await about(files, 'Lodge_More')) as unknown[]).toContain('Waiver_Card__c');
+  });
+});
+
 describe('the kinds of a case', () => {
   const TYPES = ['By_Letter', 'By_Telephone', 'By_Word_Of_Mouth'];
   const KINDS = ['Goodwill', 'Hardship', 'Courtesy'];
@@ -257,4 +344,3 @@ describe('the kinds of a case', () => {
     expect(selected(await askedFor(urgent))).toEqual([{ Waiver_Urgent__c: 'true' }, { Waiver_Urgent__c: 'false' }]);
   });
 });
-
