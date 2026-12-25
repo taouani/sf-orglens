@@ -1,32 +1,27 @@
 # The answer key of the reference app, written from trial/process/measured/spec/reference-app.md and from nothing else.
+#
+# Notes of the key writer
+#
+# - How the processes are cut: by the goal of the person or the event that starts them, as the specification does, from
+#   that start to a result that matters to the company or its customer. Later screens of the same process, such as the one
+#   in which an approver decides, are no processes of their own.
+# - How the variants are cut: a variant is a way through the process that passes other people, or the same people in
+#   another order, because of what the record holds. A loop on the same path (P3, sent back for a question) and a delay
+#   that can happen on every path (P7, a late answer) are no variants. A row of configuration that is not in use (path
+#   PP-07 of P1) is none either.
+# - Every variant is written out, because the specification names them all. So no variant of this key is left to be
+#   covered by number alone.
+# - A path names each approver or desk as the specification names it at that step: a role in P1, whose configuration rows
+#   hold roles, and a queue in P2 and in P4 to P7. The specification says which role is behind each queue. The path of P3,
+#   which has no variants, is Design_Office and then Plant_Planning.
+# - P2-V1 and P2-V2 have no `selects`, because an amount selects them and not a value of a field: Wanted_Limit__c up to
+#   50,000 and above 50,000, both with no order on hold. Their paths tell them apart.
+# - In P2 and P6, one field goes first. An order on hold selects P2-V3 whatever the amount, and a safety risk selects P6-V1
+#   whatever the service cover. The other variants apply where that box is not ticked.
+# - P5 and P6 each have a second start outside the org, and P7 has its only start there. A person then types the record in
+#   with the standard button "New".
 version: 1
 project: reference-sfdx
-notes:
-  - >-
-    How the processes are cut: by the goal of the person or the event that starts them, as the specification does, from
-    that start to a result that matters to the company or its customer. Later screens of the same process, such as the one
-    in which an approver decides, are no processes of their own.
-  - >-
-    How the variants are cut: a variant is a way through the process that passes other people, or the same people in
-    another order, because of what the record holds. A loop on the same path (P3, sent back for a question) and a delay
-    that can happen on every path (P7, a late answer) are no variants. A row of configuration that is not in use (path
-    PP-07 of P1) is none either.
-  - >-
-    Every variant is written out, because the specification names them all. So no variant of this key is left to be
-    covered by number alone.
-  - >-
-    A path names each approver or desk as the specification names it at that step: a role in P1, whose configuration rows
-    hold roles, and a queue in P2 and in P4 to P7. The specification says which role is behind each queue. The path of P3,
-    which has no variants, is Design_Office and then Plant_Planning.
-  - >-
-    P2-V1 and P2-V2 have no `selects`, because an amount selects them and not a value of a field: Wanted_Limit__c up to
-    50,000 and above 50,000, both with no order on hold. Their paths tell them apart.
-  - >-
-    In P2 and P6, one field goes first. An order on hold selects P2-V3 whatever the amount, and a safety risk selects P6-V1
-    whatever the service cover. The other variants apply where that box is not ticked.
-  - >-
-    P5 and P6 each have a second start outside the org, and P7 has its only start there. A person then types the record in
-    with the standard button "New".
 processes:
   - id: P1
     family: approval
