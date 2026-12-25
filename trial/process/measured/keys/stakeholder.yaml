@@ -1,0 +1,249 @@
+# Answer key: stakeholder-management-quick-start
+#
+# Notes of the key writer
+#
+# How the processes are cut
+# - The rule, the same in the four keys of the flow set: one process is one goal of a person, or one event that starts
+#   the work, on one kind of main record, which is the record that the work creates or carries. Several places to start
+#   with the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only
+#   keep a copy, a name, a count or a derived value in step are no process.
+# - The project keeps the master data of people, households and organizations. Its processes are short: a person opens a
+#   guided screen, and a record is on file afterwards. Most of its 40 flows only keep copies of that data in step.
+# - The documentation tells three things a user does: manage a household, manage contact information, and record how
+#   stakeholders relate to each other. For the last one it names three broad types, between two individuals, between an
+#   individual and an organization, and between two groups. Each type has its own object and its own section in the
+#   documentation, so they are three processes, P3, P4 and P5, with one common start.
+#
+# What the documentation does not say, and where it differs from the files
+# - It names no role. `who` and `roles` say "Staff", in plain words, for the person who works with the records.
+# - It describes what the guided screens are for. The API names, fields and values come from the files.
+# - The buttons Mark as Undeliverable and Mark Invalid open nothing. They change the record on which they stand, so
+#   `where` names the button itself.
+# - The buttons Mark as Primary, Remove as Primary, Unmark as Primary, Update Relationship and Mark as Former are steps
+#   inside P1 to P5. Mark as Former gives the end "relationship is over".
+# - Splitting and merging households is a permission set of the project and a function of the platform. No component of
+#   the project does it, so it is not in the key.
+# - Creating a person or an organization with the standard page alone is not listed either. The documentation treats it
+#   as the ground on which the three things above stand.
+#
+# What I was unsure of
+# - P3, P4 and P5 could also be one process, "record a relationship", with three variants, because one screen starts all
+#   three. They are kept apart because each has its own main record.
+# - Setting up a household and changing it later could be two processes. One guided screen does both.
+# - The main record of P2 is the account, whose contact information it is. The records that change are the address, the
+#   phone and the email records below it, so one of those could be named instead.
+# - The two variants of P1 and the three of P2 are ways of working that no field of the account keeps, so they are
+#   counted and not written out. For P1 they are a new household and a change of an existing one. For P2 they are the
+#   address, the phone and the email.
+# - SMQS_Person_Account_Conversion_from_Contact turns every new contact into a person account. It could be read as taking
+#   in a new person. It is listed as upkeep, because nobody does it for a result of its own.
+# - `family` is `other` everywhere: nobody approves anything here, and no process works on a case.
+version: 1
+project: stakeholder-management-quick-start
+processes:
+  - id: P1
+    family: other
+    name: Set up and keep a household
+    source: documentation
+    starts:
+      - who: Staff
+        where: SMQS_Screen_Manage_Household # quick actions Account.Manage_Household and Account.Householding_Guide
+        kind: screen-flow
+      - who: Staff
+        where: SMQS_Screen_Create_Relationship_or_Affiliation # hands over where the related account is a household
+        kind: screen-flow
+      - who: Staff
+        where: New account with the record type Household
+        kind: page
+    main_record: Account
+    roles: [Staff]
+    outcomes:
+      - name: household on file
+        proof: { object: Account, field: Is_Household__c, value: true }
+      - name: person belongs to the household
+        proof: { object: AccountContactRelation, field: Roles, value: Household Member }
+      - name: person has left the household
+        proof: { object: AccountContactRelation, field: IsActive, value: false }
+    variants:
+      count: 2 # a new household, a change of an existing one
+      written_out: []
+  - id: P2
+    family: other
+    name: Keep the contact information of a stakeholder up to date
+    source: documentation
+    starts:
+      - who: Staff
+        where: SMQS_Screen_Manage_ContactPoints # quick action Account.Manage_Contact_Info
+        kind: screen-flow
+      - who: Staff
+        where: ContactPointAddress.Mark_as_Undeliverable
+        kind: button
+      - who: Staff
+        where: ContactPointPhone.Mark_Invalid
+        kind: button
+      - who: Staff
+        where: ContactPointEmail.Mark_Invalid
+        kind: button
+    main_record: Account
+    roles: [Staff]
+    outcomes:
+      - name: main address recorded
+        proof: { object: ContactPointAddress, field: IsPrimary, value: true }
+      - name: main phone number recorded
+        proof: { object: ContactPointPhone, field: IsPrimary, value: true }
+      - name: main email address recorded
+        proof: { object: ContactPointEmail, field: IsPrimary, value: true }
+      - name: address marked as no longer good
+        proof: { object: ContactPointAddress, field: IsUndeliverable, value: true }
+      - name: phone number or email address marked as no longer valid
+        proof: { words: "The phone number or the email address carries a reason why it is invalid, in the field Invalid_Reason__c." }
+      - name: person wants no email
+        proof: { object: Account, field: PersonHasOptedOutOfEmail, value: true }
+      - name: person wants no calls
+        proof: { object: Account, field: PersonDoNotCall, value: true }
+      - name: stakeholder wants no mail
+        proof: { object: Account, field: Do_Not_Mail__c, value: true }
+    variants:
+      count: 3 # address, phone, email
+      written_out: []
+  - id: P3
+    family: other
+    name: Record a relationship between two individuals
+    source: documentation
+    starts:
+      - who: Staff
+        where: SMQS_Screen_Create_Relationship_or_Affiliation # quick actions Account.Create_Relationship_or_Affiliation and Account.New_Relationship_or_Affiliation
+        kind: screen-flow
+    main_record: ContactContactRelation
+    roles: [Staff]
+    outcomes:
+      - name: relationship on file
+        proof: { object: ContactContactRelation, field: IsActive, value: true }
+      - name: relationship is over
+        proof: { object: ContactContactRelation, field: IsActive, value: false }
+    variants:
+      count: 0
+      written_out: []
+  - id: P4
+    family: other
+    name: Record the affiliation of an individual with an organization
+    source: documentation
+    starts:
+      - who: Staff
+        where: SMQS_Screen_Create_Relationship_or_Affiliation # quick actions Account.Create_Relationship_or_Affiliation and Account.New_Relationship_or_Affiliation
+        kind: screen-flow
+    main_record: AccountContactRelation
+    roles: [Staff]
+    outcomes:
+      - name: affiliation on file
+        proof: { object: AccountContactRelation, field: IsActive, value: true }
+      - name: affiliation is over
+        proof: { object: AccountContactRelation, field: IsActive, value: false }
+    variants:
+      count: 0
+      written_out: []
+  - id: P5
+    family: other
+    name: Record the affiliation between two groups
+    source: documentation
+    starts:
+      - who: Staff
+        where: SMQS_Screen_Create_Relationship_or_Affiliation # quick actions Account.Create_Relationship_or_Affiliation and Account.New_Relationship_or_Affiliation
+        kind: screen-flow
+    main_record: AccountAccountRelation
+    roles: [Staff]
+    outcomes:
+      - name: affiliation on file
+        proof: { object: AccountAccountRelation, field: IsActive, value: true }
+      - name: affiliation is over
+        proof: { object: AccountAccountRelation, field: IsActive, value: false }
+    variants:
+      count: 0
+      written_out: []
+not_processes:
+  # Set-up helpers for an administrator
+  - what: SMQS_Screen_Create_Party_Role_Relationship_Setup
+    why: set-up helper, creates the pairs of roles that relationships use
+  - what: PartyRoleRelation.New_Role
+    why: set-up helper, creates one pair of roles
+  # Lists to read
+  - what: SMQS_Screen_RelatedList_ContactPointEmail
+    why: shows a list of email addresses on a page
+  - what: SMQS_Screen_RelatedList_ContactPointPhone
+    why: shows a list of phone numbers on a page
+  # The mirrored record of a relationship
+  - what: SMQS_Account_Account_Relationship_Post_Save_Flow
+    why: upkeep, creates the mirrored record of a relationship and keeps it in step
+  - what: SMQS_Account_Account_Relationship_Delete
+    why: upkeep, deletes the mirrored record of a relationship
+  - what: SMQS_Contact_Contact_Relationship_Post_Save_Flow
+    why: upkeep, creates the mirrored record of a relationship and keeps it in step
+  - what: SMQS_Contact_Contact_Relationship_Delete
+    why: upkeep, deletes the mirrored record of a relationship
+  - what: SMQS_Party_Role_Relationship_Before_Save_Flow
+    why: upkeep of settings, fills in fields of a pair of roles
+  # Copies of the address
+  - what: SMQS_Address_Sync_AccountContactRelation_Household
+    why: upkeep, copies the address of a household to its members
+  - what: SMQS_Address_Sync_Business_Account_to_ContactPointAddress
+    why: upkeep, copies the address of an organization to its address record
+  - what: SMQS_Address_Sync_Person_Account_to_ContactPointAddress
+    why: upkeep, copies the address of a person to the address record
+  - what: SMQS_Address_Sync_ContactPointAddress_to_Account
+    why: upkeep, copies the address record to the account
+  - what: SMQS_Address_Sync_Delete_ContactPointAddress_to_Account
+    why: upkeep, clears the copy when an address record is deleted
+  - what: SMQS_Address_Sync_Set_ContactPointAddress_Defaults
+    why: upkeep, sets the dates and the use of an address that is no longer good
+  - what: SMQS_Address_Sync_Upsert_ContactPointAddress
+    why: a part of the upkeep of addresses that other flows call
+  # Copies of the email address
+  - what: SMQS_Email_Sync_Account_to_ContactPointEmail
+    why: upkeep, copies the email address of an account to its email record
+  - what: SMQS_Email_Sync_ContactPointEmail_to_Account
+    why: upkeep, copies the email record to the account
+  - what: SMQS_Email_Sync_Delete_ContactPointEmail_to_Account
+    why: upkeep, clears the copy when an email record is deleted
+  # Copies of the phone number
+  - what: SMQS_Phone_Sync_Account_to_ContactPointPhone
+    why: upkeep, copies the phone number of an account to its phone record
+  - what: SMQS_Phone_Sync_ContactPointPhone_to_Account
+    why: upkeep, copies the phone record to the account
+  - what: SMQS_Phone_Sync_Delete_ContactPointPhone_to_Account
+    why: upkeep, clears the copy when a phone record is deleted
+  - what: SMQS_Phone_Sync_AccountContactRelation_to_Household_Account
+    why: upkeep, copies the phone number of a household to a person who joins it
+  - what: SMQS_Phone_Sync_Household_Account_To_Person_Account
+    why: upkeep, copies the phone number of a household to its members
+  - what: SMQS_Phone_Sync_Person_Account_to_Household_Account
+    why: upkeep, copies the phone number of a member to the household
+  - what: SMQS_Phone_ContactPointPhone_Helper_Subflow
+    why: a part of the upkeep of phone numbers that other flows call
+  # Names and markers of a household
+  - what: SMQS_Household_Setup_Account_to_PartyRelationshipGroup
+    why: upkeep, creates the technical group record of a household
+  - what: SMQS_Household_Setup_IsHousehold_Enforcement
+    why: upkeep, sets the marker that says an account is a household
+  - what: SMQS_Household_Setup_Name_Sync_AccountContactRelationship_to_Account
+    why: upkeep, builds the name of a household again when its members change
+  - what: SMQS_Household_Setup_Name_Sync_ACR_Delete_to_Account
+    why: upkeep, builds the name of a household again when a member is removed
+  - what: SMQS_Household_Setup_Name_Sync_Account_to_CPA
+    why: upkeep, copies the name of a household to its address records
+  - what: SMQS_Household_Setup_Name_Sync_Account_to_PRG
+    why: upkeep, copies the name of a household to its technical group record
+  - what: SMQS_Person_Account_Conversion_from_Contact
+    why: upkeep, turns a new contact into a person account
+  # Parts of a listed process that nobody starts on their own
+  - what: SMQS_Screen_Manage_ContactPoints_Subflow
+    why: a part of P2, reads the data that the screens show
+  - what: SMQS_Screen_Manage_ContactPoints_Address_Subflow
+    why: a part of P2, the screens for an address
+  - what: SMQS_Screen_Manage_ContactPoints_Email_Subflow
+    why: a part of P2, the screens for an email address
+  - what: SMQS_Screen_Manage_ContactPoints_Phone_Subflow
+    why: a part of P2, the screens for a phone number
+  - what: SMQS_Screen_Manage_Household_Subflow_Create_Person_Accounts
+    why: a part of P1, creates the people of a new household
+  - what: SMQS_Member
+    why: a technical class that holds the data of one row on a screen
