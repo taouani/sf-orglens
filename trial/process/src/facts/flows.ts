@@ -191,6 +191,8 @@ export interface FlowFacts {
   readonly submits: readonly Submit[];
   /** The folded names of the variables that a caller can fill and no step changes. */
   readonly inputs: readonly string[];
+  /** The object of each variable that holds one record, by the folded name of the variable. */
+  readonly records: ReadonlyMap<string, ComponentKey>;
   /** What a flow that calls this one has of it afterwards. */
   readonly leaves: Leaves;
   /** Whether the file shows nothing of what the flow does, as that of a flow of a managed package. */
@@ -301,7 +303,7 @@ const isWritten = (value: Value): boolean =>
 const wordsOfWritten = (value: Written): string => (value.is === 'empty' ? 'nothing' : value.text);
 
 /** The choices of one field of a screen are one value for a condition, which asks for what the user chose there. */
-function whatWasChosen(values: readonly Value[]): readonly Value[] {
+export function whatWasChosen(values: readonly Value[]): readonly Value[] {
   const [first] = values;
   const name = first?.asked;
   if (name === undefined || values.length === 1 || values.some(({ asked }) => asked !== name)) return values;
@@ -1565,6 +1567,12 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
     effects,
     submits,
     inputs: walk.inputs(),
+    records: new Map(
+      file.variables.flatMap(({ name, object: of, collection }) => {
+        const key = of === null || collection ? null : keyOf('CustomObject', of);
+        return key === null ? [] : [[foldName(name), key] as const];
+      }),
+    ),
     leaves: walk.leaves(states, (target) => ({
       object: objectOfTarget(target),
       fields: target.rows === null ? new Map() : knownOf({ ...target, ofTrigger: false }, null, ALWAYS, none, 1),

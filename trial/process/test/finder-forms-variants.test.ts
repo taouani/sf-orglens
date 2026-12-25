@@ -16,7 +16,9 @@ import {
   fieldUpdate,
   filter,
   flow,
+  flowOf,
   flowOn,
+  given,
   madeProject,
   madeReport,
   objectFiles,
@@ -300,6 +302,114 @@ describe('variants from decisions', () => {
       }),
     });
     expect(found.variants).toEqual([]);
+  });
+
+  it('come from the record that a flow is handed, by the object its variable is of', async () => {
+    const found = await startOf({
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Say_More', {
+        variables: {
+          name: 'record',
+          dataType: 'SObject',
+          objectType: 'Waiver__c',
+          isCollection: false,
+          isInput: true,
+          isOutput: false,
+        },
+        screens: step('Say_More', 'Which_Kind'),
+        decisions: decide(
+          'Which_Kind',
+          [
+            ['record.Waiver_Kind__c', 'Goodwill', 'Uphold_It'],
+            ['record.Waiver_Kind__c', 'Hardship', 'Take_It_On'],
+          ],
+          null,
+        ),
+        recordUpdates: ['Uphold_It', 'Take_It_On'].map((one) =>
+          step(one, null, {
+            object: 'Waiver__c',
+            filterLogic: 'and',
+            filters: { field: 'Id', operator: 'EqualTo', value: { elementReference: 'record.Id' } },
+            inputAssignments: setTo('Step_Answer__c', one),
+          }),
+        ),
+      }),
+    });
+    expect(waysOf(found)).toEqual([
+      [{ Waiver_Kind__c: 'Goodwill' }, []],
+      [{ Waiver_Kind__c: 'Hardship' }, []],
+    ]);
+  });
+
+  it('come from a choice that a flow hands to the one it calls, which decides', async () => {
+    const found = await startOf({
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'What_To_Lodge', {
+        choices: choicesOf(['Goodwill', 'Hardship']),
+        screens: step('What_To_Lodge', 'Route_It', { fields: asked('Kind_Asked', ['Goodwill', 'Hardship']) }),
+        subflows: step('Route_It', null, {
+          flowName: 'Waiver_Route',
+          inputAssignments: { name: 'Kind_Given', value: valueOf('@Kind_Asked') },
+        }),
+      }),
+      [flow('Waiver_Route')]: flowOf('Waiver route', 'Which_Way', {
+        variables: given('Kind_Given'),
+        decisions: decide('Which_Way', [['Kind_Given', 'Goodwill', 'Create_Small']], 'Create_Large'),
+        recordCreates: [creates('Create_Small', []), creates('Create_Large', [])],
+      }),
+    });
+    expect(found.variants.map(({ from }) => from)).toEqual(['branches of Which_Way', 'branches of Which_Way']);
+  });
+
+  it('come from a word that a flow is handed from outside, where nothing else tells its ways apart', async () => {
+    const byWord = (one: string, other: string): Record<string, string> => ({
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Say_More', {
+        variables: given('Route_Given'),
+        screens: step('Say_More', 'Which_Way'),
+        decisions: decide(
+          'Which_Way',
+          [
+            ['Route_Given', one, 'Create_Small'],
+            ['Route_Given', other, 'Create_Large'],
+          ],
+          null,
+        ),
+        recordCreates: [creates('Create_Small', []), creates('Create_Large', [])],
+      }),
+    });
+    expect((await startOf(byWord('short', 'long'))).variants).toHaveLength(2);
+    // Yes or no is how the flow keeps a note for itself.
+    expect((await startOf(byWord('true', 'false'))).variants).toEqual([]);
+  });
+
+  it('say who works on each way, by the approval process that it submits to', async () => {
+    const submitsTo = (name: string, process: string): Parts =>
+      step(name, null, {
+        actionName: 'submit',
+        actionType: 'submit',
+        inputParameters: [
+          { name: 'objectId', value: valueOf('@$Record.Id') },
+          { name: 'processDefinitionNameOrId', value: valueOf(process) },
+        ],
+      });
+    const found = startingAt(
+      await madeReport({
+        ...WAIVER,
+        [approvals('Small_Waivers')]: process(1, [answers('Billing_Lead', null)]),
+        [approvals('Large_Waivers')]: process(2, [answers('Billing_Lead', null), answers('Billing_Controller', null)]),
+        [flow('Waiver_Has_Arrived')]: flowOn(
+          'Waiver__c',
+          { recordTriggerType: 'Create', connector: to('Which_Kind') },
+          {
+            decisions: decide('Which_Kind', [['$Record.Waiver_Kind__c', 'Goodwill', 'Submit_Small']], 'Submit_Large'),
+            actionCalls: [submitsTo('Submit_Small', 'Small_Waivers'), submitsTo('Submit_Large', 'Large_Waivers')],
+          },
+        ),
+      }),
+      'Waiver_Has_Arrived',
+    );
+    expect(waysOf(found)).toEqual([
+      [{ Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']],
+      [{}, ['Billing_Lead', 'Billing_Controller']],
+    ]);
   });
 
   it('come from a choice that the flow asks for as chosen, and keeps in a field', async () => {

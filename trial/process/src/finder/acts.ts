@@ -12,7 +12,16 @@ import { reachFrom, startsOf, type ApexStart } from '../facts/apex-graph.ts';
 import { effectsOfApproval, type ApprovalFacts } from '../facts/approvals.ts';
 import { all, ALWAYS, open, type Condition } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
-import type { FlowFacts, FlowInputValue, FlowStageStep, FlowStep, Hands, LookupTest, Submit } from '../facts/flows.ts';
+import {
+  whatWasChosen,
+  type FlowFacts,
+  type FlowInputValue,
+  type FlowStageStep,
+  type FlowStep,
+  type Hands,
+  type LookupTest,
+  type Submit,
+} from '../facts/flows.ts';
 import { keyOf, weakest, type Effect, type Listener, type Place } from '../facts/model.ts';
 import type { ScreenFacts } from '../facts/pages.ts';
 import { notKnown, type Value } from '../facts/values.ts';
@@ -309,7 +318,7 @@ class Handed {
         return { ...condition, of: this.condition(condition.of) };
       case 'test': {
         const only = (value: Value): Value => {
-          const [one, more] = this.values(value);
+          const [one, more] = whatWasChosen(this.values(value));
           // One of several values decides nothing.
           return one === undefined || more !== undefined ? value : one;
         };

@@ -6,6 +6,7 @@
  * decision on a field of another record. The README says which of them the plan names, and which were added.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import type { ApprovalFacts } from '../facts/approvals.ts';
 import { all, decide, limitsOf, testedPaths, type Condition, type Known } from '../facts/conditions.ts';
 import type { ExportRow } from '../facts/exports.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
@@ -125,16 +126,35 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   const lookupIn = ({ acts, lookups }: Piece, rows: string): Act | null =>
     acts.find((one) => one.rows !== null && one.rows === (lookups.get(rows) ?? rows)) ?? null;
 
+  /**
+   * The fields of records that get what a user put into a field of a screen, given by its name: in the flow of the act,
+   * or else in the one that called it and handed the answer over.
+   */
+  const filledBy = (asked: string, { act, piece }: Held): readonly ComponentKey[] => {
+    const all = piece.acts.flatMap(({ component, step }) =>
+      (step?.asks ?? []).flatMap(({ name, fills }) =>
+        foldName(name) === foldName(asked) ? [{ component, fills }] : [],
+      ),
+    );
+    const own = all.filter(({ component }) => component === act.component);
+    return (own.length > 0 ? own : all).flatMap(({ fills }) => fills);
+  };
+
   /** Where a value of an act comes from. `null` where nothing says it. */
   const sourceOf = (value: Value, { act, piece }: Held): Source | null => {
     if (value.asked !== undefined) {
-      const asked = foldName(value.asked);
-      const fields = piece.acts
-        .filter(({ component }) => component === act.component)
-        .flatMap(({ step }) => (step?.asks ?? []).filter(({ name }) => foldName(name) === asked))
-        .flatMap(({ fills }) => fills);
-      const main = fields.find((field) => objects.field(field).object === mainRecord);
+      const main = filledBy(value.asked, { act, piece }).find((field) => objects.field(field).object === mainRecord);
       if (main !== undefined) return { is: 'main', path: objects.field(main).name };
+    }
+    if (value.is === 'not-known') {
+      // `record.Waiver_Kind__c`: a field of the record that a variable holds.
+      const [head = '', ...path] = value.text.split('.');
+      const flow = piece.flows.get(act.position.slice(0, -1).join('>'));
+      const held = path.length === 0 ? undefined : flow?.records.get(foldName(head));
+      if (held === undefined) return null;
+      return held === mainRecord
+        ? { is: 'main', path: path.join('.') }
+        : { is: 'other', name: `${objects.nameOf(held)}.${path.join('.')}` };
     }
     if (value.is !== 'field') return null;
     const lookup = value.of === 'row' ? lookupIn(piece, value.rows ?? '') : null;
@@ -354,6 +374,16 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     about: (condition, by) => renamed(condition, (value) => otherField(value, by)),
     counts: () => true,
   };
+  /** Anything else that a flow compares with a word, such as a variable that is filled from outside. */
+  const onWord: Question = {
+    about: (condition, by) =>
+      renamed(condition, (value) =>
+        value.is === 'not-known' && value.asked === undefined && sourceOf(value, by) === null
+          ? `${CHOICE}${foldName(value.text)}`
+          : null,
+      ),
+    counts: () => true,
+  };
   /** A condition in which some values stand for the field of a name, and every other field for nothing that is known. */
   const renamed = (condition: Condition, nameOf: (value: Value) => string | null): Condition =>
     withSides(condition, (value) => {
@@ -362,16 +392,13 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       return value.is === 'field' ? { is: 'not-known', text: value.path } : value;
     });
   /** The field of another object that keeps what a user chose, or else the name of the field of the screen. */
-  const choiceOf = (value: Value, { act, piece }: Held): string | null => {
-    const name = foldName(value.asked ?? '');
-    const fields = piece.acts
-      .filter(({ component }) => component === act.component)
-      .flatMap(({ step }) => (step?.asks ?? []).filter((one) => foldName(one.name) === name))
-      .flatMap(({ fills }) => fills)
-      .map((field) => objects.field(field));
+  const choiceOf = (value: Value, by: Held): string | null => {
+    const fields = filledBy(value.asked ?? '', by).map((field) => objects.field(field));
     if (fields.some(({ object }) => object === mainRecord)) return null;
     const [kept] = fields;
-    return kept === undefined ? `${CHOICE}${name}` : `${objects.nameOf(kept.object)}.${kept.name}`;
+    return kept === undefined
+      ? `${CHOICE}${foldName(value.asked ?? '')}`
+      : `${objects.nameOf(kept.object)}.${kept.name}`;
   };
   const otherField = (value: Value, by: Held): string | null => {
     const source = sourceOf(value, by);
@@ -427,7 +454,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       readonly name: string;
       readonly of: Held;
       readonly values: ReadonlyMap<string, readonly string[]>;
-      /** What is done on this way, and what is done on no other one. */
+      /** What the flow comes to on this way, of that what does something, and of that what is done on no other one. */
+      readonly on: readonly Act[];
       readonly acts: readonly Act[];
       readonly own: readonly Act[];
       /** Whether it only shows a screen, such as one that says what is wrong. */
@@ -473,6 +501,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           name,
           of,
           values,
+          on,
           acts,
           own,
           onlyShows: acts.length === 0 && on.some(({ kind }) => kind === 'screen'),
@@ -480,10 +509,35 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       }),
     };
   };
+  /**
+   * Who works on what some acts of a flow do, in their order: those who answer in it, the steps of the approval process
+   * that it submits to, and the roles, queues and groups that it names to hand something to.
+   */
+  const peopleOn = (acts: readonly Act[]): string[] => {
+    const named = (values: readonly Value[]): string[] =>
+      values.flatMap((one) => (one.is === 'literal' && people.approvers.has(foldName(one.text)) ? [one.text] : []));
+    const all = acts.flatMap((act) => {
+      const process = act.submit?.process ?? null;
+      const submitted =
+        process === null || act.submit?.object == null
+          ? undefined
+          : [...approvals.values()].find(
+              ({ object, name }) => object === act.submit?.object && foldName(name) === foldName(process),
+            );
+      return [
+        ...act.approvers,
+        ...(submitted?.steps ?? []).flatMap(peopleOfStep),
+        ...act.tests.flatMap(({ values }) => named(values)),
+        ...(act.effect?.fields ?? []).flatMap(({ values }) => named(values)),
+        ...named(act.hands),
+      ];
+    });
+    return all.filter((one, index) => foldName(one) !== foldName(all[index - 1] ?? ''));
+  };
   const variantsAt = ({ by }: Asked, ways: Asked['ways']): Variants => {
     const taken = new Set<string>();
     return {
-      variants: ways.map(({ name, of, values }) => {
+      variants: ways.map(({ name, of, values, on }) => {
         const selects = new Map(
           [...values].flatMap(([path, [only, more]]) =>
             only === undefined || more !== undefined || path.startsWith(CHOICE) ? [] : [[spelled(path), only] as const],
@@ -493,7 +547,13 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         const own = `${of.act.key}>${foldName(name)}`;
         const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
         taken.add(key);
-        return { key, selects, path: [], from: `branches of ${by.act.step?.name ?? ''}`, places: [of.act.place] };
+        return {
+          key,
+          selects,
+          path: peopleOn(on),
+          from: `branches of ${by.act.step?.name ?? ''}`,
+          places: [of.act.place],
+        };
       }),
       rowsOf: [],
     };
@@ -536,12 +596,17 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     }
     return null;
   };
-  /** The same of a decision on a field of another record, which says less of the process. */
+  /** The same of a decision on a field of another record, or else on a word from outside, which say less of the process. */
   const fromOthers = (): Variants | null => {
-    for (const by of held) {
-      const other = askedAt(by, onOther);
-      const doing = other?.ways.filter(({ own }) => own.length > 0) ?? [];
-      if (other !== null && doing.length > 1) return variantsAt(other, doing);
+    for (const question of [onOther, onWord]) {
+      for (const by of held) {
+        const asked = askedAt(by, question);
+        const doing = asked?.ways.filter(({ own }) => own.length > 0) ?? [];
+        if (asked === null || doing.length < 2) continue;
+        // A flow that asks for yes or no, or for a value at all, asks for a note it made for itself.
+        const words = asked.rules.flatMap(({ values }) => [...values.values()].flat());
+        if (question === onOther || words.some((one) => !/^(true|false)$/i.test(one))) return variantsAt(asked, doing);
+      }
     }
     return null;
   };
@@ -600,10 +665,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         return {
           key,
           selects,
-          path: steps.flatMap((one) => {
-            const names = one.approvers.flatMap((who) => who.name ?? []);
-            return names.length > 0 ? names : [one.label ?? one.name];
-          }),
+          path: steps.flatMap(peopleOfStep),
           from: `steps of ${label ?? name}`,
           places: steps.length === 0 ? [place] : steps.map((one) => one.place),
         };
@@ -704,6 +766,12 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     types() ??
     fromOthers();
   return found ?? { variants: [], rowsOf: [] };
+}
+
+/** Who answers a step of an approval process: the queues, the roles and the fields it names, or else its own label. */
+function peopleOfStep({ approvers, label, name }: ApprovalFacts['steps'][number]): string[] {
+  const names = approvers.flatMap((who) => who.name ?? []);
+  return names.length > 0 ? names : [label ?? name];
 }
 
 /** The tests that all have to hold where a condition does. */

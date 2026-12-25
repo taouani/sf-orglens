@@ -165,6 +165,8 @@ interface FileVariable {
   /** Whether a flow that calls this one gets it back. */
   readonly output: boolean;
   readonly collection: boolean;
+  /** The object of the record it holds, where it holds one. */
+  readonly object: string | null;
   readonly value: Written | null;
 }
 
@@ -762,6 +764,7 @@ export function readFlowFile(document: XmlDocument, key: ComponentKey, name: str
         input: one.flag('isInput') === true,
         output: one.flag('isOutput') === true,
         collection: one.flag('isCollection') === true,
+        object: one.text('objectType'),
         value: value === null ? null : writtenIn(value),
       };
     }),
