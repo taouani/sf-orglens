@@ -248,6 +248,8 @@ export function findLifecycles(
       later: [...later.values()].map(({ piece }) => piece),
       mainRecord: object,
       field: key,
+      // The report of a lifecycle takes its tier from its moves and links, and does not ask this one.
+      tier: 'confirmed',
     };
   }
 
