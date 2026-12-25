@@ -286,10 +286,13 @@ class Walk {
   readonly #set: ReadonlySet<string>;
   /** The formulas and variables that are being looked up, so that one that names itself comes to an end. */
   readonly #open = new Set<string>();
+  /** Whether the flow runs before the record is stored, so that what it sets in the record is no save of its own. */
+  readonly #beforeSave: boolean;
   readonly notRead: NotRead[] = [];
 
   constructor(file: FlowFile) {
     this.#file = file;
+    this.#beforeSave = file.start?.trigger === 'RecordBeforeSave';
     // Two elements of one name are a fault of the file. The first one is taken, as the engine does.
     this.#steps = new Map([...file.steps].reverse().map((one) => [foldName(one.name), one]));
     this.#screenFields = new Map(file.steps.flatMap(({ asks }) => asks.map((one) => [foldName(one.name), one])));
@@ -363,16 +366,56 @@ class Walk {
   }
 
   /** The record or the rows that a step writes to, as far as the flow says which those are. */
-  targetOf(step: FileStep): { readonly ofTrigger: boolean; readonly rows: ReturnType<Walk['rowsOf']> } {
-    const of = (name: string): ReturnType<Walk['targetOf']> => ({
+  targetOf(step: FileStep): RecordTarget {
+    const of = (name: string): RecordTarget => ({
       ofTrigger: this.isRecord(name),
       rows: this.rowsOf(name),
+      created: this.createOf(name),
     });
     if (step.record !== null) return step.record.includes('.') ? NO_TARGET : of(step.record);
     const id = idAskedFor(step.filters);
     if (id === null) return NO_TARGET;
     const [head, field] = splitName(id);
-    return foldName(field) === 'id' ? of(head) : { ofTrigger: false, rows: this.rowsWithId(id) };
+    if (foldName(field) === 'id') return of(head);
+    return { ofTrigger: false, rows: this.rowsWithId(id), created: field === '' ? this.createOf(id) : null };
+  }
+
+  /** Whether a step sets fields of the record that is being saved, in a flow that runs before the record is stored. */
+  setsRecord(step: FileStep): boolean {
+    if (!this.#beforeSave) return false;
+    // "Update Triggering Record" of Flow Builder is an update of `$Record`, and no save of its own there.
+    if (step.group === 'recordUpdates') return this.targetOf(step).ofTrigger;
+    return step.settings.some(({ to }) => {
+      const [head, field] = splitName(to);
+      return this.isRecord(head) && field !== '';
+    });
+  }
+
+  /** Whether the flow can end after a step without another step that sets fields of the record that is being saved. */
+  isLastToSet(step: FileStep): boolean {
+    const seen = new Set<string>();
+    const waiting = [step];
+    for (let one = waiting.pop(); one !== undefined; one = waiting.pop()) {
+      if (one.ways.length === 0) return true;
+      for (const { to } of one.ways) {
+        const next = to === null ? undefined : this.#steps.get(to);
+        if (next === undefined) return true;
+        if (seen.has(to ?? '') || this.setsRecord(next)) continue;
+        seen.add(to ?? '');
+        waiting.push(next);
+      }
+    }
+    return false;
+  }
+
+  /** The fields that the steps so far have set in the record that is being saved, as `setBy` gives those of a step. */
+  setInRecord(held: Held): ReturnType<Walk['setBy']> {
+    const set = new Map<string, { path: string; values: readonly Holding[] }>();
+    for (const [name, values] of held) {
+      const [head, field] = splitName(name);
+      if (field !== '' && this.#record.has(head)) set.set(field, { path: this.#spelled.get(field) ?? field, values });
+    }
+    return set;
   }
 
   /** The lookup that asks for the record with the id in a variable. Two steps that ask for one id mean the same record. */
@@ -518,8 +561,11 @@ class Walk {
     return start.changedOnly ? came(condition) : condition;
   }
 
-  /** What the resources hold once a step has run. */
-  #after(step: FileStep, before: Held): Held {
+  /**
+   * What the resources hold once a step has run. `failed`: the step leaves on its way for a fault, so the record holds
+   * what it held before, and not what the save would have written.
+   */
+  after(step: FileStep, before: Held, failed = false): Held {
     const held = new Map(before);
     for (const { to, from } of step.outputs) {
       forget(held, foldName(to));
@@ -527,8 +573,24 @@ class Walk {
       if (from !== null) held.set(foldName(to), this.#fixed(`${step.name}.${from}`, held));
       else if (step.group === 'recordLookups') held.delete(foldName(to));
     }
-    if (step.group === 'recordUpdates' && this.targetOf(step).ofTrigger) {
-      for (const [field, { values }] of this.setBy(step, held)) held.set(`${SAVED_IN_RECORD}${field}`, values);
+    const creates = step.group === 'recordCreates';
+    // Rows that are found anew hold what their filters say, and nothing the flow saved in other rows before.
+    if (step.group === 'recordLookups' || creates) {
+      forgetSaved(
+        held,
+        savedIn(creates ? { ...NO_TARGET, created: step } : { ...NO_TARGET, rows: this.rowsOf(step.name) }),
+      );
+    }
+    if (!failed && (step.group === 'recordUpdates' || creates)) {
+      const target = creates ? { ...NO_TARGET, created: step } : this.targetOf(step);
+      const saved = savedIn(target) ?? '';
+      for (const [field, { values }] of saved === '' ? [] : this.setBy(step, held)) {
+        // A field that was set only on some of the ways to the step keeps what the record held on the others.
+        const had = held.get(saved + field) ?? [UNSET];
+        const now = distinctHeld(values.flatMap((one) => (one === UNSET ? had : [one])));
+        held.set(saved + field, now);
+        if (this.#beforeSave && target.ofTrigger) held.set(`$record.${field}`, now);
+      }
     }
     for (const field of step.asks) {
       const typed: Value = { ...notKnown(field.name), asked: field.name };
@@ -598,12 +660,17 @@ class Walk {
       (one, other) =>
         one.size === other.size && [...one].every(([name, values]) => other.get(name)?.length === values.length),
       (step, name, got) => {
-        const after = this.#after(step, got);
+        const after = this.after(step, got);
         return step.ways.map(({ way }) => {
+          if (way === 'fault') return this.after(step, got, true);
           if (way !== 'each' && step.group !== 'collectionProcessors') return after;
           const passed = new Map(after);
           copyRecord(passed, foldName(step.list ?? ''), name, false);
-          if (way === 'each') for (const { to } of step.outputs) copyRecord(passed, name, foldName(to), false);
+          if (way === 'each') {
+            for (const { to } of step.outputs) copyRecord(passed, name, foldName(to), false);
+            // The next row of a loop is another record than the one the flow saved something in.
+            forgetSaved(passed, `$saved:rows:${name}.`);
+          }
           return passed;
         });
       },
@@ -649,26 +716,30 @@ class Walk {
   }
 
   /**
-   * The resources of which the flow does not know everything they hold: what a caller, an action, a subflow or Apex
-   * filled, and what such a one was put into.
+   * The resources of which the flow does not know everything they hold: what a caller, an action, a subflow, Apex, a
+   * transform or a component of a screen filled, and what such a one was put into. With `built`, also every record
+   * that the flow did not build itself from an empty variable, such as a row it found: the flow knows what it changed
+   * in such a record, and not what the record holds.
    */
-  foreign(): ReadonlySet<string> {
+  foreign(built = false): (name: string) => boolean {
+    const variables = new Set(this.#file.variables.map(({ name }) => foldName(name)));
     const foreign = new Set(this.#file.variables.filter(({ input }) => input).map(({ name }) => foldName(name)));
     for (const step of this.#file.steps) {
-      if (step.action === null) continue;
+      for (const field of step.asks) for (const to of field.outputs) foreign.add(foldName(to));
+      if (step.action === null && step.group !== 'transforms' && !built) continue;
       foreign.add(foldName(step.name));
       for (const { to } of step.outputs) foreign.add(foldName(to));
     }
+    const isForeign = (name: string): boolean => foreign.has(name) || (built && !variables.has(name));
     const passed = this.#file.steps.flatMap(({ name, list, settings }) => [
       ...(list === null ? [] : [[list, name]]),
       ...settings.flatMap(({ to, value }) => (value.is === 'reference' && !to.includes('.') ? [[value.text, to]] : [])),
     ]);
     for (let size = -1; size !== foreign.size;) {
       size = foreign.size;
-      for (const [from = '', to = ''] of passed)
-        if (foreign.has(foldName(splitName(from)[0]))) foreign.add(foldName(to));
+      for (const [from = '', to = ''] of passed) if (isForeign(foldName(splitName(from)[0]))) foreign.add(foldName(to));
     }
-    return foreign;
+    return isForeign;
   }
 }
 
@@ -690,12 +761,31 @@ function idAskedFor({ of: [one, more], formula }: Tests): string | null {
   return one.right.text;
 }
 
+/** A record that a step writes to: the one that set the flow off, rows that a lookup found, or one a step created. */
+interface RecordTarget {
+  readonly ofTrigger: boolean;
+  readonly rows: ReturnType<Walk['rowsOf']>;
+  readonly created: FileStep | null;
+}
+const NO_TARGET: RecordTarget = { ofTrigger: false, rows: null, created: null };
+
 /**
- * The fields that the flow has saved in the record that set it off, beside its resources. `$Record` keeps the values it
- * had at the start.
+ * The start of the names under which the fields are kept that the flow has saved in a record, beside its resources:
+ * `$Record` keeps the values it had at the start, and a row those it was found with. `null` where the flow does not
+ * say which record it is.
  */
-const SAVED_IN_RECORD = '$saved.';
-const NO_TARGET = { ofTrigger: false, rows: null } as const;
+const savedIn = ({ ofTrigger, rows, created }: RecordTarget): string | null =>
+  ofTrigger
+    ? '$saved:record.'
+    : rows !== null
+      ? `$saved:rows:${rows.name}.`
+      : created !== null
+        ? `$saved:created:${foldName(created.name)}.`
+        : null;
+
+function forgetSaved(held: Map<string, readonly Holding[]>, saved: string | null): void {
+  if (saved !== null) for (const name of [...held.keys()]) if (name.startsWith(saved)) held.delete(name);
+}
 
 const ofRecord = (path: string): Value => ({ is: 'field', of: 'record', path });
 const ofRow = (path: string): Value => ({ is: 'field', of: 'row', path });
@@ -717,8 +807,8 @@ function copyRecord(held: Map<string, readonly Holding[]>, from: string, to: str
     );
   const given = from === '' || from === to ? new Map<string, readonly Holding[]>() : fields(from);
   const had = fields(to);
-  const [first] = held.get(to) ?? [];
-  const isEmpty = first === undefined || (first !== UNSET && first.is === 'empty');
+  // A list is empty only where it is so on every way to the step.
+  const isEmpty = (held.get(to) ?? []).every((one) => one !== UNSET && one.is === 'empty');
   for (const name of new Set([...given.keys(), ...had.keys()])) {
     const values = given.get(name);
     if (!adds || isEmpty) {
@@ -761,6 +851,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
   const states = walk.states();
   const atOnce = walk.atOnce();
   const foreign = walk.foreign();
+  const notBuilt = walk.foreign(true);
   const notRead = [...file.notRead];
 
   const placeAt = (line: number, component: ComponentKey | null = null): Place => ({
@@ -827,28 +918,33 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     [...limitsOf(condition)].flatMap(([field, values]) =>
       field.startsWith(of) && !field.includes('>', of.length) ? [[field.slice(of.length), values]] : [],
     );
-  /** What is known of the record that set the flow off, once the flow has come to a step. */
-  const knownOfRecord = (when: Condition, held: Held): [string, Known | null][] => [
-    ...known(when, 'record:'),
-    ...[...held].flatMap(([name, values]): [string, Known | null][] =>
-      name.startsWith(SAVED_IN_RECORD) ? [[name.slice(SAVED_IN_RECORD.length), knownIn(values)]] : [],
-    ),
-  ];
-
-  /** What is known of a record a step writes: what the filters that chose it ask for, and the conditions on the way. */
+  /**
+   * What is known of a record a step writes or submits: what the filters that chose it ask for, the conditions on the
+   * way, and over both what the flow has saved in it since.
+   */
   const knownOf = (
-    { ofTrigger, rows }: ReturnType<Walk['targetOf']>,
+    target: RecordTarget,
     filters: Tests | null,
     when: Condition,
     { held }: State,
     line: number,
   ): Map<string, Known> => {
+    const { ofTrigger, rows } = target;
     const asked = [...(filters === null ? [] : [filters]), ...(rows === null ? [] : [rows.of.filters])];
     const found = new Map<string, Known | null>([
       ...asked.flatMap((one) => known(walk.conditionOf(one, held, line, ofRow), 'row:')),
       ...(rows === null ? [] : known(when, `row:${rows.name}>`)),
-      ...(ofTrigger ? knownOfRecord(when, held) : []),
+      ...(ofTrigger ? known(when, 'record:') : []),
     ]);
+    const saved = savedIn(target) ?? '';
+    for (const [name, values] of saved === '' ? [] : held) {
+      if (!name.startsWith(saved)) continue;
+      const field = name.slice(saved.length);
+      // On a way where the flow did not save the field, the record holds what it held before.
+      const others = values.includes(UNSET) ? found.get(field) : [];
+      const written = knownIn(values.filter((one) => one !== UNSET));
+      found.set(field, written === null || others == null ? null : [...new Set([...others, ...written])]);
+    }
     return new Map([...found].flatMap(([field, values]) => (values === null ? [] : [[field, values]])));
   };
 
@@ -858,51 +954,45 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     const from = keyOfStep(step.name) ?? key;
     const base = { from, place: placeAt(step.line, from), by: 'flow' as const, when, later, reevaluates: false };
     const wrote = WRITES[step.group];
-    if (wrote !== undefined) {
+    const setsRecord = walk.setsRecord(step);
+    if (wrote !== undefined && !setsRecord) {
       const found = objectOf(step.name);
       if (found === null) notRead.push({ what: `${step.group}.object`, line: step.line });
+      const creates = step.group === 'recordCreates';
       const { ofTrigger } = walk.targetOf(step);
-      const before =
-        step.group === 'recordCreates'
-          ? new Map<string, Known>()
-          : knownOf(walk.targetOf(step), step.filters, when, state, step.line);
+      const before = creates
+        ? new Map<string, Known>()
+        : knownOf(walk.targetOf(step), step.filters, when, state, step.line);
       const object = found?.object ?? null;
       const isDelete = step.group === 'recordDeletes';
-      const head = splitName(step.record ?? '')[0];
+      const head = foldName(splitName(step.record ?? '')[0]);
       effects.push({
         ...base,
         object,
         events: step.upserts ? SAVED : wrote,
         save: 'own',
         fields: isDelete ? [] : writesOf(object, walk.setBy(step, state.held)),
-        complete: step.fields.length > 0 || step.record === null || !foreign.has(foldName(head)),
+        // Of a record that is created, every field counts, and the flow knows them only where it built the record.
+        complete: step.fields.length > 0 || step.record === null || !(creates ? notBuilt : foreign)(head),
         ofTrigger,
         before,
         tier: found?.tier ?? 'possible',
       });
     }
-    if (beforeSave && sets?.to != null) {
-      const own = new Map(
-        step.settings.flatMap(({ to, value, operator }) => {
-          const [head, field] = splitName(to);
-          if (!walk.isRecord(head) || field === '') return [];
-          const values = operator === 'Assign' ? walk.resolve(value, state.held) : [notKnown(to)];
-          return [[foldName(field), { path: field, values }] as const];
-        }),
-      );
-      if (own.size > 0) {
-        effects.push({
-          ...base,
-          object: sets.to,
-          events,
-          save: 'before',
-          fields: writesOf(sets.to, own),
-          complete: true,
-          ofTrigger: true,
-          before: new Map(known(when, 'record:')),
-          tier: sets.confidence,
-        });
-      }
+    // The record is stored once, with what the steps of the flow have set in it by then. So what a step sets counts
+    // where the flow can end after it, together with what the steps before it set and no later one took back.
+    if (setsRecord && sets?.to != null && walk.isLastToSet(step)) {
+      effects.push({
+        ...base,
+        object: sets.to,
+        events,
+        save: 'before',
+        fields: writesOf(sets.to, walk.setInRecord(walk.after(step, state.held))),
+        complete: true,
+        ofTrigger: true,
+        before: new Map(known(when, 'record:')),
+        tier: sets.confidence,
+      });
     }
     if (step.action?.type === 'submit') submits.push(submitOf(step.action, state, when, from, step.line));
   };
@@ -918,20 +1008,14 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     const id = given('objectId');
     const [head] = splitName(id?.is === 'reference' ? id.text : '');
     const rows = walk.rowsOf(head) ?? (id?.is === 'reference' ? walk.rowsWithId(id.text) : null);
-    const target = { ofTrigger: walk.isRecord(head), rows };
     const create = walk.createOf(head);
+    // A record that the flow created holds what it was created with, and what the flow saved in it since.
+    const target: RecordTarget =
+      create === null ? { ofTrigger: walk.isRecord(head), rows, created: null } : { ...NO_TARGET, created: create };
     let object = target.ofTrigger ? (sets?.to ?? null) : null;
-    let before = knownOf(target, null, when, state, line);
-    if (create !== null) {
-      object = objectOf(create.name)?.object ?? null;
-      const set = walk.setBy(create, states.get(foldName(create.name))?.held ?? state.held);
-      before = new Map(
-        [...set].flatMap(([field, { values }]) => {
-          const written = knownIn(values);
-          return written === null ? [] : [[field, written]];
-        }),
-      );
-    } else if (target.rows !== null) object = storedOf(target.rows.of.name).find(isLookup)?.to ?? null;
+    const before = knownOf(target, null, when, state, line);
+    if (create !== null) object = objectOf(create.name)?.object ?? null;
+    else if (target.rows !== null) object = storedOf(target.rows.of.name).find(isLookup)?.to ?? null;
     if (object === null) notRead.push({ what: 'actionCalls.objectId', line });
     return {
       from,

@@ -7,7 +7,18 @@ import type { ComponentKey } from '../../../packages/engine/src/core/keys.ts';
 import { linksFrom } from '../src/facts/facts.ts';
 import type { FlowFacts } from '../src/facts/flows.ts';
 import { linksOfSubmit } from '../src/facts/links.ts';
-import { filter, flowOn, madeProject, objectFiles, picklist, to, xml, type Made, type MadeProject } from './made.ts';
+import {
+  decide,
+  filter,
+  flowOn,
+  madeProject,
+  objectFiles,
+  picklist,
+  to,
+  xml,
+  type Made,
+  type MadeProject,
+} from './made.ts';
 
 type Parts = Readonly<Record<string, Made>>;
 
@@ -48,20 +59,48 @@ const hears = (fields: Readonly<Record<string, string>>, start: Parts = {}): str
     filters: Object.entries(fields).map(([field, value]) => filter(field, value)),
     ...start,
   });
-/** A flow that sets fields of the record before it is stored, in steps of the name `Set_1` and so on. */
-const setsBefore = (start: Parts, steps: readonly Parts[], more: Parts = {}): string =>
+const IN_TURN = ['Set_First', 'Set_Second', 'Set_Third'];
+/** A flow that sets fields of the record before it is stored, in steps of the names `Set_First` and so on. */
+const setsBefore = (start: Parts, steps: readonly Parts[]): string =>
   flowOn(
     OBJECT,
-    { triggerType: 'RecordBeforeSave', connector: to('Set_1'), ...start },
+    { triggerType: 'RecordBeforeSave', connector: to('Set_First'), ...start },
     {
       assignments: steps.map((assignmentItems, index) =>
-        step(`Set_${String(index + 1)}`, index + 1 < steps.length ? `Set_${String(index + 2)}` : null, {
-          assignmentItems,
-        }),
+        step(
+          IN_TURN[index] ?? '',
+          IN_TURN[index + 1] !== undefined && index + 1 < steps.length ? (IN_TURN[index + 1] ?? null) : null,
+          {
+            assignmentItems,
+          },
+        ),
       ),
-      ...more,
     },
   );
+/** A lookup of the first dispute with a value in a field. */
+const finds = (field: string, value: string, next: string): Parts =>
+  step('Find_It', next, {
+    filterLogic: 'and',
+    filters: filter(field, value),
+    getFirstRecordOnly: true,
+    object: OBJECT,
+    storeOutputAutomatically: true,
+  });
+/** An update of the dispute with the id in a resource. */
+const moves = (name: string, next: string | null, id: string, field: string, value: string, more: Parts = {}): Parts =>
+  step(name, next, {
+    filterLogic: 'and',
+    filters: { field: 'Id', operator: 'EqualTo', value: named(id) },
+    inputAssignments: sets(field, value),
+    object: OBJECT,
+    ...more,
+  });
+const submits = (id: string): Parts =>
+  step('Submit_It', null, {
+    actionName: 'submit',
+    actionType: 'submit',
+    inputParameters: { name: 'objectId', value: named(id) },
+  });
 const variable = (name: string, parts: Parts = {}): Parts => ({
   name,
   dataType: 'SObject',
@@ -98,6 +137,128 @@ const FILES: Record<string, string> = {
     Dispute_Share__c: { type: 'Percent', precision: 5, scale: 2 },
     Dispute_Note__c: { type: 'Text', length: 255 },
   }),
+
+  // What listens.
+  'flows/Hears_Lodged.flow-meta.xml': hears({ [STATUS]: 'Lodged' }, { recordTriggerType: 'Create' }),
+  'flows/Hears_Lodged_Update.flow-meta.xml': hears({ [STATUS]: 'Lodged' }, { recordTriggerType: 'Update' }),
+  'flows/Hears_Newly_Lodged.flow-meta.xml': hears(
+    { [STATUS]: 'Lodged' },
+    { recordTriggerType: 'Update', doesRequireRecordChangedToMeetCriteria: true },
+  ),
+  'flows/Hears_Upheld.flow-meta.xml': hears({ [STATUS]: 'Upheld' }),
+  'flows/Hears_Both.flow-meta.xml': hears({ [STATUS]: 'Lodged', [KIND]: 'Hardship' }),
+  'approvalProcesses/Dispute__c.Desk_Of_Upheld.approvalProcess-meta.xml': approval(
+    'Desk of upheld',
+    criterion(STATUS, 'Upheld'),
+    1,
+  ),
+
+  // Flows before the record is stored.
+  'flows/Lodge_Before.flow-meta.xml': flowOn(
+    OBJECT,
+    { triggerType: 'RecordBeforeSave', recordTriggerType: 'Create', connector: to('Set_It') },
+    { recordUpdates: step('Set_It', null, { inputReference: '$Record', inputAssignments: sets(STATUS, 'Lodged') }) },
+  ),
+  'flows/Two_Steps.flow-meta.xml': setsBefore(
+    { filterLogic: 'and', filters: [filter(STATUS, 'Settled'), filter(KIND, 'Goodwill')] },
+    [assigns(`$Record.${STATUS}`, 'Lodged'), assigns(`$Record.${KIND}`, 'Hardship')],
+  ),
+  'flows/Set_Twice.flow-meta.xml': setsBefore({ filters: filter(STATUS, 'Settled') }, [
+    assigns(`$Record.${STATUS}`, 'Lodged'),
+    assigns(`$Record.${STATUS}`, 'Upheld'),
+  ]),
+
+  // Flows that save something in a record they found or created, and go on with it.
+  'flows/Find_And_Move.flow-meta.xml': flowOf('Find_It', {
+    recordLookups: finds(STATUS, 'Lodged', 'Move_It'),
+    recordUpdates: moves('Move_It', 'Submit_It', 'Find_It.Id', STATUS, 'Upheld'),
+    actionCalls: submits('Find_It.Id'),
+  }),
+  'flows/Open_And_Move.flow-meta.xml': flowOf('Open_It', {
+    recordCreates: step('Open_It', 'Move_It', {
+      inputAssignments: sets(STATUS, 'Lodged'),
+      object: OBJECT,
+      storeOutputAutomatically: true,
+    }),
+    recordUpdates: moves('Move_It', 'Submit_It', 'Open_It', STATUS, 'Upheld'),
+    actionCalls: submits('Open_It'),
+  }),
+  'flows/Find_Twice.flow-meta.xml': flowOf('Find_It', {
+    recordLookups: finds(STATUS, 'Lodged', 'Move_It'),
+    recordUpdates: [
+      moves('Move_It', 'Move_Back', 'Find_It.Id', STATUS, 'Upheld'),
+      moves('Move_Back', null, 'Find_It.Id', STATUS, 'Lodged'),
+    ],
+  }),
+  'flows/Find_Then_Kind.flow-meta.xml': flowOf('Find_It', {
+    recordLookups: finds(KIND, 'Goodwill', 'Set_Kind'),
+    recordUpdates: [
+      moves('Set_Kind', 'Move_It', 'Find_It.Id', KIND, 'Hardship'),
+      moves('Move_It', null, 'Find_It.Id', STATUS, 'Lodged'),
+    ],
+  }),
+  'flows/Fault_Way.flow-meta.xml': flowOf('Find_It', {
+    recordLookups: finds(STATUS, 'Lodged', 'Move_It'),
+    recordUpdates: [
+      moves('Move_It', 'Set_Kind', 'Find_It.Id', STATUS, 'Upheld', { faultConnector: to('After_Fault') }),
+      moves('Set_Kind', null, 'Find_It.Id', KIND, 'Hardship'),
+      moves('After_Fault', null, 'Find_It.Id', KIND, 'Goodwill'),
+    ],
+  }),
+
+  // Records whose fields the flow did not set itself, and one that it built.
+  'flows/Clone_It.flow-meta.xml': flowOf('Find_It', {
+    recordLookups: finds(STATUS, 'Upheld', 'Make_Copy'),
+    assignments: step('Make_Copy', 'Save_Copy', {
+      assignmentItems: [
+        assigns('New_Dispute', named('Find_It')),
+        assigns('New_Dispute.Id', named('$GlobalConstant.EmptyString')),
+      ],
+    }),
+    recordCreates: step('Save_Copy', null, { inputReference: 'New_Dispute' }),
+    variables: variable('New_Dispute'),
+  }),
+  'flows/Open_Built.flow-meta.xml': flowOf('Build_It', {
+    assignments: step('Build_It', 'Save_It', { assignmentItems: assigns(`New_Dispute.${KIND}`, 'Goodwill') }),
+    recordCreates: step('Save_It', null, { inputReference: 'New_Dispute' }),
+    variables: variable('New_Dispute'),
+  }),
+
+  // A list that gets a record on one of two ways, and one more after they meet.
+  ...Object.fromEntries(
+    (
+      [
+        ['Add_First', 'Lodged', 'Upheld'],
+        ['Add_Second', 'Upheld', 'Lodged'],
+      ] as const
+    ).map(([name, first, second]) => [
+      `flows/${name}.flow-meta.xml`,
+      flowOf('Which_Way', {
+        decisions: decide('Which_Way', [['Typed_Kind', 'Goodwill', 'Set_First']], 'Set_Second'),
+        assignments: [
+          step('Set_First', 'Set_Second', {
+            assignmentItems: [
+              assigns(`First_Dispute.${STATUS}`, first),
+              assigns('Gathered', named('First_Dispute'), 'Add'),
+            ],
+          }),
+          step('Set_Second', 'Save_Both', {
+            assignmentItems: [
+              assigns(`Second_Dispute.${STATUS}`, second),
+              assigns('Gathered', named('Second_Dispute'), 'Add'),
+            ],
+          }),
+        ],
+        recordCreates: step('Save_Both', null, { inputReference: 'Gathered' }),
+        variables: [
+          variable('First_Dispute'),
+          variable('Second_Dispute'),
+          variable('Gathered', { isCollection: true }),
+          { name: 'Typed_Kind', dataType: 'String', isCollection: false, isInput: true, isOutput: false },
+        ],
+      }),
+    ]),
+  ),
 
   // Dates, percentages and the empty text.
   'flows/Open_With_Day.flow-meta.xml': flowOf('Open_With_Day', {
@@ -192,4 +353,69 @@ describe('values that are not what they look like', () => {
   });
 });
 
-export { approval, assigns, hears, setsBefore, submitsTo, variable };
+describe('a flow that runs before the record is stored', () => {
+  it('reads "Update Triggering Record" as fields of the record that is being saved, and as no update of its own', () => {
+    const { effects } = flow('Lodge_Before');
+    expect(effects.map(({ save, events, ofTrigger }) => [save, events, ofTrigger])).toEqual([
+      ['before', ['create'], true],
+    ]);
+    expect(only(setsOff('Lodge_Before'), ['hears_lodged', 'hears_lodged_update'])).toEqual({
+      hears_lodged: 'confirmed',
+    });
+  });
+
+  it('judges what the record holds where the flow ends, and not each step alone', () => {
+    const { effects } = flow('Two_Steps');
+    expect(effects.map((one) => [one.from, one.fields.map(({ path }) => path).sort()])).toEqual([
+      ['Flow:two_steps#element:set_second', [KIND, STATUS]],
+    ]);
+    expect(only(setsOff('Two_Steps'), ['hears_both'])).toEqual({ hears_both: 'confirmed' });
+  });
+
+  it('drops a value that a later step always replaces', () => {
+    const listeners = ['hears_lodged', 'hears_lodged_update', 'hears_upheld'];
+    expect(only(setsOff('Set_Twice'), listeners)).toEqual({ hears_upheld: 'confirmed' });
+  });
+});
+
+describe('what a flow saved in a record it found or created', () => {
+  it('is what the record holds when the flow submits it', () => {
+    expect(submitsTo('Find_And_Move')).toEqual({ Desk_Of_Upheld: 'confirmed' });
+    expect(submitsTo('Open_And_Move')).toEqual({ Desk_Of_Upheld: 'confirmed' });
+  });
+
+  it('is what a later update changes', () => {
+    // The row was found as lodged, and is upheld when it is set to lodged again.
+    expect(only(setsOff('Find_Twice', 'Move_Back'), ['hears_newly_lodged'])).toEqual({
+      hears_newly_lodged: 'confirmed',
+    });
+    expect(only(setsOff('Find_Then_Kind', 'Move_It'), ['hears_both'])).toEqual({ hears_both: 'confirmed' });
+  });
+
+  it('is not there on the way of a fault, where the save did not happen', () => {
+    const before = (element: string): unknown =>
+      flow('Fault_Way')
+        .effects.find((one) => one.from.endsWith(`:${element}`))
+        ?.before.get('dispute_status__c');
+    expect(before('set_kind')).toEqual(['Upheld']);
+    expect(before('after_fault')).toEqual(['Lodged']);
+  });
+});
+
+describe('a record that a flow creates', () => {
+  it('is known in full only where the flow built it from an empty variable', () => {
+    expect(flow('Clone_It').effects.map(({ complete }) => complete)).toEqual([false]);
+    expect(flow('Open_Built').effects.map(({ complete }) => complete)).toEqual([true]);
+    // The copy can hold any status, and the record that was built holds none.
+    expect(only(setsOff('Clone_It'), ['hears_lodged'])).toEqual({ hears_lodged: 'probable' });
+    expect(only(setsOff('Open_Built'), ['hears_lodged'])).toEqual({});
+  });
+
+  it('keeps each value of a list that was filled on one of two ways and after they met', () => {
+    for (const name of ['Add_First', 'Add_Second']) {
+      const [status] = flow(name).effects.flatMap(({ fields }) => fields.filter(({ path }) => path === STATUS));
+      const values = status?.values.map((one) => (one.is === 'literal' ? one.text : one.is));
+      expect([name, values?.sort()]).toEqual([name, ['Lodged', 'Upheld']]);
+    }
+  });
+});
