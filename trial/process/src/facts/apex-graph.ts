@@ -15,6 +15,8 @@ import type { ScreenFacts } from './pages.ts';
 export interface ApexStart {
   /** The trigger, or the method. For `page` and `component`, the page or the component itself. */
   readonly member: ComponentKey;
+  /** Where the trigger, the method, the page or the component is declared. `null` where the snapshot shows no code of it. */
+  readonly place: Place | null;
   /**
    * `trigger`: a record sets it off. `caller`: something outside Apex calls it. `open`: its class offers it. `page` and
    * `component`: a user opens it, and it runs the methods of `screen`.
@@ -69,7 +71,7 @@ export interface ApexReach {
  * them every page and component that no other holds and that runs a method or writes with no Apex: `reachFrom` takes
  * its key and walks from all its methods, those of what it holds too.
  */
-export function startsOf({ triggers, callers, classes, screens }: ApexFacts): ApexStart[] {
+export function startsOf({ triggers, callers, classes, declared, screens }: ApexFacts): ApexStart[] {
   const found = new Map<ComponentKey, { by: ApexStart['by']; callers: Call[]; as: Set<ClassRole> }>();
   const at = (member: ComponentKey, by: ApexStart['by']): { callers: Call[]; as: Set<ClassRole> } => {
     const known = found.get(member) ?? { by, callers: [], as: new Set<ClassRole>() };
@@ -84,11 +86,17 @@ export function startsOf({ triggers, callers, classes, screens }: ApexFacts): Ap
   }
   const opened = [...screens.values()].flatMap((screen): ApexStart[] =>
     screen.outermost && screen.methods.length + screen.direct.length > 0
-      ? [{ member: screen.key, by: screen.kind, callers: [], as: [], screen }]
+      ? [{ member: screen.key, place: screen.place, by: screen.kind, callers: [], as: [], screen }]
       : [],
   );
   return [
-    ...[...found].map(([member, { by, callers: calling, as }]) => ({ member, by, callers: calling, as: [...as] })),
+    ...[...found].map(([member, { by, callers: calling, as }]) => ({
+      member,
+      place: declared.get(member) ?? null,
+      by,
+      callers: calling,
+      as: [...as],
+    })),
     ...opened,
   ];
 }

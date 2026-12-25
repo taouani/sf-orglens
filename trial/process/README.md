@@ -157,6 +157,15 @@ everything the steps set by then. So a value that a later step always replaces i
 link of its own to a trigger of the object, since the save that set the flow off sets the trigger off as well, and that
 save has the link.
 
+**What a subflow leaves behind** goes on in the flow that calls it. A record that a subflow created or found and gives
+back, as itself or by its id, is known to the caller by the step of the call and that of the subflow
+(`{ created: 'make_it>create_it' }`), which is the name the finder gives it, with the fields the subflow saved in it. A
+value the subflow took from the caller is the value the caller gave. What a subflow saved in a record it was handed is
+kept with that record too. `leaves` of a flow holds both. Where the snapshot does not hold the subflow, or it hides what
+it does, is not active or leads back to its caller, the record is open: what the caller saved in it before is not taken
+to stand, and what it takes back is not known. That is counted as `subflows.outputAssignments` and
+`subflows.inputAssignments`. A variable that more than one step fills is open and not counted.
+
 **A condition** has one form, whatever wrote it: tests joined by and, or and not, also by a logic such as
 `1 AND (2 OR 3)`. The formulas of flows and rules are read into it where they are made of comparisons, `AND`, `OR`,
 `NOT`, `IF`, `ISPICKVAL`, `ISBLANK`, `ISCHANGED`, `ISNEW` and `PRIORVALUE`. The answer to one is yes, no, or open, and an
@@ -216,6 +225,15 @@ part "the order in the save". Which fields have the values of a standard value s
 file says it. A test holds its names against the Salesforce library, and its fields against the model of the standard
 objects that the engine ships, as far as that has them.
 
+### No address in a fact
+
+A text in the form of a mail address, which the name of a user of Salesforce has too, can name a person, and a report may
+name none. So `[@address]` stands in its place in every text the facts keep: a condition, a value, an input of an action,
+a label, a cell of an export. A value with an address in it is `not-known`, so that a condition on it stays open and two
+addresses are never taken for one. `Part` does it for every text of a file of metadata, and `literal` and `notKnown` of
+`values.ts` for Apex. A new reader that takes a text in another way has to call `withoutAddresses`. The name of a person
+that is written as a name is not found.
+
 ### What is counted and not read
 
 A reader marks each element it takes, and what is left at the end is counted. The tests make one flow, one workflow rule
@@ -240,22 +258,11 @@ and one approval process with every element that the types of the Metadata API k
   package that would be a state field if it were a picklist.
 
 Elements that say nothing of what a flow does, such as places on the canvas, are left aside and not counted. `LEFT_ASIDE`
-of `flow-file.ts` lists them.
-
-### What the review of the facts left open
-
-A review of the facts named 24 things. These are not done:
-
-- Some elements of a flow are still left aside without a count: the object, the filters and the sort of a record choice
-  set, the limit of a step that sorts a list, and other elements that `flow-file.ts` leaves aside in place and not
-  through `LEFT_ASIDE`. The sentence below on `LEFT_ASIDE` is true only of that table.
-- What a subflow gives back is not followed. A caller that submits or updates a record its subflow made is a step of
-  the user, which is `probable`.
-- A text in the form of a user name (`x@y.z`) is not masked in conditions, values and the inputs of actions.
-- The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
-  yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:
-  `MOST_WAYS`, copied field values, the open parts of earlier approval processes, `goesBack`, `enableHistory`, an
-  ambiguous record type and a default that is a formula.
+of `flow-file.ts` lists them by the types of the library, and nothing else of a flow is put aside. So the object, the
+filters and the sort of a record choice set are counted, the picklist a choice set offers, how many rows a step reads or
+keeps and by which order, the field an upsert finds its record by, and a step of a stage that locks its record or is
+neither for a user nor for a flow in the background. The filters, the sort and the picklist of a choice set are one count
+each.
 
 ### What is left to the packages after this one
 
@@ -272,10 +279,12 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **The walk.** `startsOf(apex)` of `apex-graph.ts` gives every active trigger, every method that a flow or a component
   calls, and every method a class offers: per verb of a REST resource, `webservice`, the handler of inbound mail,
   `@InvocableMethod`, `@AuraEnabled`, `@RemoteAction`, and what Salesforce runs of a schedulable, a batch and a
-  queueable. `reachFrom(apex, start)` walks the stored calls from one, each member once, so it ends where methods call
-  each other. Making an instance also runs the start values of the variables of its class. Where the code hands an
-  instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or `System.scheduleBatch`, the walk goes
-  on to the methods Salesforce runs of its class, marked `later`. Every member is `probable` at most.
+  queueable. Each has the `place` at which it is declared, the line with its name, below its annotations. `declared` has
+  that of every class, method, constructor and trigger. `reachFrom(apex, start)` walks the stored calls from one, each
+  member once, so it ends where methods call each other. Making an instance also runs the start values of the variables
+  of its class. Where the code hands an instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or
+  `System.scheduleBatch`, the walk goes on to the methods Salesforce runs of its class, marked `later`. Every member is
+  `probable` at most.
 - **Which fields a save holds.** An effect of a walk takes the fields that the members on the way set on its object. A
   member that sets fields of a record it made or read itself stores that record and nothing others set. A save that only
   creates takes no field of a record with an id, and one that does not create none of a new record. A trigger that runs
@@ -326,14 +335,14 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
   Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
   page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
-- **A remote action.** Where a page names one as an expression, `$RemoteAction.Class.method`, with a namespace or
-  without, the page runs each method of that class and name that has `@RemoteAction`, with the `via` `remoting`.
-- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page that
-  names its method in another way, or names one the snapshot does not show, once per page, a form of Salesforce in the markup of a component (`lightning-record-form`,
-  `lightning-record-edit-form` and their Aura forms, with the object where `object-api-name` is written out), and in a
-  script `createRecord`, `updateRecord` or `deleteRecord` of `lightning/uiRecordApi`, `saveRecord` of Lightning Data
-  Service, and the events `e.force:createRecord` and `e.force:editRecord`. Each is in `direct` with `how`. The scripts
-  are searched as text, so a comment that holds such a word counts too.
+- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page, once per
+  page, also where the page writes the method out as `$RemoteAction.Class.method`, since the plan leaves unread what a
+  script calls. A method with `@RemoteAction` stays what its class offers. And a form of Salesforce in the markup of a
+  component (`lightning-record-form`, `lightning-record-edit-form` and their Aura forms, with the object where
+  `object-api-name` is written out), and in a script `createRecord`, `updateRecord` or `deleteRecord` of
+  `lightning/uiRecordApi`, `saveRecord` of Lightning Data Service, and the events `e.force:createRecord` and
+  `e.force:editRecord`. Each is in `direct` with `how`. The scripts are searched as text without their comments, and a
+  page without what a comment of its markup holds.
 - **Counted as `element-not-read`:** an action of a page in another form than `{!name}`, such as a formula, and one
   that names no method the snapshot shows. Such an action is `managed-package` where a class behind the page shows no
   code or is not in the snapshot, and so is a component whose files are `(hidden)`.
@@ -342,8 +351,7 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   `reach.published` names each event with its triggers.
 - **Decided where the plan leaves room:** a Visualforce component is read as a page and belongs to the page that holds
   it. An import of a module of the project counts as holding it. The action of a page that runs when it opens is a
-  method like any other. A remote action is read where an expression of the page names it, though the plan leaves
-  what a script calls unread: the name stands in the page as written.
+  method like any other.
 - **Not done:** `apex:actionFunction` and the like are read by their attribute `action` only, an expression such as
   `{!IF(...)}` is not read, a getter or a setter that writes is not a method of the page, and a flow or a Lightning
   page that shows a component is in `openedBy` and gives the component no other start. The test of time holds 2,000

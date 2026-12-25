@@ -9,6 +9,7 @@ import { readCsv } from '../csv.ts';
 import type { Manifest } from '../manifest.ts';
 import type { Files } from './files.ts';
 import { keyOf, type Place } from './model.ts';
+import { withoutAddresses } from './values.ts';
 
 export interface ExportRow {
   readonly place: Place;
@@ -41,7 +42,10 @@ export class Exports {
         const read = rows.map(({ line, values }): ExportRow => ({
           place: { component: object, path: file, line },
           values: new Map(
-            Object.entries(values).map(([column, cell]) => [foldName(column), cell === '' ? null : cell]),
+            Object.entries(values).map(([column, cell]) => [
+              foldName(column),
+              cell === '' ? null : withoutAddresses(cell),
+            ]),
           ),
         }));
         this.#byObject.set(object, { object, rows: read, selects: selects.map(foldName) });
