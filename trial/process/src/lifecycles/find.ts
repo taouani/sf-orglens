@@ -32,6 +32,8 @@ export interface Lifecycle {
   readonly process: Process;
   /** The record types that it is the lifecycle of. `null`: nothing tells the record types of the object apart. */
   readonly types: readonly RecordTypeFacts[] | null;
+  /** The record types whose records go through it, also where they are not in its key. `null`: the object has none. */
+  readonly ofTypes: readonly RecordTypeFacts[] | null;
   readonly states: States;
   readonly moves: readonly Move[];
   /** What creates the record, or can do so and brings it to no later state. */
@@ -243,7 +245,7 @@ export function findLifecycles(
       const births = group.births.filter((deed) => isBirth(deed) || !later.has(nameOfAct(deed.act)));
       const process = processOf(one, { ...group, births }, states);
       const companions = together.map((other) => ({ field: other.key, moves: other.moves }));
-      return [{ process, types, states, moves, births, companions }];
+      return [{ process, types, ofTypes: group.all, states, moves, births, companions }];
     });
     // Each record type can have nothing but its first state, though the moves of all of them together are more.
     if (found.length === 0) leftApart.push({ field: one.state, why: 'kind' });

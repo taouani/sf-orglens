@@ -51,6 +51,15 @@ const methods = (...code: readonly string[]): Files =>
 const sureEndsOf = ({ outcomes }: Awaited<ReturnType<typeof lifecycleOf>>): string[] =>
   outcomes.map(({ value, tier }) => `${String(value)} ${tier}`);
 
+/** A record type of the waiver. */
+const typed = (name: string): Files => ({
+  [`objects/Waiver__c/recordTypes/${name}.recordType-meta.xml`]: xml('RecordType', {
+    fullName: name,
+    active: true,
+    label: name,
+  }),
+});
+
 describe('a move', () => {
   it('is each value that a method of Apex writes into one record', async () => {
     const answering = (one: string, other: string): Files => ({
@@ -297,13 +306,6 @@ describe('a state field with no move that says it all', () => {
   });
 
   it('is named where no record type has a move of its own', async () => {
-    const typed = (name: string): Files => ({
-      [`objects/Waiver__c/recordTypes/${name}.recordType-meta.xml`]: xml('RecordType', {
-        fullName: name,
-        active: true,
-        label: name,
-      }),
-    });
     const report = await lifecyclesOf({
       ...WAIVER,
       ...typed('Goodwill'),
@@ -425,9 +427,49 @@ describe('an end', () => {
   });
 });
 
+describe('the variants', () => {
+  it('are the record types that go through the lifecycle, and none of those that have another', async () => {
+    const report = await lifecyclesOf({
+      ...LODGED,
+      ...ASSESSED,
+      ...typed('Goodwill'),
+      ...typed('Hardship'),
+      ...typed('Courtesy'),
+      [flow('Waiver_Is_Answered')]: moving('Under_Assessment', 'Upheld', {
+        filters: [onStage('Under_Assessment'), filter('RecordType.DeveloperName', 'Goodwill')],
+      }),
+    });
+    expect(
+      report.processes.map(({ key, variants }) => [key.slice(STAGE.length), variants.map((one) => one.key)]),
+    ).toEqual([
+      ['', ['recordtype.developername=courtesy', 'recordtype.developername=hardship']],
+      ['>RecordType:waiver__c.goodwill', []],
+    ]);
+  });
+
+  it('are the kinds that automation for the same stage asks for', async () => {
+    const ofKind = (kind: string, stage: string): string =>
+      moving('Lodged', stage, { filters: [onStage('Lodged'), filter('Waiver_Kind__c', kind)] });
+    const one = await lifecycleOf({
+      ...LODGED,
+      [flow('Waiver_Is_Answered')]: ofKind('Goodwill', 'Upheld'),
+      [flow('Courtesy_Is_Answered')]: ofKind('Courtesy', 'Waived'),
+      // What only comes after a move, and moves nothing itself, says nothing of the lifecycle.
+      [flow('Waiver_Is_Looked_At')]: writing([setTo('Step_Answer__c', 'None')], {
+        filterLogic: 'and',
+        filters: [onStage('Upheld'), filter('Waiver_Kind__c', 'Hardship')],
+      }),
+    });
+    expect(one.variants.map(({ selects }) => selects)).toEqual([
+      { Waiver_Kind__c: 'Courtesy' },
+      { Waiver_Kind__c: 'Goodwill' },
+    ]);
+  });
+});
+
 describe('a log', () => {
   it('is no lifecycle, where many starts share the code that writes it and no person moves it', async () => {
-    const trouble = (name: string): Files => ({
+    const trouble = (name: string, writesMore = true): Files => ({
       ...objectFiles(
         name,
         { Trace_Status__c: { ...picklist(['Open', 'Seen', 'Closed'], true), trackHistory: true } },
@@ -474,7 +516,7 @@ export default class Waiver extends LightningElement {
       ...methods(
         ...['one', 'other', 'third'].map(
           (method) => `  @AuraEnabled public static void ${method}(Id waiverId) {
-    update new Waiver__c(Id = waiverId, Step_Answer__c = '${method}');
+    ${writesMore ? `update new Waiver__c(Id = waiverId, Step_Answer__c = '${method}');` : ''}
     WaiverTroubles.keep('${method}');
   }`,
         ),
@@ -482,6 +524,12 @@ export default class Waiver extends LightningElement {
     });
     const kept = await lifecyclesOf({ ...LODGED, ...trouble('Waiver_Trouble__c') });
     expect([keysOf(kept), apartOf(kept)]).toEqual([[], ['waiver_trouble__c.trace_status__c kept-by-programs']]);
+    // Starts that create nothing else come for that record, unless its name says that it is a log.
+    const own = await lifecyclesOf(trouble('Waiver_Trouble__c', false));
+    expect(keysOf(own)).toEqual(['CustomField:waiver_trouble__c.trace_status__c']);
+    expect(apartOf(await lifecyclesOf(trouble('Waiver_Log__c', false)))).toEqual([
+      'waiver_log__c.trace_status__c kept-by-programs',
+    ]);
     // Where people move it on a screen, they work through it.
     const worked = await lifecyclesOf({
       ...LODGED,

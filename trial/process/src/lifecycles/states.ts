@@ -191,8 +191,8 @@ export class States {
    */
   #setsOff(state: string, { deed: { act, piece } }: Move): boolean {
     const { listener } = piece;
-    // No condition of Apex is read, so nothing says that its code sets a value after this one and not instead of it.
-    if (listener === null || act.record !== 'record' || act.shared > 0) return false;
+    // The condition of a trigger is open, so its code never moves a record on for certain.
+    if (listener === null || act.record !== 'record') return false;
     return this.#life.moves.some(({ deed, to }) => {
       if (to !== state || deed.piece === piece) return false;
       const effect = this.#walker.withValue(deed.act, deed.effect, canonical(this.#life.field.name), state);

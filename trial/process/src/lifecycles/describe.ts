@@ -74,7 +74,7 @@ export function reportOf(
 }
 
 function listedLifecycle(
-  { process, types, states, moves, births, companions }: Lifecycle,
+  { process, types, ofTypes, states, moves, births, companions }: Lifecycle,
   facts: ProjectFacts,
   labels: Labels,
 ): { readonly process: ListedProcess; readonly parts: ReadonlySet<string> } {
@@ -138,7 +138,7 @@ function listedLifecycle(
       branches: [...branches.values()],
       outcomes,
       ...(inDoubt === 0 ? {} : { outcomesInDoubt: inDoubt }),
-      variants: ofTypes(variants).map(({ key: name, selects, path, from, places }) => {
+      variants: withoutOthers(variants).map(({ key: name, selects, path, from, places }) => {
         for (const [selected, value] of selects) labels.selecting(mainRecord, selected, value);
         for (const one of path) labels.approver(one);
         return { key: name, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
@@ -158,13 +158,13 @@ function listedLifecycle(
   };
 
   /**
-   * The variants without those of other record types than the lifecycle is of. Where that leaves one, it is the lifecycle
+   * The variants without those of record types whose records go another way. Where that leaves one, it is the lifecycle
    * itself and no way beside others.
    */
-  function ofTypes(all: readonly FoundVariant[]): readonly FoundVariant[] {
+  function withoutOthers(all: readonly FoundVariant[]): readonly FoundVariant[] {
     const own = all.filter(({ selects }) => {
       const type = [...selects].find(([field]) => isRecordType(field))?.[1];
-      return type === undefined || types === null || types.some(({ name }) => foldName(name) === foldName(type));
+      return type === undefined || ofTypes === null || ofTypes.some(({ name }) => foldName(name) === foldName(type));
     });
     return own.length === all.length || own.length > 1 ? own : [];
   }
