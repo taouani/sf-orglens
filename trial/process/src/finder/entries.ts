@@ -152,9 +152,6 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
         details.set(object, (details.get(object) ?? new Set()).add(other.object));
       }
     }
-    // Of two objects that are equal otherwise the one written last decides. Code of Apex that many starts share is a
-    // helper, such as one that keeps a log, so what the fewest share stands last. Nothing moves where no Apex writes.
-    made.sort((one, other) => other.act.shared - one.act.shared);
     return (
       deciding(
         made.map(({ object }) => object),
@@ -167,8 +164,13 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   const mainOfChain = (chain: Chain): ComponentKey | null => {
     const deepest = Math.max(0, ...chain.visits.map(({ depth }) => depth));
     for (let depth = 0; depth <= deepest; depth++) {
-      const main = mainOf(actsAt(chain, depth));
-      if (main !== null) return main;
+      const acts = actsAt(chain, depth);
+      // What a flow writes itself decides before the Apex it calls. Of Apex, the code that the fewest starts share
+      // decides first: a helper that many share, such as one that keeps a log, says the least of what a start is about.
+      for (const level of [...new Set(acts.map(({ shared }) => shared))].sort((one, other) => one - other)) {
+        const main = mainOf(acts.filter(({ shared }) => shared === level));
+        if (main !== null) return main;
+      }
     }
     return null;
   };

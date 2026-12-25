@@ -370,10 +370,11 @@ export class Pieces {
       for (const one of called.classes) runs.add(one);
     }
     // No fact gives the line of a class or a method, so it stands at the top of a file that holds code of it.
-    const inside = [...apex.members.values()].find((one) => one.key.startsWith(`${key}#`));
-    const path = [...(inside?.calls ?? []), ...(inside?.writes ?? []), ...(inside?.effects ?? [])]
-      .map((one) => one.place?.path)
-      .find((one) => one !== undefined);
+    const inside = [...apex.members.values()].filter((one) => one.key.startsWith(`${key}#`));
+    const [path] = inside
+      .flatMap((one) => [...one.calls, ...one.writes, ...one.effects])
+      .flatMap((one) => one.place?.path ?? [])
+      .sort();
     piece = {
       key,
       label: apex.classes.get(key)?.name ?? null,
@@ -402,6 +403,7 @@ export class Pieces {
           if (!known.some(({ to }) => to === member)) known.push({ to: member, tier });
         }
       }
+      for (const known of called.values()) known.sort((one, other) => (one.to < other.to ? -1 : 1));
       this.#apexCalled = called;
     }
     return this.#apexCalled.get(element) ?? [];
@@ -424,7 +426,28 @@ export class Pieces {
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];
-    for (const [index, effect] of reach.effects.entries()) {
+    // The walk finds things in the order of the stored calls, which says nothing. So they stand by where they are.
+    const placed = <T extends { readonly place: Place }>(all: readonly T[], more: (one: T) => string): T[] =>
+      all
+        .map((one) => ({ one, name: `${one.place.component} ${String(one.place.line).padStart(9, '0')} ${more(one)}` }))
+        .sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0))
+        .map(({ one }) => one);
+    const lineOf = ({ component, line }: Place): string => `${component} ${String(line).padStart(9, '0')}`;
+    /** The same for the fields of a save, and for the place of what a trigger sets before the save: its first field. */
+    const settled = (effect: Effect): Effect => {
+      const name = (one: Effect['fields'][number]): string =>
+        `${one.field} ${one.path} ${one.place === undefined ? '' : lineOf(one.place)}`;
+      const fields = [...effect.fields].sort((one, other) => (name(one) < name(other) ? -1 : 1));
+      const [first] = fields
+        .flatMap((one) => one.place ?? [])
+        .sort((one, other) => (lineOf(one) < lineOf(other) ? -1 : 1));
+      return { ...effect, fields, place: effect.save === 'before' && first !== undefined ? first : effect.place };
+    };
+    const effects = placed(
+      reach.effects.map(settled),
+      (one) => `${String(one.later)} ${String(one.object)} ${one.events.join()}`,
+    );
+    for (const [index, effect] of effects.entries()) {
       const later = base.later || effect.later;
       acts.push({
         ...common,
@@ -441,7 +464,7 @@ export class Pieces {
         shared: sharedBy(effect.from),
       });
     }
-    for (const [index, one] of reach.submits.entries()) {
+    for (const [index, one] of placed(reach.submits, (each) => String(each.object)).entries()) {
       const at = one.place.component;
       const isOwn = ofTrigger && one.ofTrigger;
       acts.push({
@@ -467,7 +490,7 @@ export class Pieces {
         shared: sharedBy(at),
       });
     }
-    for (const [index, { flow, place }] of reach.flows.entries()) {
+    for (const [index, { flow, place }] of placed(reach.flows, ({ name }) => name).entries()) {
       acts.push({
         ...common,
         id: `${base.name}apex ${member} flow ${String(index)}`,
@@ -481,7 +504,7 @@ export class Pieces {
         shared: sharedBy(place.component),
       });
     }
-    return { acts, classes: [...new Set(reach.members.map((one) => whole(one.member)))] };
+    return { acts, classes: [...new Set(reach.members.map((one) => whole(one.member)))].sort() };
   }
 
   /** A trigger, or a method that something outside Apex calls or Salesforce runs, with everything its calls reach. */

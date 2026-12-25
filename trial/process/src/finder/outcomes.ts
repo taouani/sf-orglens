@@ -81,6 +81,8 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
     const behind = followersOf(set.taken, withValue);
     return sets.some((other) => {
       if (canonical(other.write.path) !== name) return false;
+      // No condition of Apex is read, so nothing says that its code sets a value after this one and not instead of it.
+      if (other.taken.act.shared > 0) return false;
       if (other.value.is === 'literal' && isSame(path, other.value.text, value)) return false;
       const next = other.taken;
       if (next.act.effect === null) return false;

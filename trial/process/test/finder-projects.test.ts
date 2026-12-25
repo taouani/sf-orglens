@@ -1,6 +1,6 @@
 /**
- * The finder from flows and its command on the two projects for development, held against their keys. The numbers are
- * those of a run without Apex: what only Apex starts is missed, and the test says so.
+ * The finder from flows and its command on the two projects for development, held against their keys, in a run without
+ * Apex and in one with it. What starts at a component of a page is missed in both, and the test says so.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -57,8 +57,9 @@ const run = (...args: string[]): { status: number | null; stdout: string; stderr
 };
 
 const runs = new Map<Project, Run>();
-const runOf = (project: Project): Run => {
-  const found = runs.get(project);
+const withApex = new Map<Project, Run>();
+const runOf = (project: Project, apex = false): Run => {
+  const found = (apex ? withApex : runs).get(project);
   if (found === undefined) throw new Error(`There is no run of ${project}.`);
   return found;
 };
@@ -69,8 +70,12 @@ beforeAll(async () => {
     const { status, stderr } = run(manifest, '--finder', 'flows', '--out', path(`run-${project}`), '--no-apex');
     if (status !== 0) throw new Error(stderr);
     runs.set(project, readRun(path(`run-${project}`)));
+    // A run without the switch reads Apex.
+    const second = run(manifest, '--finder', 'flows', '--out', path(`run-apex-${project}`));
+    if (second.status !== 0) throw new Error(second.stderr);
+    withApex.set(project, readRun(path(`run-apex-${project}`)));
   }
-}, 120_000);
+}, 240_000);
 afterAll(() => {
   remove(root);
 });
@@ -112,19 +117,78 @@ describe('the finder from flows', () => {
     ]);
     expect(report.processes).toHaveLength(3);
     expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
-    expect(report.processes.find(({ key }) => key === 'CustomObject:invoice__c')?.starts.map((one) => one.component)).toEqual(
-      ['Flow:invoice_before_save', 'Flow:invoice_ledger_notice', 'WorkflowRule:invoice__c.stamp_code_when_paid'],
-    );
+    expect(
+      report.processes.find(({ key }) => key === 'CustomObject:invoice__c')?.starts.map((one) => one.component),
+    ).toEqual([
+      'Flow:invoice_before_save',
+      'Flow:invoice_ledger_notice',
+      'WorkflowRule:invoice__c.stamp_code_when_paid',
+    ]);
     expect(report.housekeeping).toEqual([]);
   });
 
-  it.each(PROJECTS)('lists nothing of %s that its key calls no process', (project) => {
-    const { report } = runOf(project);
-    const starts = report.processes.flatMap((one) => one.starts.map(({ component }) => component));
-    const named = keyOf(project).notProcesses.filter(({ what }) =>
-      starts.some((component) => meansComponent(what, component, report.labels ?? {})),
+  it('finds with Apex what it finds of the project for waivers without it, and the trigger as a later step', () => {
+    const { report, scored } = runOf('waiver-sfdx', true);
+    expect(report.apex).toBe(true);
+    expect(matched(runOf('waiver-sfdx', true))).toEqual(matched(runOf('waiver-sfdx')));
+    expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
+    expect(report.coverage?.triggers).toEqual({ listed: 1, of: 1 });
+    const [, asked] = report.processes;
+    expect(asked?.steps.map(({ key, kind, tier }) => [key, kind, tier])).toContainEqual([
+      'ApexTrigger:waiver_has_arrived',
+      'update',
+      'possible',
+    ]);
+  });
+
+  it('finds with Apex the processes of the billing project whose chain passes Apex or that a class goes on with', () => {
+    const { report, scored } = runOf('billing-sfdx', true);
+    expect(matched(runOf('billing-sfdx', true))).toEqual([
+      // With the values that Apex writes the status is a state field, and the flow before the save asks for it. What
+      // tells the ledger is still of the object, and its variants are the record types.
+      ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
+      // The batch class voids invoices, so it is a start of the process of the status, of the kind `schedule`.
+      ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 4, outcomes: 2 }],
+      // The screen calls a method that marks the invoice as paid.
+      ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 1 }],
+      // It starts at two components of a page, which are no starts yet.
+      ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
+    ]);
+    expect(report.processes).toHaveLength(4);
+    // The process of the other state field shares with P2, and the one of the screen shares its outcome with P4.
+    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([1, 1]);
+    const ofStatus = report.processes.find(({ key }) => key === 'CustomField:invoice__c.status__c');
+    expect(ofStatus?.starts.map(({ kind, component }) => [kind, component])).toEqual([
+      ['record-change', 'Flow:invoice_before_save'],
+      ['schedule', 'ApexClass:invoicebatch'],
+    ]);
+    expect(ofStatus?.outcomes.map(({ field, value, tier }) => [field, value, tier])).toContainEqual([
+      'Status__c',
+      'Void',
+      'probable',
+    ]);
+    // The class that reminds creates tasks and writes no state field.
+    expect(report.housekeeping.map(({ component }) => component)).toEqual(['ApexClass:invoicereminderschedule']);
+    expect(report.coverage?.triggers).toEqual({ listed: 2, of: 3 });
+  });
+
+  it.each(PROJECTS)('gives the same bytes of %s from a second run with Apex', (project) => {
+    const { status, stderr } = run(path(`${project}.yaml`), '--finder', 'flows', '--out', path(`run-again-${project}`));
+    expect([status, stderr]).toEqual([0, '']);
+    expect(readFileSync(path(`run-again-${project}/process-report.json`), 'utf8')).toBe(
+      readFileSync(path(`run-apex-${project}/process-report.json`), 'utf8'),
     );
-    expect(named).toEqual([]);
+  });
+
+  it.each(PROJECTS)('lists nothing of %s that its key calls no process', (project) => {
+    for (const apex of [false, true]) {
+      const { report } = runOf(project, apex);
+      const starts = report.processes.flatMap((one) => one.starts.map(({ component }) => component));
+      const named = keyOf(project).notProcesses.filter(({ what }) =>
+        starts.some((component) => meansComponent(what, component, report.labels ?? {})),
+      );
+      expect(named).toEqual([]);
+    }
   });
 
   it.each(PROJECTS)('leaves Apex out of %s and says how much of it no process holds', (project) => {
@@ -136,28 +200,35 @@ describe('the finder from flows', () => {
     expect(coverage?.callersOfApex.listed).toBe(0);
   });
 
-  it.each(PROJECTS)('gives the same report of %s whatever the order of its components and references', (project) => {
-    const manifest = readManifest(path(`${project}.yaml`), readFileSync(path(`${project}.yaml`), 'utf8'));
-    const held = openSnapshot(root, project);
-    const reportOf = (snapshot: StoredSnapshot): ProcessReport =>
-      findFromFlows(readFacts(snapshot, manifest.configuration, { apex: false }));
-    try {
-      const turned: StoredSnapshot = {
-        ...held,
-        components: new Map([...held.components].reverse()),
-        references: [...held.references].reverse(),
-      };
-      const text = JSON.stringify(reportOf(held));
-      expect(JSON.stringify(reportOf(turned))).toBe(text);
-      expect(readReport(project, text)).toEqual(JSON.parse(text));
-      // Another process read the same snapshot for the folder of the run.
-      expect(`${JSON.stringify(JSON.parse(text), null, 2)}\n`).toBe(
-        readFileSync(path(`run-${project}/process-report.json`), 'utf8'),
-      );
-    } finally {
-      held.close();
-    }
-  });
+  const SWITCH = [
+    [false, 'run'],
+    [true, 'run-apex'],
+  ] as const;
+  it.each(PROJECTS.flatMap((project) => SWITCH.map(([apex, folder]) => [project, apex, folder] as const)))(
+    'gives the same report of %s whatever the order of its components and references, with Apex: %s',
+    (project, apex, folder) => {
+      const manifest = readManifest(path(`${project}.yaml`), readFileSync(path(`${project}.yaml`), 'utf8'));
+      const held = openSnapshot(root, project);
+      const reportOf = (snapshot: StoredSnapshot): ProcessReport =>
+        findFromFlows(readFacts(snapshot, manifest.configuration, { apex }));
+      try {
+        const turned: StoredSnapshot = {
+          ...held,
+          components: new Map([...held.components].reverse()),
+          references: [...held.references].reverse(),
+        };
+        const text = JSON.stringify(reportOf(held));
+        expect(JSON.stringify(reportOf(turned))).toBe(text);
+        expect(readReport(project, text)).toEqual(JSON.parse(text));
+        // Another process read the same snapshot for the folder of the run.
+        expect(`${JSON.stringify(JSON.parse(text), null, 2)}\n`).toBe(
+          readFileSync(path(`${folder}-${project}/process-report.json`), 'utf8'),
+        );
+      } finally {
+        held.close();
+      }
+    },
+  );
 });
 
 describe('the command of a run', () => {
@@ -169,16 +240,17 @@ describe('the command of a run', () => {
     expect(record.components).toBeGreaterThan(0);
   });
 
-  it('runs without a key, and says what a run without the switch leaves out', () => {
+  it('runs without a key, and reads Apex unless it is told not to', () => {
     const manifest = writeManifest('no-key.yaml', 'waiver-sfdx', false);
     const { status, stdout, stderr } = run(manifest, '--finder', 'flows', '--out', path('run-no-key'));
-    expect(status).toBe(0);
+    expect([status, stderr]).toEqual([0, '']);
     expect(stdout).toMatch(/\(2 processes\)\n$/);
-    expect(stderr).toContain('No chain leads through Apex yet');
     expect(existsSync(path('run-no-key/misses.csv'))).toBe(false);
     const { scored, report } = readRun(path('run-no-key'));
     expect(scored).toBeNull();
-    expect(report).toEqual(runOf('waiver-sfdx').report);
+    expect(report.apex).toBe(true);
+    expect(report).toEqual(runOf('waiver-sfdx', true).report);
+    expect(runOf('waiver-sfdx').report.apex).toBe(false);
   });
 
   it('says in one sentence what is wrong with what it was given', () => {

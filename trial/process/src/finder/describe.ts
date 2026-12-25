@@ -200,6 +200,7 @@ function listedProcess(
   });
   const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf);
+  const startsInApex = process.starts.some(({ piece }) => piece.acts.some(({ shared }) => shared > 0));
   const parts = partsOf(process, rowsOf);
   const listed: ListedProcess = {
     key: process.key,
@@ -214,7 +215,8 @@ function listedProcess(
       for (const one of path) labels.approver(one);
       return { key, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
     }),
-    tier: weakest(...links.map(({ tier }) => tier)),
+    // What starts in Apex rests on code of which no condition is read, whatever links follow.
+    tier: weakest(...links.map(({ tier }) => tier), startsInApex ? 'probable' : 'confirmed'),
     evidence: evidence.places,
     links,
     unknowns: unknownsOf(parts, facts),
