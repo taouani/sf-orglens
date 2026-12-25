@@ -1,0 +1,622 @@
+/**
+ * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision record 0246): the
+ * reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
+ * deleted, also after a failure. What Salesforce says of a deploy it refuses is shown word for word but for the words
+ * that may not be. And the script that fetches the app as data from its branch (`scripts/fetch-process-app.mjs`).
+ *
+ * The Dev Hub and the scratch org are two mock orgs on this machine, with stand-ins for the creation and the deletion of
+ * a scratch org, as in the test of the step "codebases". The fixture project stands in for the app: nothing here says
+ * what the app holds.
+ */
+import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { OrgSession } from '../src/sources/org.ts';
+import { FIXTURES_DIR } from './helpers/answer-key.ts';
+import { seedCliLogin } from './helpers/cli-logins.ts';
+import { createRepo, testGitEnvironment, type TestRepo } from './helpers/git-repo.ts';
+import { metadataFromSource, soapFault, type MockMetadata } from './helpers/mock-metadata.ts';
+import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
+import { tempDirs } from './helpers/store.ts';
+import {
+  DEFINITION_FILE,
+  deployProcessApp,
+  metadataWords,
+  problemText,
+  processAppOf,
+} from './live/deploy-process-app.ts';
+import { maskedText, publicLog, type PublicLog } from './live/public-log.ts';
+import type { ScratchOrgs } from './live/scratch-org.ts';
+
+const HUB_ID = '00Dxx0000000002EAA';
+const SCRATCH_ID = '00Dxx0000000003EAA';
+const HUB_USER = 'hub.user@orglens-hub.example';
+const CLIENT_ID = '3MVG9clientidofthedevhub';
+/** The user the stand-in signs a scratch org up with, as the Dev Hub names one. */
+const SCRATCH_USER = 'test-scratch@orglens-scratch.example';
+const SCRATCH_SESSION = 'scratch-org-session';
+
+/** A key pair made for the test. No key is ever kept in the repository. */
+const pair = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
+const dirs = tempDirs();
+let hub: MockOrg;
+let scratch: MockOrg;
+let metadata: MockMetadata;
+
+beforeAll(async () => {
+  hub = await startMockOrg({ orgId: HUB_ID });
+  scratch = await startMockOrg({ orgId: SCRATCH_ID });
+});
+afterAll(async () => {
+  await hub.close();
+  await scratch.close();
+});
+beforeEach(async () => {
+  hub.key = { username: HUB_USER, clientId: CLIENT_ID, publicKey: pair.publicKey };
+  metadata = await metadataFromSource(join(FIXTURES_DIR, 'billing-sfdx', 'force-app'));
+  metadata.pollsBeforeDone = 0;
+  scratch.metadata = metadata;
+});
+afterEach(() => {
+  for (const org of [hub, scratch]) {
+    org.requests.length = 0;
+    org.sessions.clear();
+    org.intercept = null;
+  }
+  dirs.cleanUp();
+});
+
+const collected = (): { log: PublicLog; text: () => string } => {
+  const log = publicLog(() => undefined);
+  return { log, text: () => log.lines.join('\n') };
+};
+
+const timeless = (text: string): string =>
+  text.replace(/After \d+\.\d s/g, 'After N s').replace(/after \d+ seconds/g, 'after N seconds');
+
+/** The fixture project in a folder of its own, as the app. */
+function appFolder(): string {
+  const folder = dirs.next();
+  cpSync(join(FIXTURES_DIR, 'billing-sfdx'), folder, { recursive: true });
+  return folder;
+}
+
+/** What the stand-ins of the Dev Hub were asked. */
+interface Asked {
+  readonly created: { definition: unknown; apiVersion: string | null; hub: string }[];
+  readonly removed: string[];
+}
+
+/** Stand-ins for the Dev Hub, as in the test of the step "codebases". `failCreate` refuses the signup. */
+function standIns(options: { failCreate?: boolean; failRemove?: boolean } = {}): { orgs: ScratchOrgs; asked: Asked } {
+  const asked: Asked = { created: [], removed: [] };
+  const orgs: ScratchOrgs = {
+    create: async (session: OrgSession, definition, apiVersion, signedUp) => {
+      asked.created.push({ definition, apiVersion, hub: session.orgId });
+      if (options.failCreate === true) {
+        throw Object.assign(new Error(`The signup of ${SCRATCH_USER} failed.`), { name: 'SignupRefused' });
+      }
+      signedUp(SCRATCH_USER);
+      scratch.sessions.add(SCRATCH_SESSION);
+      await seedCliLogin({
+        username: SCRATCH_USER,
+        orgId: SCRATCH_ID,
+        instanceUrl: scratch.url,
+        accessToken: SCRATCH_SESSION,
+      });
+      return SCRATCH_USER;
+    },
+    remove: (_session, username) => {
+      asked.removed.push(username);
+      return options.failRemove === true ? Promise.reject(new Error('not deleted')) : Promise.resolve('deleted');
+    },
+  };
+  return { orgs, asked };
+}
+
+/** The variables the workflow gives the step, for the mock Dev Hub. */
+const environment = (): Record<string, string | undefined> => ({
+  ...process.env,
+  ORGLENS_JWT_DEV_HUB_LOGIN_URL: hub.url,
+  ORGLENS_JWT_DEV_HUB_USERNAME: HUB_USER,
+  ORGLENS_JWT_DEV_HUB_CLIENT_ID: CLIENT_ID,
+  ORGLENS_JWT_DEV_HUB_KEY: pair.privateKey,
+});
+
+const stepOptions = (orgs: ScratchOrgs) => ({
+  env: environment(),
+  tmp: dirs.next(),
+  pollMs: 5,
+  scratchOrgs: orgs,
+});
+
+/** Nothing of a login, of the two orgs or of their users. */
+function expectNoSecret(output: string): void {
+  for (const secret of [
+    hub.url,
+    scratch.url,
+    '127.0.0.1',
+    HUB_USER,
+    'orglens-hub.example',
+    SCRATCH_USER,
+    'orglens-scratch.example',
+    CLIENT_ID,
+    HUB_ID.slice(0, 15),
+    SCRATCH_ID.slice(0, 15),
+    SCRATCH_SESSION,
+    'PRIVATE KEY',
+  ]) {
+    expect(output).not.toContain(secret);
+  }
+}
+
+describe('a text of which the words are masked that may not be printed', () => {
+  const words = new Set(['invoice__c', 'amount__c', 'invoice', 'overdue', 'com', 'salesforce', 'my', 'scratch', 'dev']);
+  const { log } = collected();
+  log.forbid(SCRATCH_USER, 'https://invoice-overdue-dev.scratch.my.salesforce.com', SCRATCH_ID);
+
+  it.each([
+    // Everyday words, words of the list it is given, marks and short numbers stay, also in quotes.
+    ["The field 'Amount__c' of Invoice__c is required.", "The field 'Amount__c' of Invoice__c is required.", 0],
+    ['Value too large: 131072 (maximum 255)', 'Value too large: 131072 (maximum 255)', 0],
+    // Any other word is masked where it stands, and the rest is kept.
+    ["The field 'Secret_Plan__c' of Invoice__c is required.", "The field '…' of Invoice__c is required.", 1],
+    ['Invoice__c.Secret_Plan__c.Amount__c is unknown', 'Invoice__c.….Amount__c is unknown', 1],
+    ['Initech.SecretPlan is unknown', '… is unknown', 2],
+    // "not" with the word before it, and the ending of a word that is shown.
+    [
+      "The invoice's field can't be deployed, it doesn't exist",
+      "The invoice's field can't be deployed, it doesn't exist",
+      0,
+    ],
+    ["Initech's field shouldn't exist", "… field shouldn't exist", 1],
+    ["Initech's field needn't exist, isn’t it", "… field needn't exist, isn’t it", 1],
+    // The name of a user, whatever its words are, also as an address writes it.
+    [`The user ${SCRATCH_USER} is not valid.`, 'The user … is not valid.', 1],
+    ['The user <invoice@overdue.com> is not valid.', 'The user <…> is not valid.', 1],
+    ['The user invoice%40overdue is not valid.', 'The user … is not valid.', 1],
+    // An id, in its two lengths, with a word before it, in groups, and one that is only a number.
+    ['No record with id 005xx000001X8UzAAK or 005xx000001X8Uz', 'No record with id … or …', 2],
+    ['No record with id=a0Bxx000001X8UzAAK', 'No record with id=…', 1],
+    ['ErrorId: 1234567-12345 (1234567890)', '…: … (…)', 3],
+    ['The request 0a1b2c3d-0a1b-4c3d-8e9f-0a1b2c3d4e5f failed', 'The request … failed', 1],
+    [`The org ${SCRATCH_ID} is not available`, 'The org … is not available', 1],
+    // The name of a host, though each of its words is of the list, with and without what stands around it.
+    ['See https://invoice.my.salesforce.com/setup/invoice?id=5, or invoice.my.salesforce.com.', '… …, or ….', 3],
+    ['The host overdue.my.salesforce.com:443/invoice is not available', 'The … … is not available', 2],
+    ['The address 192.0.2.17 or 2001:db8:0:1::5 is unknown', 'The … … or … is unknown', 3],
+    // A word that this log must not print, though its parts are of the list.
+    ['The org invoice-overdue-dev is not available', 'The org … is not available', 1],
+    // A word in another script, and a sign that is no word.
+    ['The object Référence is unknown \u2014 100 %', 'The object … is unknown \u2014 100 %', 1],
+    // One line stays one line, and nothing in it is a command of GitHub Actions.
+    ['The field\r\n\tis required', 'The field is required', 0],
+    ['Invoice ##[error] is unknown', 'Invoice #[error] is unknown', 0],
+  ])('shows of "%s" only what may be', (said, text, masked) => {
+    expect(maskedText(log, said, words)).toMatchObject({ text, masked });
+  });
+
+  it('counts what it shows, so that a text without a word of the lists is known as one', () => {
+    expect(maskedText(log, 'Initech SecretPlan', words)).toEqual({ text: '… …', masked: 2, shown: 0 });
+    expect(maskedText(log, undefined, words)).toEqual({ text: '', masked: 0, shown: 0 });
+    expect(maskedText(log, 'Invoice 7 Initech', words)).toEqual({ text: 'Invoice 7 …', masked: 1, shown: 2 });
+  });
+});
+
+describe('a problem of a deploy of the app', () => {
+  let words: Set<string>;
+  beforeAll(async () => {
+    words = await metadataWords();
+    for (const word of ['invoice__c', 'amount__c', 'invoiceservice', 'post', 'billing_clerk']) words.add(word);
+  });
+  const { log } = collected();
+  log.forbid(SCRATCH_USER);
+
+  it.each([
+    // The words of a form that is known are shown, though the list of everyday words lacks some of them.
+    ['Variable does not exist: Invoice__c.Amount__c', 'Variable does not exist: Invoice__c.Amount__c'],
+    ['In field: assignedTo - no Queue named Billing_Clerk found', undefined],
+    [
+      'Method does not exist or incorrect signature: void post(List<Invoice__c>) from the type InvoiceService',
+      undefined,
+    ],
+    // At a name of a form a word that is of no list is masked, and the rest is kept.
+    ['Variable does not exist: Secret_Plan__c', 'Variable does not exist: … (1 word masked)'],
+    [
+      'Method does not exist or incorrect signature: void post(List<Secret_Plan__c>) from the type SecretPlan',
+      'Method does not exist or incorrect signature: void post(List<…>) from the type … (2 words masked)',
+    ],
+    [
+      "No such column 'Secret_Plan__c' on entity 'Invoice__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.",
+      "No such column '…' on entity 'Invoice__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names. (1 word masked)",
+    ],
+    // The class another one cannot be compiled for, with its own problem.
+    [
+      'Dependent class is invalid and needs recompilation:\n Class InvoiceService : Variable does not exist: Amount__c',
+      'Dependent class is invalid and needs recompilation: Class InvoiceService : Variable does not exist: Amount__c',
+    ],
+    [
+      'Dependent class is invalid and needs recompilation: Class SecretPlan : Invalid type: Initech',
+      'Dependent class is invalid and needs recompilation: Class … : Invalid type: … (2 words masked)',
+    ],
+    // Words of the metadata of Salesforce: a type, a standard object and a field of one.
+    ['no ApexClass named InvoiceService found', undefined],
+    ['The field OwnerId of ProcessInstanceWorkitem is not supported', undefined],
+    // A text of no known form, with a user, an id and a host in it.
+    [
+      `The user ${SCRATCH_USER} (005xx000001X8UzAAK) does not exist at initech--dev.sandbox.my.salesforce.com, field Amount__c`,
+      'The user … (…) does not exist at …, field Amount__c (3 words masked)',
+    ],
+    // Where nothing may be shown, that is said, and where Salesforce says nothing, that.
+    ['Initech SecretPlan', '(not shown: 2 words, of which none may be)'],
+    ['', '(Salesforce gave none)'],
+    [undefined, '(Salesforce gave none)'],
+  ])('is shown word for word but for the words that may not be: %s', (said, shown) => {
+    expect(problemText(log, said, words)).toBe(shown ?? said);
+  });
+
+  it('says so where the words that may be shown make one that this log must not print', () => {
+    const own = publicLog(() => undefined);
+    own.forbid('field name');
+    expect(problemText(own, 'The field name is required', words)).toBe(
+      '(not shown: it holds a word of the settings of a login)',
+    );
+  });
+});
+
+describe('the folder of the app', () => {
+  const written = (project: unknown): string => {
+    const folder = dirs.next();
+    mkdirSync(join(folder, 'force-app'), { recursive: true });
+    writeFileSync(join(folder, 'sfdx-project.json'), typeof project === 'string' ? project : JSON.stringify(project));
+    return folder;
+  };
+  const directories = [{ path: 'force-app' }];
+
+  it('gives the package folders and the API version of its project file', () => {
+    const folder = written({ packageDirectories: [{ path: './force-app/' }], sourceApiVersion: '66.0' });
+    expect(processAppOf(folder)).toEqual({ folder, paths: ['force-app'], apiVersion: '66.0' });
+    expect(processAppOf(written({ packageDirectories: directories }))).toMatchObject({ apiVersion: null });
+  });
+
+  it('is refused where it holds no app that can be sent as its files are', () => {
+    expect(processAppOf(dirs.next())).toBe('The folder the tool was given holds no sfdx-project.json.');
+    expect(processAppOf(written('{'))).toBe('The project file of the app is no JSON.');
+    expect(processAppOf(written([]))).toBe('The project file of the app holds no object.');
+    expect(processAppOf(written({}))).toBe('The project file of the app names no package folder.');
+    for (const path of ['../elsewhere', '.', '', 'missing', 'sfdx-project.json']) {
+      expect(processAppOf(written({ packageDirectories: [{ path }] }))).toBe(
+        'A package folder of the project file of the app is not a folder in it.',
+      );
+    }
+    // With replacements the library writes variables of the environment into the files, and the step holds a key in one.
+    expect(
+      processAppOf(written({ packageDirectories: directories, replacements: [], sourceBehaviorOptions: [] })),
+    ).toBe(
+      'The project file of the app has replacements and sourceBehaviorOptions, with which the files are not sent as they are.',
+    );
+  });
+
+  // Windows lets only an administrator make a link.
+  it.skipIf(process.platform === 'win32')('is refused where it holds a link', () => {
+    const folder = written({ packageDirectories: directories });
+    symlinkSync('/etc/hostname', join(folder, 'force-app', 'linked.txt'));
+    expect(processAppOf(folder)).toBe('The folder of the app holds a link. Only files and folders are sent.');
+  });
+});
+
+describe('the step "process app"', () => {
+  it('asks for a scratch org of the edition Developer without sample data and features', () => {
+    const file = fileURLToPath(new URL(`../../../${DEFINITION_FILE}`, import.meta.url));
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      orgName: 'OrgLens process trial',
+      edition: 'Developer',
+      hasSampleData: false,
+      settings: { lightningExperienceSettings: { enableS1DesktopEnabled: true } },
+    });
+  });
+
+  it('deploys the app to a scratch org, says whether its snapshot is complete, and deletes the org', async () => {
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    const options = stepOptions(orgs);
+    await deployProcessApp(log, appFolder(), options);
+    expect(log.failed, text()).toBe(false);
+    const lines = timeless(text()).split('\n');
+    expect(lines).toEqual([
+      'The reference app: 177 components in 146 files of a zip file, API version 65.0.',
+      'The definition of its scratch org, trial/process/scratch-def.json, asks for the edition Developer, 0 features and settings of 1 kind.',
+      'After N s: logged in to the Dev Hub, with API version 66.0.',
+      'After N s: the scratch org is created and logged in to, with API version 66.0.',
+      'The deploy of the reference app ended as Succeeded after N seconds.',
+      'Components of the reference app: 177. Salesforce counted 96, deployed 96 and found errors in 0.',
+      'Of the components Salesforce accepted, 48 are new in the org, 48 were changed, and 0 were as they are.',
+      'After N s: the reference app is in the scratch org. No Apex test was run, and no record was loaded.',
+      expect.stringMatching(/^After N s: the scratch org lists \d+ components\. They are retrieved in \d+ chunks?\.$/),
+      'After N s: the snapshot is analysed.',
+      expect.stringMatching(/^After N s: the snapshot of the scratch org is complete\. It holds \d+ files\.$/),
+      'Components of the reference app: 177. Listed by the scratch org: 177. Retrieved: 177.',
+      'After N s: the scratch org is deleted.',
+      'Salesforce took the app as its files are.',
+    ]);
+    expectNoSecret(text());
+
+    // One org, with the definition of this repository and not one of the app, and that one is deleted.
+    expect(asked.created).toEqual([
+      { definition: expect.objectContaining({ edition: 'Developer' }) as unknown, apiVersion: '65.0', hub: HUB_ID },
+    ]);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    expect(metadata.deploys).toHaveLength(1);
+    expect(metadata.deploys[0]?.options).toEqual({
+      rollbackOnError: 'true',
+      singlePackage: 'true',
+      testLevel: 'NoTestRun',
+    });
+    // The Dependency API is not asked, and no record is written or read: the only queries are those of the engine for
+    // the versions of flows, if any.
+    const asks = scratch.requests.map((request) => decodeURIComponent(request.path));
+    expect(asks.filter((path) => path.includes('MetadataComponentDependency'))).toEqual([]);
+    expect(asks.filter((path) => path.includes('/composite') || path.includes('/jobs/'))).toEqual([]);
+    expect(readdirSync(options.tmp)).toEqual([]);
+  });
+
+  it('says of a snapshot that is not complete what was not read, and which components of the app it lacks', async () => {
+    metadata.withheld.add('ApexClass:InvoiceService');
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    expect(log.failed, text()).toBe(false);
+    expect(timeless(text())).toMatch(/After N s: the snapshot of the scratch org is not complete\./);
+    expect(text()).toMatch(/\n- [A-Z_]+: 1 error of the reading, about ApexClass\./);
+    expect(text()).toContain('- ApexClass InvoiceService: listed, not retrieved');
+    expect(text()).toContain(
+      '::warning::1 component of the reference app is not in the snapshot of the scratch org. The lines above name them.',
+    );
+    expect(text()).toContain(
+      '::warning::The snapshot of the scratch org is not complete. The lines above say what was not read.',
+    );
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+  });
+
+  it('shows every problem of a deploy Salesforce refuses, with what may be shown of its text, and deletes the org', async () => {
+    metadata.deployProblems.push(
+      {
+        type: 'ApexClass',
+        fullName: 'InvoiceService',
+        fileName: 'classes/InvoiceService.cls',
+        line: 3,
+        column: 5,
+        problem: 'Variable does not exist: Invoice__c.Secret_Plan__c',
+      },
+      {
+        type: 'CustomField',
+        fullName: 'Invoice__c.Secret_Plan__c',
+        fileName: 'objects/Secret_Plan__c.object',
+        problem: `The user ${SCRATCH_USER} may not read Amount__c at ${scratch.url} (${SCRATCH_ID})`,
+      },
+    );
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    const lines = timeless(text()).split('\n');
+    const first = lines.indexOf('::error::The scratch org was created, and Salesforce refused the reference app.');
+    expect(first, text()).toBeGreaterThan(-1);
+    expect(lines.slice(first + 1)).toEqual([
+      'The deploy of the reference app ended as Failed after N seconds.',
+      'Components of the reference app: 177. Salesforce counted 96, deployed 0 and found errors in 2.',
+      expect.stringMatching(/^2 problems of components\. .* … stands for a word that is masked: /),
+      '1. ApexClass InvoiceService, file classes/InvoiceService.cls, line 3, column 5',
+      '   Problem: Variable does not exist: Invoice__c.… (1 word masked)',
+      '2. CustomField Invoice__c.… (1 word masked) (not a component of the reference app)',
+      '   Problem: The user … may not read Amount__c at … (…) (3 words masked)',
+      'After N s: the scratch org is deleted.',
+      'This run counts as one failed deploy of the app (decision record 0245, point 5).',
+    ]);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    expectNoSecret(text());
+  });
+
+  it('shows what Salesforce says of the deploy as a whole, where it names no component', async () => {
+    scratch.intercept = (request) =>
+      /<(?:\w+:)?checkDeployStatus[\s>]/.test(request.body)
+        ? {
+            status: 200,
+            type: 'text/xml',
+            body:
+              '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns="http://soap.sforce.com/2006/04/metadata"><soapenv:Body><checkDeployStatusResponse><result>' +
+              `<checkOnly>false</checkOnly><done>true</done><errorMessage>LIMIT_EXCEEDED: The org ${SCRATCH_ID} has too many files</errorMessage>` +
+              '<errorStatusCode>LIMIT_EXCEEDED</errorStatusCode><id>0Afxx0000000001AAA</id><status>Failed</status><success>false</success>' +
+              '</result></checkDeployStatusResponse></soapenv:Body></soapenv:Envelope>',
+          }
+        : undefined;
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).toContain('::error::The scratch org was created, and Salesforce refused the reference app.');
+    expect(text()).toContain('Code of Salesforce for the deploy as a whole: LIMIT_EXCEEDED');
+    expect(text()).toContain(
+      'What Salesforce says of the deploy as a whole: …: The org … has too many files (2 words masked)',
+    );
+    expect(text()).toContain('0 problems of components.');
+    expect(text()).toContain('This run counts as one failed deploy of the app');
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    expectNoSecret(text());
+  });
+
+  it('tells a scratch org that was not created, and a deploy that did not start, from an app that was refused', async () => {
+    const refused = standIns({ failCreate: true });
+    const first = collected();
+    await deployProcessApp(first.log, appFolder(), stepOptions(refused.orgs));
+    expect(first.log.failed).toBe(true);
+    expect(timeless(first.text()).split('\n').slice(3)).toEqual([
+      '::error::The reference app was not deployed, because the scratch org was not created: an error that is not one of OrgLens (SignupRefused). Its message is not shown here.',
+      'The Dev Hub named no user of a scratch org, so nothing was deleted. An org it creates all the same ends after 1 day.',
+      'Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (decision record 0245, point 5).',
+    ]);
+    expect(metadata.deploys).toHaveLength(0);
+    expectNoSecret(first.text());
+
+    scratch.intercept = (request) =>
+      /<(?:\w+:)?deploy[\s>]/.test(request.body)
+        ? soapFault('INSUFFICIENT_ACCESS', `the user ${SCRATCH_USER} may not deploy`)
+        : undefined;
+    const { orgs, asked } = standIns();
+    const second = collected();
+    await deployProcessApp(second.log, appFolder(), stepOptions(orgs));
+    expect(second.log.failed).toBe(true);
+    expect(timeless(second.text()).split('\n').slice(4)).toEqual([
+      '::error::The deploy of the reference app could not be started (INSUFFICIENT_ACCESS). What the org or the library said is not shown here.',
+      'After N s: the scratch org is deleted.',
+      'The step saw no end of the deploy, so this run does not count as a failed deploy of the app (decision record 0245, point 5).',
+    ]);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    expectNoSecret(second.text());
+  });
+
+  it('stops waiting for a snapshot that takes too long, and fails where the org is not deleted', async () => {
+    const { orgs } = standIns({ failRemove: true });
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), { ...stepOptions(orgs), snapshotMs: 1 });
+    expect(log.failed).toBe(true);
+    expect(text()).toMatch(/::error::The snapshot of the scratch org did not end within \d+ minutes\./);
+    expect(text()).toContain('::error::The scratch org was not deleted: ');
+    expect(text()).toContain('Salesforce took the app as its files are.');
+    expectNoSecret(text());
+  });
+
+  it('sends nothing where the folder, the definition or a secret does not fit', async () => {
+    const { orgs, asked } = standIns();
+    const first = collected();
+    await deployProcessApp(first.log, dirs.next(), stepOptions(orgs));
+    expect(first.text()).toBe('::error::The folder the tool was given holds no sfdx-project.json. Nothing was sent.');
+
+    const second = collected();
+    await deployProcessApp(second.log, appFolder(), { ...stepOptions(orgs), definition: '[]' });
+    expect(second.text()).toBe(
+      '::error::The definition trial/process/scratch-def.json could not be read. Nothing was sent.',
+    );
+
+    const third = collected();
+    const env = environment();
+    delete env['ORGLENS_JWT_DEV_HUB_KEY'];
+    await deployProcessApp(third.log, appFolder(), { ...stepOptions(orgs), env });
+    expect(third.text()).toContain('Not set in the environment "live-org": ORGLENS_DEV_HUB_JWT_KEY.');
+    expect(third.text().split('\n').at(-1)).toBe(
+      'Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (decision record 0245, point 5).',
+    );
+
+    const empty = dirs.next();
+    mkdirSync(join(empty, 'force-app'), { recursive: true });
+    writeFileSync(join(empty, 'sfdx-project.json'), JSON.stringify({ packageDirectories: [{ path: 'force-app' }] }));
+    const fourth = collected();
+    await deployProcessApp(fourth.log, empty, stepOptions(orgs));
+    expect(fourth.log.failed).toBe(true);
+    expect(fourth.text()).toContain('The package folders of the app hold no component. Nothing was sent.');
+    expect(asked.created).toEqual([]);
+    expect(hub.requests).toEqual([]);
+  });
+});
+
+describe('fetching the app as data', () => {
+  const script = fileURLToPath(new URL('../../../scripts/fetch-process-app.mjs', import.meta.url));
+  const BRANCH = 'claude/process-trial-sealed';
+  const run = (...args: string[]): { code: number | null; output: string } => {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: testGitEnvironment() });
+    return { code: result.status, output: `${result.stdout}${result.stderr}`.replaceAll('\r\n', '\n') };
+  };
+  /** A repository with a commit on `main` and, checked out, the branch of the app at the same commit. */
+  const repository = (): TestRepo => {
+    const repo = createRepo(dirs.next());
+    repo.write('README.md', 'main\n');
+    repo.commit();
+    repo.git('checkout', '--quiet', '-b', BRANCH);
+    return repo;
+  };
+
+  it('writes the folder of the branch as its bytes are, and prints the full commit', () => {
+    const repo = repository();
+    // Attributes with which a checkout would write other bytes than the commit holds.
+    repo.write('.gitattributes', '*.txt text eol=crlf ident\n');
+    repo.write('trial/process/measured/reference-sfdx/sfdx-project.json', '{}\n');
+    repo.write('trial/process/measured/reference-sfdx/a folder/text.txt', 'one\n$Id$\n');
+    repo.write('trial/process/measured/reference-sfdx/bytes.bin', Buffer.from([0, 13, 10, 255]));
+    repo.write('trial/process/other.md', 'not of the folder\n');
+    const commit = repo.commit();
+    const target = join(dirs.next(), 'process-app');
+    expect(run(target, repo.dir)).toEqual({
+      code: 0,
+      output:
+        `The reference app is taken from the commit ${commit} of the branch ${BRANCH}.\n` +
+        'The folder trial/process/measured is written as data: 3 files, 16 bytes.\n',
+    });
+    expect(readdirSync(target)).toEqual(['reference-sfdx']);
+    expect(readdirSync(join(target, 'reference-sfdx')).sort()).toEqual(['a folder', 'bytes.bin', 'sfdx-project.json']);
+    expect(readFileSync(join(target, 'reference-sfdx/a folder/text.txt'), 'utf8')).toBe('one\n$Id$\n');
+    expect([...readFileSync(join(target, 'reference-sfdx/bytes.bin'))]).toEqual([0, 13, 10, 255]);
+
+    // It writes into no folder that is there already.
+    expect(run(target, repo.dir)).toEqual({
+      code: 1,
+      output: '::error::The reference app was not fetched. The folder to write to exists already.\n',
+    });
+    expect(existsSync(join(target, 'reference-sfdx/sfdx-project.json'))).toBe(true);
+  });
+
+  it('says that the branch, the folder or the app in it is missing', () => {
+    const repo = createRepo(dirs.next());
+    repo.write('trial/process/measured/reference-sfdx/sfdx-project.json', '{}\n');
+    repo.commit();
+    const target = join(dirs.next(), 'process-app');
+    expect(run(target, repo.dir)).toEqual({
+      code: 1,
+      output: `::error::The reference app was not fetched. The repository has no branch ${BRANCH}, which holds the app.\n`,
+    });
+
+    const other = repository();
+    const head = other.git('rev-parse', 'HEAD');
+    expect(run(target, other.dir).output).toBe(
+      `::error::The reference app was not fetched. The branch ${BRANCH} has no folder trial/process/measured at the commit ${head}.\n`,
+    );
+    other.write('trial/process/measured/keys/one.yaml', 'version: 1\n');
+    const later = other.commit();
+    expect(run(target, other.dir).output).toBe(
+      `::error::The reference app was not fetched. The folder trial/process/measured of the branch ${BRANCH} has no folder reference-sfdx at the commit ${later}.\n`,
+    );
+    // A repository that is not there, without what Git says of it.
+    expect(run(target, join(dirs.next(), 'nowhere')).output).toMatch(
+      /^::error::The reference app was not fetched\. The repository did not say its branches\. Git ended with the code \d+\.\n$/,
+    );
+    expect(run().output).toBe(
+      '::error::The reference app was not fetched. The script takes the folder to write to, and nothing else.\n',
+    );
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it('refuses a link, which could lead out of the folder, and leaves nothing behind', () => {
+    const repo = repository();
+    repo.write('trial/process/measured/reference-sfdx/sfdx-project.json', '{}\n');
+    repo.write('elsewhere', '/etc/hostname');
+    // Written as Git keeps a link, so that the test runs on a system that makes none.
+    const id = repo.git('hash-object', '-w', 'elsewhere');
+    repo.commit();
+    repo.git('update-index', '--add', '--cacheinfo', `120000,${id},trial/process/measured/reference-sfdx/linked`);
+    repo.git('commit', '--quiet', '--message', 'A link');
+    const target = join(dirs.next(), 'process-app');
+    expect(run(target, repo.dir)).toEqual({
+      code: 1,
+      output:
+        '::error::The reference app was not fetched. The folder trial/process/measured of the branch holds a link or another thing that is no plain file.\n',
+    });
+    expect(existsSync(target)).toBe(false);
+  });
+});

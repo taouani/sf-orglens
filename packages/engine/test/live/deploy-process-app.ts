@@ -1,0 +1,346 @@
+/**
+ * A step of the live-org workflow: deploys the reference app of the trial of process discovery to a scratch org of its
+ * own, takes a snapshot of that org with the engine, says whether it is complete, and deletes the org (decision records
+ * 0245 and 0246). It is the first part of the step. The finders and the scorer of the trial come with the second.
+ *
+ * The app is an invented project that waits on a branch of its own until the trial has ended. A step before this one
+ * fetches it as data (`scripts/fetch-process-app.mjs`), and this tool, as `main` holds it, takes the folder. It reads
+ * of the project file the package folders and the API version, and refuses a project file that would have files changed
+ * on the way, and a folder that holds a link. The scratch org is created from the Dev Hub with the definition of this
+ * repository, `trial/process/scratch-def.json`, not with one of the app. The app goes there as its files are, in one
+ * deploy without tests, and no record is loaded.
+ *
+ * The scratch org is created, logged in to and deleted as `scratch-org.ts` says, also after a failure, with the same
+ * waits as in the step of the public codebases, with which this one shares `scratch-project.ts`. The snapshot does not
+ * ask the Dependency API, whose rows the trial does not read.
+ *
+ * What is printed: what is sent, how the creation, the deploy and the snapshot went, and which components of the app the
+ * snapshot lacks. An app that does not deploy is mended by someone who sees this log and nothing else, so of every
+ * problem the type and the name of the component are printed, the file, the line and the column, and the text of
+ * Salesforce, in which every word is masked that is neither an everyday word nor one of the metadata of Salesforce nor
+ * one of the files of the app (`problemText` here, `maskedText` in `public-log.ts`). The app is invented and public, and
+ * the org holds nothing else. An id, a user name, the name of a host, and a message that is not of the deploy are never
+ * printed.
+ *
+ * The step fails when the folder does not hold the app, when the scratch org is not created, when the deploy or the
+ * snapshot does not end well or in time, and when the Dev Hub does not delete the org. After four deploys that
+ * Salesforce refused the app is read from Git only (decision record 0245), so a run says whether it counts as one: a
+ * run whose org was not created does not. A snapshot that is not complete, and a component of the app that it lacks,
+ * are warnings.
+ *
+ *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <folder of the app>
+ */
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+import { workspacePaths } from '../../src/api/layout.ts';
+import type { CoverageReport } from '../../src/api/snapshot.ts';
+import { shippedStandardModel } from '../../src/api/standard-model.ts';
+import { loadSourceLibrary } from '../../src/sources/library.ts';
+import { deploy, failureLinesOf, placesOf, PLATFORM_WORDS, type Known } from './deploy-fixture.ts';
+import { asStep } from './own-output.ts';
+import { maskedText, type PublicLog } from './public-log.ts';
+import { isObject, onScratchOrg, plural, type Json, type OnScratchOrg, type ScratchOrgOptions } from './scratch-org.ts';
+import {
+  definitionLine,
+  missingLines,
+  plainPath,
+  projectWords,
+  projectZip,
+  scratchSnapshot,
+  withinSnapshotTime,
+  type ProjectComponent,
+  type ProjectFolders,
+} from './scratch-project.ts';
+import { failureLines } from './test-org.ts';
+
+/** The folder of the repository. */
+const ROOT = join(import.meta.dirname, '../../../..');
+/** The definition of the scratch org, as this repository holds it. */
+export const DEFINITION_FILE = 'trial/process/scratch-def.json';
+
+/** The app, as the lines of the step name it. */
+const APP = 'the reference app';
+/** Where record 0245 says after how many deploys the app is read from Git only. */
+const COUNTED = 'decision record 0245, point 5';
+
+/**
+ * The keys of a project file with which the Salesforce library sends something else than the files of the project: texts
+ * replaced by the content of a file or by a variable of the environment, which here holds the key of the Dev Hub, and
+ * other rules of what makes a component. The library reads them of the project it is started in, which is not the app.
+ */
+const CHANGES_FILES: readonly string[] = [
+  'replacements',
+  'registryCustomizations',
+  'registryPresets',
+  'sourceBehaviorOptions',
+];
+
+/** The app as the step sends it. */
+export interface ProcessApp extends ProjectFolders {
+  /** `sourceApiVersion` of its project file, or `null` where it gives none. */
+  readonly apiVersion: string | null;
+}
+
+/** Whether a folder holds something that is neither a file nor a folder, such as a link, which can lead out of it. */
+function holdsLink(dir: string): boolean {
+  return readdirSync(dir).some((name) => {
+    const at = lstatSync(join(dir, name));
+    return at.isDirectory() ? holdsLink(join(dir, name)) : !at.isFile();
+  });
+}
+
+/** The app in a folder, or a sentence that says why the folder does not hold one that can be sent. */
+export function processAppOf(folder: string): ProcessApp | string {
+  const projectFile = join(folder, 'sfdx-project.json');
+  if (!existsSync(projectFile)) return 'The folder the tool was given holds no sfdx-project.json.';
+  if (holdsLink(folder)) return 'The folder of the app holds a link. Only files and folders are sent.';
+  let project: unknown;
+  try {
+    project = JSON.parse(readFileSync(projectFile, 'utf8'));
+  } catch {
+    return 'The project file of the app is no JSON.';
+  }
+  if (!isObject(project)) return 'The project file of the app holds no object.';
+  const changes = CHANGES_FILES.filter((key) => project[key] !== undefined);
+  if (changes.length > 0) {
+    return `The project file of the app has ${changes.join(' and ')}, with which the files are not sent as they are.`;
+  }
+  const directories = Array.isArray(project['packageDirectories']) ? project['packageDirectories'] : [];
+  const paths = directories.map((one) => (isObject(one) && typeof one['path'] === 'string' ? one['path'] : ''));
+  if (paths.length === 0) return 'The project file of the app names no package folder.';
+  const inside = paths.every((path) => {
+    const at = resolve(folder, plainPath(path));
+    return path !== '' && at.startsWith(resolve(folder) + sep) && existsSync(at) && statSync(at).isDirectory();
+  });
+  if (!inside) return 'A package folder of the project file of the app is not a folder in it.';
+  const version = project['sourceApiVersion'];
+  return {
+    folder,
+    paths: paths.map(plainPath),
+    apiVersion: typeof version === 'string' && /^\d{1,3}\.\d$/.test(version) ? version : null,
+  };
+}
+
+/**
+ * The words of the metadata of Salesforce, in lower case: those of Apex and of formulas a problem may name
+ * (`PLATFORM_WORDS`), the names of the metadata types, and those of the standard objects, of their fields and of their
+ * relationships, as the model holds them that OrgLens ships (decision record 0187).
+ */
+export async function metadataWords(): Promise<Set<string>> {
+  const words = new Set(PLATFORM_WORDS);
+  const add = (name: string | null): void => {
+    if (name !== null) words.add(name.toLowerCase());
+  };
+  const { registry } = await loadSourceLibrary();
+  for (const type of Object.values(registry.types)) {
+    add(type.name);
+    for (const child of Object.values(type.children?.types ?? {})) add(child.name);
+  }
+  for (const object of shippedStandardModel().objects) {
+    add(object.name);
+    for (const field of object.fields) {
+      add(field.name);
+      add(field.relationshipName);
+    }
+    for (const child of object.childRelationships) add(child.relationshipName);
+  }
+  return words;
+}
+
+/** What Salesforce writes before the problem of another class, where a class cannot be compiled for it. */
+const DEPENDENT = /^(Dependent class is invalid and needs recompilation: ?(?:Class )?)(\S+)( ?: ?)(.+)$/;
+
+/**
+ * What Salesforce says of a component, or of the deploy, as it may be printed. Where the text has a form the step of the
+ * fixture project lists (`placesOf`), the words of the form are shown, and what stands at its names is masked as any
+ * other text is: word for word, but for the words of `words`, which are in lower case, and the everyday ones. How many
+ * words are masked is said, and where none is left, that too.
+ */
+export function problemText(log: PublicLog, said: unknown, words: ReadonlySet<string>): string {
+  let masked = 0;
+  let shown = 0;
+  const part = (text: string): string => {
+    const one = maskedText(log, text, words);
+    masked += one.masked;
+    shown += one.shown;
+    // `maskedText` leaves out the white space around a text, which here parts it from the next.
+    return `${/^\s/.test(text) ? ' ' : ''}${one.text}${/\S\s+$/.test(text) ? ' ' : ''}`;
+  };
+  const whole = (text: string): string => {
+    const dependent = DEPENDENT.exec(text);
+    if (dependent !== null) {
+      const [, before = '', name = '', between = '', problem = ''] = dependent;
+      shown += 1;
+      return `${before}${part(name)}${between}${whole(problem)}`;
+    }
+    const places = placesOf(text);
+    if (places === undefined) return part(text);
+    shown += 1;
+    let line = '';
+    let at = 0;
+    for (const [from, to] of places) {
+      line += `${text.slice(at, from)}${part(text.slice(from, to))}`;
+      at = to;
+    }
+    return line + text.slice(at);
+  };
+  const text = (typeof said === 'string' ? said : '').replace(/\s+/g, ' ').trim();
+  if (text === '') return '(Salesforce gave none)';
+  const line = whole(text);
+  if (shown === 0) return `(not shown: ${plural(masked, 'word', 'words')}, of which none may be)`;
+  if (!log.clean(line)) return '(not shown: it holds a word of the settings of a login)';
+  return masked === 0 ? line : `${line} (${plural(masked, 'word', 'words')} masked)`;
+}
+
+/** What the errors of the reading of the org are about, by their code, with the metadata types they name. */
+function readErrorLines(log: PublicLog, report: CoverageReport): string[] {
+  const byCode = new Map<string, { count: number; types: Set<string> }>();
+  for (const issue of report.issues) {
+    if (issue.stage !== 'read' || issue.severity !== 'error') continue;
+    const code = log.code(issue.code) ?? '(a code that is not shown)';
+    const group = byCode.get(code) ?? { count: 0, types: new Set<string>() };
+    byCode.set(code, group);
+    group.count += 1;
+    const { type, types } = issue.details;
+    for (const one of [type, ...(Array.isArray(types) ? (types as unknown[]) : [])]) {
+      const name = log.name(one);
+      if (name !== null) group.types.add(name);
+    }
+  }
+  return [...byCode].map(
+    ([code, { count, types }]) =>
+      `- ${code}: ${plural(count, 'error', 'errors')} of the reading${types.size === 0 ? '' : `, about ${[...types].sort().join(', ')}`}.`,
+  );
+}
+
+/** Takes the snapshot of the scratch org and says whether it is complete and holds the app. */
+async function snapshotLines(
+  log: PublicLog,
+  org: OnScratchOrg,
+  components: readonly ProjectComponent[],
+): Promise<void> {
+  const report = await scratchSnapshot(log, org, { crossCheck: false });
+  if (report === undefined) return;
+  const { snapshot } = report;
+  const complete = snapshot.status === 'complete';
+  log.say(
+    `${org.after()}: the snapshot of the scratch org is ${complete ? 'complete' : 'not complete'}. It holds ${plural(snapshot.files, 'file', 'files')}.`,
+  );
+  if (!complete) for (const line of readErrorLines(log, report)) log.say(line);
+  const whole = missingLines(log, workspacePaths(org.work).databaseFile, snapshot.id, components, APP);
+  for (const line of whole.lines) log.say(line);
+  if (whole.missing > 0) {
+    log.say(
+      `::warning::${plural(whole.missing, 'component', 'components')} of ${APP} ${whole.missing === 1 ? 'is' : 'are'} not in the snapshot of the scratch org. The lines above name them.`,
+    );
+  }
+  if (!complete) {
+    log.say('::warning::The snapshot of the scratch org is not complete. The lines above say what was not read.');
+  }
+}
+
+/**
+ * Deploys the app in the folder to a scratch org of its own, takes a snapshot of it and deletes it. `definition` and
+ * the options of the scratch org stand in for the file of this repository and for the Dev Hub in a test.
+ */
+export async function deployProcessApp(
+  log: PublicLog,
+  folder: string,
+  options: ScratchOrgOptions & {
+    readonly pollMs?: number;
+    readonly deployMs?: number;
+    /** How long the snapshot is waited for. Default: 30 minutes. */
+    readonly snapshotMs?: number;
+    /** The text of the definition. Default: the file of this repository. */
+    readonly definition?: string;
+  } = {},
+): Promise<void> {
+  // Everything that can be worked out without an org comes first, so that an app that does not fit fails before
+  // anything is sent.
+  const app = processAppOf(folder);
+  if (typeof app === 'string') {
+    log.fail([`${app} Nothing was sent.`]);
+    return;
+  }
+  let definition: Json;
+  try {
+    const parsed: unknown = JSON.parse(options.definition ?? readFileSync(join(ROOT, DEFINITION_FILE), 'utf8'));
+    if (!isObject(parsed)) throw new Error('The definition holds no object.');
+    definition = parsed;
+  } catch {
+    log.fail([`The definition ${DEFINITION_FILE} could not be read. Nothing was sent.`]);
+    return;
+  }
+  let sent: Awaited<ReturnType<typeof projectZip>>;
+  try {
+    sent = await projectZip(app, app.apiVersion);
+  } catch (error) {
+    log.fail(failureLines(log, 'The reference app was not sent, because its files could not be converted', error));
+    return;
+  }
+  if (sent.components.length === 0) {
+    log.fail(['The package folders of the app hold no component. Nothing was sent.']);
+    return;
+  }
+  const words = projectWords(app);
+  for (const word of await metadataWords()) words.add(word);
+  const shown = (said: unknown): string => problemText(log, said, words);
+  const known: Known = {
+    fixture: new Set(sent.components.map((one) => `${one.type}:${one.fullName}`)),
+    entries: sent.entries,
+    words,
+    counted: `Components of ${APP}: ${String(sent.components.length)}. `,
+    place: { project: APP, org: 'the scratch org', seen: '' },
+    shown,
+  };
+  log.say(
+    `The reference app: ${plural(sent.components.length, 'component', 'components')} in ${plural(sent.files, 'file', 'files')} of a zip file, ` +
+      `API version ${app.apiVersion ?? 'of the library'}.`,
+  );
+  log.say(definitionLine(log, { definitionFile: DEFINITION_FILE, definition }));
+
+  /** How far the app came: not to an org, to one of which the step saw no end of the deploy, refused, or deployed. */
+  const came: { to: 'no org' | 'no end' | 'refused' | 'deployed' } = { to: 'no org' };
+  await onScratchOrg(log, 'The reference app was not deployed', definition, app.apiVersion, options, async (org) => {
+    came.to = 'no end';
+    const outcome = await deploy(log, org.scratch.connection.metadata, sent.zip, APP, known, options);
+    if (outcome === undefined) return;
+    if (!outcome.succeeded) {
+      came.to = 'refused';
+      const whole = typeof outcome.message === 'string' && outcome.message.trim() !== '';
+      log.fail([
+        'The scratch org was created, and Salesforce refused the reference app.',
+        ...outcome.lines,
+        ...(whole ? [`What Salesforce says of the deploy as a whole: ${shown(outcome.message)}`] : []),
+        `${plural(outcome.failures.length, 'problem', 'problems')} of components. A file is named as the zip file holds it, where an object is one file with its fields. In a text, … stands for a word that is masked: it is no everyday word, none of the metadata of Salesforce and none of the files of the app.`,
+        ...failureLinesOf(log, outcome.failures, known),
+      ]);
+      return;
+    }
+    came.to = 'deployed';
+    for (const line of outcome.lines) log.say(line);
+    log.say(`${org.after()}: ${APP} is in the scratch org. No Apex test was run, and no record was loaded.`);
+    await withinSnapshotTime(log, org.abandon, options.snapshotMs, (listened) =>
+      snapshotLines(listened, org, sent.components),
+    );
+  });
+  const counts: Record<typeof came.to, string> = {
+    'no org': `Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (${COUNTED}).`,
+    'no end': `The step saw no end of the deploy, so this run does not count as a failed deploy of the app (${COUNTED}).`,
+    refused: `This run counts as one failed deploy of the app (${COUNTED}).`,
+    deployed: 'Salesforce took the app as its files are.',
+  };
+  log.say(counts[came.to]);
+}
+
+if (import.meta.main) {
+  const given = process.argv.slice(2);
+  await asStep(import.meta.filename, async (log) => {
+    const [folder] = given;
+    if (given.length !== 1 || folder === undefined || folder === '') {
+      log.fail(['The tool takes the folder of the reference app. Nothing was sent.']);
+      return;
+    }
+    await deployProcessApp(log, folder);
+  });
+}

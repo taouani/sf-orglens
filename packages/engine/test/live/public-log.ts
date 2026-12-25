@@ -26,7 +26,13 @@
  *   objects and fields that `FEATURE_SIGNS` in `describe-standard.ts` writes
  *   as signs of the features, and, as in the step "codebases", the stages of
  *   the creation of its scratch org and the code of a failed signup
- *   (decision record 0186).
+ *   (decision record 0186),
+ * - in the step "process app", names of the components and of the files of
+ *   the reference app of the trial of process discovery, which is invented
+ *   and public, and what Salesforce says of its deploy, with every word
+ *   masked that is neither an everyday word of the list here nor a word of
+ *   the metadata of Salesforce nor one of the files and paths of the app
+ *   (`maskedText` here, `deploy-process-app.ts`, decision record 0246).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
@@ -298,4 +304,91 @@ export function everydayWords(said: unknown, names: ReadonlySet<string> = new Se
     afterType = letters && core.toLowerCase() === 'type';
   }
   return kept.join(' ');
+}
+
+/**
+ * The endings that make a name with dots the name of a host. Endings that a name in Apex can have as well, such as the
+ * `id` of `Account.Id` or the `info` of `LoggingLevel.INFO`, are left out: of a host with one of them, each word is
+ * masked that is of no list.
+ */
+const HOST_ENDS = 'com|net|org|edu|gov|mil|io|example|invalid|localhost';
+/**
+ * What is an address, the name of a user or an id by its form, whatever words it is made of: something with `://`, an
+ * `@` between two words, also as `%40`, the name of a host, an address of numbers, and an id written in groups.
+ */
+const ADDRESS_FORMS: readonly RegExp[] = [
+  /:\/\//,
+  /\w@\w/,
+  /%40/,
+  new RegExp(`(?:^|[^\\w.-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:${HOST_ENDS})(?![\\w-])`, 'i'),
+  /\d{1,3}(?:\.\d{1,3}){3}/,
+  /[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){3}/i,
+  /[0-9a-f]{8}-[0-9a-f]{4}-/i,
+  /\d{5,}-\d/,
+];
+/** What stands before and after a word or an address in a sentence and is no part of it. */
+const AROUND = /^([\s'"\u2018\u2019\u201C\u201D`([{<]*)(.*?)([\s'"\u2018\u2019\u201C\u201D`)\]}>.,:;!?]*)$/s;
+/** A word in any script, with the ending of "doesn't" or "flow's". */
+const ANY_WORD = /[\p{L}\p{N}\p{M}_]+(?:['\u2019][ts](?![\p{L}\p{N}\p{M}_]))?/gu;
+/** A number of up to six digits. A longer one can be an id. */
+const SHORT_NUMBER = /^\d{1,6}$/;
+/** A word as a file of metadata, of Apex or of English writes it. */
+const PLAIN_WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** A text of which every word that may not be printed is masked. */
+export interface MaskedText {
+  /** The text on one line. `…` stands for each word that is masked, or for several that only a mark joins. */
+  readonly text: string;
+  /** How many words, addresses and ids are masked. */
+  readonly masked: number;
+  /** How many words and numbers are shown. */
+  readonly shown: number;
+}
+
+/**
+ * A text that is not ours, with every word masked that is neither of the short list of everyday words nor of `words`,
+ * which are in lower case (decision record 0246). It is for a text about a project that is public, sent to an org that
+ * holds nothing else: `words` are those of the files of the project and of the metadata of Salesforce. Unlike
+ * `everydayWords`, it keeps the marks, what stands in quotes and the number of the words.
+ *
+ * An address, the name of a user and an id are masked by their form, also where every word of them is of a list, and so
+ * is what holds a word that this log must not print. A number is shown up to six digits.
+ */
+export function maskedText(log: PublicLog, said: unknown, words: ReadonlySet<string>): MaskedText {
+  let masked = 0;
+  let shown = 0;
+  const known = (word: string): boolean =>
+    PLAIN_WORD.test(word) && (EVERYDAY_WORDS.has(word.toLowerCase()) || words.has(word.toLowerCase()));
+  const mayShow = (word: string): boolean => {
+    const [, stem = word, ending] = /^(.+)['\u2019]([ts])$/.exec(word) ?? [];
+    if (ending === undefined || ending === 's') return SHORT_NUMBER.test(stem) || known(stem);
+    // "doesn't" is "does" and "not", and "can't" is "can" and "not".
+    return known(stem) || (stem.endsWith('n') && known(stem.slice(0, -1)));
+  };
+  const mask = (): string => {
+    masked += 1;
+    return '…';
+  };
+  const text = (typeof said === 'string' ? said : '')
+    // Whatever is no letter, number, mark or sign, such as a line end, parts two words.
+    .replace(/[^\p{L}\p{N}\p{M}\p{P}\p{S}]+/gu, ' ')
+    // Two of them begin a command of GitHub Actions, wherever they stand in a line.
+    .replace(/#+/g, '#')
+    .trim()
+    .split(' ')
+    .map((chunk) => {
+      const [, before = '', core = '', after = ''] = AROUND.exec(chunk) ?? [];
+      if (core !== '' && (ADDRESS_FORMS.some((form) => form.test(core)) || !log.clean(core))) {
+        return `${before}${mask()}${after}`;
+      }
+      return chunk.replace(ANY_WORD, (word) => {
+        if (!mayShow(word)) return mask();
+        shown += 1;
+        return word;
+      });
+    })
+    .join(' ')
+    // `….…` is one name that is masked.
+    .replace(/…(?:[^\p{L}\p{N}\s…]…)+/gu, '…');
+  return { text, masked, shown };
 }
