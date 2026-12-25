@@ -68,17 +68,21 @@ export const writeJson = (path: string, value: unknown): void => {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 };
 
-/** Scores the report of a run and writes its folder. A folder that holds a run is refused: its sheets may be filled in. */
+/**
+ * Scores the report of a run and writes its folder. A folder that holds a run is refused: its sheets may be filled in.
+ * So is a report that `readRun` could not read again, before anything is written.
+ */
 export function writeRun(
   path: string,
   manifest: Manifest,
-  report: ProcessReport,
+  made: ProcessReport,
   measured: Pick<RunRecord, 'seconds' | 'peakMiB' | 'components'>,
 ): void {
   const folder = outputFolder(path);
   if (existsSync(join(folder, 'process-report.json'))) {
     throw new InputError(`${path} already holds a run. Give this one a folder of its own.`);
   }
+  const report = readReport('The report of the finder', JSON.stringify(made));
   const keyText = manifest.key === null ? null : readFileSync(manifest.key, 'utf8');
   const key = keyText === null || manifest.key === null ? null : readAnswerKey(manifest.key, keyText).key;
   if (key !== null && key.project !== manifest.project) {

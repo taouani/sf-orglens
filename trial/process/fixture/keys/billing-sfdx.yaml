@@ -93,6 +93,9 @@ processes:
     variants:
       count: 3
       written_out:
+        # The files hardly allow this path. The decision Is_Paid_Now of Invoice_Review_Screen tests the amount before the
+        # record type, so a credit note with nothing left to pay is marked as paid. And Get_Invoice does not query the
+        # record type, so the test of it may never hold. The entry says what the screen is meant to do.
         - id: P3-V1
           name: credit note
           selects: { RecordType.DeveloperName: Credit_Note }

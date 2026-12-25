@@ -9,10 +9,20 @@
  */
 import type { Family, KeyProcess, KeySource } from './answer-key.ts';
 import { FAMILIES, KEY_SOURCES } from './answer-key.ts';
+import { byCodeUnit } from '../../../packages/engine/src/sources/tree.ts';
 import { InputError } from './checked.ts';
+import { wholeComponent } from './names.ts';
 import { START_KINDS, type ListedProcess, type ProcessReport } from './report.ts';
 import type { Run } from './run-folder.ts';
-import { oneForOne, outcomeCounts, pairOf, scoreMatches, type ProcessScore } from './score.ts';
+import {
+  distinctVariants,
+  oneForOne,
+  outcomeCounts,
+  pairOf,
+  scoreMatches,
+  type Pair,
+  type ProcessScore,
+} from './score.ts';
 import { readJudgingSheet, readMissesSheet, type Judged, type Verdict } from './sheets.ts';
 
 /** Mark 1: at least this share is found. Mark 2: at most this share is not recognised. In percent. */
@@ -27,8 +37,12 @@ interface KeyCounts extends Named {
   readonly processesFound: number;
   readonly variants: number;
   readonly variantsFound: number;
+  /** Those of them that count by number, by rule 5. The others are found by their values or their path. */
+  readonly variantsFoundByNumber: number;
   readonly splits: number;
   readonly merges: number;
+  /** The matches that are not the first choice of both sides. */
+  readonly matchesNotFirstChoice: number;
   readonly variantsBeyondTheKey: number;
   readonly outcomesInFields: number;
   readonly outcomesInWords: number;
@@ -52,6 +66,8 @@ interface Counts {
     readonly notRecognised: number;
     readonly notRecognisedByRule7: number;
     readonly notRecognisedByRule7AndMatched: number;
+    /** The listed processes that match, after the judging, a process of a family the run does not measure. */
+    readonly ofOtherFamilies: { readonly listed: number; readonly notRecognised: number };
   } | null;
   /** The matches after the judging. `null` without a key, and as long as nothing is judged. */
   readonly judgedMatches: {
@@ -96,8 +112,10 @@ function countWords(words: readonly (readonly [word: string, count: number])[]):
   return Object.fromEntries([...counts].sort(([one], [other]) => (one < other ? -1 : 1)));
 }
 
+const foundByNumber = (scores: readonly ProcessScore[]): number =>
+  scores.reduce((sum, score) => sum + score.foundByNumber, 0);
 const variantsFound = (scores: readonly ProcessScore[]): number =>
-  scores.reduce((sum, { foundWrittenOut, foundByNumber }) => sum + foundWrittenOut.size + foundByNumber, 0);
+  scores.reduce((sum, { foundWrittenOut }) => sum + foundWrittenOut.size, foundByNumber(scores));
 
 /** The counts of the processes of the key that `counted` takes. */
 function keyCounts(run: Run, counted: (process: KeyProcess) => boolean): KeyCounts {
@@ -106,13 +124,17 @@ function keyCounts(run: Run, counted: (process: KeyProcess) => boolean): KeyCoun
   const found = scores.filter(({ listed }) => listed !== null);
   const outcomes = (list: readonly ProcessScore[], of: 'inFields' | 'inWords'): number =>
     list.reduce((sum, { process }) => sum + outcomeCounts(process)[of], 0);
+  const pairs = (list: readonly Pair[] | undefined): number =>
+    (list ?? []).filter(({ process }) => counted(process)).length;
   return {
     processes: scores.length,
     processesFound: found.length,
     variants: scores.reduce((sum, { process }) => sum + process.variantCount, 0),
     variantsFound: variantsFound(scores),
-    splits: (scored?.splits ?? []).filter(({ process }) => counted(process)).length,
-    merges: (scored?.merges ?? []).filter(({ process }) => counted(process)).length,
+    variantsFoundByNumber: foundByNumber(scores),
+    splits: pairs(scored?.splits),
+    merges: pairs(scored?.merges),
+    matchesNotFirstChoice: pairs(scored?.notFirstChoice),
     variantsBeyondTheKey: scores.reduce((sum, { beyond }) => sum + beyond, 0),
     outcomesInFields: outcomes(scores, 'inFields'),
     outcomesInWords: outcomes(scores, 'inWords'),
@@ -159,16 +181,26 @@ function judgedMatches(run: Run, judged: readonly Judged[]): Counts['judgedMatch
 }
 
 /** The verdicts with those of the maintainer in the place of the judge's, where the maintainer checked one. */
-function verdictCounts(judged: readonly Judged[], checked: ReadonlyMap<Judged, Verdict>): Counts['judging'] {
-  const count = (wanted: Verdict): number =>
-    judged.filter((one) => (checked.get(one) ?? one.verdict) === wanted).length;
-  const byRule = judged.filter((one) => one.byRule && !checked.has(one));
+function verdictCounts(
+  judged: readonly Judged[],
+  checked: ReadonlyMap<Judged, Verdict>,
+  measured: (process: KeyProcess) => boolean,
+): Counts['judging'] {
+  const count = (wanted: Verdict, of: readonly Judged[] = judged): number =>
+    of.filter((one) => (checked.get(one) ?? one.verdict) === wanted).length;
+  // Rule 7 gives a verdict as long as the maintainer does not give another one. To agree with it changes nothing.
+  const byRule = judged.filter((one) => one.byRule);
+  const others = judged.filter(({ match }) => match !== null && !measured(match));
   return {
     recognised: count('recognised'),
     partlyRecognised: count('partly recognised'),
     notRecognised: count('not recognised'),
-    notRecognisedByRule7: byRule.length,
-    notRecognisedByRule7AndMatched: byRule.filter(({ match }) => match !== null).length,
+    notRecognisedByRule7: count('not recognised', byRule),
+    notRecognisedByRule7AndMatched: count(
+      'not recognised',
+      byRule.filter(({ match }) => match !== null),
+    ),
+    ofOtherFamilies: { listed: others.length, notRecognised: count('not recognised', others) },
   };
 }
 
@@ -217,7 +249,7 @@ export function countsOf(
               misses.map(({ what, startKind, cause }) => [JSON.stringify([what, startKind, cause]), 1] as const),
             ),
           },
-    judging: judged === null ? null : verdictCounts(judged, sample?.checked ?? new Map()),
+    judging: judged === null ? null : verdictCounts(judged, sample?.checked ?? new Map(), measured),
     judgedMatches: judged === null ? null : judgedMatches(run, judged),
     sample:
       sample === null
@@ -230,7 +262,7 @@ export function countsOf(
     listed: {
       processes: report.processes.length,
       housekeeping: report.housekeeping.length,
-      variants: report.processes.reduce((sum, { variants }) => sum + variants.length, 0),
+      variants: report.processes.reduce((sum, listed) => sum + distinctVariants(listed).length, 0),
     },
     startsByKind: {
       ...Object.fromEntries(START_KINDS.map((kind) => [kind, 0])),
@@ -268,7 +300,7 @@ interface Mark extends Share {
   readonly met: boolean | null;
 }
 
-const shareOf = (count: number, of: number): Share => ({
+export const shareOf = (count: number, of: number): Share => ({
   count,
   of,
   share: of === 0 ? null : Math.round((count / of) * 10_000) / 10_000,
@@ -288,8 +320,13 @@ const keyNumbers = (counts: KeyCounts) => ({
   mark1: mark1(counts.processesFound + counts.variantsFound, counts.processes + counts.variants),
   processesFound: shareOf(counts.processesFound, counts.processes),
   variantsFound: shareOf(counts.variantsFound, counts.variants),
+  variantsFoundBy: {
+    valuesOrPath: counts.variantsFound - counts.variantsFoundByNumber,
+    number: counts.variantsFoundByNumber,
+  },
   splits: counts.splits,
   merges: counts.merges,
+  matchesNotFirstChoice: counts.matchesNotFirstChoice,
   variantsBeyondTheKey: counts.variantsBeyondTheKey,
   outcomes: {
     heldByFoundProcesses: shareOf(counts.outcomesHeld, counts.outcomesOfFound),
@@ -334,6 +371,10 @@ export function numbersOf(counts: Counts) {
         ? null
         : {
             mark2: mark2(judging.notRecognised, judged),
+            mark2WithoutOtherFamilies: mark2(
+              judging.notRecognised - judging.ofOtherFamilies.notRecognised,
+              judged - judging.ofOtherFamilies.listed,
+            ),
             recognised: shareOf(judging.recognised, judged),
             partlyRecognised: shareOf(judging.partlyRecognised, judged),
             notRecognisedByRule7: judging.notRecognisedByRule7,
@@ -359,29 +400,69 @@ export function numbersOf(counts: Counts) {
   };
 }
 
-const PARTS = ['name', 'mainRecord', 'starts', 'steps', 'branches', 'outcomes', 'variants', 'tier'] as const;
+const PARTS = [
+  'name',
+  'mainRecord',
+  'starts',
+  'steps',
+  'branches',
+  'outcomes',
+  'variants',
+  'tier',
+  'unknowns',
+] as const;
+
+/** The lists whose order says something: the fields on a screen, and the approvers of a variant in their turn. */
+const IN_ORDER = ['fields', 'path'];
+
+/** A part of a report as one text, without the places it rests on, and the same in whatever order its items stand. */
+function textOf(value: unknown, name = ''): string {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => textOf(item));
+    return `[${(IN_ORDER.includes(name) ? items : items.sort(byCodeUnit)).join()}]`;
+  }
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  const fields = Object.entries(value).filter(([field, one]) => field !== 'at' && one !== undefined);
+  const texts = fields.map(([field, one]) => `${JSON.stringify(field)}:${textOf(one, field)}`);
+  return `{${texts.sort(byCodeUnit).join()}}`;
+}
+
+/** How many texts only one of two lists holds, and how many both do. */
+function heldBy(here: readonly string[], there: readonly string[]) {
+  const [first, second] = [new Set(here), new Set(there)];
+  const inBoth = [...first].filter((one) => second.has(one)).length;
+  return { onlyHere: first.size - inBoth, onlyThere: second.size - inBoth, inBoth };
+}
 
 /**
- * How two reports of one project differ, such as the one of an org and the one of its repository: the processes only
- * one of them lists, by key, and the parts in which the others differ. The places of the evidence are left out, since
- * an org hands its files out in other folders and forms than a repository holds them in.
+ * How two reports of one project differ, such as the one of an org and the one of its repository: the processes and the
+ * housekeeping only one of them lists, by key, and the parts in which the processes of both differ. The order of the
+ * steps is a part of its own, and the order of any other list makes no difference.
+ *
+ * Left out are the places of the evidence, since an org hands its files out in other folders and forms than a
+ * repository holds them in, and what is no part of a process as a reader sees it: links, labels and coverage.
  */
 export function differenceOf(here: ProcessReport, there: ProcessReport) {
   const others = new Map(there.processes.map((listed) => [listed.key, listed]));
-  const inBoth = here.processes.flatMap((listed) => {
+  const differing = here.processes.flatMap((listed) => {
     const other = others.get(listed.key);
-    return other === undefined ? [] : [{ listed, other }];
+    if (other === undefined) return [];
+    const parts: string[] = PARTS.filter((part) => textOf(listed[part]) !== textOf(other[part]));
+    const steps = ({ steps: list }: ListedProcess): string => list.map((step) => textOf(step)).join();
+    if (!parts.includes('steps') && steps(listed) !== steps(other)) parts.push('orderOfSteps');
+    return [parts];
   });
-  const textOf = (value: unknown): string =>
-    JSON.stringify(value, (name, part: unknown) => (name === 'at' ? undefined : part));
-  const differing = inBoth.map(({ listed, other }) =>
-    PARTS.filter((part) => textOf(listed[part]) !== textOf(other[part])),
-  );
+  const components = ({ housekeeping }: ProcessReport): string[] =>
+    housekeeping.map(({ component }) => wholeComponent(component));
   return {
-    onlyHere: here.processes.length - inBoth.length,
-    onlyThere: there.processes.length - inBoth.length,
-    inBoth: inBoth.length,
+    ...heldBy(
+      here.processes.map(({ key }) => key),
+      there.processes.map(({ key }) => key),
+    ),
     same: differing.filter((parts) => parts.length === 0).length,
-    differingIn: Object.fromEntries(PARTS.map((part) => [part, differing.filter((one) => one.includes(part)).length])),
+    differingIn: Object.fromEntries(
+      [...PARTS, 'orderOfSteps'].map((part) => [part, differing.filter((one) => one.includes(part)).length]),
+    ),
+    housekeeping: heldBy(components(here), components(there)),
   };
 }

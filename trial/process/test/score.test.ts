@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readAnswerKey, type AnswerKey } from '../src/answer-key.ts';
-import { labelKey } from '../src/names.ts';
-import type { ProcessReport } from '../src/report.ts';
+import { labelKey, meansComponent } from '../src/names.ts';
+import { START_KINDS, type ProcessReport } from '../src/report.ts';
 import { score } from '../src/score.ts';
 import { keyOf, listed, reportOf, start, variant } from './helpers.ts';
 
@@ -182,6 +182,51 @@ describe('rule 1, a match', () => {
     ]);
     expect(scored(key, report).found).toEqual({ P1: 'x', P2: 'y' });
   });
+
+  it('compares a component and not its name alone: a page is not the class of the same name', () => {
+    const lines = (kind: string): string =>
+      [`  starts: [{ where: LodgeADispute, kind: ${kind} }]`, ON_WAIVER, NO_OUTCOME, ONE_PATH].join('\n');
+    const report = reportOf([
+      listed({ key: 'class', mainRecord: 'Waiver__c', starts: [start('api', 'ApexClass:lodgeadispute')] }),
+      listed({ key: 'page', mainRecord: 'Waiver__c', starts: [start('page', 'ApexPage:lodgeadispute')] }),
+    ]);
+    expect(scored(keyWith(lines('page')), report)).toMatchObject({ found: { P1: 'page' }, splits: [] });
+    expect(scored(keyWith(lines('api')), report)).toMatchObject({ found: { P1: 'class' }, splits: [] });
+    // Nothing of the report is a flow or a component.
+    expect(scored(keyWith(lines('screen-flow')), report).found).toEqual({ P1: null });
+    expect(scored(keyWith(lines('component')), report).found).toEqual({ P1: null });
+  });
+
+  it('knows the types that can stand behind each kind of start', () => {
+    const types = [
+      'ApexClass',
+      'ApexPage',
+      'ApexTrigger',
+      'ApprovalProcess',
+      'AssignmentRule',
+      'AuraDefinitionBundle',
+      'EscalationRule',
+      'Flow',
+      'LightningComponentBundle',
+      'QuickAction',
+      'WebLink',
+      'WorkflowRule',
+    ];
+    const behind = START_KINDS.map((kind) => [
+      kind,
+      types.filter((type) => meansComponent('Sweep', `${type}:sweep`, {}, kind)).join(' '),
+    ]);
+    expect(Object.fromEntries(behind)).toEqual({
+      'screen-flow': 'Flow',
+      component: 'AuraDefinitionBundle LightningComponentBundle',
+      page: 'ApexPage',
+      api: 'ApexClass',
+      'record-change': 'ApexTrigger AssignmentRule EscalationRule Flow WorkflowRule',
+      button:
+        'ApexClass ApexPage ApprovalProcess AuraDefinitionBundle Flow LightningComponentBundle QuickAction WebLink',
+      schedule: 'ApexClass EscalationRule Flow WorkflowRule',
+    });
+  });
 });
 
 describe('rule 2, one for one', () => {
@@ -228,6 +273,17 @@ describe('rule 2, one for one', () => {
     expect(scored(key, reportOf([one('b'), one('a')]))).toMatchObject({ found: { P1: 'a' }, splits: ['b of P1'] });
   });
 
+  it('takes the id that sorts first where one listed process fits two of the key equally', () => {
+    const same = [START, ON_WAIVER, ends('Upheld'), ONE_PATH].join('\n');
+    const key = keyWith(same, same);
+    // The key gives P2 before P1, so the order of the file does not decide.
+    const turned: AnswerKey = { ...key, processes: [...key.processes].reverse() };
+    const report = reportOf([listed({ key: 'x', mainRecord: 'Waiver__c', starts: [ASK], outcomes: [UPHELD] })]);
+    for (const one of [key, turned]) {
+      expect(scored(one, report)).toMatchObject({ found: { P1: 'x', P2: null }, merges: ['P2 into x'] });
+    }
+  });
+
   it('gives a process the next best where the best matches another one better', () => {
     const key = keyWith(
       ['  starts: []', ON_WAIVER, ends('Upheld'), ONE_PATH].join('\n'),
@@ -239,6 +295,16 @@ describe('rule 2, one for one', () => {
       listed({ key: 'b', mainRecord: 'Waiver__c', outcomes: [UPHELD] }),
     ]);
     expect(scored(key, report)).toMatchObject({ found: { P1: 'b', P2: 'a' }, splits: [], merges: [] });
+    // It is told that P1 did not get its first choice. The match of P2 is the best of both of its sides.
+    const later = (listing: ProcessReport): string[] =>
+      score(key, listing).notFirstChoice.map(({ process, listed: match }) => `${process.id} ${match.key}`);
+    expect(later(report)).toEqual(['P1 b']);
+    // Now the best of `b` is P2 as well. A match that is the second choice of both of its sides counts once.
+    const both = reportOf(report.processes.map((one) => ({ ...one, outcomes: report.processes[0]?.outcomes ?? [] })));
+    expect(scored(key, both).found).toEqual({ P1: 'b', P2: 'a' });
+    expect(later(both)).toEqual(['P1 b']);
+    // Alone, each match is the first choice.
+    expect(later(reportOf(report.processes.slice(0, 1)))).toEqual([]);
   });
 
   it('counts a component that two roles start at, and an outcome that is given twice, once', () => {
@@ -255,6 +321,47 @@ describe('rule 2, one for one', () => {
     const pair = score(twice, reportOf([WAIVER, { ...WAIVER, key: 'z' }])).splits[0];
     expect([pair?.outcomes, pair?.starts]).toEqual([1, 1]);
   });
+
+  it('counts what the listed process holds: a name and its label are one start, and a value and its label one', () => {
+    const key = keyWith(
+      [
+        '  starts:',
+        '  - { where: Ask_For_A_Waiver, kind: screen-flow }',
+        '  - { where: Ask for a waiver, kind: screen-flow }',
+        ON_WAIVER,
+        '  outcomes:',
+        '  - { name: a, proof: { object: Waiver__c, field: Waiver_Stage__c, value: Upheld } }',
+        '  - { name: b, proof: { object: Waiver__c, field: Waiver_Stage__c, value: Upheld in full } }',
+        '  - { name: c, proof: { object: Waiver__c, field: Waiver_Stage__c, value: Turned_Down } }',
+        ONE_PATH,
+      ].join('\n'),
+    );
+    const labels = {
+      [labelKey('Flow', 'Ask_For_A_Waiver')]: 'Ask for a waiver',
+      [labelKey('CustomField', 'Waiver__c.Waiver_Stage__c', 'Upheld')]: 'Upheld in full',
+    };
+    const down = listed({ key: 'a', mainRecord: 'Waiver__c', starts: [ASK], outcomes: [TURNED_DOWN] });
+    // It names the flow under two kinds of start, and its outcome twice.
+    const flow = [ASK, start('record-change', ASK.component)];
+    const up = listed({ key: 'b', mainRecord: 'Waiver__c', starts: flow, outcomes: [UPHELD, UPHELD] });
+    // Each shares 1 outcome and 1 start, so the key that sorts first decides. `Upheld` counted twice would give `b`.
+    const found = score(key, reportOf([down, up], { labels }));
+    expect(found.processes[0]?.listed?.key).toBe('a');
+    expect(found.splits.map(({ outcomes, starts }) => [outcomes, starts])).toEqual([[1, 1]]);
+    expect(score(key, reportOf([up], { labels })).processes[0]?.outcomesHeld).toBe(1);
+  });
+
+  it('counts one start of the key once, also where it can mean two components', () => {
+    const key = keyWith(
+      ['  starts: [{ where: Dispute_Desk, kind: button }]', ON_WAIVER, NO_OUTCOME, ONE_PATH].join('\n'),
+    );
+    const starts = [start('button', 'ApprovalProcess:dispute__c.dispute_desk'), start('button', 'Flow:dispute_desk')];
+    const report = reportOf([
+      listed({ key: 'a', mainRecord: 'Waiver__c', starts: starts.slice(0, 1) }),
+      listed({ key: 'b', mainRecord: 'Waiver__c', starts }),
+    ]);
+    expect(scored(key, report)).toMatchObject({ found: { P1: 'a' }, splits: ['b of P1'] });
+  });
 });
 
 describe('rules 4 and 5, the variants', () => {
@@ -262,10 +369,10 @@ describe('rules 4 and 5, the variants', () => {
     ['  variants:', `    count: ${String(count)}`, '    written_out:', ...writtenOut.map((one) => `    - ${one}`)].join(
       '\n',
     );
-  const found = (lines: string, variantsListed = FOUR) =>
+  const found = (lines: string, variantsListed = FOUR, labels: Record<string, string> = {}) =>
     scored(
       keyWith([START, ON_WAIVER, NO_OUTCOME, lines].join('\n')),
-      reportOf([{ ...WAIVER, variants: variantsListed }]),
+      reportOf([{ ...WAIVER, variants: variantsListed }], { labels }),
     ).variants[0];
 
   it('reports the variants beyond the count of the key, and adds none of them', () => {
@@ -311,6 +418,89 @@ describe('rules 4 and 5, the variants', () => {
     const other = '{ id: V1, name: one, selects: { Dispute__c.Dispute_Status__c: Lodged } }';
     expect(found(variants(1, other), [variant('a', { Dispute_Status__c: 'Lodged' })])).toEqual([0, 0, 0]);
     expect(found(variants(1, other), [variant('a', { 'Dispute__c.Dispute_Status__c': 'Lodged' })])).toEqual([1, 0, 0]);
+  });
+
+  it('knows a record type by its label, which stands under the key of the record type', () => {
+    const labels = { 'RecordType:waiver__c.courtesy': 'By courtesy' };
+    const byLabel = '{ id: V1, name: one, selects: { RecordType: by COURTESY } }';
+    const courtesy = [variant('a', { 'RecordType.DeveloperName': 'Courtesy' })];
+    expect(found(variants(1, byLabel), courtesy, labels)).toEqual([1, 0, 0]);
+    expect(found(variants(1, byLabel), courtesy)).toEqual([0, 0, 0]);
+    // The record type of another object has its label there, and the main record is no way to it.
+    const other = '{ id: V1, name: one, selects: { Dispute__c.RecordTypeId: by courtesy } }';
+    const otherCourtesy = [variant('a', { 'Dispute__c.RecordType.DeveloperName': 'Courtesy' })];
+    expect(found(variants(1, other), otherCourtesy, labels)).toEqual([0, 0, 0]);
+    expect(found(variants(1, other), otherCourtesy, { 'RecordType:dispute__c.courtesy': 'By courtesy' })).toEqual([
+      1, 0, 0,
+    ]);
+  });
+
+  it('finds as many written-out variants as can be, in whatever order the key and the report give them', () => {
+    const lead = '{ id: V1, name: by path, path: [Billing_Lead] }';
+    const goodwill = '{ id: V2, name: by value, selects: { Waiver_Kind__c: Goodwill } }';
+    const both = (first: Record<string, string>, second: Record<string, string>, path: string) => [
+      variant('a', first, ['Billing_Lead']),
+      variant('b', second, [path]),
+    ];
+    const cases = [
+      // V1 fits both and V2 only one of them.
+      both({ Waiver_Kind__c: 'Goodwill' }, { Waiver_Kind__c: 'Hardship' }, 'Billing_Lead'),
+      // V2 fits both and V1 only one of them, so to give out the selecting values first would not be enough.
+      both({ Waiver_Kind__c: 'Goodwill' }, { Waiver_Kind__c: 'Goodwill' }, 'Billing_Controller'),
+    ];
+    for (const list of cases) {
+      for (const named of [
+        [lead, goodwill],
+        [goodwill, lead],
+      ]) {
+        expect(found(variants(2, ...named), list)).toEqual([2, 0, 0]);
+        expect(found(variants(2, ...named), [...list].reverse())).toEqual([2, 0, 0]);
+      }
+    }
+  });
+
+  it('takes a blank value for a blank value, and for no other', () => {
+    const blank = "{ id: V1, name: every amount, selects: { Waiver_Kind__c: Goodwill, Amount_Band__c: '' } }";
+    const every = variant('a', { Waiver_Kind__c: 'Goodwill', Amount_Band__c: '' });
+    expect(found(variants(1, blank), [every])).toEqual([1, 0, 0]);
+    expect(found(variants(1, blank))).toEqual([0, 0, 3]);
+    const goodwill = '{ id: V1, name: one, selects: { Waiver_Kind__c: Goodwill } }';
+    expect(found(variants(1, goodwill), [every])).toEqual([0, 0, 0]);
+  });
+
+  it('takes a value that no key can hold, such as one with a line end, as its text', () => {
+    const lines = '{ id: V1, name: one, selects: { Waiver_Kind__c: "Goodwill\\nor hardship" } }';
+    expect(found(variants(1, lines), [variant('a', { Waiver_Kind__c: 'goodwill\nor hardship' })])).toEqual([1, 0, 0]);
+    expect(found(variants(1, lines), [variant('a', { Waiver_Kind__c: 'other\nlines' })])).toEqual([0, 0, 0]);
+    const path = '{ id: V1, name: one, path: ["Billing\\nLead"] }';
+    expect(found(variants(1, path), [variant('a', {}, ['Billing\nLead'])])).toEqual([1, 0, 0]);
+  });
+
+  it('does not take one listed value for two fields of the key', () => {
+    // By its label the second field is the first one again, and the band of the listed variant is another one.
+    const twice = '{ id: V1, name: one, selects: { Waiver_Kind__c: Goodwill, Kind: Goodwill } }';
+    const labels = { [labelKey('CustomField', 'Waiver__c.Waiver_Kind__c')]: 'Kind' };
+    expect(found(variants(1, twice), FOUR, labels)).toEqual([0, 0, 3]);
+  });
+
+  it('counts a variant that is listed several times once', () => {
+    const goodwill = (key: string) => variant(key, { Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']);
+    const four = '  variants: { count: 4 }';
+    // By the key, and by the selecting values with the path, in whatever order and case.
+    expect(found(four, ['a', 'a', 'A', 'a'].map(goodwill))).toEqual([0, 1, 0]);
+    expect(found(four, ['a', 'b', 'c', 'd'].map(goodwill))).toEqual([0, 1, 0]);
+    const turned = variant('e', { Amount_Band__c: 'under_100', Waiver_Kind__c: 'GOODWILL' }, ['Billing_Lead']);
+    expect(found(four, [...FOUR, turned])).toEqual([0, 4, 0]);
+    // The count of the key is 0, so what is beyond it are the variants, each once.
+    expect(found(ONE_PATH, ['a', 'b'].map(goodwill))).toEqual([0, 0, 1]);
+    // Two without selecting values are told apart by their keys, and two paths of one value are two variants.
+    expect(
+      found(
+        four,
+        ['a', 'b'].map((key) => variant(key, {}, ['Billing_Lead'])),
+      ),
+    ).toEqual([0, 2, 0]);
+    expect(found(four, [goodwill('a'), variant('b', { Waiver_Kind__c: 'Goodwill' }, [])])).toEqual([0, 2, 0]);
   });
 
   it('counts a variant that has only a name by number', () => {
