@@ -17,6 +17,10 @@
     "trial/apex": {
       "entry": ["test/**/*.test.ts", "src/run-*.ts", "src/sample.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "trial/process": {
+      "entry": ["test/**/*.test.ts", "src/numbers.ts", "src/check-key.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
     }
   }
 }

@@ -11,5 +11,5 @@
     "inlineSources": false,
     "customConditions": ["@sf-orglens/source"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "../../packages/engine/src/store/better-sqlite3-module.d.ts"]
 }

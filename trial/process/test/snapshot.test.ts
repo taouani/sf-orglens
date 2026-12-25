@@ -1,0 +1,156 @@
+/** The reader of a stored snapshot, on a workspace the test makes from both projects for development. */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { engineVersion } from '../../../packages/engine/src/core/version.ts';
+import { openStore } from '../../../packages/engine/src/store/open.ts';
+import { readCsv } from '../src/csv.ts';
+import { labelKey, meansComponent } from '../src/names.ts';
+import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
+import { developmentWorkspace, keyOf, remove, temporaryFolder } from './helpers.ts';
+
+let root = '';
+let errors: string[] = [];
+beforeAll(async () => {
+  ({ root, errors } = await developmentWorkspace());
+});
+afterAll(() => {
+  remove(root);
+});
+
+const database = (): string => join(root, '.orglens', 'orglens.db');
+const databaseHash = (): string => createHash('sha256').update(readFileSync(database())).digest('hex');
+
+function withSnapshot<T>(source: string, work: (snapshot: StoredSnapshot) => T): T {
+  const snapshot = openSnapshot(root, source);
+  try {
+    return work(snapshot);
+  } finally {
+    snapshot.close();
+  }
+}
+
+describe('a stored snapshot', () => {
+  it('of both projects is taken and analysed without an error', () => {
+    expect(errors).toEqual([]);
+  });
+
+  it('gives the components with their parents, files and attributes', () => {
+    withSnapshot('waiver-sfdx', ({ components }) => {
+      const flows = [...components.values()].filter(({ key }) => /^Flow:[^#]+$/.test(key));
+      expect(flows.map(({ name }) => name).sort()).toEqual(['Ask_For_A_Waiver', 'Waiver_Moves_On', 'Waiver_Sweep']);
+      expect(components.get('Flow:waiver_moves_on#element:step_left' as never)).toMatchObject({
+        parent: 'Flow:waiver_moves_on',
+        name: 'Waiver_Moves_On.Step_Left',
+        path: 'force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml',
+      });
+      expect(components.get('ApexClass:lodgeadisputecontroller#method:lodge()' as never)?.parent).toBe(
+        'ApexClass:lodgeadisputecontroller',
+      );
+      // The three field updates of the dispute, which stand in the file of its workflow rules.
+      expect([...components.keys()].filter((key) => key.startsWith('WorkflowFieldUpdate:'))).toHaveLength(3);
+    });
+  });
+
+  it('gives the references with their kinds and places', () => {
+    withSnapshot('waiver-sfdx', ({ references }) => {
+      expect(references).toContainEqual(
+        expect.objectContaining({
+          from: 'ApexClass:lodgeadisputecontroller#method:lodge()',
+          to: 'CustomField:dispute__c.dispute_status__c',
+          kind: 'writes',
+        }),
+      );
+      expect(references).toContainEqual(
+        expect.objectContaining({ from: 'ApexPage:lodge_a_dispute', to: 'ApexClass:lodgeadisputecontroller' }),
+      );
+    });
+  });
+
+  it('gives the files as the project holds them, also of a type no analyser reads', () => {
+    withSnapshot('waiver-sfdx', ({ files }) => {
+      const path = 'force-app/main/default/approvalProcesses/Dispute__c.Dispute_Desk.approvalProcess-meta.xml';
+      expect(files.files).toContain(path);
+      expect(Buffer.from(files.read(path))).toEqual(readFileSync(join(root, 'waiver-sfdx', path)));
+    });
+  });
+
+  it('gives every component of the billing project, also those that stand below others', () => {
+    withSnapshot('billing-sfdx', ({ components, references }) => {
+      expect([...components.keys()].filter((key) => /^Flow:[^#]+$/.test(key))).toHaveLength(10);
+      expect(components.has('ApexTrigger:invoicelinetrigger#inner:linetotals/var:total' as never)).toBe(true);
+      expect(references.length).toBeGreaterThan(components.size);
+    });
+  });
+
+  it('changes nothing in the database', () => {
+    const before = databaseHash();
+    withSnapshot('billing-sfdx', ({ files }) => files.files.map((path) => files.read(path).byteLength));
+    expect(databaseHash()).toBe(before);
+  });
+
+  it('is refused where there is none, or where another version analysed it', () => {
+    const empty = temporaryFolder();
+    expect(() => openSnapshot(empty, 'waiver-sfdx')).toThrow('There is no workspace database here yet.');
+    remove(empty);
+    expect(() => openSnapshot(root, 'no-such-source')).toThrow('no finished snapshot of the source "no-such-source"');
+
+    const change = (version: string): void => {
+      const store = openStore({ path: database() });
+      store.run('UPDATE snapshot_analysis SET engine_version = ?', version);
+      store.close();
+    };
+    change('0.0.1');
+    expect(() => openSnapshot(root, 'waiver-sfdx')).toThrow('an analysis of version 0.0.1');
+    change(engineVersion());
+    withSnapshot('waiver-sfdx', ({ components }) => {
+      expect(components.size).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe('the keys of the development data', () => {
+  it.each(['waiver-sfdx', 'billing-sfdx'] as const)('name only what the project %s holds', (project) => {
+    const key = keyOf(project);
+    withSnapshot(project, ({ components, files }) => {
+      const held = [...components.keys()];
+      const named = [
+        ...key.processes.flatMap(({ starts }) => starts.map(({ where }) => where)),
+        ...key.notProcesses.map(({ what }) => what),
+      ];
+      expect(named.filter((name) => !held.some((one) => meansComponent(name, one, {})))).toEqual([]);
+      expect(
+        key.processes.filter(({ mainRecord }) => !held.includes(labelKey('CustomObject', mainRecord) as never)),
+      ).toEqual([]);
+
+      const proofs = key.processes.flatMap(({ outcomes }) => outcomes.map(({ proof }) => proof));
+      for (const proof of proofs) {
+        if ('words' in proof) continue;
+        const { path } = components.get(labelKey('CustomField', `${proof.object}.${proof.field}`) as never) ?? {};
+        const field = Buffer.from(files.read(path ?? '')).toString('utf8');
+        expect(field).toContain(`<fullName>${proof.value}</fullName>`);
+      }
+    });
+  });
+
+  it('give each variant of a waiver the path its rows have', () => {
+    const rows = (object: string) => {
+      const path = join(import.meta.dirname, '../fixture/waiver-sfdx/exports', `${object}.csv`);
+      return readCsv(path, readFileSync(path, 'utf8')).rows.map(({ values }) => values);
+    };
+    const chains = rows('Waiver_Rule__c').map((rule) => ({
+      selects: [
+        ['Waiver_Kind__c', rule['Waiver_Kind__c']],
+        ['Amount_Band__c', rule['Amount_Band__c']],
+      ],
+      path: rows('Waiver_Step__c')
+        .filter((step) => step['Waiver_Rule__c'] === rule['Id'])
+        .sort((one, other) => Number(one['Step_Order__c']) - Number(other['Step_Order__c']))
+        .map((step) => step['Approver_Role__c']),
+    }));
+    const [waiver] = keyOf('waiver-sfdx').processes;
+    expect(chains).toHaveLength(waiver?.variantCount ?? 0);
+    for (const { selects, path } of waiver?.writtenOut ?? []) expect(chains).toContainEqual({ selects, path });
+  });
+});
