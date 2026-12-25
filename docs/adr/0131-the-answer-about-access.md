@@ -7,7 +7,7 @@
   [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), with the choices the author made in it, which
   the maintainer can strike)
 - Changed by: [0247](0247-run-flows-in-the-answer-about-access.md), in two points: the user permission `RunFlow` is
-  looked for on a flow, and the answer about a flow says whether the flow restricts who runs it
+  looked for on a flow, and the answer about a flow says what its file says of who runs it
 
 ## Context
 

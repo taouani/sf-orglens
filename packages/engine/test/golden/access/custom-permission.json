@@ -16,7 +16,7 @@
     "package": null
   },
   "sameName": [],
-  "restricted": null,
+  "flow": null,
   "grants": [
     {
       "key": "PermissionSet:invoice_manager",

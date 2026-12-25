@@ -319,7 +319,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it('names who holds the user permission RunFlow for a flow that does not restrict who runs it', async () => {
       const workspace = await setUp(withRunFlow);
       const report = await workspace.access('fixture', 'Invoice_Review_Screen');
-      expect(report).toMatchObject({ restricted: false, complete: true });
+      expect(report.flow).toEqual({ restricted: false, status: 'Active', trigger: null });
+      expect(report.complete).toBe(true);
       expect(report.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_manager']);
       expect(report.withoutGrantLookedFor).toEqual({ user: ['RunFlow'], ofObject: [] });
       expect(report.withoutGrant.map((one) => [one.key, one.userPermissions, one.groups])).toEqual([
@@ -338,57 +339,144 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ],
         ],
       ]);
-      // The permission is of flows alone, and only a flow says whether it is restricted.
-      const ofClass = await workspace.access('fixture', 'InvoiceController');
-      expect(ofClass).toMatchObject({ restricted: null, withoutGrant: [] });
-      const ofObject = await workspace.access('fixture', 'Invoice__c');
-      expect(ofObject).toMatchObject({ restricted: null, withoutGrant: [] });
+      // The permission is of flows alone.
+      expect(await workspace.access('fixture', 'InvoiceController')).toMatchObject({ flow: null, withoutGrant: [] });
+      expect(await workspace.access('fixture', 'Invoice__c')).toMatchObject({ flow: null, withoutGrant: [] });
     });
 
-    it('names the grants alone for a flow that restricts who runs it', async () => {
-      const workspace = await setUp((root) => {
-        withRunFlow(root);
-        insert(
-          root,
-          REVIEW,
-          '    <label>Invoice Review Screen</label>',
-          '    <isAdditionalPermissionRequiredToRun>true</isAdditionalPermissionRequiredToRun>\n',
-        );
-      });
+    /** Changes the project so that the flow of the review says `value` of whether it restricts who runs it. */
+    const flagged = (value: string) => (root: string) => {
+      withRunFlow(root);
+      insert(
+        root,
+        REVIEW,
+        '    <label>Invoice Review Screen</label>',
+        `    <isAdditionalPermissionRequiredToRun>${value}</isAdditionalPermissionRequiredToRun>\n`,
+      );
+    };
+
+    it.each(['true', '1'])('names the grants alone for a flow that restricts who runs it (%s)', async (value) => {
+      const workspace = await setUp(flagged(value));
       const report = await workspace.access('fixture', 'Invoice_Review_Screen');
-      expect(report.restricted).toBe(true);
+      expect(report).toMatchObject({ flow: { restricted: true, trigger: null }, complete: true, withoutGrant: [] });
       expect(report.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_manager']);
       expect(report.withoutGrantLookedFor).toEqual({ user: [], ofObject: [] });
-      expect(report.withoutGrant).toEqual([]);
     });
 
-    it('says that it does not know whether a flow is restricted where its file does not tell', async () => {
+    it.each([
+      ['false', false],
+      ['0', false],
+      // What no flow of Salesforce says: it is not taken for either.
+      ['maybe', null],
+      ['', null],
+    ] as const)('reads the flag "%s" of a flow as %s', async (value, restricted) => {
+      const workspace = await setUp(flagged(value));
+      const report = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(report.flow?.restricted).toBe(restricted);
+      expect(report.complete).toBe(restricted !== null);
+      expect(report.withoutGrant.map((one) => one.key)).toEqual([
+        'Profile:billing_clerk',
+        'PermissionSet:invoice_viewer',
+      ]);
+    });
+
+    it('gives the status of a flow that is not active', async () => {
+      const workspace = await setUp((root) => {
+        const file = join(root, DEFAULT, REVIEW);
+        writeFileSync(file, readFileSync(file, 'utf8').replace('<status>Active<', '<status>Draft<'));
+      });
+      const { flow } = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(flow).toEqual({ restricted: false, status: 'Draft', trigger: null });
+    });
+
+    const flowFile = (...lines: readonly string[]): string =>
+      ['<?xml version="1.0" encoding="UTF-8"?>', '<Flow xmlns="http://soap.sforce.com/2006/04/metadata">']
+        .concat(lines, '</Flow>', '')
+        .join('\n');
+
+    it.each([
+      ['a flow that a change of a record starts', 'Invoice_After_Save', null, 'RecordAfterSave'],
+      [
+        'a process of Process Builder',
+        'Started',
+        flowFile('<processType>Workflow</processType>', '<status>Active</status>'),
+        'Workflow',
+      ],
+      // A trigger wins over the type of the process, and where the file does not tell of a restriction, it need not.
+      [
+        'a flow of a package that shows its start',
+        'Started',
+        flowFile('<start><triggerType>Scheduled</triggerType></start>', '<processType>Workflow</processType>'),
+        'Scheduled',
+      ],
+    ])('looks for no user permission for %s', async (_what, name, content, trigger) => {
       const workspace = await setUp((root) => {
         withRunFlow(root);
-        // What Salesforce hands out of a flow of a package that does not show its content: settings, and no status.
-        writeFileSync(
-          join(root, DEFAULT, REVIEW),
-          [
-            '<?xml version="1.0" encoding="UTF-8"?>',
-            '<Flow xmlns="http://soap.sforce.com/2006/04/metadata">',
-            '    <apiVersion>65.0</apiVersion>',
-            '    <label>Invoice Review Screen</label>',
-            '</Flow>',
-            '',
-          ].join('\n'),
-        );
-        // A file that ends inside a tag.
-        writeFileSync(join(root, DEFAULT, 'flows/Invoice_Recalculate.flow-meta.xml'), '<Flow><label>Invoice');
+        if (content !== null) writeFileSync(join(root, DEFAULT, `flows/${name}.flow-meta.xml`), content);
       });
-      for (const flow of ['Invoice_Review_Screen', 'Flow:Invoice_Recalculate']) {
-        const report = await workspace.access('fixture', flow);
-        expect(report.restricted).toBe(null);
-        expect(report.withoutGrantLookedFor.user).toEqual(['RunFlow']);
-        expect(report.withoutGrant.map((one) => one.key)).toEqual([
-          'Profile:billing_clerk',
-          'PermissionSet:invoice_viewer',
-        ]);
-      }
+      const report = await workspace.access('fixture', `Flow:${name}`);
+      expect(report.flow?.trigger).toBe(trigger);
+      expect(report.withoutGrantLookedFor).toEqual({ user: [], ofObject: [] });
+      expect(report.withoutGrant).toEqual([]);
+      expect(report.complete).toBe(true);
+    });
+
+    it('takes a trigger of the type None for none', async () => {
+      const workspace = await setUp((root) => {
+        const start = '<start><triggerType>None</triggerType></start>';
+        writeFileSync(join(root, DEFAULT, 'flows/Started.flow-meta.xml'), flowFile(start, '<status>Active</status>'));
+      });
+      const { flow } = await workspace.access('fixture', 'Flow:Started');
+      expect(flow).toEqual({ restricted: false, status: 'Active', trigger: null });
+    });
+
+    it.each([
+      // What Salesforce hands out of a flow of a package that does not show its content: settings, and no status.
+      ['holds only settings', flowFile('<apiVersion>65.0</apiVersion>', '<label>Untold</label>'), null],
+      [
+        'holds only settings, and the restriction is one of them',
+        flowFile('<isAdditionalPermissionRequiredToRun>true</isAdditionalPermissionRequiredToRun>'),
+        true,
+      ],
+      ['ends inside a tag', '<Flow><label>Untold', null],
+      ['is of another type', '<Foo><status>Active</status></Foo>', null],
+    ])('says what is known of a flow whose file %s', async (_what, content, restricted) => {
+      const workspace = await setUp((root) => {
+        withRunFlow(root);
+        writeFileSync(join(root, DEFAULT, 'flows/Untold.flow-meta.xml'), content);
+      });
+      const report = await workspace.access('fixture', 'Flow:Untold');
+      expect(report.flow).toEqual({ restricted, status: null, trigger: null });
+      expect(report.withoutGrantLookedFor.user).toEqual(restricted === true ? [] : ['RunFlow']);
+      expect(report.withoutGrant).toHaveLength(restricted === true ? 0 : 2);
+      if (restricted === null) expect(report.complete).toBe(false);
+    });
+
+    it('does not know who runs a flow of which the snapshot holds no file, or a version that may not be the active one', async () => {
+      const workspace = await setUp((root) => {
+        const access =
+          '    <flowAccesses>\n        <enabled>true</enabled>\n        <flow>kiln__Elsewhere</flow>\n    </flowAccesses>\n';
+        insert(root, 'permissionsets/Invoice_Viewer.permissionset-meta.xml', '</PermissionSet>', access);
+      });
+      const untold = { restricted: null, status: null, trigger: null };
+      const ofNoFile = await workspace.access('fixture', 'Flow:kiln__Elsewhere');
+      expect(ofNoFile).toMatchObject({ flow: untold, complete: false, mayMiss: false });
+      expect(ofNoFile.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_viewer']);
+
+      // What a snapshot of an org writes where it could not tell which version is active (decision record 0062).
+      inStore((store) => {
+        addIssue(store, 1, {
+          severity: 'warning',
+          code: 'FLOW_VERSION_UNKNOWN',
+          message: 'It is not known.',
+          componentKey: 'Flow:invoice_review_screen',
+          details: { types: ['Flow'] },
+        });
+      });
+      const ofAnother = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(ofAnother).toMatchObject({ flow: untold, complete: false });
+      const ofTheOther = await workspace.access('fixture', 'Invoice_Recalculate');
+      expect(ofTheOther).toMatchObject({ flow: { restricted: false }, complete: true });
     });
 
     it('says where the muting permission sets of a group take all of a grant away', async () => {
