@@ -875,9 +875,18 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
 
   const { start, processType, builder } = file;
   const isProcess = start === null && processType !== null && PROCESSES.has(processType);
-  const sets = [...references(key), ...(start === null ? [] : storedOf('flow-start'))].find(
+  const stored = [...references(key), ...(start === null ? [] : storedOf('flow-start'))].find(
     ({ kind, toType }) => kind === 'triggers-on' && toType === 'CustomObject',
   );
+  // An object that the snapshot holds no file of, as one of a package, is taken as the flow writes it.
+  const written = start?.object ?? (isProcess ? builder.get('ObjectType') : undefined) ?? null;
+  const named = stored?.to != null || written === null ? null : keyOf('CustomObject', written);
+  const sets: { readonly to: ComponentKey; readonly confidence: ConfidenceTier } | undefined =
+    stored?.to != null
+      ? { to: stored.to, confidence: stored.confidence }
+      : named === null
+        ? undefined
+        : { to: named, confidence: 'probable' };
   const none: State = { held: new Map(), guards: new Map() };
   const entry = walk.entry();
   const beforeSave = start?.trigger === 'RecordBeforeSave' || start?.trigger === 'RecordBeforeDelete';
@@ -981,7 +990,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     }
     // The record is stored once, with what the steps of the flow have set in it by then. So what a step sets counts
     // where the flow can end after it, together with what the steps before it set and no later one took back.
-    if (setsRecord && sets?.to != null && walk.isLastToSet(step)) {
+    if (setsRecord && sets !== undefined && walk.isLastToSet(step)) {
       effects.push({
         ...base,
         object: sets.to,
@@ -1130,7 +1139,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
   /** A process of Process Builder starts for every record, and its decisions say for which one it does something. */
   const acts = file.steps.flatMap((one) => (one.group in WRITES || one.action !== null ? (whens.get(one) ?? []) : []));
   const listener: Listener | null =
-    sets?.to == null || start?.trigger === 'Scheduled'
+    sets === undefined || start?.trigger === 'Scheduled'
       ? null
       : {
           component: key,

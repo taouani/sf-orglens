@@ -153,6 +153,13 @@ const FILES: Record<string, string> = {
     1,
   ),
 
+  // A flow on an object that the project holds no file of.
+  'flows/Hears_Loose.flow-meta.xml': flowOn(
+    'Loose_Dispute__c',
+    { triggerType: 'RecordBeforeSave', connector: to('Set_First'), filters: filter(STATUS, 'Lodged') },
+    { assignments: step('Set_First', null, { assignmentItems: assigns(`$Record.${STATUS}`, 'Upheld') }) },
+  ),
+
   // Flows before the record is stored.
   'flows/Lodge_Before.flow-meta.xml': flowOn(
     OBJECT,
@@ -375,6 +382,17 @@ describe('a flow that runs before the record is stored', () => {
   it('drops a value that a later step always replaces', () => {
     const listeners = ['hears_lodged', 'hears_lodged_update', 'hears_upheld'];
     expect(only(setsOff('Set_Twice'), listeners)).toEqual({ hears_upheld: 'confirmed' });
+  });
+});
+
+describe('a flow on an object without a file', () => {
+  it('listens to the object as the flow writes it, which is probable', () => {
+    const { listener, effects } = flow('Hears_Loose');
+    expect(listener).toMatchObject({ object: 'CustomObject:loose_dispute__c', tier: 'probable', runs: ['before'] });
+    expect(effects.map(({ object, tier, save }) => [object, tier, save])).toEqual([
+      ['CustomObject:loose_dispute__c', 'probable', 'before'],
+    ]);
+    expect(made.facts.listeners.map(({ component }) => component)).toContain('Flow:hears_loose');
   });
 });
 
