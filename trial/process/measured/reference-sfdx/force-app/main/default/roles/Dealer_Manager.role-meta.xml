@@ -3,5 +3,6 @@
     <description>Looks after the dealers and workshops.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Dealer Manager</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Sales_Director</parentRole>
 </Role>

@@ -3,5 +3,6 @@
     <description>Plans the visits and the loan machines.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Service Planner</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Service_Director</parentRole>
 </Role>

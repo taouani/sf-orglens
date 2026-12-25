@@ -3,5 +3,6 @@
     <description>Answers letters, emails and calls.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Care Agent</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Care_Lead</parentRole>
 </Role>

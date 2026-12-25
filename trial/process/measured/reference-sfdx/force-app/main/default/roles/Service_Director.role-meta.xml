@@ -3,5 +3,6 @@
     <description>Answers for repairs and customer care.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Service Director</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Managing_Director</parentRole>
 </Role>

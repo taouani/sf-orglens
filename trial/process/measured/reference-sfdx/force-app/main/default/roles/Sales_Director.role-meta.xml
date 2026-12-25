@@ -3,5 +3,6 @@
     <description>Answers for all sales.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Sales Director</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Managing_Director</parentRole>
 </Role>

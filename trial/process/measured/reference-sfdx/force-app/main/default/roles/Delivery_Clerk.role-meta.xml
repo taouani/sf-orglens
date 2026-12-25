@@ -3,5 +3,6 @@
     <description>Knows the carriers.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Delivery Clerk</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Care_Lead</parentRole>
 </Role>

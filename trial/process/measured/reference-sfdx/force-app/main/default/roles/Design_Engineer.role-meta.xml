@@ -3,5 +3,6 @@
     <description>Designs machines and checks special builds.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Design Engineer</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Product_Manager</parentRole>
 </Role>

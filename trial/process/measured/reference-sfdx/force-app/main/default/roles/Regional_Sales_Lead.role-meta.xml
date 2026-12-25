@@ -3,5 +3,6 @@
     <description>Leads the reps of one region.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Regional Sales Lead</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Sales_Director</parentRole>
 </Role>

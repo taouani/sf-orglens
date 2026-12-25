@@ -3,5 +3,6 @@
     <description>Answers for the range of machines.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Product Manager</name>
+    <opportunityAccessLevel>None</opportunityAccessLevel>
     <parentRole>Managing_Director</parentRole>
 </Role>
