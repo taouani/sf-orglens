@@ -1,7 +1,8 @@
 /**
  * The ways a process can go for different records: rule 7 of the section "The finder from flows". They come from one
  * source. The rows of a configuration object that the manifest names come first. After them comes the first source that
- * tells two to ten ways apart by values of a record (`isTelling`): records of custom metadata, the steps of the approval
+ * tells two to ten ways apart by values of a record (`isTelling`), and before all others one that names a kind or who
+ * works on it, and not only yes and no: records of custom metadata, the steps of the approval
  * processes it submits to or the decisions on the main record, whichever tells more, what a user chooses, automation that
  * asks for different values of one field, and the record types. Where none does, the first that says anything is taken.
  * The README says which of them the plan names, and which were added.
@@ -854,19 +855,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   // works on it.
   const isDecisionFirst = decision !== null && (steps === null || toldApart(decision) > toldApart(steps));
   const byRecord = (isDecisionFirst ? [decision, steps] : [steps, decision]).flatMap((one) => one ?? []);
+  const sources = [
+    fromRowsOfMetadata,
+    () => byRecord,
+    fromPreparations,
+    fromSingleWays,
+    fromChoices,
+    fromConditions,
+    fromRecordTypes,
+  ];
   return (
-    first(
-      [
-        fromRowsOfMetadata,
-        () => byRecord,
-        fromPreparations,
-        fromSingleWays,
-        fromChoices,
-        fromConditions,
-        fromRecordTypes,
-      ],
-      isTelling,
-    ) ??
+    // A tick, such as "Urgent?", tells two ways apart and says little. Where another source names a kind or who works on
+    // it, that one counts.
+    first(sources, (one) => isTelling(one) && (nameKinds(one) || one.variants.some(({ path }) => path.length > 0))) ??
+    first(sources, isTelling) ??
     first([() => byRecord, fromChoices, fromSingleWays, fromConditions, fromRecordTypes, fromOthers]) ?? {
       variants: [],
       rowsOf: [],
