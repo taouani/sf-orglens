@@ -39,7 +39,7 @@ import {
 import { conditionOfFormula, valuesOfFormula, type FormulaNames } from './formulas.ts';
 import { fieldOf, keyOf, type Effect, type FieldWrite, type Listener, type Place, type RecordEvent } from './model.ts';
 import type { NotRead } from './part.ts';
-import { distinct, EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from './values.ts';
+import { ADDRESS, distinct, EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from './values.ts';
 
 /** A field of a screen, with the fields of records it fills. */
 interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line' | 'conditional'> {
@@ -292,6 +292,9 @@ const GLOBAL_CONSTANTS: Readonly<Record<string, Value>> = {
 /** The operators of an assignment that add a record to a list. */
 const ADDS_RECORD: ReadonlySet<string> = new Set(['Add', 'AddAtStart', 'AddItem']);
 
+/** Whether a file writes the value out, also where the facts do not keep it. */
+const isWritten = (value: Value): boolean =>
+  value.is === 'literal' || (value.is === 'not-known' && value.text === ADDRESS);
 const wordsOfWritten = (value: Written): string => (value.is === 'empty' ? 'nothing' : value.text);
 
 /** The choices of one field of a screen are one value for a condition, which asks for what the user chose there. */
@@ -1471,7 +1474,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
             // The name of one user has no place in a report.
             values: walk
               .resolve(value, held)
-              .map((who) => (type === 'User' && who.is === 'literal' ? notKnown('a user') : who)),
+              .map((who) => (type === 'User' && isWritten(who) ? notKnown('a user') : who)),
           })),
         })),
         targets: storedOf(step.name).flatMap(({ to, kind, attrs, confidence, location }) =>

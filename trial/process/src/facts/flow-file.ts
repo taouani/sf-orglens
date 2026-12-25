@@ -12,6 +12,7 @@ import { FLOW_START, KINDS, holdsNoContent } from '../../../../packages/engine/s
 import { textOf } from '../../../../packages/engine/src/extraction/values.ts';
 import { childOf, type XmlDocument, type XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
 import { Part, type NotRead } from './part.ts';
+import { withoutAddresses } from './values.ts';
 
 /** A value as the file writes it. */
 export type Written =
@@ -714,14 +715,14 @@ export function readFlowFile(document: XmlDocument, key: ComponentKey, name: str
         ...NOTHING_SAID,
         ...read,
         name: item.name,
-        label: textOf(childOf(element, 'label')),
+        label: withoutAddresses(textOf(childOf(element, 'label'))),
         group,
         kind: KINDS.get(group) ?? 'unknown',
         line: item.line ?? flow.lineOf(element),
         ways: ways.map(({ way, name: called, label, to }) => ({
           way,
           name: called,
-          label,
+          label: withoutAddresses(label),
           to: to === null ? null : foldName(to),
         })),
         reached: item.attributes['reached'] === true,

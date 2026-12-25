@@ -225,6 +225,15 @@ part "the order in the save". Which fields have the values of a standard value s
 file says it. A test holds its names against the Salesforce library, and its fields against the model of the standard
 objects that the engine ships, as far as that has them.
 
+### No address in a fact
+
+A text in the form of a mail address, which the name of a user of Salesforce has too, can name a person, and a report may
+name none. So `[@address]` stands in its place in every text the facts keep: a condition, a value, an input of an action,
+a label, a cell of an export. A value with an address in it is `not-known`, so that a condition on it stays open and two
+addresses are never taken for one. `Part` does it for every text of a file of metadata, and `literal` and `notKnown` of
+`values.ts` for Apex. A new reader that takes a text in another way has to call `withoutAddresses`. The name of a person
+that is written as a name is not found.
+
 ### What is counted and not read
 
 A reader marks each element it takes, and what is left at the end is counted. The tests make one flow, one workflow rule
@@ -259,7 +268,6 @@ each.
 
 A review of the facts named 24 things. These are not done:
 
-- A text in the form of a user name (`x@y.z`) is not masked in conditions, values and the inputs of actions.
 - The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
   yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:
   `MOST_WAYS`, copied field values, the open parts of earlier approval processes, `goesBack`, `enableHistory`, an

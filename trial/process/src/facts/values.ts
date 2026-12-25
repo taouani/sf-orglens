@@ -36,8 +36,31 @@ export type Value = Asked &
 export const EMPTY: Value = { is: 'empty' };
 /** The empty text on one side of a test of a flow. */
 export const EMPTY_TEXT: Value = { is: 'empty', asText: true };
-export const literal = (text: string): Value => (text === '' ? EMPTY : { is: 'literal', text });
-export const notKnown = (text: string): Value => ({ is: 'not-known', text });
+
+/**
+ * A text in the form of a mail address, which the name of a user of Salesforce has too. The facts keep none, since a
+ * report may name no person.
+ */
+const ADDRESS_FORM = /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+/** What stands in the place of an address. The finder takes a cell of an export with an "@" for a user, and names none. */
+export const ADDRESS = '[@address]';
+/** A text with `ADDRESS` in the place of each address in it. */
+export function withoutAddresses(text: string): string;
+export function withoutAddresses(text: string | null): string | null;
+export function withoutAddresses(text: string | null): string | null {
+  return text === null ? null : text.replace(ADDRESS_FORM, ADDRESS);
+}
+
+export const notKnown = (text: string): Value => ({ is: 'not-known', text: withoutAddresses(text) });
+/**
+ * A value that is written out. One with an address in it is not known, since the facts do not keep it: two of them are
+ * not taken for the same value, nor for two.
+ */
+export const literal = (text: string): Value => {
+  const kept = withoutAddresses(text);
+  if (kept === '') return EMPTY;
+  return kept.includes(ADDRESS) ? notKnown(kept) : { is: 'literal', text };
+};
 
 const FIELD_OF = { record: '$Record', before: '$Record__Prior' } as const;
 

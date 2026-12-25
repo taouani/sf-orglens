@@ -12,6 +12,7 @@ import { momentOf, type Known } from './conditions.ts';
 import type { Files } from './files.ts';
 import { fieldOf, keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
+import { ADDRESS, withoutAddresses } from './values.ts';
 
 export interface PicklistValue {
   /** The name that is stored in a record, and that automation compares with. */
@@ -155,7 +156,7 @@ const COMPUTED: ReadonlySet<string> = new Set(['autonumber', 'summary']);
 /** A name in a record type, where a character such as a slash is encoded: `In%2FOut`. */
 function decoded(name: string): string {
   try {
-    return decodeURIComponent(name);
+    return withoutAddresses(decodeURIComponent(name));
   } catch {
     return name;
   }
@@ -501,8 +502,9 @@ function unsetValue(
       ...ofTypes,
     ]),
   ];
-  // A picklist whose values are not known can have a default that is not known either.
-  return kind === 'picklist' && values === null ? null : [...defaults, null];
+  // A picklist whose values are not known can have a default that is not known either, and no address is kept.
+  const isKnown = (kind !== 'picklist' || values !== null) && !defaults.some((one) => one.includes(ADDRESS));
+  return isKnown ? [...defaults, null] : null;
 }
 
 function readPath(part: Part, { key, path }: StoredComponent): PathFacts | null {
