@@ -1,0 +1,555 @@
+/**
+ * One form for everything that automation does, whichever kind it is: a flow with the flows it calls, a workflow rule, an
+ * approval process. The walk along a chain (`chain.ts`) reads nothing else, so Apex joins it as pieces of the same form.
+ *
+ * A flow that another one calls is no piece of its own. Its elements stand in the caller, once for each call, with what
+ * the caller hands over in place of its input variables. So a subflow that sets a status it is given sets that status,
+ * and one that works on a record it is handed works on the record of the caller.
+ */
+import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
+import { effectsOfApproval, type ApprovalFacts } from '../facts/approvals.ts';
+import { all, ALWAYS, type Condition } from '../facts/conditions.ts';
+import type { ProjectFacts } from '../facts/facts.ts';
+import type { FlowFacts, FlowInputValue, FlowStageStep, FlowStep, Hands, LookupTest, Submit } from '../facts/flows.ts';
+import { keyOf, weakest, type Effect, type Listener, type Place } from '../facts/model.ts';
+import { notKnown, type Value } from '../facts/values.ts';
+import { effectsOfRule, knownWhere, type RuleFacts } from '../facts/workflows.ts';
+
+/** What an act is in a report, with two more: a decision gives branches, and a lookup can give variants. */
+export type ActKind =
+  'screen' | 'create' | 'update' | 'delete' | 'submit' | 'approve' | 'send' | 'call' | 'decision' | 'lookup';
+
+export interface Act {
+  /** One name for the act in its piece. */
+  readonly id: string;
+  /** The automation that runs, which a record or a person sets off. */
+  readonly piece: ComponentKey;
+  /** The flow, the rule or the approval process it stands in: the piece, or a flow the piece calls. */
+  readonly component: ComponentKey;
+  /** The element or the component that a report names. */
+  readonly key: ComponentKey;
+  readonly kind: ActKind;
+  readonly label: string | null;
+  readonly place: Place;
+  /** What holds when the piece comes to it, as far as the start, the decisions and the callers say so. */
+  readonly when: Condition;
+  readonly later: boolean;
+  /** The tier of the calls on the way to it. */
+  readonly tier: ConfidenceTier;
+  readonly effect: Effect | null;
+  readonly submit: Submit | null;
+  /** The record it writes or submits: the one that set the piece off, a row of a lookup, or one the piece created. */
+  readonly record: string | null;
+  /** The step of the flow. Its values are those of the flow itself, and `rules`, `tests` and `hands` those of the caller. */
+  readonly step: FlowStep | null;
+  /** The names of the calls and the steps that lead to it, the last one its own. */
+  readonly position: readonly string[];
+  readonly rules: readonly {
+    readonly name: string | null;
+    readonly label: string | null;
+    readonly condition: Condition;
+    readonly to: string | null;
+  }[];
+  readonly tests: readonly LookupTest[];
+  /** The name that values of the kind `row` call the rows of a lookup by. */
+  readonly rows: string | null;
+  /** The values it hands to an action. */
+  readonly hands: readonly Value[];
+  /** Who answers or works on it: roles, queues and fields by their names, and how many users. */
+  readonly approvers: readonly string[];
+  readonly users: number;
+  /** Whether it is an action of the final approval or the final rejection. */
+  readonly isFinal: boolean;
+}
+
+/** Automation that runs as a whole. */
+export interface Piece {
+  readonly key: ComponentKey;
+  readonly label: string | null;
+  readonly place: Place;
+  /** The object of the record that sets it off, or that it goes through. */
+  readonly object: ComponentKey | null;
+  readonly listener: Listener | null;
+  /** In the order in which they run, as far as the files say so. */
+  readonly acts: readonly Act[];
+  /** Every flow and component that runs with it, itself among them. */
+  readonly runs: ReadonlySet<ComponentKey>;
+  /** Each flow in it by the calls that lead to it (`position`). */
+  readonly flows: ReadonlyMap<string, FlowFacts>;
+  /** The lookup behind each name that values of the kind `row` give to rows, such as that of a loop over them. */
+  readonly lookups: ReadonlyMap<string, string>;
+  /** The calls of flows in it, each with the tier of the stored reference. */
+  readonly calls: readonly { readonly from: ComponentKey; readonly to: ComponentKey; readonly tier: ConfidenceTier }[];
+}
+
+/** The actions of a flow that tell somebody something, by the names of the Metadata API. */
+export const SENDS: ReadonlySet<string> = new Set([
+  'chatterPost',
+  'customNotificationAction',
+  'dynamicSendSurveyInvitation',
+  'emailAlert',
+  'emailSimple',
+  'marketingEmail',
+  'outboundMessage',
+  'scheduleEmail',
+  'sendChannelMessage',
+  'sendContractForESignature',
+  'sendConversationMessages',
+  'sendEmailMessage',
+  'sendMeetingRequest',
+  'sendNotification',
+  'sendRcsMessage',
+  'sendSmsMessage',
+  'sendSurveyInvitation',
+  'sendWhatsAppMessage',
+  'slackAgentSendDirectMessage',
+  'slackPostMessage',
+  'slackSendMessageToLaunchFlow',
+]);
+
+/** The actions of a workflow rule that do. A task is a record, though no file says more of it than its subject. */
+const KIND_OF_ACTION: Readonly<Record<string, ActKind>> = {
+  WorkflowAlert: 'send',
+  WorkflowOutboundMessage: 'send',
+  WorkflowTask: 'create',
+};
+
+/** The most calls of flows that are followed in one piece. A call beyond it stays a step of its own. */
+const MOST_CALLS = 500;
+
+/** Whether an act does something that a process consists of. A screen, a call that nobody follows and a lookup do not. */
+export const does = ({ kind }: Act): boolean =>
+  kind !== 'screen' && kind !== 'call' && kind !== 'decision' && kind !== 'lookup';
+
+const kindOfEffect = ({ events, save }: Effect): ActKind =>
+  events.includes('create') && save === 'own' ? 'create' : events.includes('update') ? 'update' : 'delete';
+
+const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label' | 'place' | 'when'> = {
+  later: false,
+  tier: 'confirmed',
+  effect: null,
+  submit: null,
+  record: null,
+  step: null,
+  position: [],
+  rules: [],
+  tests: [],
+  rows: null,
+  hands: [],
+  approvers: [],
+  users: 0,
+  isFinal: false,
+};
+
+/** What a piece has that calls no flow. */
+const alone = (key: ComponentKey): Pick<Piece, 'runs' | 'flows' | 'lookups' | 'calls'> => ({
+  runs: new Set([key]),
+  flows: new Map(),
+  lookups: new Map(),
+  calls: [],
+});
+
+/** One run of a flow: the piece itself, or a call in it. */
+interface Frame {
+  /** What stands in front of the names of its steps, so that two calls of one flow are told apart. */
+  readonly prefix: string;
+  readonly position: readonly string[];
+  readonly flow: FlowFacts;
+  /** What the caller hands over, by the folded names of the variables. `null` for the piece itself. */
+  readonly given: ReadonlyMap<string, FlowInputValue> | null;
+  /** The record that the flow takes for the one that set it off. */
+  readonly self: Hands | null;
+  readonly when: Condition;
+  readonly later: boolean;
+  readonly tier: ConfidenceTier;
+}
+
+/** Puts what a caller hands over in the place of the variables of a flow it calls. */
+class Handed {
+  readonly #frame: Frame;
+
+  constructor(frame: Frame) {
+    this.#frame = frame;
+  }
+
+  values(value: Value): readonly Value[] {
+    const { prefix, given, self } = this.#frame;
+    if (given === null) return [value];
+    if (value.is === 'field') {
+      if (value.of === 'row') return [value.rows === undefined ? value : { ...value, rows: `${prefix}${value.rows}` }];
+      return self === 'record' ? [value] : [this.#fieldOf(self, value.path) ?? notKnown(`$Record.${value.path}`)];
+    }
+    if (value.is !== 'not-known') return [value];
+    const dot = value.text.indexOf('.');
+    const input = given.get(foldName(dot === -1 ? value.text : value.text.slice(0, dot)));
+    if (input === undefined) return [value];
+    if (dot === -1) return input.values;
+    return [this.#fieldOf(input.hands, value.text.slice(dot + 1)) ?? value];
+  }
+
+  /** A field of a record that was handed over. */
+  #fieldOf(record: Hands | null, path: string): Value | null {
+    if (record === 'record') return { is: 'field', of: 'record', path };
+    return record !== null && 'rows' in record ? { is: 'field', of: 'row', path, rows: record.rows } : null;
+  }
+
+  record(record: Hands | null, variable: string | null): Hands | null {
+    const { prefix, given, self } = this.#frame;
+    if (given === null) return record;
+    if (record === 'record') return self;
+    if (record !== null)
+      return 'rows' in record ? { rows: `${prefix}${record.rows}` } : { created: `${prefix}${record.created}` };
+    return (variable === null ? null : given.get(variable)?.hands) ?? null;
+  }
+
+  input(input: FlowInputValue): FlowInputValue {
+    const values = input.values.flatMap((one) => this.values(one));
+    const [only, more] = input.values;
+    // A variable that is handed on stands for what its own caller gave it.
+    const passed = only?.is === 'not-known' && more === undefined ? foldName(only.text) : null;
+    return { name: input.name, values, hands: this.record(input.hands, passed) };
+  }
+
+  condition(condition: Condition): Condition {
+    if (this.#frame.given === null) return condition;
+    switch (condition.is) {
+      case 'all':
+      case 'any':
+        return { ...condition, of: condition.of.map((one) => this.condition(one)) };
+      case 'not':
+      case 'came':
+        return { ...condition, of: this.condition(condition.of) };
+      case 'test': {
+        const only = (value: Value): Value => {
+          const [one, more] = this.values(value);
+          // One of several values decides nothing.
+          return one === undefined || more !== undefined ? value : one;
+        };
+        return { ...condition, left: only(condition.left), right: only(condition.right) };
+      }
+      default:
+        return condition;
+    }
+  }
+}
+
+/** Reads the pieces of a project, each once. */
+export class Pieces {
+  readonly #facts: ProjectFacts;
+  readonly #known = new Map<ComponentKey, Piece | null>();
+
+  constructor(facts: ProjectFacts) {
+    this.#facts = facts;
+  }
+
+  /** The piece with a key. `null` where it is not active, hides what it does, or is of a type that is not read. */
+  of(key: ComponentKey): Piece | null {
+    let piece = this.#known.get(key);
+    if (piece === undefined) this.#known.set(key, (piece = this.#make(key)));
+    return piece;
+  }
+
+  #make(key: ComponentKey): Piece | null {
+    const { flows, rules, approvals } = this.#facts;
+    const flow = this.#runnable(key);
+    if (flow !== null) return this.#ofFlow(flow);
+    const rule = rules.get(key);
+    if (rule?.active === true) return this.#ofRule(rule);
+    const approval = approvals.get(key);
+    return approval?.active === true && !flows.has(key) ? this.#ofApproval(approval) : null;
+  }
+
+  /** A flow that can run. One without a status is left to the deployment, and counts as active. */
+  #runnable(key: ComponentKey | null): FlowFacts | null {
+    const flow = key === null ? undefined : this.#facts.flows.get(key);
+    return flow === undefined || flow.active === false || flow.hidden ? null : flow;
+  }
+
+  /** The flow that an action or a step of a stage runs. */
+  #called(action: FlowStageStep['action'] | null): FlowFacts | null {
+    // A step of an orchestration has a type of its own for each way to run a flow, and names the flow like the others.
+    if (action?.name == null || !/^(flow|step\w+|\w+flow)$/i.test(action.type ?? '')) return null;
+    return this.#runnable(keyOf('Flow', action.name));
+  }
+
+  /** The flows that a flow calls by itself, whether or not it comes to the call. */
+  callsOf({ steps }: FlowFacts): ComponentKey[] {
+    return steps.flatMap(({ action, stageSteps }) =>
+      [action, ...stageSteps.map((one) => one.action)].flatMap((one) => this.#called(one)?.key ?? []),
+    );
+  }
+
+  #ofFlow(flow: FlowFacts): Piece {
+    const { key, label, listener, schedule } = flow;
+    const object = listener?.object ?? schedule?.object ?? null;
+    const place = listener?.place ?? flow.place;
+    const acts: Act[] = [];
+    const runs = new Set([key]);
+    const calls: Piece['calls'][number][] = [];
+    const lookups = new Map<string, string>();
+    const entered = new Map<string, FlowFacts>();
+    /** The objects of the rows and of the records it created, by the words for the record. */
+    const objects = new Map<string, ComponentKey | null>([['record', object]]);
+    const enter = (frame: Frame, within: readonly ComponentKey[]): void => {
+      const handed = new Handed(frame);
+      entered.set(frame.position.join('>'), frame.flow);
+      for (const step of frame.flow.steps) {
+        if (!step.reached) continue;
+        const position = [...frame.position, foldName(step.name)];
+        const base = {
+          ...NOTHING,
+          piece: key,
+          component: frame.flow.key,
+          key: step.key ?? frame.flow.key,
+          label: step.label,
+          place: step.place,
+          when: all([frame.when, handed.condition(step.when)]),
+          later: frame.later || step.later,
+          tier: frame.tier,
+          step,
+          position,
+        };
+        const add = (kind: ActKind, more: Partial<Act> = {}): void => {
+          acts.push({ ...base, id: `${position.join('>')} ${kind}`, kind, ...more });
+        };
+        const rows = `${frame.prefix}${foldName(step.name)}`;
+        if (step.rowsOf !== null) lookups.set(rows, `${frame.prefix}${step.rowsOf}`);
+        /** The words for a record. Every name for the rows of a lookup means the same rows. */
+        const named = (record: Hands | null): string | null => {
+          if (record === null || record === 'record') return record;
+          return 'rows' in record ? `rows ${lookups.get(record.rows) ?? record.rows}` : `created ${record.created}`;
+        };
+        if (step.kind === 'screen') add('screen');
+        if (step.kind === 'decision') {
+          add('decision', {
+            rules: step.rules.map((one) => ({ ...one, condition: handed.condition(one.condition) })),
+          });
+        }
+        if (step.lookup !== null) {
+          objects.set(`rows ${rows}`, step.lookup.object);
+          add('lookup', {
+            rows,
+            tests: step.lookup.tests.map((one) => ({
+              ...one,
+              values: one.values.flatMap((value) => handed.values(value)),
+            })),
+          });
+        }
+        const effects = frame.flow.effects.filter(({ from }) => from === base.key);
+        const record = handed.record(step.record?.is ?? null, step.record?.name ?? null);
+        for (const effect of effects) {
+          const own = effect.ofTrigger ? handed.record('record', null) : record;
+          add(kindOfEffect(effect), {
+            record: named(own),
+            effect: frame.given === null ? effect : handedOn(effect, handed, own, base),
+          });
+          if (effect.events.includes('create')) objects.set(`created ${rows}`, effect.object);
+        }
+        const { action } = step;
+        if (action === null && step.stageSteps.length === 0) continue;
+        const inputs = (action?.inputs ?? []).map((one) => handed.input(one));
+        const hands = inputs.flatMap(({ values }) => values);
+        const submit = frame.flow.submits.find(({ from }) => from === base.key);
+        if (submit !== undefined) {
+          const name = named(submit.ofTrigger ? handed.record('record', null) : record);
+          add('submit', {
+            record: name,
+            submit: {
+              ...submit,
+              object: submit.object ?? (name === null ? null : (objects.get(name) ?? null)),
+              ofTrigger: name === 'record',
+              when: base.when,
+              before: new Map([...(name === 'record' ? knownWhere(base.when) : []), ...submit.before]),
+            },
+          });
+          continue;
+        }
+        const call = (of: FlowStageStep['action'], when: Condition, one: string, later: boolean): void => {
+          const flowCalled = this.#called(of);
+          if (flowCalled === null || within.includes(flowCalled.key) || calls.length >= MOST_CALLS) return;
+          const given = new Map(of.inputs.map((input) => [foldName(input.name), handed.input(input)]));
+          const target = step.targets.find(({ key: named }) => named === flowCalled.key);
+          const tier = target?.tier ?? 'confirmed';
+          calls.push({ from: base.key, to: flowCalled.key, tier });
+          runs.add(flowCalled.key);
+          enter(
+            {
+              prefix: `${frame.prefix}${foldName(step.name)}${one}>`,
+              position: [...position, one],
+              flow: flowCalled,
+              given: new Map([...given].filter(([name]) => flowCalled.inputs.includes(name))),
+              // A process that another one calls takes the record it is handed for its own.
+              self: [...given.values()].find((input) => input.hands !== null)?.hands ?? null,
+              when: all([base.when, when]),
+              later: base.later || later,
+              tier: weakest(base.tier, tier),
+            },
+            [...within, flowCalled.key],
+          );
+        };
+        if (action !== null) {
+          add(SENDS.has(action.type ?? '') ? 'send' : 'call', { hands });
+          call(action, ALWAYS, '', false);
+        }
+        for (const [index, stage] of step.stageSteps.entries()) {
+          const given = stage.assignees.flatMap(({ values }) => values);
+          const names = given.flatMap((one) => (one.is === 'literal' ? [one.text] : []));
+          const one = stage.name ?? String(index);
+          add(/approval/i.test(stage.action.type ?? '') ? 'approve' : 'call', {
+            id: `${position.join('>')} step ${one}`,
+            label: stage.label ?? step.label,
+            when: all([base.when, handed.condition(stage.condition)]),
+            approvers: names,
+            users: given.length - names.length,
+          });
+          call(stage.action, handed.condition(stage.condition), foldName(one), true);
+        }
+      }
+    };
+    enter(
+      { prefix: '', position: [], flow, given: null, self: 'record', when: ALWAYS, later: false, tier: 'confirmed' },
+      [key],
+    );
+    return { key, label, place, object, listener, acts, runs, flows: entered, lookups, calls };
+  }
+
+  #ofRule(rule: RuleFacts): Piece {
+    const { key, name, place, listener } = rule;
+    const actionOf = (one: ComponentKey) => this.#facts.actions.get(one) ?? null;
+    const base = { ...NOTHING, piece: key, component: key, when: listener.condition };
+    const acts = effectsOfRule(rule, actionOf).map((effect, index): Act => ({
+      ...base,
+      id: `update ${String(index)}`,
+      key: effect.place.component,
+      kind: kindOfEffect(effect),
+      label: actionOf(effect.place.component)?.label ?? name,
+      place: effect.place,
+      later: effect.later,
+      effect,
+      record: effect.ofTrigger ? 'record' : null,
+    }));
+    for (const [index, action] of rule.actions.entries()) {
+      if (action.key?.startsWith('WorkflowFieldUpdate:') === true) continue;
+      const known = action.key === null ? null : actionOf(action.key);
+      acts.push({
+        ...base,
+        id: `action ${String(index)}`,
+        key: action.key ?? key,
+        kind: KIND_OF_ACTION[action.key?.split(':')[0] ?? ''] ?? 'call',
+        label: known?.label ?? action.name,
+        place: known?.place ?? place,
+        later: action.later,
+      });
+    }
+    // What waits for its time comes after what runs at once.
+    const order = [...acts.filter(({ later }) => !later), ...acts.filter(({ later }) => later)];
+    return { key, label: name, place, object: listener.object, listener, acts: order, ...alone(key) };
+  }
+
+  #ofApproval(approval: ApprovalFacts): Piece {
+    const { key, label, name, place, object, entry, steps } = approval;
+    const actionOf = (one: ComponentKey) => this.#facts.actions.get(one) ?? null;
+    const base = { ...NOTHING, piece: key, component: key, record: 'record' };
+    const effects = effectsOfApproval(approval, actionOf);
+    const acts: Act[] = [];
+    const moment = (on: string, step: string | null): void => {
+      for (const one of approval.moments.filter((each) => each.on === on && each.step === step)) {
+        const id = `${on} ${step ?? ''}`;
+        const isFinal = step === null && (on === 'approve' || on === 'reject');
+        const later = on !== 'submit';
+        for (const [index, effect] of effects.filter((each) => each.moment === one).entries()) {
+          acts.push({
+            ...base,
+            id: `${id} update ${String(index)}`,
+            key: effect.place.component,
+            kind: 'update',
+            label: actionOf(effect.place.component)?.label ?? null,
+            place: effect.place,
+            when: effect.when,
+            later,
+            effect,
+            record: effect.ofTrigger ? 'record' : null,
+            isFinal,
+          });
+        }
+        for (const [index, action] of one.actions.entries()) {
+          const kind = KIND_OF_ACTION[action.key?.split(':')[0] ?? ''];
+          const known = action.key === null ? null : actionOf(action.key);
+          if (kind === undefined || action.key === null) continue;
+          acts.push({
+            ...base,
+            id: `${id} action ${String(index)}`,
+            key: action.key,
+            kind,
+            label: known?.label ?? action.name,
+            place: known?.place ?? one.place,
+            when: entry,
+            later,
+            record: null,
+          });
+        }
+      }
+    };
+    acts.push({ ...base, id: 'enter', key, kind: 'submit', label, place, when: entry });
+    moment('submit', null);
+    for (const step of steps) {
+      acts.push({
+        ...base,
+        id: `step ${step.name}`,
+        key: keyOf('ApprovalProcess', key.slice(key.indexOf(':') + 1), step.name) ?? key,
+        kind: 'approve',
+        label: step.label ?? step.name,
+        place: step.place,
+        when: all([entry, step.condition]),
+        later: true,
+        approvers: step.approvers.flatMap((one) => one.name ?? []),
+        users: step.approvers.filter(({ type }) => type === 'user').length,
+      });
+      moment('approve', step.name);
+      moment('reject', step.name);
+    }
+    moment('approve', null);
+    moment('reject', null);
+    moment('recall', null);
+    return { key, label: label ?? name, place, object, listener: null, acts, ...alone(key) };
+  }
+}
+
+/** An effect of a flow that is called, with what the caller gives in place of its variables. */
+function handedOn(
+  effect: Effect,
+  handed: Handed,
+  record: Hands | null,
+  { when, later }: Pick<Act, 'when' | 'later'>,
+): Effect {
+  const ofTrigger = record === 'record';
+  return {
+    ...effect,
+    fields: effect.fields.map((one) => ({ ...one, values: one.values.flatMap((value) => handed.values(value)) })),
+    ofTrigger,
+    when,
+    later: effect.later || later,
+    before: new Map([...(ofTrigger ? knownWhere(when) : []), ...effect.before]),
+  };
+}
+
+/** Whether a flow can come to an act after another one of the same run. */
+export function comesAfter({ flows }: Piece, first: Act, second: Act): boolean {
+  const same = first.position.findIndex((name, index) => name !== second.position[index]);
+  const [from, to] = [first.position[same], second.position[same]];
+  const flow = flows.get(first.position.slice(0, Math.max(0, same)).join('>'));
+  if (from === undefined || to === undefined || flow === undefined) return false;
+  const ways = new Map(flow.steps.map(({ name, ways: out }) => [foldName(name), out]));
+  const seen = new Set<string>();
+  const waiting = [from];
+  for (let name = waiting.pop(); name !== undefined; name = waiting.pop()) {
+    for (const { to: next } of ways.get(name) ?? []) {
+      if (next === to) return true;
+      if (next === null || seen.has(next)) continue;
+      seen.add(next);
+      waiting.push(next);
+    }
+  }
+  return false;
+}

@@ -45,6 +45,10 @@ export interface FieldFacts {
    * does not reach a record on every way. `null` where that is not known.
    */
   readonly unset: Known | null;
+  /** The objects whose records it names, where it is a lookup or a master-detail field. */
+  readonly leadsTo: readonly ComponentKey[];
+  /** Whether its record is a detail of the one it names, which a master-detail field says. */
+  readonly isDetail: boolean;
   /** The file of the field. `null` for a standard field without one. */
   readonly place: Place | null;
 }
@@ -383,6 +387,8 @@ export class Objects {
         : allowed.map((name) => ({ name, label: null, active: true, isDefault: false, closed: false })));
     const name = file === undefined ? (described?.name ?? folded) : file.component.name.split('.').slice(1).join('.');
     const computed = file?.read.computed === true;
+    const named = file?.component.attrs['referenceTo'] ?? described?.referenceTo;
+    const leadsTo = Array.isArray(named) ? named.flatMap((one) => keyOf('CustomObject', String(one)) ?? []) : [];
     return {
       key,
       object,
@@ -393,8 +399,40 @@ export class Objects {
       tracked: file?.read.tracked === true && !this.#noHistory.has(object),
       computed,
       unset: file === undefined || computed ? null : unsetValue(file.read, kind, values),
+      leadsTo,
+      isDetail: type === 'masterdetail',
       place: file?.component.path == null ? null : { component: key, path: file.component.path, line: 1 },
     };
+  }
+
+  /** The name of an object as its file, the org or the engine writes it. Without any of them it is the folded one. */
+  nameOf(object: ComponentKey): string {
+    const folded = nameIn(object);
+    const name = this.objects.get(object)?.name ?? '';
+    return name === '' ? (this.#described.get(folded)?.name ?? folded) : name;
+  }
+
+  /**
+   * The field at the end of a path from an object, such as `Account__r.Tier__c`, and the object it is of. The record type
+   * is a field of the object itself. `null` where nothing says where the path leads.
+   */
+  at(object: ComponentKey, path: string): { readonly object: ComponentKey; readonly field: ComponentKey } | null {
+    const dot = path.indexOf('.');
+    if (dot === -1 || isRecordType(path)) {
+      const field = fieldOf(object, path);
+      return field === null ? null : { object, field };
+    }
+    const relationship = path.slice(0, dot);
+    const lookup = /__r$/i.test(relationship)
+      ? relationship.replace(/__r$/i, '__c')
+      : this.#described
+          .get(nameIn(object))
+          ?.fields.find(
+            (one) => one.relationshipName !== null && foldName(one.relationshipName) === foldName(relationship),
+          )?.name;
+    const key = lookup === undefined ? null : fieldOf(object, lookup);
+    const [parent, more] = key === null ? [] : this.field(key).leadsTo;
+    return parent === undefined || more !== undefined ? null : this.at(parent, path.slice(dot + 1));
   }
 
   /** Whether two texts are the same value of a field. `null`: not known. */

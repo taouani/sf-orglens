@@ -47,7 +47,7 @@ interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line'> {
   readonly fills: readonly ComponentKey[];
 }
 
-interface FlowRule {
+export interface FlowRule {
   readonly name: string | null;
   readonly label: string | null;
   readonly condition: Condition;
@@ -55,20 +55,46 @@ interface FlowRule {
   readonly to: string | null;
 }
 
+/** One filter of a lookup: the field of the rows, and every value it can be compared with. */
+export interface LookupTest {
+  /** The field as the file writes it, which can be a path through a relationship. */
+  readonly field: string;
+  readonly operator: string | null;
+  readonly values: readonly Value[];
+}
+
 /** How a step finds records. */
-interface FlowLookup {
+export interface FlowLookup {
   readonly object: ComponentKey | null;
   /** Its filters. The fields of the rows it looks for are the values of the kind `field` and `row`. */
   readonly filters: Condition;
+  /** The same filters one by one, also those that `filters` leaves open since they compare with one of several values. */
+  readonly tests: readonly LookupTest[];
+  /** Whether a row has to meet every one of `tests`. */
+  readonly allOf: boolean;
   readonly sort: readonly { readonly field: string; readonly descending: boolean }[];
   readonly firstOnly: boolean;
 }
+
+/** What an action, a subflow or Apex is handed under a name. */
+export interface FlowInputValue {
+  readonly name: string;
+  readonly values: readonly Value[];
+  /** The record that is handed over, as a whole or by its id. `null` for anything else. */
+  readonly hands: Hands | null;
+}
+
+/**
+ * A record that a flow holds: the one that set it off, a row of the step with the folded name `rows`, or the record that
+ * the step with the folded name `created` creates.
+ */
+export type Hands = 'record' | { readonly rows: string } | { readonly created: string };
 
 interface FlowAction {
   /** The type of the action, such as `emailAlert`, `submit`, `apex` or `flow`. */
   readonly type: string | null;
   readonly name: string | null;
-  readonly inputs: readonly { readonly name: string; readonly values: readonly Value[] }[];
+  readonly inputs: readonly FlowInputValue[];
 }
 
 /** Something the step starts or names, as the snapshot stores it. */
@@ -80,7 +106,7 @@ interface Target {
 }
 
 /** A step of a stage of an orchestration, which runs a flow or an action. */
-interface FlowStageStep {
+export interface FlowStageStep {
   readonly name: string | null;
   readonly label: string | null;
   readonly action: FlowAction;
@@ -106,6 +132,13 @@ export interface FlowStep {
   /** The outcomes of a decision, in their order, and the events of a wait. */
   readonly rules: readonly FlowRule[];
   readonly lookup: FlowLookup | null;
+  /** The folded name of the lookup whose rows it is or goes through, as a loop does. */
+  readonly rowsOf: string | null;
+  /**
+   * The folded name of the variable with the record that it writes or submits, or with the id of that record, and which
+   * record the flow says that is. `null` where the step asks for its records in another way.
+   */
+  readonly record: { readonly name: string; readonly is: Hands | null } | null;
   readonly action: FlowAction | null;
   readonly asks: readonly ScreenField[];
   readonly stageSteps: readonly FlowStageStep[];
@@ -151,6 +184,8 @@ export interface FlowFacts {
   readonly steps: readonly FlowStep[];
   readonly effects: readonly Effect[];
   readonly submits: readonly Submit[];
+  /** The folded names of the variables that a caller can fill and no step changes. */
+  readonly inputs: readonly string[];
   /** Whether the file shows nothing of what the flow does, as that of a flow of a managed package. */
   readonly hidden: boolean;
   readonly notRead: readonly NotRead[];
@@ -329,12 +364,33 @@ class Walk {
     const id = idAskedFor(step.filters);
     if (id === null) return NO_TARGET;
     const [head, field] = splitName(id);
-    if (foldName(field) === 'id') return of(head);
-    // Two steps that ask for the record with the id in one variable mean the same record.
+    return foldName(field) === 'id' ? of(head) : { ofTrigger: false, rows: this.rowsWithId(id) };
+  }
+
+  /** The lookup that asks for the record with the id in a variable. Two steps that ask for one id mean the same record. */
+  rowsWithId(id: string): ReturnType<Walk['rowsOf']> {
     const like = this.#file.steps.find(
       ({ group, filters }) => group === 'recordLookups' && foldName(idAskedFor(filters) ?? '') === foldName(id),
     );
-    return like === undefined || this.#set.has(foldName(id)) ? NO_TARGET : of(like.name);
+    return like === undefined || this.#set.has(foldName(id)) ? null : this.rowsOf(like.name);
+  }
+
+  /** The variables that a caller can fill and no step changes. */
+  inputs(): string[] {
+    return this.#file.variables.flatMap(({ name, input }) =>
+      input && !this.#set.has(foldName(name)) ? [foldName(name)] : [],
+    );
+  }
+
+  /** The record that a name stands for, or the id in it. */
+  handed(name: string): Hands | null {
+    const [head, path] = splitName(name);
+    if (path !== '' && foldName(path) !== 'id') return null;
+    if (this.isRecord(head)) return 'record';
+    const rows = this.rowsOf(head) ?? (path === '' ? this.rowsWithId(name) : null);
+    if (rows !== null) return { rows: rows.name };
+    const create = this.createOf(head);
+    return create === null ? null : { created: foldName(create.name) };
   }
 
   /** The step that creates the record a name stands for: by the record, by its id, or by the name of the step. */
@@ -684,6 +740,8 @@ const WRITES: Readonly<Record<string, readonly RecordEvent[]>> = {
   recordDeletes: ['delete'],
 };
 
+const foldNameOf = (name: string | undefined): string | null => (name === undefined ? null : foldName(name));
+
 const isLookup = ({ toType, attrs }: Reference): boolean => toType === 'CustomObject' && attrs?.['op'] === 'lookup';
 
 /** Reads a flow. */
@@ -849,7 +907,8 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     };
     const id = given('objectId');
     const [head] = splitName(id?.is === 'reference' ? id.text : '');
-    const target = { ofTrigger: walk.isRecord(head), rows: walk.rowsOf(head) };
+    const rows = walk.rowsOf(head) ?? (id?.is === 'reference' ? walk.rowsWithId(id.text) : null);
+    const target = { ofTrigger: walk.isRecord(head), rows };
     const create = walk.createOf(head);
     let object = target.ofTrigger ? (sets?.to ?? null) : null;
     let before = knownOf(target, null, when, state, line);
@@ -879,8 +938,26 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
   const actionOf = (action: FileAction, held: Held): FlowAction => ({
     type: action.type,
     name: action.name,
-    inputs: action.inputs.map((one) => ({ name: one.name, values: walk.resolve(one.value, held) })),
+    inputs: action.inputs.map(({ name: input, value }) => ({
+      name: input,
+      values: walk.resolve(value, held),
+      hands: value.is === 'reference' ? walk.handed(value.text) : null,
+    })),
   });
+  /** The variable with the record a step works on. */
+  const recordOf = (step: FileStep): FlowStep['record'] => {
+    const submitted = step.action?.inputs.find((one) => foldName(one.name) === 'objectid')?.value;
+    const id =
+      submitted === undefined ? idAskedFor(step.filters) : submitted.is === 'reference' ? submitted.text : null;
+    const named = step.record ?? (step.group in WRITES || submitted !== undefined ? id : null);
+    return named === null ? null : { name: foldName(splitName(named)[0]), is: walk.handed(named) };
+  };
+  const testsOf = ({ of }: Tests, held: Held): LookupTest[] =>
+    of.flatMap((one) =>
+      'of' in one
+        ? testsOf(one, held)
+        : [{ field: one.left, operator: one.operator, values: walk.resolve(one.right, held) }],
+    );
 
   const whens = new Map<FileStep, Condition>();
   const steps = file.steps
@@ -918,10 +995,14 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
             ? {
                 object: storedOf(step.name).find(isLookup)?.to ?? null,
                 filters: walk.conditionOf(step.filters, held, step.line, ofRow),
+                tests: testsOf(step.filters, held),
+                allOf: (step.filters.logic ?? 'and').toLowerCase() === 'and',
                 sort: step.sort,
                 firstOnly: step.firstOnly,
               }
             : null,
+        rowsOf: foldNameOf(walk.rowsOf(step.name)?.of.name),
+        record: recordOf(step),
         action: step.action === null ? null : actionOf(step.action, held),
         asks: step.asks,
         stageSteps: step.stageSteps.map((one) => ({
@@ -1001,6 +1082,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     })),
     effects,
     submits,
+    inputs: walk.inputs(),
     hidden: file.hidden,
     // The conditions of a step are read more than once, and what is not read of them counts once.
     notRead: [

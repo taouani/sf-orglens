@@ -31,7 +31,7 @@ export interface Link {
 }
 
 /** One name for a field, whichever way a record type is named. */
-const canonical = (path: string): string => (isRecordType(path) ? 'recordtype.developername' : foldName(path));
+export const canonical = (path: string): string => (isRecordType(path) ? 'recordtype.developername' : foldName(path));
 
 /** The ways the values of an effect can fall out, up to this many. Beyond it, a field with several is not known. */
 const MOST_WAYS = 64;
@@ -132,6 +132,36 @@ function meets(effect: Effect, condition: Condition, events: readonly RecordEven
   return anyWay(
     events.flatMap((event) => all.map((way) => decide(condition, stateAfter(effect, event, way, objects)))),
   );
+}
+
+/** The single tests of a condition. */
+const testsIn = (condition: Condition): Condition[] =>
+  condition.is === 'all' || condition.is === 'any'
+    ? condition.of.flatMap(testsIn)
+    : condition.is === 'not' || condition.is === 'came'
+      ? testsIn(condition.of)
+      : [condition];
+
+/**
+ * Whether an effect meets an open condition only by the way: the condition asks for a field that the effect does not set
+ * and of which nothing is known, and nothing that the effect sets decides any part of it. An update of the due date says
+ * nothing of a flow that asks for the status. The record met the condition before it, or did not, and a chain through
+ * such a link would lead from every update of an object to all of its automation.
+ */
+export function isByTheWay(effect: Effect, condition: Condition, objects: Objects): boolean {
+  // Of a new record it is known what it starts with, and that nothing ran before.
+  if (effect.events.some((event) => event !== 'update')) return false;
+  const set = new Set(effect.fields.map(({ path }) => canonical(path)));
+  let asksForMore = false;
+  for (const one of testsIn(condition)) {
+    const tested = testedPaths(one).map(canonical);
+    if (tested.length === 0) continue;
+    const isKnown = meets(effect, one, effect.events, objects).holds !== null;
+    if (tested.some((path) => set.has(path))) {
+      if (isKnown) return false;
+    } else if (!isKnown) asksForMore = true;
+  }
+  return asksForMore;
 }
 
 /** Where a flow stands among those of its moment. One without an order runs between 1000 and 1001. */
@@ -241,4 +271,51 @@ export function linkOfUser(effect: Effect, process: ApprovalFacts, objects: Obje
     objects,
   );
   return holds === false ? null : { tier: weakest(effect.tier, 'probable'), open };
+}
+
+/**
+ * What the fields at some paths can hold in the record an effect leaves behind, by `canonical` path. A field of which
+ * that is not known is left out.
+ */
+export function leftBy(effect: Effect, paths: Iterable<string>, objects: Objects): Map<string, Known> {
+  const left = new Map<string, Known>();
+  for (const path of paths) {
+    const name = canonical(path);
+    const all = ways(effect.fields.filter((one) => canonical(one.path) === name));
+    const held = effect.events
+      .filter((event) => event !== 'delete')
+      .flatMap((event) => all.map((way) => stateAfter(effect, event, way, objects).now(path)));
+    const known = held.flatMap((one) => one ?? []);
+    if (held.length > 0 && !held.includes(null)) left.set(name, [...new Set(known)]);
+  }
+  return left;
+}
+
+/**
+ * The link to something that asks for more than a record holds so far: a field that the chain left empty, such as the
+ * answer of an approver. Somebody fills it in, and what already has a value keeps it. `known` is what the record holds,
+ * from `leftBy`. `null`: no empty field is asked for, or it cannot hold whatever somebody fills in.
+ */
+export function linkByHand(
+  object: ComponentKey,
+  known: ReadonlyMap<string, Known>,
+  condition: Condition,
+  objects: Objects,
+): Link | null {
+  const given = new Map(
+    [...known].flatMap(([path, values]) => {
+      const texts = values.filter((one) => one !== null);
+      return texts.length === 0 ? [] : [[path, texts] as const];
+    }),
+  );
+  const isEmpty = (path: string): boolean => known.has(canonical(path)) && !given.has(canonical(path));
+  if (!testedPaths(condition).some(isEmpty)) return null;
+  const { holds, open } = decide(condition, {
+    created: false,
+    now: (path) => given.get(canonical(path)) ?? null,
+    before: (path) => given.get(canonical(path)) ?? null,
+    changed: (path) => (given.has(canonical(path)) ? false : isEmpty(path) ? true : null),
+    same: (path, one, other) => objects.same(object, path, one, other),
+  });
+  return holds === false ? null : { tier: 'probable', open };
 }

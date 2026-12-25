@@ -17,6 +17,7 @@ import { readFlow, type FlowFacts } from './flows.ts';
 import { linkOf, type Link } from './links.ts';
 import type { Effect, Listener } from './model.ts';
 import { Objects } from './objects.ts';
+import { readPeople, type PeopleFacts } from './people.ts';
 import { stateFieldsOf, type StateField } from './state-fields.ts';
 import { effectsOfRule, readAction, readRule, type ActionFacts, type RuleFacts } from './workflows.ts';
 
@@ -28,7 +29,11 @@ export interface ProjectFacts {
   readonly approvals: ReadonlyMap<ComponentKey, ApprovalFacts>;
   /** The actions that rules and approval processes start: field updates, mails, tasks. */
   readonly actions: ReadonlyMap<ComponentKey, ActionFacts>;
+  /** Apex as the analysis stores it, also where `usesApex` is false: a report counts what it left out. */
   readonly apex: ApexFacts;
+  /** Whether Apex is among the effects, the listeners, the signs of a state field and the unknowns. */
+  readonly usesApex: boolean;
+  readonly people: PeopleFacts;
   readonly objects: Objects;
   readonly exports: Exports;
   /** The effects and the listeners of the automation that is active. */
@@ -68,8 +73,12 @@ const ACTIONS: ReadonlySet<string> = new Set([
 
 const typeOf = (key: ComponentKey): string => key.slice(0, key.indexOf(':'));
 
-/** Reads the facts. `configuration` are the export files of a manifest. */
-export function readFacts(snapshot: StoredSnapshot, configuration: Manifest['configuration'] = []): ProjectFacts {
+/** Reads the facts. `configuration` are the export files of a manifest. With `apex` off, nothing of Apex takes part. */
+export function readFacts(
+  snapshot: StoredSnapshot,
+  configuration: Manifest['configuration'] = [],
+  { apex: usesApex = true }: { readonly apex?: boolean } = {},
+): ProjectFacts {
   const files = new Files(snapshot);
   const byFrom = new Map<ComponentKey, Reference[]>();
   for (const one of snapshot.references) {
@@ -111,7 +120,9 @@ export function readFacts(snapshot: StoredSnapshot, configuration: Manifest['con
     } else if (TYPES_NOT_READ.has(type) && path !== null) files.count('element-not-read', type, key, path);
   }
   const objects = new Objects(snapshot, files);
-  const apex = readApex(snapshot, files);
+  const people = readPeople(snapshot, files);
+  // What nobody follows is not counted as unknown either, so the account of a run without Apex is one of its own.
+  const apex = readApex(snapshot, usesApex ? files : new Files(snapshot));
 
   // A file that does not say whether the flow is active is one of a project that leaves it to the deployment.
   const activeFlows = [...flows.values()].filter(({ active }) => active !== false);
@@ -122,12 +133,12 @@ export function readFacts(snapshot: StoredSnapshot, configuration: Manifest['con
     ...activeFlows.flatMap((one) => one.effects),
     ...activeRules.flatMap((one) => effectsOfRule(one, actionOf)),
     ...activeApprovals.flatMap((one) => effectsOfApproval(one, actionOf)),
-    ...[...apex.members.values()].flatMap((one) => one.effects),
+    ...(usesApex ? [...apex.members.values()].flatMap((one) => one.effects) : []),
   ];
   const listeners = [
     ...activeFlows.flatMap(({ listener }) => listener ?? []),
     ...activeRules.map(({ listener }) => listener),
-    ...apex.triggers.filter(({ active }) => active),
+    ...(usesApex ? apex.triggers.filter(({ active }) => active) : []),
   ];
   for (const { component, object, place } of listeners) {
     // Any change of a record can publish one, if somebody turned that on, and no file here says it.
@@ -154,6 +165,8 @@ export function readFacts(snapshot: StoredSnapshot, configuration: Manifest['con
     approvals,
     actions,
     apex,
+    usesApex,
+    people,
     objects,
     exports: new Exports(configuration, files),
     effects,

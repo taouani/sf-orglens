@@ -57,12 +57,15 @@ export class Checked {
   }
 
   /** A mapping of names to texts, in the order of the file. */
-  texts(value: unknown, path: Path): [string, string][] {
+  texts(value: unknown, path: Path, mayBeEmpty = false): [string, string][] {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       this.problem(path, 'Expected a mapping of names to values.');
       return [];
     }
-    return Object.entries(value).map(([name, one]) => [name, this.text(one, [...path, name])]);
+    return Object.entries(value).map(([name, one]) => [
+      name,
+      mayBeEmpty && one === '' ? '' : this.text(one, [...path, name]),
+    ]);
   }
 
   /** The items of a list, each read by `read`. A value that is left out is a problem of the mapping, not of the list. */

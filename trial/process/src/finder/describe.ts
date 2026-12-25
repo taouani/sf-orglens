@@ -1,0 +1,302 @@
+/**
+ * Writes the processes that were found as a report: each with its starts, steps, branches, outcomes and variants, and
+ * each of those with the places in the files it rests on.
+ */
+import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
+import { conditionText } from '../facts/conditions.ts';
+import type { ProjectFacts } from '../facts/facts.ts';
+import { canonical } from '../facts/links.ts';
+import { fieldOf, keyOf, nameIn, weakest, type FieldWrite, type Place } from '../facts/model.ts';
+import { whoCan } from '../facts/people.ts';
+import { UNKNOWN_KINDS, type ListedProcess, type ProcessReport, type Start } from '../report.ts';
+import type { Piece } from './acts.ts';
+import type { Taken, Walker } from './chain.ts';
+import type { Process, Processes } from './entries.ts';
+import { outcomesOf } from './outcomes.ts';
+import { variantsOf } from './variants.ts';
+
+type Step = ListedProcess['steps'][number];
+type Links = NonNullable<ListedProcess['links']>;
+
+/** The parts of a screen that ask for nothing. */
+const SHOWS_ONLY: ReadonlySet<string> = new Set(['DisplayText', 'Region', 'RegionContainer', 'Section']);
+
+/** The places a process rests on, each once and numbered. */
+class Evidence {
+  readonly places: Place[] = [];
+  readonly #known = new Map<string, number>();
+
+  at(places: readonly Place[]): number[] {
+    return [
+      ...new Set(
+        places.map(({ component, path, line }) => {
+          const name = JSON.stringify([component, path, line]);
+          let index = this.#known.get(name);
+          if (index === undefined) {
+            index = this.places.length;
+            this.#known.set(name, index);
+            this.places.push({ component, path, line });
+          }
+          return index;
+        }),
+      ),
+    ];
+  }
+}
+
+/** The labels of what a report names, by the keys the engine writes. */
+class Labels {
+  readonly #facts: ProjectFacts;
+  readonly #found = new Map<string, string>();
+
+  constructor(facts: ProjectFacts) {
+    this.#facts = facts;
+  }
+
+  add(key: string, label: string | null | undefined): void {
+    if (label != null && label.trim() !== '') this.#found.set(key, label.trim());
+  }
+
+  component(key: ComponentKey): void {
+    const { flows, approvals, actions } = this.#facts;
+    this.add(key, flows.get(key)?.label ?? approvals.get(key)?.label ?? actions.get(key)?.label);
+  }
+
+  object(key: ComponentKey): void {
+    this.add(key, this.#facts.objects.objects.get(key)?.label);
+  }
+
+  field(key: ComponentKey, value: string | null = null): void {
+    const { label, object, values } = this.#facts.objects.field(key);
+    this.object(object);
+    this.add(key, label);
+    const named = value === null ? undefined : values?.find(({ name }) => foldName(name) === foldName(value));
+    if (named !== undefined) this.add(`${key}#value:${foldName(named.name)}`, named.label);
+  }
+
+  /** What selects a variant: a field of the main record, or one with its object in front, with a value. */
+  selecting(main: ComponentKey, name: string, value: string): void {
+    if (canonical(name) === canonical('RecordTypeId')) {
+      const type = this.#facts.objects.typesOf(main).find((one) => foldName(one.name) === foldName(value));
+      if (type !== undefined) this.add(type.key, type.label);
+      return;
+    }
+    const field = name.includes('.') ? keyOf('CustomField', name) : fieldOf(main, name);
+    if (field !== null) this.field(field, value);
+  }
+
+  approver(name: string): void {
+    for (const { key, label } of this.#facts.people.approvers.get(foldName(name)) ?? []) this.add(key, label);
+  }
+
+  all(): Record<string, string> {
+    return Object.fromEntries([...this.#found].sort(([one], [other]) => (one < other ? -1 : 1)));
+  }
+}
+
+export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker): ProcessReport {
+  const labels = new Labels(facts);
+  const listed = new Set<ComponentKey>();
+  const processes = found.processes.map((one) => {
+    for (const { piece, acts } of one.chain.visits)
+      if ([...acts.values()].some(({ aside }) => !aside)) for (const key of piece.runs) listed.add(key);
+    return listedProcess(one, facts, walker, labels);
+  });
+  const active = [...facts.flows.values()].filter((one) => one.active !== false);
+  const triggers = facts.apex.triggers.filter((one) => one.active);
+  const callers = new Set(
+    facts.apex.callers.flatMap(({ from }) => {
+      const key = from.split('#')[0] ?? '';
+      return /^(LightningComponentBundle|AuraDefinitionBundle|ApexPage):/.test(key) ? [key as ComponentKey] : [];
+    }),
+  );
+  const covered = (of: readonly ComponentKey[]) => ({
+    listed: of.filter((key) => listed.has(key)).length,
+    of: of.length,
+  });
+  return {
+    schema: 'process-report/0-trial',
+    finder: 'flows',
+    // No chain leads through Apex yet, whatever the facts hold of it.
+    apex: false,
+    processes,
+    housekeeping: found.housekeeping.map(({ place }) => place),
+    withoutRecord: found.withoutRecord.map(({ place }) => place),
+    labels: labels.all(),
+    coverage: {
+      activeFlows: covered(active.map(({ key }) => key)),
+      triggers: covered(triggers.map(({ component }) => component)),
+      callersOfApex: covered([...callers]),
+    },
+  };
+}
+
+function listedProcess(process: Process, facts: ProjectFacts, walker: Walker, labels: Labels): ListedProcess {
+  const { chain, mainRecord, field } = process;
+  const { objects } = facts;
+  const evidence = new Evidence();
+  const taken = chain.visits.flatMap(({ acts }) => [...acts.values()]);
+  const starts = process.starts.map(({ kind, piece }): Start => {
+    labels.component(piece.key);
+    return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
+  });
+
+  const steps = new Map<string, Step>();
+  for (const one of taken) {
+    const step = stepOf(one, facts, evidence, labels);
+    if (step === null) continue;
+    // A flow that is called twice has its steps once.
+    const key = `${step.key} ${step.kind}`;
+    const before = steps.get(key);
+    steps.set(key, before === undefined ? step : together(before, step));
+  }
+  const branches = new Map(
+    taken.flatMap(({ act, aside }) =>
+      aside
+        ? []
+        : act.rules.map((rule) => {
+            const branch = { key: act.key, when: conditionText(rule.condition), at: evidence.at([act.place]) };
+            return [`${branch.key} ${branch.when}`, branch] as const;
+          }),
+    ),
+  );
+
+  labels.object(mainRecord);
+  if (field !== null) labels.field(field);
+  const outcomes = outcomesOf(process, facts, walker).map(({ field: set, value, tier, places }) => {
+    labels.field(set, value);
+    return {
+      object: objects.nameOf(mainRecord),
+      field: objects.field(set).name,
+      value,
+      checkable: value !== null,
+      tier,
+      at: evidence.at(places),
+    };
+  });
+  const { variants, rowsOf } = variantsOf(process, facts);
+  const links = linksOf(process, rowsOf);
+  return {
+    key: process.key,
+    name: nameOf(process, facts),
+    mainRecord: objects.nameOf(mainRecord),
+    starts,
+    steps: [...steps.values()],
+    branches: [...branches.values()],
+    outcomes,
+    variants: variants.map(({ key, selects, path, from, places }) => {
+      for (const [name, value] of selects) labels.selecting(mainRecord, name, value);
+      for (const one of path) labels.approver(one);
+      return { key, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
+    }),
+    tier: weakest(...links.map(({ tier }) => tier)),
+    evidence: evidence.places,
+    links,
+    unknowns: unknownsOf(process, rowsOf, facts),
+  };
+}
+
+function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFacts): string {
+  const [first] = starts;
+  const isRecordChange = starts.every(({ kind }) => kind === 'record-change' || kind === 'schedule');
+  if (first !== undefined && !isRecordChange) return first.piece.label ?? nameIn(first.piece.key);
+  const object = objects.objects.get(mainRecord)?.label ?? objects.nameOf(mainRecord);
+  if (field === null) return object;
+  const { label, name } = objects.field(field);
+  return `${object}: ${label ?? name}`;
+}
+
+function whoOf(kind: Start['kind'], piece: Piece, { people }: ProjectFacts): Start['who'] {
+  if (kind === 'schedule') return {};
+  if (kind === 'screen-flow' || piece.object === null) return whoCan(people, piece.key);
+  const events = piece.listener?.events ?? ['update'];
+  const allows = events.flatMap((event) =>
+    event === 'create' ? ['create'] : event === 'update' ? ['edit'] : ['delete'],
+  );
+  return whoCan(people, piece.object, allows);
+}
+
+/** The fields that are set, each with every value it can get. `null` stands for one that the source does not write out. */
+function writesOf(object: ComponentKey, fields: readonly FieldWrite[], facts: ProjectFacts, labels: Labels) {
+  return fields.flatMap(({ field, path, values }) => {
+    const texts = values.map((one) => (one.is === 'literal' ? one.text : one.is === 'empty' ? '' : null));
+    const name = path.includes('.') ? path : facts.objects.field(field).name;
+    return [...new Set(texts.length === 0 ? [null] : texts)].map((value) => {
+      if (value !== null) labels.field(field, value);
+      return { field: `${facts.objects.nameOf(object)}.${name}`, value };
+    });
+  });
+}
+
+function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evidence, labels: Labels): Step | null {
+  const { kind, key, label, place, step, effect, approvers, users } = act;
+  if (kind === 'decision' || kind === 'lookup') return null;
+  for (const one of approvers) labels.approver(one);
+  labels.component(key);
+  const asks = kind === 'screen' ? (step?.asks ?? []).filter(({ type }) => !SHOWS_ONLY.has(type ?? '')) : [];
+  const writes = effect?.object == null ? [] : writesOf(effect.object, effect.fields, facts, labels);
+  return {
+    key,
+    kind,
+    ...(label === null || label.trim() === '' ? {} : { label: label.trim() }),
+    ...(asks.length === 0
+      ? {}
+      : {
+          fields: asks.map(({ name, label: asked, required, fills: [fills] }) => {
+            const field = fills === undefined ? null : facts.objects.field(fills);
+            return {
+              field: field === null ? name : `${facts.objects.nameOf(field.object)}.${field.name}`,
+              ...(asked === null || asked.trim() === '' ? {} : { label: asked.trim() }),
+              ...(required ? { required } : {}),
+            };
+          }),
+        }),
+    ...(writes.length === 0 ? {} : { writes }),
+    ...(approvers.length === 0 ? {} : { approvers }),
+    ...(users === 0 ? {} : { users }),
+    tier: aside ? weakest(tier, 'probable') : tier,
+    at: evidence.at([place]),
+  };
+}
+
+/** One step that stands in a chain twice, as that of a flow with two callers. */
+function together(one: Step, other: Step): Step {
+  const writes = new Map([...(one.writes ?? []), ...(other.writes ?? [])].map((each) => [JSON.stringify(each), each]));
+  return {
+    ...one,
+    ...(writes.size === 0 ? {} : { writes: [...writes.values()] }),
+    tier: weakest(one.tier, other.tier) === one.tier ? other.tier : one.tier,
+  };
+}
+
+function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
+  const all: { kind: Links[number]['kind']; tier: ConfidenceTier }[] = [
+    ...chain.links,
+    ...chain.visits.flatMap(({ piece }) => piece.calls.map(({ tier }) => ({ kind: 'flow-to-flow' as const, tier }))),
+    ...rowsOf.map(() => ({ kind: 'configuration-rows' as const, tier: 'confirmed' as const })),
+  ];
+  const kinds = [...new Set(all.map(({ kind }) => kind))].sort();
+  return kinds.flatMap((kind) =>
+    CONFIDENCE_TIERS.flatMap((tier) => {
+      const count = all.filter((one) => one.kind === kind && one.tier === tier).length;
+      return count === 0 ? [] : [{ kind, tier, count }];
+    }),
+  );
+}
+
+/** What was not read of the files that a process rests on. */
+function unknownsOf({ chain }: Process, rowsOf: readonly ComponentKey[], { unknowns }: ProjectFacts) {
+  const parts = new Set<string>([
+    ...chain.visits.flatMap(({ piece, acts }) => [
+      ...piece.runs,
+      ...[...acts.values()].map(({ act }) => act.key.split('#')[0] ?? ''),
+    ]),
+    ...rowsOf,
+  ]);
+  const own = unknowns.filter(({ place }) => parts.has(place.component.split('#')[0] ?? ''));
+  return UNKNOWN_KINDS.flatMap((kind) => {
+    const count = own.filter((one) => one.kind === kind).length;
+    return count === 0 ? [] : [{ kind, count }];
+  });
+}

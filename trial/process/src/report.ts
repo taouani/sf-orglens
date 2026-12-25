@@ -1,7 +1,8 @@
 /**
  * The process report (`process-report/0-trial`): its types, and the reader that checks one. Both finders write it, and
  * the scorer reads nothing else of a run. The section "The process report" of docs/plans/process-trial.md has the
- * format. Three parts are added to it here and may be left out, `labels`, `coverage` and `links`: the README says why.
+ * format. Four parts are added to it here and may be left out, `labels`, `coverage`, `links` and `withoutRecord`: the
+ * README says why.
  */
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../packages/engine/src/core/references.ts';
 import { checkedJson, type Checked } from './checked.ts';
@@ -131,6 +132,8 @@ export interface ProcessReport {
   readonly apex: boolean;
   readonly processes: readonly ListedProcess[];
   readonly housekeeping: readonly Place[];
+  /** Starts that are no process, since nothing that is read of them says which record they are about. */
+  readonly withoutRecord?: readonly Place[];
   /** The labels of the components, objects, fields and values the report names, by `labelKey`. */
   readonly labels?: Readonly<Record<string, string>>;
   readonly coverage?: Coverage;
@@ -168,7 +171,8 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
   const tier = (value: unknown, place: readonly (string | number)[]): ConfidenceTier =>
     file.oneOf(value, [...place, 'tier'], CONFIDENCE_TIERS);
   const valueOrNull = (value: unknown, place: readonly (string | number)[]): string | null =>
-    value === null ? null : file.text(value, place);
+    // An empty text empties the field.
+    value === null || value === '' ? value : file.text(value, place);
   return {
     key: file.text(entry['key'], [...path, 'key']),
     name: file.text(entry['name'], [...path, 'name']),
@@ -261,7 +265,8 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       const variant = file.fields(one, place, ['key', 'selects', 'path', 'from', 'at']);
       return {
         key: file.text(variant['key'], [...place, 'key']),
-        selects: Object.fromEntries(file.texts(variant['selects'] ?? {}, [...place, 'selects'])),
+        // A row that leaves a filter empty holds for every value of it.
+        selects: Object.fromEntries(file.texts(variant['selects'] ?? {}, [...place, 'selects'], true)),
         path: file.list(variant['path'], [...place, 'path'], (role, where) => file.text(role, where)),
         from: file.text(variant['from'], [...place, 'from']),
         at: at(variant['at'], place),
@@ -306,7 +311,7 @@ export function readReport(name: string, text: string): ProcessReport {
     file.value,
     [],
     ['schema', 'finder', 'apex', 'processes', 'housekeeping'],
-    ['labels', 'coverage'],
+    ['labels', 'coverage', 'withoutRecord'],
   );
   const covered = (value: unknown, path: At0): Covered => {
     const one = file.fields(value, path, ['listed', 'of']);
@@ -324,6 +329,11 @@ export function readReport(name: string, text: string): ProcessReport {
       return process;
     }),
     housekeeping: file.list(root['housekeeping'], ['housekeeping'], (one, path) => readPlace(file, one, path)),
+    ...(root['withoutRecord'] === undefined
+      ? {}
+      : {
+          withoutRecord: file.list(root['withoutRecord'], ['withoutRecord'], (one, path) => readPlace(file, one, path)),
+        }),
     ...(root['labels'] === undefined ? {} : { labels: Object.fromEntries(file.texts(root['labels'], ['labels'])) }),
     ...(root['coverage'] === undefined
       ? {}
