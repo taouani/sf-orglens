@@ -78,7 +78,10 @@ describe('the waiver project', () => {
       'ask_for_a_waiver#element:lodge_the_waiver -> waiver_moves_on',
     ]);
     // What the flow writes itself does not set it off again: the condition of its start says so.
-    expect(linksBy(waiver, 'flow', 'probable')).toEqual([]);
+    // The trigger on a waiver hears every new one, and what it does then is in its code.
+    expect(linksBy(waiver, 'flow', 'probable')).toEqual([
+      'ask_for_a_waiver#element:lodge_the_waiver -> waiver_has_arrived',
+    ]);
   });
 
   it('finds the next approver by the rule of the waiver and the order of its steps', () => {
@@ -110,7 +113,8 @@ describe('the waiver project', () => {
     const lodge = effectOf(waiver, 'ApexClass:lodgeadisputecontroller#method:lodge()');
     expect(linkOfUser(lodge, desk, waiver.objects)).toEqual({
       tier: 'probable',
-      open: ['$Record.Dispute_Status__c equals Lodged'],
+      // The status that the controller writes is read at the place of the write.
+      open: [],
     });
     expect(waiver.apex.callers.map(({ from, to }) => [from, to])).toEqual([
       ['ApexPage:lodge_a_dispute', 'ApexClass:lodgeadisputecontroller'],
@@ -175,8 +179,8 @@ describe('the waiver project', () => {
     ]);
   });
 
-  it('is read whole, but for one value that Apex writes', () => {
-    expect(counts(waiver)).toEqual({ 'apex-value-no-literal Apex.writes': 1 });
+  it('is read whole, but for the condition in the class of its trigger', () => {
+    expect(counts(waiver)).toEqual({ 'apex-condition-not-read ApexTrigger': 1 });
   });
 });
 
@@ -219,15 +223,17 @@ describe('the billing project', () => {
     expect([paid.tier, paid.fields.map(({ path, values }) => [path, values])]).toEqual([
       'probable',
       [
-        ['Status__c', []],
-        ['Paid_Date__c', []],
+        ['Status__c', [{ is: 'literal', text: 'Paid' }]],
+        ['Paid_Date__c', [{ is: 'not-known', text: 'today' }]],
       ],
     ]);
   });
 
-  it('has one state field so far, since only Apex moves the status', () => {
+  it('has three state fields, two of them since Apex moves the status with values it writes out', () => {
     expect([...billing.stateFields.values()].map(({ field, written }) => [field.name, written])).toEqual([
+      ['Status__c', ['Void', 'Paid', 'Draft']],
       ['Sub_Status__c', ['Awaiting Approval', 'Reminder Sent']],
+      ['Status__c', ['Billed', 'Open']],
     ]);
   });
 
@@ -237,7 +243,8 @@ describe('the billing project', () => {
       'element-not-read analysis:PATH_NOT_FOLLOWED': 8,
       'element-not-read screens.fields.validationRule': 1,
       'apex-condition-not-read ApexTrigger': 3,
-      'apex-value-no-literal Apex.writes': 27,
+      'apex-value-no-literal Apex.writes': 19,
+      'element-not-read Apex.Type.forName': 2,
     });
     for (const { place } of [...waiver.unknowns, ...billing.unknowns]) {
       expect(place).toMatchObject({ path: expect.stringMatching(/^force-app\//) as unknown });
