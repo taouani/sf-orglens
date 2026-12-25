@@ -1,0 +1,8 @@
+CustomLabels:customlabels (CustomLabels), in snapshot #1 of "fixture".
+File: force-app/main/default/labels/CustomLabels.labels-meta.xml:2
+
+1 label:
+LINE  NAME            LANGUAGE  PROTECTED  SHORT DESCRIPTION  VALUE
+3     Overdue_Notice  en_US     no         Overdue Notice     Overdue
+
+What refers to it is shown by: orglens impact CustomLabels:CustomLabels --source fixture --snapshot 1

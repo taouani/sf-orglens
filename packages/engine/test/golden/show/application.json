@@ -1,0 +1,83 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomApplication:billing",
+    "type": "CustomApplication",
+    "name": "Billing",
+    "file": "force-app/main/default/applications/Billing.app-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomApplication:billing",
+      "name": "Billing",
+      "file": "force-app/main/default/applications/Billing.app-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/applications/Billing.app-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Billing",
+        "description": "Invoices and their lines.",
+        "navType": "Standard",
+        "uiType": "Lightning",
+        "formFactors": [
+          "Large"
+        ],
+        "tabs": [
+          "Invoice__c"
+        ],
+        "subscriberTabs": [],
+        "defaultLandingTab": null,
+        "utilityBar": null,
+        "logo": null,
+        "brand": null,
+        "setupExperience": null,
+        "isServiceCloudConsole": null
+      },
+      "sections": [
+        {
+          "name": "actionOverrides",
+          "items": [
+            {
+              "key": null,
+              "name": "View",
+              "line": 3,
+              "attributes": {
+                "pageOrSobjectType": "Invoice__c",
+                "formFactor": "Large",
+                "type": "Flexipage",
+                "content": "Invoice_Record_Page",
+                "skipRecordTypeSelect": false,
+                "comment": null
+              }
+            }
+          ]
+        },
+        {
+          "name": "profileActionOverrides",
+          "items": []
+        },
+        {
+          "name": "mappings",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

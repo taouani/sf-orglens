@@ -62,6 +62,24 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['the workflow rules of an object', 'Workflow:Invoice__c', 'workflow'],
   ['a rule in the file of the workflow rules of its object', 'Invoice__c.Remind_When_Sent', 'workflow-rule'],
   ['a Lightning web component', 'invoiceBadge', 'lightning'],
+  ['a Lightning web component with a template and code', 'LightningComponentBundle:invoiceSummary', 'lightning-code'],
+  ['an Aura component', 'AuraDefinitionBundle:invoicePanel', 'aura'],
+  ['a Visualforce page', 'ApexPage:InvoiceDetail', 'page'],
+  ['a Visualforce component', 'ApexComponent:InvoiceLinesTable', 'visualforce-component'],
+  ['a profile', 'Profile:Billing_Clerk', 'profile'],
+  ['a permission set', 'PermissionSet:Invoice_Manager', 'permission-set'],
+  ['a muting permission set', 'MutingPermissionSet:Invoice_No_Create', 'muting-permission-set'],
+  ['a permission set group', 'PermissionSetGroup:Billing_Team', 'permission-set-group'],
+  ['a page layout', 'Layout:Invoice__c-Invoice Layout', 'layout'],
+  ['an email template whose body is Visualforce', 'EmailTemplate:Billing/Invoice_Lines_Summary', 'email-template'],
+  ['a report type', 'ReportType:Invoices_with_Lines', 'report-type'],
+  ['a quick action', 'QuickAction:Invoice__c.New_Line', 'quick-action'],
+  ['an application', 'CustomApplication:Billing', 'application'],
+  ['a named credential', 'NamedCredential:Billing_Gateway', 'named-credential'],
+  ['an external credential', 'ExternalCredential:Billing_Gateway_Auth', 'external-credential'],
+  ['the file of all labels', 'CustomLabels:CustomLabels', 'labels'],
+  ['a global value set', 'GlobalValueSet:Billing_Region', 'value-set'],
+  ['a custom permission', 'CustomPermission:Approve_Large_Invoices', 'custom-permission'],
 ];
 
 /** The characters XML writes as entities. */
@@ -81,14 +99,39 @@ const pairs = (name: string, value: JsonValue): string[] => {
   return value === null ? [] : [`${name}=${String(value)}`];
 };
 
+/** The elements that name an entry of a section, in the files of the project. */
+const NAMES_AN_ENTRY: ReadonlySet<string> = new Set([
+  'actionName',
+  'apexClass',
+  'apexPage',
+  'application',
+  'field',
+  'flow',
+  'fullName',
+  'label',
+  'layout',
+  'masterLabel',
+  'name',
+  'object',
+  'page',
+  'parameterName',
+  'picklist',
+  'recordType',
+  'relatedList',
+  'relationship',
+  'tab',
+  'valueName',
+]);
+
 /**
  * What a file says in an element that an answer has under another name: the name of an entry, what controls the value of
- * a picklist, of a record type the values of a picklist with those that are chosen at first, and where an element of a
- * flow leads.
+ * a picklist, of a record type the values of a picklist with those that are chosen at first, where an element of a
+ * flow leads, and where a Lightning web component can be used.
  */
 const saidAs = (element: string, value: string): string[] => [
   `${element}=${value}`,
-  ...(['field', 'fullName', 'name', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
+  ...(NAMES_AN_ENTRY.has(element) ? [`an entry=${value}`] : []),
+  ...(element === 'target' ? [`targets=${value}`] : []),
   ...(element === 'controllingFieldValue' ? [`controlledBy=${value}`] : []),
   ...(element === 'targetReference' ? [`to=${value}`] : []),
   ...(element === 'defaultConnectorLabel' ? [`label=${value}`] : []),
@@ -156,6 +199,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         components.push(...rows.map((row) => String(row['key'])));
       });
       const isPart = (key: string): boolean => {
+        // A custom label stands in the file of the labels, whose key is not built from its own.
+        if (key.startsWith('CustomLabel:')) return true;
         const parent = parentKey(key as ComponentKey);
         return (
           parent !== undefined &&

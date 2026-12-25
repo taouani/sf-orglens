@@ -251,7 +251,7 @@ describe('what the text knows of the Metadata API', () => {
 describe('the tables of flows and workflow rules', () => {
   const item = (attributes: ShownAttributes): ShownItem => ({ key: null, name: 'Kiosk', line: 1, attributes });
   const cell = (columns: readonly Column[] | undefined, header: string, attributes: ShownAttributes): string =>
-    columns?.find((column) => column.header === header)?.cell(item(attributes)) ?? '?';
+    columns?.find((column) => column.header === header)?.cell(item(attributes), '') ?? '?';
   const details = (attributes: ShownAttributes): string => cell(FLOW_COLUMNS['flowElements'], 'DETAILS', attributes);
 
   it('say each way out of an element', () => {
@@ -297,6 +297,30 @@ describe('the tables of flows and workflow rules', () => {
     expect(next(way('outcome', 'Crate', 'Is\n  Open'), way('otherwise', null))).toBe(
       'Is Open -> Crate\notherwise (ends)',
     );
+    // A way whose target the file names in a form that is not understood does not end: it says what the file writes.
+    const odd = { ...way('next', null), targetReference: { kind: 'odd', '(text)': 'Crate' } };
+    expect(next(odd)).toBe('-> ? (targetReference [kind odd, (text) Crate])');
+    expect(next({ ...way('otherwise', null, 'Else'), targetReference: ['Crate', 'Shelf'] })).toBe(
+      'otherwise (Else) -> ? (targetReference Crate, Shelf)',
+    );
+    // The answer about the element alone says the target once, and the rest of the way behind it.
+    expect(waysText([{ ...odd, isGoTo: true }], true)).toBe(
+      '-> ? (targetReference [kind odd, (text) Crate]) (isGoTo yes)',
+    );
+    expect(waysText([odd], true)).toBe('-> ? (targetReference [kind odd, (text) Crate])');
+    // The tag of a connector can write such a name where the way leads somewhere. That is one more thing the file says
+    // of the way, and the answer about the element alone has it behind where the way leads, with the rest.
+    const twice = { ...way('next', 'Crate'), targetReference: 'Shelf' };
+    expect(next(twice)).toBe('-> Crate');
+    expect(waysText([twice], true)).toBe('-> Crate (targetReference Shelf)');
+    expect(waysText([{ ...twice, isGoTo: true }], true)).toBe('-> Crate (targetReference Shelf, isGoTo yes)');
+    // A way whose file names an empty target, or says that it has none, ends, and leads to no element with no name.
+    for (const nothing of ['', null]) {
+      const empty = { ...way('next', null), targetReference: nothing };
+      expect(next(empty), String(nothing)).toBe('(ends)');
+      expect(waysText([empty], true), String(nothing)).toBe('(ends)');
+      expect(waysText([{ ...empty, isGoTo: true }], true), String(nothing)).toBe('(ends) (isGoTo yes)');
+    }
   });
 
   it('say on the line of an outcome or an event when it is taken', () => {

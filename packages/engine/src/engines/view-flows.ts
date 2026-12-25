@@ -11,14 +11,15 @@ import { FLOW_START, holdsNoContent, KINDS, NO_ELEMENTS } from '../extraction/fl
 import { textOf } from '../extraction/values.ts';
 import { childOf, type XmlElement } from '../extraction/xml.ts';
 import { attributesBy, flag, group, number, text, written, type AttributeTable } from './view-table.ts';
-import type {
-  ComponentToShow,
-  ComponentView,
-  Facts,
-  NotShown,
-  ShownAttributes,
-  ShownItem,
-  SnapshotContents,
+import {
+  saidAsText,
+  type ComponentToShow,
+  type ComponentView,
+  type Facts,
+  type NotShown,
+  type ShownAttributes,
+  type ShownItem,
+  type SnapshotContents,
 } from './view.ts';
 
 /**
@@ -206,14 +207,18 @@ function waysOf(element: XmlElement): Way[] {
   return all.sort((one, other) => place(one) - place(other));
 }
 
+/**
+ * Where a way leads, as the answer gives it under `to`: the order of the elements and what is reached follow a way only
+ * where the file names its target in the form that is understood.
+ */
 const targetOf = ({ connector }: Way): string | null =>
-  connector === null ? null : textOf(childOf(connector, 'targetReference'));
+  connector === null ? null : saidAsText(connector, 'targetReference');
 
 /** The elements and the resources of a flow by their sections, each in the order of the file. */
 function partsOf(root: XmlElement): ReadonlyMap<string, readonly XmlElement[]> {
   const sections = new Map<string, XmlElement[]>([STEPS, ...Object.values(RESOURCES)].map((name) => [name, []]));
   const unknown = new Set<XmlElement>();
-  const targets = new Set([foldName(textOf(childOf(root, 'startElementReference')) ?? '')]);
+  const targets = new Set([foldName(saidAsText(root, 'startElementReference') ?? '')]);
   for (const element of root.children) {
     const { local } = element;
     if (NO_ELEMENTS.has(local) || (!KINDS.has(local) && (element.children.length === 0 || nameOf(element) === null))) {
@@ -228,7 +233,8 @@ function partsOf(root: XmlElement): ReadonlyMap<string, readonly XmlElement[]> {
   const isStep = (element: XmlElement): boolean =>
     !unknown.has(element) || targets.has(foldName(nameOf(element) ?? '')) || namedWays(element).length > 0;
   const steps = sections.get(STEPS) ?? [];
-  sections.get(OTHERS)?.push(...steps.filter((element) => !isStep(element)));
+  const others = sections.get(OTHERS);
+  for (const element of steps) if (!isStep(element)) others?.push(element);
   return sections.set(STEPS, steps.filter(isStep));
 }
 
@@ -252,7 +258,7 @@ function inOrder(
   };
   const stepsAfter = (step: XmlElement): XmlElement[] =>
     // A group is run by its elements, and what it does on a fault comes after them.
-    [...waysOf(step).map(targetOf), textOf(childOf(step, 'group'))].flatMap(called);
+    [...waysOf(step).map(targetOf), saidAsText(step, 'group')].flatMap(called);
 
   const seen = new Set<XmlElement>();
   /** The elements that a walk comes to from some, each after those that lead to it. */
@@ -279,7 +285,7 @@ function inOrder(
   };
   const reached = walk([
     ...all.filter((step) => step.local === 'start').slice(0, 1),
-    ...called(textOf(childOf(root, 'startElementReference'))),
+    ...called(saidAsText(root, 'startElementReference')),
   ]);
   // Of what is left, a chain is shown from its first element on.
   const left = all.filter((step) => !seen.has(step));
@@ -293,6 +299,19 @@ function inOrder(
 /** What kind of thing an element of the file is. Of a kind that is not known, the name of the element is all there is. */
 const kindOf = ({ local }: XmlElement): ShownAttributes =>
   KINDS.has(local) ? { kind: KINDS.get(local) ?? null } : { kind: 'unknown', element: local };
+/**
+ * The names under which an entry of a flow says something that no element of that name says: of an element, and of a
+ * way out of an element. What a file writes under one stands in `(written)`. An entry says `element` only where its
+ * kind is not known, and a resource says neither where it leads nor that it is reached, so only what an entry says
+ * itself is kept apart in it (`ownOf`). A test holds that the Salesforce library declares no element of such a name.
+ */
+export const OWN_OF_FLOW = {
+  step: ['kind', 'element', 'next', 'reached'],
+  way: ['way', 'name', 'label', 'to'],
+} as const;
+/** The names an entry says something of its own under: what kind of thing it is, and for an element where it leads. */
+const ownOf = (kind: ShownAttributes, step: boolean): string[] =>
+  OWN_OF_FLOW.step.filter((name) => Object.hasOwn(kind, name) || (step && name !== 'element'));
 
 /** The attributes of an element of a flow: what it is, where it leads, and everything its file says of it. */
 function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
@@ -304,34 +323,31 @@ function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
   const next = ways.map(({ way, branch, connector }): JsonValue => {
     const of = branch === null ? null : facts.of(branch);
     const target = connector === null ? null : facts.of(connector);
-    return {
+    const said = {
       way,
       // A path of a start that has no name runs as its type says: `AsyncAfterCommit`.
       name: of?.peek('name') ?? of?.peek('pathName') ?? of?.peek('pathType') ?? null,
       label: of === null ? (way === 'otherwise' ? defaultLabel : null) : of.peek('label'),
       to: target?.text('targetReference') ?? null,
-      ...target?.others(FLOW_LISTS),
     };
+    // What the connector says beside where it leads, such as that it goes back to an element.
+    return target === null ? said : target.withRest(said, { lists: FLOW_LISTS, own: OWN_OF_FLOW.way });
   });
-  return {
-    ...kindOf(element),
-    label: facts.text('label'),
-    description: facts.text('description'),
-    next,
-    reached,
-    ...facts.others(FLOW_LISTS, OF_THE_BUILDER),
-  };
+  const kind = kindOf(element);
+  return facts.withRest(
+    { ...kind, label: facts.text('label'), description: facts.text('description'), next, reached },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: ownOf(kind, true) },
+  );
 }
 
 /** The attributes of a resource of a flow, such as a variable. */
 function resourceAttributes(facts: Facts, section: string): ShownAttributes {
   facts.text('name');
-  return {
-    ...kindOf(facts.element),
-    description: facts.text('description'),
-    ...attributesBy(facts, TABLES[section] ?? {}),
-    ...facts.others(FLOW_LISTS, OF_THE_BUILDER),
-  };
+  const kind = kindOf(facts.element);
+  return facts.withRest(
+    { ...kind, description: facts.text('description'), ...attributesBy(facts, TABLES[section] ?? {}) },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: ownOf(kind, false) },
+  );
 }
 
 const NO_CONTENT: NotShown = {

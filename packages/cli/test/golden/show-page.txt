@@ -1,0 +1,17 @@
+ApexPage:invoicedetail (InvoiceDetail), in snapshot #1 of "fixture".
+File: force-app/main/default/pages/InvoiceDetail.page-meta.xml:2
+Other file: force-app/main/default/pages/InvoiceDetail.page
+
+label                      Invoice Detail
+description                One invoice, with the standard controller. Fixture page of the OrgLens tests.
+apiVersion                 65.0
+availableInTouch           no
+confirmationTokenRequired  no
+element                    apex:page
+standardController         Invoice__c
+extensions                 InvoicePageExtension
+
+It has no components in its markup.
+
+What refers to it is shown by: orglens impact ApexPage:InvoiceDetail --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access ApexPage:InvoiceDetail --source fixture --snapshot 1

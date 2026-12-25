@@ -68,7 +68,7 @@ export interface ApexSubmit {
 }
 
 /** An instance that the code hands to Salesforce: the methods Salesforce runs of it follow, later. */
-export interface ApexHandOn {
+interface ApexHandOn {
   readonly how: HandedOn['how'];
   /** The class, or `null` where the member does not say it, which is counted. */
   readonly to: ComponentKey | null;
@@ -104,14 +104,14 @@ export type ClassRole =
   | 'queueable';
 
 /** A method that something outside Apex can call, or that Salesforce runs. */
-export interface OpenMethod {
+interface OpenMethod {
   readonly method: ComponentKey;
   readonly as: ClassRole;
   /** The verb of a method of a REST resource: `get`, `post`, `put`, `patch`, `delete`. */
   readonly verb?: string;
 }
 
-export interface ApexClassFacts {
+interface ApexClassFacts {
   readonly key: ComponentKey;
   readonly name: string;
   readonly test: boolean;

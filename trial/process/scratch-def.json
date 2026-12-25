@@ -1,0 +1,12 @@
+{
+  "orgName": "OrgLens process trial",
+  "edition": "Developer",
+  "country": "US",
+  "language": "en_US",
+  "hasSampleData": false,
+  "settings": {
+    "lightningExperienceSettings": {
+      "enableS1DesktopEnabled": true
+    }
+  }
+}

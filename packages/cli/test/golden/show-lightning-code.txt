@@ -1,0 +1,31 @@
+LightningComponentBundle:invoicesummary (invoiceSummary), in snapshot #1 of "fixture".
+File: force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml:2
+Other files: force-app/main/default/lwc/invoiceSummary/invoiceSummary.html, force-app/main/default/lwc/invoiceSummary/invoiceSummary.js
+
+masterLabel  Invoice Summary
+description  The recent invoices of an account. Fixture component of the OrgLens tests.
+apiVersion   65.0
+isExposed    yes
+targets      lightning__RecordPage
+
+9 imports:
+AT                   NAME
+invoiceSummary.js:1  lwc
+invoiceSummary.js:2  lightning/uiRecordApi
+invoiceSummary.js:3  @salesforce/apex/InvoiceController.recentInvoices
+invoiceSummary.js:4  @salesforce/apex/InvoiceController.pay
+invoiceSummary.js:5  @salesforce/schema/Invoice__c
+invoiceSummary.js:6  @salesforce/schema/Invoice__c.Amount__c
+invoiceSummary.js:7  @salesforce/schema/Invoice__c.Account__r.Tier__c
+invoiceSummary.js:8  @salesforce/label/c.Overdue_Notice
+invoiceSummary.js:9  @salesforce/customPermission/Approve_Large_Invoices
+
+5 components in its markup:
+AT                      NAME                        TIMES
+invoiceSummary.html:2   lightning-card              1
+invoiceSummary.html:4   lightning-record-view-form  1
+invoiceSummary.html:5   lightning-output-field      2
+invoiceSummary.html:10  c-invoice-badge             1
+invoiceSummary.html:14  lightning-button            1
+
+What refers to it is shown by: orglens impact LightningComponentBundle:invoiceSummary --source fixture --snapshot 1

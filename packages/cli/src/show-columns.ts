@@ -4,8 +4,11 @@ import { shownValue } from './show-values.ts';
 
 export interface Column {
   readonly header: string;
-  /** What the column says of an entry. A cell can have several lines where `lines` is set, and has one otherwise. */
-  readonly cell: (item: ShownItem) => string;
+  /**
+   * What the column says of an entry. A cell can have several lines where `lines` is set, and has one otherwise.
+   * `folder` is the folder of the file of metadata of the component, with the slash at its end, or empty.
+   */
+  readonly cell: (item: ShownItem, folder: string) => string;
   readonly lines?: true;
   /** Whether the cell says nothing of an entry, beside one that is empty. A column that says nothing of any is left out. */
   readonly quiet?: (item: ShownItem) => boolean;
@@ -28,13 +31,14 @@ export const ANY: readonly Column[] = [LINE, NAME, { header: 'WITH', cell: (item
 
 /** The most characters of a text that a table shows. */
 const MOST = 120;
-/** A text on one line: a break, with the white space around it, is one space. */
+/** A text on one line: a break, with the white space around it, is one space, and so is a tab, which a table cannot hold. */
 export const oneLine = (text: string): string =>
   text
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter((line) => line !== '')
-    .join(' ');
+    .join(' ')
+    .replace(/[\t\v\f]+/g, ' ');
 /** The beginning of a long text, on one line. */
 export function shortened(text: string): string {
   const line = oneLine(text);

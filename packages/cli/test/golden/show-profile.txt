@@ -1,0 +1,56 @@
+Profile:billing_clerk (Billing_Clerk), in snapshot #1 of "fixture".
+File: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:2
+
+description  Enters invoices of the standard record type. Sees no credit note.
+userLicense  Salesforce
+custom       yes
+
+1 object permission:
+LINE  NAME        READ  CREATE  EDIT  DELETE  VIEW ALL  MODIFY ALL  VIEW ALL FIELDS
+39    Invoice__c  yes   yes     yes   no      no        no          no
+
+2 field permissions:
+LINE  NAME                    READ  EDIT
+18    Invoice__c.Amount__c    yes   yes
+23    Invoice__c.Due_Date__c  yes   no
+
+2 record type settings:
+LINE  NAME                         VISIBLE  DEFAULT
+53    Invoice__c.Credit_Note       no       no
+58    Invoice__c.Standard_Invoice  yes      yes
+
+3 layout assignments:
+LINE  NAME                       FOR RECORD TYPE
+28    Invoice__c-Invoice Layout  -
+31    Invoice__c-Invoice Layout  Invoice__c.Credit_Note
+35    Invoice__c-Invoice Layout  Invoice__c.Standard_Invoice
+
+1 application setting:
+LINE  NAME     VISIBLE  DEFAULT
+3     Billing  yes      no
+
+1 tab setting:
+LINE  NAME        VISIBILITY
+63    Invoice__c  DefaultOn
+
+1 Apex class:
+LINE  NAME               ENABLED
+8     InvoiceController  yes
+
+1 Visualforce page:
+LINE  NAME           ENABLED
+49    InvoiceDetail  yes
+
+1 custom metadata type:
+LINE  NAME               ENABLED
+13    Billing_Rule__mdt  yes
+
+5 user permissions:
+LINE  NAME                            ENABLED
+68    ActivitiesAccess                yes
+72    AllowViewKnowledge              yes
+76    ChatterInternalUser             yes
+80    LightningConsoleAllowedForUser  yes
+84    ViewHelpLink                    yes
+
+What refers to it is shown by: orglens impact Profile:Billing_Clerk --source fixture --snapshot 1

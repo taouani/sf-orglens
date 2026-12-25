@@ -9,9 +9,13 @@ import { buildKey, type SubComponent } from '../src/core/keys.ts';
 import { PARTS } from '../src/engines/defaults.ts';
 import { FLAGS } from '../src/engines/flags.ts';
 import { showComponent } from '../src/engines/show.ts';
+import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
 import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
-import type { ComponentView } from '../src/engines/view.ts';
+import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
+import { OTHER_TYPES } from '../src/engines/view-others.ts';
+import { Facts, joined, noFacts, type ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import { readXml } from '../src/extraction/xml.ts';
 import { typesBelow } from './helpers/library-types.ts';
 import { entries, said, snapshot } from './helpers/views.ts';
 import { xml } from './helpers/written-source.ts';
@@ -378,18 +382,18 @@ describe('what the file of a component of any other type says', () => {
   });
 
   it('shows of a part of another component its own entry', () => {
-    const labels = xml(
-      'CustomLabels',
-      '<labels><fullName>One</fullName><value>1</value></labels>',
-      '<labels><fullName>Two</fullName><value>2</value></labels>',
+    const rules = xml(
+      'AssignmentRules',
+      '<assignmentRule><fullName>One</fullName><active>false</active></assignmentRule>',
+      '<assignmentRule><fullName>Two</fullName><active>true</active></assignmentRule>',
     );
-    const path = 'labels/CustomLabels.labels-meta.xml';
-    const two = shownFile('CustomLabel', 'Two', path, labels);
+    const path = 'assignmentRules/Case.assignmentRules-meta.xml';
+    const two = shownFile('AssignmentRule', 'Case.Two', path, rules);
     expect(two).toMatchObject({ line: 4, files: [path], notShown: null });
-    expect(said(two.elements)).toEqual(['fullName=Two', 'value=2']);
-    expect(shownFile('CustomLabel', 'Three', path, labels).notShown).toEqual({
+    expect(said(two.elements)).toEqual(['fullName=Two', 'active=true']);
+    expect(shownFile('AssignmentRule', 'Case.Three', path, rules).notShown).toEqual({
       reason: 'not-found',
-      message: `${path} holds no CustomLabel of the name Three.`,
+      message: `${path} holds no AssignmentRule of the name Case.Three.`,
     });
 
     // A part whose name has that of its parent in front, in the file of an object in the form of the Metadata API.
@@ -475,12 +479,13 @@ describe('what the file of a component of any other type says', () => {
     );
     expect(said(view.elements)).toEqual([
       'label=Main',
-      'values(field=Api_Token__c value=[REDACTED])',
-      'values(field=Client_Secret__c value=)',
+      // The type of a value is what its tag says, and is no part of a secret.
+      'values(field=Api_Token__c value(xsi:type=xsd:string (text)=[REDACTED]))',
+      'values(field=Client_Secret__c value(xsi:type=xsd:string))',
       // A number is no secret, and says how long one has to be.
-      'values(field=Password_Length__c value=12)',
-      'values(field=Colour__c value=red)',
-      'values(field=Password_1__c value=[REDACTED])',
+      'values(field=Password_Length__c value(xsi:type=xsd:string (text)=12))',
+      'values(field=Colour__c value(xsi:type=xsd:string (text)=red))',
+      'values(field=Password_1__c value(xsi:type=xsd:string (text)=[REDACTED]))',
       'fieldOverrides(field=Api_Token__c literalValue=[REDACTED])',
       'items(assignToReference=varPassword value(stringValue=[REDACTED]))',
       'consumerSecret=[REDACTED]',
@@ -488,6 +493,19 @@ describe('what the file of a component of any other type says', () => {
       'inputs(name=accessToken value(stringValue=[REDACTED]))',
       'inputs(name=accessToken value(elementReference=varToken))',
     ]);
+  });
+
+  it('says that Salesforce hides the content of a file that holds only the word for it', () => {
+    const hidden = shownFile('CustomTab', 'Kiosk', 'tabs/Kiosk.tab-meta.xml', '(hidden)\r\n');
+    expect(hidden).toMatchObject({
+      files: ['tabs/Kiosk.tab-meta.xml'],
+      line: null,
+      notShown: {
+        reason: 'code-hidden',
+        message:
+          'Salesforce hides the content of its files, as it does for a managed package: tabs/Kiosk.tab-meta.xml holds "(hidden)" and nothing else.',
+      },
+    });
   });
 
   it('says why a file is not shown', () => {
@@ -506,6 +524,108 @@ describe('what the file of a component of any other type says', () => {
     const key = buildKey({ type: 'CustomLabel', fullName: 'Shut_Out' });
     const view = showComponent({ key, name: null, path: null }, snapshot({}), null);
     expect(view).toMatchObject({ file: null, line: null, files: [], notShown: { reason: 'not-held' } });
+  });
+});
+
+describe('what an entry has of its file beside what a view read of it', () => {
+  it('puts what the file writes in the place of an attribute only where that says nothing', () => {
+    const attributes = { label: null, fields: [], kind: 'plain', shown: false, count: 0, text: '' };
+    const written = {
+      label: { lang: 'en', '(text)': 'Tray' },
+      fields: 'Name',
+      kind: 'odd',
+      shown: 'no',
+      count: 'none',
+      text: 'more',
+      more: ['one'],
+    };
+    const result = joined(attributes, written);
+    expect(result).toEqual({
+      label: { lang: 'en', '(text)': 'Tray' },
+      fields: 'Name',
+      // `false`, 0 and an empty text say something, and stay.
+      kind: 'plain',
+      shown: false,
+      count: 0,
+      text: '',
+      more: ['one'],
+      '(written)': { kind: 'odd', shown: 'no', count: 'none', text: 'more' },
+    });
+    // The attributes of the view keep their places, and what the file adds follows.
+    expect(Object.keys(result)).toEqual(['label', 'fields', 'kind', 'shown', 'count', 'text', 'more', '(written)']);
+    // An element without a value does not take the place of an empty list.
+    expect(joined({ fields: [] }, { fields: null })).toEqual({ fields: [] });
+  });
+
+  it('never gives a name of its own to what the file writes, also where the entry says nothing by it', () => {
+    const own = new Set(['section', 'column']);
+    expect(joined({ section: null, shows: 'field' }, { section: 'other', column: '2', shows: null }, own)).toEqual({
+      section: null,
+      shows: 'field',
+      '(written)': { section: 'other', column: '2', shows: null },
+    });
+    // The name under which that stands is no name of the file either.
+    expect(joined({}, { '(written)': 'twice' })).toEqual({ '(written)': { '(written)': 'twice' } });
+  });
+
+  it('adds nothing where the file writes nothing more, and takes any name a file can write', () => {
+    const attributes = { label: 'Tray', fields: [] };
+    expect(joined(attributes, {})).toEqual(attributes);
+    expect(Object.keys(joined(attributes, {}))).toEqual(['label', 'fields']);
+    // A name that an object treats in a way of its own is an attribute as any other.
+    const odd = joined(
+      { label: 'Tray' },
+      JSON.parse('{"__proto__":"one","constructor":"two"}') as Record<string, string>,
+    );
+    expect(Object.keys(odd)).toEqual(['label', '__proto__', 'constructor']);
+    expect(JSON.stringify(odd)).toBe('{"label":"Tray","__proto__":"one","constructor":"two"}');
+    const taken = joined(
+      JSON.parse('{"__proto__":null}') as Record<string, null>,
+      JSON.parse('{"__proto__":"one"}') as Record<string, string>,
+    );
+    expect(JSON.stringify(taken)).toBe('{"__proto__":"one"}');
+  });
+
+  it('has such names from a file, as an element of an entry', () => {
+    const view = shownFile(
+      'PermissionSet',
+      'Tray',
+      'permissionsets/Tray.permissionset-meta.xml',
+      xml(
+        'PermissionSet',
+        '<classAccesses><apexClass>Tally</apexClass><enabled>true</enabled><__proto__>one</__proto__><constructor>two</constructor></classAccesses>',
+      ),
+    );
+    const [first] = view.sections.find((one) => one.name === 'classAccesses')?.items ?? [];
+    expect(JSON.stringify(first?.attributes)).toBe('{"enabled":true,"__proto__":"one","constructor":"two"}');
+  });
+
+  it('reads an element as a whole where what it says more was read before', () => {
+    const read = (text: string): Facts => {
+      const { document } = readXml(new TextEncoder().encode(text));
+      if (document === null) throw new Error('no document');
+      return new Facts(document, document.root);
+    };
+    const facts = read('<Tray><objects><note>kept</note><object>Stall__c</object></objects></Tray>');
+    expect(facts.group('objects')?.text('note')).toBe('kept');
+    expect(facts.whole('objects', (list) => list.texts('object'))).toEqual(['Stall__c']);
+    expect(facts.rest()).toEqual([]);
+
+    // Where nothing read the note, the element says more than the list, and stays as the file writes it.
+    const more = read('<Tray><objects><note>kept</note><object>Stall__c</object></objects></Tray>');
+    expect(more.whole('objects', (list) => list.texts('object'))).toBeNull();
+    expect(said(more.rest())).toEqual(['objects(note=kept object=Stall__c)']);
+  });
+
+  it('reads nothing where a view has no file of metadata to read', () => {
+    const facts = noFacts();
+    expect([facts.text('label'), facts.flag('isExposed'), facts.number('length'), facts.texts('targets')]).toEqual([
+      null,
+      null,
+      null,
+      [],
+    ]);
+    expect(facts.rest()).toEqual([]);
   });
 });
 
@@ -648,7 +768,9 @@ describe('the lists of types', () => {
 
 describe('the list of flags', () => {
   it('is every flag of the types whose file is read by the names of its elements, and nothing that is a text', () => {
-    const types = typesBelow('CustomMetadata', 'CustomObject', 'Flow', 'GlobalValueSet', 'Workflow');
+    const read = ['CustomMetadata', 'CustomObject', 'Flow', 'Workflow'];
+    const types = typesBelow(...new Set([...read, ...Object.keys(ACCESS_VIEWS), ...OTHER_TYPES, ...MARKUP_TYPES]));
+    expect(types.size).toBeGreaterThan(read.length + 20);
     const elements = [...types.values()].flat();
     const flags = elements.filter((one) => one.type === 'boolean').map((one) => one.name);
     expect([...FLAGS]).toEqual([...new Set(flags)].sort());

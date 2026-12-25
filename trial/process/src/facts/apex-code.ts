@@ -23,7 +23,7 @@ export type At = string;
 export const atOf = ({ line, column }: Pos): At => `${String(line)}:${String(column)}`;
 
 /** A field that the code sets, at the place where it names the field. */
-export interface SetField {
+interface SetField {
   readonly value: Expr;
   readonly record: RecordOrigin;
 }
@@ -44,7 +44,7 @@ export interface HandedOn {
 }
 
 /** A record that the code submits for approval, as far as the member says it. */
-export interface SubmitInCode {
+interface SubmitInCode {
   readonly at: Pos;
   /** The type of the variable whose id is submitted, as written, where the member declares one. */
   readonly type: string | null;

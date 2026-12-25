@@ -1,0 +1,118 @@
+Profile
+  attributes: description, userLicense, custom, loginHours
+  section objectPermissions, at objectPermissions, named by object: allowRead, allowCreate, allowEdit, allowDelete, viewAllRecords, modifyAllRecords, viewAllFields
+  section fieldPermissions, at fieldPermissions, named by field: readable, editable
+  section recordTypeVisibilities, at recordTypeVisibilities, named by recordType: visible, default, personAccountDefault
+  section layoutAssignments, at layoutAssignments, named by layout: recordType
+  section applicationVisibilities, at applicationVisibilities, named by application: visible, default
+  section tabVisibilities, at tabVisibilities, named by tab: visibility
+  section classAccesses, at classAccesses, named by apexClass: enabled
+  section pageAccesses, at pageAccesses, named by apexPage: enabled
+  section flowAccesses, at flowAccesses, named by flow: enabled
+  section customPermissions, at customPermissions, named by name: enabled
+  section customMetadataTypeAccesses, at customMetadataTypeAccesses, named by name: enabled
+  section customSettingAccesses, at customSettingAccesses, named by name: enabled
+  section externalDataSourceAccesses, at externalDataSourceAccesses, named by externalDataSource: enabled
+  section agentAccesses, at agentAccesses, named by agentName: enabled
+  section servicePresenceStatusAccesses, at servicePresenceStatusAccesses, named by servicePresenceStatus: enabled
+  section genComputingSummaryDefAccesses, at genComputingSummaryDefAccesses, named by configName: enabled
+  section categoryGroupVisibilities, at categoryGroupVisibilities, named by dataCategoryGroup: visibility, dataCategories
+  section profileActionOverrides, at profileActionOverrides, named by actionName: pageOrSobjectType, recordType, formFactor, type, content
+  section loginFlows, at loginFlows, named by friendlyName: flowType, uiLoginFlowType, flow, vfFlowPage, vfFlowPageTitle, useLightningRuntime
+  section loginIpRanges, at loginIpRanges, named by startAddress: endAddress, description
+  section userPermissions, at userPermissions, named by name: enabled
+  lists: agentAccesses, applicationVisibilities, categoryGroupVisibilities, classAccesses, customMetadataTypeAccesses, customPermissions, customSettingAccesses, dataCategories, externalDataSourceAccesses, fieldPermissions, flowAccesses, genComputingSummaryDefAccesses, layoutAssignments, loginFlows, loginIpRanges, objectPermissions, pageAccesses, profileActionOverrides, recordTypeVisibilities, servicePresenceStatusAccesses, tabVisibilities, userPermissions
+PermissionSet
+  attributes: label, description, license, hasActivationRequired
+  section objectPermissions, at objectPermissions, named by object: allowRead, allowCreate, allowEdit, allowDelete, viewAllRecords, modifyAllRecords, viewAllFields
+  section fieldPermissions, at fieldPermissions, named by field: readable, editable
+  section recordTypeVisibilities, at recordTypeVisibilities, named by recordType: visible
+  section applicationVisibilities, at applicationVisibilities, named by application: visible
+  section tabSettings, at tabSettings, named by tab: visibility
+  section classAccesses, at classAccesses, named by apexClass: enabled
+  section pageAccesses, at pageAccesses, named by apexPage: enabled
+  section flowAccesses, at flowAccesses, named by flow: enabled
+  section customPermissions, at customPermissions, named by name: enabled
+  section customMetadataTypeAccesses, at customMetadataTypeAccesses, named by name: enabled
+  section customSettingAccesses, at customSettingAccesses, named by name: enabled
+  section externalDataSourceAccesses, at externalDataSourceAccesses, named by externalDataSource: enabled
+  section externalCredentialPrincipalAccesses, at externalCredentialPrincipalAccesses, named by externalCredentialPrincipal: enabled
+  section emailRoutingAddressAccesses, at emailRoutingAddressAccesses, named by name: enabled
+  section agentAccesses, at agentAccesses, named by agentName: enabled
+  section servicePresenceStatusAccesses, at servicePresenceStatusAccesses, named by servicePresenceStatus: enabled
+  section genComputingSummaryDefAccesses, at genComputingSummaryDefAccesses, named by configName: enabled
+  section userPermissions, at userPermissions, named by name: enabled
+  lists: agentAccesses, applicationVisibilities, classAccesses, customMetadataTypeAccesses, customPermissions, customSettingAccesses, emailRoutingAddressAccesses, externalCredentialPrincipalAccesses, externalDataSourceAccesses, fieldPermissions, flowAccesses, genComputingSummaryDefAccesses, objectPermissions, pageAccesses, recordTypeVisibilities, servicePresenceStatusAccesses, tabSettings, userPermissions
+MutingPermissionSet
+  attributes: label, description, license, hasActivationRequired
+  section objectPermissions, at objectPermissions, named by object: allowRead, allowCreate, allowEdit, allowDelete, viewAllRecords, modifyAllRecords, viewAllFields
+  section fieldPermissions, at fieldPermissions, named by field: readable, editable
+  section recordTypeVisibilities, at recordTypeVisibilities, named by recordType: visible
+  section applicationVisibilities, at applicationVisibilities, named by application: visible
+  section tabSettings, at tabSettings, named by tab: visibility
+  section classAccesses, at classAccesses, named by apexClass: enabled
+  section pageAccesses, at pageAccesses, named by apexPage: enabled
+  section flowAccesses, at flowAccesses, named by flow: enabled
+  section customPermissions, at customPermissions, named by name: enabled
+  section customMetadataTypeAccesses, at customMetadataTypeAccesses, named by name: enabled
+  section customSettingAccesses, at customSettingAccesses, named by name: enabled
+  section externalDataSourceAccesses, at externalDataSourceAccesses, named by externalDataSource: enabled
+  section externalCredentialPrincipalAccesses, at externalCredentialPrincipalAccesses, named by externalCredentialPrincipal: enabled
+  section emailRoutingAddressAccesses, at emailRoutingAddressAccesses, named by name: enabled
+  section agentAccesses, at agentAccesses, named by agentName: enabled
+  section servicePresenceStatusAccesses, at servicePresenceStatusAccesses, named by servicePresenceStatus: enabled
+  section genComputingSummaryDefAccesses, at genComputingSummaryDefAccesses, named by configName: enabled
+  section userPermissions, at userPermissions, named by name: enabled
+  lists: agentAccesses, applicationVisibilities, classAccesses, customMetadataTypeAccesses, customPermissions, customSettingAccesses, emailRoutingAddressAccesses, externalCredentialPrincipalAccesses, externalDataSourceAccesses, fieldPermissions, flowAccesses, genComputingSummaryDefAccesses, objectPermissions, pageAccesses, recordTypeVisibilities, servicePresenceStatusAccesses, tabSettings, userPermissions
+PermissionSetGroup
+  attributes: label, description, status, hasActivationRequired, permissionSets, mutingPermissionSets
+  lists: mutingPermissionSets, permissionSets
+Layout
+  attributes: customButtons, excludeButtons, relatedObjects, multilineLayoutFields, headers, miniLayout, platformActionList, emailDefault, runAssignmentRulesDefault, showEmailCheckbox, showHighlightsPanel, showInteractionLogPanel, showKnowledgeComponent, showRunAssignmentRulesCheckbox, showSolutionSection, showSubmitAndAttachButton
+  section relatedLists, at relatedLists, named by relatedList: fields, sortField, sortOrder, customButtons, excludeButtons, quickActions
+  section quickActionListItems, at quickActionList/quickActionListItems, named by quickActionName: (none)
+  section platformActionListItems, at platformActionList/platformActionListItems, named by actionName: actionType, subtype, sortOrder
+  lists: containers, customButtons, excludeButtons, feedFilters, fields, headers, layoutColumns, layoutItems, layoutSections, leftComponents, multilineLayoutFields, platformActionListItems, quickActionListItems, quickActions, relatedContentItems, relatedLists, relatedObjects, rightComponents, sidebarComponents, summaryLayoutItems
+EmailTemplate
+  attributes: name, description, type, uiType, subject, available, relatedEntityType, letterhead, style, encodingKey, apiVersion, pageDevName, textOnly, attachedDocuments, packageVersions
+  lists: attachedDocuments, attachments, packageVersions
+ReportType
+  attributes: label, description, baseObject, category, deployed, autogenerated
+  lists: columns, sections
+QuickAction
+  attributes: label, standardLabel, description, type, actionSubtype, targetObject, targetRecordType, targetParentField, quickActionSendEmailOptions, lightningComponent, lightningWebComponent, flowDefinition, page, canvas, flexiPage, icon, successMessage, optionsCreateFeedItem, isProtected
+  section fieldOverrides, at fieldOverrides, named by field: formula, literalValue
+  lists: fieldOverrides, quickActionLayoutColumns, quickActionLayoutItems
+CustomApplication
+  attributes: label, description, navType, uiType, formFactors, tabs, subscriberTabs, defaultLandingTab, utilityBar, logo, brand, setupExperience, isServiceCloudConsole
+  section actionOverrides, at actionOverrides, named by actionName: pageOrSobjectType, formFactor, type, content, skipRecordTypeSelect, comment
+  section profileActionOverrides, at profileActionOverrides, named by actionName: profile, pageOrSobjectType, recordType, formFactor, type, content
+  section mappings, at workspaceConfig/mappings, named by tab: fieldName
+  lists: actionOverrides, components, customShortcuts, defaultShortcuts, fieldNames, formFactors, mappings, pageNamesToOpen, profileActionOverrides, pushNotifications, subscriberTabs, tabs, whitelistedDomains
+NamedCredential
+  attributes: label, description, namedCredentialType, calloutStatus, endpoint, principalType, protocol, authProvider, certificate, username, password, oauthScope, outboundNetworkConnection, allowMergeFieldsInBody, allowMergeFieldsInHeader, generateAuthorizationHeader
+  section namedCredentialParameters, at namedCredentialParameters, named by parameterName: parameterType, parameterValue, externalCredential, certificate, outboundNetworkConnection, description, sequenceNumber
+  lists: namedCredentialParameters
+ExternalCredential
+  attributes: label, description, authenticationProtocol
+  section externalCredentialParameters, at externalCredentialParameters, named by parameterName: parameterType, parameterGroup, parameterValue, authProvider, externalAuthIdentityProvider, certificate, description, sequenceNumber
+  lists: externalCredentialParameters
+CustomLabels
+  attributes: (none)
+  section labels, at labels, named by fullName: language, value, shortDescription, categories, protected
+  lists: labels
+CustomLabel
+  attributes: language, value, shortDescription, categories, protected
+  lists: (none)
+CustomPermission
+  attributes: label, description, connectedApp, externalClientApplication, isLicensed, requiredPermission
+  lists: requiredPermission
+GlobalValueSet
+  attributes: masterLabel, description, sorted
+  values: at customValue
+StandardValueSet
+  attributes: sorted, groupingStringEnum
+  values: at standardValue
+An item of a layout
+  shows by a text: field, customLink, page, component, canvas, scontrol
+  shows by a group: analyticsCloudComponent (devName), reportChartComponent (reportName)

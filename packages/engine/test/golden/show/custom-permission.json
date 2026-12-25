@@ -1,0 +1,45 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomPermission:approve_large_invoices",
+    "type": "CustomPermission",
+    "name": "Approve_Large_Invoices",
+    "file": "force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomPermission:approve_large_invoices",
+      "name": "Approve_Large_Invoices",
+      "file": "force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Approve Large Invoices",
+        "description": "May save an invoice above the limit of the billing rule.",
+        "connectedApp": null,
+        "externalClientApplication": null,
+        "isLicensed": false,
+        "requiredPermission": []
+      },
+      "sections": [],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

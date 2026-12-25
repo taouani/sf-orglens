@@ -1,0 +1,200 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "LightningComponentBundle:invoicesummary",
+    "type": "LightningComponentBundle",
+    "name": "invoiceSummary",
+    "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "LightningComponentBundle:invoicesummary",
+      "name": "invoiceSummary",
+      "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+        "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+        "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "masterLabel": "Invoice Summary",
+        "description": "The recent invoices of an account. Fixture component of the OrgLens tests.",
+        "apiVersion": "65.0",
+        "isExposed": true,
+        "runtimeNamespace": null,
+        "targets": [
+          "lightning__RecordPage"
+        ],
+        "capabilities": []
+      },
+      "sections": [
+        {
+          "name": "targetConfigs",
+          "items": []
+        },
+        {
+          "name": "properties",
+          "items": []
+        },
+        {
+          "name": "imports",
+          "items": [
+            {
+              "key": null,
+              "name": "lwc",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning/uiRecordApi",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 2
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/apex/InvoiceController.recentInvoices",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 3
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/apex/InvoiceController.pay",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 4
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/schema/Invoice__c",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 5
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/schema/Invoice__c.Amount__c",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 6
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/schema/Invoice__c.Account__r.Tier__c",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 7
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/label/c.Overdue_Notice",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 8
+              }
+            },
+            {
+              "key": null,
+              "name": "@salesforce/customPermission/Approve_Large_Invoices",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+                "fileLine": 9
+              }
+            }
+          ]
+        },
+        {
+          "name": "components",
+          "items": [
+            {
+              "key": null,
+              "name": "lightning-card",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+                "fileLine": 2,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning-record-view-form",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+                "fileLine": 4,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning-output-field",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+                "fileLine": 5,
+                "times": 2
+              }
+            },
+            {
+              "key": null,
+              "name": "c-invoice-badge",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+                "fileLine": 10,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning-button",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.html",
+                "fileLine": 14,
+                "times": 1
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}
