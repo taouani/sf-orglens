@@ -664,32 +664,82 @@ describe('the step "process app"', () => {
     expectNoSecret(text());
   });
 
-  it('shows what Salesforce says of the deploy as a whole, where it names no component', async () => {
-    scratch.intercept = (request) =>
+  /** The answer of an org to the question how far a deploy is: that it ended with this. */
+  const endsWith =
+    (result: string): MockOrg['intercept'] =>
+    (request) =>
       /<(?:\w+:)?checkDeployStatus[\s>]/.test(request.body)
         ? {
             status: 200,
             type: 'text/xml',
             body:
               '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns="http://soap.sforce.com/2006/04/metadata"><soapenv:Body><checkDeployStatusResponse><result>' +
-              `<checkOnly>false</checkOnly><done>true</done><errorMessage>LIMIT_EXCEEDED: The org ${SCRATCH_ID} has too many files</errorMessage>` +
-              '<errorStatusCode>LIMIT_EXCEEDED</errorStatusCode><id>0Afxx0000000001AAA</id><status>Failed</status><success>false</success>' +
+              `<checkOnly>false</checkOnly><done>true</done><id>0Afxx0000000001AAA</id><success>false</success>${result}` +
               '</result></checkDeployStatusResponse></soapenv:Body></soapenv:Envelope>',
           }
         : undefined;
+  const failure = (kind: string): string =>
+    `<details><componentFailures><componentType>ApexClass</componentType><fileName>classes/InvoiceService.cls</fileName><fullName>InvoiceService</fullName><problem>Unreachable statement</problem><problemType>${kind}</problemType></componentFailures></details>`;
+
+  it('shows what Salesforce says of the deploy as a whole, where it names no component, and does not count it', async () => {
+    scratch.intercept = endsWith(
+      `<errorMessage>LIMIT_EXCEEDED: The org ${SCRATCH_ID} has too many files</errorMessage>` +
+        '<errorStatusCode>LIMIT_EXCEEDED</errorStatusCode><status>Failed</status>',
+    );
     const { orgs, asked } = standIns();
     const { log, text } = collected();
     await deployProcessApp(log, appFolder(), stepOptions(orgs));
     expect(log.failed).toBe(true);
-    expect(text()).toContain('::error::The scratch org was created, and Salesforce refused the reference app.');
+    expect(text()).toContain(
+      '::error::The scratch org was created, and the deploy of the reference app failed without a problem of a component.',
+    );
     expect(text()).toContain('Code of Salesforce for the deploy as a whole: LIMIT_EXCEEDED');
     expect(text()).toContain(
       'What Salesforce says of the deploy as a whole: LIMIT_EXCEEDED: The org … has too many files (1 word masked)',
     );
     expect(text()).toContain('0 problems of components.');
-    expect(text()).toContain('This run counts as one failed deploy of the app');
+    expect(text().split('\n').at(-1)).toBe(
+      'Salesforce named no problem of a component, so this run does not count as a failed deploy of the app (decision record 0245, point 5).',
+    );
     expect(asked.removed).toEqual([SCRATCH_USER]);
     expectNoSecret(text());
+  });
+
+  it.each([
+    // A deploy that was cancelled, with and without a problem it had found by then.
+    ['<status>Canceled</status>', 'the deploy of the reference app was cancelled', 'The deploy was cancelled, so'],
+    [
+      `<status>Canceled</status>${failure('Error')}`,
+      'the deploy of the reference app was cancelled',
+      'The deploy was cancelled, so',
+    ],
+    // A warning is no problem that refuses an app.
+    [
+      `<status>Failed</status>${failure('Warning')}`,
+      'the deploy of the reference app failed without a problem of a component',
+      'Salesforce named no problem of a component, so',
+    ],
+  ])('does not count a deploy that ended as %s', async (result, ended, last) => {
+    scratch.intercept = endsWith(result);
+    const { orgs } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).toContain(`::error::The scratch org was created, and ${ended}.`);
+    expect(text().split('\n').at(-1)).toBe(
+      `${last} this run does not count as a failed deploy of the app (decision record 0245, point 5).`,
+    );
+  });
+
+  it('counts a deploy that failed with a problem of a component', async () => {
+    scratch.intercept = endsWith(`<status>Failed</status>${failure('Error')}`);
+    const { orgs } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, appFolder(), stepOptions(orgs));
+    expect(text()).toContain('::error::The scratch org was created, and Salesforce refused the reference app.');
+    expect(text().split('\n').at(-1)).toBe(
+      'This run counts as one failed deploy of the app (decision record 0245, point 5).',
+    );
   });
 
   it('sends nothing where the Salesforce library would leave a file of a package folder out, and names each', async () => {

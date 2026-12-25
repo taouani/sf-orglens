@@ -25,11 +25,12 @@
  * whatever its words are). The app is invented and public, and the org holds nothing else. A message that is not of the
  * deploy is never printed: of one of the Salesforce library about a file it cannot convert, only which file it names.
  *
- * The step fails when the folder does not hold the app, when the scratch org is not created, when the deploy or the
- * snapshot does not end well or in time, and when the Dev Hub does not delete the org. After four deploys that
- * Salesforce refused the app is read from Git only (decision record 0245), so a run says whether it counts as one: a
- * run whose org was not created does not. A snapshot that is not complete, and a component of the app that it lacks,
- * are warnings.
+ * The step fails when the folder does not hold the app, when a file of it cannot be converted or would be left out, when
+ * the scratch org is not created, when the deploy or the snapshot does not end well or in time, and when the Dev Hub does
+ * not delete the org. After four deploys that Salesforce refused the app is read from Git only (decision record 0245).
+ * Only a deploy that ended with at least one problem of a component counts as one, and the last line of a run says
+ * whether it does: a run whose org was not created does not, nor does a deploy that was cancelled or that Salesforce ended
+ * with an error of its own. A snapshot that is not complete, and a component of the app that it lacks, are warnings.
  *
  *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <folder of the app>
  */
@@ -83,6 +84,13 @@ const CHANGES_FILES: readonly string[] = [
   'registryPresets',
   'sourceBehaviorOptions',
 ];
+
+/** How a deploy that did not end well ended, by whether it counts as a failed one: only one that was refused does. */
+const ENDED = {
+  cancelled: `the deploy of ${APP} was cancelled`,
+  'no problem': `the deploy of ${APP} failed without a problem of a component`,
+  refused: `Salesforce refused ${APP}`,
+} as const;
 
 /** The app as the step sends it. */
 export interface ProcessApp extends ProjectFolders {
@@ -415,17 +423,22 @@ export async function deployProcessApp(
   );
   log.say(definitionLine(log, { definitionFile: DEFINITION_FILE, definition }));
 
-  /** How far the app came: not to an org, to one of which the step saw no end of the deploy, refused, or deployed. */
-  const came: { to: 'no org' | 'no end' | 'refused' | 'deployed' } = { to: 'no org' };
+  /**
+   * How far the app came: not to an org, to one of which the step saw no end of the deploy, to a deploy that was
+   * cancelled or that ended badly without a problem of a component, refused, or deployed.
+   */
+  const came: { to: 'no org' | 'no end' | 'cancelled' | 'no problem' | 'refused' | 'deployed' } = { to: 'no org' };
   await onScratchOrg(log, 'The reference app was not deployed', definition, app.apiVersion, options, async (org) => {
     came.to = 'no end';
     const outcome = await deploy(log, org.scratch.connection.metadata, sent.zip, APP, known, options);
     if (outcome === undefined) return;
     if (!outcome.succeeded) {
-      came.to = 'refused';
+      const cancelled = outcome.state === 'Canceled' || outcome.state === 'Canceling';
+      const problems = outcome.failures.filter((one) => one.problemType !== 'Warning');
+      came.to = cancelled ? 'cancelled' : problems.length === 0 ? 'no problem' : 'refused';
       const whole = typeof outcome.message === 'string' && outcome.message.trim() !== '';
       log.fail([
-        'The scratch org was created, and Salesforce refused the reference app.',
+        `The scratch org was created, and ${ENDED[came.to]}.`,
         ...outcome.lines,
         ...(whole ? [`What Salesforce says of the deploy as a whole: ${shown(outcome.message)}`] : []),
         `${plural(outcome.failures.length, 'problem', 'problems')} of components. A file is named as the zip file holds it, where an object is one file with its fields. In a text, … stands for a word that is masked: it is no everyday word, none of the metadata of Salesforce and none of the files of the app.`,
@@ -443,6 +456,8 @@ export async function deployProcessApp(
   const counts: Record<typeof came.to, string> = {
     'no org': `Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (${COUNTED}).`,
     'no end': `The step saw no end of the deploy, so this run does not count as a failed deploy of the app (${COUNTED}).`,
+    cancelled: `The deploy was cancelled, so this run does not count as a failed deploy of the app (${COUNTED}).`,
+    'no problem': `Salesforce named no problem of a component, so this run does not count as a failed deploy of the app (${COUNTED}).`,
     refused: `This run counts as one failed deploy of the app (${COUNTED}).`,
     deployed: 'Salesforce took every file of the package folders of the app as it is.',
   };
