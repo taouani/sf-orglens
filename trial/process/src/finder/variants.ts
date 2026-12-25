@@ -655,17 +655,9 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return kind !== 'update' || !effect.fields.some(({ field }) => isStateField(field));
   };
 
-  /** What each decision asks of the main record. Several sources ask for it. */
-  const known = new Map<Act, Asked | null>();
-  const askedOfMain = (by: Held): Asked | null => {
-    let asked = known.get(by.act);
-    if (asked === undefined) known.set(by.act, (asked = askedAt(by, onMain)));
-    return asked;
-  };
-  /** The decisions on a field of the main record, in the order of the chain. */
-  function* decisionsOnMain(): Generator<Asked> {
-    for (const by of held) yield* [askedOfMain(by) ?? []].flat();
-  }
+  let ofMain: readonly Asked[] | null = null;
+  /** The decisions on a field of the main record, in the order of the chain. Several sources ask for them. */
+  const decisionsOnMain = (): readonly Asked[] => (ofMain ??= held.flatMap((by) => askedAt(by, onMain) ?? []));
   const withOwn = ({ ways }: Asked): number => ways.filter(({ own }) => own.length > 0).length;
   /** The variants of a decision: its ways that do something. */
   const ofWays = (asked: Asked): Variants =>
@@ -697,7 +689,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   function* fromChoices(): Generator<Variants> {
     for (const by of held) {
       const asked = askedAt(by, onChoice);
-      if (asked === null || askedOfMain(by) !== null || areOfTheCourse(textsOf(asked))) continue;
+      if (asked === null || areOfTheCourse(textsOf(asked))) continue;
       if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1) yield ofWays(asked);
     }
   }

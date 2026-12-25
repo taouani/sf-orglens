@@ -409,6 +409,35 @@ describe('the source of the variants', () => {
     expect(alone.variants.map(({ path }) => path)).toEqual([['Billing_Lead'], ['Billing_Lead', 'Billing_Controller']]);
   });
 
+  it('is a later decision that names the kinds, and not a first one that asks for a tick', async () => {
+    const tick = { type: 'Checkbox', defaultValue: false };
+    const both = (second: string, asks: string): Files => ({
+      ...objectFiles('Waiver__c', { Waiver_Check_1__c: tick, Waiver_Check_2__c: tick }),
+      ...lodgesAKind,
+      [flow('Waiver_Has_Arrived')]: onWaiver(
+        { recordTriggerType: 'Create' },
+        {
+          decisions: [
+            decide('Is_Ticked', [['$Record.Waiver_Check_1__c', 'true', 'Tell_One']], 'Leave_A_Task'),
+            decide('Which_Kind', [[`$Record.${second}`, asks, 'Tell_Two']], 'Tell_Three'),
+          ],
+          actionCalls: [tells('Tell_One', 'Which_Kind'), tells('Tell_Two'), tells('Tell_Three')],
+          recordCreates: leavesATask('Leave_A_Task', 'Which_Kind'),
+        },
+        'Is_Ticked',
+      ),
+    });
+    expect((await askedFor(both('Waiver_Kind__c', 'Goodwill'))).variants.map(({ from }) => from)).toEqual([
+      'branches of Which_Kind',
+      'branches of Which_Kind',
+    ]);
+    // Where the later one names no kind either, the first one counts.
+    expect((await askedFor(both('Waiver_Check_2__c', 'true'))).variants.map(({ from }) => from)).toEqual([
+      'branches of Is_Ticked',
+      'branches of Is_Ticked',
+    ]);
+  });
+
   it('is automation that asks for the kinds, and not the record types', async () => {
     const onKind = (kind: string): string =>
       onWaiver({ recordTriggerType: 'Create', ...where('Waiver_Kind__c', kind) });
