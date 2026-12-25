@@ -83,7 +83,7 @@ function stateAfter(
     if (before !== undefined) return before;
     if (!created || !complete || save !== 'own' || object === null) return null;
     const field = fieldOf(object, path);
-    return field === null || isRecordType(path) ? null : objects.field(field).unset;
+    return field === null ? null : objects.field(field).unset;
   };
   // In a save that is going on, the record before is the one before that save, of which nothing is known here.
   const before = (path: string): Known | null =>

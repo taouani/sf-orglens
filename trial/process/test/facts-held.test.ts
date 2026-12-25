@@ -113,6 +113,9 @@ const FILES = {
       Text_By_Formula__c: startsAs('"Goodwill" & TEXT(TODAY())'),
       Is_By_Formula__c: { type: 'Checkbox', defaultValue: 'NOT(ISNEW())' },
       Is_Left_Out__c: { type: 'Checkbox' },
+      Is_Computed__c: { type: 'Text', formula: 'Name' },
+      Is_Of_No_Type__c: {},
+      Waiver_Weight__c: { type: 'Number', precision: 5, scale: 1 },
     },
     { enableHistory: true },
   ),
@@ -171,6 +174,20 @@ const FILES = {
   'classes/WaiverMoves.cls-meta.xml': xml('ApexClass', { apiVersion: '62.0', status: 'Active' }),
   [flow('Hears_A_Change')]: flowOn('Waiver__c', { filterFormula: 'ISCHANGED({!$Record.Waiver_Kind__c})' }),
 
+  // An update that writes the number the record has, in another form.
+  [flow('Weighs_Again')]: flowOf('Weighs again', 'Weigh_It', {
+    recordUpdates: step('Weigh_It', null, {
+      filterLogic: 'and',
+      filters: { field: 'Waiver_Weight__c', operator: 'EqualTo', value: { numberValue: '100' } },
+      inputAssignments: { field: 'Waiver_Weight__c', value: { numberValue: '100.0' } },
+      object: 'Waiver__c',
+    }),
+  }),
+  [flow('Hears_A_Weight')]: flowOn('Waiver__c', { filterFormula: 'ISCHANGED({!$Record.Waiver_Weight__c})' }),
+  [flow('Hears_Another_Record')]: flowOn('Waiver__c', {
+    filterFormula: '{!$Record.Dispute__r.Dispute_Note__c} <> {!$Record__Prior.Dispute__r.Dispute_Note__c}',
+  }),
+
   // The type of record, by the name in the flow and by the label in the rules.
   [flow('Lodges_With_Lead')]: flowOf('Lodges', 'Find_Type', {
     recordLookups: step('Find_Type', 'Lodge_It', {
@@ -224,11 +241,18 @@ const FILES = {
     initialSubmissionActions: updates('Note_Lodged'),
     finalRejectionActions: updates('Note_Withdrawn'),
   }),
-  [onSteps('Round_Three')]: process(3, enters('Dispute_Status__c', 'Settled')),
+  [onSteps('Round_Three')]: process(3, {
+    ...enters('Dispute_Status__c', 'Settled'),
+    initialSubmissionActions: updates('Note_Lodged', 'Note_By_Formula'),
+    finalRejectionActions: updates('Note_Withdrawn'),
+  }),
   'workflows/Dispute__c.workflow-meta.xml': xml('Workflow', {
-    fieldUpdates: ['Lodged', 'Upheld', 'Dismissed', 'Overruled', 'Withdrawn'].map((value) =>
-      fieldUpdate(`Note_${value}`, NOTE, value),
-    ),
+    fieldUpdates: [
+      ...['Lodged', 'Upheld', 'Dismissed', 'Overruled', 'Withdrawn'].map((value) =>
+        fieldUpdate(`Note_${value}`, NOTE, value),
+      ),
+      { ...fieldUpdate('Note_By_Formula', NOTE, ''), operation: 'Formula', formula: 'TEXT(TODAY())' },
+    ],
   }),
 };
 
@@ -274,6 +298,14 @@ describe('a value that nobody read', () => {
   });
 });
 
+describe('what an update changes', () => {
+  it('is no field that it gives the value it has, and nothing that is known of another record', () => {
+    const links = setsOff('Weighs_Again');
+    expect(links).not.toHaveProperty('hears_a_weight');
+    expect(links['hears_another_record']).toMatch(/^probable \| /);
+  });
+});
+
 describe('a copy of another field', () => {
   it('holds what the conditions say of that field, as it is and as it was', () => {
     expect(setsOff('Copies_The_Record')).toMatchObject({ hears_goodwill: 'confirmed' });
@@ -316,6 +348,8 @@ describe('an approval process', () => {
     expect(heldAt('recall')).toEqual([['Lodged', 'Upheld', 'Overruled']]);
     // Without a step, nothing was set but at the submit.
     expect(heldAt('reject', 'round_two')).toEqual([['Lodged']]);
+    // What a formula gives is not known, and takes the place of what was.
+    expect(heldAt('reject', 'round_three')).toEqual([undefined]);
   });
 });
 
@@ -331,6 +365,9 @@ describe('what the files of an object say of its fields', () => {
     expect(fieldOf('Waiver__c.Is_Left_Out__c').unset).toEqual(['false']);
     expect(fieldOf('Waiver__c.Text_By_Formula__c').unset).toBeNull();
     expect(fieldOf('Waiver__c.Is_By_Formula__c').unset).toBeNull();
+    // Nor of a field that Salesforce fills, or whose type its file leaves out.
+    expect(fieldOf('Waiver__c.Is_Computed__c').unset).toBeNull();
+    expect(fieldOf('Waiver__c.Is_Of_No_Type__c').unset).toBeNull();
   });
 
   it('leaves a name open that two record types have, and one that none has', () => {
