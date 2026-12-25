@@ -45,7 +45,8 @@
   "muted": [],
   "withoutGrantLookedFor": {
     "user": [
-      "RunFlow"
+      "RunFlow",
+      "ManageInteraction"
     ],
     "ofObject": []
   },
