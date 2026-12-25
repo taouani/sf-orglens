@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildKey } from '../src/core/keys.ts';
 import { showComponent } from '../src/engines/show.ts';
-import { ACTIONS_OF_START, BRANCHES, FLOW_LISTS, WAYS } from '../src/engines/view-flows.ts';
+import { ACTIONS_OF_START, BRANCHES, FLOW_LISTS, OWN_OF_FLOW, WAYS } from '../src/engines/view-flows.ts';
 import { WORKFLOW_LISTS, WORKFLOW_TYPES } from '../src/engines/view-workflows.ts';
 import { NAMED_BY, type ComponentToShow, type ComponentView, type ShownItem } from '../src/engines/view.ts';
 import { elementsOf, entryType, typesBelow, type LibraryElement } from './helpers/library-types.ts';
@@ -138,6 +138,28 @@ describe('the elements of a flow', () => {
     const names = order(flow([...steps.reverse(), `<start>${to('S0')}</start>`]));
     expect(names).toHaveLength(count + 1);
     expect(names.slice(0, 3)).toEqual(['flow-start', 'S0', 'S1']);
+
+    // More resources of a kind that is not known than a call of a function takes as arguments.
+    const many = 200_000;
+    const whole = held('Flow:Stall', FILE);
+    const ladles = Array.from({ length: many }, (_, at) => `<ladles><name>L${String(at)}</name></ladles>`);
+    const file = xml('Flow', ladles.join(''));
+    const view = showComponent(whole, snapshot({ [FILE]: file }, [whole]), null);
+    expect(items(view, 'otherResources')).toHaveLength(many);
+  });
+
+  it('are read in a time that grows with the length of what the answer about the flow leaves to another', () => {
+    // The place of an element on the canvas is left to the answer about the element alone.
+    const many = 400_000;
+    const started = performance.now();
+    const view = flow([element('assignments', 'Mark', '<locationX/>'.repeat(many))]);
+    expect(entries(view, 'flowElements')).toEqual([
+      { line: 3, name: 'Mark', kind: 'assignment', next: [way('next', null)], reached: false },
+    ]);
+    const alone = flow([element('assignments', 'Mark', '<locationX/>'.repeat(many))], 'Mark');
+    expect(alone.elements).toHaveLength(many);
+    // Both take about a second, and more than a minute where the time grows with the square of the length.
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 });
 
@@ -233,6 +255,83 @@ describe('the ways out of an element', () => {
     ).toEqual([]);
   });
 
+  it('lead to an element only where the file names it in the form that is understood', () => {
+    const odd = '<connector><targetReference kind="odd">Mark</targetReference></connector>';
+    const twice =
+      '<defaultConnector><targetReference>Mark</targetReference><targetReference>Windup</targetReference></defaultConnector>';
+    const view = flow([
+      element('assignments', 'Mark', to('Windup')),
+      element('assignments', 'Windup'),
+      element('screens', 'Hello', odd),
+      element(
+        'decisions',
+        'Pick',
+        twice,
+        `<rules><name kind="odd">One</name><label kind="odd">The first</label>${to('Hello')}</rules>`,
+      ),
+      `<start>${to('Hello')}</start>`,
+    ]);
+    // Such a way leads nowhere that the answer names: it has what the file writes, and the flow is not followed there.
+    expect(ways(view, 'Hello')).toEqual([{ ...way('next', null), targetReference: { kind: 'odd', '(text)': 'Mark' } }]);
+    expect(ways(view, 'Pick')).toEqual([
+      way('outcome', 'Hello'),
+      { ...way('otherwise', null), targetReference: ['Mark', 'Windup'] },
+    ]);
+    expect(order(view)).toEqual(['flow-start', 'Hello', 'Mark?', 'Windup?', 'Pick?']);
+    // The name and the label of an outcome that are not understood stay with the outcome.
+    expect(entries(view, 'flowElements').at(-1)).toMatchObject({
+      rules: [{ name: { kind: 'odd', '(text)': 'One' }, label: { kind: 'odd', '(text)': 'The first' } }],
+    });
+    expect(view.elements).toEqual([]);
+
+    // A way that leads somewhere keeps what the tag of its connector writes under the name of the target, and one
+    // whose target is empty, or says that it has no value, leads nowhere and says what the file writes.
+    const tagged = flow([
+      element(
+        'assignments',
+        'Mark',
+        '<connector targetReference="Windup"><targetReference>Hello</targetReference></connector>',
+      ),
+      element('assignments', 'Hello', '<connector><targetReference/></connector>'),
+      element(
+        'assignments',
+        'Windup',
+        '<connector xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><targetReference xsi:nil="true"/></connector>',
+      ),
+      `<start>${to('Mark')}</start>`,
+    ]);
+    expect(ways(tagged, 'Mark')).toEqual([{ ...way('next', 'Hello'), targetReference: 'Windup' }]);
+    expect(ways(tagged, 'Hello')).toEqual([{ ...way('next', null), targetReference: '' }]);
+    expect(ways(tagged, 'Windup')).toEqual([{ ...way('next', null), targetReference: null }]);
+    expect(order(tagged)).toEqual(['flow-start', 'Mark', 'Hello', 'Windup?']);
+
+    // The element a flow starts at and the group of a step are followed in the same way.
+    const older = flow([
+      element('groups', 'Pack'),
+      element('steps', 'Second'),
+      element('steps', 'First', '<group kind="odd">Pack</group>', to('Second', 'connectors')),
+      '<startElementReference kind="odd">First</startElementReference>',
+    ]);
+    expect(older.attributes['startElementReference']).toBeNull();
+    expect(said(older.elements)).toEqual(['startElementReference(kind=odd (text)=First)']);
+    expect(order(older)).toEqual(['Pack?', 'First?', 'Second?']);
+    expect(entries(older, 'flowElements')[1]).toMatchObject({ group: { kind: 'odd', '(text)': 'Pack' } });
+
+    // What an element of a kind that is not known is, an element or a resource, shows in the ways that are followed.
+    const unknown = flow([element('kettles', 'Kettle', odd.replace('Mark', 'Ladle')), element('ladles', 'Ladle')]);
+    expect(order(unknown)).toEqual(['Kettle?']);
+    expect(entries(unknown, 'otherResources')).toMatchObject([{ name: 'Ladle', kind: 'unknown' }]);
+    // So it is for the element that a flow of an older form starts at.
+    const started = flow([
+      element('ladles', 'Ladle'),
+      '<startElementReference kind="odd">Ladle</startElementReference>',
+    ]);
+    expect(order(started)).toEqual([]);
+    expect(entries(started, 'otherResources')).toMatchObject([{ name: 'Ladle', kind: 'unknown' }]);
+    const plainly = flow([element('ladles', 'Ladle'), '<startElementReference>Ladle</startElementReference>']);
+    expect(order(plainly)).toEqual(['Ladle']);
+  });
+
   it('are those of the action that a start holds', () => {
     for (const action of ACTIONS_OF_START) {
       const view = flow([
@@ -277,6 +376,108 @@ describe('what an element and a resource of a flow say', () => {
     expect(said(alone.elements)).toEqual(['locationX=1', 'processMetadataValues(name=a)']);
   });
 
+  it('keeps what the file writes under a name that the answer uses for something of its own', () => {
+    const view = flow([
+      element(
+        'assignments',
+        'Mark',
+        '<kind>odd</kind><element>other</element><next>Windup</next><reached>never</reached>',
+        to('Windup', 'connector', '<way>back</way><to>nowhere</to><name>mine</name><isGoTo>true</isGoTo>'),
+      ),
+      // A connector that leads nowhere, and a resource, which has no way and is not reached.
+      element('assignments', 'Windup', '<connector><to>nowhere</to></connector>'),
+      element(
+        'variables',
+        'varRate',
+        '<kind>odd</kind><reached>yes</reached><next>Windup</next><dataType>Number</dataType>',
+      ),
+      `<start>${to('Mark')}</start>`,
+    ]);
+    expect(entries(view, 'flowElements').slice(1)).toEqual([
+      {
+        line: 3,
+        name: 'Mark',
+        kind: 'assignment',
+        next: [{ ...way('next', 'Windup'), isGoTo: true, '(written)': { way: 'back', to: 'nowhere', name: 'mine' } }],
+        reached: true,
+        // The answer says the name of the element of the file only of a kind that is not known. So of this one it says
+        // nothing of its own under that name, and what the file writes there is a fact of the file as any other.
+        element: 'other',
+        '(written)': { kind: 'odd', next: 'Windup', reached: 'never' },
+      },
+      {
+        line: 4,
+        name: 'Windup',
+        kind: 'assignment',
+        next: [{ ...way('next', null), '(written)': { to: 'nowhere' } }],
+        reached: true,
+      },
+    ]);
+    // A resource has no way and is not reached, so the answer says nothing of its own under those names: what a file
+    // writes there is a fact of the file as any other.
+    expect(entries(view, 'variables')).toEqual([
+      {
+        line: 5,
+        name: 'varRate',
+        kind: 'variable',
+        dataType: 'Number',
+        reached: 'yes',
+        next: 'Windup',
+        '(written)': { kind: 'odd' },
+      },
+    ]);
+    expect(view.elements).toEqual([]);
+
+    // An element that names no way has an empty list of them. That says nothing, and what its file writes under the
+    // name of the list still does not take its place.
+    const none = flow([
+      element('groups', 'Pack', '<next>Windup</next>'),
+      element('steps', 'First', '<group>Pack</group>'),
+    ]);
+    expect(items(none, 'flowElements').find((item) => item.name === 'Pack')).toMatchObject({
+      name: 'Pack',
+      attributes: { kind: 'group', next: [], '(written)': { next: 'Windup' } },
+    });
+
+    // An element of a kind that is not known says the name of its element, and the file cannot say another.
+    const unknown = flow([
+      element('kettles', 'Kettle', '<element>other</element>', to('Ladle')),
+      element('ladles', 'Ladle', '<element>other</element>'),
+    ]);
+    expect(entries(unknown, 'flowElements')).toMatchObject([
+      { name: 'Kettle', kind: 'unknown', element: 'kettles', '(written)': { element: 'other' } },
+      { name: 'Ladle', kind: 'unknown', element: 'ladles', '(written)': { element: 'other' } },
+    ]);
+    // So does a resource of such a kind, and one of a kind that is known says nothing under that name.
+    const resources = flow([
+      element('ladles', 'Ladle', '<element>other</element><reached>yes</reached>'),
+      element('constants', 'rate', '<element>other</element>'),
+    ]);
+    expect(entries(resources, 'otherResources')).toEqual([
+      { line: 3, name: 'Ladle', kind: 'unknown', element: 'ladles', reached: 'yes', '(written)': { element: 'other' } },
+    ]);
+    expect(entries(resources, 'constants')).toEqual([{ line: 4, name: 'rate', kind: 'constant', element: 'other' }]);
+  });
+
+  it('keeps what the tag of an element says under the name of something that is left to the answer about it alone', () => {
+    const pick =
+      '<decisions locationX="left" grip="firm"><name>Pick</name><locationX>5</locationX><locationY>6</locationY></decisions>';
+    const facts = {
+      kind: 'decision',
+      next: [way('otherwise', null)],
+      reached: false,
+      // What a tag says is of the entry, whatever its name.
+      locationX: 'left',
+      grip: 'firm',
+    };
+    const whole = flow([pick]);
+    expect(entries(whole, 'flowElements')).toEqual([{ line: 3, name: 'Pick', ...facts }]);
+    expect(whole.elements).toEqual([]);
+    const alone = flow([pick], 'Pick');
+    expect(saying(alone.attributes)).toEqual(facts);
+    expect(said(alone.elements)).toEqual(['locationX=5', 'locationY=6']);
+  });
+
   it('is a flag only where the Metadata API has one of the name', () => {
     const view = flow([
       element(
@@ -313,10 +514,53 @@ describe('what an element and a resource of a flow say', () => {
       element('textTemplates', 'note', '<text> Hello  </text>'),
       element('formulas', 'both', '<expression>  A &amp; B </expression>'),
     ]);
-    expect(entries(view, 'flowElements')).toMatchObject([{ name: 'Opening', kind: 'start' }]);
-    expect(items(view, 'flowElements').map((item) => item.name)).toEqual(['flow-start']);
+    // The entry of a start is called `flow-start`, and the name its file writes is an attribute of it.
+    expect(entries(view, 'flowElements')).toMatchObject([
+      { name: 'flow-start', '(attribute) name': 'Opening', kind: 'start' },
+    ]);
     expect(entries(view, 'textTemplates')).toMatchObject([{ text: ' Hello  ' }]);
     expect(entries(view, 'formulas')).toMatchObject([{ expression: '  A & B ' }]);
+
+    // A text whose tag says something says more than a text, and is what the file writes.
+    const odd = flow([element('formulas', 'both', '<expression kind="plain"> A </expression>')]);
+    expect(entries(odd, 'formulas')).toMatchObject([{ expression: { kind: 'plain', '(text)': ' A ' } }]);
+    expect(odd.elements).toEqual([]);
+  });
+
+  it('is said of the flow, of what its start says, only where the start says it in the form that is understood', () => {
+    const start = (...inside: string[]): ComponentView => flow([`<start>${inside.join('')}</start>`]);
+    const plain = start('<triggerType>RecordAfterSave</triggerType><object>Stall__c</object>');
+    expect(saying(plain.attributes)).toEqual({ triggerType: 'RecordAfterSave', object: 'Stall__c' });
+    const odd = start(
+      '<triggerType kind="odd">RecordAfterSave</triggerType>',
+      '<object>Stall__c</object><object>Crate__c</object>',
+      '<recordTriggerType><kind>Create</kind></recordTriggerType>',
+      '<scheduledPaths><pathType kind="odd">AsyncAfterCommit</pathType></scheduledPaths>',
+    );
+    // The entry of the start has what the file writes, and the flow says nothing that its entry does not show.
+    expect(saying(odd.attributes)).toEqual({});
+    expect(entries(odd, 'flowElements')).toEqual([
+      {
+        line: 3,
+        name: 'flow-start',
+        kind: 'start',
+        next: [way('next', null), way('path', null)],
+        reached: true,
+        triggerType: { kind: 'odd', '(text)': 'RecordAfterSave' },
+        object: ['Stall__c', 'Crate__c'],
+        recordTriggerType: { kind: 'Create' },
+        scheduledPaths: [{ pathType: { kind: 'odd', '(text)': 'AsyncAfterCommit' } }],
+      },
+    ]);
+    // Each of the three is read so, also where its tag says more.
+    const tagged = start(
+      '<object kind="odd">Stall__c</object>',
+      '<recordTriggerType kind="odd">Create</recordTriggerType>',
+    );
+    expect(saying(tagged.attributes)).toEqual({});
+    expect(entries(tagged, 'flowElements')).toMatchObject([
+      { object: { kind: 'odd', '(text)': 'Stall__c' }, recordTriggerType: { kind: 'odd', '(text)': 'Create' } },
+    ]);
   });
 
   it('is not known of a flow of a package that does not show its content', () => {
@@ -488,6 +732,20 @@ describe('what is inside a file of workflow rules', () => {
     expect(view.elements).toEqual([]);
   });
 
+  it('is the component the snapshot holds also where the tag of its name says more', () => {
+    const odd = {
+      [RULES]: xml('Workflow', '<rules><fullName kind="odd">Late</fullName><active>true</active></rules>'),
+    };
+    const [whole, , late] = parts;
+    if (whole === undefined || late === undefined) throw new Error('nothing to show');
+    // The name is read as the analysis reads it, and what its tag says is kept with the entry.
+    const written = { active: true, fullName: { kind: 'odd', '(text)': 'Late' } };
+    const view = showComponent(whole, snapshot(odd, parts), null);
+    expect(items(view, 'rules').map((item) => item.key)).toEqual(['WorkflowRule:stall__c.late']);
+    expect(entries(view, 'rules')).toEqual([{ line: 3, name: 'Late', ...written }]);
+    expect(saying(showComponent(late, snapshot(odd, parts), null).attributes)).toEqual(written);
+  });
+
   it('keep what the file of the object says of a rule that is read in a file of its own', () => {
     const LATE = 'workflows/Stall__c/workflowRules/Late.workflowRule-meta.xml';
     const both = {
@@ -544,6 +802,16 @@ describe('what the views of flows and workflow rules know of the file', () => {
     // What a start holds in the place of an element of its own.
     const held = elementsOf('FlowStart').filter(({ type }) => !type.endsWith('[]') && isElement(type));
     expect(held.map((one) => one.name).sort()).toEqual([...ACTIONS_OF_START].sort());
+  });
+
+  it('is no element of a name under which an entry of a flow says something of its own', () => {
+    // So `(written)` is for a file of another form than the Metadata API has.
+    const named = (all: readonly LibraryElement[], own: readonly string[]): string[] =>
+      all.filter((one) => own.includes(one.name)).map((one) => one.name);
+    expect(inFlow.length).toBeGreaterThan(100);
+    expect(named(inFlow, OWN_OF_FLOW.step)).toEqual([]);
+    expect(elementsOf('FlowConnector').map((one) => one.name)).toContain('targetReference');
+    expect(named(elementsOf('FlowConnector'), OWN_OF_FLOW.way)).toEqual([]);
   });
 
   it('is each element of a rule and of an action that the Salesforce library declares', () => {

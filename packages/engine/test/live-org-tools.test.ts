@@ -202,6 +202,33 @@ describe('what a step of the live-org workflow may print', () => {
     expect(text()).toBe('first ::error::second third');
   });
 
+  it.each([
+    // `##[` begins a command wherever it stands, and `::` where only white space stands before it.
+    ['- ApexClass ##[error]Invoice', '- ApexClass #[error]Invoice'],
+    ['- ApexClass ####[group]Invoice ## [1]', '- ApexClass #[group]Invoice ## [1]'],
+    ['::add-mask::Invoice', ': :add-mask::Invoice'],
+    ['  ::stop-commands::Invoice', '  : :stop-commands::Invoice'],
+    ['\u2028::error file=Invoice::text', ' : :error file=Invoice::text'],
+    ['a name with ::add-mask::Invoice in it', 'a name with ::add-mask::Invoice in it'],
+    // What is not seen, or changes how the rest is seen, is shown as a sign.
+    ['\u001b[31mred\u0000 a\u200bb \u202eback', '\ufffd[31mred\ufffd a\ufffdb \ufffdback'],
+    ['one#\u200b#[error]line', 'one#\ufffd#[error]line'],
+    ['one\tline\u2029and one', 'one line and one'],
+    // The commands of a tool itself stay, and the runner makes no line end of what a name in them holds.
+    ['::warning::Layout Invoice%0A##[error]a, 100%', '::warning::Layout Invoice%250A#[error]a, 100%'],
+    ['Layout Invoice%0A', 'Layout Invoice%0A'],
+  ])('gives the runner of the workflow no command but its own: %j', (line, printed) => {
+    const { log, text } = collected();
+    log.say(line);
+    expect(text()).toBe(printed);
+  });
+
+  it('makes the first line of a failure safe for the runner as well', () => {
+    const { log, text } = collected();
+    log.fail(['The file ##[error]Invoice failed.', '::add-mask::Invoice']);
+    expect(text()).toBe('::error::The file #[error]Invoice failed.\n: :add-mask::Invoice');
+  });
+
   it('takes a value only in the form of its kind', () => {
     const { log } = collected();
     log.forbid('https://acme.example');

@@ -1,0 +1,131 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "MutingPermissionSet:invoice_no_create",
+    "type": "MutingPermissionSet",
+    "name": "Invoice_No_Create",
+    "file": "force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "MutingPermissionSet:invoice_no_create",
+      "name": "Invoice_No_Create",
+      "file": "force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice No Create",
+        "description": null,
+        "license": null,
+        "hasActivationRequired": null
+      },
+      "sections": [
+        {
+          "name": "objectPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c",
+              "line": 4,
+              "attributes": {
+                "allowRead": false,
+                "allowCreate": true,
+                "allowEdit": false,
+                "allowDelete": false,
+                "viewAllRecords": false,
+                "modifyAllRecords": false,
+                "viewAllFields": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "fieldPermissions",
+          "items": []
+        },
+        {
+          "name": "recordTypeVisibilities",
+          "items": []
+        },
+        {
+          "name": "applicationVisibilities",
+          "items": []
+        },
+        {
+          "name": "tabSettings",
+          "items": []
+        },
+        {
+          "name": "classAccesses",
+          "items": []
+        },
+        {
+          "name": "pageAccesses",
+          "items": []
+        },
+        {
+          "name": "flowAccesses",
+          "items": []
+        },
+        {
+          "name": "customPermissions",
+          "items": []
+        },
+        {
+          "name": "customMetadataTypeAccesses",
+          "items": []
+        },
+        {
+          "name": "customSettingAccesses",
+          "items": []
+        },
+        {
+          "name": "externalDataSourceAccesses",
+          "items": []
+        },
+        {
+          "name": "externalCredentialPrincipalAccesses",
+          "items": []
+        },
+        {
+          "name": "emailRoutingAddressAccesses",
+          "items": []
+        },
+        {
+          "name": "agentAccesses",
+          "items": []
+        },
+        {
+          "name": "servicePresenceStatusAccesses",
+          "items": []
+        },
+        {
+          "name": "genComputingSummaryDefAccesses",
+          "items": []
+        },
+        {
+          "name": "userPermissions",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

@@ -17,6 +17,7 @@ import {
 import { longest, table } from './output.ts';
 import { also, ANY, LINE, NAME, of, oneLine, type Column } from './show-columns.ts';
 import { FLOW_COLUMNS, waysText, WORKFLOW_COLUMNS } from './show-flow.ts';
+import { OTHER_ATTRIBUTES, OTHER_COLUMNS, OTHER_COLUMNS_OF, OTHERS_CALLED, READ_AS } from './show-others.ts';
 import { isObject, listOf, shownValue, withConditions } from './show-values.ts';
 
 /** What one thing and several things of a section are called. */
@@ -59,8 +60,10 @@ const CALLED: Readonly<Record<string, readonly [one: string, many: string]>> = {
   send: ['send action', 'send actions'],
 };
 
+const wordsFor = (section: string): readonly [one: string, many: string] | undefined =>
+  CALLED[section] ?? OTHERS_CALLED[section];
 const called = (section: string, number: number): string =>
-  CALLED[section]?.[number === 1 ? 0 : 1] ?? (number === 1 ? `entry of ${section}` : `entries of ${section}`);
+  wordsFor(section)?.[number === 1 ? 0 : 1] ?? (number === 1 ? `entry of ${section}` : `entries of ${section}`);
 
 /** Parameters as a declaration writes them: `Id accountId, Integer limit`. */
 const parametersOf = (list: JsonValue | undefined): string =>
@@ -214,7 +217,11 @@ const COLUMNS: Readonly<Record<string, readonly Column[]>> = {
   availableFields: IN_FIELD_SET,
 };
 /** The columns of the types whose sections have columns of their own, also where another type has a section of the name. */
-const COLUMNS_OF: Readonly<Record<string, typeof COLUMNS>> = { Flow: FLOW_COLUMNS, Workflow: WORKFLOW_COLUMNS };
+const COLUMNS_OF: Readonly<Record<string, typeof COLUMNS>> = {
+  Flow: FLOW_COLUMNS,
+  Workflow: WORKFLOW_COLUMNS,
+  ...OTHER_COLUMNS_OF,
+};
 
 /** Whether nothing but the name of a part of an object is known: no file defines it, or its file cannot be read. */
 function nameOnly({ key, attributes }: ShownItem): boolean {
@@ -258,13 +265,18 @@ function introductionOf({ name, items }: ShownSection): { readonly said: string;
   };
 }
 
-/** A section as a table, without the columns that say nothing of any of its entries. */
-function sectionLines(type: string, section: ShownSection): string[] {
+/**
+ * A section as a table, without the columns that say nothing of any of its entries. `folder` is the folder of the file
+ * of metadata of the component.
+ */
+function sectionLines(type: string, section: ShownSection, folder: string): string[] {
   const { name } = section;
   const { said, left } = introductionOf(section);
-  const items = left.length === 0 ? section.items : section.items.filter((item) => !left.includes(item));
-  const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? ANY).filter((column) =>
-    items.some((item) => column.cell(item) !== '' && column.quiet?.(item) !== true),
+  // A set, so that a long section is gone through once and not once for each entry that is left out.
+  const leftOut = new Set(left);
+  const items = leftOut.size === 0 ? section.items : section.items.filter((item) => !leftOut.has(item));
+  const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? OTHER_COLUMNS[name] ?? ANY).filter((column) =>
+    items.some((item) => column.cell(item, folder) !== '' && column.quiet?.(item) !== true),
   );
   const total = section.items.length;
   if (items.length === 0) return [`${String(total)} ${called(name, total)}${said}.`];
@@ -272,15 +284,15 @@ function sectionLines(type: string, section: ShownSection): string[] {
     `${String(total)} ${called(name, total)}${said}:`,
     ...table(
       columns.map((column) => column.header),
-      items.flatMap((item) => rowsOf(columns, item)),
+      items.flatMap((item) => rowsOf(columns, item, folder)),
     ),
   ];
 }
 
 /** The rows of an entry: one, or as many as its longest cell has lines. */
-function rowsOf(columns: readonly Column[], item: ShownItem): string[][] {
+function rowsOf(columns: readonly Column[], item: ShownItem, folder: string): string[][] {
   const cells = columns.map((column) => {
-    const cell = column.cell(item);
+    const cell = column.cell(item, folder);
     const lines = column.lines === true ? cell.split('\n').map(oneLine) : [oneLine(cell)];
     return lines.join('') === '' ? ['-'] : lines;
   });
@@ -297,10 +309,37 @@ function valueLines(indent: string, name: string, width: number, value: string):
   return [`${before}${first}`.trimEnd(), ...rest.map((line) => `${' '.repeat(before.length)}${line}`.trimEnd())];
 }
 
+/**
+ * Whether a value has the form in which an answer gives an attribute that the text writes in a way of its own. A file
+ * can write an element of the same name where the answer has no such attribute, as in a resource of a flow, and that
+ * is a fact of the file as any other: it is written as any other, so that the text leaves out nothing of it.
+ */
+const IN_ITS_FORM: Readonly<Record<string, (value: JsonValue | undefined) => boolean>> = {
+  // The parameters of a method or a constructor: a type and a name each.
+  parameters: (value) =>
+    entriesOf(value)?.every((one) => isObject(one) && Object.keys(one).join(' ') === 'type name') === true,
+  // The ways out of an element of a flow, each with what kind of way it is.
+  next: (value) => entriesOf(value)?.every((one) => isObject(one) && Object.hasOwn(one, 'way')) === true,
+  // That a flow comes to an element of it.
+  reached: (value) => value === true,
+  // That a field is read from its file.
+  from: (value) => {
+    const said = entriesOf(value);
+    return said?.length === 1 && said[0] === 'file';
+  },
+};
+/** The entries of a value that is a list, and `null` for any other value. */
+function entriesOf(value: JsonValue | undefined): readonly JsonValue[] | null {
+  return Array.isArray(value) ? (value as readonly JsonValue[]) : null;
+}
+const inItsForm = (name: string, value: JsonValue | undefined): boolean => IN_ITS_FORM[name]?.(value) === true;
+
 /** An attribute of a component as text. Each entry of a list of objects is on a line of its own. */
 function attributeText(name: string, value: JsonValue): string {
-  if (name === 'parameters') return parametersOf(value);
-  if (name === 'next') return waysText(value, true);
+  if (name === 'parameters' && inItsForm(name, value)) return parametersOf(value);
+  if (name === 'next' && inItsForm(name, value)) return waysText(value, true);
+  const own = OTHER_ATTRIBUTES[name]?.(value) ?? null;
+  if (own !== null) return own;
   const list = listOf(value);
   return list.some(isObject) ? list.map((one) => oneLine(shownValue(one))).join('\n') : shownValue(value);
 }
@@ -311,7 +350,7 @@ function attributeLines(component: ShownComponent): string[] {
     // That a field is read from its file, and that a flow comes to an element of it, goes without saying.
     .filter(
       ([name, value]) =>
-        value !== '' && !(name === 'from' && value === 'file') && !(name === 'reached' && value === 'yes'),
+        value !== '' && !((name === 'from' || name === 'reached') && inItsForm(name, component.attributes[name])),
     );
   const width = longest(shown.map(([name]) => name));
   return shown.flatMap(([name, value]) => valueLines('', name, width, value));
@@ -352,6 +391,9 @@ function componentLines(component: ShownComponent, only: string | null): string[
   const others = files.filter((one) => one !== file);
   if (only === null && others.length > 0)
     lines.push(`${others.length === 1 ? 'Other file' : 'Other files'}: ${others.join(', ')}`);
+  const type = component.key.slice(0, component.key.indexOf(':'));
+  const readAs = READ_AS[type];
+  if (readAs !== undefined) lines.push(readAs);
   if (notShown !== null) lines.push(`Not everything of it is shown. ${notShown.message}`);
   if (component.otherDefinitions.length > 0) {
     lines.push(
@@ -362,8 +404,8 @@ function componentLines(component: ShownComponent, only: string | null): string[
   // A file can say more than the arguments of one call can hold, so the blocks are put together as arrays.
   const attributes = attributeLines(component);
   const held = sections.filter((section) => section.items.length > 0);
-  const type = component.key.slice(0, component.key.indexOf(':'));
-  const blocks: (readonly string[])[] = [attributes, ...held.map((section) => sectionLines(type, section))];
+  const folder = file === null ? '' : file.slice(0, file.lastIndexOf('/') + 1);
+  const blocks: (readonly string[])[] = [attributes, ...held.map((section) => sectionLines(type, section, folder))];
   if (elements.length > 0) {
     const also = attributes.length > 0 || sections.length > 0 ? ' also' : '';
     blocks.push([`Its file of metadata${also} says:`, ...elementLines(elements)]);
@@ -371,6 +413,9 @@ function componentLines(component: ShownComponent, only: string | null): string[
   if (notShown === null) blocks.push(emptyLines(component, only));
   return [...lines, ...blocks.filter((block) => block.length > 0).flatMap((block) => ['', ...block])];
 }
+
+/** The types that are a list of values and nothing else: one that holds none says so. */
+const SETS_OF_VALUES: ReadonlySet<string> = new Set(['GlobalValueSet', 'StandardValueSet']);
 
 /** What to say of a component, or of the section that was asked for, that holds nothing. */
 function emptyLines({ key, attributes, sections, elements }: ShownComponent, only: string | null): string[] {
@@ -380,10 +425,13 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
   if (only !== null) {
     return only === 'attributes' && Object.keys(attributes).length > 0
       ? []
-      : [`It has no ${CALLED[only]?.[1] ?? only}.${beside}`];
+      : [`It has no ${wordsFor(only)?.[1] ?? only}.${beside}`];
   }
-  // A list of values says that the type can have some, and not that this one should.
-  const missed = sections.filter((one) => one.name !== 'values');
+  // A list of values says that the type can have some, and not that this one should, unless it is a set of values.
+  const ofValues = SETS_OF_VALUES.has(key.slice(0, key.indexOf(':')));
+  const missed = sections.filter((one) => one.name !== 'values' || ofValues);
+  const [alone, another] = missed;
+  if (alone !== undefined && another === undefined) return [`It has no ${called(alone.name, 2)}.${beside}`];
   if (missed.length > 0)
     return [`It has none of these: ${missed.map((one) => called(one.name, 2)).join(', ')}.${beside}`];
   return Object.keys(attributes).length > 0 ? [] : ['Its file of metadata says nothing.'];

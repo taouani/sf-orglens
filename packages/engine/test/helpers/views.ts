@@ -41,12 +41,20 @@ export function snapshot(
   };
 }
 
-/** The entries of a section, each as its line, its name and the attributes that say something. */
+/**
+ * The entries of a section, each as its line, its name and the attributes that say something. An attribute that is
+ * called `line` or `name` is marked as one, so that it cannot stand for the line or the name of the entry.
+ */
 export const entries = (view: ComponentView, section: string): unknown[] =>
   (view.sections.find((one) => one.name === section)?.items ?? []).map(({ line, name, attributes }) => ({
     line,
     name,
-    ...saying(attributes),
+    ...Object.fromEntries(
+      Object.entries(saying(attributes)).map(([called, value]) => [
+        called === 'line' || called === 'name' ? `(attribute) ${called}` : called,
+        value,
+      ]),
+    ),
   }));
 
 /** The attributes that say something. */

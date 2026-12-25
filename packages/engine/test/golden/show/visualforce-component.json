@@ -1,0 +1,72 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexComponent:invoicelinestable",
+    "type": "ApexComponent",
+    "name": "InvoiceLinesTable",
+    "file": "force-app/main/default/components/InvoiceLinesTable.component-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexComponent:invoicelinestable",
+      "name": "InvoiceLinesTable",
+      "file": "force-app/main/default/components/InvoiceLinesTable.component-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/components/InvoiceLinesTable.component",
+        "force-app/main/default/components/InvoiceLinesTable.component-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Lines Table",
+        "description": "The lines of an invoice, for a Visualforce email template. Fixture component of the OrgLens tests.",
+        "apiVersion": "65.0",
+        "packageVersions": [],
+        "element": "apex:component",
+        "controller": null,
+        "extensions": [],
+        "access": "global",
+        "inTag": {}
+      },
+      "sections": [
+        {
+          "name": "apexAttributes",
+          "items": [
+            {
+              "key": null,
+              "name": "invoiceId",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/components/InvoiceLinesTable.component",
+                "fileLine": 2,
+                "type": "Id",
+                "required": "true",
+                "access": "global",
+                "description": "The invoice whose lines are listed."
+              }
+            }
+          ]
+        },
+        {
+          "name": "components",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

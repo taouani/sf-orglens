@@ -1,0 +1,58 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexPage:invoicedetail",
+    "type": "ApexPage",
+    "name": "InvoiceDetail",
+    "file": "force-app/main/default/pages/InvoiceDetail.page-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexPage:invoicedetail",
+      "name": "InvoiceDetail",
+      "file": "force-app/main/default/pages/InvoiceDetail.page-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/pages/InvoiceDetail.page",
+        "force-app/main/default/pages/InvoiceDetail.page-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Detail",
+        "description": "One invoice, with the standard controller. Fixture page of the OrgLens tests.",
+        "apiVersion": "65.0",
+        "availableInTouch": false,
+        "confirmationTokenRequired": false,
+        "packageVersions": [],
+        "element": "apex:page",
+        "standardController": "Invoice__c",
+        "controller": null,
+        "extensions": [
+          "InvoicePageExtension"
+        ],
+        "inTag": {}
+      },
+      "sections": [
+        {
+          "name": "components",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

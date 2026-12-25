@@ -30,28 +30,55 @@
         "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js-meta.xml"
       ],
       "notShown": null,
-      "attributes": {},
-      "sections": [],
-      "elements": [
+      "attributes": {
+        "masterLabel": null,
+        "description": "Whether an invoice is paid. Fixture component of the OrgLens tests.",
+        "apiVersion": "65.0",
+        "isExposed": false,
+        "runtimeNamespace": null,
+        "targets": [],
+        "capabilities": []
+      },
+      "sections": [
         {
-          "name": "apiVersion",
-          "line": 3,
-          "value": "65.0",
-          "elements": []
+          "name": "targetConfigs",
+          "items": []
         },
         {
-          "name": "description",
-          "line": 4,
-          "value": "Whether an invoice is paid. Fixture component of the OrgLens tests.",
-          "elements": []
+          "name": "properties",
+          "items": []
         },
         {
-          "name": "isExposed",
-          "line": 5,
-          "value": "false",
-          "elements": []
+          "name": "imports",
+          "items": [
+            {
+              "key": null,
+              "name": "lwc",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceBadge/invoiceBadge.js",
+                "fileLine": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "components",
+          "items": [
+            {
+              "key": null,
+              "name": "lightning-badge",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/lwc/invoiceBadge/invoiceBadge.html",
+                "fileLine": 2,
+                "times": 1
+              }
+            }
+          ]
         }
       ],
+      "elements": [],
       "otherDefinitions": []
     }
   ],

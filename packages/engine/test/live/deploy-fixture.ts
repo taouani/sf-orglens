@@ -118,6 +118,7 @@ const QUOTE = String.raw`['"\u2018\u2019\u201C\u201D]?`;
 const form = (text: string): RegExp =>
   new RegExp(
     `^${text.replace(/NAME/g, `(${NAME})`).replace(/SIG/g, `(${SIGNATURE})`).replace(/TOKEN/g, `(${TOKEN})`)}$`,
+    'd',
   );
 
 /**
@@ -188,6 +189,19 @@ const KNOWN_PROBLEMS: readonly RegExp[] = [
     `field integrity exception: unknown \\(When the ${QUOTE}NAME${QUOTE} field is set to ${QUOTE}NAME${QUOTE},? the ${QUOTE}NAME${QUOTE} field isn['’]t supported\\.\\)`,
   ),
 ];
+
+/**
+ * Where the names, the signatures and the tokens stand in a problem of a known form, each from its first character to
+ * the one after its last, or `undefined` where the problem has no known form. The text between them is of the form.
+ */
+export function placesOf(problem: string): readonly (readonly [number, number])[] | undefined {
+  for (const known of KNOWN_PROBLEMS) {
+    const found = known.exec(problem);
+    // Every place of a form is filled when the form matches.
+    if (found !== null) return (found.indices ?? []).slice(1).filter((place) => place !== undefined);
+  }
+  return undefined;
+}
 
 /**
  * Words of Apex, of formulas and of the platform that a problem may name although the fixture project does not
@@ -381,12 +395,17 @@ export interface Known {
   readonly counted: string;
   /** What is deployed where. Without it: the fixture project to the test org. */
   readonly place?: Place;
+  /**
+   * How a problem, and the name of a component that is not of the project, are shown, where not by `shownProblem` and
+   * by a sentence that says whose it is not.
+   */
+  readonly shown?: (said: unknown) => string;
 }
 
 /**
  * What is known when a deploy has ended: what is said about it, whether Salesforce took all of it, its state as the
  * Metadata API names it, its messages about the components it did not take, and those about the components it took,
- * without the one of the manifest.
+ * without the one of the manifest, and what Salesforce says of the deploy as a whole, which may not be printed as it is.
  */
 interface Outcome {
   readonly lines: string[];
@@ -394,6 +413,7 @@ interface Outcome {
   readonly state: string;
   readonly failures: readonly DeployMessage[];
   readonly successes: readonly DeployMessage[];
+  readonly message: unknown;
 }
 
 /**
@@ -511,6 +531,7 @@ export async function deploy(
     state,
     failures,
     successes,
+    message: result['errorMessage'],
   };
 }
 
@@ -524,7 +545,7 @@ export function fixtureComponentOf(log: PublicLog, failure: DeployMessage, known
 /**
  * The messages of a deploy about the components it did not take, numbered: the type and, if it is of the project
  * that is deployed, the name of the component, the file and the place, and the problem as `shownProblem` lets it be
- * shown. `more` adds lines after the problem of a message.
+ * shown, or as the project has it shown (`shown` of `Known`). `more` adds lines after the problem of a message.
  */
 export function failureLinesOf(
   log: PublicLog,
@@ -533,17 +554,22 @@ export function failureLinesOf(
   more: (failure: DeployMessage) => readonly string[] = () => [],
 ): string[] {
   const place = known.place ?? FIXTURE_PLACE;
+  const { shown } = known;
   return failures.flatMap((failure, index) => {
     const type = log.name(failure.componentType);
     const ours = fixtureComponentOf(log, failure, known) !== null;
     const file = typeof failure.fileName === 'string' && known.entries.has(failure.fileName) ? failure.fileName : null;
     const line = number(failure.lineNumber);
     const column = number(failure.columnNumber);
+    const notOurs =
+      shown === undefined
+        ? `(a name that is not of ${place.project})`
+        : `${shown(failure.fullName)} (not a component of ${place.project})`;
     return [
-      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? String(failure.fullName) : `(a name that is not of ${place.project})`}` +
+      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? String(failure.fullName) : notOurs}` +
         `${file === null ? '' : `, file ${file}`}${line === null ? '' : `, line ${String(line)}`}${column === null ? '' : `, column ${String(column)}`}` +
         (failure.problemType === 'Warning' ? ', a warning' : ''),
-      `   Problem: ${shownProblem(log, failure.problem, known.words, ours, place)}`,
+      `   Problem: ${shown === undefined ? shownProblem(log, failure.problem, known.words, ours, place) : shown(failure.problem)}`,
       ...more(failure),
     ];
   });

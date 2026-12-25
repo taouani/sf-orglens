@@ -418,7 +418,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
     expect(run.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
   });
 
-  it('gives the secrets of the Dev Hub to the step that logs in to it, to the steps of the codebases and to the step "standard" alone', () => {
+  it('gives the secrets of the Dev Hub to the step that logs in to it, to the steps of the codebases, to the step "standard" and to the step "process app" alone', () => {
     const workflow = readFileSync(
       fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
       'utf8',
@@ -433,6 +433,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'Cross-check apex-recipes on a scratch org',
       'Cross-check nebula-logger on a scratch org',
       'Describe the standard objects on a scratch org',
+      'Deploy the reference app of the process trial to a scratch org',
     ];
     expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(ofTheDevHub);
     for (const name of ofTheDevHub) expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain(name);
@@ -451,6 +452,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes',
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger',
       'node --no-warnings packages/engine/test/live/describe-standard.ts "$RUNNER_TEMP/standard-model/model.json"',
+      'node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app/reference-sfdx"',
     ]);
     // The steps of the codebases run where the codebases were fetched and the Dev Hub logged in to, also after a
     // failure of the test org or of the first codebase, and not after a cancel.
@@ -472,7 +474,8 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
     );
     expect(condition('Log in to the Dev Hub')).toBe(
       "${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') || " +
-        "contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard')) }}",
+        "contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard') || " +
+        "contains(inputs.steps, 'process app')) }}",
     );
     // The model leaves the run only as the artifact of the step after it, which gets no secret, keeps the file the tool
     // was given for 7 days, and runs only where the step succeeded (decision record 0186).
@@ -500,6 +503,56 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
     expect(steps[fetch]).not.toMatch(secret);
     expect(steps[fetch]).toContain('\n        id: codebases\n');
     expect(fetch).toBeLessThan(steps.findIndex((one) => secret.test(one)));
+  });
+
+  it('fetches the reference app of the process trial without a secret, and deploys it only where that choice is made', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
+      'utf8',
+    );
+    const steps = workflow.split(/\n(?= {6}- (?:name|uses):)/).slice(1);
+    const at = (name: string): number => steps.findIndex((one) => one.includes(`name: ${name}\n`));
+    const fetch = at('Fetch the reference app of the process trial');
+    const deploy = at('Deploy the reference app of the process trial to a scratch org');
+    // The app is fetched as data, outside the checkout, before any step gets a secret (decision record 0245).
+    expect(steps[fetch]).not.toMatch(/\bsecrets\.\w|\n {8}env:/);
+    expect(steps[fetch]).toContain('\n        id: process-app\n');
+    expect(steps[fetch]).toContain('\n        run: node scripts/fetch-process-app.mjs "$RUNNER_TEMP/process-app"');
+    expect(fetch).toBeLessThan(steps.findIndex((one) => /\bsecrets\.\w/.test(one)));
+    // The only checkout of the run is that of the commit it was started on, and no step runs something of the app.
+    expect(steps.filter((one) => one.includes('actions/checkout@'))).toHaveLength(1);
+    expect(steps[0]).toContain('actions/checkout@');
+    expect(steps[0]).not.toContain('ref:');
+    expect(steps.filter((one) => one.includes('/process-app'))).toEqual([steps[fetch], steps[deploy]]);
+    // It is deployed where it was fetched and the Dev Hub logged in to, also after a failure of the test org, and not
+    // after a cancel.
+    expect((/\n {8}if: >-\n((?: {10}.+\n)+)/.exec(steps[deploy] ?? '')?.[1] ?? '').replace(/\s+/g, ' ').trim()).toBe(
+      "${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app') && " +
+        "steps.process-app.outcome == 'success' && steps.dev-hub.outcome == 'success' }}",
+    );
+    expect(steps[deploy]).toContain('\n        timeout-minutes: 90\n');
+
+    // The choice stands on its own: no other choice starts a step of it, and it starts none of another choice.
+    const options = [...(/\n {8}options:\n((?: {10}- .+\n)+)/.exec(workflow)?.[1] ?? '').matchAll(/ - (.+)/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(options).toContain('process app');
+    const startedBy = (option: string): string[] =>
+      steps
+        .filter((one) =>
+          [...one.matchAll(/contains\(inputs\.steps, '([^']+)'\)/g)].some((match) => option.includes(match[1] ?? '')),
+        )
+        .map((one) => /name: (.+)/.exec(one)?.[1] ?? '');
+    expect(startedBy('process app')).toEqual([
+      'Fetch the reference app of the process trial',
+      'Log in to the Dev Hub',
+      'Deploy the reference app of the process trial to a scratch org',
+    ]);
+    for (const option of options.filter((one) => one !== 'process app')) {
+      expect(startedBy(option).filter((name) => name.includes('reference app'))).toEqual([]);
+    }
+    // A step of the choice asks for a run that is started by hand, so the weekly run never has one.
+    for (const step of [fetch, deploy]) expect(steps[step]).toContain("github.event_name == 'workflow_dispatch' && ");
   });
 
   it('says so if no command follows the two dashes', async () => {

@@ -116,10 +116,8 @@ export const WORKFLOW_TYPES: ReadonlyMap<string, AttributeTable> = new Map<strin
   ...Object.values(PARTS),
 ]);
 
-const partAttributes = (facts: Facts, table: AttributeTable): ShownAttributes => ({
-  ...attributesBy(facts, table),
-  ...facts.others(WORKFLOW_LISTS),
-});
+const partAttributes = (facts: Facts, table: AttributeTable): ShownAttributes =>
+  facts.withRest(attributesBy(facts, table), { lists: WORKFLOW_LISTS });
 
 /** Shows a file of workflow rules, or a rule or an action in one. */
 export function viewOfWorkflow(
@@ -153,7 +151,8 @@ export function viewOfWorkflow(
   const sections = Object.entries(PARTS).map(([section, [ofType, table]]) => {
     const items: ShownItem[] = [];
     for (const entry of facts.each(section)) {
-      const own = entry.peek('fullName') ?? '';
+      // The name is read as the analysis reads it, so that the entry is the component the snapshot holds.
+      const own = entry.raw('fullName') ?? '';
       const named = `${ofType}:${foldName(`${name ?? ''}.${own}`)}`;
       const part = parts.get(named);
       // A part that is read in a file of its own stays with what this file says.

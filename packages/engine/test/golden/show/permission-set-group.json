@@ -1,0 +1,50 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "PermissionSetGroup:billing_team",
+    "type": "PermissionSetGroup",
+    "name": "Billing_Team",
+    "file": "force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "PermissionSetGroup:billing_team",
+      "name": "Billing_Team",
+      "file": "force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Billing Team",
+        "description": "Manages and reads invoices, and creates none: Invoice_No_Create mutes it.",
+        "status": "Updated",
+        "hasActivationRequired": false,
+        "permissionSets": [
+          "Invoice_Manager",
+          "Invoice_Viewer"
+        ],
+        "mutingPermissionSets": [
+          "Invoice_No_Create"
+        ]
+      },
+      "sections": [],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

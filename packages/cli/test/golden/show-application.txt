@@ -1,0 +1,16 @@
+CustomApplication:billing (Billing), in snapshot #1 of "fixture".
+File: force-app/main/default/applications/Billing.app-meta.xml:2
+
+label        Billing
+description  Invoices and their lines.
+navType      Standard
+uiType       Lightning
+formFactors  Large
+tabs         Invoice__c
+
+1 action override:
+LINE  NAME  OBJECT      TYPE       CONTENT              FORM FACTOR  ALSO
+3     View  Invoice__c  Flexipage  Invoice_Record_Page  Large        skipRecordTypeSelect no
+
+What refers to it is shown by: orglens impact CustomApplication:Billing --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomApplication:Billing --source fixture --snapshot 1
