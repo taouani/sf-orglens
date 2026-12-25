@@ -182,6 +182,27 @@ describe('the reader of a report', () => {
     expect(report).toEqual(JSON.parse(example()));
   });
 
+  it('takes an empty text for a row that leaves a filter open and for a field that is emptied, and nowhere else', () => {
+    const [selects, value] = [/"selects": \{ "[^"]+": "([^"]+)"/, /"value": "([^"]+)"/].map(
+      (one) => one.exec(example())?.[1] ?? '',
+    );
+    const emptied = example()
+      .replaceAll(`"${selects ?? ''}"`, '""')
+      .replaceAll(`"value": "${value ?? ''}"`, '"value": ""');
+    expect(emptied).not.toBe(example());
+    expect(readReport('report', emptied)).toEqual(JSON.parse(emptied));
+    expect(problems(() => readReport('report', example().replace(/"name": "[^"]+"/, '"name": ""')))).toHaveLength(2);
+  });
+
+  it('can count the starts of which no record is known', () => {
+    const place = { component: 'Flow:tell_the_requester', path: 'a.flow-meta.xml', line: 1 };
+    const more = { ...(JSON.parse(example()) as object), withoutRecord: [place] };
+    expect(readReport('report', JSON.stringify(more)).withoutRecord).toEqual([place]);
+    expect(
+      problems(() => readReport('report', JSON.stringify({ ...more, withoutRecord: [{ ...place, line: 'one' }] }))),
+    ).toEqual(['report has 1 problem.', expect.stringContaining('withoutRecord[0].line') as string]);
+  });
+
   it('says what is wrong with one', () => {
     const wrong = example()
       .replace('"kind": "screen-flow"', '"kind": "flow"')

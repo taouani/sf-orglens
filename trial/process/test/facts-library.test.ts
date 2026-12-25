@@ -17,6 +17,7 @@ import { STANDARD_VALUE_SETS } from '../src/facts/objects.ts';
 import { Part } from '../src/facts/part.ts';
 import { literal } from '../src/facts/values.ts';
 import { readAction, readRule } from '../src/facts/workflows.ts';
+import { SENDS } from '../src/finder/acts.ts';
 import type { StoredComponent } from '../src/snapshot.ts';
 import { xml, type Made } from './made.ts';
 
@@ -355,4 +356,68 @@ describe('the table of standard value sets', () => {
     expect(known.length).toBeGreaterThan(30);
     expect(known.filter((name) => types.get(name) !== 'picklist')).toEqual([]);
   });
+});
+
+it('knows each action of a flow that tells somebody something, by the names of the library', () => {
+  const actions = allowed('InvocableActionType');
+  expect(actions.length).toBeGreaterThan(100);
+  expect([...SENDS].filter((one) => !actions.includes(one))).toEqual([]);
+  // What a name says is not enough to know. Each of these was looked at, and is not taken for a message.
+  const like = /send|post|notif|mail|message|sms|survey/i;
+  expect(actions.filter((one) => like.test(one) && !SENDS.has(one))).toMatchInlineSnapshot(`
+    [
+      "generateEmailSummaryPdf",
+      "captureVoiceMessageAsyncAction",
+      "postCallExperienceAction",
+      "sendSalesCadenceEvent",
+      "addMessageToQuipDocument",
+      "exportSurveyResponses",
+      "slackUpdateMessage",
+      "slackPinMessage",
+      "performSurveySentimentAnalysis",
+      "industriesSendApexAsyncRequest",
+      "cdpSendToActivation",
+      "industriesSendExtAsyncRequest",
+      "transformQueryForEmail",
+      "b2cPostProcessPayment",
+      "einsteinGenerateMessages",
+      "draftOrReviseEmail",
+      "getDraftOrReviseEmailPrompt",
+      "draftServiceEmail",
+      "postDraftInvoiceBatchRun",
+      "postDraftInvoice",
+      "voidPostedCreditMemo",
+      "postDraftCreditMemo",
+      "generateLoyaltyPromotionEmail",
+      "saveCampaignFlowMessages",
+      "getUsersFromEmailAddresses",
+      "getAcctOpptyFromEmailAddr",
+      "trgrOnSmsSubscription",
+      "trgrOnEmailSubscription",
+      "trgrOnEmailOpenEngagement",
+      "trgrOnEmailLinkClickEngagement",
+      "trgrOnMceEmailClickEngagement",
+      "trgrOnEmailBounceEngagement",
+      "trgrOnEmailResponseEngagement",
+      "trgrOnSmsLinkClickEngagement",
+      "trgrOnSmsDeliveryFailureEngagement",
+      "trgrOnSmsResponseEngagement",
+      "getContcLeadsFromEmailAddr",
+      "getRelevantUsersByNameOrEmail",
+      "trgrOnOtbdEngmtCntntSend",
+      "getGrndDataServiceRepliesEmail",
+      "postPlanExecutionActions",
+      "sendToJourney",
+      "sendDistMktgMessageEvent",
+      "getRelatedEmails",
+      "createSocialPost",
+      "bulkEnqueuePostingsToGenLeads",
+      "sendConversationFeedback",
+      "cdpSubmitChatMessage",
+      "cdpSubmitChatMessageDataQA",
+      "postManagedContent",
+      "getFollowupEmailContext",
+      "manualEmailCadenceAction",
+    ]
+  `);
 });
