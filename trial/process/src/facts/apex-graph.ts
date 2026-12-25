@@ -22,7 +22,7 @@ export interface ApexStart {
   readonly as: readonly ClassRole[];
 }
 
-export interface Reached {
+interface Reached {
   readonly member: ComponentKey;
   /** The weakest tier of the calls that lead to it, and `probable` at most, as no condition on the way is read. */
   readonly tier: ConfidenceTier;
