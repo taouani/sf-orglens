@@ -1,0 +1,19 @@
+2 components have the name, in snapshot #1 of "fixture". Each is shown.
+
+ApexClass:invoicepricing#method:round(decimal) (InvoicePricing.round(Decimal)):
+File: force-app/main/default/classes/InvoicePricing.cls:15
+
+access      public
+returns     Decimal
+parameters  Decimal amount
+lastLine    17
+
+ApexClass:invoicepricing#method:round(integer) (InvoicePricing.round(Integer)):
+File: force-app/main/default/classes/InvoicePricing.cls:19
+
+access      public
+returns     Decimal
+parameters  Integer amount
+lastLine    21
+
+What refers to them is shown by: orglens impact InvoicePricing.round --source fixture --snapshot 1

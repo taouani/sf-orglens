@@ -34,10 +34,11 @@ Salesforce.
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
 | `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
+| `orglens show <component>`           | Shows what is inside a component: the members of a class, or what the file of metadata of any other component says.                                             | No data                  |
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
-`status`, `snapshots list`, `coverage`, `impact`, `access`, `compare` and `doctor` change neither the configuration nor
+`status`, `snapshots list`, `coverage`, `impact`, `access`, `show`, `compare` and `doctor` change neither the configuration nor
 the content of the database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open
 the database to read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and
 `orglens.db-shm`) and leave them there. Both are in the ignored folder `.orglens`.
@@ -53,7 +54,7 @@ What the help texts do not say:
 - `snapshot` of an org or a sandbox takes minutes and says on the standard error stream how far it is. With
   `--json` it says nothing there.
 - Only `init`, `snapshot` and `impact` with `--base` and `--head` create the database. `status`, `snapshots list`,
-  `coverage`, `impact` of one component, `access`, `compare` and the `source` commands
+  `coverage`, `impact` of one component, `access`, `show`, `compare` and the `source` commands
   never create or migrate it. `status`
   reports a database that is missing, outdated, newer, foreign or busy as the `state` of the store, and still exits
   with `0`: the command did what it was asked to do. `doctor` is the command that turns a problem into an exit
@@ -116,7 +117,7 @@ A command reads the latest snapshot of a source where no number is given. --snap
 ```
 
 - The numbers are shared by every source: `repo` above has the snapshots 1 and 4. `--snapshot` of `coverage`,
-  `analyse`, `impact` and `access`, and `source@number` of `compare`, take only a number of a snapshot of the source
+  `analyse`, `impact`, `access` and `show`, and `source@number` of `compare`, take only a number of a snapshot of the source
   they name, and end with `SNAPSHOT_NOT_FOUND` otherwise.
 - `latest` marks the latest snapshot of each source that ended `complete` or `partial`: the one a command reads where
   no number is given, and the one `status` shows. A source has one at most.
@@ -2521,6 +2522,112 @@ What is not done, and what a user should know:
   edit of a field whose read it takes away, and an answer about a field does not show a muting set that takes away the
   read of its object. Whether Salesforce writes such dependent entries into the file of a muting set was not measured.
 
+### What a component holds
+
+`orglens show <component>` shows what is inside a component of a snapshot (decision record
+[0243](adr/0243-what-is-inside-a-component-is-shown-from-its-files.md)). It reads the files the snapshot holds, so it
+needs no new snapshot, no new analysis and no connection, and it changes nothing. The component is named as for
+`impact`: by its name, by its type and name or by its key. A member of a class, such as `InvoicePricing.round`, and an
+element of a flow, such as `Invoice_After_Save.Update_Account`, can be shown alone, and a method that is named without
+its parameters is shown with each of its overloads.
+
+```
+$ orglens show InvoiceBatch
+ApexClass:invoicebatch (InvoiceBatch), in snapshot #1 of "repo".
+File: force-app/main/default/classes/InvoiceBatch.cls:4
+Other file: force-app/main/default/classes/InvoiceBatch.cls-meta.xml
+
+kind        class
+access      public
+sharing     with
+implements  Database.Batchable<SObject>, Database.Stateful
+apiVersion  65.0
+status      Active
+
+1 variable:
+LINE  ACCESS   TYPE    NAME
+15    private  Result  result
+
+3 methods:
+LINE  ACCESS  RETURNS                NAME
+17    public  Database.QueryLocator  start(Database.BatchableContext context)
+26    public  void                   execute(Database.BatchableContext context, List<Invoice__c> scope)
+36    public  void                   finish(Database.BatchableContext context)
+
+1 inner type:
+LINE  ACCESS  KIND   SHARING  NAME    HOLDS
+5     public  class  none     Result  2 variables, 1 method
+
+What refers to it is shown by: orglens impact ApexClass:InvoiceBatch --source repo --snapshot 1
+Who is given access to it is shown by: orglens access ApexClass:InvoiceBatch --source repo --snapshot 1
+```
+
+- `--only <section>` shows one section alone, such as `--only methods`, or `attributes` or `elements`, in any case of
+  letters. A name the component has no section of is the error `SECTION_UNKNOWN`, whose `details.sections` lists those
+  it has.
+- `--source` and `--snapshot` choose the snapshot, as for `impact`.
+
+An answer has the same three parts for every type:
+
+- `attributes`: single facts by name. The text leaves out one the files do not give, and `--json` has it as `null` or as
+  an empty list.
+- `sections`: lists of what the component holds. The text leaves out a section that is empty, and `--json` has every
+  section of the type.
+- `elements`: what the file of metadata says beside the two, element by element, as the file writes it. Nothing a file
+  of metadata says is left out: what no attribute and no section says is an element.
+
+**An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
+`enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
+(`with`, `without`, `inherited`, or `none` where a class declares no keyword, and `null` for an interface and an enum),
+`extends`, `implements`, `annotations` as written with their arguments, each on one line, `values` of an enum, `apiVersion` and `status`.
+Those of a trigger are `object`, `events`, `apiVersion` and `status`. Where `notShown` says that the code is not shown,
+those the code gives are `null` or an empty list. The variables that the body of a trigger declares are not listed. The
+sections are:
+
+| Section        | Holds, in the order of the file | Attributes of each entry, beside `access`, `modifiers`, `annotations` and `lastLine`                                                                 |
+| -------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `variables`    | The member variables            | `type`                                                                                                                                               |
+| `properties`   | The properties                  | `type`, `accessors` such as `get` and `private set`                                                                                                  |
+| `constructors` | The constructors                | `parameters`, each with `type` and `name`                                                                                                            |
+| `methods`      | The methods                     | `returns`, `parameters`                                                                                                                              |
+| `initializers` | The blocks of code of the class | Only `modifiers`, `blocks` and `lastLine`: the static blocks are one entry and the others another, with the line of the first and how many there are |
+| `types`        | The inner types                 | `kind`, `sharing`, `extends`, `implements`, `values` of an enum, and `holds`: how many entries each section of it has                                |
+
+The line of an entry is the one its name stands in, and `lastLine` the one it ends in. A member that is shown alone has
+the attributes of its entry, and an inner class its sections too.
+
+**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file. What
+has files of its own is not in the answer, and the answer does not name it, such as the fields of an object of a
+repository: ask for each by its name. A
+component that stands in the file of another, such as a custom label, a workflow rule or an element of a flow, is shown
+by its own part of that file. Of a Lightning web component, an Aura component, a Visualforce page or a static resource,
+the other files are named, and what they hold is not shown.
+
+What the answer says it does not show, with `complete` false and the exit code `5`:
+
+| `notShown.reason` | Situation                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not-held`        | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. |
+| `code-hidden`     | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                        |
+| `code-missing`    | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                 |
+| `not-read`        | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML.                                                              |
+| `not-found`       | The file that should hold the component does not hold it under its name.                                                                                                |
+
+`complete` is also false where a repository defines the component in another folder once more. OrgLens reads the
+definition whose path sorts first (decision record [0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)), and
+`otherDefinitions` names the files of the others, which are not shown.
+
+A name that no component has is the error `COMPONENT_NOT_FOUND`. Where the org lists a component of the name that
+Salesforce did not hand out, or that came back under another name, the message says so, and `details.listed` has the
+`type`, the `name` and `cameBackAs` of each.
+
+A value whose name says that it is a password, a secret or a token is shown as `[REDACTED]`, unless it is a number, `true`
+or `false`. The name is that of its element, such as `consumerSecret`, or one that stands beside it: the field of a
+record of a custom metadata type, of a field update and of a quick action, the name of a variable, a constant and an
+input in a flow, what an assignment of a flow sets, and the name of a parameter of a named credential. It is a help and no
+protection. A secret under another name is shown, and so are the formulas and text templates of a flow and custom labels,
+so read an answer before you pass it on. An XML attribute of an element is not shown.
+
 ### Comparison
 
 `orglens compare <first> [second]` holds a snapshot of one source against a snapshot of another, or of the same
@@ -2966,6 +3073,7 @@ with exactly and allows no other fields.
 | `impact`         | With `--base` and `--head`: `base`, `head`, `in`, `comparisonComplete`, `changes`, `counts`, `notRead`, `notCompared`, `access`, `complete`, `mayMiss`, which the section [The changes between two commits](#the-changes-between-two-commits) describes. Otherwise: `snapshot`, `component`, `sameName`, `overloads`, `parts`, `elementOf`, `direction`, `depth`, `beyondDepth`, `minConfidence`, `limit`, `change`, `verdicts`, `results`, `testClasses`, `packagesLeftOut`, `beyondLimit`, `unresolved`, `newerVersions`, `complete`, `notCovered`, `mayMiss`. The section [Impact](#impact) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `compare`        | `first`, `second`, `analysis`, `complete`, `types`, `components`, `notRead`, `notCompared`, `retrieveDependent`, `access`. The section [Comparison](#comparison) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `access`         | `snapshot`, `component`, `sameName`, `grants`, `muted`, `withoutGrantLookedFor`, `withoutGrant`, `code`, `complete`, `notCovered`, `mayMiss`. The section [Access](#access) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `show`           | `snapshot`, `component`, `sameName`, `only`, `shown` (one object per component: `key`, `name`, `file`, `line`, `files`, `notShown`, `attributes`, `sections`, `elements`, `otherDefinitions`), `complete`. The section [What a component holds](#what-a-component-holds) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `coverage`       | The same as `snapshot` without `unchanged`, for a snapshot that was taken before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `doctor`         | `ok`, `engineVersion`, `checks`: one object per check with `id`, `status` (`ok`, `warning`, `failed`, `skipped`), `summary` and `details`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
@@ -3011,7 +3119,7 @@ version on npm without a pre-release part, the contract can still change with a 
 snapshot it analysed is partial or its analysis is incomplete, and `source check` when a snapshot of the folders
 would be partial. A snapshot of an org that lacks something of a type outside the logic tier is complete, and
 does not end a command with `5`. `impact` ends with `5` when its answer may miss something of a type it covers
-(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, `access` when its answer may miss something of a type it reads (`data.mayMiss`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
+(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, `access` when its answer may miss something of a type it reads (`data.mayMiss`), `show` when something of the component is not shown (`data.complete` is `false`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
 `impact` ends with `3` where a result has the verdict `--fail-on` names or a stronger one, also where it would end
 with `5` otherwise.
 
@@ -3029,10 +3137,11 @@ with `5` otherwise.
 | `SOURCE_INVALID`         | 2    | The declaration of a source breaks a rule of the configuration, or a command asks of a source what its kind does not have: a login of a Git source, or a commit of an org or a sandbox. `impact --base --head` of a source that is not of the kind `git`, or with `--in` that names the source itself, ends with it too. |
 | `SOURCE_IN_USE`          | 2    | The source cannot be removed, because another source refers to it.                                                                                                                                                                                                                                                       |
 | `SNAPSHOT_NOT_FOUND`     | 2    | The source has no snapshot yet, or none with the given number, or none that can be analysed or asked.                                                                                                                                                                                                                    |
-| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact` or `access`.                                                                                                                                                                                                                                    |
-| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact` and `access` choose none. `details.candidates` lists their keys.                                                                                                                                                                                                 |
+| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact`, `access` or `show`.                                                                                                                                                                                                                            |
+| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact`, `access` and `show` choose none. `details.candidates` lists their keys.                                                                                                                                                                                         |
 | `CHANGE_INVALID`         | 2    | `impact --change type:<type>` about something that is no field, or to a type that is none or that the field has.                                                                                                                                                                                                         |
 | `ACCESS_NOT_GRANTED`     | 2    | `access` about a component that no profile or permission set grants: of another type, or a part of one, such as a method of a class or an element of a flow. The hint names what to ask about.                                                                                                                           |
+| `SECTION_UNKNOWN`        | 2    | `show --only` names a section the component does not have. `details.sections` lists those it has.                                                                                                                                                                                                                        |
 | `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                                                                                                                                                                                                                         |
 | `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                                                                                                                                                                                                                                |
 | `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.                                                                                                                                                                                                                |

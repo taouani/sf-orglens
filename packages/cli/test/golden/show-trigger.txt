@@ -1,0 +1,14 @@
+ApexTrigger:invoicelinetrigger (InvoiceLineTrigger), in snapshot #1 of "fixture".
+File: force-app/main/default/triggers/InvoiceLineTrigger.trigger:1
+Other file: force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml
+
+object      Invoice_Line__c
+events      before insert, before update
+apiVersion  65.0
+status      Active
+
+1 inner type:
+LINE  KIND   SHARING  NAME        HOLDS
+2     class  none     LineTotals  1 variable, 1 method
+
+What refers to it is shown by: orglens impact ApexTrigger:InvoiceLineTrigger --source fixture --snapshot 1

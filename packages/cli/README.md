@@ -11,7 +11,8 @@ your own machine.
 > Lightning web components, Aura components and Visualforce pages are read in part. `orglens impact` shows what refers
 > to a component among those types, judges each result on a delete or a change of type, and shows what the changes
 > between two commits affect. An answer names the types it does not cover. `orglens compare` holds two snapshots
-> against each other, and `orglens access` says who is given access to a component. See the
+> against each other, `orglens access` says who is given access to a component, and `orglens show` shows what is inside
+> one. See the
 > [roadmap](https://github.com/taouani/sf-orglens/blob/main/docs/plans/re-architecture-plan.md#roadmap).
 
 ```sh
@@ -36,6 +37,7 @@ orglens impact Account.Industry           # what refers to a component, directly
 orglens compare repo                      # what the repository changes, held against the org it tracks
 orglens impact --base main --head HEAD    # what the changes between two commits affect
 orglens access Account.Industry           # who is given access to a component
+orglens show InvoiceBatch                 # what is inside a component, such as the members of a class
 orglens doctor                            # check that OrgLens can run here
 ```
 
@@ -44,8 +46,8 @@ alike. The JSON Schema of that output is shipped as `sf-orglens/schemas/output.s
 
 Exit codes: `0` success, `1` failure, `2` a wrong command line or configuration, `3` a gate was breached, `4` a
 login or connection problem, `5` an incomplete result. `snapshot` and `analyse` end with `5` for a partial
-snapshot or an incomplete analysis, `impact` and `access` when an answer may miss something of a type it covers, and
-`compare` when the comparison may miss something. `snapshot` of an org and the commands that check a login end with
+snapshot or an incomplete analysis, `impact` and `access` when an answer may miss something of a type it covers,
+`compare` when the comparison may miss something, and `show` when something of the component is not shown. `snapshot` of an org and the commands that check a login end with
 `4` for a problem with a login. `impact` with `--fail-on` ends with `3` where a result has that verdict or a stronger
 one.
 

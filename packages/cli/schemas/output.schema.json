@@ -26,6 +26,7 @@
         "coverage",
         "impact",
         "access",
+        "show",
         "compare",
         "doctor",
         null
@@ -189,6 +190,15 @@
       }
     },
     {
+      "title": "show",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "show" },
+        "data": { "$ref": "#/$defs/show" },
+        "error": { "type": "null" }
+      }
+    },
+    {
       "title": "compare",
       "properties": {
         "ok": { "const": true },
@@ -252,6 +262,7 @@
             "COMPONENT_AMBIGUOUS",
             "CHANGE_INVALID",
             "ACCESS_NOT_GRANTED",
+            "SECTION_UNKNOWN",
             "LOGIN_FAILED",
             "ORG_MISMATCH",
             "INTERNAL"
@@ -1350,6 +1361,169 @@
         "readInPart": {
           "description": "True for a type that the analysis reads in part (decision records 0101 and 0198): `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
           "type": "boolean"
+        }
+      }
+    },
+    "show": {
+      "description": "What is inside a component of one snapshot, read from the files the snapshot holds (decision record 0243).",
+      "type": "object",
+      "required": ["snapshot", "component", "sameName", "only", "shown", "complete"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "description": "The snapshot that was asked, as in the answer of `impact`.",
+          "$ref": "#/$defs/impact/properties/snapshot"
+        },
+        "component": {
+          "description": "The component that was asked about. Where a method or a constructor was named without its parameters and has overloads, the first of them by key.",
+          "$ref": "#/$defs/impactComponent"
+        },
+        "sameName": {
+          "description": "The keys of the other components of the same name, sorted, where the component was named by its name alone and the name fits an object and more, or a flow and its definition: the object or the flow is shown. Empty otherwise.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "only": {
+          "description": "The one thing `--only` asked for: `attributes`, `elements` or the name of a section. Null where everything is shown, and for a component that no file of the snapshot defines.",
+          "type": ["string", "null"]
+        },
+        "shown": {
+          "description": "The component. Where a method or a constructor was named without its parameters, each of its overloads, sorted by key.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/shownComponent" },
+          "minItems": 1
+        },
+        "complete": {
+          "description": "True if everything the snapshot holds of it is shown: `notShown` is null and `otherDefinitions` is empty for every entry of `shown`. The exit code is 5 where it is false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "shownComponent": {
+      "type": "object",
+      "required": [
+        "key",
+        "name",
+        "file",
+        "line",
+        "files",
+        "notShown",
+        "attributes",
+        "sections",
+        "elements",
+        "otherDefinitions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "description": "Its key.", "type": "string" },
+        "name": {
+          "description": "The name as the source spells it. Null for a component the snapshot does not hold.",
+          "type": ["string", "null"]
+        },
+        "file": {
+          "description": "The file that `line`, and the lines of its sections and elements, are lines of: the code of a class or a trigger, and the file of metadata of any other component. The elements of a class or a trigger are of its file of metadata, the one of `files` that ends in -meta.xml. Null where no file of the snapshot defines the component.",
+          "type": ["string", "null"]
+        },
+        "line": {
+          "description": "The line of `file` where the component starts, or where its name stands for a class, a trigger and a member. Where the code does not parse, the first line the parser cannot read. Null where it is not known.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "files": {
+          "description": "Every file of the component, sorted. For a component that stands in the file of another, such as a custom label, that file.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notShown": {
+          "description": "What is not shown of it and why. Null where everything the definition that is read says is shown.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["reason", "message"],
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `not-read`: its file cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name.",
+                  "enum": ["not-held", "code-hidden", "code-missing", "not-read", "not-found"]
+                },
+                "message": { "description": "The same for a person. The wording can change.", "type": "string" }
+              }
+            }
+          ]
+        },
+        "attributes": {
+          "description": "Single facts by name, those docs/cli.md lists for the type. A fact the files do not give is null, or an empty list. Empty for a type without a view of its own.",
+          "type": "object"
+        },
+        "sections": {
+          "description": "The lists of what it holds. Every component of a type with a view of its own has the same sections, also those that are empty, in the same order. docs/cli.md lists them.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "items"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "items": {
+                "description": "What it holds, in the order of the file.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["key", "name", "line", "attributes"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "description": "Its key, which `show` and `impact` take as their argument. Null where it is no component of its own.",
+                      "type": ["string", "null"]
+                    },
+                    "name": {
+                      "description": "Its name inside the component, as the file writes it. `static {}` and `{}` for the initialisers of a class.",
+                      "type": "string"
+                    },
+                    "line": {
+                      "description": "The line of `file` where its name stands.",
+                      "type": ["integer", "null"],
+                      "minimum": 1
+                    },
+                    "attributes": {
+                      "description": "Single facts by name, those docs/cli.md lists for the section.",
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "elements": {
+          "description": "The elements of its file of metadata that neither `attributes` nor `sections` says, in the order of the file, as the file writes them. For a type without a view of its own: all of them.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/shownElement" }
+        },
+        "otherDefinitions": {
+          "description": "The files of a repository that define the component once more in another folder, sorted. OrgLens reads the definition whose path sorts first (decision record 0214), and what these say is not shown.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "shownElement": {
+      "type": "object",
+      "required": ["name", "line", "value", "elements"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "Its name, as the Metadata API writes it.", "type": "string" },
+        "line": { "description": "The line of the file of metadata where it starts.", "type": "integer", "minimum": 1 },
+        "value": {
+          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token. Null for an element that holds elements, and for one that says it has no value (`xsi:nil`).",
+          "type": ["string", "null"]
+        },
+        "elements": {
+          "description": "The elements in it, in the order of the file.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/shownElement" }
         }
       }
     },

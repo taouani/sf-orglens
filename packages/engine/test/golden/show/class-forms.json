@@ -1,0 +1,355 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:parsertorture",
+    "type": "ApexClass",
+    "name": "ParserTorture",
+    "file": "force-app/main/default/classes/ParserTorture.cls-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexClass:parsertorture",
+      "name": "ParserTorture",
+      "file": "force-app/main/default/classes/ParserTorture.cls",
+      "line": 4,
+      "files": [
+        "force-app/main/default/classes/ParserTorture.cls",
+        "force-app/main/default/classes/ParserTorture.cls-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "kind": "class",
+        "access": "public",
+        "modifiers": [],
+        "sharing": "without",
+        "extends": [],
+        "implements": [],
+        "annotations": [],
+        "apiVersion": "65.0",
+        "status": "Active"
+      },
+      "sections": [
+        {
+          "name": "variables",
+          "items": [
+            {
+              "key": "ApexClass:parsertorture#var:not_code",
+              "name": "NOT_CODE",
+              "line": 11,
+              "attributes": {
+                "access": "private",
+                "modifiers": [
+                  "static",
+                  "final"
+                ],
+                "type": "String",
+                "annotations": [],
+                "lastLine": 11
+              }
+            }
+          ]
+        },
+        {
+          "name": "properties",
+          "items": [
+            {
+              "key": "ApexClass:parsertorture#prop:lastamount",
+              "name": "lastAmount",
+              "line": 13,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "type": "Decimal",
+                "accessors": [
+                  "get",
+                  "private set"
+                ],
+                "annotations": [],
+                "lastLine": 22
+              }
+            }
+          ]
+        },
+        {
+          "name": "constructors",
+          "items": []
+        },
+        {
+          "name": "methods",
+          "items": [
+            {
+              "key": "ApexClass:parsertorture#method:describe(sobject)",
+              "name": "describe",
+              "line": 24,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "String",
+                "parameters": [
+                  {
+                    "type": "SObject",
+                    "name": "record"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 39
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:tierof(invoice__c)",
+              "name": "tierOf",
+              "line": 41,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "String",
+                "parameters": [
+                  {
+                    "type": "Invoice__c",
+                    "name": "invoice"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 43
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:nested()",
+              "name": "nested",
+              "line": 45,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "Map<Id, List<Map<String, Set<Decimal>>>>",
+                "parameters": [],
+                "annotations": [],
+                "lastLine": 47
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:search(string)",
+              "name": "search",
+              "line": 49,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "List<List<SObject>>",
+                "parameters": [
+                  {
+                    "type": "String",
+                    "name": "term"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 55
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:typeof()",
+              "name": "typeOf",
+              "line": 57,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "List<Event>",
+                "parameters": [],
+                "annotations": [],
+                "lastLine": 65
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:averagepaid()",
+              "name": "averagePaid",
+              "line": 67,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "Decimal",
+                "parameters": [],
+                "annotations": [],
+                "lastLine": 70
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:upsertbyexternalid(list<invoice__c>)",
+              "name": "upsertByExternalId",
+              "line": 72,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "void",
+                "parameters": [
+                  {
+                    "type": "List<Invoice__c>",
+                    "name": "invoices"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 74
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:upsertbytoken(list<invoice__c>)",
+              "name": "upsertByToken",
+              "line": 76,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "Database.UpsertResult[]",
+                "parameters": [
+                  {
+                    "type": "Invoice__c[]",
+                    "name": "invoices"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 78
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:deleteinchunks()",
+              "name": "deleteInChunks",
+              "line": 80,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "void",
+                "parameters": [],
+                "annotations": [],
+                "lastLine": 84
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:shadow()",
+              "name": "shadow",
+              "line": 86,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "String",
+                "parameters": [],
+                "annotations": [],
+                "lastLine": 90
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#method:comments(invoice__c)",
+              "name": "comments",
+              "line": 92,
+              "attributes": {
+                "access": "public",
+                "modifiers": [
+                  "static"
+                ],
+                "returns": "String",
+                "parameters": [
+                  {
+                    "type": "Invoice__c",
+                    "name": "invoice"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 96
+              }
+            }
+          ]
+        },
+        {
+          "name": "initializers",
+          "items": []
+        },
+        {
+          "name": "types",
+          "items": [
+            {
+              "key": "ApexClass:parsertorture#inner:mode",
+              "name": "Mode",
+              "line": 5,
+              "attributes": {
+                "kind": "enum",
+                "access": "public",
+                "modifiers": [],
+                "sharing": null,
+                "extends": [],
+                "implements": [],
+                "annotations": [],
+                "values": [
+                  "FAST",
+                  "SAFE"
+                ],
+                "holds": {
+                  "variables": 0,
+                  "properties": 0,
+                  "constructors": 0,
+                  "methods": 0,
+                  "initializers": 0,
+                  "types": 0
+                },
+                "lastLine": 5
+              }
+            },
+            {
+              "key": "ApexClass:parsertorture#inner:visitor",
+              "name": "Visitor",
+              "line": 7,
+              "attributes": {
+                "kind": "interface",
+                "access": "public",
+                "modifiers": [],
+                "sharing": null,
+                "extends": [],
+                "implements": [],
+                "annotations": [],
+                "holds": {
+                  "variables": 0,
+                  "properties": 0,
+                  "constructors": 0,
+                  "methods": 1,
+                  "initializers": 0,
+                  "types": 0
+                },
+                "lastLine": 9
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

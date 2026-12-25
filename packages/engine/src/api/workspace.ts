@@ -33,6 +33,7 @@ import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
 import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
+import { showOf, type ShowQuery, type ShowReport } from './show.ts';
 import { compareOf, type CompareQuery, type CompareSide, type ComparisonReport } from './compare.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
 import { changesOf, type ChangesQuery, type ChangesReport } from './changes.ts';
@@ -264,6 +265,14 @@ export interface Workspace {
    * A component of a type that nothing grants, or a part of one, is refused with `ACCESS_NOT_GRANTED`.
    */
   access(source: string, component: string, query?: AccessQuery): Promise<AccessReport>;
+  /**
+   * What is inside a component in the latest snapshot of a source, or in the snapshot with the given id: the members of
+   * a class or a trigger, and for a component of any other type what its file of metadata holds (decision record 0243).
+   * The component is named as for `impact`. Read from the files the snapshot holds. Reads only.
+   *
+   * A name of a section that the component does not have (`only`) is refused with `SECTION_UNKNOWN`.
+   */
+  show(source: string, component: string, query?: ShowQuery): Promise<ShowReport>;
 }
 
 export interface SnapshotOptions {
@@ -753,6 +762,18 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return accessOf(store, name, component, query);
+          } finally {
+            store.close();
+          }
+        }),
+      show: (name, component, query = {}) =>
+        boundary(async () => {
+          declared(name);
+          const driver = await resolveDriver(config.store.driver);
+          if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
+          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          try {
+            return await showOf(store, name, component, query);
           } finally {
             store.close();
           }

@@ -74,6 +74,7 @@ describe('orglens binary', () => {
       'coverage',
       'impact',
       'access',
+      'show',
       'compare',
       'doctor',
     ]);
@@ -97,6 +98,7 @@ describe('orglens binary', () => {
     ['coverage', 'help-coverage.txt'],
     ['impact', 'help-impact.txt'],
     ['access', 'help-access.txt'],
+    ['show', 'help-show.txt'],
     ['compare', 'help-compare.txt'],
     ['doctor', 'help-doctor.txt'],
   ])('prints help for "%s" that matches the golden file', async (command, golden) => {

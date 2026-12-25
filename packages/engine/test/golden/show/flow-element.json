@@ -1,0 +1,107 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Flow:invoice_after_save#element:update_account",
+    "type": "Flow",
+    "name": "Invoice_After_Save.Update_Account",
+    "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "Flow:invoice_after_save#element:update_account",
+      "name": "Invoice_After_Save.Update_Account",
+      "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "line": 196,
+      "files": [
+        "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [],
+      "elements": [
+        {
+          "name": "name",
+          "line": 197,
+          "value": "Update_Account",
+          "elements": []
+        },
+        {
+          "name": "label",
+          "line": 198,
+          "value": "Update Account",
+          "elements": []
+        },
+        {
+          "name": "locationX",
+          "line": 199,
+          "value": "50",
+          "elements": []
+        },
+        {
+          "name": "locationY",
+          "line": 200,
+          "value": "1008",
+          "elements": []
+        },
+        {
+          "name": "connector",
+          "line": 201,
+          "value": null,
+          "elements": [
+            {
+              "name": "targetReference",
+              "line": 202,
+              "value": "Recalculate",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "inputAssignments",
+          "line": 204,
+          "value": null,
+          "elements": [
+            {
+              "name": "field",
+              "line": 205,
+              "value": "Risk_Score__c",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 206,
+              "value": null,
+              "elements": [
+                {
+                  "name": "elementReference",
+                  "line": 207,
+                  "value": "Billed_Total",
+                  "elements": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "inputReference",
+          "line": 210,
+          "value": "$Record.Account__r",
+          "elements": []
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

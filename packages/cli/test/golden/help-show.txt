@@ -1,0 +1,34 @@
+Usage: orglens show [options] <component>
+
+Shows what is inside a component of the latest snapshot of a source, from the
+files the snapshot holds. For an Apex class or a trigger: its variables,
+properties, constructors, methods, initializers and inner types, each with its
+access, its modifiers, its type, its parameters and its line. For a component of
+any other type: the elements of its file of metadata with their values. The
+component is named as for impact: by its name, by its type and name or by its
+key. A member of a class (InvoicePricing.round) or an element of a flow
+(Invoice_After_Save.Update_Account) can be shown alone. --only shows one
+section, such as methods, or attributes or elements. A value whose name says
+that it is a password, a secret or a token is masked, unless it is a number,
+true or false. A question reads only. The exit code is 5 if something of the
+component is not shown: the snapshot holds no file of it, Salesforce hides its
+code, a file of it cannot be read, or a repository defines it in another folder
+once more. It is 2 if no component has the name, several have and none of them
+is an object, or the component has no section of the name after --only.
+
+Arguments:
+  component             the name or the key of the component
+
+Options:
+  --source <name>       the source to ask (default: the only source of the
+                        workspace)
+  --snapshot <number>   the snapshot to ask (default: the latest)
+  --only <section>      show one section alone, such as methods, attributes or
+                        elements
+  -h, --help            show help and exit
+
+Global Options:
+  -V, --version         print the version and exit
+  --json                write the result as one line of JSON
+  --workspace <folder>  the workspace folder (default: found from the current
+                        folder upwards)
