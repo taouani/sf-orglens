@@ -685,7 +685,7 @@ the move leaves the states a record starts in, as it has to be somewhere before.
 that sets it sets, by another field it writes, the next move off for certain.
 
 **The first states** are the default of the field and what creates the record. Without either, they are the values that a
-save of a new record brings about, and on a path the first value it shows. A value is no first one where what writes it
+save of a new record brings about, and on a path the first value of the picklist. A value is no first one where what writes it
 asks another picklist for a value that a new record does not have.
 
 **Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
@@ -700,7 +700,8 @@ the start. A move whose value the source does not write out (a formula, a field,
 without a value, which the match rule cannot hold against a key.
 
 **Steps and branches.** The steps are the moves, first what creates the record, then what gives it its first state, then
-the others by how many moves lead to the state they set, and at one distance as the picklist has the states. Where a
+the others by how many moves lead to the state they set, and at one distance as the picklist has the states. A move that
+leads back stands behind the one into the state it leaves. Where a
 state has moves to several states, each is a branch, "Lodged to Upheld:" with its condition. A condition of Apex is not
 read, and the branch says so. Screens, emails and submissions are no moves and are not listed.
 

@@ -117,6 +117,7 @@ const movesOf = ({ steps }: ListedProcess, field = 'Waiver__c.Waiver_Stage__c'):
   steps.flatMap(({ writes }) => (writes ?? []).flatMap((one) => (one.field === field ? [one.value] : [])));
 const endsOf = ({ outcomes }: ListedProcess): string[] =>
   outcomes.map(({ field, value }) => `${field}=${String(value)}`);
+const nameOfStep = ({ key }: { key: string }): string => key.replace(/^Flow:/, '').replace('#element:', '.');
 const waysOf = ({ branches }: ListedProcess): string[] => branches.map(({ when }) => when.split(':')[0] ?? '');
 const apartOf = ({ leftApart }: ProcessReport): string[] => (leftApart ?? []).map((one) => `${nameOf(one)} ${one.why}`);
 const STAGE = 'CustomField:waiver__c.waiver_stage__c';
@@ -404,6 +405,41 @@ describe('record types', () => {
       ['', ['record-change waiver_gets_assessed'], ['Under_Assessment']],
       ['>RecordType:waiver__c.courtesy', ['screen-flow ask_for_a_courtesy'], ['Lodged', 'Under_Assessment']],
       ['>RecordType:waiver__c.goodwill', ['screen-flow ask_for_a_waiver'], ['Lodged', 'Under_Assessment']],
+    ]);
+  });
+
+  it('have one each where one screen creates either of them, with the step that is theirs', async () => {
+    const [goodwill, courtesy] = ['Goodwill', 'Courtesy'].map((name) => ({
+      lookup: step(`Find_${name}`, `Lodge_${name}`, {
+        object: 'RecordType',
+        getFirstRecordOnly: true,
+        storeOutputAutomatically: true,
+        filterLogic: 'and',
+        filters: [filter('DeveloperName', name), filter('SobjectType', 'Waiver__c')],
+      }),
+      create: step(`Lodge_${name}`, null, {
+        object: 'Waiver__c',
+        inputAssignments: [setTo('Waiver_Stage__c', 'Lodged'), setTo('RecordTypeId', `@Find_${name}.Id`)],
+      }),
+    }));
+    if (goodwill === undefined || courtesy === undefined) throw new Error('There are two record types.');
+    const either = screenFlow('Ask for a waiver', 'Say_More', {
+      screens: step('Say_More', 'Which_Type'),
+      decisions: decide('Which_Type', [['Say_More.Type', 'Goodwill', 'Find_Goodwill']], 'Find_Courtesy'),
+      recordLookups: [goodwill.lookup, courtesy.lookup],
+      recordCreates: [goodwill.create, courtesy.create],
+    });
+    const report = await lifecyclesOf({
+      ...WAIVER,
+      ...ASSESSED,
+      ...type('Goodwill'),
+      ...type('Courtesy'),
+      [flow('Ask_For_A_Waiver')]: either,
+      [flow('Waiver_Is_Answered')]: movingOf('Goodwill', 'Under_Assessment', 'Upheld'),
+    });
+    expect(report.processes.map(({ steps }) => steps.map(nameOfStep))).toEqual([
+      ['ask_for_a_waiver.lodge_courtesy', 'waiver_gets_assessed.write_it'],
+      ['ask_for_a_waiver.lodge_goodwill', 'waiver_gets_assessed.write_it', 'waiver_is_answered.write_it'],
     ]);
   });
 

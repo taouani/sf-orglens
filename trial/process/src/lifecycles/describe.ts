@@ -72,7 +72,7 @@ export function reportOf(
 }
 
 function listedLifecycle(
-  { process, types, states, moves, companions }: Lifecycle,
+  { process, types, states, moves, births, companions }: Lifecycle,
   facts: ProjectFacts,
   labels: Labels,
 ): { readonly process: ListedProcess; readonly parts: ReadonlySet<string> } {
@@ -166,9 +166,7 @@ function listedLifecycle(
       if (known === undefined || turn < known[0] || (turn === known[0] && place < known[1]))
         turns.set(name, [turn, place]);
     };
-    for (const { act } of acts.values())
-      if (act.effect?.object === mainRecord && act.effect.save === 'own' && act.effect.events.includes('create'))
-        turnOf(nameOfAct(act), 0, 0);
+    for (const { act } of births) turnOf(nameOfAct(act), 0, 0);
     for (const move of moves) turnOf(nameOfAct(move.deed.act), isBirth(move.deed) ? 0 : 1, states.placeOf(move));
     interface Placed {
       readonly step: Step;
