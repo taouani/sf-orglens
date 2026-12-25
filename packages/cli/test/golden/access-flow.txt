@@ -10,4 +10,4 @@ A permission set gives it also to the users of each group that holds it, less wh
 PERMISSION SET   GROUP         MUTED BY  TAKES AWAY
 Invoice_Manager  Billing_Team  none      nothing
 
-The flow does not restrict who runs it, so each of the user permissions RunFlow ("Run Flows" in Setup) and ManageInteraction ("Manage Flow") lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. No profile and no permission set holds one of the two permissions.
+The flow does not restrict who runs it, so each of the user permissions RunFlow ("Run Flows" in Setup) and ManageInteraction ("Manage Flow") lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. No profile and no permission set holds either of the two permissions.

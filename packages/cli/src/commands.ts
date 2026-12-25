@@ -2775,22 +2775,22 @@ function flowRunLine({ restricted, status, trigger }: NonNullable<AccessReport['
   if (trigger !== null) {
     return `Salesforce starts the flow itself (${trigger}), and not a user, so the answer does not look for who holds the user permission ${run} or ${manage}.`;
   }
-  const notActive =
-    status === null || status === 'Active'
-      ? ''
-      : `The flow is not active (${status}). By the documentation of Salesforce, only a user who holds the user permission ${manage} can run it before it is active. `;
+  const active = status === null || status === 'Active';
+  const notActive = active
+    ? ''
+    : `The flow is not active (${status}). By the documentation of Salesforce, only a user who holds the user permission ${manage} can run it while it is not active. `;
   if (restricted === true) {
     return `${notActive}The flow restricts who runs it to the profiles and the permission sets that grant it. By the documentation of Salesforce, neither the user permission ${run} nor ${manage} lets a user run it without such a grant.`;
   }
-  const lets = `each of the user permissions ${run} and ${manage} lets a user run it without a grant`;
+  const lets = `${active ? '' : 'once it is active, '}each of the user permissions ${run} and ${manage} lets a user run it without a grant`;
   const why =
     restricted === null
       ? 'Whether the flow restricts who runs it is not known from the snapshot. If it does not,'
       : 'The flow does not restrict who runs it, so';
   const held =
     holders === 0
-      ? 'No profile and no permission set holds one of the two permissions.'
-      : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} one of the two permissions:`;
+      ? 'No profile and no permission set holds either of the two permissions.'
+      : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} at least one of the two permissions:`;
   return `${notActive}${why} ${lets}. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ${held}`;
 }
 

@@ -31,18 +31,18 @@ not word for word:
 
 "Manage Flow" is `ManageInteraction` in the Metadata API. I found no page of Salesforce that says so. A [list of names and
 labels](http://www.fishofprey.com/2020/10/mappings-between-salesforce-permission.html) that a developer read from an org
-does, and the profile of an administrator in the public codebase NPSP turns on `ManageInteraction` and does not name
-`RunFlow`.
+does, and in the public codebase NPSP the profile for an administrator of its test configuration
+(`unpackaged/config/qa/profiles/sysadmin_test.profile`) turns on `ManageInteraction` and does not name `RunFlow`.
 
 ## Decision
 
 1. **For a flow, `ManageInteraction` is looked for beside `RunFlow`**, where record 0247 looks for `RunFlow`: the flow is
    one that a user starts and is not known to be restricted. Each holder is named once, with those of the two it holds, and
    what a muting permission set takes away of them is said for each.
-2. **For a restricted flow the answer still looks for neither**, and its text says that neither lets a user run it. That was
+2. **For a restricted flow the answer still looks for neither**, and its text says that neither lets a user run it without a grant of the flow. That was
    an open question of record 0247, and the documentation answers it.
-3. **The text about a flow that is not active names `ManageInteraction`** as what a user needs to run it. Before, it spoke
-   of a user who manages flows.
+3. **The text about a flow that is not active names `ManageInteraction`** as what a user needs to run it while it is not
+   active, and says that each of the two lets a user run it once it is. Before, it spoke of a user who manages flows.
 
 ## Consequences
 
