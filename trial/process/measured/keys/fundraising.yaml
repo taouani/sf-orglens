@@ -1,0 +1,384 @@
+# Answer key: fundraising-quick-start
+#
+# Notes of the key writer
+#
+# How the processes are cut
+# - The rule, the same in the four keys of the flow set: one process is one goal of a person, or one event that starts
+#   the work, on one kind of main record, which is the record that the work creates or carries. Several places to start
+#   with the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only
+#   keep a copy, a name, a count or a derived value in step are no process.
+# - The documentation cuts by feature. The list follows it where a feature is work that somebody does: guided gift entry,
+#   refunds, batch gift entry, acknowledgement, stewardship, grants, major gifts, campaigns.
+# - Guided gift entry is cut in two, P1 and P2. The document on the entry scenarios names two primary records: the gift
+#   (GiftTransaction) for outright gifts, pledge payments and other income, and the commitment (GiftCommitment) for
+#   pledges, grant payouts and recurring gifts. The same flow on the account and on the home page starts both.
+# - Acknowledgement and stewardship are two processes. The documentation describes two messages, days apart, with their
+#   own status fields, and says that each can be used without the other.
+#
+# Pieces that belong to a listed process and are no process of their own
+# - FQS_Coordinate_Gift_Commitment_Processing runs every night, creates the expected payments of a commitment and moves
+#   the commitment on. It is a step of P2. It is not under not_processes, because it carries P2 forward.
+# - Soft credits, tributes, designations and the employer match are parts of entering a gift (P1 and P2).
+#
+# What the documentation does not say, and where it differs from the files
+# - It names no roles in the sense of a profile. It speaks of fundraisers, gift-entry users, gift officers, development
+#   staff and administrators. Those words are used under `who` and `roles`, with the queues of the files.
+# - The flow FQS_Gift_Acknowledgement gives its tasks to a queue FQS_Gift_Acknowledgements, and the flow
+#   FQS_Stewardship_Response to a queue FQS_Stewardship_Response. The project ships neither of the two queues. It ships
+#   FQS_Gift_Processing_Tasks and FQS_Stewardship_Tasks. The key names what the flows name.
+# - The README says that the acknowledgement flow is deployed inactive. The file says active, so it is in the key.
+# - The documents speak of four grids for gift batches. The flow and the value list offer five, so P4 counts five. There
+#   is no grid template file for the fifth, FQS_Multiple_Payment_Pledges.
+# - The documents name global quick actions for a new grant and a new major gift. They are not in the files. P7 and P8
+#   start with the standard page for a new opportunity.
+# - The README promises that restricted funds are released with time. The files only compute a value again, so this is
+#   listed under not_processes.
+# - The two action plan templates ship as drafts. The README has the administrator publish them, so P8 and P9 count.
+#
+# What I was unsure of
+# - P10 could be seen as a set-up helper. The README speaks of staff who run it, the feature inventory of administrators,
+#   and the last screen of the flow advises to clone the campaigns for the next year. It is listed because planning the
+#   campaigns of a year is work of a fundraising team, and because the README counts it among the milestones that a team
+#   should master.
+# - P8 and P9 run mainly through people and tasks, and no automation of the project carries them from start to end.
+# - The four flows that keep the status of a campaign member in step with gifts and commitments could be read as
+#   following a donor's answer to a campaign. They are listed as upkeep.
+# - GiftCommitment.Status is set to Closed and Lapsed, and GiftTransaction.Status to Fully Refunded, by the platform and
+#   not by a flow of the project. They are outcomes because the documentation and the pages of the project use them.
+# - `family` is `other` everywhere: nobody approves anything here, and no process works on a case.
+version: 1
+project: fundraising-quick-start
+processes:
+  - id: P1
+    family: other
+    name: Record a gift from a donor
+    source: documentation
+    starts:
+      - who: Fundraiser or gift-entry user
+        where: FQS_Guided_Gift_Entry_Account # quick action Account.FQS_Guided_Gift_Entry
+        kind: screen-flow
+      - who: Fundraiser or gift-entry user
+        where: FQS_Guided_Gift_Entry_HomePage # on the home page
+        kind: screen-flow
+      - who: Fundraiser or gift-entry user
+        where: FQS_Guided_Gift_Entry_GiftCommitment # quick action GiftCommitment.FQS_Pledge_Payment, it opens the screens of the flow on the account
+        kind: screen-flow
+    main_record: GiftTransaction
+    roles: [Fundraiser, Gift-entry user]
+    outcomes:
+      - name: gift received
+        proof: { object: GiftTransaction, field: Status, value: Paid }
+      - name: gift matched by the donor's employer
+        proof: { object: GiftTransaction, field: FQS_Match_Status__c, value: Received }
+    variants:
+      count: 5
+      written_out:
+        - id: P1-V1
+          name: outright gift of money
+          selects: { FQS_Gift_Transaction_Category__c: Outright Gift, FQS_In_Kind__c: false }
+          path: [Gift-entry user]
+        - id: P1-V2
+          name: gift in kind
+          selects: { FQS_Gift_Transaction_Category__c: Outright Gift, FQS_In_Kind__c: true }
+          path: [Gift-entry user]
+        - id: P1-V3
+          name: payment on a pledge
+          selects: { FQS_Gift_Transaction_Category__c: Pledge Payment }
+          path: [Gift-entry user]
+        - id: P1-V4
+          name: earned income, without a tax receipt
+          selects: { FQS_Gift_Transaction_Category__c: Other, TaxReceiptStatus: Don't Send }
+          path: [Gift-entry user]
+        - id: P1-V5
+          name: event registration, with a tax receipt
+          selects: { FQS_Gift_Transaction_Category__c: Other, TaxReceiptStatus: Send }
+          path: [Gift-entry user]
+  - id: P2
+    family: other
+    name: Set up a pledge, a grant payout or a recurring gift and follow it to its end
+    source: documentation
+    starts:
+      - who: Fundraiser or gift-entry user
+        where: FQS_Guided_Gift_Entry_Account # quick action Account.FQS_Guided_Gift_Entry
+        kind: screen-flow
+      - who: Fundraiser or gift-entry user
+        where: FQS_Guided_Gift_Entry_HomePage # on the home page
+        kind: screen-flow
+      - who: Gift officer
+        where: FQS_Guided_Gift_Entry_Opportunity # quick action Opportunity.FQS_Setup_Commitment
+        kind: screen-flow
+    main_record: GiftCommitment
+    roles: [Fundraiser, Gift-entry user, Gift officer]
+    outcomes:
+      - name: commitment in force
+        proof: { object: GiftCommitment, field: Status, value: Active }
+      - name: commitment fulfilled and closed
+        proof: { object: GiftCommitment, field: Status, value: Closed }
+      - name: commitment lapsed
+        proof: { object: GiftCommitment, field: Status, value: Lapsed }
+    variants:
+      count: 3 # one payment or a schedule of payments is a further difference, and no field of the commitment names it
+      written_out:
+        - id: P2-V1
+          name: pledge
+          selects: { FQS_Gift_Commitment_Category__c: Pledged Gift }
+          path: [Gift-entry user]
+        - id: P2-V2
+          name: grant payout
+          selects: { FQS_Gift_Commitment_Category__c: Grant Payout }
+          path: [Gift-entry user]
+        - id: P2-V3
+          name: recurring gift
+          selects: { FQS_Gift_Commitment_Category__c: Recurring Gift }
+          path: [Gift-entry user]
+  - id: P3
+    family: other
+    name: Refund a gift
+    source: documentation
+    starts:
+      - who: Gift-entry user
+        where: FQS_Refund_Gift # quick action GiftTransaction.FQS_Refund_Gift
+        kind: screen-flow
+      - who: Gift-entry user
+        where: FQS_Refund_Gift_From_Donor # quick action Account.FQS_Refund_Donor_Gift
+        kind: screen-flow
+    main_record: GiftRefund
+    roles: [Gift-entry user]
+    outcomes:
+      - name: refund made
+        proof: { object: GiftRefund, field: Status, value: Completed }
+      - name: gift refunded in full
+        proof: { object: GiftTransaction, field: Status, value: Fully Refunded }
+    variants:
+      count: 0
+      written_out: []
+  - id: P4
+    family: other
+    name: Enter a batch of gifts
+    source: documentation
+    starts:
+      - who: Development staff
+        where: FQS_Create_Gift_Batch # on the home page
+        kind: screen-flow
+    main_record: GiftBatch
+    roles: [Development staff]
+    outcomes:
+      - name: batch entered and processed
+        proof: { words: "The batch exists with its grid, its expected number of gifts and its expected total, and its gifts are entered in the grid and processed." }
+    variants:
+      count: 5
+      written_out:
+        - id: P4-V1
+          name: individual outright gifts
+          selects: { ScreenTemplateName: FQS_Individual_Outright_Gifts }
+          path: [Development staff]
+        - id: P4-V2
+          name: pledges paid at once
+          selects: { ScreenTemplateName: FQS_Single_Payment_Pledges }
+          path: [Development staff]
+        - id: P4-V3
+          name: pledges paid in several payments
+          selects: { ScreenTemplateName: FQS_Multiple_Payment_Pledges }
+          path: [Development staff]
+        - id: P4-V4
+          name: payments on pledges
+          selects: { ScreenTemplateName: FQS_Pledge_Payments }
+          path: [Development staff]
+        - id: P4-V5
+          name: event registrations
+          selects: { ScreenTemplateName: FQS_Event_Registrations }
+          path: [Development staff]
+  - id: P5
+    family: other
+    name: Acknowledge a gift
+    source: documentation
+    starts:
+      - who: nobody, it runs every day on paid gifts that are a few days old and not acknowledged yet
+        where: FQS_Gift_Acknowledgement
+        kind: schedule
+    main_record: GiftTransaction
+    roles: [FQS_Gift_Acknowledgements]
+    outcomes:
+      - name: thank-you email sent
+        proof: { object: GiftTransaction, field: AcknowledgementStatus, value: Sent }
+      - name: thank-you handed to a person as a task
+        proof: { object: GiftTransaction, field: AcknowledgementStatus, value: To Be Sent }
+    variants:
+      count: 2 # the donor's email address and wish decide, and no field of the gift says it
+      written_out:
+        - id: P5-V1
+          name: donor who can be reached by email
+          path: []
+        - id: P5-V2
+          name: donor without an email address or who wants no email
+          path: [FQS_Gift_Acknowledgements]
+  - id: P6
+    family: other
+    name: Stewardship follow-up after a gift
+    source: documentation
+    starts:
+      - who: nobody, it runs every day on gifts that were acknowledged about two weeks before
+        where: FQS_Stewardship_Response
+        kind: schedule
+    main_record: GiftTransaction
+    roles: [FQS_Stewardship_Response]
+    outcomes:
+      - name: follow-up email sent
+        proof: { object: GiftTransaction, field: FQS_Stewardship_Status__c, value: Sent }
+      - name: follow-up handed to a person as a task
+        proof: { object: GiftTransaction, field: FQS_Stewardship_Status__c, value: To Be Sent }
+    variants:
+      count: 3 # one for each donor tier, with the settings that the project ships
+      written_out:
+        - id: P6-V1
+          name: gift of the entry tier, always by email
+          selects: { FQS_Is_Entry_Gift__c: true }
+          path: []
+        - id: P6-V2 # by email, and by a task where the donor is a major donor over their lifetime
+          name: gift of the middle tier, by email unless the donor is a major donor over their lifetime
+          selects: { FQS_Is_Mid_Gift__c: true }
+          path: []
+        - id: P6-V3
+          name: gift of the major tier, always by a person
+          selects: { FQS_Is_Major_Gift__c: true }
+          path: [FQS_Stewardship_Response]
+  - id: P7
+    family: other
+    name: Grant request
+    source: documentation
+    starts:
+      - who: Gift officer
+        where: New opportunity with the record type Grant
+        kind: page
+    main_record: Opportunity
+    roles: [Gift officer]
+    outcomes:
+      - name: grant awarded
+        proof: { object: Opportunity, field: StageName, value: Awarded }
+      - name: grant declined
+        proof: { object: Opportunity, field: StageName, value: Declined }
+    variants:
+      count: 0
+      written_out: []
+  - id: P8
+    family: other
+    name: Major gift cultivation
+    source: documentation
+    starts:
+      - who: Gift officer
+        where: New opportunity with the record type Major_Gift
+        kind: page
+      - who: Gift officer
+        where: FQS_Moves_Management # action plan template, launched on the account of the donor
+        kind: page
+    main_record: Opportunity
+    roles: [Gift officer, FQS_Major_Donor_Tasks, FQS_Executive_Fundraising_Tasks, FQS_Gift_Processing_Tasks]
+    outcomes:
+      - name: major gift pledged
+        proof: { object: Opportunity, field: StageName, value: Pledged }
+      - name: donor declined
+        proof: { object: Opportunity, field: StageName, value: Declined }
+    variants:
+      count: 0
+      written_out: []
+  - id: P9
+    family: other
+    name: Stewardship plan for a donor
+    source: documentation
+    starts:
+      - who: Gift officer
+        where: FQS_Stewardship # action plan template, launched on the account of the donor
+        kind: page
+    main_record: Account
+    roles: [Gift officer, FQS_Stewardship_Tasks, FQS_Executive_Fundraising_Tasks]
+    outcomes:
+      - name: donor thanked and kept in touch with
+        proof: { words: "All tasks of the plan on the account of the donor are done." }
+    variants:
+      count: 0
+      written_out: []
+  - id: P10
+    family: other
+    name: Plan and build the campaigns of a year
+    source: documentation
+    starts:
+      - who: Development staff
+        where: FQS_Campaign_Hierarchy_Setup # on the home page
+        kind: screen-flow
+    main_record: Campaign
+    roles: [Development staff]
+    outcomes:
+      - name: campaigns of the year in place
+        proof: { words: "The campaigns that were chosen for the year exist, each below its parent campaign and with its dates." }
+    variants:
+      count: 3 # seasonal, by giving program, by audience: three models of a year, and no field of the campaign keeps the choice
+      written_out: []
+not_processes:
+  # Set-up helpers for an administrator
+  - what: FQS_Suggest_Designations
+    why: set-up helper, creates a first list of designations
+  - what: FQS_Setup_Tier_Thresholds
+    why: set-up helper, edits the thresholds of the donor tiers
+  - what: FQS_Setup_Stewardship_Response_Settings
+    why: set-up helper, edits how each donor tier is followed up
+  - what: FQS_Acknowledgement_Stewardship_Tax_Guide
+    why: a guide to read, it changes nothing
+  # Recalculation
+  - what: FQS_Automatic_Rollup_Updates
+    why: housekeeping, a nightly recalculation of totals
+  - what: FQS_Recalculate_GC_FulfillmentType
+    why: housekeeping, computes the fulfillment type of commitments again
+  - what: FQS_GC_Fulfillment_On_Change
+    why: housekeeping, computes the fulfillment type when a commitment changes
+  - what: FQS_GC_Fulfillment_From_GDD
+    why: housekeeping, computes the fulfillment type when a default designation changes
+  - what: FQS_GC_Fulfillment_From_GDD_Delete
+    why: housekeeping, computes the fulfillment type when a default designation is deleted
+  - what: FQS_Campaign_Child_Count_Update
+    why: housekeeping, counts the child campaigns
+  - what: FQS_Campaign_Child_Count_Delete
+    why: housekeeping, counts the child campaigns after one is deleted
+  # Names, categories and defaults
+  - what: FQS_Auto_Category_Gift_Transaction
+    why: fills in a category
+  - what: FQS_Auto_Name_Gift_Commitment
+    why: gives a record its name
+  - what: FQS_Auto_Name_Gift_Transaction
+    why: gives a record its name
+  - what: FQS_Auto_Name_Opportunity
+    why: gives a record its name
+  - what: FQS_Campaign_Auto_Members_Default
+    why: fills in a default on a new campaign
+  - what: FQS_Campaign_Member_Status_Ladder
+    why: set-up of a new campaign, creates its list of member statuses
+  - what: FQS_Campaign_Create_First_OSC
+    why: creates an empty first source code for a new campaign
+  # A status kept in step
+  - what: FQS_Campaign_Member_Status_On_Commitment
+    why: upkeep, keeps the status of a campaign member in step with commitments
+  - what: FQS_Campaign_Member_Status_On_Commitment_Delete
+    why: upkeep, takes the status back when a commitment is deleted
+  - what: FQS_Campaign_Member_Status_On_Gift_Transaction
+    why: upkeep, keeps the status of a campaign member in step with gifts
+  - what: FQS_Campaign_Member_Status_On_Gift_Transaction_Delete
+    why: upkeep, takes the status back when a gift is deleted
+  # Parts of a listed process that nobody starts on their own
+  - what: FQS_Guided_Gift_Entry_Subflow_Campaign_Designation_Resolver
+    why: a part of gift entry, looks up the designations of a campaign
+  - what: FQS_Guided_Gift_Entry_Subflow_Employer_Match
+    why: a part of gift entry, records the employer's share
+  - what: FQS_Guided_Gift_Entry_Subflow_Soft_Credit_Reach
+    why: a part of gift entry, finds who gets a soft credit
+  - what: FQS_CampaignHierarchyBuilder
+    why: a technical class, the step of P10 that creates the campaigns
+  # Technical classes and what is left of the standard set-up
+  - what: FQS_CustomMetadataSaver
+    why: a technical class that saves settings
+  - what: FQSSeedGenerator
+    why: creates sample data
+  - what: Campaign.Hierarchy_Metrics
+    why: shows numbers, it changes nothing
+  - what: Case.CloseCaseLightning
+    why: a standard action that Salesforce ships, the project has no work on cases
+  - what: Case.NewChildCase
+    why: a standard action that Salesforce ships, the project has no work on cases
