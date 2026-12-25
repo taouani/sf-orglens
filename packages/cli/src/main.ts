@@ -447,8 +447,15 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'types, each with its access, its modifiers, its type, its parameters and its line. For an object: its ' +
         'settings, its fields with their types, its record types, validation rules and field sets, and what else it ' +
         'has. For a field: its type, its attributes and the values of its picklist. For a validation rule, a record ' +
-        'type, a field set and a record of a custom metadata type: what each says. For a component of any other type: ' +
-        'the elements of its file of metadata with their values. ' +
+        'type, a field set and a record of a custom metadata type: what each says. For a flow: what starts it, its ' +
+        'elements in the order they run with where each leads, and its resources. For the workflow rules of an ' +
+        'object: the rules and what each of their actions does. For a profile, a permission set and a permission set ' +
+        'group: each entry with the access it gives. For a page layout: its sections with their items, its related ' +
+        'lists and its actions. For a Lightning web component, an Aura component and a Visualforce page: what its ' +
+        'metadata and its first tag say, the components its markup holds and what its code imports. An email ' +
+        'template, a report type, a quick action, an application, a credential, the custom labels, a value set and a ' +
+        'custom permission have a view of their own too. For a component of any other type: the elements of its file ' +
+        'of metadata with their values. ' +
         'The component is named as for impact: by its name, by its type and name or by its key. A member of a class ' +
         '(InvoicePricing.round) or an element of a flow (Invoice_After_Save.Update_Account) can be shown alone. ' +
         '--only shows one section, such as methods or fields, or attributes or elements. ' +
