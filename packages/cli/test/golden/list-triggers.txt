@@ -1,0 +1,8 @@
+Snapshot #1 of "fixture" holds 3 components of the type ApexTrigger.
+
+NAME                FILE
+InvoiceLineLimit    force-app/main/default/triggers/InvoiceLineLimit.trigger-meta.xml
+InvoiceLineTrigger  force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml
+InvoiceTrigger      force-app/main/default/triggers/InvoiceTrigger.trigger-meta.xml
+
+What is inside one of them is shown by: orglens show ApexTrigger:InvoiceLineLimit --source fixture --snapshot 1

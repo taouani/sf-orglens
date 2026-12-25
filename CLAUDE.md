@@ -572,6 +572,19 @@ packages/cli   the `orglens` binary                            imports only `@sf
   ends the command with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`.
   The files of a component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`,
   which tests hold against the Salesforce library.
+- `orglens list <type>` lists the components of a type that one snapshot holds (`api/list.ts`, decision record 0243),
+  all of them or with `--match` those whose names hold a text, so that one can be named for `show`, `impact` and
+  `access`. A component is of the type its key starts with, also what another contains by its name, such as a field of
+  an object, and a part after `#`, such as a method, is of none (`everyOfType` of the graph). The type is named in any case
+  and is one the source said something of when the snapshot was taken, a line of `coverage`, or one the snapshot holds
+  a component of (`typesOfKeys`): any other name is `TYPE_UNKNOWN`, never an empty list. `complete` is false, and the
+  command ends with `5`, where the snapshot may hold fewer components of the type than the source has: by the counts of
+  the listing, where it holds fewer than came back (`held` below `retrieved`), and where a number of `mayLack` is not 0,
+  the errors of the reading that name the type or no type, the errors of the analysis that can have cost a component
+  of it (`countErrorsThatCost`: one about the file of a component counts for the types of `PARTS` such a file can hold,
+  one about a file of no component for every type), and the components of the type that Salesforce reports and the org
+  did not list, as the stored cross-check counts them. The last line names a command of `show` written for bash, zsh
+  and PowerShell (`inEveryShell` of the CLI), for the first component whose name has one form for all three.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

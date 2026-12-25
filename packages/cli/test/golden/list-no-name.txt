@@ -1,0 +1,2 @@
+Snapshot #1 of "fixture" holds 36 components of the type ApexClass.
+None has "no such name" in its name.

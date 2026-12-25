@@ -617,6 +617,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         details: { type: 'EmailTemplate', name: 'Receipt_Note', to: TAKEN_FROM_COMPONENT, origin: 'dependency-api' },
       });
       expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+      // The list of the type says that Salesforce reports three components of it that the snapshot does not hold, and
+      // the list of another type lacks nothing (decision record 0243).
+      const nothing = { readErrors: 0, analysisErrors: 0, notListed: 0 };
+      expect(await workspace.list('prod', 'EmailTemplate')).toMatchObject({
+        mayLack: { ...nothing, notListed: 3 },
+        complete: false,
+      });
+      expect(await workspace.list('prod', 'ApexClass')).toMatchObject({ mayLack: nothing, complete: true });
+      // A snapshot of the org as it was before, without the rows of the templates, lacks nothing of the type.
+      expect(await whole.list('prod', 'EmailTemplate')).toMatchObject({ mayLack: nothing, complete: true });
       // An answer about the field names the templates apart from its results, and says that it may miss something.
       // One about another field does not, and the warnings are counted with neither.
       const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
@@ -662,6 +672,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // An analysis without the org finds the same.
       const again = await workspace.analyse('prod');
       expect(again.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
+    });
+
+    it('counts in the list of a type each component the org did not list, whatever it refers to', async () => {
+      // Two templates of two folders have one name, one of them refers to two components, and a third refers only to a
+      // class the org does not list either. The warnings of the analysis name each name once for each component of the
+      // snapshot it refers to, and the snapshot holds none of the three templates (decision record 0243).
+      const receipt = dependencyRow(
+        metadata,
+        ['EmailTemplate', 'Receipt_Note'],
+        ['CustomField', 'Invoice__c.Amount__c'],
+      );
+      dependencies = mockDependencies([
+        ...rowsOf(metadata),
+        receipt,
+        { ...receipt, MetadataComponentId: '0Zzxx0000000001AAA' },
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['ApexClass', 'InvoiceBatch']),
+        dependencyRow(metadata, ['EmailTemplate', 'Glow_Note'], ['ApexClass', 'Adrift']),
+      ]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      const report = await workspace.snapshot('prod');
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(2);
+      expect(await workspace.list('prod', 'EmailTemplate')).toMatchObject({
+        mayLack: { readErrors: 0, analysisErrors: 0, notListed: 3 },
+        complete: false,
+      });
     });
 
     it('says of no reference that it leads further for a template the answer names all the same', async () => {
@@ -716,6 +752,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(partial.crossCheck?.comparison?.notListed).toEqual([
         { type: 'EmailTemplate', components: 3, rows: 3, whole: false },
       ]);
+      expect((await workspace.list('prod', 'EmailTemplate')).mayLack.notListed).toBe(3);
       expect(ofTypes(partial.issues)).toEqual([
         {
           stage: 'analysis',
@@ -770,6 +807,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...report.crossCheck,
         comparison: { ...comparison, notListed: [], fromNotListed: [] },
       });
+      expect((await workspace.list('prod', 'EmailTemplate')).mayLack.notListed).toBe(0);
       // A list that is not one is not shown, of either.
       for (const field of ['notListed', 'fromNotListed']) {
         const broken = openStore({ path: databaseOf(dir), driver });

@@ -24,6 +24,7 @@
         "snapshots list",
         "analyse",
         "coverage",
+        "list",
         "impact",
         "access",
         "show",
@@ -164,6 +165,15 @@
       }
     },
     {
+      "title": "list",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "list" },
+        "data": { "$ref": "#/$defs/list" },
+        "error": { "type": "null" }
+      }
+    },
+    {
       "title": "impact",
       "properties": {
         "ok": { "const": true },
@@ -263,6 +273,7 @@
             "CHANGE_INVALID",
             "ACCESS_NOT_GRANTED",
             "SECTION_UNKNOWN",
+            "TYPE_UNKNOWN",
             "LOGIN_FAILED",
             "ORG_MISMATCH",
             "INTERNAL"
@@ -1361,6 +1372,79 @@
         "readInPart": {
           "description": "True for a type that the analysis reads in part (decision records 0101 and 0198): `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
           "type": "boolean"
+        }
+      }
+    },
+    "list": {
+      "description": "The components of one type that a snapshot holds (decision record 0243).",
+      "type": "object",
+      "required": ["snapshot", "type", "match", "held", "coverage", "mayLack", "complete", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "description": "The snapshot that was asked, as in the answer of `impact`.",
+          "$ref": "#/$defs/impact/properties/snapshot"
+        },
+        "type": {
+          "description": "The metadata type, as Salesforce names it, in whatever case the question wrote it.",
+          "type": "string"
+        },
+        "match": {
+          "description": "The text the names were asked to hold (`--match`), as it was given. Null where every component of the type was asked for.",
+          "type": ["string", "null"]
+        },
+        "held": {
+          "description": "How many components of the type the snapshot holds, whatever their names. It can be more than `retrieved` of `coverage`: an object of which the snapshot holds only parts counts, and so does a part that stands in the file of another component. Where it is less, the snapshot has the files of components it does not hold, and `complete` is false.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "description": "The line of the type in the coverage of the snapshot, as `coverage` gives it. Null where the coverage has no line of the type: its components stand in the files of other components, and nothing counted them.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["listed", "retrieved", "listing"],
+              "additionalProperties": false,
+              "properties": {
+                "listed": { "$ref": "#/$defs/impactGap/properties/listed" },
+                "retrieved": { "$ref": "#/$defs/impactGap/properties/retrieved" },
+                "listing": { "$ref": "#/$defs/impactGap/properties/listing" }
+              }
+            }
+          ]
+        },
+        "mayLack": {
+          "description": "What the issues and the cross-check of the snapshot say it may lack of the type. Every number is 0 where they say nothing.",
+          "type": "object",
+          "required": ["readErrors", "analysisErrors", "notListed"],
+          "additionalProperties": false,
+          "properties": {
+            "readErrors": {
+              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning for a type outside the logic tier, and it is counted too. A component that the source listed and did not hand out is counted in `coverage`, not here.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "analysisErrors": {
+              "description": "How many errors of the analysis can have cost a component of the type: a file that could not be read or placed, an element without a name, a name of the type that no key can hold, and two names of the type that give one key, of which one is kept. An error about the file of a component counts for the types of the parts such a file can hold, which only the file of an object, of workflow rules or of labels has, and not for the type of the component, which the snapshot holds. An error about a file that belongs to no component counts for every type.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "notListed": {
+              "description": "How many components of the type Salesforce reports references of that the org did not list, so that the snapshot does not hold them (decision record 0226), as the cross-check of the snapshot counts them. Always 0 for a type whose references the analysis does not read, and for a snapshot without a cross-check, as one of a repository is.",
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "complete": {
+          "description": "False where the snapshot may hold fewer components of the type than the source has: the source lists more components than are in the snapshot with all their files, an org refused to list them, Salesforce never lists them, the configuration of the source leaves the type out, `held` is less than `retrieved` of `coverage`, or a number of `mayLack` is not 0. The exit code is then 5.",
+          "type": "boolean"
+        },
+        "components": {
+          "description": "The components of the type whose names hold the text, or all of them, sorted by key. A component that another one contains by its name, such as a field of an object, is of its own type and is listed under it. A part of a component, such as a method of a class or an element of a flow, is not listed.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/impactComponent" }
         }
       }
     },

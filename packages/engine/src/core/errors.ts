@@ -46,6 +46,8 @@ export const ERROR_CODES = {
     'An answer about access is asked of a component that no profile or permission set grants: a component of another type, or a part of one, such as a method of a class.',
   SECTION_UNKNOWN:
     'A question asks for one section of what is inside a component, and the component has none of the name.',
+  TYPE_UNKNOWN:
+    'A question asks for the components of a type, and the name is no type the snapshot knows: none the source said something of when the snapshot was taken, and none the snapshot holds a component of.',
   LOGIN_FAILED: 'No login for the org of a source was found, or the login did not work, or the org did not answer.',
   ORG_MISMATCH: 'The login belongs to another org than the one the source declares.',
   INTERNAL: 'An unexpected failure inside the engine. This is a bug in OrgLens.',
