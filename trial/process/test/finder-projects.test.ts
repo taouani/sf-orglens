@@ -201,6 +201,12 @@ describe('the finder from flows', () => {
     expect(report.coverage?.triggers).toEqual({ listed: 2, of: 3 });
   });
 
+  it('writes the sample report of the trial from the project for waivers, byte for byte', async () => {
+    // The command wrote it for the snapshot of this test. `vitest -u` writes the sample anew.
+    const written = readFileSync(path('run-apex-waiver-sfdx/process-report.json'), 'utf8');
+    await expect(written).toMatchFileSnapshot('../sample/process-report.json');
+  });
+
   it.each(PROJECTS)('gives the same bytes of %s from a second run with Apex', (project) => {
     const { status, stderr } = run(path(`${project}.yaml`), '--finder', 'flows', '--out', path(`run-again-${project}`));
     expect([status, stderr]).toEqual([0, '']);
