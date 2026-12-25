@@ -107,6 +107,18 @@ export class States {
     return !(this.first.size === 1 && to !== UNKNOWN && this.first.has(to));
   }
 
+  /**
+   * Whether each save of a record works its value out anew: a save of the record sets off every move, none asks what the
+   * value was before, and one sets again what a new record has. Such a value says how a record is classed at the moment,
+   * as a priority does, and not how far it has come.
+   */
+  isWorkedOut(): boolean {
+    const moves = this.#moves.filter(({ deed }) => !isBirth(deed));
+    const isOfSave = ({ deed: { act, piece }, from }: Move): boolean =>
+      from === null && act.record === 'record' && piece.listener?.events.includes('update') === true;
+    return this.#isBorn && moves.every(isOfSave) && moves.some(({ to }) => to !== null && this.first.has(to));
+  }
+
   /** The moves that leave a state for another one. */
   leaving(state: string): readonly Move[] {
     let moves = this.#left.get(state);

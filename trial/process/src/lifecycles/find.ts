@@ -101,6 +101,9 @@ export function findLifecycles(
       return moves.some((one) => found.states.isStep(one)) ? [found] : apart('kind');
     });
 
+  /** Those whose value only says how a record is classed. One of them can still go with a state. */
+  const classes = new Set(candidates.filter(({ paths, states }) => paths.length === 0 && states.isWorkedOut()));
+
   /** The acts that move a field of a record that is there already. */
   const actsOf = ({ moves }: Candidate): ReadonlySet<string> =>
     new Set(moves.flatMap(({ deed }) => (isBirth(deed) ? [] : [nameOfAct(deed.act)])));
@@ -111,7 +114,7 @@ export function findLifecycles(
     const own = actsOf(one);
     const [leader] = candidates
       .filter((other) => {
-        if (other === one || other.object !== one.object) return false;
+        if (other === one || other.object !== one.object || classes.has(other)) return false;
         const others = actsOf(other);
         return [...own].every((act) => others.has(act)) && strengthOf(other.state, one.state) < 0;
       })
@@ -127,12 +130,18 @@ export function findLifecycles(
         (one) =>
           one.object === object &&
           one.isDetail &&
-          one.leadsTo.some((master) => candidates.some((other) => other.object === master && other.object !== object)),
+          one.leadsTo.some((master) =>
+            candidates.some((other) => other.object === master && other.object !== object && !classes.has(other)),
+          ),
       );
 
   const lifecycles = candidates.flatMap((one): Lifecycle[] => {
     if (leaders.has(one)) {
       leftApart.push({ field: one.state, why: 'moves-with-another-field' });
+      return [];
+    }
+    if (classes.has(one)) {
+      leftApart.push({ field: one.state, why: 'kind' });
       return [];
     }
     if (isPartOfMaster(one)) {

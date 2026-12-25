@@ -385,6 +385,36 @@ describe('a state field that gives no lifecycle', () => {
     expect([keysOf(changed), apartOf(changed)]).toEqual([['CustomField:waiver__c.waiver_kind__c'], []]);
   });
 
+  it('is one that each save works out anew', async () => {
+    const kinds = { ...picklist(['Courtesy', 'Goodwill', 'Hardship'], true), trackHistory: true };
+    const classing = (otherwise: string, more: Files = {}): Files => ({
+      ...WAIVER,
+      ...objectFiles('Waiver__c', { Waiver_Kind__c: kinds }, { enableHistory: true }),
+      [flow('Waiver_Is_Looked_At')]: flowOn(
+        'Waiver__c',
+        { connector: to('Which_Kind') },
+        {
+          decisions: decide('Which_Kind', [['$Record.Step_Answer__c', 'For', 'Class_It']], 'Class_It_So'),
+          recordUpdates: [['Class_It', 'Hardship'] as const, ['Class_It_So', otherwise] as const].map(([name, kind]) =>
+            step(name, null, { inputReference: '$Record', inputAssignments: setTo('Waiver_Kind__c', kind) }),
+          ),
+        },
+      ),
+      ...more,
+    });
+    // It can become again what a new one is, whatever it was: a class, like a priority.
+    const report = await lifecyclesOf(classing('Courtesy'));
+    expect([keysOf(report), apartOf(report)]).toEqual([[], ['waiver__c.waiver_kind__c kind']]);
+    // A value that is never set again, or a move that asks for the value before, makes it a life.
+    const KIND = 'CustomField:waiver__c.waiver_kind__c';
+    expect(keysOf(await lifecyclesOf(classing('Goodwill')))).toEqual([KIND]);
+    const asking = writing([setTo('Waiver_Kind__c', 'Goodwill')], {
+      filterLogic: 'and',
+      filters: filter('Waiver_Kind__c', 'Hardship'),
+    });
+    expect(keysOf(await lifecyclesOf(classing('Courtesy', { [flow('Waiver_Goes_Back')]: asking })))).toEqual([KIND]);
+  });
+
   it('is one of an object that only goes with other records', async () => {
     const on = (object: string, from: string, status: string): string =>
       writing([setTo('Status', status)], { filterLogic: 'and', filters: filter('Status', from) }, object);
@@ -434,6 +464,13 @@ describe('a state field that gives no lifecycle', () => {
     expect(report.processes.map(endsOf)).toEqual([
       ['Waiver_Stage__c=Withdrawn', 'Waiver_Stage__c=Upheld', 'Waiver_Answer__c=Against', 'Waiver_Answer__c=For'],
     ]);
+    // Also where a default says that it starts open, so that it could become again what it was: the answer still counts.
+    const answers = { ...picklist(['Open', 'For', 'Against'], true), trackHistory: true };
+    const again = await lifecyclesOf({
+      ...files,
+      ...objectFiles('Waiver__c', { Waiver_Answer__c: answers }, { enableHistory: true }),
+    });
+    expect([apartOf(again), again.processes.map(endsOf)]).toEqual([apartOf(report), report.processes.map(endsOf)]);
     // With one move of its own it has a life of its own.
     const apart = await lifecyclesOf({
       ...files,
