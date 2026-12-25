@@ -1,8 +1,8 @@
 /**
  * The process report (`process-report/0-trial`): its types, and the reader that checks one. Both finders write it, and
  * the scorer reads nothing else of a run. The section "The process report" of docs/plans/process-trial.md has the
- * format. Four parts are added to it here and may be left out, `labels`, `coverage`, `links` and `withoutRecord`: the
- * README says why.
+ * format. What is added to it here may be left out, such as `labels`, `coverage` and `links`: the README lists each part
+ * and says why.
  */
 import { foldName } from '../../../packages/engine/src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../packages/engine/src/core/references.ts';
@@ -91,6 +91,7 @@ export interface Variant {
 
 interface Place {
   readonly component: string;
+  /** Empty where the facts do not say which file it is, as for a class of which nothing that was read has a place. */
   readonly path: string;
   readonly line: number;
 }
@@ -101,6 +102,8 @@ export interface ListedProcess {
   readonly mainRecord: string;
   readonly starts: readonly Start[];
   readonly steps: readonly Step[];
+  /** How many steps of its chain are not in `steps`, since the chain is too long to be listed as a whole. */
+  readonly stepsLeftOut?: number;
   readonly branches: readonly Branch[];
   readonly outcomes: readonly Outcome[];
   readonly variants: readonly Variant[];
@@ -163,7 +166,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       'evidence',
       'unknowns',
     ],
-    ['links'],
+    ['links', 'stepsLeftOut'],
   );
   const evidence = file.list(entry['evidence'], [...path, 'evidence'], (one, place) => readPlace(file, one, place));
   const at = (value: unknown, place: readonly (string | number)[]): number[] =>
@@ -247,6 +250,9 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
         at: at(step['at'], place),
       };
     }),
+    ...(entry['stepsLeftOut'] === undefined
+      ? {}
+      : { stepsLeftOut: file.count(entry['stepsLeftOut'], [...path, 'stepsLeftOut']) }),
     branches: file.list(entry['branches'], [...path, 'branches'], (one, place): Branch => {
       const branch = file.fields(one, place, ['key', 'when', 'at']);
       return {
@@ -311,7 +317,7 @@ function readPlace(file: Checked, item: unknown, path: readonly (string | number
   const place = file.fields(item, path, ['component', 'path', 'line']);
   return {
     component: file.text(place['component'], [...path, 'component']),
-    path: file.text(place['path'], [...path, 'path']),
+    path: place['path'] === '' ? '' : file.text(place['path'], [...path, 'path']),
     line: file.count(place['line'], [...path, 'line']),
   };
 }

@@ -295,7 +295,6 @@ export class Pieces {
   readonly #reaches = new Map<ComponentKey, ApexReach>();
   #shared: ReadonlyMap<ComponentKey, number> | null = null;
   readonly #together = new Map<string, Piece>();
-  readonly #ways = new Map<ComponentKey, ReadonlySet<ComponentKey>>();
 
   constructor(facts: ProjectFacts) {
     this.#facts = facts;
@@ -572,6 +571,29 @@ export class Pieces {
   }
 
   /**
+   * Everything Apex reaches from a trigger or a method, by the walk of the facts over the members on the way. The others
+   * are taken from it before the walk, so that a save holds no field that only another handler sets, and so that a
+   * project where every handler has one base class is not walked as a whole from each of its triggers.
+   */
+  #reachOf(member: ComponentKey): ApexReach {
+    let reach = this.#reaches.get(member);
+    if (reach === undefined) {
+      const { apex } = this.#facts;
+      const way = this.#onTheWay(member);
+      const members = new Map(
+        [...way].flatMap((key) => {
+          const said = apex.members.get(key);
+          return said === undefined ? [] : [[key, said] as const];
+        }),
+      );
+      const all = reachFrom({ ...apex, members }, member);
+      reach = { ...all, members: all.members.filter((one) => way.has(one.member)) };
+      this.#reaches.set(member, reach);
+    }
+    return reach;
+  }
+
+  /**
    * What Apex does from a trigger or a method, as acts: one for each save of records, each submit and each flow it
    * starts, of everything the stored calls reach. No condition of the code is read, so every act is `probable` at most,
    * and they stand in the order in which the walk found them, which says nothing of the order in which they run.
@@ -581,19 +603,9 @@ export class Pieces {
     base: Pick<Act, 'piece' | 'when' | 'later' | 'tier' | 'position'> & { readonly name: string },
     ofTrigger: boolean,
   ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[] } {
-    let reach = this.#reaches.get(member);
-    if (reach === undefined) this.#reaches.set(member, (reach = reachFrom(this.#facts.apex, member)));
+    const reach = this.#reachOf(member);
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
     const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
-    let way = this.#ways.get(member);
-    if (way === undefined) this.#ways.set(member, (way = this.#onTheWay(member)));
-    reach = {
-      ...reach,
-      members: reach.members.filter((one) => way.has(one.member)),
-      effects: reach.effects.filter(({ from }) => way.has(from)),
-      submits: reach.submits.filter(({ place }) => way.has(place.component)),
-      flows: reach.flows.filter(({ place }) => way.has(place.component)),
-    };
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];

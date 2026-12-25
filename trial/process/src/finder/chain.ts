@@ -119,6 +119,9 @@ export class Walker {
   readonly #ways = new Map<Act, Map<string, readonly Way[]>>();
   readonly #setsOff = new WeakMap<Effect, Map<Act, boolean>>();
   readonly #orders = new Map<ComponentKey, number | null>();
+  readonly #chains = new Map<string, Chain>();
+  readonly #numbers = new WeakMap<Piece, number>();
+  #counted = 0;
 
   constructor(facts: ProjectFacts, pieces: Pieces) {
     this.#facts = facts;
@@ -138,10 +141,28 @@ export class Walker {
   }
 
   /**
-   * The chain that starts with everything some pieces do. A record that the chain submits for approval is submitted by
-   * nobody else, so a step of a user into the same approval process is left out where the chain gets there without it.
+   * The chain that starts with everything some pieces do. It is walked once: the groups are put together again each time
+   * an approval process turns out to be a start, and most of them stay as they were.
    */
   from(starts: readonly Piece[]): Chain {
+    const name = starts
+      .map((piece) => {
+        // Two pieces can have one key, as those of a class that is both open to a caller and scheduled.
+        const number = this.#numbers.get(piece) ?? this.#counted++;
+        this.#numbers.set(piece, number);
+        return number;
+      })
+      .join();
+    let chain = this.#chains.get(name);
+    if (chain === undefined) this.#chains.set(name, (chain = this.#chainFrom(starts)));
+    return chain;
+  }
+
+  /**
+   * A record that the chain submits for approval is submitted by nobody else, so a step of a user into the same approval
+   * process is left out where the chain gets there without it.
+   */
+  #chainFrom(starts: readonly Piece[]): Chain {
     const submitted = (chain: Chain, among: (key: ComponentKey) => boolean): ReadonlySet<ComponentKey> =>
       new Set(chain.links.flatMap(({ kind, to }) => (kind === 'flow-to-approval-process' && among(to) ? [to] : [])));
     let chain = this.#walk(starts, new Set());

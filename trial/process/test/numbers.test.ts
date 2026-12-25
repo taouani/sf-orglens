@@ -469,6 +469,7 @@ describe('the difference of two reports', () => {
         mainRecord: 0,
         starts: 1,
         steps: 0,
+        stepsLeftOut: 0,
         branches: 0,
         outcomes: 0,
         variants: 0,

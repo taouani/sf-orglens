@@ -420,6 +420,26 @@ describe('a project with Apex in the forms that projects use', () => {
   });
 });
 
+describe('a class that a caller outside can call and that only answers', () => {
+  it('is no process, and leaves a report that can be read back', async () => {
+    const answers = `@RestResource(urlMapping='/waivers/*')
+global class WaiverRoute {
+    @HttpGet
+    global static String ask() {
+        return 'open';
+    }
+}
+`;
+    const made = await madeProject({ ...WAIVER, ...cls('WaiverRoute', answers) }, [], { apex: true });
+    try {
+      const report = reportOf(made);
+      expect([report.processes, report.withoutRecord?.map(nameOf)]).toEqual([[], ['waiverroute']]);
+    } finally {
+      made.close();
+    }
+  }, 120_000);
+});
+
 describe('two handlers with one base class', () => {
   const handler = (name: string, object: string, field: string, value: string): Record<string, string> =>
     cls(

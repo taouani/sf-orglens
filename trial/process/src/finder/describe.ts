@@ -27,6 +27,12 @@ export const SHOWS_ONLY: ReadonlySet<string> = new Set([
   'RegionContainer',
 ]);
 
+/**
+ * The most steps that a process lists. Where all automation of an org sets each other off, every process would list the
+ * steps of all the others, and nobody could read one of them.
+ */
+const MOST_STEPS = 100;
+
 /** The places a process rests on, each once and numbered. */
 class Evidence {
   readonly places: Place[] = [];
@@ -166,10 +172,12 @@ function listedProcess(
     return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
   });
 
+  const { listed: shown, left } = nearest(chain);
   const steps = new Map<string, Step>();
   /** What each step writes, each field and value once, in the order they were found. */
   const written = new Map<string, Map<string, NonNullable<Step['writes']>[number]>>();
   for (const one of taken) {
+    if (!shown.has(one.piece)) continue;
     const step = stepOf(one, facts, evidence, labels);
     if (step === null) continue;
     // A flow that is called twice has its steps once, and so has a method that many triggers reach.
@@ -184,8 +192,8 @@ function listedProcess(
     steps.set(key, before === undefined ? step : together(before, step, [...writes.values()]));
   }
   const branches = new Map(
-    taken.flatMap(({ act, aside }) =>
-      aside
+    taken.flatMap(({ act, piece, aside }) =>
+      aside || !shown.has(piece)
         ? []
         : act.rules.map((rule) => {
             const branch = { key: act.key, when: conditionText(rule.condition), at: evidence.at([act.place]) };
@@ -219,6 +227,7 @@ function listedProcess(
     mainRecord: objects.nameOf(mainRecord),
     starts,
     steps: [...steps.values()],
+    ...(left === 0 ? {} : { stepsLeftOut: left }),
     branches: [...branches.values()],
     outcomes,
     variants: variants.map(({ key, selects, path, from, places }) => {
@@ -233,6 +242,26 @@ function listedProcess(
     unknowns: unknownsOf(parts, facts),
   };
   return { process: listed, parts };
+}
+
+/**
+ * The automation whose steps a process lists: what it starts from as a whole, and then what its chain comes to, the
+ * nearest first, up to the first that would make more than `MOST_STEPS`. `left` counts the steps of the others.
+ */
+function nearest({ visits }: Process['chain']): { readonly listed: ReadonlySet<Piece>; readonly left: number } {
+  const listed = new Set<Piece>();
+  const names = new Set<string>();
+  const others = new Set<string>();
+  let isFull = false;
+  for (const { piece, depth, acts } of visits) {
+    const own = [...acts.values()].flatMap(({ act: { kind, key } }) =>
+      kind === 'decision' || kind === 'lookup' ? [] : [`${key} ${kind}`],
+    );
+    if (depth > 0) isFull ||= new Set([...names, ...own]).size > MOST_STEPS;
+    if (depth === 0 || !isFull) listed.add(piece);
+    for (const one of own) (depth === 0 || !isFull ? names : others).add(one);
+  }
+  return { listed, left: [...others].filter((one) => !names.has(one)).length };
 }
 
 function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFacts): string {
