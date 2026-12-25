@@ -83,7 +83,7 @@ export const OWN_OF_VALUE = { picklist: ['controlledBy'], record: ['type'] } as 
 export function picklistValues(values: readonly Facts[], ruled: readonly Facts[] | null, here: boolean): ShownItem[] {
   // What the entries of the field say of the values of each name. A value is found by its name as its entry shows it.
   const byRules = new Map<string, string[]>();
-  for (const value of ruled === null ? [] : values) {
+  for (const value of values) {
     const name = value.peek('fullName');
     if (name !== null) byRules.set(name, []);
   }
