@@ -253,6 +253,89 @@ metadata it read, byte for byte, and the readers of the analysis are there.
     made for the purpose, the command shows a profile of 8.7 MB in 1.5 seconds, a file of 20,000 custom labels in 1.3
     seconds, and a layout, a Lightning web component and an Aura component of 1.4 to 1.9 MB in half a second or less.
 
+12. **`orglens list <type>` lists the components of a type that a snapshot holds** (`api/list.ts`), all of them or with
+    `--match` those whose names hold a text, so that one can be named for `show`, `impact` and `access`. Until now a
+    name had to be known already, or was read from the database by hand. The list is read from the database alone, where
+    the keys of a type are one range of the index of keys, so it reads no file.
+    - **The type is required.** `coverage` shows the types a source lists components of, and a list of every component
+      of an org is a hundred thousand lines that answer no question.
+    - **A component is of the type its key starts with.** What another component contains by its name is listed under
+      its own type, since it is what `impact` and `show` are asked about: a field, a validation rule, a record type and
+      a field set of an object, a rule and an action of a file of workflow rules, a label and a record of a custom
+      metadata type. A part that a key names after `#`, such as a method of a class or an element of a flow, is of no
+      type and is not listed: `show` lists what is inside a component. `ofType` of the graph gives only the components
+      that nothing contains, and the trial of the business processes walks from those to what they contain, so the list
+      has a question of its own beside it, `everyOfType`.
+    - **A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`**, with the exit code `2`, and never an
+      empty list, for the reason of point 9. The type is written in any case of letters. The snapshot knows the types
+      the source said something of when it was taken, which are the lines of `coverage`, and those it holds a component
+      of (`typesOfKeys`): a repository in the metadata format keeps the list views and the custom links of an object in
+      its file and lists no such type. An org says something of every type it knows, so the list of a type it has no
+      component of is empty there. A repository says something only of the types it holds files of, so the name of a
+      type of Salesforce it has no component of is refused there. A list of the types of Salesforce in the engine would
+      tell such a name from a misspelled one, and would have to follow every release of Salesforce.
+    - **`--match` takes a text and no pattern.** It keeps the names that hold the text, without the case of letters,
+      which finds a component of whose name a part is known. A pattern would need quotes in every shell and rules of its
+      own, and `--json` hands the whole list to whatever wants to choose otherwise.
+    - **The answer says where the snapshot may hold less of the type than the source has.** `complete` is false, and the
+      command ends with `5`, where the source lists more components of the type than are in the snapshot with all their
+      files, where it refused to list them, where Salesforce never lists them, and where the configuration of the source
+      leaves the type out. The text says which in a sentence and names `coverage`, which shows what is missing. The list
+      is there all the same, as the answer of every command that ends with `5`. `held` counts what the snapshot holds of
+      the type, which is not `retrieved` of `coverage`: an object of which a repository holds only fields is held and
+      was not retrieved, and neither was a field that stands in the file of its object.
+    - **The counts of the listing are not all a snapshot can lack.** The review of the command made snapshots that the
+      counts called whole and that held less than their source, and each is now a reason of its own, with a sentence:
+      - `held` is less than `retrieved`. The analysis keeps one of two components whose names differ only in the case
+        of letters (decision record 0024) and none of a name or a type that no key can hold, so the snapshot has the
+        files of more components than it holds.
+      - An error of the reading names the type or no type (`mayLack.readErrors`), by the rule that `compare` reads
+        such an error with (`typesAReadingErrorCosts`): a file that could not be read as metadata says nothing of what
+        it held. What the listing tells, a component that was listed and did not come back, is in the counts already.
+      - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a name that no key
+        can hold, for the type the error names, two names of one key, for the type of the key, and a file that was not
+        read or an element without a name. The component a file belongs to is in the snapshot whatever its file says, so
+        a class that does not parse leaves the list of the classes whole. But the parts that the file of an object, of
+        workflow rules or of labels defines are lost with it. So an error about a file counts for the types of the
+        parts it can hold (`PARTS`), whether the error names the component, as one whose root element is not that of
+        its type does, or only the path, whose component the resolution of the analysis gives. An error about a file
+        that belongs to no component, or to one of a type of which nothing says what its file can hold, counts for
+        every type. The first form of the rule counted every error without a component for every type and no error with
+        one, and a second review found both wrong: a list of the fields was called whole though a field was lost with a
+        file whose root element is another, and one stray file in the folder of an object made every list incomplete.
+        The lists of the types an object can hold are still called incomplete by a stray file, since the analysis
+        reads it as metadata and does not tell it from a file that lost its content.
+      - Salesforce reports references of components of the type that the org did not list (`mayLack.notListed`,
+        decision record 0226), which `impact` names and no list can hold. The number is the one the cross-check keeps
+        for the type (`notListed`). The warnings of the analysis name only those that refer to a component of the
+        snapshot, and one for two of the same name. The cross-check compares only the types whose references OrgLens
+        reads, so of any other type nothing is said.
+    - **What of this is measured.** On the eight public codebases every one of the 258 lists is still whole, and so is
+      every list of the fixture project read from the mock org of the tests. Whether `held` is less than `retrieved`
+      for a type of a real org without a fault of this kind is not measured: the steps of work package 10 ask for it.
+      What neither the source nor an issue shows is in no list and makes none incomplete, as the second label of a name
+      that the file of labels holds twice (issue 334).
+    - **The command of the last line is written for bash, zsh and PowerShell at once** (`inEveryShell`). The review ran
+      the line for a template in the folder `unfiled$public`, and bash asked for another component. A name is written
+      as it is where it holds only letters, digits and `_ . : / -`, in double quotes where it holds nothing a shell
+      replaces there, and in single quotes where it holds a `$`, a backtick, a backslash or a `!`. Some names have no
+      one form: one that holds a `'` beside one of those, one that starts or ends with a blank, which a command takes
+      off a name, and one that PowerShell does not hand on. It reads the typographic quotes as the plain ones, and
+      before version 7.3 it takes a `"` off an argument of a program and lets a backslash at the end of one keep the
+      quote after it. The line names the first component of the list that has a form, and writes `"<type>:<name>"` where
+      none has. The hints of `show` use the same rule (`argument`), and fall back to the form of bash where a name has no
+      form. The forms were run in bash, and not in zsh or PowerShell: the steps of work package 10 ask for a run in
+      PowerShell.
+    - **A name of the list is one the other commands take after its type and a colon.** On the eight public codebases,
+      each of the 258 lists of a type held the keys the database holds of it, in their order, and each of their 22,160
+      names, after its type and a colon, was shown by `show` as the component of its key. Two types of one codebase are
+      those the source said nothing of, and four more of it hold components where `coverage` counts none retrieved. A
+      name alone is not always found: it means the object where an object has it (decision record 0064), it is refused
+      where several components of other types have it, and it is looked for only in the types of the coverage and those
+      the engine knows by name (`findComponent`), which leaves out a custom button or a list view in the file of its
+      object in a repository in the metadata format. The last is a gap of the commands that take a name, and is not
+      closed here.
+
 ## Consequences
 
 - The JSON form has one shape for every type, and the names of attributes and sections are part of the contract from
@@ -272,6 +355,10 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - A file that is no XML, such as the content of a site, is named and not shown. Of the markup and the code of a
   Lightning component, an Aura component and a page, the answer has what point 11 names, and not the rest.
 - The correctness gate is not touched: the command reads no reference and changes none.
+- `list` names what a snapshot holds, not what an org has. Where the counts or an issue of the snapshot show that the
+  two can differ, the answer says so and ends with `5`, and a component that the org lists and does not hand out is in
+  no list. An error of the analysis about a file makes a list incomplete also where the file held nothing of the type:
+  the answer knows what a file of its kind can hold, and not what it did.
 
 ## Alternatives considered
 
@@ -283,3 +370,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - **A command for each type**, such as `orglens class`. The name of a component says its type, and the commands that
   exist take any component.
 - **To show an empty answer for a section that does not exist.** Point 9 says why not.
+- **To list every type where `list` is given none.** `coverage` shows the types a source lists components of, with
+  what each lacks, and two commands that print nearly the same table would have to be kept alike. The types that
+  `coverage` leaves out of its text, those without a component and those whose components stand unread in the files of
+  others, are in `details.types` of the error `TYPE_UNKNOWN`.
+- **To give an empty list for a name that is no type.** Point 12 says why not.

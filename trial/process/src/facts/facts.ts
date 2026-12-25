@@ -10,13 +10,14 @@ import type { Reference } from '../../../../packages/engine/src/core/references.
 import type { StoredComponent, StoredSnapshot } from '../snapshot.ts';
 import { effectsOfApproval, readApproval, type ApprovalFacts } from './approvals.ts';
 import { readApex, type ApexFacts } from './apex.ts';
+import { reachFrom, startsOf } from './apex-graph.ts';
 import { writesOfCalled } from './calls.ts';
 import type { Manifest } from '../manifest.ts';
 import { Exports } from './exports.ts';
 import { Files, type Unknown } from './files.ts';
 import { readFlow, type FlowFacts } from './flows.ts';
 import { linkOf, type Link } from './links.ts';
-import type { Effect, Listener } from './model.ts';
+import { keyOf, type Effect, type Listener } from './model.ts';
 import { Objects } from './objects.ts';
 import { readPeople, type PeopleFacts } from './people.ts';
 import { stateFieldsOf, type StateField } from './state-fields.ts';
@@ -95,10 +96,11 @@ export function readFacts(
   const keep = <T>(into: Map<ComponentKey, T>, { key }: StoredComponent, made: T | null): void => {
     if (made !== null) into.set(key, made);
   };
+  const readFlowOf = flowReader(snapshot, files, from);
   for (const component of snapshot.components.values()) {
     const { key, path } = component;
     const type = typeOf(key);
-    if (type === 'Flow' && !key.includes('#')) keep(flows, component, readOneFlow(component, files, from));
+    if (type === 'Flow' && !key.includes('#')) keep(flows, component, readFlowOf(component));
     else if (type === 'WorkflowRule')
       keep(
         rules,
@@ -123,6 +125,11 @@ export function readFacts(
   const people = readPeople(snapshot, files);
   // What nobody follows is not counted as unknown either, so the account of a run without Apex is one of its own.
   const apex = readApex(snapshot, usesApex ? files : new Files(snapshot));
+  if (usesApex) {
+    const places = startsOf(apex).flatMap(({ member, of }) => reachFrom(apex, member, of).noOverride);
+    for (const [, { component, path, line }] of new Map(places.map((one) => [`${one.path} ${String(one.line)}`, one])))
+      files.count('element-not-read', 'Apex.call of no known override', component, path, line);
+  }
 
   // A file that does not say whether the flow is active is one of a project that leaves it to the deployment.
   const activeFlows = [...flows.values()].filter(({ active }) => active !== false);
@@ -177,18 +184,49 @@ export function readFacts(
   };
 }
 
-function readOneFlow(
-  component: StoredComponent,
+/**
+ * Reads flows, each once, and a flow that another one calls before the caller, which asks what it gets back. A call that
+ * leads back to its caller is not followed, whichever of them is read first.
+ */
+function flowReader(
+  { components, references: stored }: Pick<StoredSnapshot, 'components' | 'references'>,
   files: Files,
   references: (from: ComponentKey) => readonly Reference[],
-): FlowFacts | null {
-  const { key, name } = component;
-  return files.read(component, (entry) => {
-    const flow = readFlow(entry.document, { key, name, path: entry.path, references });
-    if (flow.hidden) files.count('managed-package', 'Flow', key, entry.path);
-    else files.leftOf(entry, flow.notRead);
-    return flow;
-  });
+): (component: StoredComponent) => FlowFacts | null {
+  const calls = new Map<ComponentKey, Set<ComponentKey>>();
+  for (const { from, to, toType } of stored) {
+    if (to === null || toType !== 'Flow' || typeOf(from) !== 'Flow') continue;
+    const caller = from.split('#')[0] as ComponentKey;
+    calls.set(caller, (calls.get(caller) ?? new Set()).add(to));
+  }
+  const leadsTo = (from: ComponentKey, to: ComponentKey): boolean => {
+    const seen = new Set([from]);
+    // A set can grow while it is gone through.
+    for (const one of seen) for (const next of calls.get(one) ?? []) seen.add(next);
+    return seen.has(to);
+  };
+  const known = new Map<ComponentKey, FlowFacts | null>();
+  const read = (component: StoredComponent): FlowFacts | null => {
+    const { key, name } = component;
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    const called = (flow: string): FlowFacts | null => {
+      const to = keyOf('Flow', flow);
+      const component = to === null ? undefined : components.get(to);
+      if (to === null || component === undefined || leadsTo(to, key)) return null;
+      const facts = read(component);
+      return facts === null || facts.hidden || facts.active === false ? null : facts;
+    };
+    const facts = files.read(component, (entry) => {
+      const flow = readFlow(entry.document, { key, name, path: entry.path, references, called });
+      if (flow.hidden) files.count('managed-package', 'Flow', key, entry.path);
+      else files.leftOf(entry, flow.notRead);
+      return flow;
+    });
+    known.set(key, facts);
+    return facts;
+  };
+  return read;
 }
 
 /** Everything that an effect sets off among the active automation, with the link to each. */

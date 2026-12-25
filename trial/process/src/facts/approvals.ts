@@ -190,6 +190,8 @@ export function effectsOfApproval(
   /** What the fields can hold when somebody rejects or takes back, which can happen at any step. */
   let any = known;
   let rejected: ReadonlyMap<string, Known> | null = null;
+  /** The same of a record that a step approves without an answer. */
+  let approved: ReadonlyMap<string, Known> | null = null;
   const either = (one: ReadonlyMap<string, Known>, other: ReadonlyMap<string, Known>): ReadonlyMap<string, Known> =>
     new Map(
       [...one].flatMap(([field, values]) => {
@@ -199,6 +201,12 @@ export function effectsOfApproval(
     );
   for (const step of steps) {
     const when = all([entry, step.condition]);
+    const hasCondition = step.condition.is !== 'all' || step.condition.of.length > 0;
+    // A record that does not meet the condition can end here, with what it held when it came to the step.
+    const rejectsAtOnce = hasCondition && step.otherwise === 'RejectRecord';
+    const approvesAtOnce = hasCondition && step.otherwise === 'ApproveRecord';
+    if (rejectsAtOnce) rejected = rejected === null ? known : either(rejected, known);
+    if (approvesAtOnce) approved = approved === null ? known : either(approved, known);
     const rejects = of('reject', step.name);
     come(rejects, known, when);
     const left = rejects === undefined ? known : after(known, writesOf(rejects), true);
@@ -206,12 +214,12 @@ export function effectsOfApproval(
     else rejected = rejected === null ? left : either(rejected, left);
     const approves = of('approve', step.name);
     come(approves, known, when);
-    // A step with a condition can be passed over.
-    const always = step.condition.is === 'all' && step.condition.of.length === 0;
+    // A step with a condition can be passed over, but where a record that does not meet it goes no further.
+    const always = !hasCondition || rejectsAtOnce || approvesAtOnce;
     if (approves !== undefined) known = after(known, writesOf(approves), always);
     any = either(any, known);
   }
-  come(of('approve', null), known, entry);
+  come(of('approve', null), approved === null ? known : either(known, approved), entry);
   come(of('reject', null), rejected ?? known, entry);
   come(of('recall', null), any, entry);
 

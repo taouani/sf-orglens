@@ -62,6 +62,7 @@ describe('EngineError', () => {
       'STORE_NEWER',
       'STORE_NOT_FOUND',
       'STORE_OUTDATED',
+      'TYPE_UNKNOWN',
       'WORKSPACE_EXISTS',
       'WORKSPACE_IO',
       'WORKSPACE_NOT_FOUND',

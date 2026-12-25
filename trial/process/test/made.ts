@@ -12,7 +12,7 @@ import { readFacts, type ProjectFacts } from '../src/facts/facts.ts';
 import { findFromFlows } from '../src/finder/flows.ts';
 import type { Manifest } from '../src/manifest.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
-import { openSnapshot } from '../src/snapshot.ts';
+import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
 import { remove, temporaryFolder } from './helpers.ts';
 
 export type Made = string | number | boolean | readonly Made[] | { readonly [name: string]: Made };
@@ -95,6 +95,7 @@ export const filter = (field: string, value: string, operator = 'EqualTo'): Read
 export const to = (targetReference: string): Readonly<Record<string, Made>> => ({ targetReference });
 
 export interface MadeProject {
+  readonly snapshot: StoredSnapshot;
   readonly facts: ProjectFacts;
   readonly close: () => void;
 }
@@ -115,6 +116,7 @@ export async function madeProject(
   await workspace.snapshot('made');
   const snapshot = openSnapshot(root, 'made');
   return {
+    snapshot,
     facts: readFacts(snapshot, configuration, options),
     close: () => {
       snapshot.close();

@@ -19,14 +19,16 @@ Record 0189 makes them a warning ([test-org.md](../research/gate/test-org.md), s
 
 On 24 December 2026 you asked for a command that shows what is inside a component, read a proposal for it and chose to
 build it now, with a command that lists components: work package 10. It reads the files of a snapshot and changes no
-answer that the gate judges (decision record 0243).
+answer that the gate judges (decision record 0243). It is built in its five pull requests, and both commands met its
+pass mark on the fixture project and on the eight public codebases. Neither has run on an org of yours that I know of:
+the steps to try them are in [gate-wp10.md](../test-plans/gate-wp10.md).
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
 second snapshot and script of that test (findings 1, 10 and 11, outcome 5, the scope, Q1, work packages 1, 2 and 5,
 and sections 7 to 9), and after the third snapshot of that test (work package 2), with the answers and the approval
-written in on the same day, on 2026-12-13 with work package 9 and your answers to it, and on 2026-12-24 with work
-package 10
+written in on the same day, on 2026-12-13 with work package 9 and your answers to it, on 2026-12-24 with work
+package 10, and on 2026-12-25 with what was built of it
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 4 plan](phase-4.md), and the Phase 4 report and test plan, which are written at the close of Phase 4
 
@@ -455,6 +457,17 @@ list". It is built beside work package 5.
 - **Pass mark.** Every file of metadata of the fixture project is shown with nothing it says left out, which a test holds
   against a second reading of its text, and every member the analysis finds in Apex is in the answer about its class.
   You try the command on your org, with a list of steps at its close.
+- **Built**, on 24 and 25 December 2026. The test of the pass mark reads every file of metadata of the fixture project a
+  second time and finds nothing left out, and another holds the members the analysis finds in Apex against the answer
+  about their class. On the eight public codebases, `orglens list` gave for each type of each codebase, 258 lists in
+  all, the components the database holds of it, and `orglens show` showed each of their 22,160 components by the name
+  the list gives. Of the texts and the attributes of tags in the files of metadata of the types the fourth pull request
+  reads, and of the types without a view of their own, none is missing in its answer. Each pull request was reviewed by
+  a separate agent, and every finding is corrected or answered. The two reviews of the fifth made
+  snapshots of which a list called itself whole though they held less than their source, and a list now says so where
+  the counts, an issue or the cross-check of the snapshot show it. One finding is tracked as issue 334: a label that a
+  file of labels holds twice becomes one component. Decision record 0243 has the choices, and
+  [gate-wp10.md](../test-plans/gate-wp10.md) the steps for you. Not verified: either command on a real org.
 
 ## 6. How the results are proven
 

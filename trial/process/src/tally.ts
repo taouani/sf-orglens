@@ -408,6 +408,7 @@ const PARTS = [
   'mainRecord',
   'starts',
   'steps',
+  'stepsLeftOut',
   'branches',
   'outcomes',
   'variants',
@@ -450,7 +451,7 @@ export function differenceOf(here: ProcessReport, there: ProcessReport) {
   const differing = here.processes.flatMap((listed) => {
     const other = others.get(listed.key);
     if (other === undefined) return [];
-    const parts: string[] = PARTS.filter((part) => textOf(listed[part]) !== textOf(other[part]));
+    const parts: string[] = PARTS.filter((part) => textOf(listed[part] ?? 0) !== textOf(other[part] ?? 0));
     const steps = ({ steps: list }: ListedProcess): string => list.map((step) => textOf(step)).join();
     if (!parts.includes('steps') && steps(listed) !== steps(other)) parts.push('orderOfSteps');
     return [parts];

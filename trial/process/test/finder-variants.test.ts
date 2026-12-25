@@ -9,6 +9,7 @@ import {
   PATH,
   WAIVER,
   decide,
+  filter,
   flow,
   flowOn,
   given,
@@ -288,19 +289,68 @@ describe('variants from the rows of configuration objects', () => {
       rowsOf('Waiver_Step__c', STEPS),
     ]);
     const { variants, evidence, links } = startingAt(report, 'Ask_For_A_Waiver');
+    // The flow keeps the kind on the waiver, and the band nowhere.
     expect(shown(variants)).toEqual([
-      [{ 'Waiver_Rule__c.Waiver_Kind__c': 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': '' }, ['Waiver_Desk']],
-      [{ 'Waiver_Rule__c.Waiver_Kind__c': 'Hardship', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Dispute_Desk']],
-      [
-        { 'Waiver_Rule__c.Waiver_Kind__c': 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' },
-        ['Waiver_Desk', 'Dispute_Desk'],
-      ],
+      [{ Waiver_Kind__c: 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': '' }, ['Waiver_Desk']],
+      [{ Waiver_Kind__c: 'Hardship', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Dispute_Desk']],
+      [{ Waiver_Kind__c: 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Waiver_Desk', 'Dispute_Desk']],
     ]);
     expect(new Set(variants.map(({ from }) => from))).toEqual(new Set(['rows of Waiver_Step__c']));
     expect(evidence.map(({ path }) => path)).toEqual(
       expect.arrayContaining(['Waiver_Rule__c.csv', 'Waiver_Step__c.csv']),
     );
     expect(links?.find(({ kind }) => kind === 'configuration-rows')?.count).toBeGreaterThan(0);
+  });
+
+  it('are only those that every way of the logic between the filters allows', async () => {
+    /** The names of the rows that select a variant where the rows are filtered so, beside the kind that is asked for. */
+    const found = async (filterLogic: string, filters: readonly Made[]): Promise<string[]> => {
+      const rules = asks(
+        'Say_More',
+        {
+          screens: step('Say_More', 'Find_The_Rule'),
+          recordLookups: looksUp('Find_The_Rule', 'Lodge_It', 'Waiver_Rule__c', {
+            filterLogic,
+            filters: [{ field: 'Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@kind') }, ...filters],
+          }),
+          variables: given('kind'),
+        },
+        '@kind',
+      );
+      const report = await madeReport(
+        {
+          ...files,
+          ...objectFiles('Waiver_Rule__c', {
+            Waiver_Kind__c: text,
+            Amount_Band__c: text,
+            Step_Active__c: { type: 'Checkbox', defaultValue: true },
+          }),
+          [flow('Ask_For_A_Waiver')]: rules,
+        },
+        [
+          rowsOf('Waiver_Rule__c', [
+            'Id,Name,Waiver_Kind__c,Amount_Band__c,Step_Active__c',
+            'R1,First,Goodwill,Under_100,true',
+            'R2,Second,Hardship,,true',
+            'R3,Third,Courtesy,From_100,true',
+            'R4,Fourth,Dismissed,Under_100,false',
+          ]),
+        ],
+      );
+      return startingAt(report, 'Ask_For_A_Waiver')
+        .variants.map(({ path }) => path.join())
+        .sort();
+    };
+    const isActive = { field: 'Step_Active__c', operator: 'EqualTo', value: { booleanValue: true } };
+    const isUnder = filter('Amount_Band__c', 'Under_100');
+    const isOpen = { field: 'Amount_Band__c', operator: 'IsNull', value: { booleanValue: true } };
+    // An inactive row is found on no way.
+    expect(await found('1 AND 2 AND (3 OR 4)', [isActive, isUnder, isOpen])).toEqual(['First', 'Second']);
+    expect(await found('1 AND (2 OR 3)', [isActive, isUnder])).toEqual(['First', 'Fourth', 'Second', 'Third']);
+    expect(await found('1 AND NOT(2)', [isActive])).toEqual(['Fourth']);
+    // The same operators where every filter has to hold.
+    expect(await found('and', [isOpen])).toEqual(['Second']);
+    expect(await found('and', [filter('Amount_Band__c', 'Under_100', 'NotEqualTo')])).toEqual(['Second', 'Third']);
   });
 
   /** The flow that asks for the waiver keeps the rule on it, and another one goes through the steps of the rule. */
@@ -367,6 +417,22 @@ describe('variants from the rows of configuration objects', () => {
       [{ Waiver_Kind__c: 'Hardship' }, ['Dispute_Desk']],
       [{ Waiver_Kind__c: 'Goodwill' }, ['Waiver_Desk', 'Dispute_Desk']],
     ]);
+  });
+
+  it('are put together by an id that one export holds with 15 characters and another one with 18', async () => {
+    const long = (line: string): string => line.replace(/\bR(\d)\b/, 'a0000000000000$1AAQ');
+    const short = (line: string): string => line.replace(/\bR(\d)\b/, 'a0000000000000$1');
+    const pathsOf = async (rules: readonly string[], steps: readonly string[]): Promise<string[][]> => {
+      const rows = [rowsOf('Waiver_Rule__c', rules), rowsOf('Waiver_Step__c', steps)];
+      const { variants } = startingAt(await madeReport(goesThrough, rows), 'Ask_For_A_Waiver');
+      return variants.map(({ path }) => [...path]);
+    };
+    const whole = [['Dispute_Desk'], ['Waiver_Desk', 'Dispute_Desk']];
+    expect(await pathsOf(PLAIN.map(long), STEPS.map(short))).toEqual(whole);
+    expect(await pathsOf(PLAIN.map(short), STEPS.map(long))).toEqual(whole);
+    // The case of the letters tells two ids apart.
+    const other = STEPS.map((line) => short(line).replace('a000', 'A000'));
+    expect(await pathsOf(PLAIN.map(long), other)).not.toEqual(whole);
   });
 
   it('name no user, and are left out where no file has the rows', async () => {

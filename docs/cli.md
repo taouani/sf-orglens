@@ -31,6 +31,7 @@ Salesforce.
 | `orglens snapshots list [source]`    | Lists every snapshot, or those of one source, and marks the latest of each source.                                                                              | No data                  |
 | `orglens analyse <source>`           | Analyses a stored snapshot again, from the files it holds. The source is not read.                                                                              | The database             |
 | `orglens coverage <source>`          | Shows what a snapshot holds per metadata type, what its analysis found, and what went wrong.                                                                    | No data                  |
+| `orglens list <type>`                | Lists the components of a metadata type that a snapshot holds, all of them or those whose names hold a text.                                                    | No data                  |
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
 | `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
@@ -38,8 +39,8 @@ Salesforce.
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
-`status`, `snapshots list`, `coverage`, `impact`, `access`, `show`, `compare` and `doctor` change neither the configuration nor
-the content of the database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open
+`status`, `snapshots list`, `coverage`, `list`, `impact`, `access`, `show`, `compare` and `doctor` change neither the
+configuration nor the content of the database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open
 the database to read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and
 `orglens.db-shm`) and leave them there. Both are in the ignored folder `.orglens`.
 
@@ -54,7 +55,7 @@ What the help texts do not say:
 - `snapshot` of an org or a sandbox takes minutes and says on the standard error stream how far it is. With
   `--json` it says nothing there.
 - Only `init`, `snapshot` and `impact` with `--base` and `--head` create the database. `status`, `snapshots list`,
-  `coverage`, `impact` of one component, `access`, `show`, `compare` and the `source` commands
+  `coverage`, `list`, `impact` of one component, `access`, `show`, `compare` and the `source` commands
   never create or migrate it. `status`
   reports a database that is missing, outdated, newer, foreign or busy as the `state` of the store, and still exits
   with `0`: the command did what it was asked to do. `doctor` is the command that turns a problem into an exit
@@ -117,8 +118,8 @@ A command reads the latest snapshot of a source where no number is given. --snap
 ```
 
 - The numbers are shared by every source: `repo` above has the snapshots 1 and 4. `--snapshot` of `coverage`,
-  `analyse`, `impact`, `access` and `show`, and `source@number` of `compare`, take only a number of a snapshot of the source
-  they name, and end with `SNAPSHOT_NOT_FOUND` otherwise.
+  `analyse`, `list`, `impact`, `access` and `show`, and `source@number` of `compare`, take only a number of a snapshot of
+  the source they name, and end with `SNAPSHOT_NOT_FOUND` otherwise.
 - `latest` marks the latest snapshot of each source that ended `complete` or `partial`: the one a command reads where
   no number is given, and the one `status` shows. A source has one at most.
 - `ENDED` is `not yet` for a snapshot of an org that has not ended, and a line below the table names it, with the
@@ -1710,6 +1711,121 @@ An issue of the analysis names the component it is about in `component`, by its 
 component. An issue about a file as a whole, such as one of the three codes of the reader, names the file in
 `details.path` and has `component: null`. Every issue of the reading has `component: null`, but for the three
 issues about the version of a flow above.
+
+### The components of a type
+
+`orglens list <type>` lists the components of one metadata type that a snapshot holds (decision record
+[0243](adr/0243-what-is-inside-a-component-is-shown-from-its-files.md)), so that one can be named for `show`, `impact`
+and `access`. The type is named as Salesforce names it, in any case of letters, such as `ApexClass`, `CustomObject`,
+`CustomField` or `Flow`. `orglens coverage <source>` shows the types the source lists components of, with how many of
+each. The list is read from the database, so it needs no new snapshot and no connection, and it changes nothing.
+
+```
+$ orglens list ApexTrigger
+Snapshot #1 of "repo" holds 3 components of the type ApexTrigger.
+
+NAME                FILE
+InvoiceLineLimit    force-app/main/default/triggers/InvoiceLineLimit.trigger-meta.xml
+InvoiceLineTrigger  force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml
+InvoiceTrigger      force-app/main/default/triggers/InvoiceTrigger.trigger-meta.xml
+
+What is inside one of them is shown by: orglens show ApexTrigger:InvoiceLineLimit --source repo --snapshot 1
+```
+
+`--match <text>` keeps the components whose names hold the text, in any case of letters. The text is no pattern: a
+`*` or a `?` in it is a character as any other. The first line still says how many components of the type the
+snapshot holds.
+
+```
+$ orglens list CustomField --match tax
+Snapshot #1 of "repo" holds 62 components of the type CustomField.
+3 have "tax" in their names.
+
+NAME                         FILE
+Invoice__c.Tax_Code_Name__c  force-app/main/default/objects/Invoice__c/fields/Tax_Code_Name__c.field-meta.xml
+Invoice__c.Tax_Rate__c       force-app/main/default/objects/Invoice__c/fields/Tax_Rate__c.field-meta.xml
+Tax_Code__c.Rate__c          force-app/main/default/objects/Tax_Code__c/fields/Rate__c.field-meta.xml
+
+What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_Code_Name__c --source repo --snapshot 1
+```
+
+- `--source` and `--snapshot` choose the snapshot, as for `impact`.
+- A component is of the type its key starts with. What another component contains by its name is of a type of its
+  own and is listed under it, also where it stands in the file of what contains it: a field, a validation rule, a
+  record type and a field set of an object (`Invoice__c.Tax_Rate__c`), a rule and an action of a file of workflow
+  rules, a label of the file of labels, and a record of a custom metadata type. A part that only its component names,
+  such as a method of a class or an element of a flow, is of no type and is not listed: `show` lists what is inside a
+  component.
+- The components are sorted by key: by name, without the case of letters.
+- `NAME` is the name the other commands take after the type and a colon, as the last line writes it: every name of a
+  list is found so. Most names are found alone too, with three exceptions. A name that an object has means the object,
+  as `Invoice__c` is the object and not its file of workflow rules. A name that several components of other types have
+  is refused as ambiguous. And a name alone is not looked for in a type that `coverage` has no line of and the engine
+  does not know by name, such as a custom button in the file of its object in a repository in the metadata format.
+- `FILE` is the file that defines the component, for most types its file of metadata. `no file` stands for an object
+  of which the snapshot holds only parts, as a repository holds the custom fields of `Account` and no file of the
+  object. A column `TEST` says which components are tests where one of them is, and a column `PACKAGE` names the
+  managed package of a component where one of them is of a package.
+- The command of the last line is written to be run as it is printed in bash, zsh and PowerShell. It names the first
+  component of the list whose name has one form for all three: as it is, in double quotes, or in single quotes where the
+  name holds a `$`, a backtick, a backslash or a `!`. Where no component of the list has such a name, as one that holds
+  a `"`, a typographic quote, or both a `'` and a `$`, or that ends with a blank, the line writes `"<type>:<name>"`, to
+  say where a name goes. The forms were run in bash, and not yet in zsh and PowerShell. `cmd.exe` reads no single quotes.
+- A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`, with the exit code `2`, and no empty list.
+  The hint names the types whose names hold the text, or `coverage`, and `details.types` of the error lists every type
+  that can be asked for. The text of `coverage` leaves some of them out: it sums up the types the source has no
+  component of in one line, and has no line of a type whose components stand in the files of others and are not
+  analysed. The snapshot knows a type where the coverage of the snapshot has a line of it, or where it holds a
+  component of it. An org says something of every type it knows, also of one it has no component of: its list is
+  empty, and the command ends with `0`. A repository says something only of the types it holds files of, so there the
+  name of a type it has no component of is refused.
+- The command ends with `5`, and `complete` is `false`, where the snapshot may hold fewer components of the type than
+  the source has. The list is printed all the same, and a sentence for each reason stands before it, followed by
+  `coverage`, which shows the counts and the issues of the snapshot. The reasons:
+  - The source lists more than are in the snapshot with all their files, it refused to list them, Salesforce never
+    lists them, as it is for standard value sets, or `exclude_types` of the source leaves the type out.
+  - The snapshot has the files of more components of the type than it holds: `held` is less than `retrieved`. The
+    analysis keeps one of two components whose names differ only in the case of letters, which are one to Salesforce,
+    and none of a name that no key can hold.
+  - An error of the reading names the type, or no type (`mayLack.readErrors`): a file or a folder that could not be
+    read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning where
+    it is about a type outside the logic tier, and it counts all the same.
+  - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a file that could not
+    be read or placed, an element without a name, a name of the type that no key can hold, or two names of the type
+    that give one key. An error about the file of a component does not cost the component, which is in the list all the
+    same, as a class that does not parse. But where the file is of an object, of workflow rules or of labels, what else
+    it defines is missing, so the error counts for the types of the parts such a file can hold: for `CustomField` and
+    `ValidationRule` among others, and not for `ApexClass`. A file in the folder of an object that is no metadata, such
+    as a `.gitkeep`, is such an error too, although nothing is missing. An error about a file that belongs to no
+    component counts for every type.
+  - Salesforce reports references of components of the type that the org did not list, so that the snapshot does not
+    hold them (`mayLack.notListed`, decision record
+    [0226](adr/0226-a-component-the-org-did-not-list-is-named.md)), as an email template in the private
+    folder of a user. `impact` names such a component where it refers to one of the answer, and no list can. Only the
+    cross-check of a snapshot of an org tells it, and only of the types whose references OrgLens reads: of any other
+    type the list does not say it.
+- What a list cannot know is not said: a component that the source itself does not show, such as a second label of
+  one name in the file of labels, of which the Salesforce library hands on one.
+
+With `--json`, `data` has:
+
+- `snapshot`: the snapshot that was asked, as in an impact answer.
+- `type`: the type, as Salesforce writes it.
+- `match`: the text of `--match` as it was given, or `null`.
+- `held`: how many components of the type the snapshot holds, whatever their names. It counts what the analysis made of
+  the files, so it can differ from `retrieved` of `coverage`: an object of which the snapshot holds only parts counts,
+  and so does a field that stands in the file of its object in a repository in the metadata format, which lists no
+  field on its own.
+- `coverage`: `listed`, `retrieved` and `listing` of the line of the type in the coverage of the snapshot, as `coverage`
+  gives them. `null` where the coverage has no line of the type: its components stand in the files of other components,
+  and nothing counted them.
+- `mayLack`: what the issues and the cross-check of the snapshot say it may lack of the type, as three numbers that are
+  `0` where they say nothing: `readErrors`, `analysisErrors` and `notListed`, as the reasons above explain them. The
+  first two count errors, and `notListed` counts components.
+- `complete`: `false` where the command ends with `5`: by the counts of `coverage`, where `held` is less than
+  `retrieved`, or where a number of `mayLack` is not `0`.
+- `components`: the components that are listed, in the order of the text, each with `key`, `type`, `name`, `file`,
+  `test` and `package`, as a component of an impact answer.
 
 ### Impact
 
@@ -3567,6 +3683,7 @@ with exactly and allows no other fields.
 | `compare`        | `first`, `second`, `analysis`, `complete`, `types`, `components`, `notRead`, `notCompared`, `retrieveDependent`, `access`. The section [Comparison](#comparison) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `access`         | `snapshot`, `component`, `sameName`, `grants`, `muted`, `withoutGrantLookedFor`, `withoutGrant`, `code`, `complete`, `notCovered`, `mayMiss`. The section [Access](#access) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `show`           | `snapshot`, `component`, `sameName`, `only`, `shown` (one object per component: `key`, `name`, `file`, `line`, `files`, `notShown`, `attributes`, `sections`, `elements`, `otherDefinitions`), `complete`. The section [What a component holds](#what-a-component-holds) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `list`           | `snapshot`, `type`, `match`, `held`, `coverage`, `complete`, `components` (one object per component: `key`, `type`, `name`, `file`, `test`, `package`). The section [The components of a type](#the-components-of-a-type) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `coverage`       | The same as `snapshot` without `unchanged`, for a snapshot that was taken before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `doctor`         | `ok`, `engineVersion`, `checks`: one object per check with `id`, `status` (`ok`, `warning`, `failed`, `skipped`), `summary` and `details`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
@@ -3612,7 +3729,7 @@ version on npm without a pre-release part, the contract can still change with a 
 snapshot it analysed is partial or its analysis is incomplete, and `source check` when a snapshot of the folders
 would be partial. A snapshot of an org that lacks something of a type outside the logic tier is complete, and
 does not end a command with `5`. `impact` ends with `5` when its answer may miss something of a type it covers
-(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, `access` when its answer may miss something of a type it reads (`data.mayMiss`), `show` when something of the component is not shown (`data.complete` is `false`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
+(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, `access` when its answer may miss something of a type it reads (`data.mayMiss`), `show` when something of the component is not shown (`data.complete` is `false`), `list` when the snapshot may hold fewer components of the type than the source has (`data.complete` is `false`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
 `impact` ends with `3` where a result has the verdict `--fail-on` names or a stronger one, also where it would end
 with `5` otherwise.
 
@@ -3635,6 +3752,7 @@ with `5` otherwise.
 | `CHANGE_INVALID`         | 2    | `impact --change type:<type>` about something that is no field, or to a type that is none or that the field has.                                                                                                                                                                                                         |
 | `ACCESS_NOT_GRANTED`     | 2    | `access` about a component that no profile or permission set grants: of another type, or a part of one, such as a method of a class or an element of a flow. The hint names what to ask about.                                                                                                                           |
 | `SECTION_UNKNOWN`        | 2    | `show --only` names a section the component does not have. `details.sections` lists those it has.                                                                                                                                                                                                                        |
+| `TYPE_UNKNOWN`           | 2    | `list` names a type the snapshot does not know: none the source said something of when the snapshot was taken, and none the snapshot holds a component of. `details.types` lists those it knows.                                                                                                                         |
 | `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                                                                                                                                                                                                                         |
 | `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                                                                                                                                                                                                                                |
 | `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.                                                                                                                                                                                                                |

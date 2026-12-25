@@ -6,7 +6,7 @@
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
-import { testedPaths, type Known } from '../facts/conditions.ts';
+import { testedPaths, type Condition, type Known } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import {
   canonical,
@@ -19,11 +19,15 @@ import {
   type Link,
 } from '../facts/links.ts';
 import { fieldOf, weakest, type Effect, type Listener } from '../facts/model.ts';
+import { literal } from '../facts/values.ts';
 import type { ListedProcess } from '../report.ts';
 import { does, type Act, type Piece, type Pieces } from './acts.ts';
 
 /** The most links that a chain follows one after another. */
 const MOST_LINKS = 6;
+
+/** The most values of a field that are kept of a record that several ways lead to. One of many rules nothing out. */
+const FEW_VALUES = 4;
 
 type LinkKind = NonNullable<ListedProcess['links']>[number]['kind'];
 
@@ -58,6 +62,12 @@ interface ChainLink {
   readonly aside: boolean;
 }
 
+/** A link while the walk is going on, with the acts that the chain comes to by the way through it. */
+interface OpenLink extends ChainLink {
+  readonly asides: readonly Act[];
+}
+const nameOfLink = ({ from, to, kind }: ChainLink): string => `${from.piece} ${from.id} ${kind} ${to}`;
+
 export interface Chain {
   readonly starts: readonly Piece[];
   /** The pieces in the order in which the chain comes to them. Two that it comes to at once stand by their keys. */
@@ -85,6 +95,11 @@ interface Way {
   readonly acts: readonly Reached[];
   readonly carried: Carried;
 }
+/** The same with the link it gives a chain, which is made once for all the chains that go this way. */
+interface NamedWay extends Way {
+  readonly link: OpenLink;
+  readonly name: string;
+}
 
 interface OpenVisit {
   readonly piece: Piece;
@@ -104,6 +119,16 @@ function eitherOf(one: Carried, other: Carried): Carried {
     }),
   );
 }
+
+/** Whether what comes under one condition has come wherever the other one holds, as the parts they are made of say. */
+function isWithin(one: Condition, other: Condition): boolean {
+  const partsOf = (condition: Condition): string[] =>
+    condition.is === 'all' ? condition.of.flatMap(partsOf) : [JSON.stringify(condition)];
+  const parts = new Set(partsOf(other));
+  return partsOf(one).every((part) => parts.has(part));
+}
+
+/** Tells two states of one record apart of which the later one knows less. */
 const sizeOf = (carried: Carried): string =>
   `${String(carried.size)}:${String([...carried.values()].reduce((sum, one) => sum + one.length, 0))}`;
 
@@ -116,9 +141,17 @@ export class Walker {
   readonly #carries = new Map<ComponentKey, readonly string[]>();
   /** The paths of the state fields of an object. */
   readonly #states = new Map<ComponentKey, string[]>();
-  readonly #ways = new Map<Act, Map<string, readonly Way[]>>();
+  readonly #ways = new Map<Act, Map<string, readonly NamedWay[]>>();
   readonly #setsOff = new WeakMap<Effect, Map<Act, boolean>>();
+  readonly #setsOffLater = new WeakMap<Effect, Map<Act, boolean>>();
+  readonly #valued = new WeakMap<Act, Map<string, Effect>>();
+  readonly #tested = new WeakMap<Condition, readonly string[]>();
+  /** Whether an effect still sets off an act by the way, by what the chain has set before. */
+  readonly #answers = new WeakMap<Act, Map<string, boolean>>();
   readonly #orders = new Map<ComponentKey, number | null>();
+  readonly #chains = new Map<string, Chain>();
+  readonly #numbers = new WeakMap<Piece, number>();
+  #counted = 0;
 
   constructor(facts: ProjectFacts, pieces: Pieces) {
     this.#facts = facts;
@@ -138,31 +171,51 @@ export class Walker {
   }
 
   /**
-   * The chain that starts with everything some pieces do. A record that the chain submits for approval is submitted by
-   * nobody else, so a step of a user into the same approval process is left out where the chain gets there without it.
+   * The chain that starts with everything some pieces do. It is walked once: the groups are put together again each time
+   * an approval process turns out to be a start, and most of them stay as they were. `atMost` is how sure it is that
+   * the pieces are starts.
    */
-  from(starts: readonly Piece[]): Chain {
+  from(starts: readonly Piece[], atMost: ConfidenceTier = 'confirmed'): Chain {
+    const numbers = starts
+      .map((piece) => {
+        // Two pieces can have one key, as those of a class that is both open to a caller and scheduled.
+        const number = this.#numbers.get(piece) ?? this.#counted++;
+        this.#numbers.set(piece, number);
+        return number;
+      })
+      .join();
+    const name = `${numbers} ${atMost}`;
+    let chain = this.#chains.get(name);
+    if (chain === undefined) this.#chains.set(name, (chain = this.#chainFrom(starts, atMost)));
+    return chain;
+  }
+
+  /**
+   * A record that the chain submits for approval is submitted by nobody else, so a step of a user into the same approval
+   * process is left out where the chain gets there without it.
+   */
+  #chainFrom(starts: readonly Piece[], atMost: ConfidenceTier): Chain {
     const submitted = (chain: Chain, among: (key: ComponentKey) => boolean): ReadonlySet<ComponentKey> =>
       new Set(chain.links.flatMap(({ kind, to }) => (kind === 'flow-to-approval-process' && among(to) ? [to] : [])));
-    let chain = this.#walk(starts, new Set());
+    let chain = this.#walk(starts, atMost, new Set());
     const { links } = chain;
     const isTwice = (key: ComponentKey): boolean =>
       links.some(({ kind, to }) => kind === 'step-left-to-a-user' && to === key);
     for (let without = submitted(chain, isTwice); without.size > 0;) {
-      chain = this.#walk(starts, without);
+      chain = this.#walk(starts, atMost, without);
       const left = submitted(chain, (key) => without.has(key));
       if (left.size === without.size) break;
       // The chain submits it only behind the step of the user, so that step stays.
       without = left;
-      if (left.size === 0) chain = this.#walk(starts, left);
+      if (left.size === 0) chain = this.#walk(starts, atMost, left);
     }
     return chain;
   }
 
   /** `without`: the approval processes that no user puts a record into. */
-  #walk(starts: readonly Piece[], without: ReadonlySet<ComponentKey>): Chain {
+  #walk(starts: readonly Piece[], atMost: ConfidenceTier, without: ReadonlySet<ComponentKey>): Chain {
     const visits = new Map<ComponentKey, OpenVisit>();
-    const links = new Map<string, ChainLink>();
+    const links = new Map<string, OpenLink>();
     let next = new Map<Act, OpenVisit>();
     const take = (visit: OpenVisit, act: Act, depth: number, tier: ConfidenceTier, aside: boolean): void => {
       visit.acts.set(act.id, { act, piece: visit.piece, depth, tier, aside });
@@ -171,7 +224,7 @@ export class Walker {
     for (const piece of starts) {
       const visit: OpenVisit = { piece, depth: 0, acts: new Map(), carried: NOTHING_KNOWN };
       visits.set(piece.key, visit);
-      for (const act of piece.acts) take(visit, act, 0, act.tier, false);
+      for (const act of piece.acts) take(visit, act, 0, weakest(act.tier, atMost), false);
     }
     for (let depth = 1; depth <= MOST_LINKS && next.size > 0; depth++) {
       // A round goes on from what the round before reached, so that no order among the acts of one round matters.
@@ -183,17 +236,7 @@ export class Walker {
           way.kind === 'step-left-to-a-user' && without.has(way.piece.key) ? [] : [{ way, act, tier }],
         );
       });
-      for (const { way, act } of reached) {
-        const { piece, kind } = way;
-        const aside = way.acts.every((one) => one.aside);
-        links.set(`${act.piece} ${act.id} ${kind} ${piece.key}`, {
-          from: act,
-          to: piece.key,
-          kind,
-          tier: way.tier,
-          aside,
-        });
-      }
+      for (const { way } of reached) links.set(way.name, way.link);
       for (const { way, tier: before } of reached) {
         let visit = visits.get(way.piece.key);
         const isNew = visit === undefined;
@@ -211,13 +254,15 @@ export class Walker {
             (known.depth === depth && known.aside === aside && weakest(known.tier, tier) !== tier);
           if (isBetter) take(visit, act, depth, tier, aside);
         }
-        const carried = isNew ? visit.carried : eitherOf(visit.carried, way.carried);
+        if (isNew || visit.carried.size === 0) continue;
+        const carried = eitherOf(visit.carried, way.carried);
         if (sizeOf(carried) === sizeOf(visit.carried)) continue;
         // Less is known of the record than when the piece was first reached, so more can follow from it.
         visit.carried = carried;
         for (const taken of visit.acts.values()) if (!taken.aside) next.set(taken.act, visit);
       }
     }
+    this.#dropRuledOut(starts, visits, links);
     /** How many links lead to what the chain brings about there. It can have come by the piece before that. */
     const depthOf = ({ depth, acts }: OpenVisit): number => {
       const own = [...acts.values()].filter(({ aside }) => !aside).map((one) => one.depth);
@@ -247,6 +292,153 @@ export class Walker {
     };
   }
 
+  /**
+   * Drops what a chain comes to by the way where the chain itself has set a field that is asked for to something else. A
+   * flow that writes a note says nothing of the status, but the start that has just cancelled the record does: the alert
+   * for booked ones is not sent. Nothing is followed from what is by the way, so it can be dropped after the walk.
+   */
+  #dropRuledOut(starts: readonly Piece[], visits: Map<ComponentKey, OpenVisit>, links: Map<string, OpenLink>): void {
+    const asides = new Map(
+      [...visits.values()].flatMap(({ piece, acts }) => {
+        const own = [...acts.values()].filter(({ aside }) => aside);
+        return own.length === 0 ? [] : [[piece.key, own.map(({ act }) => act)] as const];
+      }),
+    );
+    if (asides.size === 0) return;
+    const { objects, approvals } = this.#facts;
+    const asked = new Set(
+      [...asides].flatMap(([key, acts]) => {
+        const approval = approvals.get(key);
+        return (approval === undefined ? acts.map(({ when }) => when) : [approval.entry]).flatMap((when) =>
+          this.#testedBy(when),
+        );
+      }),
+    );
+    /** What the record that set a piece off holds by then, for each piece that something was followed to. */
+    const states = new Map<ComponentKey, Carried>(starts.map(({ key }) => [key, NOTHING_KNOWN]));
+    /** The effect of an act with what the chain has set in its record before. */
+    const effectOf = (act: Act, effect: Effect): Effect => {
+      const known = new Map([
+        ...(act.record === 'record' && !act.later ? (states.get(act.piece) ?? NOTHING_KNOWN) : []),
+        ...[...effect.before].map(([path, values]) => [canonical(path), values] as const),
+      ]);
+      this.#overlay(known, act, effect, visits.get(act.piece)?.piece.acts ?? [], asked);
+      return { ...effect, before: known };
+    };
+    const ways = new Map<Act, OpenLink[]>();
+    for (const link of links.values()) {
+      const all = ways.get(link.from);
+      if (all === undefined) ways.set(link.from, [link]);
+      else all.push(link);
+    }
+    const open = new Set(states.keys());
+    // A set goes on through what is added to it while it is read, also through what was taken from it before.
+    for (const key of open) {
+      open.delete(key);
+      const state = states.get(key) ?? NOTHING_KNOWN;
+      for (const act of visits.get(key)?.piece.acts ?? []) {
+        const all = (ways.get(act) ?? []).filter(({ aside }) => !aside);
+        if (all.length === 0) continue;
+        const left: Carried =
+          act.effect !== null
+            ? leftBy(effectOf(act, act.effect), asked, objects)
+            : act.submit !== null && act.record === 'record' && !act.later
+              ? state
+              : NOTHING_KNOWN;
+        // A user who goes on with the record fills in what is empty.
+        const byUser = new Map([...left].filter(([, values]) => !values.includes(null)));
+        for (const { to, kind } of all) {
+          const more = kind === 'step-left-to-a-user' ? byUser : left;
+          const before = states.get(to);
+          const next = new Map(
+            [...(before === undefined ? more : eitherOf(before, more))].filter(
+              ([, { length }]) => length <= FEW_VALUES,
+            ),
+          );
+          if (before !== undefined && sizeOf(next) === sizeOf(before)) continue;
+          states.set(to, next);
+          open.add(to);
+        }
+      }
+    }
+    const still = new Map<ComponentKey, Set<Act>>();
+    for (const [act, all] of ways) {
+      if (act.effect === null || !all.some((link) => link.asides.length > 0)) continue;
+      const effect = effectOf(act, act.effect);
+      const said = new Set([...act.effect.before.keys()].map(canonical));
+      const isNews = (path: string): boolean => effect.before.has(path) && !said.has(path);
+      const answers = this.#answers.get(act) ?? new Map<string, boolean>();
+      this.#answers.set(act, answers);
+      const order = this.#orderOf(effect);
+      for (const link of all) {
+        const piece = visits.get(link.to)?.piece;
+        if (piece === undefined) continue;
+        const { listener } = piece;
+        const entry = approvals.get(piece.key)?.entry;
+        const left = link.asides.filter((one) => {
+          const news = this.#testedBy(listener === null ? (entry ?? one.when) : one.when).filter(isNews);
+          if (news.length === 0) return true;
+          // Many chains leave a record with the same values.
+          const name = JSON.stringify([one.piece, one.id, ...news.map((path) => effect.before.get(path) ?? null)]);
+          let holds = answers.get(name);
+          if (holds === undefined) {
+            holds =
+              listener === null
+                ? this.#ofUser(effect, piece) !== null
+                : linkOf(effect, { ...listener, condition: one.when }, objects, order) !== null;
+            answers.set(name, holds);
+          }
+          return holds;
+        });
+        const kept = still.get(link.to) ?? new Set<Act>();
+        still.set(link.to, kept);
+        for (const one of left) kept.add(one);
+        if (link.aside && left.length === 0) links.delete(nameOfLink(link));
+      }
+    }
+    for (const [key, acts] of asides)
+      for (const act of acts) if (still.get(key)?.has(act) !== true) visits.get(key)?.acts.delete(act.id);
+  }
+
+  /** The fields that a condition asks for, by their `canonical` paths. */
+  #testedBy(condition: Condition): readonly string[] {
+    let paths = this.#tested.get(condition);
+    if (paths === undefined) this.#tested.set(condition, (paths = testedPaths(condition).map(canonical)));
+    return paths;
+  }
+
+  /** Puts over what is known of a record what the piece of an act writes to it before that act, at the paths asked for. */
+  #overlay(
+    known: Map<string, Known>,
+    act: Act,
+    effect: Effect,
+    acts: readonly Act[],
+    asked: ReadonlySet<string>,
+  ): void {
+    // The acts of Apex stand in no order, so each of the others can come before.
+    const isInOrder = act.shared === 0;
+    for (const one of acts) {
+      if (one === act) {
+        if (isInOrder) return;
+        continue;
+      }
+      const other = one.effect;
+      if (other?.object == null || other.object !== effect.object || (one.later && !act.later)) continue;
+      const isSame = one.record !== null && one.record === act.record;
+      const paths = other.fields.map(({ path }) => canonical(path)).filter((path) => asked.has(path));
+      if (paths.length === 0) continue;
+      const left = leftBy({ ...other, before: known }, paths, this.#facts.objects);
+      const isSure = isSame && isInOrder && effect.by === 'flow' && other.by === 'flow' && isWithin(one.when, act.when);
+      for (const path of paths) {
+        const values = left.get(path);
+        const before = known.get(path);
+        if (values !== undefined && isSure) known.set(path, values);
+        else if (values !== undefined && before !== undefined) known.set(path, [...new Set([...before, ...values])]);
+        else known.delete(path);
+      }
+    }
+  }
+
   /** Whether an effect sets off an act of a piece by itself. The answer for an effect of the facts is kept. */
   setsOffAtOnce(effect: Effect, act: Act, { listener }: Piece): boolean {
     if (listener === null) return false;
@@ -267,8 +459,34 @@ export class Walker {
     if (this.setsOffAtOnce(effect, act, piece)) return true;
     const { listener } = piece;
     if (effect.object !== listener?.object || !listener.events.includes('update')) return false;
-    const { objects } = this.#facts;
-    return linkByHand(listener.object, leftBy(effect, testedPaths(act.when), objects), act.when, objects) !== null;
+    let known = this.#setsOffLater.get(effect);
+    if (known === undefined) this.#setsOffLater.set(effect, (known = new Map<Act, boolean>()));
+    let answer = known.get(act);
+    if (answer === undefined) {
+      const { objects } = this.#facts;
+      const left = leftBy(effect, testedPaths(act.when), objects);
+      answer = linkByHand(listener.object, left, act.when, objects) !== null;
+      known.set(act, answer);
+    }
+    return answer;
+  }
+
+  /**
+   * The effect of an act where it sets the field at a path to this one value. Each is made once, so that what it sets
+   * off is worked out once for all processes the act is in.
+   */
+  withValue(act: Act, effect: Effect, path: string, value: string): Effect {
+    const known = this.#valued.get(act) ?? new Map<string, Effect>();
+    this.#valued.set(act, known);
+    const name = JSON.stringify([path, value]);
+    let one = known.get(name);
+    if (one === undefined) {
+      const fields = effect.fields.map((write) =>
+        canonical(write.path) === path ? { ...write, values: [literal(value)], always: true } : write,
+      );
+      known.set(name, (one = { ...effect, fields }));
+    }
+    return one;
   }
 
   #orderOf({ from }: Effect): number | null {
@@ -280,12 +498,12 @@ export class Walker {
     return order;
   }
 
-  #waysFrom(act: Act, carried: Carried): readonly Way[] {
+  #waysFrom(act: Act, carried: Carried): readonly NamedWay[] {
     if (act.effect === null && act.submit === null && act.runs.length === 0) return [];
     // Only an act on the record that set the piece off knows it as the chain left it.
     const known = act.record === 'record' ? carried : NOTHING_KNOWN;
     const name = JSON.stringify([...known]);
-    const of = this.#ways.get(act) ?? new Map<string, readonly Way[]>();
+    const of = this.#ways.get(act) ?? new Map<string, readonly NamedWay[]>();
     this.#ways.set(act, of);
     let ways = of.get(name);
     if (ways === undefined) {
@@ -297,7 +515,12 @@ export class Walker {
         ...(act.effect === null ? [] : this.#fromEffect(act, withKnown(act.effect))),
         ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit), act.shared > 0)),
         ...this.#fromCall(act),
-      ];
+      ].map((way): NamedWay => {
+        const { piece, kind, tier, acts } = way;
+        const asides = acts.flatMap((one) => (one.aside ? [one.act] : []));
+        const link = { from: act, to: piece.key, kind, tier, aside: asides.length === acts.length, asides };
+        return { ...way, link, name: nameOfLink(link) };
+      });
       of.set(name, ways);
     }
     return ways;

@@ -71,13 +71,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
     if (effect === null) return false;
     const { path } = set.write;
     const name = canonical(path);
-    const withValue = {
-      ...effect,
-      before: new Map([...effect.before]),
-      fields: effect.fields.map((one) =>
-        canonical(one.path) === name ? { ...one, values: [literal(value)], always: true } : one,
-      ),
-    };
+    const withValue = walker.withValue(set.taken.act, effect, name, value);
     // The walk behind a value is long in a chain through many triggers, so it is made only where something asks for it.
     let followers: ReadonlySet<Taken> | null = null;
     const behind = {
@@ -175,7 +169,8 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
 
   const found = new Map<string, FoundOutcome>();
   for (const set of sets) {
-    const { act, tier } = set.taken;
+    const { act } = set.taken;
+    const tier = weakest(set.taken.tier, set.write.tier ?? 'confirmed');
     // A field that is emptied is in no state.
     if (set.value.is === 'empty') continue;
     const value = set.value.is === 'literal' ? set.value.text : null;

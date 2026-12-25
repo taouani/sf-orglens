@@ -6,7 +6,7 @@
  * two texts that differ in the case of their letters alone leave the answer open.
  */
 import { foldName } from '../../../../packages/engine/src/core/keys.ts';
-import { EMPTY, wordsOf, type Value } from './values.ts';
+import { EMPTY, literal, wordsOf, type Value } from './values.ts';
 
 /** What a test compares by. `starts`, `ends`, `contains` and `includes` are tests of a text. */
 export type Operator =
@@ -504,7 +504,7 @@ export function criterion(
   const known = operation === null ? undefined : CRITERIA[operation];
   if (known === undefined) return null;
   const [operator, opposite] = known;
-  const rights: Value[] = field !== null ? [field] : listed(value ?? '').map((text) => ({ is: 'literal', text }));
+  const rights: Value[] = field !== null ? [field] : listed(value ?? '').map(literal);
   if (rights.length === 0) rights.push(EMPTY);
   const tests = (by: Operator, word: string): Condition[] =>
     rights.map((right) => test(left, by, right, `${wordsOf(left)} ${word} ${wordsOf(right)}`));

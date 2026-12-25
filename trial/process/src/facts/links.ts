@@ -83,7 +83,7 @@ function stateAfter(
     if (before !== undefined) return before;
     if (!created || !complete || save !== 'own' || object === null) return null;
     const field = fieldOf(object, path);
-    return field === null || isRecordType(path) ? null : objects.field(field).unset;
+    return field === null ? null : objects.field(field).unset;
   };
   // In a save that is going on, the record before is the one before that save, of which nothing is known here.
   const before = (path: string): Known | null =>
@@ -222,8 +222,10 @@ export function linkOf(effect: Effect, listener: Listener, objects: Objects, ord
     ...(answered ? ['the order after an answer in an approval process'] : []),
   ];
   const apex = by === 'trigger' || effect.by === 'apex';
+  const tested = new Set(testedPaths(condition).map(canonical));
+  const written = effect.fields.flatMap(({ path, tier }) => (tested.has(canonical(path)) ? (tier ?? []) : []));
   return {
-    tier: weakest(effect.tier, listener.tier, apex || parts.length > 0 ? 'probable' : 'confirmed'),
+    tier: weakest(effect.tier, listener.tier, ...written, apex || parts.length > 0 ? 'probable' : 'confirmed'),
     open: parts,
   };
 }
@@ -258,7 +260,8 @@ export function linksOfSubmit(
   for (const to of inOrder) {
     const { holds, open } = decide(process !== null && skipsCriteria ? ALWAYS : to.entry, state);
     if (holds === false) continue;
-    const parts = [...open, ...links.flatMap((one) => one.open)];
+    // Each process says once what is open of those before it.
+    const parts = [...new Set([...open, ...links.flatMap((one) => one.open)])];
     links.push({ to, tier: parts.length === 0 ? 'confirmed' : 'probable', open: parts });
     // No later process gets a record that this one takes.
     if (process === null && holds === true) break;

@@ -1,6 +1,6 @@
 /**
  * The finder from flows and its command on the two projects for development, held against their keys, in a run without
- * Apex and in one with it. What starts at a component of a page is missed in both, and the test says so.
+ * Apex and in one with it. What starts at a page or a component is found with Apex only.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -130,10 +130,31 @@ describe('the finder from flows', () => {
   it('finds with Apex what it finds of the project for waivers without it, and the trigger as a later step', () => {
     const { report, scored } = runOf('waiver-sfdx', true);
     expect(report.apex).toBe(true);
-    expect(matched(runOf('waiver-sfdx', true))).toEqual(matched(runOf('waiver-sfdx')));
+    const [waiver] = matched(runOf('waiver-sfdx'));
+    expect(matched(runOf('waiver-sfdx', true))).toEqual([
+      waiver,
+      // The page is where a dispute starts. Without Apex it starts with the button that submits it for approval.
+      ['P2', 'ApexPage:lodge_a_dispute>CustomObject:dispute__c', { variants: 0, of: 0, beyond: 0, outcomes: 2 }],
+    ]);
+    expect(report.processes).toHaveLength(2);
+    const dispute = report.processes.find(({ key }) => key.startsWith('ApexPage:'));
+    expect([dispute?.name, dispute?.starts.map(({ kind, who }) => [kind, who]), dispute?.tier]).toEqual([
+      'Lodge a dispute',
+      [['page', { permissionSets: 1 }]],
+      'probable',
+    ]);
+    // The controller lodges it, a user submits it, and the desk answers.
+    expect(dispute?.steps.slice(0, 6).map(({ kind }) => kind)).toEqual([
+      'create',
+      'submit',
+      'update',
+      'approve',
+      'update',
+      'update',
+    ]);
     expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
     expect(report.coverage?.triggers).toEqual({ listed: 1, of: 1 });
-    const [, asked] = report.processes;
+    const asked = report.processes.find(({ key }) => key.startsWith('Flow:'));
     expect(asked?.steps.map(({ key, kind, tier }) => [key, kind, tier])).toContainEqual([
       'ApexTrigger:waiver_has_arrived',
       'update',
@@ -151,12 +172,16 @@ describe('the finder from flows', () => {
       ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 4, outcomes: 2 }],
       // The screen calls a method that marks the invoice as paid.
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 1 }],
-      // It starts at two components of a page, which are no starts yet.
-      ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
+      // Two components pay an invoice with the same method. Each is a start, so each is a process of its own.
+      [
+        'P4',
+        'AuraDefinitionBundle:invoicepanel>CustomObject:invoice__c',
+        { variants: 0, of: 0, beyond: 4, outcomes: 1 },
+      ],
     ]);
-    expect(report.processes).toHaveLength(4);
-    // The process of the other state field shares with P2, and the one of the screen shares its outcome with P4.
-    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([1, 1]);
+    expect(report.processes).toHaveLength(6);
+    // The process of the other state field shares with P2, and the second component with P4.
+    expect([scored?.score.splits.length, scored?.score.merges.length]).toEqual([2, 0]);
     const ofStatus = report.processes.find(({ key }) => key === 'CustomField:invoice__c.status__c');
     expect(ofStatus?.starts.map(({ kind, component }) => [kind, component])).toEqual([
       ['record-change', 'Flow:invoice_before_save'],
@@ -269,8 +294,8 @@ describe('the command of a run', () => {
     });
     expect(refusals.every(({ length }) => length === 1)).toBe(true);
     expect(refusals.map(([only]) => only?.replaceAll(root, '<root>').replaceAll('\\', '/'))).toEqual([
-      'usage: run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]',
-      'There is no finder "words". The one there is: flows.',
+      'usage: run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]',
+      'There is no finder "words". Those there are: flows, lifecycles.',
       'There is no manifest <root>/none.yaml.',
       '<root>/run-waiver-sfdx already holds a run. Give this one a folder of its own.',
       expect.stringContaining('is inside the repository') as string,

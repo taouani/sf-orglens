@@ -8,12 +8,13 @@
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
-import { reachFrom, startsOf, type ApexReach, type ApexStart } from '../facts/apex-graph.ts';
+import { reachFrom, startsOf, type ApexStart } from '../facts/apex-graph.ts';
 import { effectsOfApproval, type ApprovalFacts } from '../facts/approvals.ts';
 import { all, ALWAYS, open, type Condition } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { FlowFacts, FlowInputValue, FlowStageStep, FlowStep, Hands, LookupTest, Submit } from '../facts/flows.ts';
 import { keyOf, weakest, type Effect, type Listener, type Place } from '../facts/model.ts';
+import type { ScreenFacts } from '../facts/pages.ts';
 import { notKnown, type Value } from '../facts/values.ts';
 import { effectsOfRule, knownWhere, type RuleFacts } from '../facts/workflows.ts';
 
@@ -42,7 +43,7 @@ export interface Act {
   readonly submit: Submit | null;
   /** The record it writes or submits: the one that set the piece off, a row of a lookup, or one the piece created. */
   readonly record: string | null;
-  /** The step of the flow. Its values are those of the flow itself, and `rules`, `tests` and `hands` those of the caller. */
+  /** The step of the flow. Its values are those of the flow itself, and those of `rules`, `tests` and the like of the caller. */
   readonly step: FlowStep | null;
   /** The names of the calls and the steps that lead to it, the last one its own. */
   readonly position: readonly string[];
@@ -53,6 +54,8 @@ export interface Act {
     readonly to: string | null;
   }[];
   readonly tests: readonly LookupTest[];
+  /** What a lookup asks of a row, with the logic between its filters. The fields of the row are of the kind `row`. */
+  readonly filters: Condition;
   /** The name that values of the kind `row` call the rows of a lookup by. */
   readonly rows: string | null;
   /** The values it hands to an action. */
@@ -181,6 +184,7 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
   position: [],
   rules: [],
   tests: [],
+  filters: ALWAYS,
   rows: null,
   hands: [],
   approvers: [],
@@ -287,14 +291,15 @@ class Handed {
 export class Pieces {
   readonly #facts: ProjectFacts;
   readonly #known = new Map<ComponentKey, Piece | null>();
-  /** Where a walk through Apex can begin, by trigger and method. Empty in a run without Apex. */
-  #apexStarts: ReadonlyMap<ComponentKey, ApexStart> | null = null;
+  /**
+   * Where a walk through Apex can begin: by trigger, page, component and method, and by method and class where the method
+   * stands in a class above the one that runs. Empty in a run without Apex.
+   */
+  #apexStarts: ReadonlyMap<string, ApexStart> | null = null;
   /** The methods that an element of a flow calls. */
   #apexCalled: ReadonlyMap<ComponentKey, Act['runs']> | null = null;
-  readonly #reaches = new Map<ComponentKey, ApexReach>();
   #shared: ReadonlyMap<ComponentKey, number> | null = null;
   readonly #together = new Map<string, Piece>();
-  readonly #ways = new Map<ComponentKey, ReadonlySet<ComponentKey>>();
 
   constructor(facts: ProjectFacts) {
     this.#facts = facts;
@@ -316,12 +321,15 @@ export class Pieces {
     const approval = approvals.get(key);
     if (approval?.active === true && !flows.has(key)) return this.#ofApproval(approval);
     const start = this.#startsInApex().get(key);
+    if (start?.screen !== undefined) return this.ofScreen(start.screen);
     return start === undefined ? null : this.#ofApex(start);
   }
 
-  #startsInApex(): ReadonlyMap<ComponentKey, ApexStart> {
+  #startsInApex(): ReadonlyMap<string, ApexStart> {
     const { apex, usesApex } = this.#facts;
-    this.#apexStarts ??= new Map((usesApex ? startsOf(apex) : []).map((one) => [one.member, one]));
+    this.#apexStarts ??= new Map(
+      (usesApex ? startsOf(apex) : []).map((one) => [one.of === null ? one.member : `${one.member} ${one.of}`, one]),
+    );
     return this.#apexStarts;
   }
 
@@ -330,23 +338,13 @@ export class Pieces {
     return [...this.#startsInApex().values()];
   }
 
-  /** How many of those starts reach each member over the stored calls. */
+  /** How many of those starts reach each member. */
   #sharing(): ReadonlyMap<ComponentKey, number> {
     if (this.#shared === null) {
-      const { members } = this.#facts.apex;
       const counts = new Map<ComponentKey, number>();
-      for (const start of this.#startsInApex().keys()) {
-        const seen = new Set([start]);
-        const open = [start];
-        for (let at = open.pop(); at !== undefined; at = open.pop()) {
-          counts.set(at, (counts.get(at) ?? 0) + 1);
-          for (const { to } of members.get(at)?.calls ?? []) {
-            if (seen.has(to)) continue;
-            seen.add(to);
-            open.push(to);
-          }
-        }
-      }
+      for (const { member: start, of } of this.#startsInApex().values())
+        for (const { member } of reachFrom(this.#facts.apex, start, of).members)
+          counts.set(member, (counts.get(member) ?? 0) + 1);
       this.#shared = counts;
     }
     return this.#shared;
@@ -354,32 +352,26 @@ export class Pieces {
 
   /**
    * Some methods taken together as one piece that no record sets off: those a class offers to a caller outside the org,
-   * those Salesforce runs of a scheduled or a batch class, or those a component calls. `key` is the class or the
-   * component, and `as` tells two pieces of one class apart.
+   * those Salesforce runs of a scheduled or a batch class, or those a page or a component runs. `key` is the class or
+   * the component, and `as` tells two pieces of one class apart.
    */
-  ofMethods(key: ComponentKey, as: string, methods: readonly ComponentKey[]): Piece {
+  ofMethods(key: ComponentKey, as: string, methods: readonly Pick<ApexStart, 'member' | 'of'>[]): Piece {
     const name = `${as} ${key}`;
     let piece = this.#together.get(name);
     if (piece !== undefined) return piece;
     const { apex } = this.#facts;
     const acts: Act[] = [];
     const runs = new Set([key]);
-    for (const member of methods) {
+    for (const { member, of } of methods) {
       const base = { piece: key, name: '', when: open('Apex'), later: false, tier: 'probable' as const, position: [] };
-      const called = this.#actsOfApex(member, base, false);
+      const called = this.#actsOfApex(member, base, false, of);
       acts.push(...called.acts);
       for (const one of called.classes) runs.add(one);
     }
-    // No fact gives the line of a class or a method, so it stands at the top of a file that holds code of it.
-    const inside = [...apex.members.values()].filter((one) => one.key.startsWith(`${key}#`));
-    const [path] = inside
-      .flatMap((one) => [...one.calls, ...one.writes, ...one.effects])
-      .flatMap((one) => one.place?.path ?? [])
-      .sort();
     piece = {
       key,
       label: apex.classes.get(key)?.name ?? null,
-      place: { component: key, path: path ?? acts[0]?.place.path ?? '', line: 1 },
+      place: apex.declared.get(key) ?? { component: key, path: acts[0]?.place.path ?? '', line: 1 },
       object: null,
       listener: null,
       acts,
@@ -390,6 +382,103 @@ export class Pieces {
     };
     this.#together.set(name, piece);
     return piece;
+  }
+
+  /**
+   * A page or a component as one piece: every method that it and what it holds run, taken together, and what it saves
+   * through a standard controller. Nothing says which button a user presses, or in which order.
+   */
+  ofScreen({ key, kind, name, label, place, methods, direct }: ScreenFacts): Piece {
+    // The class behind a page keeps its variables from one click to the next, so a page is one walk. Each method that a
+    // Lightning component runs is a call of its own.
+    const members = kind === 'page' ? [key] : [...new Set(methods.map(({ method }) => method))].sort();
+    const { runs, acts } = this.ofMethods(
+      key,
+      kind,
+      members.map((member) => ({ member, of: null })),
+    );
+    const saves = this.#savesOf(key, direct, '', ALWAYS);
+    return {
+      key,
+      label: label ?? name,
+      place,
+      object: null,
+      listener: null,
+      acts: [...saves, ...acts],
+      runs: new Set([...this.#heldBy(key), ...runs]),
+      flows: new Map(),
+      lookups: new Map(),
+      calls: [],
+    };
+  }
+
+  /**
+   * The components that a step of a flow shows: those of a screen, which the file names as `c:name`, and one that an
+   * action opens. An Aura component comes before a Lightning web component of its name, as the engine has it.
+   */
+  #shownBy({ asks, targets }: FlowStep): ScreenFacts[] {
+    const { apex, usesApex } = this.#facts;
+    if (!usesApex) return [];
+    const named = asks.flatMap(({ component }) => /^c:(\w+)$/i.exec(component ?? '')?.[1] ?? []);
+    const found = [
+      ...targets.map(({ key }) => apex.screens.get(key)),
+      ...named.map((name) =>
+        ['AuraDefinitionBundle', 'LightningComponentBundle']
+          .flatMap((type) => keyOf(type, name) ?? [])
+          .map((key) => apex.screens.get(key))
+          .find((one) => one !== undefined),
+      ),
+    ];
+    return [...new Set(found.flatMap((one) => one ?? []))];
+  }
+
+  /** The components that some flow shows which can run. */
+  shownByFlows(): ReadonlySet<ComponentKey> {
+    const flows = [...this.#facts.flows.keys()].flatMap((key) => this.#runnable(key) ?? []);
+    return new Set(flows.flatMap(({ steps }) => steps.flatMap((step) => this.#shownBy(step).map(({ key }) => key))));
+  }
+
+  /** A page or a component with everything it holds, and what that holds. */
+  #heldBy(key: ComponentKey): ReadonlySet<ComponentKey> {
+    const found = new Set([key]);
+    // A set goes on through what is added to it while it is read.
+    for (const one of found) for (const held of this.#facts.apex.screens.get(one)?.holds ?? []) found.add(held);
+    return found;
+  }
+
+  /**
+   * What the buttons of a standard controller do to its record. They are written out in the page, and whether the
+   * record is a new one is not. A form or a script that writes shows nobody what it writes, so it gives no act.
+   */
+  #savesOf(piece: ComponentKey, direct: ScreenFacts['direct'], prefix: string, when: Condition): Act[] {
+    const name = ({ from, place, action }: ScreenFacts['direct'][number]): string =>
+      `${from} ${String(place.line).padStart(9, '0')} ${action ?? ''}`;
+    const inOrder = [...direct].sort((one, other) => (name(one) < name(other) ? -1 : 1));
+    return inOrder.flatMap(({ how, object, action, from, place }, index): Act[] => {
+      if (how !== 'standard-controller' || object === null) return [];
+      const effect: Effect = {
+        from,
+        place,
+        // The standard controller is code of Salesforce, and its conditions are not to be read either.
+        by: 'apex',
+        object,
+        events: action === 'delete' ? ['delete'] : ['create', 'update'],
+        save: 'own',
+        fields: [],
+        complete: false,
+        ofTrigger: false,
+        when,
+        before: new Map(),
+        later: false,
+        reevaluates: false,
+        tier: 'probable',
+      };
+      const id = `${prefix}standard controller ${String(index)}`;
+      const kind = kindOfEffect(effect);
+      return [
+        { ...NOTHING, id, piece, component: from, key: from, kind, label: null, place, when, tier: 'probable', effect },
+      ];
+    });
   }
 
   /** The methods of Apex that an element of a flow calls, as the snapshot stores the calls. */
@@ -411,68 +500,6 @@ export class Pieces {
   }
 
   /**
-   * The members that a walk from a trigger or a method comes to, where a call that can run the method of any class that
-   * overrides it is followed only into the classes the walk made an instance of. A handler calls `run` of its base class,
-   * which calls `this.after`: the stored calls lead from there to the method of every handler of the project, and only
-   * the one of the handler that was made runs. Where the code makes no instance that is seen, none is followed.
-   */
-  #onTheWay(start: ComponentKey): ReadonlySet<ComponentKey> {
-    const { members, classes, supertypes } = this.#facts.apex;
-    const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
-    const above = (key: ComponentKey, seen = new Set<ComponentKey>()): Set<ComponentKey> => {
-      for (const one of supertypes.get(key) ?? []) {
-        if (seen.has(one)) continue;
-        seen.add(one);
-        above(one, seen);
-      }
-      return seen;
-    };
-    const nameOfMethod = (key: ComponentKey): string => key.slice(key.indexOf('#') + 1).split('(')[0] ?? '';
-    const made = new Set<ComponentKey>();
-    for (;;) {
-      const before = made.size;
-      const found = new Set([start]);
-      const open = [start];
-      for (let at = open.pop(); at !== undefined; at = open.pop()) {
-        const said = members.get(at);
-        const go = (to: ComponentKey): void => {
-          if (found.has(to)) return;
-          found.add(to);
-          open.push(to);
-        };
-        for (const call of said?.calls ?? []) {
-          const of = whole(call.to);
-          if (call.via === 'new') {
-            const instance = call.to.replace(/[#/]ctor:[^/]*$/, '') as ComponentKey;
-            made.add(instance);
-            for (const one of classes.get(instance)?.initialisers ?? []) go(one);
-          }
-          // Another call at the same place to the method of that name of a class above it: this one overrides it.
-          const higher = above(of);
-          const overrides =
-            call.to.includes('#') &&
-            (said?.calls ?? []).some(
-              (other) =>
-                other !== call &&
-                other.place.line === call.place.line &&
-                higher.has(whole(other.to)) &&
-                nameOfMethod(other.to) === nameOfMethod(call.to),
-            );
-          if (!overrides || made.has(of)) go(call.to);
-        }
-        for (const { to } of said?.handsOn ?? []) {
-          if (to === null) continue;
-          made.add(to);
-          for (const { method, as } of classes.get(to)?.open ?? [])
-            if (as === 'queueable' || as === 'batch' || as === 'schedulable') go(method);
-        }
-      }
-      // An instance that is made later in the walk than the call can be the one the call runs.
-      if (made.size === before) return found;
-    }
-  }
-
-  /**
    * What Apex does from a trigger or a method, as acts: one for each save of records, each submit and each flow it
    * starts, of everything the stored calls reach. No condition of the code is read, so every act is `probable` at most,
    * and they stand in the order in which the walk found them, which says nothing of the order in which they run.
@@ -481,44 +508,21 @@ export class Pieces {
     member: ComponentKey,
     base: Pick<Act, 'piece' | 'when' | 'later' | 'tier' | 'position'> & { readonly name: string },
     ofTrigger: boolean,
+    of: ComponentKey | null = null,
   ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[] } {
-    let reach = this.#reaches.get(member);
-    if (reach === undefined) this.#reaches.set(member, (reach = reachFrom(this.#facts.apex, member)));
+    const reach = reachFrom(this.#facts.apex, member, of);
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
     const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
-    let way = this.#ways.get(member);
-    if (way === undefined) this.#ways.set(member, (way = this.#onTheWay(member)));
-    reach = {
-      ...reach,
-      members: reach.members.filter((one) => way.has(one.member)),
-      effects: reach.effects.filter(({ from }) => way.has(from)),
-      submits: reach.submits.filter(({ place }) => way.has(place.component)),
-      flows: reach.flows.filter(({ place }) => way.has(place.component)),
-    };
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];
-    // The walk finds things in the order of the stored calls, which says nothing. So they stand by where they are.
+    // The order of the walk says nothing of the order in which things run. So they stand by where they are.
     const placed = <T extends { readonly place: Place }>(all: readonly T[], more: (one: T) => string): T[] =>
       all
         .map((one) => ({ one, name: `${one.place.component} ${String(one.place.line).padStart(9, '0')} ${more(one)}` }))
         .sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0))
         .map(({ one }) => one);
-    const lineOf = ({ component, line }: Place): string => `${component} ${String(line).padStart(9, '0')}`;
-    /** The same for the fields of a save, and for the place of what a trigger sets before the save: its first field. */
-    const settled = (effect: Effect): Effect => {
-      const name = (one: Effect['fields'][number]): string =>
-        `${one.field} ${one.path} ${one.place === undefined ? '' : lineOf(one.place)}`;
-      const fields = [...effect.fields].sort((one, other) => (name(one) < name(other) ? -1 : 1));
-      const [first] = fields
-        .flatMap((one) => one.place ?? [])
-        .sort((one, other) => (lineOf(one) < lineOf(other) ? -1 : 1));
-      return { ...effect, fields, place: effect.save === 'before' && first !== undefined ? first : effect.place };
-    };
-    const effects = placed(
-      reach.effects.map(settled),
-      (one) => `${String(one.later)} ${String(one.object)} ${one.events.join()}`,
-    );
+    const effects = placed(reach.effects, (one) => `${String(one.later)} ${String(one.object)} ${one.events.join()}`);
     for (const [index, effect] of effects.entries()) {
       const later = base.later || effect.later;
       acts.push({
@@ -580,19 +584,17 @@ export class Pieces {
   }
 
   /** A trigger, or a method that something outside Apex calls or Salesforce runs, with everything its calls reach. */
-  #ofApex({ member }: ApexStart): Piece {
+  #ofApex({ member, place }: ApexStart): Piece {
     const { apex } = this.#facts;
     const trigger = apex.triggers.find(({ component }) => component === member) ?? null;
     const when = trigger?.condition ?? open('Apex');
     const base = { piece: member, name: '', when, later: false, tier: 'probable' as const, position: [] };
     const { acts, classes } = this.#actsOfApex(member, base, trigger !== null);
     const of = (member.split('#')[0] ?? member) as ComponentKey;
-    const [first] = acts;
     return {
       key: member,
       label: trigger?.name ?? apex.classes.get(of)?.name ?? null,
-      // No fact gives the line of a method, so a method stands where it first does something.
-      place: trigger?.place ?? first?.place ?? { component: of, path: '', line: 1 },
+      place: trigger?.place ?? place ?? { component: of, path: acts[0]?.place.path ?? '', line: 1 },
       object: trigger?.object ?? null,
       listener: trigger,
       acts,
@@ -624,6 +626,20 @@ export class Pieces {
     );
   }
 
+  /** Whether a step of a stage shows somebody a flow with screens, as an interactive step of an orchestration does. */
+  runsScreens({ steps }: FlowFacts): boolean {
+    return steps.some(({ stageSteps }) => stageSteps.some(({ action }) => this.#called(action)?.onScreen === true));
+  }
+
+  /** The flows that Apex starts by name. None in a run without Apex. */
+  startedByApex(): ReadonlySet<ComponentKey> {
+    const { apex } = this.#facts;
+    const starts = [...this.#startsInApex().values()];
+    return new Set(
+      starts.flatMap(({ member, of }) => reachFrom(apex, member, of).flows.flatMap(({ flow }) => flow ?? [])),
+    );
+  }
+
   #ofFlow(flow: FlowFacts): Piece {
     const { key, label, listener, schedule } = flow;
     const object = listener?.object ?? schedule?.object ?? null;
@@ -649,18 +665,27 @@ export class Pieces {
           createdAs.set(foldName(one.name), `created ${frame.prefix}${foldName(one.name)}`);
         if (one.record !== null && made !== null && made !== 'record' && 'created' in made)
           createdAs.set(one.record.name, `created ${frame.prefix}${made.created}`);
+        // A subflow gives a record it created back, or its id, in a variable of its own and in those the caller fills.
+        for (const [out, { is }] of this.#called(one.action)?.leaves.outputs ?? []) {
+          if (is === null || is === 'record' || !('created' in is)) continue;
+          const words = `created ${frame.prefix}${foldName(one.name)}>${is.created}`;
+          createdAs.set(`${foldName(one.name)}.${out}`, words);
+          for (const { name, to } of one.fills) if (foldName(name ?? '') === out) createdAs.set(foldName(to), words);
+        }
       }
-      /** The records created before whose ids an effect writes: `Create_It`, `created.Id`, or what a caller handed over. */
+      /**
+       * The records created before whose ids an effect writes: `Create_It`, `created.Id`, `Subflow.newId`, or what a
+       * caller handed over.
+       */
       const idsIn = (effect: Effect): string[] => [
         ...new Set(
           effect.fields.flatMap(({ values }) =>
             values.flatMap((value) => {
               if (value.is !== 'not-known') return [];
-              const [head = '', path, more] = value.text.split('.');
-              if (more !== undefined || (path !== undefined && foldName(path) !== 'id')) return [];
-              const here = createdAs.get(foldName(head));
+              const name = foldName(value.text).replace(/\.id$/, '');
+              const here = createdAs.get(name);
               if (here !== undefined) return [here];
-              const given = handed.record(null, foldName(head));
+              const given = name.includes('.') ? null : handed.record(null, name);
               return given !== null && given !== 'record' && 'created' in given ? [`created ${given.created}`] : [];
             }),
           ),
@@ -693,6 +718,22 @@ export class Pieces {
           return 'rows' in record ? `rows ${lookups.get(record.rows) ?? record.rows}` : `created ${record.created}`;
         };
         if (step.kind === 'screen') add('screen');
+        /** A method of Apex stands in the flow as a flow it calls does: with what it writes. */
+        const runMethod = (to: ComponentKey, by: ConfidenceTier): void => {
+          const named = { ...base, name: `${position.join('>')} `, tier: weakest(base.tier, by) };
+          const called = this.#actsOfApex(to, named, false);
+          acts.push(...called.acts);
+          for (const one of called.classes) runs.add(one);
+          calls.push({ from: base.key, to, tier: weakest(by, 'probable'), kind: 'flow-to-apex' });
+        };
+        // So does a component that a screen shows, with every method it runs.
+        for (const screen of this.#shownBy(step)) {
+          const { key: shown } = screen;
+          for (const one of this.#heldBy(shown)) runs.add(one);
+          acts.push(...this.#savesOf(key, screen.direct, `${position.join('>')} ${shown} `, base.when));
+          const tiers = Map.groupBy(screen.methods, ({ method }) => method);
+          for (const [method, by] of [...tiers].sort()) runMethod(method, weakest(...by.map(({ tier }) => tier)));
+        }
         if (step.kind === 'decision') {
           add('decision', {
             rules: step.rules.map((one) => ({ ...one, condition: handed.condition(one.condition) })),
@@ -702,6 +743,7 @@ export class Pieces {
           objects.set(`rows ${rows}`, step.lookup.object);
           add('lookup', {
             rows,
+            filters: handed.condition(step.lookup.filters),
             tests: step.lookup.tests.map((one) => ({
               ...one,
               values: one.values.flatMap((value) => handed.values(value)),
@@ -766,14 +808,7 @@ export class Pieces {
         if (action !== null) {
           add(SENDS.has(action.type ?? '') ? 'send' : 'call', { hands });
           call(action, ALWAYS, '', false);
-          // A method of Apex that the action calls stands in the flow as a flow it calls does: with what it writes.
-          for (const { to, tier } of this.#calledBy(base.key)) {
-            const name = `${position.join('>')} `;
-            const called = this.#actsOfApex(to, { ...base, name, tier: weakest(base.tier, tier) }, false);
-            acts.push(...called.acts);
-            for (const one of called.classes) runs.add(one);
-            calls.push({ from: base.key, to, tier: weakest(tier, 'probable'), kind: 'flow-to-apex' });
-          }
+          for (const { to, tier } of this.#calledBy(base.key)) runMethod(to, tier);
         }
         for (const [index, stage] of step.stageSteps.entries()) {
           const given = stage.assignees.flatMap(({ values }) => values);

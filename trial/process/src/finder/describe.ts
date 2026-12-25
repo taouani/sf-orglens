@@ -16,7 +16,7 @@ import type { Process, Processes } from './entries.ts';
 import { outcomesOf } from './outcomes.ts';
 import { variantsOf } from './variants.ts';
 
-type Step = ListedProcess['steps'][number];
+export type Step = ListedProcess['steps'][number];
 type Links = NonNullable<ListedProcess['links']>;
 
 /** The parts of a screen that ask for nothing. */
@@ -27,8 +27,14 @@ export const SHOWS_ONLY: ReadonlySet<string> = new Set([
   'RegionContainer',
 ]);
 
+/**
+ * The most steps that a process lists. Where all automation of an org sets each other off, every process would list the
+ * steps of all the others, and nobody could read one of them.
+ */
+const MOST_STEPS = 100;
+
 /** The places a process rests on, each once and numbered. */
-class Evidence {
+export class Evidence {
   readonly places: Place[] = [];
   readonly #known = new Map<string, number>();
 
@@ -51,7 +57,7 @@ class Evidence {
 }
 
 /** The labels of what a report names, by the keys the engine writes. */
-class Labels {
+export class Labels {
   readonly #facts: ProjectFacts;
   readonly #found = new Map<string, string>();
 
@@ -64,8 +70,9 @@ class Labels {
   }
 
   component(key: ComponentKey): void {
-    const { flows, approvals, actions } = this.#facts;
-    this.add(key, flows.get(key)?.label ?? approvals.get(key)?.label ?? actions.get(key)?.label);
+    const { flows, approvals, actions, apex } = this.#facts;
+    const named = flows.get(key) ?? approvals.get(key) ?? actions.get(key) ?? apex.screens.get(key);
+    this.add(key, named?.label);
   }
 
   object(key: ComponentKey): void {
@@ -112,6 +119,25 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     for (const part of parts) rested.add(part);
     return process;
   });
+  return {
+    schema: 'process-report/0-trial',
+    finder: 'flows',
+    apex: facts.usesApex,
+    processes,
+    housekeeping: found.housekeeping.map(({ place }) => place),
+    withoutRecord: found.withoutRecord.map(({ place }) => place),
+    notStarted: found.notStarted.map(({ place }) => place),
+    unknowns: unknownsOf(rested, facts, false),
+    labels: labels.all(),
+    coverage: coverageOf(facts, listed),
+  };
+}
+
+/** How much of the automation belongs to a listed process. `listed` has the components that do. */
+export function coverageOf(
+  facts: ProjectFacts,
+  listed: ReadonlySet<ComponentKey>,
+): NonNullable<ProcessReport['coverage']> {
   const active = [...facts.flows.values()].filter((one) => one.active !== false);
   const triggers = facts.apex.triggers.filter((one) => one.active);
   const callers = new Set(
@@ -125,19 +151,9 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     of: of.length,
   });
   return {
-    schema: 'process-report/0-trial',
-    finder: 'flows',
-    apex: facts.usesApex,
-    processes,
-    housekeeping: found.housekeeping.map(({ place }) => place),
-    withoutRecord: found.withoutRecord.map(({ place }) => place),
-    unknowns: unknownsOf(rested, facts, false),
-    labels: labels.all(),
-    coverage: {
-      activeFlows: covered(active.map(({ key }) => key)),
-      triggers: covered(triggers.map(({ component }) => component)),
-      callersOfApex: covered([...callers]),
-    },
+    activeFlows: covered(active.map(({ key }) => key)),
+    triggers: covered(triggers.map(({ component }) => component)),
+    callersOfApex: covered([...callers]),
   };
 }
 
@@ -165,10 +181,12 @@ function listedProcess(
     return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
   });
 
+  const { listed: shown, left } = nearest(chain);
   const steps = new Map<string, Step>();
   /** What each step writes, each field and value once, in the order they were found. */
   const written = new Map<string, Map<string, NonNullable<Step['writes']>[number]>>();
   for (const one of taken) {
+    if (!shown.has(one.piece)) continue;
     const step = stepOf(one, facts, evidence, labels);
     if (step === null) continue;
     // A flow that is called twice has its steps once, and so has a method that many triggers reach.
@@ -183,8 +201,8 @@ function listedProcess(
     steps.set(key, before === undefined ? step : together(before, step, [...writes.values()]));
   }
   const branches = new Map(
-    taken.flatMap(({ act, aside }) =>
-      aside
+    taken.flatMap(({ act, piece, aside }) =>
+      aside || !shown.has(piece)
         ? []
         : act.rules.map((rule) => {
             const branch = { key: act.key, when: conditionText(rule.condition), at: evidence.at([act.place]) };
@@ -208,7 +226,9 @@ function listedProcess(
   });
   const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf);
-  const startsInApex = process.starts.some(({ piece }) => piece.acts.some(({ shared }) => shared > 0));
+  const startsInApex = process.starts.some(
+    ({ kind, piece }) => kind === 'page' || kind === 'component' || piece.acts.some(({ shared }) => shared > 0),
+  );
   const parts = partsOf(process, rowsOf);
   const listed: ListedProcess = {
     key: process.key,
@@ -216,6 +236,7 @@ function listedProcess(
     mainRecord: objects.nameOf(mainRecord),
     starts,
     steps: [...steps.values()],
+    ...(left === 0 ? {} : { stepsLeftOut: left }),
     branches: [...branches.values()],
     outcomes,
     variants: variants.map(({ key, selects, path, from, places }) => {
@@ -224,12 +245,37 @@ function listedProcess(
       return { key, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
     }),
     // What starts in Apex rests on code of which no condition is read, whatever links follow.
-    tier: weakest(...links.map(({ tier }) => tier), startsInApex ? 'probable' : 'confirmed'),
+    // What the chain only comes by does not make it less sure.
+    tier: weakest(
+      ...linksOf(process, rowsOf, false).map(({ tier }) => tier),
+      startsInApex ? 'probable' : 'confirmed',
+      process.tier,
+    ),
     evidence: evidence.places,
     links,
     unknowns: unknownsOf(parts, facts),
   };
   return { process: listed, parts };
+}
+
+/**
+ * The automation whose steps a process lists: what it starts from as a whole, and then what its chain comes to, the
+ * nearest first, up to the first that would make more than `MOST_STEPS`. `left` counts the steps of the others.
+ */
+function nearest({ visits }: Process['chain']): { readonly listed: ReadonlySet<Piece>; readonly left: number } {
+  const listed = new Set<Piece>();
+  const names = new Set<string>();
+  const others = new Set<string>();
+  let isFull = false;
+  for (const { piece, depth, acts } of visits) {
+    const own = [...acts.values()].flatMap(({ act: { kind, key } }) =>
+      kind === 'decision' || kind === 'lookup' ? [] : [`${key} ${kind}`],
+    );
+    if (depth > 0) isFull ||= new Set([...names, ...own]).size > MOST_STEPS;
+    if (depth === 0 || !isFull) listed.add(piece);
+    for (const one of own) (depth === 0 || !isFull ? names : others).add(one);
+  }
+  return { listed, left: [...others].filter((one) => !names.has(one)).length };
 }
 
 function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFacts): string {
@@ -242,8 +288,9 @@ function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFact
   return `${object}: ${label ?? name}`;
 }
 
-function whoOf(kind: Start['kind'], piece: Piece, { people }: ProjectFacts): Start['who'] {
+export function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
   if (kind === 'schedule') return {};
+  if (kind === 'page' || kind === 'component') return apex.screens.get(piece.key)?.who ?? {};
   if (kind === 'screen-flow' || piece.object === null) return whoCan(people, piece.key);
   const events = piece.listener?.events ?? ['update'];
   const allows = events.flatMap((event) =>
@@ -264,7 +311,12 @@ function writesOf(object: ComponentKey, fields: readonly FieldWrite[], facts: Pr
   });
 }
 
-function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evidence, labels: Labels): Step | null {
+export function stepOf(
+  { act, tier, aside }: Taken,
+  facts: ProjectFacts,
+  evidence: Evidence,
+  labels: Labels,
+): Step | null {
   const { kind, key, label, place, step, effect, approvers, users } = act;
   if (kind === 'decision' || kind === 'lookup') return null;
   for (const one of approvers) labels.approver(one);
@@ -296,7 +348,7 @@ function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evid
 }
 
 /** One step that stands in a chain twice, as that of a flow with two callers. `writes` is what both write. */
-function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
+export function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
   return {
     ...one,
     ...(writes.length === 0 ? {} : { writes }),
@@ -304,11 +356,15 @@ function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): 
   };
 }
 
-function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
+/** The links of a process, counted by kind and tier: all of them, or only those that bring something about. */
+export function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[], withAside = true): Links {
+  const isMeant = ({ aside }: { readonly aside: boolean }): boolean => withAside || !aside;
   const all: { kind: Links[number]['kind']; tier: ConfidenceTier }[] = [
-    ...chain.links,
-    ...chain.visits.flatMap(({ piece }) =>
-      piece.calls.map(({ tier, kind }) => ({ kind: kind ?? ('flow-to-flow' as const), tier })),
+    ...chain.links.filter(isMeant),
+    ...chain.visits.flatMap(({ piece, acts }) =>
+      withAside || [...acts.values()].some(isMeant)
+        ? piece.calls.map(({ tier, kind }) => ({ kind: kind ?? ('flow-to-flow' as const), tier }))
+        : [],
     ),
     ...rowsOf.map(() => ({ kind: 'configuration-rows' as const, tier: 'confirmed' as const })),
   ];
@@ -325,7 +381,7 @@ function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
  * The components whose files a process rests on: every flow that runs with it, what its acts stand in, each flow that a
  * step names and that could not be followed, and each object whose rows it looks up.
  */
-function partsOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Set<string> {
+export function partsOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Set<string> {
   const whole = (key: string): string => key.split('#')[0] ?? '';
   return new Set<string>([
     ...chain.visits.flatMap(({ piece, acts }) => [
@@ -347,5 +403,5 @@ const countsOf = (unknowns: ProjectFacts['unknowns']): ListedProcess['unknowns']
   });
 
 /** What was not read of the files that some parts are in, or of all the others. */
-const unknownsOf = (parts: ReadonlySet<string>, { unknowns }: ProjectFacts, inside = true) =>
+export const unknownsOf = (parts: ReadonlySet<string>, { unknowns }: ProjectFacts, inside = true) =>
   countsOf(unknowns.filter(({ place }) => parts.has(place.component.split('#')[0] ?? '') === inside));

@@ -84,6 +84,13 @@ describe('a flow with every element of the library', () => {
       [
         "Flow.collectionFilterCriteria",
         "Flow.dataLookups",
+        "Flow.dynamicChoiceSets.collectionReference",
+        "Flow.dynamicChoiceSets.filters",
+        "Flow.dynamicChoiceSets.limit",
+        "Flow.dynamicChoiceSets.object",
+        "Flow.dynamicChoiceSets.outputAssignments",
+        "Flow.dynamicChoiceSets.picklistField",
+        "Flow.dynamicChoiceSets.sortField",
         "Flow.exitRules",
         "Flow.experiments",
         "Flow.stages",
@@ -126,8 +133,10 @@ describe('a flow with every element of the library', () => {
         "collectionProcessors.conditionLogic",
         "collectionProcessors.conditions",
         "collectionProcessors.formula",
+        "collectionProcessors.limit",
         "collectionProcessors.mapItems",
         "collectionProcessors.outputSObjectType",
+        "collectionProcessors.sortOptions",
         "decisions.attributes",
         "decisions.rules.attributes",
         "decisions.rules.conditions.aggregationField",
@@ -159,10 +168,16 @@ describe('a flow with every element of the library', () => {
         "orchestratedStages.stageSteps.exitConditionLogic",
         "orchestratedStages.stageSteps.exitConditions",
         "orchestratedStages.stageSteps.outputConfigParams",
+        "orchestratedStages.stageSteps.outputParameters",
         "orchestratedStages.stageSteps.requiresMultiMemberApproval",
+        "orchestratedStages.stageSteps.shouldLock",
+        "orchestratedStages.stageSteps.stepSubtype:SortCollectionProcessor",
         "recordCreates.operationMultMatchingRecords",
         "recordCreates.operationOneMatchingRecord",
         "recordCreates.operationZeroMatchingRecords",
+        "recordCreates.upsertExternalIdField",
+        "recordCreates.upsertStandardIdField",
+        "recordLookups.limit",
         "recordLookups.relatedRecords",
         "screens.actions",
         "screens.fields.attributes",
@@ -186,20 +201,39 @@ describe('a flow with every element of the library', () => {
   });
 
   it('leaves nothing aside that the library does not know', () => {
-    const types: Readonly<Record<string, string>> = {
-      Flow: 'Flow',
-      element: 'FlowNode',
-      screens: 'FlowScreen',
-      fields: 'FlowScreenField',
-      waitEvents: 'FlowWaitEvent',
-    };
-    for (const [group, names] of Object.entries(LEFT_ASIDE)) {
-      const known = elementsOf(types[group] ?? '').map(({ name }) => name);
+    for (const [type, names] of Object.entries(LEFT_ASIDE)) {
+      const known = elementsOf(type).map(({ name }) => name);
       expect(
         names.filter((name) => !known.includes(name)),
-        group,
+        type,
       ).toEqual([]);
     }
+    // Whatever is put aside goes through the table: only `leave` puts anything aside.
+    const source = readFileSync(join(import.meta.dirname, '../src/facts/flow-file.ts'), 'utf8');
+    expect(source.match(/\baside\(/g)).toHaveLength(1);
+  });
+
+  it('counts what a choice set reads, and which rows of a list a step keeps', () => {
+    const counted = (one: Record<string, Made>): string[] =>
+      each(readFlowFile(documentOf(xml('Flow', one)), buildKey({ type: 'Flow', fullName: 'Made' }), 'Made').notRead);
+    const choices = { name: 'Made', dataType: 'String', displayField: 'Name', object: 'Waiver__c' };
+    const filters = { field: 'Name', operator: 'EqualTo', value: { stringValue: 'Any' } };
+    expect(counted({ dynamicChoiceSets: choices })).toEqual(['Flow.dynamicChoiceSets.object']);
+    expect(
+      counted({ dynamicChoiceSets: { ...choices, filterLogic: 'and', filters, limit: 1, sortField: 'Name' } }),
+    ).toEqual(['filters', 'limit', 'object', 'sortField'].map((name) => `Flow.dynamicChoiceSets.${name}`));
+    const sorted = { name: 'Made', collectionReference: 'rows', limit: 1, sortOptions: { sortOrder: 'Asc' } };
+    expect(counted({ collectionProcessors: sorted })).toEqual([
+      'collectionProcessors.limit',
+      'collectionProcessors.sortOptions',
+    ]);
+    const stage = (more: Record<string, Made>): string[] =>
+      counted({ orchestratedStages: { name: 'Made', stageSteps: { name: 'Any', shouldLock: false, ...more } } });
+    expect(stage({ stepSubtype: 'InteractiveStep' })).toEqual([]);
+    expect(stage({ stepSubtype: 'ApprovalStep', shouldLock: true })).toEqual([
+      'orchestratedStages.stageSteps.shouldLock',
+      'orchestratedStages.stageSteps.stepSubtype:ApprovalStep',
+    ]);
   });
 
   it('has a reader for each kind of element and resource, or counts the kind as a whole', () => {

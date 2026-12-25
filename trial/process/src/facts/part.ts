@@ -5,6 +5,8 @@
  * of an element on the canvas. Whatever is left then is something the trial does not read. It is counted with its name
  * and its line, so that a new kind of element, or an old one nobody thought of, is never passed over in silence.
  *
+ * Every text of a file of metadata comes through here, and each address in it is left out (`withoutAddresses`).
+ *
  * The engine has a class of the same kind for its views (`Facts` in `engines/view.ts`). It is not used here, because it
  * masks a value whose field has the name of a secret, and the trial compares values.
  */
@@ -15,12 +17,16 @@ import {
   type XmlDocument,
   type XmlElement,
 } from '../../../../packages/engine/src/extraction/xml.ts';
+import { withoutAddresses } from './values.ts';
 
 /** Something a file holds that is not read: its name, with that of the element it stands in, and its line. */
 export interface NotRead {
   readonly what: string;
   readonly line: number;
 }
+
+/** The text of an element as the facts keep it. */
+const kept = (element: XmlElement): string | null => withoutAddresses(textOf(element));
 
 const saysNothing = (element: XmlElement): boolean => element.children.length === 0 && textOf(element) === null;
 
@@ -54,13 +60,13 @@ export class Part {
     // Two of what stands once, or a group where a text is expected, is not what the reader knows. It stays to be counted.
     if (one === undefined || second !== undefined || one.children.length > 0) return null;
     this.#left.delete(one);
-    return textOf(one);
+    return kept(one);
   }
 
   /** The text of the one element of a name with its white space, for a text a user reads. */
   written(name: string): string | null {
     const text = this.text(name);
-    return text === null ? null : (childrenOf(this.element, name)[0]?.text?.value ?? text);
+    return text === null ? null : withoutAddresses(childrenOf(this.element, name)[0]?.text?.value ?? text);
   }
 
   /** `true` or `false` as the file says it, and `null` where it says neither. */
@@ -79,7 +85,7 @@ export class Part {
     return childrenOf(this.element, name).flatMap((one) => {
       if (one.children.length > 0) return [];
       this.#left.delete(one);
-      return textOf(one) ?? [];
+      return kept(one) ?? [];
     });
   }
 

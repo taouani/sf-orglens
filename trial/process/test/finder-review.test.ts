@@ -8,8 +8,11 @@ import {
   approval,
   decide,
   fieldUpdate,
+  filter,
   flow,
+  flowOf,
   flowOn,
+  given,
   input,
   keysOf,
   madeReport,
@@ -17,6 +20,7 @@ import {
   objectFiles,
   screenFlow,
   setTo,
+  startingAt,
   step,
   stepsOf,
   to,
@@ -105,6 +109,61 @@ describe('the main record of a start that creates several records', () => {
       'Create_First',
     );
     expect(await mainOf({ ...look, ...line }, made)).toBe('Waiver_Look__c');
+  });
+
+  it('is the record that a subflow creates and gives back, where a detail is given its id', async () => {
+    const created = {
+      [flow('Lodge_The_Waiver')]: flowOf('Lodge the waiver', 'Make_It', {
+        recordCreates: step('Make_It', null, {
+          object: 'Waiver_Look__c',
+          inputAssignments: setTo('Name', 'A name'),
+          assignRecordIdToReference: 'newId',
+        }),
+        variables: { name: 'newId', dataType: 'String', isCollection: false, isInput: false, isOutput: true },
+      }),
+    };
+    /** The id is written by the name of the step, or by that of the variable that gets it. */
+    const withId = (value: string, fills: Parts): string =>
+      asking(
+        {
+          subflows: step('Go_On', 'Create_Parts', { flowName: 'Lodge_The_Waiver', ...fills }),
+          recordCreates: step('Create_Parts', null, {
+            object: 'Waiver_Line__c',
+            inputAssignments: setTo('Waiver_Look__c', value),
+          }),
+          variables: { name: 'lookId', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+        },
+        'Go_On',
+      );
+    const files = { ...look, ...line, ...created };
+    expect(await mainOf(files, withId('@Go_On.newId', {}))).toBe('Waiver_Look__c');
+    const fills = { outputAssignments: { assignToReference: 'lookId', name: 'newId' } };
+    expect(await mainOf(files, withId('@lookId', fills))).toBe('Waiver_Look__c');
+  });
+
+  it('is the record whose id a subflow is handed for the detail it creates', async () => {
+    const lineIn = {
+      [flow('Lodge_The_Waiver')]: flowOf('Lodge the waiver', 'Make_It', {
+        recordCreates: step('Make_It', null, {
+          object: 'Waiver_Line__c',
+          inputAssignments: setTo('Waiver_Look__c', '@lookId'),
+        }),
+        variables: given('lookId'),
+      }),
+    };
+    const made = asking(
+      {
+        recordCreates: step('Create_First', 'Go_On', {
+          object: 'Waiver_Look__c',
+          inputAssignments: setTo('Name', 'A name'),
+          assignRecordIdToReference: 'firstId',
+        }),
+        subflows: step('Go_On', null, { flowName: 'Lodge_The_Waiver', inputAssignments: input('lookId', '@firstId') }),
+        variables: { name: 'firstId', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+      },
+      'Create_First',
+    );
+    expect(await mainOf({ ...look, ...line, ...lineIn }, made)).toBe('Waiver_Look__c');
   });
 });
 
@@ -540,5 +599,157 @@ describe('a field that is set while a record is created', () => {
       ['update', 'Flow:waiver_before_save#element:lodge_it'],
       ['update', 'WorkflowFieldUpdate:waiver__c.look_at_it'],
     ]);
+  });
+});
+
+describe('what a chain comes to by the way', () => {
+  /** A flow that sends a mail about a waiver with this value in a field. */
+  const tells = (field: string, value: string): string =>
+    flowOn(
+      'Waiver__c',
+      { filters: filter(field, value), connector: to('Tell_It') },
+      {
+        actionCalls: step('Tell_It', null, {
+          actionName: 'emailSimple',
+          actionType: 'emailSimple',
+          inputParameters: input('emailBody', 'Hello'),
+        }),
+      },
+    );
+  const names = step('Name_It', null, {
+    inputReference: '$Record',
+    inputAssignments: setTo('Name', 'A name'),
+  });
+  /** A screen flow that sets the stage of a waiver, and a flow that writes on every waiver which is changed. */
+  const withdraws = (first: Parts): Record<string, string> => ({
+    ...WAIVER,
+    [flow('Waiver_Drop')]: asking(first, 'Drop_It'),
+    [flow('Waiver_Tidy')]: flowOn('Waiver__c', { connector: to('Name_It') }, { recordUpdates: names }),
+    [flow('Tell_Lodged')]: tells('Waiver_Stage__c', 'Lodged'),
+    [flow('Tell_Goodwill')]: tells('Waiver_Kind__c', 'Goodwill'),
+  });
+  const setsStage = (next: string | null, value = 'Withdrawn') =>
+    step('Drop_It', next, {
+      object: 'Waiver__c',
+      filters: filter('Id', 'an id'),
+      inputAssignments: setTo('Waiver_Stage__c', value),
+    });
+
+  const BOTH = ['send tell_goodwill.tell_it', 'send tell_lodged.tell_it'];
+  const NAMED = {
+    object: 'Waiver__c',
+    filters: filter('Id', 'an id'),
+    inputAssignments: setTo('Name', 'Another name'),
+  };
+
+  it('is a step that does not make the process less sure', async () => {
+    const report = await madeReport(withdraws({ recordUpdates: setsStage(null) }));
+    const process = startingAt(report, 'waiver_drop');
+    expect(stepsOf(process)).toEqual([
+      'screen waiver_drop.say_more',
+      'update waiver_drop.drop_it',
+      'send tell_goodwill.tell_it',
+      'update waiver_tidy.name_it',
+    ]);
+    expect(process.steps.map(({ tier }) => tier)).toEqual(['confirmed', 'confirmed', 'probable', 'confirmed']);
+    expect(process.tier).toBe('confirmed');
+  });
+
+  it('is none where the chain has just set the field it asks for to something else', async () => {
+    const told = async (first: Parts): Promise<string[]> =>
+      stepsOf(startingAt(await madeReport(withdraws(first)), 'waiver_drop')).filter((one) => one.startsWith('send'));
+    // Set two links before the change that says nothing of the stage.
+    expect(await told({ recordUpdates: setsStage(null) })).toEqual(['send tell_goodwill.tell_it']);
+    // Nothing says what the stage is where the first link does not set it.
+    expect(await told({ recordUpdates: step('Drop_It', null, NAMED) })).toEqual(BOTH);
+
+    // The same where one flow writes to one record twice, but not where only one of two ways sets the stage.
+    const found = step('Find_It', 'Look_At_It', {
+      object: 'Waiver__c',
+      filters: filter('Name', 'A name'),
+      getFirstRecordOnly: true,
+      storeOutputAutomatically: true,
+    });
+    const change = (name: string, next: string | null, field: string, value: string) =>
+      step(name, next, { inputReference: 'Find_It', inputAssignments: setTo(field, value) });
+    const twice = (otherwise: string): Parts => ({
+      actionCalls: step('Drop_It', 'Find_It', { actionName: 'refresh', actionType: 'refresh' }),
+      recordLookups: found,
+      decisions: decide('Look_At_It', [['Say_More', 'Yes', 'Withdraw_It']], otherwise),
+      recordUpdates: [
+        change('Withdraw_It', 'Note_It', 'Waiver_Stage__c', 'Withdrawn'),
+        change('Note_It', null, 'Step_Answer__c', 'A note'),
+      ],
+    });
+    expect(await told(twice('Withdraw_It'))).toEqual(['send tell_goodwill.tell_it']);
+    // Nor is it where several ways leave more than four values, though none of them is the one asked for.
+    const stages = ['Under_Assessment', 'Upheld', 'Turned_Down', 'Waived', 'Withdrawn'];
+    const several = (values: readonly string[]): Parts => ({
+      actionCalls: step('Drop_It', 'Look_At_It', { actionName: 'refresh', actionType: 'refresh' }),
+      decisions: decide(
+        'Look_At_It',
+        values.map((value) => ['Say_More', value, `Set_${value}`]),
+        null,
+      ),
+      recordUpdates: values.map((value) => ({ ...setsStage(null, value), name: `Set_${value}` })),
+    });
+    expect(await told(several(stages.slice(0, 4)))).toEqual(['send tell_goodwill.tell_it']);
+    expect(await told(several(stages))).toEqual(BOTH);
+    expect(await told(twice('Note_It'))).toEqual(BOTH);
+  });
+});
+
+describe('a flow that nothing in the snapshot starts', () => {
+  const lodges = step('Lodge_It', null, {
+    object: 'Waiver__c',
+    inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+  });
+  /** A flow without a trigger and without screens. */
+  const quiet = (parts: Parts, first: string, processType = 'AutoLaunchedFlow'): string =>
+    xml('Flow', { label: 'Made for a test', processType, status: 'Active', start: { connector: to(first) }, ...parts });
+  /** An orchestration with one stage, whose steps run these flows. */
+  const rounds = (kind: string, names: readonly string[]): string =>
+    quiet(
+      {
+        orchestratedStages: step('First_Round', null, {
+          stageSteps: names.map((name) => ({ name: `Run_${name}`, label: name, actionName: name, actionType: kind })),
+        }),
+      },
+      'First_Round',
+      'Orchestrator',
+    );
+
+  it('is listed apart, with the flows that only it calls', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Sweep')]: quiet({ subflows: step('Hand_On', null, { flowName: 'Waiver_Handling' }) }, 'Hand_On'),
+      [flow('Waiver_Handling')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Waiver_Note')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Ask_For_A_Waiver')]: asking({ subflows: step('Hand_On', null, { flowName: 'Waiver_Note' }) }, 'Hand_On'),
+    });
+    expect(report.notStarted?.map(nameOf)).toEqual(['waiver_handling', 'waiver_sweep']);
+    expect(report.processes.flatMap(({ starts }) => starts.map(nameOf))).toEqual(['ask_for_a_waiver']);
+  });
+
+  it('is the start of the screen flows that its steps show, where it is an orchestration', async () => {
+    const files = {
+      ...WAIVER,
+      [flow('Waiver_Round')]: rounds('stepInteractive', ['Waiver_Details', 'Waiver_Checks']),
+      [flow('Waiver_Details')]: asking({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Waiver_Checks')]: asking({ recordCreates: lodges }, 'Lodge_It'),
+    };
+    const report = await madeReport(files);
+    expect(report.processes.map(({ starts }) => starts.map(({ kind, component }) => [kind, component]))).toEqual([
+      [['screen-flow', 'Flow:waiver_round']],
+    ]);
+    expect(report.processes[0]?.steps.filter(({ kind }) => kind === 'screen')).toHaveLength(2);
+    expect(report.notStarted).toEqual([]);
+    // One of which no step shows a screen is started by nobody.
+    const unseen = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Round')]: rounds('stepBackground', ['Waiver_Handling']),
+      [flow('Waiver_Handling')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+    });
+    expect([unseen.processes, unseen.notStarted?.map(nameOf)]).toEqual([[], ['waiver_handling', 'waiver_round']]);
   });
 });

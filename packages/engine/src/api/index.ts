@@ -83,6 +83,7 @@ export type {
 export { GRANTED_TYPES } from '../engines/access.ts';
 export type { AccessGrantChange, AccessGroupChange, AccessHolderChange } from '../engines/access-changes.ts';
 export type { ShownComponent, ShowQuery, ShowReport } from './show.ts';
+export type { ListQuery, ListReport } from './list.ts';
 export type {
   NotShown,
   NotShownReason,

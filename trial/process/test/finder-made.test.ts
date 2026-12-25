@@ -815,3 +815,54 @@ describe('scheduled flows', () => {
     expect(report.housekeeping.map(nameOf)).toEqual(['waiver_sweep']);
   });
 });
+
+describe('a chain that is too long to be read', () => {
+  /** A flow that a new waiver sets off and that creates so many notes, one after another. */
+  const notes = (count: number): string =>
+    flowOn(
+      'Waiver__c',
+      { recordTriggerType: 'Create', connector: to('Note_1') },
+      {
+        recordCreates: Array.from({ length: count }, (_, index) =>
+          step(`Note_${String(index + 1)}`, index + 1 === count ? null : `Note_${String(index + 2)}`, {
+            object: 'Waiver_Note__c',
+            inputAssignments: setTo('Step_Answer__c', 'noted'),
+          }),
+        ),
+      },
+    );
+  it('lists the nearest hundred steps, counts the others, and still comes to every outcome', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      ...objectFiles('Waiver_Note__c', { Step_Answer__c: { type: 'Text', length: 80 } }),
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Lodge_The_Waiver', {
+        screens: step('Waiver_Details', null, {}),
+        recordCreates: step('Lodge_The_Waiver', null, {
+          object: 'Waiver__c',
+          inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+        }),
+      }),
+      [flow('Waiver_Has_Arrived')]: notes(60),
+      [flow('Waiver_Moves_On')]: notes(60),
+      [flow('Waiver_Round')]: flowOn(
+        'Waiver__c',
+        { filters: onStage('Lodged'), connector: to('Uphold_It') },
+        {
+          recordUpdates: step('Uphold_It', null, {
+            inputReference: '$Record',
+            inputAssignments: setTo('Waiver_Stage__c', 'Upheld'),
+          }),
+        },
+      ),
+    });
+    const asked = startingAt(report, 'Ask_For_A_Waiver');
+    // The start and the first flow behind it. From the first that does not fit on, everything is counted.
+    expect(new Set(stepsOf(asked).map((one) => one.replace(/_\d+$/, '')))).toEqual(
+      new Set(['create ask_for_a_waiver.lodge_the_waiver', 'create waiver_has_arrived.note']),
+    );
+    expect([asked.steps.length, asked.stepsLeftOut]).toEqual([61, 61]);
+    expect(valuesOf(asked)).toEqual(['Upheld']);
+    expect(report.coverage?.activeFlows).toEqual({ listed: 4, of: 4 });
+  }, 120_000);
+});
