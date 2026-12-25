@@ -103,12 +103,23 @@ name: Live org
 #           objects and fields leaves the run as the artifact
 #           "standard-model", kept for 7 days, and the log prints its
 #           SHA-256 and its counts. The test org plays no part.
+#   process app
+#           fetches the reference app of the trial of process discovery as
+#           data from the branch it waits on, prints the commit, and logs in
+#           to the Dev Hub. It creates a scratch org from the Dev Hub with
+#           the definition trial/process/scratch-def.json, deploys the app
+#           to it without running an Apex test and without a record, takes a
+#           snapshot of it with the engine, in a folder that is deleted when
+#           the step ends, says whether that is complete, and deletes the
+#           scratch org (decision records 0245 and 0246). Where Salesforce
+#           refuses the app, it prints each problem. No code of that branch
+#           runs. The test org plays no part.
 #
 # The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
-# codebases, standard, and the codebases are fetched before any login. A step that fails ends the run, but for the
-# login to the Dev Hub, the steps of the codebases and the step "standard", which need neither the test org nor each
-# other: they run also where the login to the test org failed, and the second codebase is cross-checked also where the
-# first failed.
+# codebases, standard, process app, and the codebases and the app are fetched before any login. A step that fails ends
+# the run, but for the login to the Dev Hub, the steps of the codebases, the step "standard" and the step "process app",
+# which need neither the test org nor each other: they run also where the login to the test org failed, and the second
+# codebase is cross-checked also where the first failed.
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
@@ -125,7 +136,11 @@ name: Live org
 # no message that orglens, a Salesforce library or Salesforce wrote, unless
 # the whole text has a form the step lists
 # (packages/engine/test/live/public-log.ts). Of a message in another form,
-# a step shows only the words of a short list of everyday words. The tools
+# a step shows only the words of a short list of everyday words. The step
+# "process app" names the components and files of the app, which is invented
+# and public, and of what Salesforce says of its deploy it masks each word
+# that is neither of that list nor of the metadata of Salesforce nor of the
+# files of the app (decision record 0246). The tools
 # do their work in a process without output, which can only send such lines
 # to the step (own-output.ts). The files of the org are not kept and not
 # uploaded. The one file a run keeps is the model of the step "standard":
@@ -165,6 +180,7 @@ on:
           - deploy, read, access, dates and validate
           - codebases
           - standard
+          - process app
   schedule:
     # Mondays at 05:17 UTC.
     - cron: '17 5 * * 1'
@@ -206,6 +222,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases')
         timeout-minutes: 10
         run: node scripts/fetch-corpora.mjs apex-recipes nebula-logger
+      # The reference app of the step "process app", from the branch it waits on until its trial has ended. It is written
+      # as data into the temporary folder of the runner, outside the checkout, and no code of that branch runs: the tool
+      # that reads it is the one of this commit. The step gets no secret and prints the commit it took.
+      - name: Fetch the reference app of the process trial
+        id: process-app
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app')
+        timeout-minutes: 10
+        run: node scripts/fetch-process-app.mjs "$RUNNER_TEMP/process-app"
       # Only the steps from here on get the secrets. The test org is the source "test-org", which gives the
       # variables their names.
       - name: Log in
@@ -218,15 +242,16 @@ jobs:
           # The Salesforce library keeps its own encryption key in a file, not in a keychain that a runner may lack.
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node scripts/live-org-login.mjs
-      # The Dev Hub has secrets of its own, and only this step, the two steps of the codebases and the step "standard"
-      # get them (decision records 0181, 0182 and 0186). The weekly run logs in to it too, for the reasons it logs in to
-      # the test org, also where that login failed. The steps after it but those of the codebases and "standard" still
-      # run only where every step before them succeeded.
+      # The Dev Hub has secrets of its own, and only this step, the two steps of the codebases, the step "standard" and
+      # the step "process app" get them (decision records 0181, 0182, 0186 and 0246). The weekly run logs in to it too,
+      # for the reasons it logs in to the test org, also where that login failed. The steps after it but those of the
+      # codebases, "standard" and "process app" still run only where every step before them succeeded.
       - name: Log in to the Dev Hub
         id: dev-hub
         if: >-
           ${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') ||
-          contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard')) }}
+          contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard') ||
+          contains(inputs.steps, 'process app')) }}
         timeout-minutes: 10
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
@@ -342,8 +367,8 @@ jobs:
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/validate-changes.ts
       # Each codebase goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
-      # (decision records 0147 and 0182). Only these steps, the step "standard" and the login to the Dev Hub get its
-      # secrets. The tool
+      # (decision records 0147 and 0182). Only these steps, the steps "standard" and "process app" and the login to the
+      # Dev Hub get its secrets. The tool
       # waits 20 minutes at most for the org, 20 for the deploy and 30 for the snapshot, and then deletes the org, so
       # that it ends before its limit of 90 minutes. A scratch org that a cancelled run leaves behind ends after a day.
       # The two steps need the codebases and the Dev Hub, not the test org, and the second runs also where the first
@@ -400,3 +425,19 @@ jobs:
           path: ${{ runner.temp }}/standard-model/model.json
           retention-days: 7
           if-no-files-found: error
+      # The reference app goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
+      # (decision records 0245 and 0246). The tool waits as long as that of the codebases and has the same limit. It
+      # reads the folder of the app in what the step above fetched, and nothing else of it. The step needs that folder
+      # and the Dev Hub, not the test org.
+      - name: Deploy the reference app of the process trial to a scratch org
+        if: >-
+          ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app') &&
+          steps.process-app.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
+        timeout-minutes: 90
+        env:
+          ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
+          ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
+          ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
+          ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app/reference-sfdx"
