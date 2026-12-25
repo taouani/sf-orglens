@@ -59,7 +59,7 @@ These rules come from the maintainer and apply to every phase.
   trial, the ids of the processes of the answer key, and the components of the app at which a process starts that the
   scratch org and Git show otherwise. A component that is not of the app is counted and never named, and of an error of
   a finder only its name, where it is of a short list, and its place in this repository are shown (decision record
-  0248). A step makes each line safe for the runner before it prints it, so that no name in it begins a command of the
+  0249). A step makes each line safe for the runner before it prints it, so that no name in it begins a command of the
   runner (`safeLine`). They hold no name of another component of the org, only how such a name is built.
   They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step
   lists. Of a message in another form, but for what Salesforce says of the deploy of that app, only the words of a short
@@ -107,7 +107,7 @@ These rules come from the maintainer and apply to every phase.
   of the trial, as this repository holds them, on that snapshot and then on the app as Git holds it, each in a process
   that gets no variable of a login. Of what was fetched it reads the app, its manifest, its key and its rows of
   configuration, as data, nothing behind a link that leads elsewhere and no key of another project
-  (`packages/engine/test/live/process-runs.ts`, decision record 0248).
+  (`packages/engine/test/live/process-runs.ts`, decision record 0249).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -514,7 +514,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
   analysis keeps from its file of metadata, and how the statement runs. For a flow it says what its file says
   of who runs it (`flow`: `restricted`, `status` and `trigger`, read when the question is asked), and where a user starts
-  it and it is not known to be restricted, it names the profiles and the sets that hold `RunFlow` (decision record 0247).
+  it and it is not known to be restricted, it names the profiles and the sets that hold `RunFlow` or `ManageInteraction`,
+  "Manage Flow" in Setup (decision records 0247 and 0248).
   It is not complete where the snapshot does not tell whether such a flow is restricted. No user is named. What it does not cover is told
   as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
   `orglens compare --access`, and always the changes of `impact --base --head`, hold the access of two snapshots against

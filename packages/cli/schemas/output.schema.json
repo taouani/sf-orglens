@@ -1662,7 +1662,7 @@
           "uniqueItems": true
         },
         "flow": {
-          "description": "For a flow: what its file says of who runs it. Null for a component of another type. Where `trigger` is null and `restricted` is not true, the user permission `RunFlow` lets a user run the flow without a grant once it is active.",
+          "description": "For a flow: what its file says of who runs it. Null for a component of another type. Where `trigger` is null and `restricted` is not true, the user permissions `RunFlow` and `ManageInteraction` each let a user run the flow without a grant once it is active.",
           "type": ["object", "null"],
           "required": ["restricted", "status", "trigger"],
           "additionalProperties": false,
@@ -1702,7 +1702,7 @@
           "additionalProperties": false,
           "properties": {
             "user": {
-              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`, or for a flow `RunFlow`.",
+              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`, or for a flow `RunFlow` and `ManageInteraction`.",
               "type": "array",
               "items": {
                 "type": "string"

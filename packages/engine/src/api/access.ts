@@ -66,7 +66,8 @@ export interface AccessReport {
   readonly sameName: readonly ComponentKey[];
   /**
    * For a flow: what its file says of who runs it. Where the flow is active, does not restrict who runs it and is not
-   * started by Salesforce, the user permission `RunFlow` lets a user run it without a grant (decision record 0247).
+   * started by Salesforce, the user permissions `RunFlow` and `ManageInteraction` each let a user run it without a grant
+   * (decision records 0247 and 0248).
    * `null` for a component of another type.
    */
   readonly flow: FlowRun | null;

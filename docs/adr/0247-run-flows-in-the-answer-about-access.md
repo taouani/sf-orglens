@@ -7,6 +7,9 @@
   it, which the maintainer can strike)
 - Changes: [0131](0131-the-answer-about-access.md), in two points: the user permission `RunFlow` is looked for on a
   flow, and the answer about a flow says what its file says of who runs it
+- Changed by: [0248](0248-manage-flow-lets-a-user-run-a-flow-too.md), in points 2 and 3: the user permission
+  `ManageInteraction`, "Manage Flow" in Setup, is looked for beside `RunFlow`, and the last point of what is not known is
+  answered
 
 ## Context
 

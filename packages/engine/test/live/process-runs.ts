@@ -1,6 +1,6 @@
 /**
  * The second part of the step "process app" of the live-org workflow (`deploy-process-app.ts`, decision records 0245 and
- * 0248): the finders and the scorer of the trial of process discovery, as this commit holds them, on the reference app
+ * 0249): the finders and the scorer of the trial of process discovery, as this commit holds them, on the reference app
  * as its scratch org handed it out and as its repository holds it, and how the two reports differ.
  *
  * What is read of the folder that a step before this one fetched is data: the app, the manifest `MANIFEST`, the key it

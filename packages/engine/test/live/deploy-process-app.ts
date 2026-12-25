@@ -1,7 +1,8 @@
 /**
  * A step of the live-org workflow: deploys the reference app of the trial of process discovery to a scratch org of its
  * own, takes a snapshot of that org with the engine, says whether it is complete, deletes the org, and then runs the
- * finders and the scorer of the trial on that snapshot and on the app as Git holds it (decision records 0245 to 0248).
+ * finders and the scorer of the trial on that snapshot and on the app as Git holds it (decision records 0245, 0246 and
+ * 0249).
  * This file deploys the app, and `process-runs.ts` makes the runs.
  *
  * The app is an invented project that waits on a branch of its own until the trial has ended. A step before this one
