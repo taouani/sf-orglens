@@ -40,20 +40,30 @@ These rules come from the maintainer and apply to every phase.
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
   secrets and are used only by the live-org workflow, which a maintainer starts and which logs in to both once a week by
   itself. A step that logs in to one gets the secrets of that one only, and a step that creates a scratch org those of
-  the Dev Hub. The log of the workflow is public: a step of it prints sentences of its own. They hold numbers, codes,
-  the kinds and resolutions of references, names of metadata types and of their elements, the names of the user
-  permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, and names of
-  the fixture project, among them the standard fields and objects the mock org of the tests writes into its descriptions
-  of the objects of the project. A step of a public codebase on a scratch org names a component where every word of its
-  name stands in the files and the paths of the codebase (decision record 0182), and the step "standard" the edition and
-  the features of its definition and the objects and fields its tool names as signs of the features (decision record
-  0186). They hold no name of another component of the org, only how such a name is built. They hold no message that
-  OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step lists. Of a message in
-  another form, only the words of a short list of everyday words are shown (`packages/engine/test/live/public-log.ts`
-  has the rule, decision record 0033 the reasons). No file of the org is kept or uploaded, but one: the model of the
-  standard objects that the step "standard" takes from a scratch org made for it, which holds the names and types of the
-  standard objects and fields and nothing else. The first process of the step checks its form before it writes it, and
-  the run keeps it as an artifact for 7 days (decision record 0186).
+  the Dev Hub. The step that fetches the reference app of the trial of process discovery from its branch gets none, and
+  no code of that branch runs (decision record 0246). The log of the workflow is public: a step of it prints sentences
+  of its own. They hold numbers, codes, the kinds and resolutions of references, names of metadata types and of their
+  elements, the names of the user permissions of Salesforce that an entry of a profile, a permission set or a muting
+  permission set names, and names of the fixture project, among them the standard fields and objects the mock org of the
+  tests writes into its descriptions of the objects of the project. A step of a public codebase on a scratch org names a
+  component where every word of its name stands in the files and the paths of the codebase (decision record 0182), and
+  the step "standard" the edition and the features of its definition and the objects and fields its tool names as signs
+  of the features (decision record 0186). The step "process app" names the components and files of the reference app of
+  the trial of process discovery, and shows what Salesforce says of its deploy, and of what component, with every word
+  masked that is neither of the short list of everyday words, nor of the list of the words of the problems of a deploy
+  that the step keeps for itself (`deploy-words.ts`), nor of the metadata of Salesforce, nor of the files of the app.
+  Whatever holds an `@` or `://`, the name of a host with one of ten endings, an address of numbers and an id written in
+  groups are masked by their form, whatever words they are made of. An id of 15 or 18 characters and the name of a host
+  with another ending are masked by their words only, so such a name is shown where every word of it is of a list
+  (decision record 0246). A step makes each line safe for the runner before it prints it, so that no name in it begins a
+  command of the runner (`safeLine`). They hold no name of another component of the org, only how such a name is built.
+  They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step
+  lists. Of a message in another form, but for what Salesforce says of the deploy of that app, only the words of a short
+  list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the
+  reasons). No file of the org is kept or uploaded, but one: the model of the standard objects that the step "standard"
+  takes from a scratch org made for it, which holds the names and types of the standard objects and fields and nothing
+  else. The first process of the step checks its form before it writes it, and the run keeps it as an artifact for 7
+  days (decision record 0186).
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
@@ -81,10 +91,14 @@ These rules come from the maintainer and apply to every phase.
   (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182). One more scratch org is created, for
   the model of the standard objects: with the definition of this repository `fixtures/standard-model/scratch-def.json`,
   by a tool that sends it nothing but the settings of the definition, describes its objects and deletes it, also after a
-  failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186). One invented project may be deployed
-  as well: the reference app of the trial of process discovery (`trial/process/measured/reference-sfdx`), to a scratch
-  org of its own, as it is and with no record, by a step of "Live org" that takes a snapshot of it and deletes the org,
-  also after a failure (`docs/plans/process-trial.md`, decision record 0245). That step is not built yet.
+  failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186). One invented project may be
+  deployed as well: the reference app of the trial of process discovery (`trial/process/measured/reference-sfdx`), to
+  a scratch org of its own, as it is and with no record, by a step of "Live org" that takes a snapshot of it and
+  deletes the org, also after a failure (`docs/plans/process-trial.md`, decision record 0245). The tool takes the app
+  as data from the commit of its branch that the log names, and creates the org with the definition of this repository
+  `trial/process/scratch-def.json`. It sends nothing where a file of a package folder of the app would be left out, and
+  only a deploy that Salesforce refused with a problem of a component counts as a failed one
+  (`packages/engine/test/live/deploy-process-app.ts`, decision record 0246).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -129,6 +143,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   not part of the engine and is not shipped. Its tests run with the others. The maintainer chose
   `web-tree-sitter-sfapex` on 13 November 2026. The engine took both adapters from it (decision record 0083), and
   the trial stays as it was scored.
+- `trial/process` is the trial of process discovery (decision record 0244): code that lists the business processes of a
+  stored snapshot with no language model, held against answer keys. It opens a workspace read-only, imports the modules
+  of the engine by path, is not part of the engine and is not shipped. Its tests run with the others. Its ground is
+  built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. Its finders are
+  not built yet.
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.

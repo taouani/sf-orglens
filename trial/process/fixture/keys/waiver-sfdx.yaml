@@ -1,0 +1,52 @@
+# The answer key of the invented project ../waiver-sfdx, written by hand before any code that scores or finds.
+# The first process is the example of docs/plans/process-trial.md, taken over as it stands there. The documentation both
+# processes name as their source is the description of the project in that plan.
+version: 1
+project: waiver-sfdx
+processes:
+  - id: P1
+    family: approval
+    name: Waiver request
+    source: documentation
+    starts:
+      - who: Billing_Clerk
+        where: Ask_For_A_Waiver
+        kind: screen-flow
+    main_record: Waiver__c
+    roles: [Billing_Clerk, Billing_Lead, Billing_Controller]
+    outcomes:
+      - name: upheld
+        proof: { object: Waiver__c, field: Waiver_Stage__c, value: Upheld }
+      - name: turned down
+        proof: { object: Waiver__c, field: Waiver_Stage__c, value: Turned_Down }
+    variants:
+      count: 4
+      written_out:
+        - id: P1-V1
+          name: goodwill under 100
+          selects: { Waiver_Kind__c: Goodwill, Amount_Band__c: Under_100 }
+          path: [Billing_Lead]
+        - id: P1-V2
+          name: hardship from 100
+          selects: { Waiver_Kind__c: Hardship, Amount_Band__c: From_100 }
+          path: [Billing_Lead, Billing_Controller]
+  - id: P2
+    family: care
+    name: Dispute of a customer
+    source: documentation
+    starts:
+      - who: Billing_Clerk
+        where: Lodge_A_Dispute
+        kind: page
+    main_record: Dispute__c
+    roles: [Billing_Clerk, Invoice_Desk]
+    outcomes:
+      - name: upheld
+        proof: { object: Dispute__c, field: Dispute_Status__c, value: Upheld }
+      - name: dismissed
+        proof: { object: Dispute__c, field: Dispute_Status__c, value: Dismissed }
+    variants:
+      count: 0
+not_processes:
+  - what: Waiver_Sweep
+    why: housekeeping

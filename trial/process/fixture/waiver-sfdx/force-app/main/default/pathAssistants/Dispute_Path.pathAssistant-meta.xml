@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathAssistant xmlns="http://soap.sforce.com/2006/04/metadata">
+    <active>true</active>
+    <entityName>Dispute__c</entityName>
+    <fieldName>Dispute_Status__c</fieldName>
+    <masterLabel>Dispute Path</masterLabel>
+    <pathAssistantSteps>
+        <fieldNames>Dispute_Note__c</fieldNames>
+        <info>Write down what the customer says is wrong, then submit the dispute for approval.</info>
+        <picklistValueName>Lodged</picklistValueName>
+    </pathAssistantSteps>
+    <pathAssistantSteps>
+        <fieldNames>Invoice_Number__c</fieldNames>
+        <info>The invoice desk looks at the invoice.</info>
+        <picklistValueName>Under_Assessment</picklistValueName>
+    </pathAssistantSteps>
+    <recordTypeName>__MASTER__</recordTypeName>
+</PathAssistant>

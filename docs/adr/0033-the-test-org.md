@@ -16,6 +16,7 @@
 - Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which adds the step "codebases": it deploys two public codebases to scratch orgs of their own, which it creates and deletes, and prints names of their components
 - Changed by: [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md), which adds the step "standard": it creates a scratch org of its own, describes its standard objects and deletes it, and keeps one file, the model of the standard objects, as an artifact for 7 days
 - Changed by: [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md), which adds a step that deploys the reference app of the trial of process discovery to a scratch org of its own, in the pull request that builds it
+- Changed by: [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), which builds that step: it prints names of the components of the app, and the text of each problem of its deploy with every word masked that is neither of the list of everyday words nor of the metadata of Salesforce nor of the files of the app
 
 ## Context
 

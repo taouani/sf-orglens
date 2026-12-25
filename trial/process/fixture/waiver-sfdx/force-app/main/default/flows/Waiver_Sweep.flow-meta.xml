@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <decisions>
+        <name>Waiver_Is_Old_Enough</name>
+        <label>Waiver is old enough</label>
+        <locationX>182</locationX>
+        <locationY>242</locationY>
+        <defaultConnectorLabel>Keep it</defaultConnectorLabel>
+        <rules>
+            <name>Is_A_Year_Old</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.CreatedDate</leftValueReference>
+                <operator>LessThan</operator>
+                <rightValue>
+                    <elementReference>A_Year_Ago</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Remove_It</targetReference>
+            </connector>
+            <label>Is a year old</label>
+        </rules>
+    </decisions>
+    <description>Housekeeping. Once a week it deletes the waivers that were turned down and are older than a year.</description>
+    <environments>Default</environments>
+    <formulas>
+        <name>A_Year_Ago</name>
+        <dataType>DateTime</dataType>
+        <expression>{!$Flow.CurrentDateTime} - 365</expression>
+    </formulas>
+    <interviewLabel>Waiver Sweep {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Waiver sweep</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordDeletes>
+        <name>Remove_It</name>
+        <label>Remove it</label>
+        <locationX>50</locationX>
+        <locationY>350</locationY>
+        <inputReference>$Record</inputReference>
+    </recordDeletes>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Waiver_Is_Old_Enough</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Waiver_Stage__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Turned_Down</stringValue>
+            </value>
+        </filters>
+        <object>Waiver__c</object>
+        <schedule>
+            <frequency>Weekly</frequency>
+            <startDate>2026-01-04</startDate>
+            <startTime>02:00:00.000Z</startTime>
+        </schedule>
+        <triggerType>Scheduled</triggerType>
+    </start>
+    <status>Active</status>
+</Flow>

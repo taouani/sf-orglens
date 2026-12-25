@@ -8,6 +8,7 @@
 - Changes: [0147](0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md), in what is deployed to a scratch org:
   one invented project joins the two public codebases; and [0033](0033-the-test-org.md), whose workflow gets one more
   step
+- Changed by: [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), which builds the part of the step that deploys the app and settles what point 6 leaves open: the definition of the scratch org, what the step prints and the requests it makes
 
 ## Context
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>A customer says that an invoice is wrong. The invoice desk answers it.</description>
+    <enableActivities>true</enableActivities>
+    <enableHistory>true</enableHistory>
+    <label>Dispute</label>
+    <nameField>
+        <displayFormat>DSP-{0000}</displayFormat>
+        <label>Dispute Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Disputes</pluralLabel>
+    <sharingModel>ReadWrite</sharingModel>
+</CustomObject>

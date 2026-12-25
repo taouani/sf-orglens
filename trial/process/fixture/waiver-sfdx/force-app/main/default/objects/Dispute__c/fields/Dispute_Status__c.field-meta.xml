@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Dispute_Status__c</fullName>
+    <label>Dispute Status</label>
+    <required>false</required>
+    <trackHistory>true</trackHistory>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Lodged</fullName>
+                <default>true</default>
+                <label>Lodged</label>
+            </value>
+            <value>
+                <fullName>Under_Assessment</fullName>
+                <default>false</default>
+                <label>Under Assessment</label>
+            </value>
+            <value>
+                <fullName>Upheld</fullName>
+                <default>false</default>
+                <label>Upheld</label>
+            </value>
+            <value>
+                <fullName>Dismissed</fullName>
+                <default>false</default>
+                <label>Dismissed</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

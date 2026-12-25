@@ -1,0 +1,6 @@
+Id,Name,Waiver_Rule__c,Step_Order__c,Approver_Role__c
+STEP-1,Lead looks at it,RULE-1,1,Billing_Lead
+STEP-2,Controller looks at it,RULE-2,1,Billing_Controller
+STEP-3,Lead looks at it,RULE-3,1,Billing_Lead
+STEP-5,Controller looks at it after the lead,RULE-4,2,Billing_Controller
+STEP-4,Lead looks at it first,RULE-4,1,Billing_Lead

@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <apiVersion>65.0</apiVersion>
+    <description>A billing clerk asks for a waiver for a customer. The flow lodges it, and Waiver Moves On takes it from there.</description>
+    <dynamicChoiceSets>
+        <name>Kind_Of_Waiver_Choice</name>
+        <dataType>Picklist</dataType>
+        <displayField xsi:nil="true"/>
+        <object xsi:nil="true"/>
+        <picklistField>Waiver_Kind__c</picklistField>
+        <picklistObject>Waiver__c</picklistObject>
+    </dynamicChoiceSets>
+    <environments>Default</environments>
+    <formulas>
+        <name>Amount_Band_Of_Request</name>
+        <dataType>String</dataType>
+        <expression>IF({!Amount_Asked} &lt; 100, &quot;Under_100&quot;, &quot;From_100&quot;)</expression>
+    </formulas>
+    <interviewLabel>Ask For A Waiver {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Ask for a waiver</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>Flow</processType>
+    <recordCreates>
+        <name>Lodge_The_Waiver</name>
+        <label>Lodge the waiver</label>
+        <locationX>176</locationX>
+        <locationY>242</locationY>
+        <connector>
+            <targetReference>Waiver_Has_Arrived</targetReference>
+        </connector>
+        <inputAssignments>
+            <field>Amount_Band__c</field>
+            <value>
+                <elementReference>Amount_Band_Of_Request</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Waiver_Amount__c</field>
+            <value>
+                <elementReference>Amount_Asked</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Waiver_Kind__c</field>
+            <value>
+                <elementReference>Kind_Of_Waiver</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Waiver_Reason__c</field>
+            <value>
+                <elementReference>Reason_Given</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Waiver_Stage__c</field>
+            <value>
+                <stringValue>Lodged</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Waiver__c</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordCreates>
+    <screens>
+        <name>Waiver_Details</name>
+        <label>Waiver details</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Lodge_The_Waiver</targetReference>
+        </connector>
+        <fields>
+            <name>Kind_Of_Waiver</name>
+            <choiceReferences>Kind_Of_Waiver_Choice</choiceReferences>
+            <dataType>String</dataType>
+            <fieldText>Kind of waiver</fieldText>
+            <fieldType>DropdownBox</fieldType>
+            <isRequired>true</isRequired>
+        </fields>
+        <fields>
+            <name>Amount_Asked</name>
+            <dataType>Currency</dataType>
+            <fieldText>Amount to waive</fieldText>
+            <fieldType>InputField</fieldType>
+            <isRequired>true</isRequired>
+            <scale>2</scale>
+        </fields>
+        <fields>
+            <name>Reason_Given</name>
+            <fieldText>Why the customer asks</fieldText>
+            <fieldType>LargeTextArea</fieldType>
+            <isRequired>false</isRequired>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <name>Waiver_Has_Arrived</name>
+        <label>Waiver has arrived</label>
+        <locationX>176</locationX>
+        <locationY>350</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Arrival_Text</name>
+            <fieldText>&lt;p&gt;The waiver is lodged. You are told when it is decided.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Waiver_Details</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+</Flow>
