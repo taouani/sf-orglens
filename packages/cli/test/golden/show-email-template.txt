@@ -1,0 +1,20 @@
+EmailTemplate:billing/invoice_lines_summary (Billing/Invoice_Lines_Summary), in snapshot #1 of "fixture".
+File: force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml:2
+Other file: force-app/main/default/email/Billing/Invoice_Lines_Summary.email
+
+folder         Billing
+name           Invoice Lines Summary
+description    Lists the lines of an invoice with a Visualforce component. Fixture template of the OrgLens tests.
+type           visualforce
+uiType         Aloha
+subject        Lines of invoice {!relatedTo.Name}
+available      yes
+style          none
+encodingKey    UTF-8
+apiVersion     65.0
+recipientType  Contact
+relatedToType  Invoice__c
+
+It has no attachments.
+
+What refers to it is shown by: orglens impact EmailTemplate:Billing/Invoice_Lines_Summary --source fixture --snapshot 1

@@ -1,0 +1,56 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomLabels:customlabels",
+    "type": "CustomLabels",
+    "name": "CustomLabels",
+    "file": "force-app/main/default/labels/CustomLabels.labels-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomLabels:customlabels",
+      "name": "CustomLabels",
+      "file": "force-app/main/default/labels/CustomLabels.labels-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/labels/CustomLabels.labels-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [
+        {
+          "name": "labels",
+          "items": [
+            {
+              "key": "CustomLabel:overdue_notice",
+              "name": "Overdue_Notice",
+              "line": 3,
+              "attributes": {
+                "language": "en_US",
+                "value": "Overdue",
+                "shortDescription": "Overdue Notice",
+                "categories": null,
+                "protected": false
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

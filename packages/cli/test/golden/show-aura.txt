@@ -1,0 +1,28 @@
+AuraDefinitionBundle:invoicepanel (invoicePanel), in snapshot #1 of "fixture".
+File: force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml:2
+Other files: force-app/main/default/aura/invoicePanel/invoicePanel.cmp, force-app/main/default/aura/invoicePanel/invoicePanelController.js, force-app/main/default/aura/invoicePanel/invoicePanelHelper.js
+
+description  An invoice and the recent invoices of its account. Fixture component of the OrgLens tests.
+apiVersion   65.0
+element      aura:component
+controller   InvoiceController
+implements   flexipage:availableForRecordHome, force:hasRecordId
+
+3 attributes:
+AT                  NAME         TYPE
+invoicePanel.cmp:2  invoice      Invoice__c
+invoicePanel.cmp:3  invoices     Invoice__c[]
+invoicePanel.cmp:4  recordError  String
+
+1 handler:
+AT                  NAME  VALUE    ACTION
+invoicePanel.cmp:5  init  {!this}  {!c.init}
+
+4 components in its markup:
+AT                   NAME              TIMES
+invoicePanel.cmp:6   force:recordData  1
+invoicePanel.cmp:7   lightning:card    1
+invoicePanel.cmp:9   c:invoiceBadge    1
+invoicePanel.cmp:10  lightning:button  1
+
+What refers to it is shown by: orglens impact AuraDefinitionBundle:invoicePanel --source fixture --snapshot 1

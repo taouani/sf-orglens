@@ -548,6 +548,17 @@ export function countAnalysisErrors(store: Store, snapshotId: number, except: re
   return Number(row?.['n'] ?? 0);
 }
 
+/** The errors of the analysis of a snapshot in the order they were found, but for those of the codes `except`. */
+export function readAnalysisErrors(store: Store, snapshotId: number, except: readonly string[]): StoredIssue[] {
+  return store
+    .all(
+      `${ISSUE} AND stage = 'analysis' AND severity = 'error' AND code NOT IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      snapshotId,
+      JSON.stringify(except),
+    )
+    .map(issueOf);
+}
+
 /** The issues of a snapshot with one code, in the order they were recorded. */
 export function readIssuesOf(store: Store, snapshotId: number, code: string): StoredIssue[] {
   return store.all(`${ISSUE} AND code = ? ORDER BY id`, snapshotId, code).map(issueOf);

@@ -1,0 +1,7 @@
+Snapshot #1 of "fixture" holds 36 components of the type ApexClass.
+1 has "batch" in its name.
+
+NAME          FILE
+InvoiceBatch  force-app/main/default/classes/InvoiceBatch.cls-meta.xml
+
+What is inside it is shown by: orglens show ApexClass:InvoiceBatch --source fixture --snapshot 1

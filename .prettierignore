@@ -16,6 +16,11 @@ fixtures/flow-negative/**
 fixtures/formula-probes.yaml
 fixtures/merge-field-probes.yaml
 fixtures/expected/**
+# The invented projects of the trial of process discovery, and what it is measured with (docs/plans/process-trial.md).
+trial/process/fixture/waiver-sfdx/**
+trial/process/measured/**
+# The sample report of that trial is compared byte for byte with what its command writes.
+trial/process/sample/process-report.json
 # The model of the standard objects is kept as the step "standard" of Live org wrote it, so that its SHA-256 stays the
 # one the log of its run printed (decision records 0186 and 0187).
 packages/engine/standard/model.json

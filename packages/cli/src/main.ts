@@ -8,6 +8,7 @@ import {
   doctorCommand,
   impact,
   init,
+  list,
   show,
   snapshot,
   snapshotsList,
@@ -21,6 +22,7 @@ import {
   type CompareCommandOptions,
   type Context,
   type ImpactCommandOptions,
+  type ListCommandOptions,
   type ShowCommandOptions,
   type SourceAddOptions,
 } from './commands.ts';
@@ -319,6 +321,30 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     );
 
   program
+    .command('list')
+    .summary('list the components of a type')
+    .description(
+      'Lists the components of a type in the latest snapshot of a source, sorted, each with the file that defines ' +
+        'it, so that one can be named for show, impact and access. The type is named as Salesforce names it, in any ' +
+        'case, such as ApexClass, CustomObject, CustomField or Flow. The types a source lists components of are ' +
+        'shown by coverage. --match keeps the components whose names hold a text, in any case. ' +
+        'A part of a component, such as a method of a class or an element of a flow, is not listed: show lists what ' +
+        'is inside a component. A question reads only. ' +
+        'The exit code is 5 if the snapshot may hold fewer components of the type than the source has: the source ' +
+        'lists more than are in the snapshot with all their files, it refused to list them, Salesforce never lists ' +
+        'them, the configuration of the source leaves the type out, the snapshot has the files of more components ' +
+        'than it holds, or an issue of the snapshot says that components of the type may be missing. It is 2 if the ' +
+        'name is no type the snapshot knows.',
+    )
+    .argument('<type>', 'the metadata type, such as ApexClass')
+    .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
+    .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
+    .option('--match <text>', 'list only the components whose names hold the text, in any case')
+    .action((type: string, options: ListCommandOptions, command: Command) =>
+      run('list', (context) => list(context, type, options))(command),
+    );
+
+  program
     .command('impact')
     .summary('show what refers to a component, or to the changes between two commits')
     .description(
@@ -423,6 +449,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'the keyword of sharing of its class, the version of the API of its file, and how the statement runs where ' +
         'the code says so, with the access of the user (WITH USER_MODE, AccessLevel.USER_MODE, as user, ' +
         'stripInaccessible), after a check of it in the same member, or in system mode. Nothing is judged. ' +
+        'For a flow that a user runs, it says whether the flow restricts who runs it, and where it does not, it names ' +
+        'the profiles and the permission sets that hold the user permission RunFlow ("Run Flows"). ' +
         'The component is an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or ' +
         'an application, named by its name, by its type and name or by its key. A question reads only. ' +
         'The exit code is 5 if something of the source was not read that the answer claims to cover: the snapshot ' +
@@ -447,8 +475,15 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'types, each with its access, its modifiers, its type, its parameters and its line. For an object: its ' +
         'settings, its fields with their types, its record types, validation rules and field sets, and what else it ' +
         'has. For a field: its type, its attributes and the values of its picklist. For a validation rule, a record ' +
-        'type, a field set and a record of a custom metadata type: what each says. For a component of any other type: ' +
-        'the elements of its file of metadata with their values. ' +
+        'type, a field set and a record of a custom metadata type: what each says. For a flow: what starts it, its ' +
+        'elements in the order they run with where each leads, and its resources. For the workflow rules of an ' +
+        'object: the rules and what each of their actions does. For a profile, a permission set and a permission set ' +
+        'group: each entry with the access it gives. For a page layout: its sections with their items, its related ' +
+        'lists and its actions. For a Lightning web component, an Aura component and a Visualforce page: what its ' +
+        'metadata and its first tag say, the components its markup holds and what its code imports. An email ' +
+        'template, a report type, a quick action, an application, a credential, the custom labels, a value set and a ' +
+        'custom permission have a view of their own too. For a component of any other type: the elements of its file ' +
+        'of metadata with their values. ' +
         'The component is named as for impact: by its name, by its type and name or by its key. A member of a class ' +
         '(InvoicePricing.round) or an element of a flow (Invoice_After_Save.Update_Account) can be shown alone. ' +
         '--only shows one section, such as methods or fields, or attributes or elements. ' +

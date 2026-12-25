@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>A request to waive a part of an amount a customer owes. It passes the approvers that the rows of Waiver Step name.</description>
+    <enableActivities>false</enableActivities>
+    <enableHistory>false</enableHistory>
+    <label>Waiver</label>
+    <nameField>
+        <displayFormat>WVR-{0000}</displayFormat>
+        <label>Waiver Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Waivers</pluralLabel>
+    <sharingModel>ReadWrite</sharingModel>
+</CustomObject>

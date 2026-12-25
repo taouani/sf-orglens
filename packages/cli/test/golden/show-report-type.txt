@@ -1,0 +1,28 @@
+ReportType:invoices_with_lines (Invoices_with_Lines), in snapshot #1 of "fixture".
+File: force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml:2
+
+label        Invoices with Lines
+description  Invoices, with their lines where they have any.
+baseObject   Invoice__c
+category     other
+deployed     yes
+
+1 joined object:
+LINE  NAME      OUTER JOIN
+7     Lines__r  yes
+
+2 sections:
+LINE  NAME      COLUMNS
+12    Invoices  4
+35    Lines     2
+
+6 columns:
+LINE  SECTION   TABLE                NAME                CHECKED
+13    Invoices  Invoice__c           Name                yes
+18    Invoices  Invoice__c           Amount__c           yes
+23    Invoices  Invoice__c           Account__c.Tier__c  no
+28    Invoices  Invoice__c           Owner               no
+36    Lines     Invoice__c.Lines__r  Quantity__c         yes
+41    Lines     Invoice__c.Lines__r  Line_Amount__c      yes
+
+What refers to it is shown by: orglens impact ReportType:Invoices_with_Lines --source fixture --snapshot 1

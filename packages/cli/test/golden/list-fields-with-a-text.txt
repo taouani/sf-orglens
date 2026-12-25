@@ -1,0 +1,9 @@
+Snapshot #1 of "fixture" holds 62 components of the type CustomField.
+3 have "Tax" in their names.
+
+NAME                         FILE
+Invoice__c.Tax_Code_Name__c  force-app/main/default/objects/Invoice__c/fields/Tax_Code_Name__c.field-meta.xml
+Invoice__c.Tax_Rate__c       force-app/main/default/objects/Invoice__c/fields/Tax_Rate__c.field-meta.xml
+Tax_Code__c.Rate__c          force-app/main/default/objects/Tax_Code__c/fields/Rate__c.field-meta.xml
+
+What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_Code_Name__c --source fixture --snapshot 1

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workflow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fieldUpdates>
+        <fullName>Dispute_Is_Dismissed</fullName>
+        <field>Dispute_Status__c</field>
+        <literalValue>Dismissed</literalValue>
+        <name>Dispute Is Dismissed</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+    </fieldUpdates>
+    <fieldUpdates>
+        <fullName>Dispute_Is_Upheld</fullName>
+        <field>Dispute_Status__c</field>
+        <literalValue>Upheld</literalValue>
+        <name>Dispute Is Upheld</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+    </fieldUpdates>
+    <fieldUpdates>
+        <fullName>Dispute_Reaches_Desk</fullName>
+        <field>Dispute_Status__c</field>
+        <literalValue>Under_Assessment</literalValue>
+        <name>Dispute Reaches Desk</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+    </fieldUpdates>
+    <tasks>
+        <fullName>Tell_The_Customer</fullName>
+        <assignedToType>owner</assignedToType>
+        <description>Tell the customer what the invoice desk answered.</description>
+        <dueDateOffset>2</dueDateOffset>
+        <notifyAssignee>false</notifyAssignee>
+        <priority>Normal</priority>
+        <protected>false</protected>
+        <status>Not Started</status>
+        <subject>Tell the customer</subject>
+    </tasks>
+</Workflow>

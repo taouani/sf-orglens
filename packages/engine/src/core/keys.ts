@@ -211,6 +211,16 @@ export function buildKey(parts: KeyParts): ComponentKey {
   return formatKey(type, encodeName(foldName(parts.fullName)), subs);
 }
 
+/** The key of a component, or `null` for a name that cannot be one, such as an empty one or one with a control character. */
+export function keyOrNull(type: string, fullName: string): ComponentKey | null {
+  try {
+    return buildKey({ type, fullName });
+  } catch (error) {
+    if (error instanceof EngineError && error.code === 'KEY_INVALID') return null;
+    throw error;
+  }
+}
+
 /**
  * Parses a key into its parts and checks that it is in canonical form: the
  * type in registry spelling, the names folded, the escapes as `buildKey`

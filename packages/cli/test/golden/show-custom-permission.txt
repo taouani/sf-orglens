@@ -1,0 +1,9 @@
+CustomPermission:approve_large_invoices (Approve_Large_Invoices), in snapshot #1 of "fixture".
+File: force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml:2
+
+label        Approve Large Invoices
+description  May save an invoice above the limit of the billing rule.
+isLicensed   no
+
+What refers to it is shown by: orglens impact CustomPermission:Approve_Large_Invoices --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomPermission:Approve_Large_Invoices --source fixture --snapshot 1

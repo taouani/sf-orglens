@@ -568,7 +568,8 @@ export function analyseSource(
         code: 'KEY_INVALID',
         message: `The ${part?.what ?? type} "${cut(shown, 80)}" cannot be given a key: ${messageOf(error)}`,
         componentKey: null,
-        details: { type, path: file ?? null },
+        // A part is of no type of its own: `type` is that of the component it is a part of.
+        details: { type, path: file ?? null, ...(part === undefined ? {} : { part: part.what }) },
       });
       return null;
     }

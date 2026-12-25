@@ -24,6 +24,7 @@
         "snapshots list",
         "analyse",
         "coverage",
+        "list",
         "impact",
         "access",
         "show",
@@ -164,6 +165,15 @@
       }
     },
     {
+      "title": "list",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "list" },
+        "data": { "$ref": "#/$defs/list" },
+        "error": { "type": "null" }
+      }
+    },
+    {
       "title": "impact",
       "properties": {
         "ok": { "const": true },
@@ -263,6 +273,7 @@
             "CHANGE_INVALID",
             "ACCESS_NOT_GRANTED",
             "SECTION_UNKNOWN",
+            "TYPE_UNKNOWN",
             "LOGIN_FAILED",
             "ORG_MISMATCH",
             "INTERNAL"
@@ -1364,6 +1375,79 @@
         }
       }
     },
+    "list": {
+      "description": "The components of one type that a snapshot holds (decision record 0243).",
+      "type": "object",
+      "required": ["snapshot", "type", "match", "held", "coverage", "mayLack", "complete", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "description": "The snapshot that was asked, as in the answer of `impact`.",
+          "$ref": "#/$defs/impact/properties/snapshot"
+        },
+        "type": {
+          "description": "The metadata type, as Salesforce names it, in whatever case the question wrote it.",
+          "type": "string"
+        },
+        "match": {
+          "description": "The text the names were asked to hold (`--match`), as it was given. Null where every component of the type was asked for.",
+          "type": ["string", "null"]
+        },
+        "held": {
+          "description": "How many components of the type the snapshot holds, whatever their names. It can be more than `retrieved` of `coverage`: an object of which the snapshot holds only parts counts, and so does a part that stands in the file of another component. Where it is less, the snapshot has the files of components it does not hold, and `complete` is false.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "description": "The line of the type in the coverage of the snapshot, as `coverage` gives it. Null where the coverage has no line of the type: its components stand in the files of other components, and nothing counted them.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["listed", "retrieved", "listing"],
+              "additionalProperties": false,
+              "properties": {
+                "listed": { "$ref": "#/$defs/impactGap/properties/listed" },
+                "retrieved": { "$ref": "#/$defs/impactGap/properties/retrieved" },
+                "listing": { "$ref": "#/$defs/impactGap/properties/listing" }
+              }
+            }
+          ]
+        },
+        "mayLack": {
+          "description": "What the issues and the cross-check of the snapshot say it may lack of the type. Every number is 0 where they say nothing.",
+          "type": "object",
+          "required": ["readErrors", "analysisErrors", "notListed"],
+          "additionalProperties": false,
+          "properties": {
+            "readErrors": {
+              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning for a type outside the logic tier, and it is counted too. A component that the source listed and did not hand out is counted in `coverage`, not here.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "analysisErrors": {
+              "description": "How many errors of the analysis can have cost a component of the type: a file that could not be read or placed, an element without a name, a name of the type that no key can hold, and two names of the type that give one key, of which one is kept. An error about the file of a component counts for the types of the parts such a file can hold, which only the file of an object, of workflow rules or of labels has, and not for the type of the component, which the snapshot holds. An error about a file that belongs to no component counts for every type.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "notListed": {
+              "description": "How many components of the type Salesforce reports references of that the org did not list, so that the snapshot does not hold them (decision record 0226), as the cross-check of the snapshot counts them. Always 0 for a type whose references the analysis does not read, and for a snapshot without a cross-check, as one of a repository is.",
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "complete": {
+          "description": "False where the snapshot may hold fewer components of the type than the source has: the source lists more components than are in the snapshot with all their files, an org refused to list them, Salesforce never lists them, the configuration of the source leaves the type out, `held` is less than `retrieved` of `coverage`, or a number of `mayLack` is not 0. The exit code is then 5.",
+          "type": "boolean"
+        },
+        "components": {
+          "description": "The components of the type whose names hold the text, or all of them, sorted by key. A component that another one contains by its name, such as a field of an object, is of its own type and is listed under it. A part of a component, such as a method of a class or an element of a flow, is not listed.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/impactComponent" }
+        }
+      }
+    },
     "show": {
       "description": "What is inside a component of one snapshot, read from the files the snapshot holds (decision record 0243).",
       "type": "object",
@@ -1449,7 +1533,7 @@
               "additionalProperties": false,
               "properties": {
                 "reason": {
-                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the content of a file, which then holds `(hidden)` and nothing else: the code of a class or a trigger of a managed package, a file of a component that is written in markup and code, the body of a Visualforce email template, or the file of metadata of a component of any type; where another file of such a component is not read to its end, the message says both. What the other files say is shown of a class, a trigger and a component that is written in markup and code; an object and a field keep their attributes, without the values a file gives; any other component whose file of metadata is hidden, also another part of an object, has no attributes and no sections. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped; of a component that is written in markup and code, a file that is not read to its end or is no text, a module its code imports while it runs or an import of a form that is not known. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
                   "enum": [
                     "not-held",
                     "code-hidden",
@@ -1466,7 +1550,7 @@
           ]
         },
         "attributes": {
-          "description": "Single facts by name, those docs/cli.md lists for the type. A fact the files do not give is null, or an empty list. Empty for a type without a view of its own.",
+          "description": "Single facts by name, those docs/cli.md lists for the type. A fact the files do not give is null, or an empty list, and so is one that a file says twice or in a form that is not understood, which is then among `elements`. Empty for a type without a view of its own.",
           "type": "object"
         },
         "sections": {
@@ -1495,12 +1579,12 @@
                       "type": "string"
                     },
                     "line": {
-                      "description": "The line of `file` where its name stands, or where it starts for an entry of a file of metadata. Null where it is read from a file of its own, and where no file defines it.",
+                      "description": "The line of `file` where its name stands, or where it starts for an entry of a file of metadata. Null where it is read from a file of its own, where it stands in another file of a component that is written in markup and code, which its attributes `file` and `fileLine` name, and where no file defines it.",
                       "type": ["integer", "null"],
                       "minimum": 1
                     },
                     "attributes": {
-                      "description": "Single facts by name, those docs/cli.md lists for the section.",
+                      "description": "Single facts by name: every one docs/cli.md lists for the section, null or an empty list where the file does not say it, then what else the file says of the entry, by the names of its elements and of the attributes of its tag. An entry that a tag of markup declares has just what its tag writes. Only a part of an object leaves that to the answer about the part alone. An attribute that the file says in a form that is not understood has what the file writes, as an object or a list. `(written)` is an object with what the file writes under a name that the answer uses for something of its own, such as `column` of an item of a layout, and only an entry of such a file has it; a way out of an element of a flow and the layout of a quick action, which the answer puts together, have it in the same way.",
                       "type": "object"
                     }
                   }
@@ -1515,7 +1599,7 @@
           "items": { "$ref": "#/$defs/shownElement" }
         },
         "otherDefinitions": {
-          "description": "The files of a repository that define the component once more, or for an object a part of it, sorted: in another folder, in the file of its object beside a file of its own, or twice in one file. OrgLens reads one definition, of two folders the one whose path sorts first (decision record 0214), and what the others say is not shown.",
+          "description": "The files of a repository that define the component once more, or for an object a part of it, sorted: in another folder, in the file of its object beside a file of its own, or, for a part of an object, twice in the file of the object. OrgLens reads one definition, of two folders the one whose path sorts first (decision record 0214), and what the others say is not shown.",
           "type": "array",
           "items": { "type": "string" }
         }
@@ -1526,10 +1610,13 @@
       "required": ["name", "line", "value", "elements"],
       "additionalProperties": false,
       "properties": {
-        "name": { "description": "Its name, as the Metadata API writes it.", "type": "string" },
+        "name": {
+          "description": "Its name, as the Metadata API writes it. What the tag of an element says by an attribute is an element in it, before the others, under the name of the attribute, such as `xsi:type`, and the text of an element whose tag has such attributes is one under the name `(text)`. A namespace is no such attribute, and `xsi:nil` is one only of an element that says it has no value and holds a text or elements all the same, and where it says neither that nor that the element has a value.",
+          "type": "string"
+        },
         "line": { "description": "The line of the file of metadata where it starts.", "type": "integer", "minimum": 1 },
         "value": {
-          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token. Null for an element that holds elements, and for one that says it has no value (`xsi:nil`).",
+          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token: what an element of such a name holds is masked whole, but the type of a value (`xsi:type`). Null for an element that holds elements or whose tag says something by an attribute, and for one that says it has no value (`xsi:nil`) and holds none.",
           "type": ["string", "null"]
         },
         "elements": {
@@ -1546,6 +1633,7 @@
         "snapshot",
         "component",
         "sameName",
+        "flow",
         "grants",
         "muted",
         "withoutGrantLookedFor",
@@ -1573,6 +1661,26 @@
           },
           "uniqueItems": true
         },
+        "flow": {
+          "description": "For a flow: what its file says of who runs it. Null for a component of another type. Where `trigger` is null and `restricted` is not true, the user permission `RunFlow` lets a user run the flow without a grant once it is active.",
+          "type": ["object", "null"],
+          "required": ["restricted", "status", "trigger"],
+          "additionalProperties": false,
+          "properties": {
+            "restricted": {
+              "description": "True where the file restricts who runs it to the profiles and the permission sets that grant it, and false where it does not. Null where the snapshot does not tell: it holds no file of the flow or one that cannot be read, the file holds only settings, or the version it holds may not be the active one.",
+              "type": ["boolean", "null"]
+            },
+            "status": {
+              "description": "The status of the version the snapshot holds, such as `Active` or `Draft`. Null where the snapshot does not tell.",
+              "type": ["string", "null"]
+            },
+            "trigger": {
+              "description": "What starts the flow where Salesforce does and no user: the type of its trigger, such as `RecordAfterSave` or `Scheduled`, or for a process of Process Builder the type of the process, `Workflow` or `CustomEvent`. Null for any other flow, and where the snapshot does not tell.",
+              "type": ["string", "null"]
+            }
+          }
+        },
         "grants": {
           "description": "The profiles and the permission sets that grant it, profiles first and then by key.",
           "type": "array",
@@ -1588,13 +1696,13 @@
           }
         },
         "withoutGrantLookedFor": {
-          "description": "For an object or a field: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for a component of another type.",
+          "description": "For an object, a field, and a flow that a user starts and that is not known to be restricted: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for any other component.",
           "type": "object",
           "required": ["user", "ofObject"],
           "additionalProperties": false,
           "properties": {
             "user": {
-              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`.",
+              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`, or for a flow `RunFlow`.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -1610,7 +1718,7 @@
           }
         },
         "withoutGrant": {
-          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. The answer does not decide what they give.",
+          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. Of an object or a field, the answer does not decide what they give.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/accessWithoutGrant"
@@ -1624,7 +1732,7 @@
           }
         },
         "complete": {
-          "description": "True if nothing is known that the answer could miss: the lists of `notCovered` are empty and its counts are 0.",
+          "description": "True if nothing is known that the answer could miss: the lists of `notCovered` are empty and its counts are 0, and for a flow, `flow.restricted` or `flow.trigger` is not null.",
           "type": "boolean"
         },
         "notCovered": {

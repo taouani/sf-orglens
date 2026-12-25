@@ -1,0 +1,14 @@
+GlobalValueSet:billing_region (Billing_Region), in snapshot #1 of "fixture".
+File: force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml:2
+
+masterLabel  Billing Region
+description  The regions of billing. Two fields share these values.
+sorted       no
+
+3 values:
+LINE  NAME  DEFAULT
+3     EMEA  no
+8     AMER  no
+13    APAC  no
+
+What refers to it is shown by: orglens impact GlobalValueSet:Billing_Region --source fixture --snapshot 1

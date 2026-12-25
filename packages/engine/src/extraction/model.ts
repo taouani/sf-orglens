@@ -7,8 +7,7 @@
  * it does not find is `unresolved` or `external`, and a relationship whose end it does not know leads nowhere,
  * which the caller records.
  */
-import { EngineError } from '../core/errors.ts';
-import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
+import { foldName, keyOrNull, type ComponentKey } from '../core/keys.ts';
 import { geolocationField, isCustomName, namespaceOf, plainNamespaceOf } from './names.ts';
 
 /** What became of a name: the component it stands for, if that has a key, and how certain that is. */
@@ -294,16 +293,6 @@ const STANDARD_OBJECTS: ReadonlySet<string> = new Set(
     .map(foldName),
 );
 
-/** The key of a component, or `null` for a name that cannot be one, such as a name with a control character. */
-function keyOf(type: string, fullName: string): ComponentKey | null {
-  try {
-    return buildKey({ type, fullName });
-  } catch (error) {
-    if (error instanceof EngineError && error.code === 'KEY_INVALID') return null;
-    throw error;
-  }
-}
-
 /** The suffix of a custom object and of an external object, which a tab of the object has in its name. */
 const OBJECT_SUFFIX = /__[cx]$/i;
 
@@ -347,7 +336,7 @@ export function buildModel(input: ModelInput): ObjectModel {
   const unresolved = (toType: string): Target => ({ to: null, toType, resolution: 'unresolved' });
 
   const object = (name: string): Target => {
-    const key = keyOf('CustomObject', name);
+    const key = keyOrNull('CustomObject', name);
     if (key === null) return unresolved('CustomObject');
     if (defined.has(key)) return resolved(key, 'CustomObject');
     // The snapshot holds parts of the object and not its file, Salesforce provides it, a package does, or the org
@@ -368,17 +357,17 @@ export function buildModel(input: ModelInput): ObjectModel {
     const ofContact = custom && PERSON_ACCOUNT_OBJECTS.has(folded) && PERSON_ACCOUNT_FIELD.test(writtenName);
     const objectName = ofActivity ? 'Activity' : ofContact ? 'Contact' : written;
     const name = ofContact ? `${writtenName.slice(0, -2)}c` : writtenName;
-    const key = keyOf('CustomField', `${objectName}.${name}`);
+    const key = keyOrNull('CustomField', `${objectName}.${name}`);
     if (key === null) return unresolved('CustomField');
     if (defined.has(key)) return resolved(key, 'CustomField');
     if (ofContact) {
       // The snapshot holds no such field of the contact. It can hold the field as the account shows it, in a file
       // of its own, as the file of the object `PersonAccount` can.
-      const shown = keyOf('CustomField', `${written}.${writtenName}`);
+      const shown = keyOrNull('CustomField', `${written}.${writtenName}`);
       if (shown !== null && defined.has(shown)) return resolved(shown, 'CustomField');
     }
     const whole = geolocationField(name);
-    const wholeKey = whole === null ? null : keyOf('CustomField', `${objectName}.${whole}`);
+    const wholeKey = whole === null ? null : keyOrNull('CustomField', `${objectName}.${whole}`);
     if (wholeKey !== null && defined.has(wholeKey)) return resolved(wholeKey, 'CustomField');
 
     const ofObject = foldName(objectName);
@@ -394,7 +383,7 @@ export function buildModel(input: ModelInput): ObjectModel {
   };
 
   const component = (type: string, name: string): Target => {
-    const key = keyOf(type, name);
+    const key = keyOrNull(type, name);
     if (key === null) return unresolved(type);
     if (defined.has(key)) return resolved(key, type);
     const id = type === 'ApexClass' ? CLASS_BY_ID.exec(name)?.[1] : undefined;

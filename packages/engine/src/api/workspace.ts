@@ -33,6 +33,7 @@ import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
 import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
+import { listOf, type ListQuery, type ListReport } from './list.ts';
 import { showOf, type ShowQuery, type ShowReport } from './show.ts';
 import { compareOf, type CompareQuery, type CompareSide, type ComparisonReport } from './compare.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
@@ -273,6 +274,15 @@ export interface Workspace {
    * A name of a section that the component does not have (`only`) is refused with `SECTION_UNKNOWN`.
    */
   show(source: string, component: string, query?: ShowQuery): Promise<ShowReport>;
+  /**
+   * The components of a type in the latest snapshot of a source, or in the snapshot with the given id, sorted by key:
+   * all of them, or with `match` those whose names hold a text, in any case (decision record 0243). The type is named in
+   * any case. A part of a component, such as a method of a class, is not listed. Reads only.
+   *
+   * A name that is no type the source said something of when the snapshot was taken, and none the snapshot holds a
+   * component of, is refused with `TYPE_UNKNOWN`.
+   */
+  list(source: string, type: string, query?: ListQuery): Promise<ListReport>;
 }
 
 export interface SnapshotOptions {
@@ -774,6 +784,18 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return await showOf(store, name, component, query);
+          } finally {
+            store.close();
+          }
+        }),
+      list: (name, type, query = {}) =>
+        boundary(async () => {
+          declared(name);
+          const driver = await resolveDriver(config.store.driver);
+          if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
+          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          try {
+            return listOf(store, name, type, query);
           } finally {
             store.close();
           }

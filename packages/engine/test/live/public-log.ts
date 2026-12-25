@@ -26,11 +26,30 @@
  *   objects and fields that `FEATURE_SIGNS` in `describe-standard.ts` writes
  *   as signs of the features, and, as in the step "codebases", the stages of
  *   the creation of its scratch org and the code of a failed signup
- *   (decision record 0186).
+ *   (decision record 0186),
+ * - in the step "process app", names of the components and of the files of
+ *   the reference app of the trial of process discovery, which is invented
+ *   and public, and what Salesforce says of its deploy, with every word
+ *   masked that is neither an everyday word of the list here nor one of
+ *   the words the step hands in: its own list of the words of the problems
+ *   of a deploy (`deploy-words.ts`), the words of the metadata of
+ *   Salesforce and those of the files and paths of the app. What has the
+ *   form of an address, of the name of a user or of an id written in
+ *   groups is masked whatever its words are (`maskedText` here,
+ *   `deploy-process-app.ts`, decision record 0246). Of the runs of the
+ *   finders on the app it prints numbers, the words of the fixed lists of
+ *   the trial, the ids of the processes of the answer key where they have
+ *   the form of `P1`, and the names of the components of the app at which
+ *   a process starts that the scratch org and Git show otherwise. Of a
+ *   component that is not of the app it prints only how many there are,
+ *   and of an error of a finder its name, where it is one of a list, and
+ *   the place in this repository (`process-runs.ts`, decision record
+ *   0248).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
- * printed either, with one exception: a tool may list forms a message of
+ * printed either, but for the masked text of the step "process app" named
+ * above, and with one exception: a tool may list forms a message of
  * Salesforce is known to have, and print a message whose whole text has
  * one of them (`deploy-fixture.ts`, `read-org.ts`). Of a message in
  * another form, a tool may show the words of a short list of everyday
@@ -117,6 +136,10 @@
  * component of the org. On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
+ *
+ * A name in a line can be anything the name of a file can be, so a line is
+ * made safe for the runner of the workflow before it is printed (`safeLine`):
+ * no name in it begins a command of the runner.
  */
 
 /** A code: capitals, digits and underscores. */
@@ -144,7 +167,10 @@ export interface PublicLog {
   count(value: unknown): string;
   /** True if the text holds none of the forbidden words and nothing of the form of an org id. */
   clean(text: string): boolean;
-  /** Prints a line. A line that is not clean is replaced by a line that says so. */
+  /**
+   * Prints a line, made safe for the runner of the workflow (`safeLine`). A line that is not clean is replaced by a line
+   * that says so.
+   */
   say(line: string): void;
   /** Prints the first line as an error of the run, and the others after it. The step has failed from then on. */
   fail(lines: readonly string[]): void;
@@ -169,6 +195,24 @@ function wordsOf(value: string): string[] {
   return words.filter((word) => word.length >= 4);
 }
 
+/** The commands of the runner a line of a tool may begin with: they mark it on the page of the run. */
+const OWN_COMMAND = /^::(?:error|warning)::/;
+
+/**
+ * A text as one line that gives the runner of a workflow no command. The runner takes `##[` for the start of one
+ * wherever it stands in a line, and `::` where nothing but white space stands before it. A line end and a tab become a
+ * space, and any other control or format character, such as the one a colour begins with or one that is not seen, the
+ * sign U+FFFD, so that it shows. In a line with a command of ours the runner makes a line end of `%0A`, so the `%` is
+ * written as the runner reads one.
+ */
+function safeLine(text: string): string {
+  const line = text
+    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
+    .replace(/\p{C}/gu, '\uFFFD')
+    .replace(/#+(?=\[)/g, '#');
+  return OWN_COMMAND.test(line) ? line.replace(/%(?=25|0A|0D)/gi, '%25') : line.replace(/^(\s*):(?=:)/, '$1: ');
+}
+
 export function publicLog(print: (line: string) => void = console.log): PublicLog {
   const forbidden = new Set<string>();
   const lines: string[] = [];
@@ -184,8 +228,8 @@ export function publicLog(print: (line: string) => void = console.log): PublicLo
     (value: unknown): string | null =>
       typeof value === 'string' && form.test(value) && clean(value) ? value : null;
   const say = (text: string): void => {
-    // One line stays one line.
-    const line = text.replace(/[\r\n]+/g, ' ');
+    // One line stays one line, and nothing in it is a command but the one it may begin with.
+    const line = safeLine(text);
     const safe = clean(line) ? line : 'A line is not shown here, because it holds a word of the settings of the login.';
     lines.push(safe);
     print(safe);
@@ -298,4 +342,103 @@ export function everydayWords(said: unknown, names: ReadonlySet<string> = new Se
     afterType = letters && core.toLowerCase() === 'type';
   }
   return kept.join(' ');
+}
+
+/**
+ * The endings that make a name with dots the name of a host. Endings that a name in Apex can have as well, such as the
+ * `id` of `Account.Id` or the `info` of `LoggingLevel.INFO`, are left out: of a host with one of them, each word is
+ * masked that is of no list.
+ */
+const HOST_ENDS = 'com|net|org|edu|gov|mil|io|example|invalid|localhost';
+/**
+ * What is an address, the name of a user or an id by its form, whatever words it is made of: something with `://`, with
+ * an `@` anywhere, also as `%40`, the name of a host, an address of numbers, and an id written in groups. A sign of full
+ * width, such as `\uFF20`, is read as the plain one.
+ */
+const ADDRESS_FORMS: readonly RegExp[] = [
+  /:\/\//,
+  /@/,
+  /%40/,
+  new RegExp(`(?:^|[^\\w.-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:${HOST_ENDS})(?![\\w-])`, 'i'),
+  /\d{1,3}(?:\.\d{1,3}){3}/,
+  /[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){3}/i,
+  /[0-9a-f]{8}-[0-9a-f]{4}-/i,
+  /\d{5,}-\d/,
+];
+/**
+ * What Salesforce writes in front of a name and is the same in every org: the namespace of the Metadata API before an
+ * element of a file, and the scheme before a component of markup or a class. Each looks like an address, and would mask
+ * the name that is glued to it.
+ */
+const SAME_EVERYWHERE = /\{http:\/\/soap\.sforce\.com\/2006\/04\/metadata\}|\b(?:markup|apex):\/\/(?=\w)/g;
+/** What stands before and after a word or an address in a sentence and is no part of it. */
+const AROUND = /^([\s'"\u2018\u2019\u201C\u201D`([{<]*)(.*?)([\s'"\u2018\u2019\u201C\u201D`)\]}>.,:;!?]*)$/s;
+/** A word in any script, with the ending of "doesn't" or "flow's". */
+const ANY_WORD = /[\p{L}\p{N}\p{M}_]+(?:['\u2019][ts](?![\p{L}\p{N}\p{M}_]))?/gu;
+/** A number of up to six digits. A longer one can be an id. */
+const SHORT_NUMBER = /^\d{1,6}$/;
+/** A word as a file of metadata, of Apex or of English writes it. */
+const PLAIN_WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** A text of which every word that may not be printed is masked. */
+export interface MaskedText {
+  /** The text on one line. `…` stands for each word that is masked, or for several that only a mark joins. */
+  readonly text: string;
+  /** How many words, addresses and ids are masked. */
+  readonly masked: number;
+  /** How many words and numbers are shown. */
+  readonly shown: number;
+}
+
+/**
+ * A text that is not ours, with every word masked that is neither of the short list of everyday words nor of `words`,
+ * which are in lower case (decision record 0246). It is for a text about a project that is public, sent to an org that
+ * holds nothing else: `words` are those of the files of the project and of the metadata of Salesforce. Unlike
+ * `everydayWords`, it keeps the marks, what stands in quotes and the number of the words.
+ *
+ * Between two spaces, what has the form of an address, of the name of a user or of an id is masked as a whole, also
+ * where every word of it is of a list, and so is what holds a word that this log must not print (`ADDRESS_FORMS`). An id
+ * of 15 or 18 characters and the name of a host with another ending than those of `HOST_ENDS` have no form of their own:
+ * of them each word is masked that is of no list. A number is shown up to six digits. The namespace of the Metadata API
+ * and the scheme of a component, which are the same in every org, are left out (`SAME_EVERYWHERE`).
+ */
+export function maskedText(log: PublicLog, said: unknown, words: ReadonlySet<string>): MaskedText {
+  let masked = 0;
+  let shown = 0;
+  const known = (word: string): boolean =>
+    PLAIN_WORD.test(word) && (EVERYDAY_WORDS.has(word.toLowerCase()) || words.has(word.toLowerCase()));
+  const mayShow = (word: string): boolean => {
+    const [, stem = word, ending] = /^(.+)['\u2019]([ts])$/.exec(word) ?? [];
+    if (ending === undefined || ending === 's') return SHORT_NUMBER.test(stem) || known(stem);
+    // "doesn't" is "does" and "not", and "can't" is "can" and "not".
+    return known(stem) || (stem.endsWith('n') && known(stem.slice(0, -1)));
+  };
+  const mask = (): string => {
+    masked += 1;
+    return '…';
+  };
+  const text = (typeof said === 'string' ? said : '')
+    .replace(SAME_EVERYWHERE, '')
+    // Whatever is no letter, number, mark or sign, such as a line end, parts two words.
+    .replace(/[^\p{L}\p{N}\p{M}\p{P}\p{S}]+/gu, ' ')
+    // Two of them begin a command of GitHub Actions, wherever they stand in a line.
+    .replace(/#+/g, '#')
+    .trim()
+    .split(' ')
+    .map((chunk) => {
+      const [, before = '', core = '', after = ''] = AROUND.exec(chunk) ?? [];
+      const plain = core.normalize('NFKC');
+      if (core !== '' && (ADDRESS_FORMS.some((form) => form.test(plain)) || !log.clean(plain))) {
+        return `${before}${mask()}${after}`;
+      }
+      return chunk.replace(ANY_WORD, (word) => {
+        if (!mayShow(word)) return mask();
+        shown += 1;
+        return word;
+      });
+    })
+    .join(' ')
+    // `….…` is one name that is masked.
+    .replace(/…(?:[^\p{L}\p{N}\s…]…)+/gu, '…');
+  return { text, masked, shown };
 }

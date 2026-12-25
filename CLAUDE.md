@@ -40,20 +40,34 @@ These rules come from the maintainer and apply to every phase.
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
   secrets and are used only by the live-org workflow, which a maintainer starts and which logs in to both once a week by
   itself. A step that logs in to one gets the secrets of that one only, and a step that creates a scratch org those of
-  the Dev Hub. The log of the workflow is public: a step of it prints sentences of its own. They hold numbers, codes,
-  the kinds and resolutions of references, names of metadata types and of their elements, the names of the user
-  permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, and names of
-  the fixture project, among them the standard fields and objects the mock org of the tests writes into its descriptions
-  of the objects of the project. A step of a public codebase on a scratch org names a component where every word of its
-  name stands in the files and the paths of the codebase (decision record 0182), and the step "standard" the edition and
-  the features of its definition and the objects and fields its tool names as signs of the features (decision record
-  0186). They hold no name of another component of the org, only how such a name is built. They hold no message that
-  OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step lists. Of a message in
-  another form, only the words of a short list of everyday words are shown (`packages/engine/test/live/public-log.ts`
-  has the rule, decision record 0033 the reasons). No file of the org is kept or uploaded, but one: the model of the
-  standard objects that the step "standard" takes from a scratch org made for it, which holds the names and types of the
-  standard objects and fields and nothing else. The first process of the step checks its form before it writes it, and
-  the run keeps it as an artifact for 7 days (decision record 0186).
+  the Dev Hub. The step that fetches the reference app of the trial of process discovery from its branch gets none, and
+  no code of that branch runs (decision record 0246). The log of the workflow is public: a step of it prints sentences
+  of its own. They hold numbers, codes, the kinds and resolutions of references, names of metadata types and of their
+  elements, the names of the user permissions of Salesforce that an entry of a profile, a permission set or a muting
+  permission set names, and names of the fixture project, among them the standard fields and objects the mock org of the
+  tests writes into its descriptions of the objects of the project. A step of a public codebase on a scratch org names a
+  component where every word of its name stands in the files and the paths of the codebase (decision record 0182), and
+  the step "standard" the edition and the features of its definition and the objects and fields its tool names as signs
+  of the features (decision record 0186). The step "process app" names the components and files of the reference app of
+  the trial of process discovery, and shows what Salesforce says of its deploy, and of what component, with every word
+  masked that is neither of the short list of everyday words, nor of the list of the words of the problems of a deploy
+  that the step keeps for itself (`deploy-words.ts`), nor of the metadata of Salesforce, nor of the files of the app.
+  Whatever holds an `@` or `://`, the name of a host with one of ten endings, an address of numbers and an id written in
+  groups are masked by their form, whatever words they are made of. An id of 15 or 18 characters and the name of a host
+  with another ending are masked by their words only, so such a name is shown where every word of it is of a list
+  (decision record 0246). Of the runs of the finders on the app it prints numbers, words of the fixed lists of the
+  trial, the ids of the processes of the answer key, and the components of the app at which a process starts that the
+  scratch org and Git show otherwise. A component that is not of the app is counted and never named, and of an error of
+  a finder only its name, where it is of a short list, and its place in this repository are shown (decision record
+  0248). A step makes each line safe for the runner before it prints it, so that no name in it begins a command of the
+  runner (`safeLine`). They hold no name of another component of the org, only how such a name is built.
+  They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step
+  lists. Of a message in another form, but for what Salesforce says of the deploy of that app, only the words of a short
+  list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the
+  reasons). No file of the org is kept or uploaded, but one: the model of the standard objects that the step "standard"
+  takes from a scratch org made for it, which holds the names and types of the standard objects and fields and nothing
+  else. The first process of the step checks its form before it writes it, and the run keeps it as an artifact for 7
+  days (decision record 0186).
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
@@ -81,10 +95,19 @@ These rules come from the maintainer and apply to every phase.
   (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182). One more scratch org is created, for
   the model of the standard objects: with the definition of this repository `fixtures/standard-model/scratch-def.json`,
   by a tool that sends it nothing but the settings of the definition, describes its objects and deletes it, also after a
-  failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186). One invented project may be deployed
-  as well: the reference app of the trial of process discovery (`trial/process/measured/reference-sfdx`), to a scratch
-  org of its own, as it is and with no record, by a step of "Live org" that takes a snapshot of it and deletes the org,
-  also after a failure (`docs/plans/process-trial.md`, decision record 0245). That step is not built yet.
+  failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186). One invented project may be
+  deployed as well: the reference app of the trial of process discovery (`trial/process/measured/reference-sfdx`), to
+  a scratch org of its own, as it is and with no record, by a step of "Live org" that takes a snapshot of it and
+  deletes the org, also after a failure (`docs/plans/process-trial.md`, decision record 0245). The tool takes the app
+  as data from the commit of its branch that the log names, and creates the org with the definition of this repository
+  `trial/process/scratch-def.json`. It sends nothing where a file of a package folder of the app would be left out, and
+  only a deploy that Salesforce refused with a problem of a component counts as a failed one
+  (`packages/engine/test/live/deploy-process-app.ts`, decision record 0246). Once the org is deleted, or
+  could not be, the step takes the variables of the login out of its own process and runs the two finders and the scorer
+  of the trial, as this repository holds them, on that snapshot and then on the app as Git holds it, each in a process
+  that gets no variable of a login. Of what was fetched it reads the app, its manifest, its key and its rows of
+  configuration, as data, nothing behind a link that leads elsewhere and no key of another project
+  (`packages/engine/test/live/process-runs.ts`, decision record 0248).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -129,6 +152,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   not part of the engine and is not shipped. Its tests run with the others. The maintainer chose
   `web-tree-sitter-sfapex` on 13 November 2026. The engine took both adapters from it (decision record 0083), and
   the trial stays as it was scored.
+- `trial/process` is the trial of process discovery (decision record 0244): code that lists the business processes of a
+  stored snapshot with no language model, held against answer keys. It opens a workspace read-only, imports the modules
+  of the engine by path, is not part of the engine and is not shipped. Its tests run with the others. Its ground is
+  built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. So are the
+  facts it reads from the files of a snapshot, also of Apex, pages and components (`src/facts`), the finder from flows
+  (`src/finder`) and the finder from lifecycles (`src/lifecycles`). What they are measured on stays on a branch of its own
+  until the last measured run.
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.
@@ -482,7 +512,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   object or a field it names the profiles and the sets that hold `ViewAllData` or `ModifyAllData`, or for a field
   `view-all-fields` in a grant of its object, and decides nothing of them, and lists each `reads` and `writes` of it from
   Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
-  analysis keeps from its file of metadata, and how the statement runs. No user is named. What it does not cover is told
+  analysis keeps from its file of metadata, and how the statement runs. For a flow it says what its file says
+  of who runs it (`flow`: `restricted`, `status` and `trigger`, read when the question is asked), and where a user starts
+  it and it is not known to be restricted, it names the profiles and the sets that hold `RunFlow` (decision record 0247).
+  It is not complete where the snapshot does not tell whether such a flow is restricted. No user is named. What it does not cover is told
   as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
   `orglens compare --access`, and always the changes of `impact --base --head`, hold the access of two snapshots against
   each other (`engines/access-changes.ts`, decision record 0132): for each profile, permission set and muting permission
@@ -515,13 +548,56 @@ packages/cli   the `orglens` binary                            imports only `@sf
   flag only where the name is one of `FLAGS` (`flags.ts`): the text `true` of any other element stays a text. Tests hold
   these lists, and the operators and the logic the text of the CLI knows (`show-values.ts`), against the types of the
   Salesforce library. A view reads its facts with `Facts` (`view.ts`), which keeps what was not read for the elements,
-  and mostly by a table of attributes (`view-table.ts`). A component of any other type has no view of its own yet and is
-  shown by its elements, a part of another component by its own entry. A value whose element, or the name beside it
-  (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`). `notShown` says what
+  and mostly by a table of attributes (`view-table.ts`). It reads a fact whole or not at all: an element is a text, a
+  flag or a number only where its tag says nothing and it holds no element, a number only where the file writes it
+  plainly, and a group is a list only where it holds nothing but its entries. What is not read so is `null` or empty,
+  and what the file writes stays among the elements, or in an entry under the same name. What a view puts together of
+  several facts, such as when a value can be chosen or where a way out of an element of a flow leads, it puts together
+  only of facts it understands (`whole` and `wholly` of `Facts`): a way whose target is not understood has `to` null and
+  keeps `targetReference`, and the order of the elements does not follow it. What the tag of an entry says is of the
+  entry, also under the name of an element that is read in another place. An attribute of an entry that a view says of
+  its own, such as the column of an item of a layout, is never taken by an element of that name: `joined` keeps what the
+  file writes under `(written)`, only for a name the view makes there, and tests hold that the Salesforce library
+  declares no element of such a name (`OWN_NAMES`, `OWN_OF_FLOW`, `OWN_OF_VALUE`). `view-access.ts` is the view of a
+  profile, a permission set, a muting permission set and a permission set group, and `view-others.ts` that of a page
+  layout, an email template, a report type, a quick action, an application, a named and an external credential, the
+  custom labels, a value set and a custom permission: each by a table (`ViewTable`) of the attributes of its type and of
+  the lists of its file that are sections, with the element that names an entry and the attributes every entry has. An
+  entry is what the file says, nothing of it is judged, and it is no component: what a muting permission set names is
+  what it takes away, which the text says in a line (`READ_AS`). A table names only what its type can say, and a test
+  holds every name of every table against the Salesforce library. The items of the sections of a layout are one list,
+  each with its section and its column, and a section says how many each of its columns holds (`itemsInColumns`), as do
+  the layout of a quick action and the sections of a report type. `view-markup.ts` is the view of a Lightning web
+  component, an Aura component, a Visualforce page and a Visualforce component, read with the readers of the analysis:
+  what the first tag of the markup of its own name says, the tags that declare something in any file of markup, each
+  with its attributes as the markup writes them, the tags of components, and the modules the JavaScript imports, each
+  with its `file` and `fileLine` and no `line`. Nothing of it is resolved, and no expression and no code is read. The
+  names of its tags and of their attributes are compared without case, and so are those of its files. A component of
+  any other type is shown by its elements, with what a tag says by an attribute and the text of such an element as
+  `(text)`, and a part of another component by its own entry. `xsi:nil` is such an attribute only of an element that
+  holds something all the same, or where it says neither that the element has a value nor that it has none. The text
+  writes an attribute in a way of its own only where it has the form in which an answer gives it (`IN_ITS_FORM`). Every
+  view takes a time that grows with the length of its file, which tests hold with files made for it. A value whose
+  element, or the name beside it (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of
+  `core/redact.ts`), and what an element of such a name holds is masked whole, but the type of a value (`xsi:type`). A
+  file of metadata that holds only `(hidden)` is a hidden file (`code-hidden`) for every type. `notShown` says what
   cannot be shown, `otherDefinitions` names the files of a component that a repository defines once more, and either
   ends the command with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`.
   The files of a component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`,
   which tests hold against the Salesforce library.
+- `orglens list <type>` lists the components of a type that one snapshot holds (`api/list.ts`, decision record 0243),
+  all of them or with `--match` those whose names hold a text, so that one can be named for `show`, `impact` and
+  `access`. A component is of the type its key starts with, also what another contains by its name, such as a field of
+  an object, and a part after `#`, such as a method, is of none (`everyOfType` of the graph). The type is named in any case
+  and is one the source said something of when the snapshot was taken, a line of `coverage`, or one the snapshot holds
+  a component of (`typesOfKeys`): any other name is `TYPE_UNKNOWN`, never an empty list. `complete` is false, and the
+  command ends with `5`, where the snapshot may hold fewer components of the type than the source has: by the counts of
+  the listing, where it holds fewer than came back (`held` below `retrieved`), and where a number of `mayLack` is not 0,
+  the errors of the reading that name the type or no type, the errors of the analysis that can have cost a component
+  of it (`countErrorsThatCost`: one about the file of a component counts for the types of `PARTS` such a file can hold,
+  one about a file of no component for every type), and the components of the type that Salesforce reports and the org
+  did not list, as the stored cross-check counts them. The last line names a command of `show` written for bash, zsh
+  and PowerShell (`inEveryShell` of the CLI), for the first component whose name has one form for all three.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

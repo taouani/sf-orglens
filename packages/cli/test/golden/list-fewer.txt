@@ -1,0 +1,8 @@
+Snapshot #1 of "prod" holds 1 component of the type ApexClass.
+The source lists 2, and 1 of them is in the snapshot with all its files.
+What is missing, and why, is shown by: orglens coverage prod --snapshot 1
+
+NAME     FILE
+Greeter  classes/Greeter.cls-meta.xml
+
+What is inside it is shown by: orglens show ApexClass:Greeter --source prod --snapshot 1
