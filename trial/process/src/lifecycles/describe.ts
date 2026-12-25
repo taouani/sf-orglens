@@ -24,7 +24,8 @@ import { variantsOf } from '../finder/variants.ts';
 import type { ListedProcess, Outcome, ProcessReport } from '../report.ts';
 import type { LeftApart, Lifecycle } from './find.ts';
 import { isBirth, nameOfAct, takenIn } from './origins.ts';
-import type { States, UserMove } from './states.ts';
+import { NO_STATE } from './moves.ts';
+import type { Ending, UserMove } from './states.ts';
 
 export function reportOf(
   facts: ProjectFacts,
@@ -101,10 +102,19 @@ function listedLifecycle(
       if (!branches.has(name)) branches.set(name, { key: act.key, when, at: evidence.at([act.place]) });
     }
   }
+  const endings = states.endings();
+  // What moves together with the state ends where the state does, and a document may name either.
+  const last = new Set(endings.flatMap((one) => one.moves.map(({ deed }) => nameOfAct(deed.act))));
   const outcomes = [
-    ...(key === null ? [] : outcomesOf(key, states)),
-    // What moves together with the state ends where the state does, and a document may name either.
-    ...companions.flatMap((one) => outcomesOf(one.field, one.states)),
+    ...(key === null ? [] : outcomesOf(key, endings)),
+    ...companions.flatMap(({ field, moves: own }) => {
+      const into = own.filter(({ deed, to }) => to !== NO_STATE && last.has(nameOfAct(deed.act)));
+      const byState = Map.groupBy(into, ({ to }) => to);
+      return outcomesOf(
+        field,
+        [...byState].map(([state, all]) => ({ state, moves: all, byUser: null })),
+      );
+    }),
   ];
   const found = variantsOf(process, facts);
   // The plan gives a lifecycle the variants of configuration rows, and no other ones.
@@ -210,8 +220,8 @@ function listedLifecycle(
     };
   }
 
-  function outcomesOf(field: ComponentKey, of: States): Outcome[] {
-    return of.endings().map(({ state, moves: into, byUser }): Outcome => {
+  function outcomesOf(field: ComponentKey, ends: readonly Ending[]): Outcome[] {
+    return ends.map(({ state, moves: into, byUser }): Outcome => {
       labels.field(field, state);
       const tiers = into.flatMap(({ deed }) => taken.get(nameOfAct(deed.act))?.tier ?? []);
       // The surest of the ways to it counts.
@@ -222,7 +232,8 @@ function listedLifecycle(
         field: objects.field(field).name,
         value: state,
         checkable: state !== null,
-        tier: byUser === null ? surest : 'probable',
+        // Where a user goes on along a path, one can take the record out of any state.
+        tier: byUser === null ? weakest(surest, states.userMoves.length > 0 ? 'probable' : 'confirmed') : 'probable',
         at: evidence.at(places),
       };
     });

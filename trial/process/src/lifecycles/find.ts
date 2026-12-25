@@ -23,7 +23,7 @@ export interface Lifecycle {
   /** What creates the record. */
   readonly births: readonly Deed[];
   /** The other state fields of the object that only ever move together with this one. */
-  readonly companions: readonly { readonly field: ComponentKey; readonly states: States }[];
+  readonly companions: readonly { readonly field: ComponentKey; readonly moves: readonly Move[] }[];
 }
 
 export interface LeftApart {
@@ -104,6 +104,7 @@ export function findLifecycles(
   /** The acts that move a field of a record that is there already. */
   const actsOf = ({ moves }: Candidate): ReadonlySet<string> =>
     new Set(moves.flatMap(({ deed }) => (isBirth(deed) ? [] : [nameOfAct(deed.act)])));
+  /** The field that another one goes with: the one that says the most, so that no field goes with one that goes itself. */
   const leaders = new Map<Candidate, Candidate>();
   for (const one of candidates) {
     if (one.paths.length > 0) continue;
@@ -112,18 +113,11 @@ export function findLifecycles(
       .filter((other) => {
         if (other === one || other.object !== one.object) return false;
         const others = actsOf(other);
-        if (![...own].every((act) => others.has(act))) return false;
-        return others.size > own.size || strengthOf(other.state, one.state) < 0;
+        return [...own].every((act) => others.has(act)) && strengthOf(other.state, one.state) < 0;
       })
       .sort((first, second) => strengthOf(first.state, second.state));
     if (leader !== undefined) leaders.set(one, leader);
   }
-  /** A field can go with one that goes with another itself. The last one leads all of them. */
-  const leaderOf = (one: Candidate): Candidate | null => {
-    let leader = leaders.get(one) ?? null;
-    for (let next = leader; next !== null; next = leaders.get(next) ?? null) leader = next;
-    return leader;
-  };
   const isPartOfMaster = ({ object, moves, paths, states }: Candidate): boolean =>
     paths.length === 0 &&
     !moves.some((one) => one.deed.piece.object === object && states.isStep(one)) &&
@@ -137,7 +131,7 @@ export function findLifecycles(
       );
 
   const lifecycles = candidates.flatMap((one): Lifecycle[] => {
-    if (leaderOf(one) !== null) {
+    if (leaders.has(one)) {
       leftApart.push({ field: one.state, why: 'moves-with-another-field' });
       return [];
     }
@@ -145,24 +139,17 @@ export function findLifecycles(
       leftApart.push({ field: one.state, why: 'part-of-its-master' });
       return [];
     }
-    const together = candidates.filter((other) => leaderOf(other) === one);
+    const together = candidates.filter((other) => leaders.get(other) === one);
     return ofRecordTypes(one).flatMap((group) => {
       const { types, moves, path } = group;
       const states = statesOf(one, moves, types ?? group.all, path);
       if (path === null && !moves.some((move) => states.isStep(move))) return [];
       const process = processOf(one, group, states);
-      const companions = together.map((other) => {
-        const own = other.moves.filter(({ deed }) => isForSome(deed, types));
-        return { field: other.key, states: statesOf(other, own, types ?? group.all, null) };
-      });
+      const companions = together.map((other) => ({ field: other.key, moves: other.moves }));
       return [{ process, types, states, moves, births: group.births, companions }];
     });
   });
   return { lifecycles, leftApart: leftApart.sort((one, other) => byText(one.field.field.key, other.field.field.key)) };
-
-  function isForSome(deed: Deed, types: readonly RecordTypeFacts[] | null): boolean {
-    return types === null || types.some((type) => isForType(deed, type, facts));
-  }
 
   /**
    * The record types of a lifecycle, where automation or a path tells them apart: each set of record types whose records

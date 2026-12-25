@@ -59,8 +59,8 @@ export const defaultsOf = (field: FieldFacts): string[] =>
   ].map((one) => stateNamed(field, one));
 
 /**
- * Whether what an act asks of the record rules a new one out: a picklist with a default holds that in a new record, or
- * what the automation that creates one writes. A user can choose another value there, but that is not how a record starts.
+ * Whether what an act asks of the record rules a new one out: a picklist holds its default in a new record, or what the
+ * automation that creates one writes. A user can choose another value there, but that is not how a record starts.
  */
 function isPastBirth({ act }: Deed, all: readonly Deed[], facts: ProjectFacts, object: ComponentKey): boolean {
   if (act.record !== 'record') return false;
@@ -68,17 +68,16 @@ function isPastBirth({ act }: Deed, all: readonly Deed[], facts: ProjectFacts, o
     if (!name.startsWith('record:')) return false;
     const key = fieldOf(object, name.slice('record:'.length));
     const field = key === null ? null : facts.objects.field(key);
-    const defaults = field?.kind === 'picklist' ? defaultsOf(field) : [];
-    if (field === null || defaults.length === 0) return false;
+    if (field?.kind !== 'picklist') return false;
     const born = all
       .filter(isBirth)
       .flatMap(({ effect }) => effect.fields.flatMap((one) => (one.field === field.key ? one.values : [])));
     if (born.some(({ is }) => is !== 'literal')) return false;
     const possible = new Set([
-      ...defaults,
+      ...defaultsOf(field),
       ...born.flatMap((one) => (one.is === 'literal' ? [stateNamed(field, one.text)] : [])),
     ]);
-    return !values.some((one) => one !== null && possible.has(stateNamed(field, one)));
+    return possible.size > 0 && !values.some((one) => one !== null && possible.has(stateNamed(field, one)));
   });
 }
 
