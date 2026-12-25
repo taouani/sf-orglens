@@ -878,8 +878,10 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
   const stored = [...references(key), ...(start === null ? [] : storedOf('flow-start'))].find(
     ({ kind, toType }) => kind === 'triggers-on' && toType === 'CustomObject',
   );
-  // An object that the snapshot holds no file of, as one of a package, is taken as the flow writes it.
-  const written = start?.object ?? (isProcess ? builder.get('ObjectType') : undefined) ?? null;
+  // An object that the snapshot holds no file of, as one of a package, is taken as the flow writes it, where a record
+  // or an event of it sets the flow off.
+  const setOff = /^(Record|PlatformEvent)/.test(start?.trigger ?? '') ? start?.object : undefined;
+  const written = setOff ?? (isProcess ? builder.get('ObjectType') : undefined) ?? null;
   const named = stored?.to != null || written === null ? null : keyOf('CustomObject', written);
   const sets: { readonly to: ComponentKey; readonly confidence: ConfidenceTier } | undefined =
     stored?.to != null
