@@ -48,11 +48,6 @@ export interface Processes {
 const OPEN_TO_OUTSIDE: ReadonlySet<ClassRole> = new Set(['rest', 'webservice', 'inbound-mail']);
 /** What Salesforce runs at a time of its own, as a schedule of a flow does. */
 const RUNS_AT_ITS_TIME: ReadonlySet<ClassRole> = new Set(['schedulable', 'batch']);
-/**
- * What calls Apex for a person, by the type of its component, with the kind of start it is. It is empty: a Lightning
- * component and a Visualforce page get a line each, once the facts give the methods they call as they give the others.
- */
-const KIND_OF_CALLER: ReadonlyMap<string, Start['kind']> = new Map();
 
 const byKey = (one: { readonly key: string }, other: { readonly key: string }): number =>
   one.key < other.key ? -1 : one.key > other.key ? 1 : 0;
@@ -209,14 +204,18 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return main === null ? [] : [{ piece, chain, main }];
   });
 
-  // A class that a caller outside the org can call is a start as a screen flow is, where it writes a record.
+  // A class that a caller outside the org can call, a page and a component are starts as a screen flow is, where what
+  // they run writes a record.
   const inApex = startsInApex(pieces);
-  const open = inApex.flatMap(({ piece, kind }) => {
+  const open = inApex.flatMap(({ piece, kind, isUnseen }) => {
     if (kind === 'schedule') return [];
     const chain = walker.from([piece]);
     const main = mainOfChain(chain);
-    if (main === null) withoutRecord.set(piece.key, piece);
-    return main === null ? [] : [{ piece, chain, main, kind }];
+    if (main !== null) return [{ piece, chain, main, kind }];
+    // A page or a component that only reads is no start at all. One that writes where nobody sees it is one of which
+    // no record is known.
+    if (kind === 'api' || isUnseen || piece.acts.some(does)) withoutRecord.set(piece.key, piece);
+    return [];
   });
 
   /** The automation that a record sets off, with the object it is about. */
@@ -474,11 +473,19 @@ function firstOf(
   );
 }
 
+interface StartInApex {
+  readonly piece: Piece;
+  readonly kind: Start['kind'];
+  /** Whether it writes in a way that nobody reads: from a script or through a form of Salesforce. */
+  readonly isUnseen: boolean;
+}
+
 /**
  * The starts in Apex that no record sets off, each with the methods that run there taken together: a class that is open
- * to a caller outside the org, a scheduled or a batch class, and whatever calls Apex for a person.
+ * to a caller outside the org, a scheduled or a batch class, and a page or a component that a user opens. A method that
+ * only a flow, a page or a component calls belongs to those, and a component that only flows show belongs to them.
  */
-function startsInApex(pieces: Pieces): { readonly piece: Piece; readonly kind: Start['kind'] }[] {
+function startsInApex(pieces: Pieces): StartInApex[] {
   const found = new Map<string, { key: ComponentKey; kind: Start['kind']; methods: ComponentKey[] }>();
   const add = (key: ComponentKey, kind: Start['kind'], method: ComponentKey): void => {
     const known = found.get(`${key} ${kind}`) ?? { key, kind, methods: [] };
@@ -486,17 +493,24 @@ function startsInApex(pieces: Pieces): { readonly piece: Piece; readonly kind: S
     if (!known.methods.includes(method)) known.methods.push(method);
   };
   const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
-  for (const { member, as, callers } of pieces.startsInApex()) {
+  const opened: StartInApex[] = [];
+  const ofFlows = pieces.shownByFlows();
+  for (const { member, as, screen } of pieces.startsInApex()) {
     if (as.some((one) => OPEN_TO_OUTSIDE.has(one))) add(whole(member), 'api', member);
     if (as.some((one) => RUNS_AT_ITS_TIME.has(one))) add(whole(member), 'schedule', member);
-    for (const { from } of callers) {
-      const kind = KIND_OF_CALLER.get(from.slice(0, from.indexOf(':')));
-      if (kind !== undefined) add(whole(from), kind, member);
-    }
+    if (screen === undefined) continue;
+    const { openedBy, kind, direct } = screen;
+    if (ofFlows.has(member) && openedBy.every((one) => one.startsWith('Flow:'))) continue;
+    const isUnseen = direct.some(({ how }) => how !== 'standard-controller');
+    opened.push({ piece: pieces.ofScreen(screen), kind, isUnseen });
   }
-  return [...found.entries()]
-    .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
-    .map(([, { key, kind, methods }]) => ({ kind, piece: pieces.ofMethods(key, kind, [...methods].sort()) }));
+  const classes = [...found.values()].map(({ key, kind, methods }) => ({
+    piece: pieces.ofMethods(key, kind, [...methods].sort()),
+    kind,
+    isUnseen: false,
+  }));
+  const nameOf = ({ piece, kind }: StartInApex): string => `${piece.key} ${kind}`;
+  return [...classes, ...opened].sort((one, other) => (nameOf(one) < nameOf(other) ? -1 : 1));
 }
 
 /** The screen flows that a person starts. One that only other flows call belongs to them. */

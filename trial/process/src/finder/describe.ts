@@ -64,8 +64,9 @@ class Labels {
   }
 
   component(key: ComponentKey): void {
-    const { flows, approvals, actions } = this.#facts;
-    this.add(key, flows.get(key)?.label ?? approvals.get(key)?.label ?? actions.get(key)?.label);
+    const { flows, approvals, actions, apex } = this.#facts;
+    const named = flows.get(key) ?? approvals.get(key) ?? actions.get(key) ?? apex.screens.get(key);
+    this.add(key, named?.label);
   }
 
   object(key: ComponentKey): void {
@@ -208,7 +209,9 @@ function listedProcess(
   });
   const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf);
-  const startsInApex = process.starts.some(({ piece }) => piece.acts.some(({ shared }) => shared > 0));
+  const startsInApex = process.starts.some(
+    ({ kind, piece }) => kind === 'page' || kind === 'component' || piece.acts.some(({ shared }) => shared > 0),
+  );
   const parts = partsOf(process, rowsOf);
   const listed: ListedProcess = {
     key: process.key,
@@ -242,8 +245,9 @@ function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFact
   return `${object}: ${label ?? name}`;
 }
 
-function whoOf(kind: Start['kind'], piece: Piece, { people }: ProjectFacts): Start['who'] {
+function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
   if (kind === 'schedule') return {};
+  if (kind === 'page' || kind === 'component') return apex.screens.get(piece.key)?.who ?? {};
   if (kind === 'screen-flow' || piece.object === null) return whoCan(people, piece.key);
   const events = piece.listener?.events ?? ['update'];
   const allows = events.flatMap((event) =>
