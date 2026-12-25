@@ -136,6 +136,8 @@ export interface ProcessReport {
   readonly housekeeping: readonly Place[];
   /** Starts that are no process, since nothing that is read of them says which record they are about. */
   readonly withoutRecord?: readonly Place[];
+  /** What was not read and belongs to no listed process, by kind and count. Listed, never dropped. */
+  readonly unknowns?: ListedProcess['unknowns'];
   /** The labels of the components, objects, fields and values the report names, by `labelKey`. */
   readonly labels?: Readonly<Record<string, string>>;
   readonly coverage?: Coverage;
@@ -291,14 +293,18 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
             };
           }),
         }),
-    unknowns: file.list(entry['unknowns'], [...path, 'unknowns'], (one, place) => {
-      const unknown = file.fields(one, place, ['kind', 'count']);
-      return {
-        kind: file.oneOf(unknown['kind'], [...place, 'kind'], UNKNOWN_KINDS),
-        count: file.count(unknown['count'], [...place, 'count']),
-      };
-    }),
+    unknowns: readUnknowns(file, entry['unknowns'], [...path, 'unknowns']),
   };
+}
+
+function readUnknowns(file: Checked, list: unknown, path: At0): ListedProcess['unknowns'] {
+  return file.list(list, path, (one, place) => {
+    const unknown = file.fields(one, place, ['kind', 'count']);
+    return {
+      kind: file.oneOf(unknown['kind'], [...place, 'kind'], UNKNOWN_KINDS),
+      count: file.count(unknown['count'], [...place, 'count']),
+    };
+  });
 }
 
 function readPlace(file: Checked, item: unknown, path: readonly (string | number)[]): Place {
@@ -316,7 +322,7 @@ export function readReport(name: string, text: string): ProcessReport {
     file.value,
     [],
     ['schema', 'finder', 'apex', 'processes', 'housekeeping'],
-    ['labels', 'coverage', 'withoutRecord'],
+    ['labels', 'coverage', 'withoutRecord', 'unknowns'],
   );
   const covered = (value: unknown, path: At0): Covered => {
     const one = file.fields(value, path, ['listed', 'of']);
@@ -339,6 +345,7 @@ export function readReport(name: string, text: string): ProcessReport {
       : {
           withoutRecord: file.list(root['withoutRecord'], ['withoutRecord'], (one, path) => readPlace(file, one, path)),
         }),
+    ...(root['unknowns'] === undefined ? {} : { unknowns: readUnknowns(file, root['unknowns'], ['unknowns']) }),
     ...(root['labels'] === undefined ? {} : { labels: Object.fromEntries(file.texts(root['labels'], ['labels'])) }),
     ...(root['coverage'] === undefined
       ? {}

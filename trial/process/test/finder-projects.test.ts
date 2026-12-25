@@ -3,7 +3,7 @@
  * those of a run without Apex: what only Apex starts is missed, and the test says so.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFacts } from '../src/facts/facts.ts';
@@ -197,6 +197,41 @@ describe('the command of a run', () => {
       '<root>/run-waiver-sfdx already holds a run. Give this one a folder of its own.',
       expect.stringContaining('is inside the repository') as string,
       expect.stringContaining("Unknown option '--colour'") as string,
+    ]);
+    expect(existsSync(path('new'))).toBe(false);
+  });
+
+  it('checks the workspace, the key, the export files and the folder before the work', () => {
+    mkdirSync(path('empty'));
+    writeFileSync(path('a-file'), 'held\n');
+    const manifestWith = (name: string, lines: readonly string[]): string => {
+      writeFileSync(path(name), ['version: 1', 'project: waiver-sfdx', 'source: waiver-sfdx', ...lines, ''].join('\n'));
+      return path(name);
+    };
+    const refusals = [
+      [manifestWith('no-workspace.yaml', ['workspace: nowhere'])],
+      [manifestWith('no-database.yaml', ['workspace: empty'])],
+      [manifestWith('no-key-file.yaml', ['workspace: .', 'key: none.yaml'])],
+      [
+        manifestWith('no-export.yaml', [
+          'workspace: .',
+          'configuration:',
+          '  - { object: Waiver_Rule__c, export: none.csv }',
+        ]),
+      ],
+      [path('waiver-sfdx.yaml'), path('a-file')],
+    ].map(([manifest = '', out = path('new')]) => {
+      const { status, stdout, stderr } = run(manifest, '--finder', 'flows', '--out', out, '--no-apex');
+      expect([status, stdout]).toEqual([1, '']);
+      return stderr.trimEnd().split('\n');
+    });
+    expect(refusals.every(({ length }) => length === 1)).toBe(true);
+    expect(refusals.map(([only]) => only?.replaceAll(root, '<root>').replaceAll('\\', '/'))).toEqual([
+      'There is no workspace <root>/nowhere.',
+      'The workspace <root>/empty holds no database. Take a snapshot of the source first.',
+      'There is no key <root>/none.yaml.',
+      'There is no export file <root>/none.csv, which the manifest names for Waiver_Rule__c.',
+      '<root>/a-file is a file. A run writes into a folder.',
     ]);
     expect(existsSync(path('new'))).toBe(false);
   });

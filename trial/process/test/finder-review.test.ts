@@ -165,3 +165,65 @@ describe('a flow that creates a record and submits it itself', () => {
     expect(process && valuesOf(process)).toEqual(['Turned_Down', 'Upheld']);
   });
 });
+
+describe('what was not read', () => {
+  /** A flow as an org hands out one of a managed package: settings, and nothing of what it does. */
+  const hidden = xml('Flow', { apiVersion: '62.0' });
+  const calling = (label: string): string =>
+    screenFlow(label, 'Say_More', {
+      screens: step('Say_More', 'Lodge_It'),
+      recordCreates: step('Lodge_It', 'Hand_On', { object: 'Waiver__c', inputAssignments: setTo('Name', 'A name') }),
+      subflows: step('Hand_On', null, { flowName: 'Waiver_Handling' }),
+    });
+
+  it('counts for each process that calls a flow which hides what it does', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Handling')]: hidden,
+      [flow('Ask_For_A_Waiver')]: calling('Ask for a waiver'),
+      [flow('Ask_Again')]: calling('Ask again'),
+    });
+    expect(report.processes.map(({ unknowns }) => unknowns)).toEqual([
+      [{ kind: 'managed-package', count: 1 }],
+      [{ kind: 'managed-package', count: 1 }],
+    ]);
+    expect(report.unknowns).toEqual([]);
+  });
+
+  it('is listed apart where it belongs to no listed process', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Handling')]: hidden,
+      'assignmentRules/Case.assignmentRules-meta.xml': xml('AssignmentRules', {}),
+    });
+    expect(report.processes).toEqual([]);
+    expect(report.unknowns).toEqual([
+      { kind: 'managed-package', count: 1 },
+      { kind: 'element-not-read', count: 1 },
+    ]);
+  });
+
+  it('counts for the process that looks up an object whose export could not be read', async () => {
+    const report = await madeReport(
+      {
+        ...WAIVER,
+        ...objectFiles('Waiver_Rule__c', {}),
+        [flow('Ask_For_A_Waiver')]: asking(
+          {
+            recordLookups: step('Find_The_Rule', 'Lodge_It', {
+              object: 'Waiver_Rule__c',
+              filters: { field: 'Name', operator: 'EqualTo', value: { elementReference: 'Say_More' } },
+              getFirstRecordOnly: true,
+              storeOutputAutomatically: true,
+            }),
+            recordCreates: step('Lodge_It', null, { object: 'Waiver__c', inputAssignments: setTo('Name', 'A name') }),
+          },
+          'Find_The_Rule',
+        ),
+      },
+      [{ object: 'Waiver_Rule__c', export: '/there/is/no/such/file.csv', selects: [] }],
+    );
+    expect(report.processes.map(({ unknowns }) => unknowns)).toEqual([[{ kind: 'element-not-read', count: 1 }]]);
+    expect(report.unknowns).toEqual([]);
+  });
+});
