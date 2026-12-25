@@ -174,36 +174,49 @@ const MOST_CALLS = 500;
 export const does = ({ kind }: Act): boolean =>
   kind !== 'screen' && kind !== 'call' && kind !== 'decision' && kind !== 'lookup';
 
+/** A way out of a decision, up to the end of its flow. */
+interface WayOut {
+  readonly acts: readonly Act[];
+  /** The steps of the flow it comes to. */
+  readonly steps: readonly FlowStep[];
+  /** Whether it can come to an end. One that only leads back to the decision is asked for once more. */
+  readonly ends: boolean;
+}
+
 /**
  * What the flow of a decision does and shows on the way that leads to a step, before it comes back to the decision or to
  * another one that was `passed`. The ways of faults are left out.
  */
-export function actsOnWay(
+export function wayFrom(
   piece: Piece,
   decision: Act,
   to: string | null,
   passed: ReadonlySet<Act> = new Set([decision]),
-): readonly Act[] {
+): WayOut {
   const before = decision.position.slice(0, -1);
   const steps = new Map((piece.flows.get(before.join('>'))?.steps ?? []).map((one) => [foldName(one.name), one]));
   const closed = new Set([...passed].map(({ position }) => position.at(-1)));
   const come = new Set(to === null ? [] : [foldName(to)]);
+  let ends = to === null;
   // A set can grow while it is gone through.
   for (const one of come) {
     if (closed.has(one)) continue;
-    for (const { way, to: next } of steps.get(one)?.ways ?? [])
-      if (way !== 'fault' && next !== null) come.add(foldName(next));
+    const ways = (steps.get(one)?.ways ?? []).filter(({ way }) => way !== 'fault');
+    ends ||= ways.length === 0;
+    for (const { to: next } of ways) {
+      if (next === null) ends = true;
+      else come.add(foldName(next));
+    }
   }
-  return piece.acts.filter(({ position }) => {
+  for (const one of closed) if (one !== undefined) come.delete(one);
+  const acts = piece.acts.filter(({ position }) => {
     const name = position[before.length];
-    return (
-      name !== undefined &&
-      before.every((part, index) => position[index] === part) &&
-      come.has(name) &&
-      !closed.has(name)
-    );
+    return name !== undefined && before.every((part, index) => position[index] === part) && come.has(name);
   });
+  return { acts, steps: [...come].flatMap((one) => steps.get(one) ?? []), ends };
 }
+export const actsOnWay = (piece: Piece, decision: Act, to: string | null): readonly Act[] =>
+  wayFrom(piece, decision, to).acts;
 
 /**
  * A field that is set in a record while it is created, by a field update or by a flow before the record is saved, is an

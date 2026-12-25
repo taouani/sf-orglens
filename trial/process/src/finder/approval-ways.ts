@@ -3,13 +3,15 @@
  *
  * An approval process says for each step which records it is for, and what happens to the others. So the steps a record
  * comes to follow from what it holds. The fields that the criteria ask for are given the values that make a difference
- * to them, each with each, and every chain of steps that comes out of it is one way.
+ * to them, each with each, and every chain of steps that comes out of it is one way. Where that makes more ways than a
+ * person would tell apart, the steps are a product of several choices and no kinds of case, and there are none.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ApprovalFacts } from '../facts/approvals.ts';
 import { ALWAYS, decide, testedPaths, type Condition } from '../facts/conditions.ts';
 import { canonical } from '../facts/links.ts';
 import type { Objects } from '../facts/objects.ts';
+import { MOST_WAYS } from './telling.ts';
 
 type ApprovalStep = ApprovalFacts['steps'][number];
 
@@ -52,14 +54,21 @@ function without(condition: Condition, isLeftOut: (path: string) => boolean): Co
   }
 }
 
-/** The texts that a condition compares a field with, by the canonical path of the field. */
-function comparedWith(condition: Condition, texts = new Map<string, Set<string>>()): Map<string, Set<string>> {
+type Compared = ReadonlySet<string | null>;
+/** What a condition compares a field with, by the canonical path of the field. `null` stands for no value. */
+function comparedWith(
+  condition: Condition,
+  texts = new Map<string, Set<string | null>>(),
+): ReadonlyMap<string, Compared> {
   if (condition.is === 'all' || condition.is === 'any') for (const one of condition.of) comparedWith(one, texts);
   else if (condition.is === 'not' || condition.is === 'came') comparedWith(condition.of, texts);
   else if (condition.is === 'test') {
     const [path] = testedPaths(condition);
     const known = texts.get(canonical(path ?? '')) ?? new Set();
-    for (const side of [condition.left, condition.right]) if (side.is === 'literal') known.add(side.text);
+    for (const side of [condition.left, condition.right]) {
+      if (side.is === 'literal') known.add(side.text);
+      else if (side.is === 'empty') known.add(null);
+    }
     if (path !== undefined) texts.set(canonical(path), known);
   }
   return texts;
@@ -67,8 +76,16 @@ function comparedWith(condition: Condition, texts = new Map<string, Set<string>>
 
 const isNumber = (text: string): boolean => /^[-+]?\d+(\.\d+)?$/.test(text);
 
-/** The values that make a difference to what a field is compared with. `allowed` are those the field can have at all. */
-function valuesToTry(texts: ReadonlySet<string>, allowed: readonly string[]): readonly Tried[] {
+/**
+ * The values that make a difference to what a field is compared with. `allowed` are those the field can have at all. A
+ * criterion that asks for no value, as "the second approver is not blank" does, makes one of an empty field.
+ */
+function valuesToTry(compared: Compared, allowed: readonly string[]): readonly Tried[] {
+  const texts = new Set([...compared].flatMap((one) => one ?? []));
+  const tried = textsToTry(texts, allowed);
+  return texts.size === compared.size ? tried : [...tried, { text: null, name: null }];
+}
+function textsToTry(texts: ReadonlySet<string>, allowed: readonly string[]): readonly Tried[] {
   if (allowed.length > 0) {
     const folded = new Set([...texts].map(foldName));
     const named = allowed.filter((one) => folded.has(foldName(one))).map((text) => ({ text, name: text }));
@@ -90,7 +107,8 @@ function valuesToTry(texts: ReadonlySet<string>, allowed: readonly string[]): re
 /**
  * The ways through approval processes of one object. `allowed` gives the values that a record of the process can have in
  * a field, and `isState` says which fields only tell how far a record has come: their criteria say when it is submitted.
- * Empty where every record goes one way, or where the criteria ask for too much.
+ * Empty where every record goes one way, or where the criteria ask for too much. A step whose criteria cannot be decided
+ * stands in every chain that comes to it: that some records pass it over is not known, so it makes no way of its own.
  */
 export function approvalWays(
   found: readonly ApprovalFacts[],
@@ -108,7 +126,7 @@ export function approvalWays(
       entry: of(process.entry),
       steps: process.steps.map((step) => ({ step, condition: of(step.condition) })),
     }));
-  const texts = new Map<string, Set<string>>();
+  const texts = new Map<string, Set<string | null>>();
   for (const { entry, steps } of processes)
     for (const one of [entry, ...steps.map(({ condition }) => condition)]) comparedWith(one, texts);
   const fields = [...texts]
@@ -122,7 +140,7 @@ export function approvalWays(
 
   const ways = new Map<string, { process: ApprovalFacts; steps: ApprovalStep[]; of: ReadonlyMap<string, Tried>[] }>();
   for (const record of records) {
-    /** Whether a condition holds for the record. `null`: something in it is not known, so both ways are open. */
+    /** Whether a condition holds for the record. `null`: something in it is not known. */
     const holds = (condition: Condition): boolean | null =>
       decide(condition, {
         created: false,
@@ -137,26 +155,20 @@ export function approvalWays(
     for (const { process, entry, steps } of processes) {
       const enters = holds(entry);
       if (enters === false) continue;
-      let chains: ApprovalStep[][] = [[]];
-      const ended: ApprovalStep[][] = [];
+      const chain: ApprovalStep[] = [];
       for (const { step, condition } of steps) {
-        const answered = holds(condition);
-        const passed = answered === true ? [] : chains;
-        // Without a word for the others, a record goes on to the next step.
-        const goesOn = step.otherwise === null || step.otherwise === 'GotoNextStep';
-        if (!goesOn) ended.push(...passed);
-        chains = [...(answered === false ? [] : chains.map((chain) => [...chain, step])), ...(goesOn ? passed : [])];
+        if (holds(condition) !== false) chain.push(step);
+        // Without a word for the others, a record goes on to the next step. Any other word ends the process for them.
+        else if (step.otherwise !== null && step.otherwise !== 'GotoNextStep') break;
       }
-      for (const chain of [...ended, ...chains]) {
-        const name = JSON.stringify([process.key, chain.map((one) => one.name)]);
-        const way = ways.get(name) ?? { process, steps: chain, of: [] };
-        way.of.push(record);
-        ways.set(name, way);
-      }
+      const name = JSON.stringify([process.key, chain.map((one) => one.name)]);
+      const way = ways.get(name) ?? { process, steps: chain, of: [] };
+      way.of.push(record);
+      ways.set(name, way);
       if (enters === true) break;
     }
   }
-  if (ways.size < 2) return [];
+  if (ways.size < 2 || ways.size > MOST_WAYS) return [];
   const place = new Map(processes.map(({ process }, index) => [process, index]));
   return [...ways.values()]
     .sort((one, other) => (place.get(one.process) ?? 0) - (place.get(other.process) ?? 0))

@@ -92,7 +92,8 @@ export function stateFieldsOf(automation: Automation): {
   /** The fields that automation takes from one value it asks for to another one it writes out. */
   const taken = new Set<ComponentKey>();
   for (const { object, events, fields, before } of effects) {
-    if (events.includes('create')) continue;
+    // An upsert, and a flow that runs for new and for changed records, does both.
+    if (events.every((event) => event === 'create')) continue;
     for (const { field, path, values } of fields) {
       moved.add(field);
       const [from, more] = before.get(foldName(path)) ?? [];
