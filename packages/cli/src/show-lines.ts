@@ -17,7 +17,7 @@ import {
 import { longest, table } from './output.ts';
 import { also, ANY, LINE, NAME, of, oneLine, type Column } from './show-columns.ts';
 import { FLOW_COLUMNS, waysText, WORKFLOW_COLUMNS } from './show-flow.ts';
-import { OTHER_COLUMNS, OTHER_COLUMNS_OF, OTHERS_CALLED } from './show-others.ts';
+import { OTHER_ATTRIBUTES, OTHER_COLUMNS, OTHER_COLUMNS_OF, OTHERS_CALLED, READ_AS } from './show-others.ts';
 import { isObject, listOf, shownValue, withConditions } from './show-values.ts';
 
 /** What one thing and several things of a section are called. */
@@ -308,6 +308,8 @@ function valueLines(indent: string, name: string, width: number, value: string):
 function attributeText(name: string, value: JsonValue): string {
   if (name === 'parameters') return parametersOf(value);
   if (name === 'next') return waysText(value, true);
+  const own = OTHER_ATTRIBUTES[name]?.(value) ?? null;
+  if (own !== null) return own;
   const list = listOf(value);
   return list.some(isObject) ? list.map((one) => oneLine(shownValue(one))).join('\n') : shownValue(value);
 }
@@ -359,6 +361,9 @@ function componentLines(component: ShownComponent, only: string | null): string[
   const others = files.filter((one) => one !== file);
   if (only === null && others.length > 0)
     lines.push(`${others.length === 1 ? 'Other file' : 'Other files'}: ${others.join(', ')}`);
+  const type = component.key.slice(0, component.key.indexOf(':'));
+  const readAs = component.key.includes('#') ? undefined : READ_AS[type];
+  if (readAs !== undefined) lines.push(readAs);
   if (notShown !== null) lines.push(`Not everything of it is shown. ${notShown.message}`);
   if (component.otherDefinitions.length > 0) {
     lines.push(
@@ -369,7 +374,6 @@ function componentLines(component: ShownComponent, only: string | null): string[
   // A file can say more than the arguments of one call can hold, so the blocks are put together as arrays.
   const attributes = attributeLines(component);
   const held = sections.filter((section) => section.items.length > 0);
-  const type = component.key.slice(0, component.key.indexOf(':'));
   const blocks: (readonly string[])[] = [attributes, ...held.map((section) => sectionLines(type, section))];
   if (elements.length > 0) {
     const also = attributes.length > 0 || sections.length > 0 ? ' also' : '';
@@ -391,6 +395,8 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
   }
   // A list of values says that the type can have some, and not that this one should.
   const missed = sections.filter((one) => one.name !== 'values');
+  const [alone, another] = missed;
+  if (alone !== undefined && another === undefined) return [`It has no ${called(alone.name, 2)}.${beside}`];
   if (missed.length > 0)
     return [`It has none of these: ${missed.map((one) => called(one.name, 2)).join(', ')}.${beside}`];
   return Object.keys(attributes).length > 0 ? [] : ['Its file of metadata says nothing.'];

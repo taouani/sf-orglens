@@ -1,0 +1,40 @@
+Layout:invoice__c-invoice layout (Invoice__c-Invoice Layout), in snapshot #1 of "fixture".
+File: force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml:2
+
+object                          Invoice__c
+relatedObjects                  Replaces__c
+miniLayout                      fields Name, Status__c, relatedLists [fields NAME, relatedList Invoice_Line__c.Invoice__c]
+showEmailCheckbox               no
+showHighlightsPanel             no
+showInteractionLogPanel         no
+showRunAssignmentRulesCheckbox  no
+showSubmitAndAttachButton       no
+
+4 sections:
+LINE  NAME                STYLE                  ITEMS IN ITS COLUMNS  HEADING ON  CUSTOM LABEL
+3     Information         TwoColumnsTopToBottom  4 + 5                 edit        no
+50    Summary             OneColumn              1                     detail      yes
+66    System Information  TwoColumnsTopToBottom  1 + 1                 edit        no
+85    Custom Links        CustomLinks            0 + 0 + 0             edit        yes
+
+12 items in the sections:
+LINE  SECTION             COLUMN  SHOWS  NAME              BEHAVIOR  ALSO
+9     Information         1       field  Name              Readonly  -
+13    Information         1       field  Account__c        Edit      -
+17    Information         1       field  Status__c         Edit      -
+21    Information         1       field  Replaces__c       Edit      -
+27    Information         2       field  OwnerId           Edit      -
+31    Information         2       field  Amount__c         Edit      -
+35    Information         2       field  Due_Date__c       Edit      -
+39    Information         2       field  Status_Rank__c    Readonly  -
+43    Information         2       field  Footnote__c       Edit      -
+56    Summary             1       page   InvoiceDetail     -         height 200, showLabel no, showScrollbars no, width 100%
+72    System Information  1       field  CreatedById       Readonly  -
+78    System Information  2       field  LastModifiedById  Readonly  -
+
+2 related lists:
+LINE  NAME                        FIELDS                                       SORTED BY
+103   Invoice_Line__c.Invoice__c  NAME, Quantity__c, Status__c, Value_Text__c  Value_Text__c Desc
+112   Invoice__c.Replaces__c      NAME, Status__c                              -
+
+What refers to it is shown by: orglens impact "Layout:Invoice__c-Invoice Layout" --source fixture --snapshot 1

@@ -1,0 +1,24 @@
+QuickAction:invoice__c.new_line (Invoice__c.New_Line), in snapshot #1 of "fixture".
+File: force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml:2
+
+object                 Invoice__c
+label                  New Line
+description            Adds a line to the invoice, at the amount of the invoice.
+type                   Create
+targetObject           Invoice_Line__c
+targetParentField      Invoice__c
+optionsCreateFeedItem  no
+quickActionLayout      TwoColumnsLeftToRight, 2 + 0 items in its columns
+
+2 items of its layout:
+LINE  COLUMN  NAME           BEHAVIOR
+21    1       Quantity__c    Required
+26    1       Unit_Price__c  Edit
+
+3 predefined field values:
+LINE  NAME           FORMULA               VALUE
+4     Quantity__c    1                     -
+8     Status__c      -                     Open
+12    Unit_Price__c  Invoice__c.Amount__c  -
+
+What refers to it is shown by: orglens impact QuickAction:Invoice__c.New_Line --source fixture --snapshot 1

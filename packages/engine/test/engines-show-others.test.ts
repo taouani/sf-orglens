@@ -1,0 +1,996 @@
+/**
+ * What is inside the types whose facts stand in their file one by one, and inside a component written in markup and code
+ * (decision record 0243), read from files that a test writes: the forms the fixture project does not have, and the
+ * tables of the views held against the Salesforce library.
+ */
+import { describe, expect, it } from 'vitest';
+import { showComponent } from '../src/engines/show.ts';
+import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
+import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
+import { HELD_BY_ITEM, OTHER_TYPES, OTHER_VIEWS, SHOWN_BY_ITEM, VALUE_SETS } from '../src/engines/view-others.ts';
+import type { ViewTable } from '../src/engines/view-table.ts';
+import type { ComponentView } from '../src/engines/view.ts';
+import { elementsOf, entryType, typesBelow } from './helpers/library-types.ts';
+import { entries, held, said, saying, snapshot } from './helpers/views.ts';
+import { xml } from './helpers/written-source.ts';
+
+/** Shows a component of a type from the files of a test. The first file is the one that defines it. */
+const show = (named: string, files: Readonly<Record<string, string | Uint8Array>>): ComponentView => {
+  const [path = ''] = Object.keys(files);
+  const component = held(named, path);
+  return showComponent(component, snapshot(files, [component]), null);
+};
+
+const entry = (list: string, ...inside: string[]): string => `<${list}>${inside.join('')}</${list}>`;
+const of = (name: string, value: string | number | boolean): string => `<${name}>${String(value)}</${name}>`;
+const names = (view: ComponentView, section: string): string[] =>
+  (view.sections.find((one) => one.name === section)?.items ?? []).map((item) => item.name);
+
+describe('what gives access', () => {
+  it('lists every entry of a profile as its file says it, also one that gives nothing', () => {
+    const view = show('Profile:Clerks', {
+      'profiles/Clerks.profile-meta.xml': xml(
+        'Profile',
+        of('custom', true),
+        of('userLicense', 'Salesforce'),
+        entry('objectPermissions', of('object', 'Stall__c'), of('allowRead', true), of('allowEdit', false)),
+        entry('fieldPermissions', of('field', 'Stall__c.Hatch__c'), of('readable', false), of('editable', false)),
+        entry('layoutAssignments', of('layout', 'Stall__c-Stall Layout')),
+        entry('layoutAssignments', of('layout', 'Stall__c-Stall Layout'), of('recordType', 'Stall__c.Awning')),
+        entry('loginIpRanges', of('startAddress', '10.0.0.1'), of('endAddress', '10.0.0.9')),
+        entry('loginFlows', of('friendlyName', 'Greeting'), of('flow', 'Gate_Open'), of('flowType', 'UI')),
+        entry('loginHours', of('mondayStart', 480), of('mondayEnd', 1020)),
+        entry(
+          'categoryGroupVisibilities',
+          of('dataCategoryGroup', 'Timber'),
+          of('visibility', 'CUSTOM'),
+          of('dataCategories', 'Birch'),
+        ),
+        entry(
+          'profileActionOverrides',
+          of('actionName', 'View'),
+          of('pageOrSobjectType', 'Stall__c'),
+          of('type', 'Flexipage'),
+        ),
+        entry('userPermissions', of('name', 'ViewSetup'), of('enabled', true)),
+        entry('externalDataSourceAccesses', of('externalDataSource', 'Larder'), of('enabled', true)),
+      ),
+    });
+    expect(saying(view.attributes)).toEqual({
+      userLicense: 'Salesforce',
+      custom: true,
+      loginHours: { mondayStart: '480', mondayEnd: '1020' },
+    });
+    expect(entries(view, 'objectPermissions')).toEqual([
+      { line: 5, name: 'Stall__c', allowRead: true, allowEdit: false },
+    ]);
+    expect(entries(view, 'fieldPermissions')).toEqual([
+      { line: 6, name: 'Stall__c.Hatch__c', readable: false, editable: false },
+    ]);
+    expect(entries(view, 'layoutAssignments')).toEqual([
+      { line: 7, name: 'Stall__c-Stall Layout' },
+      { line: 8, name: 'Stall__c-Stall Layout', recordType: 'Stall__c.Awning' },
+    ]);
+    expect(entries(view, 'loginIpRanges')).toEqual([{ line: 9, name: '10.0.0.1', endAddress: '10.0.0.9' }]);
+    expect(entries(view, 'loginFlows')).toEqual([{ line: 10, name: 'Greeting', flowType: 'UI', flow: 'Gate_Open' }]);
+    expect(entries(view, 'categoryGroupVisibilities')).toEqual([
+      { line: 12, name: 'Timber', visibility: 'CUSTOM', dataCategories: ['Birch'] },
+    ]);
+    expect(entries(view, 'profileActionOverrides')).toEqual([
+      { line: 13, name: 'View', pageOrSobjectType: 'Stall__c', type: 'Flexipage' },
+    ]);
+    expect(entries(view, 'userPermissions')).toEqual([{ line: 14, name: 'ViewSetup', enabled: true }]);
+    expect(entries(view, 'externalDataSourceAccesses')).toEqual([{ line: 15, name: 'Larder', enabled: true }]);
+    expect(view.elements).toEqual([]);
+    // The same sections for every profile, also those its file does not have, and none that only a permission set has.
+    expect(view.sections.map((one) => one.name)).toEqual(Object.keys(ACCESS_VIEWS['Profile']?.sections ?? {}));
+    expect(view.sections.map((one) => one.name)).not.toContain('tabSettings');
+  });
+
+  it('shows what an entry says beside what its table names, and what it cannot read as a fact', () => {
+    const view = show('PermissionSet:Keepers', {
+      'permissionsets/Keepers.permissionset-meta.xml': xml(
+        'PermissionSet',
+        of('label', 'Keepers'),
+        of('hasActivationRequired', 'perhaps'),
+        entry('objectPermissions', of('object', 'Stall__c'), of('allowRead', 'yes'), of('shade', 'dark')),
+        entry('tabSettings', of('tab', 'Stall__c'), of('visibility', 'Visible')),
+        entry('classAccesses', of('apexClass', 'Tally'), of('enabled', true), of('enabled', false)),
+        entry('awnings', of('name', 'Awning'), of('open', true)),
+        entry('awnings', of('name', 'Bell')),
+      ),
+    });
+    expect(saying(view.attributes)).toEqual({ label: 'Keepers' });
+    // A flag that is no flag stays as the file writes it, and so does a fact the file gives twice.
+    expect(entries(view, 'objectPermissions')).toEqual([
+      { line: 5, name: 'Stall__c', allowRead: 'yes', shade: 'dark' },
+    ]);
+    expect(entries(view, 'classAccesses')).toEqual([{ line: 7, name: 'Tally', enabled: [true, false] }]);
+    expect(entries(view, 'tabSettings')).toEqual([{ line: 6, name: 'Stall__c', visibility: 'Visible' }]);
+    // A list the view does not know is with what else the file says.
+    expect(said(view.elements)).toEqual([
+      'hasActivationRequired=perhaps',
+      'awnings(name=Awning open=true)',
+      'awnings(name=Bell)',
+    ]);
+    expect(view.sections.map((one) => one.name)).not.toContain('layoutAssignments');
+  });
+
+  it('shows what a muting permission set names, and the sets of a group', () => {
+    const muting = show('MutingPermissionSet:Hush', {
+      'mutingpermissionsets/Hush.mutingpermissionset-meta.xml': xml(
+        'MutingPermissionSet',
+        of('label', 'Hush'),
+        entry('userPermissions', of('name', 'ViewSetup'), of('enabled', true)),
+      ),
+    });
+    expect(saying(muting.attributes)).toEqual({ label: 'Hush' });
+    expect(entries(muting, 'userPermissions')).toEqual([{ line: 4, name: 'ViewSetup', enabled: true }]);
+
+    const group = show('PermissionSetGroup:Crew', {
+      'permissionsetgroups/Crew.permissionsetgroup-meta.xml': xml(
+        'PermissionSetGroup',
+        of('label', 'Crew'),
+        of('status', 'Outdated'),
+        of('permissionSets', 'Keepers'),
+        of('permissionSets', 'Clerks_Extra'),
+        of('mutingPermissionSets', 'Hush'),
+      ),
+    });
+    expect(saying(group.attributes)).toEqual({
+      label: 'Crew',
+      status: 'Outdated',
+      permissionSets: ['Keepers', 'Clerks_Extra'],
+      mutingPermissionSets: ['Hush'],
+    });
+    expect(group.sections).toEqual([]);
+    expect(group.elements).toEqual([]);
+  });
+});
+
+describe('what is inside a page layout', () => {
+  const item = (...inside: string[]): string => entry('layoutItems', ...inside);
+  const view = show('Layout:Stall__c-Stall Layout', {
+    'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+      'Layout',
+      of('excludeButtons', 'Submit'),
+      of('customButtons', 'Stamp'),
+      entry(
+        'layoutSections',
+        of('label', 'Twin'),
+        of('style', 'TwoColumnsLeftToRight'),
+        of('detailHeading', true),
+        entry(
+          'layoutColumns',
+          item(of('behavior', 'Required'), of('field', 'Name')),
+          item(of('emptySpace', true)),
+          item(of('customLink', 'Print_Slip')),
+        ),
+        entry('layoutColumns', item(of('component', 'sfa:socialPanel'), of('height', 300))),
+      ),
+      entry(
+        'layoutSections',
+        of('label', 'Twin'),
+        of('style', 'OneColumn'),
+        entry(
+          'layoutColumns',
+          of('reserved', 'later'),
+          item(entry('reportChartComponent', of('reportName', 'Stalls_By_Month'), of('cacheData', true))),
+          item(of('canvas', 'Ledger_Canvas')),
+          item(of('scontrol', 'Old_Totals'), of('showLabel', false)),
+        ),
+      ),
+      entry('layoutSections', of('style', 'CustomLinks'), entry('layoutColumns'), entry('layoutColumns')),
+      entry(
+        'relatedLists',
+        of('relatedList', 'Crate__c.Stall__c'),
+        of('fields', 'NAME'),
+        of('fields', 'Kind__c'),
+        of('sortField', 'Kind__c'),
+        of('sortOrder', 'Asc'),
+        of('excludeButtons', 'New'),
+        of('customButtons', 'Tidy'),
+      ),
+      entry('quickActionList', entry('quickActionListItems', of('quickActionName', 'Stall__c.Sweep'))),
+      entry(
+        'platformActionList',
+        of('actionListContext', 'Record'),
+        entry(
+          'platformActionListItems',
+          of('actionName', 'Edit'),
+          of('actionType', 'StandardButton'),
+          of('sortOrder', 0),
+        ),
+      ),
+      entry('summaryLayout', of('masterLabel', 'Crest'), of('sizeX', 4)),
+    ),
+  });
+
+  it('gives the sections with how many items each of their columns holds, also two of one label', () => {
+    expect(entries(view, 'layoutSections')).toEqual([
+      { line: 5, name: 'Twin', style: 'TwoColumnsLeftToRight', detailHeading: true, itemsInColumns: [3, 1] },
+      // A column that says more than its items keeps what it says.
+      { line: 6, name: 'Twin', style: 'OneColumn', itemsInColumns: [3], layoutColumns: [{ reserved: 'later' }] },
+      { line: 7, name: '', style: 'CustomLinks', itemsInColumns: [0, 0] },
+    ]);
+  });
+
+  it('gives each item with its section, its column and what it shows', () => {
+    expect(entries(view, 'layoutItems')).toEqual([
+      { line: 5, name: 'Name', section: 'Twin', column: 1, shows: 'field', behavior: 'Required' },
+      { line: 5, name: '', section: 'Twin', column: 1, emptySpace: true },
+      { line: 5, name: 'Print_Slip', section: 'Twin', column: 1, shows: 'customLink' },
+      { line: 5, name: 'sfa:socialPanel', section: 'Twin', column: 2, shows: 'component', height: '300' },
+      {
+        line: 6,
+        name: 'Stalls_By_Month',
+        section: 'Twin',
+        column: 1,
+        shows: 'reportChartComponent',
+        reportChartComponent: { reportName: 'Stalls_By_Month', cacheData: true },
+      },
+      { line: 6, name: 'Ledger_Canvas', section: 'Twin', column: 1, shows: 'canvas' },
+      { line: 6, name: 'Old_Totals', section: 'Twin', column: 1, shows: 'scontrol', showLabel: false },
+    ]);
+  });
+
+  it('gives the related lists, the actions and the buttons, and what else the file says', () => {
+    expect(saying(view.attributes)).toEqual({
+      object: 'Stall__c',
+      customButtons: ['Stamp'],
+      excludeButtons: ['Submit'],
+      platformActionList: { actionListContext: 'Record' },
+    });
+    expect(entries(view, 'relatedLists')).toEqual([
+      {
+        line: 8,
+        name: 'Crate__c.Stall__c',
+        fields: ['NAME', 'Kind__c'],
+        sortField: 'Kind__c',
+        sortOrder: 'Asc',
+        customButtons: ['Tidy'],
+        excludeButtons: ['New'],
+      },
+    ]);
+    expect(entries(view, 'quickActionListItems')).toEqual([{ line: 9, name: 'Stall__c.Sweep' }]);
+    expect(entries(view, 'platformActionListItems')).toEqual([
+      { line: 10, name: 'Edit', actionType: 'StandardButton', sortOrder: 0 },
+    ]);
+    expect(said(view.elements)).toEqual(['summaryLayout(masterLabel=Crest sizeX=4)']);
+  });
+
+  it('names the object of a layout by its name, and none for a layout of no object', () => {
+    const global = show('Layout:Global-Global Layout', {
+      'layouts/Global-Global Layout.layout-meta.xml': xml('Layout', of('showEmailCheckbox', false)),
+    });
+    expect(global.attributes).toMatchObject({ object: null, showEmailCheckbox: false, platformActionList: null });
+    expect(global.sections.map((one) => [one.name, one.items.length])).toEqual([
+      ['layoutSections', 0],
+      ['layoutItems', 0],
+      ['relatedLists', 0],
+      ['quickActionListItems', 0],
+      ['platformActionListItems', 0],
+    ]);
+  });
+});
+
+describe('what is inside a report type, a quick action and an email template', () => {
+  it('gives the objects a report type joins, each to the one before, and its columns by section', () => {
+    const column = (field: string, table: string, more = ''): string =>
+      entry('columns', of('checkedByDefault', false), of('field', field), of('table', table), more);
+    const view = show('ReportType:Stalls_With_Crates', {
+      'reportTypes/Stalls_With_Crates.reportType-meta.xml': xml(
+        'ReportType',
+        of('baseObject', 'Stall__c'),
+        of('deployed', false),
+        entry(
+          'join',
+          of('outerJoin', false),
+          of('relationship', 'Crates__r'),
+          entry('join', of('outerJoin', true), of('relationship', 'Planks__r')),
+        ),
+        entry('sections', of('masterLabel', 'Stalls'), column('Name', 'Stall__c')),
+        entry(
+          'sections',
+          of('masterLabel', 'Stalls'),
+          column('Kind__c', 'Stall__c.Crates__r', of('displayNameOverride', 'Kind of crate')),
+          column('Name', 'Stall__c.Crates__r.Planks__r'),
+        ),
+        entry('sections', of('masterLabel', 'Bare')),
+      ),
+    });
+    expect(saying(view.attributes)).toEqual({ baseObject: 'Stall__c', deployed: false });
+    expect(entries(view, 'joins')).toEqual([
+      { line: 5, name: 'Crates__r', outerJoin: false },
+      { line: 5, name: 'Planks__r', outerJoin: true },
+    ]);
+    expect(entries(view, 'sections')).toEqual([
+      { line: 6, name: 'Stalls', numberOfColumns: 1 },
+      { line: 7, name: 'Stalls', numberOfColumns: 2 },
+      { line: 8, name: 'Bare', numberOfColumns: 0 },
+    ]);
+    expect(entries(view, 'columns')).toEqual([
+      { line: 6, name: 'Name', section: 'Stalls', table: 'Stall__c', checkedByDefault: false },
+      {
+        line: 7,
+        name: 'Kind__c',
+        section: 'Stalls',
+        table: 'Stall__c.Crates__r',
+        checkedByDefault: false,
+        displayNameOverride: 'Kind of crate',
+      },
+      { line: 7, name: 'Name', section: 'Stalls', table: 'Stall__c.Crates__r.Planks__r', checkedByDefault: false },
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('gives the layout of a quick action by its columns, and the object of an action by its name', () => {
+    const view = show('QuickAction:Stall__c.Sweep', {
+      'quickActions/Stall__c.Sweep.quickAction-meta.xml': xml(
+        'QuickAction',
+        of('type', 'Update'),
+        entry(
+          'quickActionLayout',
+          of('layoutSectionStyle', 'TwoColumnsLeftToRight'),
+          entry('quickActionLayoutColumns', entry('quickActionLayoutItems', of('emptySpace', true))),
+          entry(
+            'quickActionLayoutColumns',
+            entry('quickActionLayoutItems', of('field', 'Kind__c'), of('uiBehavior', 'Readonly')),
+          ),
+        ),
+        entry('fieldOverrides', of('field', 'Shop_Password__c'), of('literalValue', 'abc')),
+        entry('fieldOverrides', of('field', 'Kind__c'), of('formula', '"Late"')),
+      ),
+    });
+    expect(saying(view.attributes)).toEqual({
+      object: 'Stall__c',
+      type: 'Update',
+      quickActionLayout: { layoutSectionStyle: 'TwoColumnsLeftToRight', itemsInColumns: [1, 1] },
+    });
+    expect(entries(view, 'quickActionLayoutItems')).toEqual([
+      { line: 4, name: '', column: 1, emptySpace: true },
+      { line: 4, name: 'Kind__c', column: 2, uiBehavior: 'Readonly' },
+    ]);
+    // A value of a field that is named like a secret is masked.
+    expect(entries(view, 'fieldOverrides')).toEqual([
+      { line: 5, name: 'Shop_Password__c', literalValue: '[REDACTED]' },
+      { line: 6, name: 'Kind__c', formula: '"Late"' },
+    ]);
+
+    const global = show('QuickAction:Sweep_All', {
+      'quickActions/Sweep_All.quickAction-meta.xml': xml(
+        'QuickAction',
+        of('type', 'Flow'),
+        of('flowDefinition', 'Sweep'),
+      ),
+    });
+    expect(saying(global.attributes)).toEqual({ type: 'Flow', flowDefinition: 'Sweep' });
+    expect(global.attributes).toMatchObject({ object: null, quickActionLayout: null });
+  });
+
+  it('says how long the content of an attachment of a template is, and not the content', () => {
+    const view = show('EmailTemplate:Jottings/Howdy', {
+      'email/Jottings/Howdy.email-meta.xml': xml(
+        'EmailTemplate',
+        of('name', 'Howdy'),
+        of('type', 'text'),
+        of('available', true),
+        entry('attachments', of('name', 'slip.txt'), of('content', ' QUJD\nREVG ')),
+      ),
+      'email/Jottings/Howdy.email': 'Hello {!Contact.Name}',
+    });
+    expect(saying(view.attributes)).toEqual({ folder: 'Jottings', name: 'Howdy', type: 'text', available: true });
+    expect(entries(view, 'attachments')).toEqual([{ line: 6, name: 'slip.txt', contentLength: 11 }]);
+    expect(view.elements).toEqual([]);
+    expect(view.notShown).toBeNull();
+  });
+
+  it('reads whom a Visualforce template is sent to and what it is about in the first tag of its body', () => {
+    const meta = xml('EmailTemplate', of('name', 'Slip'), of('type', 'visualforce'));
+    const shown = (body: string | Uint8Array): ComponentView =>
+      show('EmailTemplate:Jottings/Slip', {
+        'email/Jottings/Slip.email-meta.xml': meta,
+        'email/Jottings/Slip.email': body,
+      });
+    const view = shown(
+      '<!-- a slip -->\n<messaging:emailTemplate subject="Slip" RecipientType="Contact" relatedToType="Stall__c">\n</messaging:emailTemplate>',
+    );
+    expect(view.attributes).toMatchObject({ recipientType: 'Contact', relatedToType: 'Stall__c' });
+    expect(view.notShown).toBeNull();
+    // A body that starts with another tag, and one of a template of another kind, says neither.
+    expect(shown('<p recipientType="Contact"/>').attributes).toMatchObject({
+      recipientType: null,
+      relatedToType: null,
+    });
+    const hidden = shown('(hidden)');
+    expect(hidden.attributes).toMatchObject({ recipientType: null, relatedToType: null });
+    expect(hidden.notShown).toMatchObject({ reason: 'code-hidden' });
+    expect(shown(Uint8Array.of(0x3c, 0xff, 0xfe)).notShown).toMatchObject({ reason: 'not-read' });
+  });
+});
+
+describe('what is inside an application, a credential, the labels and a value set', () => {
+  it('gives the overrides of an application, of every user and of a profile, and the tabs of a console', () => {
+    const override = (list: string, ...more: string[]): string =>
+      entry(list, of('actionName', 'View'), of('content', 'Stall_Page'), of('pageOrSobjectType', 'Stall__c'), ...more);
+    const view = show('CustomApplication:Bazaar', {
+      'applications/Bazaar.app-meta.xml': xml(
+        'CustomApplication',
+        of('label', 'Bazaar'),
+        of('tabs', 'Stall__c'),
+        of('tabs', 'standard-Account'),
+        of('utilityBar', 'Bazaar_UtilityBar'),
+        entry('brand', of('headerColor', '#0070D2'), of('shouldOverrideOrgTheme', false)),
+        override('actionOverrides', of('type', 'Flexipage'), of('skipRecordTypeSelect', false)),
+        override('profileActionOverrides', of('profile', 'Clerks'), of('recordType', 'Stall__c.Awning')),
+        entry('workspaceConfig', entry('mappings', of('tab', 'Crate__c'), of('fieldName', 'Stall__c'))),
+        entry('preferences', of('enableKeyboardShortcuts', true)),
+      ),
+    });
+    expect(saying(view.attributes)).toEqual({
+      label: 'Bazaar',
+      tabs: ['Stall__c', 'standard-Account'],
+      utilityBar: 'Bazaar_UtilityBar',
+      brand: { headerColor: '#0070D2', shouldOverrideOrgTheme: false },
+    });
+    expect(entries(view, 'actionOverrides')).toEqual([
+      {
+        line: 8,
+        name: 'View',
+        pageOrSobjectType: 'Stall__c',
+        type: 'Flexipage',
+        content: 'Stall_Page',
+        skipRecordTypeSelect: false,
+      },
+    ]);
+    expect(entries(view, 'profileActionOverrides')).toEqual([
+      {
+        line: 9,
+        name: 'View',
+        profile: 'Clerks',
+        pageOrSobjectType: 'Stall__c',
+        recordType: 'Stall__c.Awning',
+        content: 'Stall_Page',
+      },
+    ]);
+    expect(entries(view, 'mappings')).toEqual([{ line: 10, name: 'Crate__c', fieldName: 'Stall__c' }]);
+    expect(said(view.elements)).toEqual(['preferences(enableKeyboardShortcuts=true)']);
+  });
+
+  it('masks what a credential keeps under a name of a secret, in either form of its file', () => {
+    const parameter = (name: string, type: string, value: string): string =>
+      entry(
+        'namedCredentialParameters',
+        of('parameterName', name),
+        of('parameterType', type),
+        of('parameterValue', value),
+      );
+    const newer = show('NamedCredential:Ledger', {
+      'namedCredentials/Ledger.namedCredential-meta.xml': xml(
+        'NamedCredential',
+        of('label', 'Ledger'),
+        of('namedCredentialType', 'SecuredEndpoint'),
+        parameter('Url', 'Url', 'https://ledger.example.com'),
+        parameter('ApiToken', 'HttpHeader', 'abc'),
+      ),
+    });
+    expect(entries(newer, 'namedCredentialParameters')).toEqual([
+      { line: 5, name: 'Url', parameterType: 'Url', parameterValue: 'https://ledger.example.com' },
+      { line: 6, name: 'ApiToken', parameterType: 'HttpHeader', parameterValue: '[REDACTED]' },
+    ]);
+
+    const older = show('NamedCredential:Old_Ledger', {
+      'namedCredentials/Old_Ledger.namedCredential-meta.xml': xml(
+        'NamedCredential',
+        of('endpoint', 'https://ledger.example.com'),
+        of('principalType', 'NamedUser'),
+        of('protocol', 'Password'),
+        of('username', 'clerk'),
+        of('password', 'abc'),
+      ),
+    });
+    expect(saying(older.attributes)).toEqual({
+      endpoint: 'https://ledger.example.com',
+      principalType: 'NamedUser',
+      protocol: 'Password',
+      username: 'clerk',
+      password: '[REDACTED]',
+    });
+
+    const external = show('ExternalCredential:Ledger_Auth', {
+      'externalCredentials/Ledger_Auth.externalCredential-meta.xml': xml(
+        'ExternalCredential',
+        of('authenticationProtocol', 'Custom'),
+        entry(
+          'externalCredentialParameters',
+          of('parameterName', 'Clerk'),
+          of('parameterType', 'NamedPrincipal'),
+          of('sequenceNumber', 2),
+        ),
+      ),
+    });
+    expect(saying(external.attributes)).toEqual({ authenticationProtocol: 'Custom' });
+    expect(entries(external, 'externalCredentialParameters')).toEqual([
+      { line: 4, name: 'Clerk', parameterType: 'NamedPrincipal', sequenceNumber: 2 },
+    ]);
+  });
+
+  it('gives each label of the file of the labels, with its key where the snapshot knows it', () => {
+    const file = 'labels/CustomLabels.labels-meta.xml';
+    const label = (name: string, value: string): string =>
+      entry('labels', of('fullName', name), of('language', 'en_US'), of('protected', true), of('value', value));
+    const files = { [file]: xml('CustomLabels', label('Shut_Out', 'Closed'), label('Soon', 'Opens soon')) };
+    const whole = held('CustomLabels:CustomLabels', file);
+    const known = held('CustomLabel:Shut_Out', file);
+    const view = showComponent(whole, snapshot(files, [whole, known]), null);
+    expect(view.sections.map((one) => one.items.map((item) => [item.key, item.name, item.line]))).toEqual([
+      [
+        ['CustomLabel:shut_out', 'Shut_Out', 3],
+        [null, 'Soon', 4],
+      ],
+    ]);
+    expect(entries(view, 'labels')[1]).toEqual({
+      line: 4,
+      name: 'Soon',
+      language: 'en_US',
+      value: 'Opens soon',
+      protected: true,
+    });
+    // A label alone says the same, as attributes.
+    const alone = showComponent(known, snapshot(files, [whole, known]), null);
+    expect(saying(alone.attributes)).toEqual({ language: 'en_US', value: 'Closed', protected: true });
+    expect(alone).toMatchObject({ line: 3, sections: [], elements: [], notShown: null });
+    // A label the file does not hold: the snapshot can know one that a newer file lost.
+    expect(showComponent(held('CustomLabel:Later', file), snapshot(files), null).notShown).toEqual({
+      reason: 'not-found',
+      message: `${file} holds no CustomLabel of the name Later.`,
+    });
+  });
+
+  it('gives the values of a value set, of the org and of Salesforce, and what a custom permission needs', () => {
+    const value = (list: string, name: string, more = ''): string =>
+      entry(list, of('fullName', name), of('default', false), of('label', name), more);
+    const own = show('GlobalValueSet:Bench_Kind', {
+      'globalValueSets/Bench_Kind.globalValueSet-meta.xml': xml(
+        'GlobalValueSet',
+        of('masterLabel', 'Bench Kind'),
+        of('sorted', true),
+        value('customValue', 'Oak_Tree', of('isActive', false)),
+        value('customValue', 'Birch'),
+      ),
+    });
+    expect(saying(own.attributes)).toEqual({ masterLabel: 'Bench Kind', sorted: true });
+    // No field controls the values of a set that is shown alone, so nothing is said of that.
+    expect(own.sections.map((one) => one.items.map((item) => item.attributes))).toEqual([
+      [
+        { label: 'Oak_Tree', default: false, isActive: false },
+        { label: 'Birch', default: false, isActive: null },
+      ],
+    ]);
+    expect(names(own, 'values')).toEqual(['Oak_Tree', 'Birch']);
+
+    const standard = show('StandardValueSet:LeadSource', {
+      'standardValueSets/LeadSource.standardValueSet-meta.xml': xml(
+        'StandardValueSet',
+        of('sorted', false),
+        value('standardValue', 'Web', of('converted', true)),
+      ),
+    });
+    expect(saying(standard.attributes)).toEqual({ sorted: false });
+    expect(entries(standard, 'values')).toEqual([
+      { line: 4, name: 'Web', label: 'Web', default: false, converted: true },
+    ]);
+
+    const permission = show('CustomPermission:Open_Gate', {
+      'customPermissions/Open_Gate.customPermission-meta.xml': xml(
+        'CustomPermission',
+        of('label', 'Open Gate'),
+        of('isLicensed', false),
+        entry('requiredPermission', of('customPermission', 'Keep_Gate'), of('dependency', true)),
+      ),
+    });
+    expect(saying(permission.attributes)).toEqual({
+      label: 'Open Gate',
+      isLicensed: false,
+      requiredPermission: [{ customPermission: 'Keep_Gate', dependency: true }],
+    });
+  });
+});
+
+describe('what is inside a Lightning web component', () => {
+  const META = 'lwc/stallCard/stallCard.js-meta.xml';
+  const meta = xml(
+    'LightningComponentBundle',
+    of('apiVersion', '65.0'),
+    of('isExposed', true),
+    entry('targets', of('target', 'lightning__RecordPage'), of('target', 'lightning__FlowScreen')),
+    entry(
+      'targetConfigs',
+      '<targetConfig targets="lightning__RecordPage">' +
+        '<property name="heading" type="String" label="Heading" default="Stalls" required="true"/>' +
+        '<property name="apiToken" type="String" default="abc" placeholder="none"/>' +
+        '<objects><object>Stall__c</object><object>Crate__c</object></objects>' +
+        '<supportedFormFactors><supportedFormFactor type="Large"/><supportedFormFactor type="Small"/></supportedFormFactors>' +
+        '</targetConfig>',
+      '<targetConfig targets="lightning__FlowScreen" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+        '<property name="rows" type="Integer" min="1" role="inputOnly"/>' +
+        '<propertyType name="T" extends="SObject" label="Kind"/>' +
+        '</targetConfig>',
+    ),
+  );
+
+  it('gives where it can be used and what can be set there, from the attributes of the tags', () => {
+    const view = show('LightningComponentBundle:stallCard', { [META]: meta });
+    expect(saying(view.attributes)).toEqual({
+      apiVersion: '65.0',
+      isExposed: true,
+      targets: ['lightning__RecordPage', 'lightning__FlowScreen'],
+    });
+    expect(entries(view, 'targetConfigs')).toEqual([
+      {
+        line: 6,
+        name: 'lightning__RecordPage',
+        objects: ['Stall__c', 'Crate__c'],
+        supportedFormFactors: ['Large', 'Small'],
+      },
+      {
+        line: 6,
+        name: 'lightning__FlowScreen',
+        propertyType: { name: 'T', extends: 'SObject', label: 'Kind' },
+      },
+    ]);
+    expect(entries(view, 'properties')).toEqual([
+      {
+        line: 6,
+        name: 'heading',
+        targets: 'lightning__RecordPage',
+        type: 'String',
+        label: 'Heading',
+        default: 'Stalls',
+        required: true,
+      },
+      // The default of a property that is named like a secret is masked, and what else its tag says is kept.
+      {
+        line: 6,
+        name: 'apiToken',
+        targets: 'lightning__RecordPage',
+        type: 'String',
+        default: '[REDACTED]',
+        placeholder: 'none',
+      },
+      { line: 6, name: 'rows', targets: 'lightning__FlowScreen', type: 'Integer', min: '1', role: 'inputOnly' },
+    ]);
+    expect(view.elements).toEqual([]);
+    expect(view.notShown).toBeNull();
+  });
+
+  it('lists the modules its code imports and the components its templates hold, with the file and the line', () => {
+    const view = show('LightningComponentBundle:stallCard', {
+      [META]: meta,
+      'lwc/stallCard/stallCard.js':
+        "import { LightningElement } from 'lwc';\n// import x from 'no';\nimport rows from '@salesforce/apex/Tally.rows';\n",
+      'lwc/stallCard/helper.js': "export { sum } from './sums';\n",
+      'lwc/stallCard/__tests__/stallCard.test.js': "import { createElement } from 'lwc';\n",
+      'lwc/stallCard/stallCard.html':
+        '<template>\n<c-stall-row></c-stall-row>\n<lightning-card>\n<c-stall-row></c-stall-row>\n</lightning-card>\n<svg><font-face/></svg>\n<p>none</p>\n</template>',
+      'lwc/stallCard/stallCard.css': 'c-stall-row { color: red; }',
+    });
+    const helper = { line: null, file: 'lwc/stallCard/helper.js' };
+    const code = { line: null, file: 'lwc/stallCard/stallCard.js' };
+    const template = { line: null, file: 'lwc/stallCard/stallCard.html' };
+    expect(entries(view, 'imports')).toEqual([
+      { ...helper, name: './sums', fileLine: 1 },
+      { ...code, name: 'lwc', fileLine: 1 },
+      { ...code, name: '@salesforce/apex/Tally.rows', fileLine: 3 },
+    ]);
+    expect(entries(view, 'components')).toEqual([
+      { ...template, name: 'c-stall-row', fileLine: 2, times: 2 },
+      { ...template, name: 'lightning-card', fileLine: 3, times: 1 },
+    ]);
+    expect(view.notShown).toBeNull();
+  });
+
+  it('says what it does not list: a file whose content is hidden, and what a reader does not read', () => {
+    const hidden = show('LightningComponentBundle:stallCard', {
+      [META]: meta,
+      'lwc/stallCard/stallCard.js': '(hidden)',
+      'lwc/stallCard/stallCard.html': '(hidden)\n',
+    });
+    expect(hidden.notShown).toEqual({
+      reason: 'code-hidden',
+      message:
+        'Salesforce hides the content of its files, as it does for a managed package: lwc/stallCard/stallCard.js and 1 more hold "(hidden)" and nothing else.',
+    });
+    expect(names(hidden, 'imports')).toEqual([]);
+    expect(names(hidden, 'properties')).toEqual(['heading', 'apiToken', 'rows']);
+
+    const open = show('LightningComponentBundle:stallCard', {
+      [META]: meta,
+      'lwc/stallCard/stallCard.js': "import a from 'lwc';\nconst late = import('c/later');\nconst text = 'open\n",
+      'lwc/stallCard/stallCard.html': '<template>\n<c-one></c-one>\n<!-- never closed\n<c-two></c-two>',
+    });
+    expect(names(open, 'imports')).toEqual(['lwc']);
+    expect(names(open, 'components')).toEqual(['c-one']);
+    expect(open.notShown).toEqual({
+      reason: 'not-read',
+      message:
+        'lwc/stallCard/stallCard.js, line 2: a module that the code imports while it runs is not listed. 2 more places of its files are not shown either.',
+    });
+  });
+});
+
+describe('what is inside an Aura component', () => {
+  const META = 'aura/stallPanel/stallPanel.cmp-meta.xml';
+  const meta = xml('AuraDefinitionBundle', of('apiVersion', '65.0'), of('description', 'A panel.'));
+
+  it('gives what its first tag says, and what its markup and its design declare', () => {
+    const view = show('AuraDefinitionBundle:stallPanel', {
+      [META]: meta,
+      'aura/stallPanel/stallPanel.cmp': [
+        '<aura:component Controller="Tally" implements="force:hasRecordId, flexipage:availableForAllPageTypes" access="global" extensible="true">',
+        '  <aura:attribute name="rows" type="Stall__c[]" default="[]"/>',
+        '  <aura:attribute name="shopPassword" type="String" default="abc"/>',
+        '  <aura:method name="reload" action="{!c.reload}" access="public">',
+        '    <aura:attribute name="force" type="Boolean" default="false"/>',
+        '  </aura:method>',
+        '  <aura:handler name="init" value="{!this}" action="{!c.init}"/>',
+        '  <aura:handler event="c:stallSaved" action="{!c.saved}"/>',
+        '  <aura:registerEvent name="closed" type="c:stallClosed"/>',
+        '  <aura:dependency resource="markup://c:stallRow" type="COMPONENT"/>',
+        '  <aura:if isTrue="{!v.rows}"><c:stallRow/><lightning:card><c:stallRow/></lightning:card></aura:if>',
+        '</aura:component>',
+      ].join('\n'),
+      'aura/stallPanel/stallPanel.design':
+        '<design:component label="Stalls">\n<design:attribute name="heading" label="Heading" default="Stalls"/>\n</design:component>',
+      'aura/stallPanel/stallPanelController.js': "({ init: function (cmp) { cmp.get('c.rows'); } })",
+    });
+    expect(saying(view.attributes)).toEqual({
+      description: 'A panel.',
+      apiVersion: '65.0',
+      element: 'aura:component',
+      controller: 'Tally',
+      implements: ['force:hasRecordId', 'flexipage:availableForAllPageTypes'],
+      access: 'global',
+      inTag: { extensible: 'true' },
+    });
+    const at = (fileLine: number, file = 'aura/stallPanel/stallPanel.cmp') => ({ line: null, file, fileLine });
+    // A parameter of a method is no attribute of the component, and a default named like a secret is masked.
+    expect(entries(view, 'auraAttributes')).toEqual([
+      { ...at(2), name: 'rows', type: 'Stall__c[]', default: '[]' },
+      { ...at(3), name: 'shopPassword', type: 'String', default: '[REDACTED]' },
+    ]);
+    expect(entries(view, 'auraMethods')).toEqual([
+      {
+        ...at(4),
+        name: 'reload',
+        action: '{!c.reload}',
+        access: 'public',
+        parameters: [{ name: 'force', type: 'Boolean', default: 'false' }],
+      },
+    ]);
+    expect(entries(view, 'handlers')).toEqual([
+      { ...at(7), name: 'init', value: '{!this}', action: '{!c.init}' },
+      { ...at(8), name: 'c:stallSaved', action: '{!c.saved}' },
+    ]);
+    expect(entries(view, 'registeredEvents')).toEqual([{ ...at(9), name: 'closed', type: 'c:stallClosed' }]);
+    expect(entries(view, 'dependencies')).toEqual([{ ...at(10), name: 'markup://c:stallRow', type: 'COMPONENT' }]);
+    expect(entries(view, 'designAttributes')).toEqual([
+      { ...at(2, 'aura/stallPanel/stallPanel.design'), name: 'heading', label: 'Heading', default: 'Stalls' },
+    ]);
+    expect(entries(view, 'components')).toEqual([
+      { ...at(11), name: 'c:stallRow', times: 2 },
+      { ...at(11), name: 'lightning:card', times: 1 },
+    ]);
+    expect(view.notShown).toBeNull();
+  });
+
+  it('shows an event and a component without markup, and says where the markup is not read', () => {
+    const event = show('AuraDefinitionBundle:stallSaved', {
+      'aura/stallSaved/stallSaved.evt-meta.xml': meta,
+      'aura/stallSaved/stallSaved.evt':
+        '<aura:event type="APPLICATION">\n<aura:attribute name="stallId" type="Id"/>\n</aura:event>',
+    });
+    expect(event.attributes).toMatchObject({ element: 'aura:event', controller: null, inTag: { type: 'APPLICATION' } });
+    expect(names(event, 'auraAttributes')).toEqual(['stallId']);
+
+    const bare = show('AuraDefinitionBundle:stallPanel', { [META]: meta });
+    expect(bare.attributes).toMatchObject({ element: null, implements: [], inTag: {} });
+    expect(bare.notShown).toBeNull();
+
+    const open = show('AuraDefinitionBundle:stallPanel', {
+      [META]: meta,
+      'aura/stallPanel/stallPanel.cmp': '<aura:component>\n<c:one/>\n<c:two',
+    });
+    expect(names(open, 'components')).toEqual(['c:one']);
+    expect(open.notShown).toEqual({
+      reason: 'not-read',
+      message:
+        'aura/stallPanel/stallPanel.cmp, line 3: a tag is not closed, so what the file holds after it is not shown.',
+    });
+  });
+});
+
+describe('what is inside a Visualforce page and component', () => {
+  it('gives the controller, the extensions and what else the first tag says, whatever the case of the names', () => {
+    const view = show('ApexPage:StallList', {
+      'pages/StallList.page-meta.xml': xml('ApexPage', of('apiVersion', '65.0'), of('label', 'Stall List')),
+      'pages/StallList.page':
+        '<apex:page standardcontroller="Stall__c" Extensions="Tally, Ledger" recordSetVar="stalls" sidebar="false">\n<c:StallRows rows="{!stalls}"/>\n<chatter:feed entityId="{!Stall__c.Id}"/>\n<apex:form><c:StallRows/></apex:form>\n</apex:page>',
+    });
+    expect(saying(view.attributes)).toEqual({
+      label: 'Stall List',
+      apiVersion: '65.0',
+      element: 'apex:page',
+      standardController: 'Stall__c',
+      extensions: ['Tally', 'Ledger'],
+      inTag: { recordSetVar: 'stalls', sidebar: 'false' },
+    });
+    const at = { line: null, file: 'pages/StallList.page' };
+    expect(entries(view, 'components')).toEqual([
+      { ...at, name: 'c:StallRows', fileLine: 2, times: 2 },
+      { ...at, name: 'chatter:feed', fileLine: 3, times: 1 },
+    ]);
+    expect(view.sections.map((one) => one.name)).toEqual(['components']);
+  });
+
+  it('gives the attributes a Visualforce component declares', () => {
+    const view = show('ApexComponent:StallRows', {
+      'components/StallRows.component-meta.xml': xml('ApexComponent', of('label', 'Stall Rows')),
+      'components/StallRows.component':
+        '<apex:component controller="Tally" access="global">\n<apex:attribute name="rows" type="Stall__c[]" required="true" description="The stalls." assignTo="{!shown}"/>\n</apex:component>',
+    });
+    expect(saying(view.attributes)).toEqual({
+      label: 'Stall Rows',
+      element: 'apex:component',
+      controller: 'Tally',
+      access: 'global',
+      inTag: {},
+    });
+    expect(entries(view, 'apexAttributes')).toEqual([
+      {
+        line: null,
+        name: 'rows',
+        file: 'components/StallRows.component',
+        fileLine: 2,
+        type: 'Stall__c[]',
+        required: 'true',
+        description: 'The stalls.',
+        assignTo: '{!shown}',
+      },
+    ]);
+  });
+
+  it('shows the metadata of a page whose markup the snapshot does not hold or cannot read', () => {
+    const meta = { 'pages/StallList.page-meta.xml': xml('ApexPage', of('label', 'Stall List')) };
+    const none = show('ApexPage:StallList', meta);
+    expect(none.attributes).toMatchObject({ label: 'Stall List', element: null, controller: null, extensions: [] });
+    expect(none.notShown).toBeNull();
+    const hidden = show('ApexPage:StallList', { ...meta, 'pages/StallList.page': '(hidden)' });
+    expect(hidden.notShown).toMatchObject({ reason: 'code-hidden' });
+    expect(hidden.notShown?.message).toContain('pages/StallList.page holds "(hidden)" and nothing else.');
+  });
+});
+
+describe('what a file of any type says in the tags of its elements', () => {
+  it('gives an attribute of a tag as an element in it, and the text beside one as an element too', () => {
+    const view = show('CustomTab:Tray', {
+      'tabs/Tray.tab-meta.xml': xml(
+        'CustomTab',
+        '<spout side="left" length="3">narrow</spout>',
+        '<latch on="true"/>',
+        '<handle xsi:nil="true" grip="firm"/>',
+        '<body xsi:type="xsd:string">round</body>',
+        '<base shape="flat"><foot count="3"/><note>steady</note></base>',
+        '<apiToken kind="plain" grade="3">abc</apiToken>',
+        '<shopPassword value="abc"/>',
+        '<clientSecret kind="plain"><part><value>abc</value><size>3</size></part></clientSecret>',
+        '<passwordPolicy kind="plain"><lockout>none</lockout></passwordPolicy>',
+        '<vent password="abc"/>',
+      ).replace('<CustomTab ', '<CustomTab xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '),
+    });
+    expect(said(view.elements)).toEqual([
+      'spout(side=left length=3 (text)=narrow)',
+      'latch(on=true)',
+      // What XML itself says in a tag is no element: an element without a value keeps its other attributes.
+      'handle(grip=firm)',
+      'body=round',
+      'base(shape=flat foot(count=3) note=steady)',
+      // What an element named like a secret holds is masked whole: its text, what its tag says and what is in it.
+      'apiToken(kind=[REDACTED] grade=3 (text)=[REDACTED])',
+      'shopPassword(value=[REDACTED])',
+      'clientSecret(kind=[REDACTED] part(value=[REDACTED] size=3))',
+      // A name that only holds such a word names no secret.
+      'passwordPolicy(kind=plain lockout=none)',
+      'vent(password=[REDACTED])',
+    ]);
+    expect(view.elements.map((element) => element.line)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+});
+
+describe('what the views know of the files', () => {
+  const lists = (type: string): string[] =>
+    [
+      ...new Set([...typesBelow(type).values()].flat().flatMap((one) => (one.type.endsWith('[]') ? [one.name] : []))),
+    ].sort();
+  const namesOf = (type: string): string[] => elementsOf(type).map((one) => one.name);
+  /** The type of an entry at the end of a path of elements, from a type down. */
+  const typeAt = (type: string, path: readonly string[]): string =>
+    path.reduce((holder, step) => entryType(elementsOf(holder).find((one) => one.name === step)?.type ?? ''), type);
+  const tables: readonly (readonly [string, ViewTable])[] = [
+    ...Object.entries(ACCESS_VIEWS),
+    ...Object.entries(OTHER_VIEWS),
+  ];
+
+  it.each(tables)('is each list of a %s, and each element its table names', (type, table) => {
+    expect([...table.lists].sort(), 'lists').toEqual(lists(type));
+    expect(namesOf(type), 'attributes').toEqual(expect.arrayContaining(Object.keys(table.attributes)));
+    for (const [name, { path, named, attributes }] of Object.entries(table.sections)) {
+      const inEntry = namesOf(typeAt(type, path));
+      expect(inEntry.length, `${name} is a list of ${type}`).toBeGreaterThan(0);
+      // A table names nothing its type cannot say: an answer would hold an attribute that is always empty.
+      const known = [...(named === null ? [] : [named]), ...Object.keys(attributes)];
+      expect(inEntry, `${type}.${name}`).toEqual(expect.arrayContaining(known));
+    }
+  });
+
+  it('is each list of a profile and of a permission set as a section', () => {
+    const listsOf = (type: string): string[] =>
+      elementsOf(type)
+        .flatMap((one) => (one.type.endsWith('[]') ? [one.name] : []))
+        .sort();
+    expect(Object.keys(ACCESS_VIEWS['Profile']?.sections ?? {}).sort()).toEqual(listsOf('Profile'));
+    expect(Object.keys(ACCESS_VIEWS['PermissionSet']?.sections ?? {}).sort()).toEqual(listsOf('PermissionSet'));
+  });
+
+  it('is what an item of a layout can show, and what the views read by code name', () => {
+    const ofItem = elementsOf('LayoutItem');
+    const texts = ofItem.filter((one) => one.type === 'string' && !['behavior', 'width'].includes(one.name));
+    expect(texts.map((one) => one.name).sort()).toEqual([...SHOWN_BY_ITEM].sort());
+    const groups = ofItem.filter((one) => elementsOf(one.type).length > 0);
+    expect(groups.map((one) => one.name).sort()).toEqual(HELD_BY_ITEM.map(([shows]) => shows).sort());
+    for (const [shows, named] of HELD_BY_ITEM) {
+      expect(namesOf(ofItem.find((one) => one.name === shows)?.type ?? ''), shows).toContain(named);
+    }
+    for (const [type, [value, attributes]] of Object.entries(VALUE_SETS)) {
+      expect(namesOf(type), type).toEqual(expect.arrayContaining([value, ...Object.keys(attributes)]));
+    }
+    expect(namesOf('LayoutSection')).toEqual(
+      expect.arrayContaining(['label', 'style', 'customLabel', 'layoutColumns']),
+    );
+    expect(namesOf('QuickActionLayout')).toEqual(['layoutSectionStyle', 'quickActionLayoutColumns']);
+    expect(namesOf('QuickActionLayoutItem')).toEqual(['emptySpace', 'field', 'uiBehavior']);
+    expect(namesOf('ObjectRelationship')).toEqual(['join', 'outerJoin', 'relationship']);
+    expect(namesOf('ReportLayoutSection')).toEqual(['columns', 'masterLabel']);
+    expect(namesOf('ReportTypeColumn')).toEqual(['checkedByDefault', 'displayNameOverride', 'field', 'table']);
+    expect(namesOf('Attachment')).toEqual(['content', 'name']);
+  });
+
+  it('is a view for each type the engine reads, beside those of the other modules', () => {
+    expect([...OTHER_TYPES].sort()).toEqual([
+      'CustomApplication',
+      'CustomLabel',
+      'CustomLabels',
+      'CustomPermission',
+      'EmailTemplate',
+      'ExternalCredential',
+      'GlobalValueSet',
+      'Layout',
+      'NamedCredential',
+      'QuickAction',
+      'ReportType',
+      'StandardValueSet',
+    ]);
+    expect([...MARKUP_TYPES].sort()).toEqual([
+      'ApexComponent',
+      'ApexPage',
+      'AuraDefinitionBundle',
+      'LightningComponentBundle',
+    ]);
+    expect(Object.keys(ACCESS_VIEWS).sort()).toEqual([
+      'MutingPermissionSet',
+      'PermissionSet',
+      'PermissionSetGroup',
+      'Profile',
+    ]);
+  });
+});

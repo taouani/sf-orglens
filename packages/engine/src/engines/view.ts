@@ -195,14 +195,15 @@ const saidInTag = (element: XmlElement): readonly XmlAttribute[] =>
 /**
  * An element of a file with everything in it but what was `taken`: `null` for a group of which nothing is left. A text
  * whose name says that it is a secret is masked, by the name of its element or by the name that stands beside it, as in
- * a record of a custom metadata type. A number, `true` and `false` are no secret.
+ * a record of a custom metadata type. What such an element holds is masked whole: its text, what its tag says, and the
+ * texts of the elements in it. A number, `true` and `false` are no secret.
  */
 function elementOf(document: XmlDocument, element: XmlElement, taken: Taken, secret: boolean): ShownElement | null {
   if (taken.has(element)) return null;
   const { line } = document.place(element.start);
   const name = element.local;
   if (element.children.length > 0 || saidInTag(element).length > 0) {
-    const elements = elementsOf(document, element, taken, secret);
+    const elements = elementsOf(document, element, taken, secret || namesSecret(name));
     return elements.length === 0 ? null : { name, line, value: null, elements };
   }
   if (isNil(element)) return { name, line, value: null, elements: [] };
@@ -212,8 +213,8 @@ function elementOf(document: XmlDocument, element: XmlElement, taken: Taken, sec
 
 /**
  * What an element holds, without what was `taken`: the attributes of its tag, then its elements, or its text where it
- * has attributes and no elements. `secret` says that the element is the value of something whose name says that it is a
- * secret, and `secrets` names what in it is.
+ * has attributes and no elements. `secret` says that the element is a secret by its name, or the value of something
+ * whose name says so, and `secrets` names what in it is.
  */
 function elementsOf(
   document: XmlDocument,

@@ -4,9 +4,9 @@
  * type, a quick action, an application, a credential, the custom labels, and a Lightning, an Aura and a Visualforce
  * component.
  */
-import type { ShownItem } from '@sf-orglens/engine';
+import type { JsonValue, ShownItem } from '@sf-orglens/engine';
 import { also, LINE, NAME, of, shortened, type Column } from './show-columns.ts';
-import { listOf, objectsOf, shownValue } from './show-values.ts';
+import { isObject, listOf, objectsOf, shownValue } from './show-values.ts';
 
 /** What one thing and several things of a section are called. */
 export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many: string]>> = {
@@ -28,6 +28,7 @@ export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many:
   emailRoutingAddressAccesses: ['email routing address', 'email routing addresses'],
   agentAccesses: ['agent', 'agents'],
   servicePresenceStatusAccesses: ['presence status', 'presence statuses'],
+  genComputingSummaryDefAccesses: ['computing summary definition', 'computing summary definitions'],
   userPermissions: ['user permission', 'user permissions'],
   categoryGroupVisibilities: ['data category group', 'data category groups'],
   profileActionOverrides: ['action override of a profile', 'action overrides of a profile'],
@@ -50,7 +51,7 @@ export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many:
   labels: ['label', 'labels'],
   targetConfigs: ['target configuration', 'target configurations'],
   imports: ['import', 'imports'],
-  components: ['component it holds', 'components it holds'],
+  components: ['component in its markup', 'components in its markup'],
   auraAttributes: ['attribute', 'attributes'],
   auraMethods: ['method', 'methods'],
   apexAttributes: ['attribute', 'attributes'],
@@ -58,6 +59,31 @@ export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many:
   registeredEvents: ['registered event', 'registered events'],
   dependencies: ['dependency', 'dependencies'],
   designAttributes: ['design attribute', 'design attributes'],
+};
+
+/**
+ * What a person has to know to read the answer about a component of a type, said below where it stands. The file of a
+ * muting permission set says `true` for what the set takes away, so the tables say "yes" there.
+ */
+export const READ_AS: Readonly<Record<string, string>> = {
+  MutingPermissionSet:
+    'It takes away what it names from the permission set groups that hold it: "yes" below is what it mutes.',
+};
+
+/** An attribute that reads better in words of its own: the layout of a quick action, with its items by column. */
+export const OTHER_ATTRIBUTES: Readonly<Record<string, (value: JsonValue) => string | null>> = {
+  quickActionLayout: (value) => {
+    if (!isObject(value)) return null;
+    const { layoutSectionStyle: style, itemsInColumns: items, ...others } = value;
+    const columns = listOf(items).map(shownValue);
+    return [
+      shownValue(style ?? null),
+      `${columns.join(' + ')} ${columns.join('') === '1' ? 'item' : 'items'} in its columns`,
+      shownValue(others),
+    ]
+      .filter((part) => part !== '')
+      .join(', ');
+  },
 };
 
 /** Where an entry stands that another file than that of the metadata holds: `invoiceSummary.js:3`. */
@@ -109,7 +135,9 @@ const HEADING: Column = {
       [attributes['editHeading'], 'edit'],
     ] as const;
     const pages = on.flatMap(([shown, page]) => (shown === true ? [page] : []));
-    return on.every(([shown]) => shown === null) ? '' : pages.length === 0 ? 'no page' : pages.join(' and ');
+    // A file that says of neither page whether the heading shows there says nothing of the heading.
+    if (on.every(([shown]) => typeof shown !== 'boolean')) return '';
+    return pages.length === 0 ? 'no page' : pages.join(' and ');
   },
 };
 
@@ -173,6 +201,7 @@ export const OTHER_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
   emailRoutingAddressAccesses: ENABLED,
   agentAccesses: ENABLED,
   servicePresenceStatusAccesses: ENABLED,
+  genComputingSummaryDefAccesses: ENABLED,
   userPermissions: ENABLED,
   categoryGroupVisibilities: [
     LINE,

@@ -1,0 +1,11 @@
+PermissionSetGroup:billing_team (Billing_Team), in snapshot #1 of "fixture".
+File: force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:2
+
+label                  Billing Team
+description            Manages and reads invoices, and creates none: Invoice_No_Create mutes it.
+status                 Updated
+hasActivationRequired  no
+permissionSets         Invoice_Manager, Invoice_Viewer
+mutingPermissionSets   Invoice_No_Create
+
+What refers to it is shown by: orglens impact PermissionSetGroup:Billing_Team --source fixture --snapshot 1

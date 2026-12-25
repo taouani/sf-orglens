@@ -14,7 +14,7 @@ const enabled = (named: string): ((name: string) => SectionTable) => section(nam
 
 /**
  * The lists of the four types, in the order an answer has them: the element of an entry that names it, and the
- * attributes every entry has. A test holds them against the Salesforce library.
+ * attributes every entry has, as a permission set has them. A test holds them against the Salesforce library.
  */
 const LISTS: Readonly<Record<string, (name: string) => SectionTable>> = {
   objectPermissions: section('object', {
@@ -27,9 +27,9 @@ const LISTS: Readonly<Record<string, (name: string) => SectionTable>> = {
     viewAllFields: flag,
   }),
   fieldPermissions: section('field', { readable: flag, editable: flag }),
-  recordTypeVisibilities: section('recordType', { visible: flag, default: flag, personAccountDefault: flag }),
+  recordTypeVisibilities: section('recordType', { visible: flag }),
   layoutAssignments: section('layout', { recordType: text }),
-  applicationVisibilities: section('application', { visible: flag, default: flag }),
+  applicationVisibilities: section('application', { visible: flag }),
   tabVisibilities: section('tab', { visibility: text }),
   tabSettings: section('tab', { visibility: text }),
   classAccesses: enabled('apexClass'),
@@ -79,29 +79,41 @@ const OF_PERMISSION_SET: ReadonlySet<string> = new Set([
   'tabSettings',
 ]);
 
-const sectionsWithout = (left: ReadonlySet<string>): ViewTable['sections'] =>
+/** What an entry of a profile says that the same entry of a permission set cannot: which one a user starts with. */
+const OF_A_PROFILE: Readonly<Record<string, (name: string) => SectionTable>> = {
+  recordTypeVisibilities: section('recordType', { visible: flag, default: flag, personAccountDefault: flag }),
+  applicationVisibilities: section('application', { visible: flag, default: flag }),
+};
+
+const sectionsWithout = (
+  left: ReadonlySet<string>,
+  own: Readonly<Record<string, (name: string) => SectionTable>> = {},
+): ViewTable['sections'] =>
   Object.fromEntries(
     Object.entries(LISTS)
       .filter(([name]) => !left.has(name))
-      .map(([name, of]) => [name, of(name)]),
+      .map(([name, of]) => [name, (own[name] ?? of)(name)]),
   );
 
-/** The elements of the four types that can stand more than once in what holds them. */
-const ACCESS_LISTS: ReadonlySet<string> = new Set([...Object.keys(LISTS), 'dataCategories']);
+/** A table whose lists are its sections, and the lists `inside` their entries. */
+const tableOf = (
+  attributes: ViewTable['attributes'],
+  sections: ViewTable['sections'],
+  ...inside: readonly string[]
+): ViewTable => ({ attributes, sections, lists: new Set([...Object.keys(sections), ...inside]) });
 
-const PERMISSION_SET: ViewTable = {
-  attributes: { label: text, description: text, license: text, hasActivationRequired: flag },
-  sections: sectionsWithout(OF_PROFILE),
-  lists: ACCESS_LISTS,
-};
+const PERMISSION_SET = tableOf(
+  { label: text, description: text, license: text, hasActivationRequired: flag },
+  sectionsWithout(OF_PROFILE),
+);
 
 /** The types with a view here. */
 export const ACCESS_VIEWS: Readonly<Record<string, ViewTable>> = {
-  Profile: {
-    attributes: { description: text, userLicense: text, custom: flag, loginHours: group(new Set()) },
-    sections: sectionsWithout(OF_PERMISSION_SET),
-    lists: ACCESS_LISTS,
-  },
+  Profile: tableOf(
+    { description: text, userLicense: text, custom: flag, loginHours: group(new Set()) },
+    sectionsWithout(OF_PERMISSION_SET, OF_A_PROFILE),
+    'dataCategories',
+  ),
   PermissionSet: PERMISSION_SET,
   MutingPermissionSet: PERMISSION_SET,
   PermissionSetGroup: {

@@ -28,40 +28,15 @@
         "force-app/main/default/labels/CustomLabels.labels-meta.xml"
       ],
       "notShown": null,
-      "attributes": {},
+      "attributes": {
+        "language": "en_US",
+        "value": "Overdue",
+        "shortDescription": "Overdue Notice",
+        "categories": null,
+        "protected": false
+      },
       "sections": [],
-      "elements": [
-        {
-          "name": "fullName",
-          "line": 4,
-          "value": "Overdue_Notice",
-          "elements": []
-        },
-        {
-          "name": "language",
-          "line": 5,
-          "value": "en_US",
-          "elements": []
-        },
-        {
-          "name": "protected",
-          "line": 6,
-          "value": "false",
-          "elements": []
-        },
-        {
-          "name": "shortDescription",
-          "line": 7,
-          "value": "Overdue Notice",
-          "elements": []
-        },
-        {
-          "name": "value",
-          "line": 8,
-          "value": "Overdue",
-          "elements": []
-        }
-      ],
+      "elements": [],
       "otherDefinitions": []
     }
   ],

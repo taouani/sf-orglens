@@ -1,0 +1,295 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Profile:billing_clerk",
+    "type": "Profile",
+    "name": "Billing_Clerk",
+    "file": "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "Profile:billing_clerk",
+      "name": "Billing_Clerk",
+      "file": "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/profiles/Billing_Clerk.profile-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "description": "Enters invoices of the standard record type. Sees no credit note.",
+        "userLicense": "Salesforce",
+        "custom": true,
+        "loginHours": null
+      },
+      "sections": [
+        {
+          "name": "objectPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c",
+              "line": 39,
+              "attributes": {
+                "allowRead": true,
+                "allowCreate": true,
+                "allowEdit": true,
+                "allowDelete": false,
+                "viewAllRecords": false,
+                "modifyAllRecords": false,
+                "viewAllFields": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "fieldPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c.Amount__c",
+              "line": 18,
+              "attributes": {
+                "readable": true,
+                "editable": true
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Due_Date__c",
+              "line": 23,
+              "attributes": {
+                "readable": true,
+                "editable": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "recordTypeVisibilities",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c.Credit_Note",
+              "line": 53,
+              "attributes": {
+                "visible": false,
+                "default": false,
+                "personAccountDefault": null
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Standard_Invoice",
+              "line": 58,
+              "attributes": {
+                "visible": true,
+                "default": true,
+                "personAccountDefault": null
+              }
+            }
+          ]
+        },
+        {
+          "name": "layoutAssignments",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c-Invoice Layout",
+              "line": 28,
+              "attributes": {
+                "recordType": null
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c-Invoice Layout",
+              "line": 31,
+              "attributes": {
+                "recordType": "Invoice__c.Credit_Note"
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c-Invoice Layout",
+              "line": 35,
+              "attributes": {
+                "recordType": "Invoice__c.Standard_Invoice"
+              }
+            }
+          ]
+        },
+        {
+          "name": "applicationVisibilities",
+          "items": [
+            {
+              "key": null,
+              "name": "Billing",
+              "line": 3,
+              "attributes": {
+                "visible": true,
+                "default": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "tabVisibilities",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c",
+              "line": 63,
+              "attributes": {
+                "visibility": "DefaultOn"
+              }
+            }
+          ]
+        },
+        {
+          "name": "classAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "InvoiceController",
+              "line": 8,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "pageAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "InvoiceDetail",
+              "line": 49,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "flowAccesses",
+          "items": []
+        },
+        {
+          "name": "customPermissions",
+          "items": []
+        },
+        {
+          "name": "customMetadataTypeAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "Billing_Rule__mdt",
+              "line": 13,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "customSettingAccesses",
+          "items": []
+        },
+        {
+          "name": "externalDataSourceAccesses",
+          "items": []
+        },
+        {
+          "name": "agentAccesses",
+          "items": []
+        },
+        {
+          "name": "servicePresenceStatusAccesses",
+          "items": []
+        },
+        {
+          "name": "genComputingSummaryDefAccesses",
+          "items": []
+        },
+        {
+          "name": "categoryGroupVisibilities",
+          "items": []
+        },
+        {
+          "name": "profileActionOverrides",
+          "items": []
+        },
+        {
+          "name": "loginFlows",
+          "items": []
+        },
+        {
+          "name": "loginIpRanges",
+          "items": []
+        },
+        {
+          "name": "userPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "ActivitiesAccess",
+              "line": 68,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "AllowViewKnowledge",
+              "line": 72,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "ChatterInternalUser",
+              "line": 76,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "LightningConsoleAllowedForUser",
+              "line": 80,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "ViewHelpLink",
+              "line": 84,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

@@ -68,15 +68,19 @@ interface Described {
   readonly field: DescribedField;
 }
 
-/** The values of a picklist, from the elements that hold them. `ruled` are the entries that say when each can be chosen. */
-export function picklistValues(values: readonly Facts[], ruled: readonly Facts[], here: boolean): ShownItem[] {
+/**
+ * The values of a picklist, from the elements that hold them. `ruled` are the entries of a field that say when each can
+ * be chosen. It is `null` for the values of a value set shown alone: no field controls them there, so nothing is said
+ * of that.
+ */
+export function picklistValues(values: readonly Facts[], ruled: readonly Facts[] | null, here: boolean): ShownItem[] {
   const controlledBy = new Map<string, string[]>();
-  for (const value of values) {
+  for (const value of ruled === null ? [] : values) {
     const name = value.peek('fullName');
     // A file of a version before 38 says beside each value when it can be chosen.
     if (name !== null) controlledBy.set(name, value.texts('controllingFieldValues'));
   }
-  for (const rule of ruled) {
+  for (const rule of ruled ?? []) {
     const list = controlledBy.get(rule.peek('valueName') ?? '');
     // An entry for a value that the field does not define, as of a global value set, stays an element of the file.
     if (list === undefined) continue;
@@ -85,18 +89,9 @@ export function picklistValues(values: readonly Facts[], ruled: readonly Facts[]
   }
   return values.map((value) => {
     const name = value.text('fullName') ?? '';
-    return {
-      key: null,
-      name,
-      line: here ? value.line : null,
-      attributes: {
-        label: value.text('label'),
-        default: value.flag('default'),
-        isActive: value.flag('isActive'),
-        controlledBy: controlledBy.get(name) ?? [],
-        ...value.others(),
-      },
-    };
+    const said = { label: value.text('label'), default: value.flag('default'), isActive: value.flag('isActive') };
+    const chosen = ruled === null ? {} : { controlledBy: controlledBy.get(name) ?? [] };
+    return { key: null, name, line: here ? value.line : null, attributes: { ...said, ...chosen, ...value.others() } };
   });
 }
 

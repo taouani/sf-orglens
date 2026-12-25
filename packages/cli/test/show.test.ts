@@ -76,6 +76,30 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
   complete: true,
 });
 
+/** Prints a component as text and as JSON, which the helper holds against the schema, and the text as its golden file. */
+async function printed(dir: string, args: readonly string[], file: string): Promise<void> {
+  const shown = await orglens(dir, ['show', ...args]);
+  expect(shown, file).toMatchObject({ code: 0, stderr: '' });
+  await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
+  const json = await orglensJson(dir, ['show', ...args]);
+  expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
+  // The text has words of its own for each section the answer can have, also one that is empty here: a section it does
+  // not know is laid out as "entries of" its name.
+  for (const { key, sections } of (json.data as ShowReport).shown) {
+    for (const { name } of sections) {
+      const entry = { key: null, name: 'Tray', line: 9, attributes: { ledge: 1 } };
+      const lines = showLines(report({ key, sections: [{ name, items: [entry] }] }));
+      const header = lines.find((line) => line.startsWith('1 '));
+      expect(header, `${file}: ${name}`).toBeDefined();
+      expect(header, `${file}: ${name}`).not.toMatch(/^1 entry of /);
+    }
+  }
+  // A command that the text names is one that works.
+  for (const [, command = ''] of shown.stdout.matchAll(/ is shown by: orglens (show .*)$/gm)) {
+    expect(await orglens(dir, command.split(' ')), command).toMatchObject({ code: 0, stderr: '' });
+  }
+}
+
 describe('orglens show', () => {
   it('prints components as their golden files say, and the same as JSON that fits the schema', async () => {
     const dir = await fixtureWorkspace();
@@ -102,15 +126,33 @@ describe('orglens show', () => {
       // The name alone means the object, and the answer names the tab and the file of workflow rules of the name.
       [['Invoice__c'], 'object'],
     ] as const) {
-      const shown = await orglens(dir, ['show', ...args]);
-      expect(shown, file).toMatchObject({ code: 0, stderr: '' });
-      await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
-      const json = await orglensJson(dir, ['show', ...args]);
-      expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
-      // A command that the text names is one that works.
-      for (const [, command = ''] of shown.stdout.matchAll(/ is shown by: orglens (show .*)$/gm)) {
-        expect(await orglens(dir, command.split(' ')), command).toMatchObject({ code: 0, stderr: '' });
-      }
+      await printed(dir, args, file);
+    }
+  });
+
+  it('prints what gives access, what is laid out and what is written in markup as their golden files say', async () => {
+    const dir = await fixtureWorkspace();
+    for (const [component, file] of [
+      ['Profile:Billing_Clerk', 'profile'],
+      ['PermissionSet:Invoice_Manager', 'permission-set'],
+      ['MutingPermissionSet:Invoice_No_Create', 'muting-permission-set'],
+      ['PermissionSetGroup:Billing_Team', 'permission-set-group'],
+      ['Layout:Invoice__c-Invoice Layout', 'layout'],
+      ['EmailTemplate:Billing/Invoice_Lines_Summary', 'email-template'],
+      ['ReportType:Invoices_with_Lines', 'report-type'],
+      ['QuickAction:Invoice__c.New_Line', 'quick-action'],
+      ['CustomApplication:Billing', 'application'],
+      ['NamedCredential:Billing_Gateway', 'named-credential'],
+      ['ExternalCredential:Billing_Gateway_Auth', 'external-credential'],
+      ['CustomLabels:CustomLabels', 'labels'],
+      ['GlobalValueSet:Billing_Region', 'value-set'],
+      ['CustomPermission:Approve_Large_Invoices', 'custom-permission'],
+      ['LightningComponentBundle:invoiceSummary', 'lightning-code'],
+      ['AuraDefinitionBundle:invoicePanel', 'aura'],
+      ['ApexPage:InvoiceDetail', 'page'],
+      ['ApexComponent:InvoiceLinesTable', 'visualforce-component'],
+    ] as const) {
+      await printed(dir, [component], file);
     }
   });
 

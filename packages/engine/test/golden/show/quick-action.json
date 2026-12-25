@@ -1,0 +1,124 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "QuickAction:invoice__c.new_line",
+    "type": "QuickAction",
+    "name": "Invoice__c.New_Line",
+    "file": "force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "QuickAction:invoice__c.new_line",
+      "name": "Invoice__c.New_Line",
+      "file": "force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "object": "Invoice__c",
+        "label": "New Line",
+        "standardLabel": null,
+        "description": "Adds a line to the invoice, at the amount of the invoice.",
+        "type": "Create",
+        "actionSubtype": null,
+        "targetObject": "Invoice_Line__c",
+        "targetRecordType": null,
+        "targetParentField": "Invoice__c",
+        "quickActionSendEmailOptions": null,
+        "lightningComponent": null,
+        "lightningWebComponent": null,
+        "flowDefinition": null,
+        "page": null,
+        "canvas": null,
+        "flexiPage": null,
+        "icon": null,
+        "successMessage": null,
+        "optionsCreateFeedItem": false,
+        "isProtected": null,
+        "quickActionLayout": {
+          "layoutSectionStyle": "TwoColumnsLeftToRight",
+          "itemsInColumns": [
+            2,
+            0
+          ]
+        }
+      },
+      "sections": [
+        {
+          "name": "quickActionLayoutItems",
+          "items": [
+            {
+              "key": null,
+              "name": "Quantity__c",
+              "line": 21,
+              "attributes": {
+                "column": 1,
+                "uiBehavior": "Required",
+                "emptySpace": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Unit_Price__c",
+              "line": 26,
+              "attributes": {
+                "column": 1,
+                "uiBehavior": "Edit",
+                "emptySpace": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "fieldOverrides",
+          "items": [
+            {
+              "key": null,
+              "name": "Quantity__c",
+              "line": 4,
+              "attributes": {
+                "formula": "1",
+                "literalValue": null
+              }
+            },
+            {
+              "key": null,
+              "name": "Status__c",
+              "line": 8,
+              "attributes": {
+                "formula": null,
+                "literalValue": "Open"
+              }
+            },
+            {
+              "key": null,
+              "name": "Unit_Price__c",
+              "line": 12,
+              "attributes": {
+                "formula": "Invoice__c.Amount__c",
+                "literalValue": null
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

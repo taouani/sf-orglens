@@ -2,9 +2,16 @@ LightningComponentBundle:invoicebadge (invoiceBadge), in snapshot #1 of "fixture
 File: force-app/main/default/lwc/invoiceBadge/invoiceBadge.js-meta.xml:2
 Other files: force-app/main/default/lwc/invoiceBadge/invoiceBadge.html, force-app/main/default/lwc/invoiceBadge/invoiceBadge.js
 
-Its file of metadata says:
-apiVersion   65.0
 description  Whether an invoice is paid. Fixture component of the OrgLens tests.
-isExposed    false
+apiVersion   65.0
+isExposed    no
+
+1 import:
+AT                 NAME
+invoiceBadge.js:1  lwc
+
+1 component in its markup:
+AT                   NAME             TIMES
+invoiceBadge.html:2  lightning-badge  1
 
 What refers to it is shown by: orglens impact LightningComponentBundle:invoiceBadge --source fixture --snapshot 1

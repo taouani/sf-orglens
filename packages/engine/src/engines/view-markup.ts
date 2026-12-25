@@ -228,7 +228,7 @@ function notShownOf({ hidden, failed }: Problems): NotShown | null {
     const which = hidden.length === 1 ? first : `${first} and ${String(hidden.length - 1)} more`;
     return {
       reason: 'code-hidden',
-      message: `Salesforce hides the content of its files, as it does for a managed package: ${which} ${hidden.length === 1 ? 'holds' : 'hold'} "${HIDDEN_CODE}" in its place.`,
+      message: `Salesforce hides the content of its files, as it does for a managed package: ${which} ${hidden.length === 1 ? 'holds' : 'hold'} "${HIDDEN_CODE}" and nothing else.`,
     };
   }
   const [problem] = failed;

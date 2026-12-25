@@ -82,15 +82,6 @@ const OF_A_QUICK_ACTION: ReadonlySet<string> = new Set([
 ]);
 const NONE: ReadonlySet<string> = new Set();
 
-/** What overrides an action, for an application and for a profile of one. */
-const OVERRIDE: AttributeTable = {
-  pageOrSobjectType: text,
-  recordType: text,
-  formFactor: text,
-  type: text,
-  content: text,
-};
-
 /** What a label of the file of the custom labels says. */
 const LABEL: AttributeTable = {
   language: text,
@@ -98,19 +89,6 @@ const LABEL: AttributeTable = {
   shortDescription: text,
   categories: text,
   protected: flag,
-};
-
-/** A parameter of a named or an external credential. */
-const PARAMETER: AttributeTable = {
-  parameterType: text,
-  parameterGroup: text,
-  parameterValue: text,
-  externalCredential: text,
-  authProvider: text,
-  certificate: text,
-  outboundNetworkConnection: text,
-  description: text,
-  sequenceNumber: number,
 };
 
 /** The tables of the types with a view here. A test holds their lists against the Salesforce library. */
@@ -240,12 +218,26 @@ export const OTHER_VIEWS: Readonly<Record<string, ViewTable>> = {
       actionOverrides: {
         path: ['actionOverrides'],
         named: 'actionName',
-        attributes: { ...OVERRIDE, skipRecordTypeSelect: flag },
+        attributes: {
+          pageOrSobjectType: text,
+          formFactor: text,
+          type: text,
+          content: text,
+          skipRecordTypeSelect: flag,
+          comment: text,
+        },
       },
       profileActionOverrides: {
         path: ['profileActionOverrides'],
         named: 'actionName',
-        attributes: { profile: text, ...OVERRIDE },
+        attributes: {
+          profile: text,
+          pageOrSobjectType: text,
+          recordType: text,
+          formFactor: text,
+          type: text,
+          content: text,
+        },
       },
       mappings: { path: ['workspaceConfig', 'mappings'], named: 'tab', attributes: { fieldName: text } },
     },
@@ -274,7 +266,15 @@ export const OTHER_VIEWS: Readonly<Record<string, ViewTable>> = {
       namedCredentialParameters: {
         path: ['namedCredentialParameters'],
         named: 'parameterName',
-        attributes: PARAMETER,
+        attributes: {
+          parameterType: text,
+          parameterValue: text,
+          externalCredential: text,
+          certificate: text,
+          outboundNetworkConnection: text,
+          description: text,
+          sequenceNumber: number,
+        },
       },
     },
     lists: new Set(['namedCredentialParameters']),
@@ -285,7 +285,16 @@ export const OTHER_VIEWS: Readonly<Record<string, ViewTable>> = {
       externalCredentialParameters: {
         path: ['externalCredentialParameters'],
         named: 'parameterName',
-        attributes: PARAMETER,
+        attributes: {
+          parameterType: text,
+          parameterGroup: text,
+          parameterValue: text,
+          authProvider: text,
+          externalAuthIdentityProvider: text,
+          certificate: text,
+          description: text,
+          sequenceNumber: number,
+        },
       },
     },
     lists: new Set(['externalCredentialParameters']),
@@ -311,9 +320,9 @@ export const OTHER_VIEWS: Readonly<Record<string, ViewTable>> = {
 };
 
 /** What an item of a section of a layout shows by a text, in the order that says which one names it. */
-const SHOWN_BY_ITEM: readonly string[] = ['field', 'customLink', 'page', 'component', 'canvas', 'scontrol'];
+export const SHOWN_BY_ITEM: readonly string[] = ['field', 'customLink', 'page', 'component', 'canvas', 'scontrol'];
 /** What an item shows by an element that holds elements, with the one of them that names it. */
-const HELD_BY_ITEM: readonly (readonly [shows: string, named: string])[] = [
+export const HELD_BY_ITEM: readonly (readonly [shows: string, named: string])[] = [
   ['analyticsCloudComponent', 'devName'],
   ['reportChartComponent', 'reportName'],
 ];
@@ -498,7 +507,7 @@ function readByCode(
 }
 
 /** The value sets: the element that holds a value, and the attributes of the set. */
-const VALUE_SETS: Readonly<Record<string, readonly [value: string, attributes: AttributeTable]>> = {
+export const VALUE_SETS: Readonly<Record<string, readonly [value: string, attributes: AttributeTable]>> = {
   GlobalValueSet: ['customValue', { masterLabel: text, description: text, sorted: flag }],
   StandardValueSet: ['standardValue', { sorted: flag, groupingStringEnum: text }],
 };
@@ -533,7 +542,7 @@ export function viewOfOther(
   if (set !== undefined) {
     const [value, table] = set;
     const attributes = attributesBy(facts, table);
-    const sections = [{ name: 'values', items: picklistValues(facts.each(value), [], true) }];
+    const sections = [{ name: 'values', items: picklistValues(facts.each(value), null, true) }];
     return { file: path, line: facts.line, files, notShown: null, attributes, sections, elements: facts.rest() };
   }
   const own = readByCode(type, facts, files, snapshot);

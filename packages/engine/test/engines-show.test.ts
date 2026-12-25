@@ -9,7 +9,10 @@ import { buildKey, type SubComponent } from '../src/core/keys.ts';
 import { PARTS } from '../src/engines/defaults.ts';
 import { FLAGS } from '../src/engines/flags.ts';
 import { showComponent } from '../src/engines/show.ts';
+import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
 import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
+import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
+import { OTHER_TYPES } from '../src/engines/view-others.ts';
 import type { ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import { typesBelow } from './helpers/library-types.ts';
@@ -378,18 +381,18 @@ describe('what the file of a component of any other type says', () => {
   });
 
   it('shows of a part of another component its own entry', () => {
-    const labels = xml(
-      'CustomLabels',
-      '<labels><fullName>One</fullName><value>1</value></labels>',
-      '<labels><fullName>Two</fullName><value>2</value></labels>',
+    const rules = xml(
+      'AssignmentRules',
+      '<assignmentRule><fullName>One</fullName><active>false</active></assignmentRule>',
+      '<assignmentRule><fullName>Two</fullName><active>true</active></assignmentRule>',
     );
-    const path = 'labels/CustomLabels.labels-meta.xml';
-    const two = shownFile('CustomLabel', 'Two', path, labels);
+    const path = 'assignmentRules/Case.assignmentRules-meta.xml';
+    const two = shownFile('AssignmentRule', 'Case.Two', path, rules);
     expect(two).toMatchObject({ line: 4, files: [path], notShown: null });
-    expect(said(two.elements)).toEqual(['fullName=Two', 'value=2']);
-    expect(shownFile('CustomLabel', 'Three', path, labels).notShown).toEqual({
+    expect(said(two.elements)).toEqual(['fullName=Two', 'active=true']);
+    expect(shownFile('AssignmentRule', 'Case.Three', path, rules).notShown).toEqual({
       reason: 'not-found',
-      message: `${path} holds no CustomLabel of the name Three.`,
+      message: `${path} holds no AssignmentRule of the name Case.Three.`,
     });
 
     // A part whose name has that of its parent in front, in the file of an object in the form of the Metadata API.
@@ -648,7 +651,9 @@ describe('the lists of types', () => {
 
 describe('the list of flags', () => {
   it('is every flag of the types whose file is read by the names of its elements, and nothing that is a text', () => {
-    const types = typesBelow('CustomMetadata', 'CustomObject', 'Flow', 'GlobalValueSet', 'Workflow');
+    const read = ['CustomMetadata', 'CustomObject', 'Flow', 'Workflow'];
+    const types = typesBelow(...new Set([...read, ...Object.keys(ACCESS_VIEWS), ...OTHER_TYPES, ...MARKUP_TYPES]));
+    expect(types.size).toBeGreaterThan(read.length + 20);
     const elements = [...types.values()].flat();
     const flags = elements.filter((one) => one.type === 'boolean').map((one) => one.name);
     expect([...FLAGS]).toEqual([...new Set(flags)].sort());

@@ -1,0 +1,63 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "EmailTemplate:billing/invoice_lines_summary",
+    "type": "EmailTemplate",
+    "name": "Billing/Invoice_Lines_Summary",
+    "file": "force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "EmailTemplate:billing/invoice_lines_summary",
+      "name": "Billing/Invoice_Lines_Summary",
+      "file": "force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/email/Billing/Invoice_Lines_Summary.email",
+        "force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "folder": "Billing",
+        "name": "Invoice Lines Summary",
+        "description": "Lists the lines of an invoice with a Visualforce component. Fixture template of the OrgLens tests.",
+        "type": "visualforce",
+        "uiType": "Aloha",
+        "subject": "Lines of invoice {!relatedTo.Name}",
+        "available": true,
+        "relatedEntityType": null,
+        "letterhead": null,
+        "style": "none",
+        "encodingKey": "UTF-8",
+        "apiVersion": "65.0",
+        "pageDevName": null,
+        "textOnly": null,
+        "attachedDocuments": [],
+        "packageVersions": [],
+        "recipientType": "Contact",
+        "relatedToType": "Invoice__c"
+      },
+      "sections": [
+        {
+          "name": "attachments",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

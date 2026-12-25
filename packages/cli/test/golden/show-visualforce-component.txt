@@ -1,0 +1,15 @@
+ApexComponent:invoicelinestable (InvoiceLinesTable), in snapshot #1 of "fixture".
+File: force-app/main/default/components/InvoiceLinesTable.component-meta.xml:2
+Other file: force-app/main/default/components/InvoiceLinesTable.component
+
+label        Invoice Lines Table
+description  The lines of an invoice, for a Visualforce email template. Fixture component of the OrgLens tests.
+apiVersion   65.0
+element      apex:component
+access       global
+
+1 attribute:
+AT                             NAME       TYPE  REQUIRED  ACCESS  DESCRIPTION
+InvoiceLinesTable.component:2  invoiceId  Id    true      global  The invoice whose lines are listed.
+
+What refers to it is shown by: orglens impact ApexComponent:InvoiceLinesTable --source fixture --snapshot 1

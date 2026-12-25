@@ -1,0 +1,279 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "PermissionSet:invoice_manager",
+    "type": "PermissionSet",
+    "name": "Invoice_Manager",
+    "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "PermissionSet:invoice_manager",
+      "name": "Invoice_Manager",
+      "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Manager",
+        "description": "Everything on invoices and their lines. Grants no access to Unused_Field__c.",
+        "license": null,
+        "hasActivationRequired": false
+      },
+      "sections": [
+        {
+          "name": "objectPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c",
+              "line": 59,
+              "attributes": {
+                "allowRead": true,
+                "allowCreate": true,
+                "allowEdit": true,
+                "allowDelete": true,
+                "viewAllRecords": true,
+                "modifyAllRecords": true,
+                "viewAllFields": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice_Line__c",
+              "line": 69,
+              "attributes": {
+                "allowRead": true,
+                "allowCreate": true,
+                "allowEdit": true,
+                "allowDelete": true,
+                "viewAllRecords": false,
+                "modifyAllRecords": false,
+                "viewAllFields": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "fieldPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c.Amount__c",
+              "line": 28,
+              "attributes": {
+                "readable": true,
+                "editable": true
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Legacy_Code__c",
+              "line": 33,
+              "attributes": {
+                "readable": false,
+                "editable": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Paid_Date__c",
+              "line": 38,
+              "attributes": {
+                "readable": true,
+                "editable": true
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Total__c",
+              "line": 43,
+              "attributes": {
+                "readable": true,
+                "editable": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice_Line__c.Quantity__c",
+              "line": 48,
+              "attributes": {
+                "readable": true,
+                "editable": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "recordTypeVisibilities",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c.Credit_Note",
+              "line": 83,
+              "attributes": {
+                "visible": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "applicationVisibilities",
+          "items": [
+            {
+              "key": null,
+              "name": "Billing",
+              "line": 3,
+              "attributes": {
+                "visible": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "tabSettings",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice__c",
+              "line": 87,
+              "attributes": {
+                "visibility": "Visible"
+              }
+            }
+          ]
+        },
+        {
+          "name": "classAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "InvoiceController",
+              "line": 7,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "InvoicePageController",
+              "line": 11,
+              "attributes": {
+                "enabled": true
+              }
+            },
+            {
+              "key": null,
+              "name": "ParserTorture",
+              "line": 15,
+              "attributes": {
+                "enabled": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "pageAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "InvoiceList",
+              "line": 79,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "flowAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice_Review_Screen",
+              "line": 53,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "customPermissions",
+          "items": [
+            {
+              "key": null,
+              "name": "Approve_Large_Invoices",
+              "line": 23,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "customMetadataTypeAccesses",
+          "items": [
+            {
+              "key": null,
+              "name": "Billing_Rule__mdt",
+              "line": 19,
+              "attributes": {
+                "enabled": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "customSettingAccesses",
+          "items": []
+        },
+        {
+          "name": "externalDataSourceAccesses",
+          "items": []
+        },
+        {
+          "name": "externalCredentialPrincipalAccesses",
+          "items": []
+        },
+        {
+          "name": "emailRoutingAddressAccesses",
+          "items": []
+        },
+        {
+          "name": "agentAccesses",
+          "items": []
+        },
+        {
+          "name": "servicePresenceStatusAccesses",
+          "items": []
+        },
+        {
+          "name": "genComputingSummaryDefAccesses",
+          "items": []
+        },
+        {
+          "name": "userPermissions",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

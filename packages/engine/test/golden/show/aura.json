@@ -1,0 +1,168 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "AuraDefinitionBundle:invoicepanel",
+    "type": "AuraDefinitionBundle",
+    "name": "invoicePanel",
+    "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "AuraDefinitionBundle:invoicepanel",
+      "name": "invoicePanel",
+      "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+        "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+        "force-app/main/default/aura/invoicePanel/invoicePanelController.js",
+        "force-app/main/default/aura/invoicePanel/invoicePanelHelper.js"
+      ],
+      "notShown": null,
+      "attributes": {
+        "description": "An invoice and the recent invoices of its account. Fixture component of the OrgLens tests.",
+        "apiVersion": "65.0",
+        "type": null,
+        "packageVersions": [],
+        "element": "aura:component",
+        "controller": "InvoiceController",
+        "extends": null,
+        "implements": [
+          "flexipage:availableForRecordHome",
+          "force:hasRecordId"
+        ],
+        "access": null,
+        "inTag": {}
+      },
+      "sections": [
+        {
+          "name": "auraAttributes",
+          "items": [
+            {
+              "key": null,
+              "name": "invoice",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 2,
+                "type": "Invoice__c"
+              }
+            },
+            {
+              "key": null,
+              "name": "invoices",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 3,
+                "type": "Invoice__c[]"
+              }
+            },
+            {
+              "key": null,
+              "name": "recordError",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 4,
+                "type": "String"
+              }
+            }
+          ]
+        },
+        {
+          "name": "auraMethods",
+          "items": []
+        },
+        {
+          "name": "handlers",
+          "items": [
+            {
+              "key": null,
+              "name": "init",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 5,
+                "value": "{!this}",
+                "action": "{!c.init}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "registeredEvents",
+          "items": []
+        },
+        {
+          "name": "dependencies",
+          "items": []
+        },
+        {
+          "name": "designAttributes",
+          "items": []
+        },
+        {
+          "name": "components",
+          "items": [
+            {
+              "key": null,
+              "name": "force:recordData",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 6,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning:card",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 7,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "c:invoiceBadge",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 9,
+                "times": 1
+              }
+            },
+            {
+              "key": null,
+              "name": "lightning:button",
+              "line": null,
+              "attributes": {
+                "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+                "fileLine": 10,
+                "times": 1
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}
