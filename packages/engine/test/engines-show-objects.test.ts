@@ -4,8 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { showComponent } from '../src/engines/show.ts';
+import { OWN_OF_VALUE } from '../src/engines/view-objects.ts';
 import type { ComponentToShow, ComponentView, DescribedObject } from '../src/engines/view.ts';
 import type { DescribedField } from '../src/sources/describe.ts';
+import { elementsOf } from './helpers/library-types.ts';
 import { entries, held, said, saying, snapshot } from './helpers/views.ts';
 import { XMLNS, HEAD, xml } from './helpers/written-source.ts';
 
@@ -91,6 +93,58 @@ describe('what is inside a field', () => {
     ]);
     // What a file says of a value that the field does not have is not lost.
     expect(said(view.elements)).toEqual(['valueSet(valueSettings(controllingFieldValue=A valueName=Gone))']);
+  });
+
+  it('keeps what a value writes under the name that says when it can be chosen', () => {
+    const view = shownField(
+      '<type>Picklist</type>',
+      '<valueSet>',
+      '<controllingField>Latch__c</controllingField>',
+      '<valueSetDefinition>',
+      '<value><fullName>Birch</fullName><controlledBy>hand</controlledBy></value>',
+      '<value><fullName>Timber</fullName><controlledBy>hand</controlledBy></value>',
+      '</valueSetDefinition>',
+      '<valueSettings><controllingFieldValue>A</controllingFieldValue><valueName>Birch</valueName></valueSettings>',
+      '</valueSet>',
+    );
+    expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
+      [
+        'Birch',
+        { label: null, default: null, isActive: null, controlledBy: ['A'], '(written)': { controlledBy: 'hand' } },
+      ],
+      // Nothing says when the second can be chosen, and what its entry writes does not say it either.
+      [
+        'Timber',
+        { label: null, default: null, isActive: null, controlledBy: [], '(written)': { controlledBy: 'hand' } },
+      ],
+    ]);
+    // The Metadata API has no element of that name in a value, so only a file of another form writes one.
+    for (const [type, own] of [
+      ['CustomValue', OWN_OF_VALUE.picklist],
+      ['StandardValue', OWN_OF_VALUE.picklist],
+      ['PicklistValue', OWN_OF_VALUE.picklist],
+      ['CustomMetadataValue', OWN_OF_VALUE.record],
+    ] as const) {
+      const names = elementsOf(type).map((one) => one.name);
+      expect(names.length, type).toBeGreaterThan(0);
+      expect(
+        names.filter((name) => (own as readonly string[]).includes(name)),
+        type,
+      ).toEqual([]);
+    }
+  });
+
+  it('reads a value that very many values of the controlling field let choose', () => {
+    // More than a call of a function takes as arguments.
+    const count = 200_000;
+    const view = shownField(
+      '<type>Picklist</type>',
+      '<valueSet><controllingField>Latch__c</controllingField>',
+      '<valueSetDefinition><value><fullName>Birch</fullName></value></valueSetDefinition>',
+      `<valueSettings>${'<controllingFieldValue>A</controllingFieldValue>'.repeat(count)}<valueName>Birch</valueName></valueSettings>`,
+      '</valueSet>',
+    );
+    expect(view.sections[0]?.items[0]?.attributes['controlledBy']).toHaveLength(count);
   });
 
   it('takes the values of a global value set from its file, where the snapshot holds it', () => {
@@ -422,6 +476,30 @@ describe('what is inside a record of a custom metadata type', () => {
       ['None__c', { type: null, value: null }],
       ['Bare__c', { type: null, value: null }],
       ['On__c', { type: 'boolean', value: 'true' }],
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('keeps what an entry writes under the name of the type, and a value whose tag says more', () => {
+    const view = shownRecord(
+      '<values><field>Note__c</field><value xsi:type="xsd:string">two</value><type>odd</type></values>',
+      '<values><field>Kind__c</field><value xsi:type="xsd:string" grip="firm">oak</value></values>',
+      '<values><field>Rate__c</field><value xsi:type="xsd:double">1</value><value xsi:type="xsd:double">2</value></values>',
+    );
+    expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
+      ['Note__c', { type: 'string', value: 'two', '(written)': { type: 'odd' } }],
+      // A value that is not understood is as the file writes it, and its type is not known.
+      ['Kind__c', { type: null, value: { 'xsi:type': 'xsd:string', grip: 'firm', '(text)': 'oak' } }],
+      [
+        'Rate__c',
+        {
+          type: null,
+          value: [
+            { 'xsi:type': 'xsd:double', '(text)': '1' },
+            { 'xsi:type': 'xsd:double', '(text)': '2' },
+          ],
+        },
+      ],
     ]);
     expect(view.elements).toEqual([]);
   });

@@ -13,7 +13,7 @@ import { ACCESS_VIEWS } from '../src/engines/view-access.ts';
 import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
 import { MARKUP_TYPES } from '../src/engines/view-markup.ts';
 import { OTHER_TYPES } from '../src/engines/view-others.ts';
-import type { ComponentView } from '../src/engines/view.ts';
+import { joined, noFacts, type ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import { typesBelow } from './helpers/library-types.ts';
 import { entries, said, snapshot } from './helpers/views.ts';
@@ -478,12 +478,13 @@ describe('what the file of a component of any other type says', () => {
     );
     expect(said(view.elements)).toEqual([
       'label=Main',
-      'values(field=Api_Token__c value=[REDACTED])',
-      'values(field=Client_Secret__c value=)',
+      // The type of a value is what its tag says, and is no part of a secret.
+      'values(field=Api_Token__c value(xsi:type=xsd:string (text)=[REDACTED]))',
+      'values(field=Client_Secret__c value(xsi:type=xsd:string))',
       // A number is no secret, and says how long one has to be.
-      'values(field=Password_Length__c value=12)',
-      'values(field=Colour__c value=red)',
-      'values(field=Password_1__c value=[REDACTED])',
+      'values(field=Password_Length__c value(xsi:type=xsd:string (text)=12))',
+      'values(field=Colour__c value(xsi:type=xsd:string (text)=red))',
+      'values(field=Password_1__c value(xsi:type=xsd:string (text)=[REDACTED]))',
       'fieldOverrides(field=Api_Token__c literalValue=[REDACTED])',
       'items(assignToReference=varPassword value(stringValue=[REDACTED]))',
       'consumerSecret=[REDACTED]',
@@ -491,6 +492,19 @@ describe('what the file of a component of any other type says', () => {
       'inputs(name=accessToken value(stringValue=[REDACTED]))',
       'inputs(name=accessToken value(elementReference=varToken))',
     ]);
+  });
+
+  it('says that Salesforce hides the content of a file that holds only the word for it', () => {
+    const hidden = shownFile('CustomTab', 'Kiosk', 'tabs/Kiosk.tab-meta.xml', '(hidden)\r\n');
+    expect(hidden).toMatchObject({
+      files: ['tabs/Kiosk.tab-meta.xml'],
+      line: null,
+      notShown: {
+        reason: 'code-hidden',
+        message:
+          'Salesforce hides the content of its files, as it does for a managed package: tabs/Kiosk.tab-meta.xml holds "(hidden)" and nothing else.',
+      },
+    });
   });
 
   it('says why a file is not shown', () => {
@@ -509,6 +523,91 @@ describe('what the file of a component of any other type says', () => {
     const key = buildKey({ type: 'CustomLabel', fullName: 'Shut_Out' });
     const view = showComponent({ key, name: null, path: null }, snapshot({}), null);
     expect(view).toMatchObject({ file: null, line: null, files: [], notShown: { reason: 'not-held' } });
+  });
+});
+
+describe('what an entry has of its file beside what a view read of it', () => {
+  it('puts what the file writes in the place of an attribute only where that says nothing', () => {
+    const attributes = { label: null, fields: [], kind: 'plain', shown: false, count: 0, text: '' };
+    const written = {
+      label: { lang: 'en', '(text)': 'Tray' },
+      fields: 'Name',
+      kind: 'odd',
+      shown: 'no',
+      count: 'none',
+      text: 'more',
+      more: ['one'],
+    };
+    const result = joined(attributes, written);
+    expect(result).toEqual({
+      label: { lang: 'en', '(text)': 'Tray' },
+      fields: 'Name',
+      // `false`, 0 and an empty text say something, and stay.
+      kind: 'plain',
+      shown: false,
+      count: 0,
+      text: '',
+      more: ['one'],
+      '(written)': { kind: 'odd', shown: 'no', count: 'none', text: 'more' },
+    });
+    // The attributes of the view keep their places, and what the file adds follows.
+    expect(Object.keys(result)).toEqual(['label', 'fields', 'kind', 'shown', 'count', 'text', 'more', '(written)']);
+    // An element without a value does not take the place of an empty list.
+    expect(joined({ fields: [] }, { fields: null })).toEqual({ fields: [] });
+  });
+
+  it('never gives a name of its own to what the file writes, also where the entry says nothing by it', () => {
+    const own = new Set(['section', 'column']);
+    expect(joined({ section: null, shows: 'field' }, { section: 'other', column: '2', shows: null }, own)).toEqual({
+      section: null,
+      shows: 'field',
+      '(written)': { section: 'other', column: '2', shows: null },
+    });
+    // The name under which that stands is no name of the file either.
+    expect(joined({}, { '(written)': 'twice' })).toEqual({ '(written)': { '(written)': 'twice' } });
+  });
+
+  it('adds nothing where the file writes nothing more, and takes any name a file can write', () => {
+    const attributes = { label: 'Tray', fields: [] };
+    expect(joined(attributes, {})).toEqual(attributes);
+    expect(Object.keys(joined(attributes, {}))).toEqual(['label', 'fields']);
+    // A name that an object treats in a way of its own is an attribute as any other.
+    const odd = joined(
+      { label: 'Tray' },
+      JSON.parse('{"__proto__":"one","constructor":"two"}') as Record<string, string>,
+    );
+    expect(Object.keys(odd)).toEqual(['label', '__proto__', 'constructor']);
+    expect(JSON.stringify(odd)).toBe('{"label":"Tray","__proto__":"one","constructor":"two"}');
+    const taken = joined(
+      JSON.parse('{"__proto__":null}') as Record<string, null>,
+      JSON.parse('{"__proto__":"one"}') as Record<string, string>,
+    );
+    expect(JSON.stringify(taken)).toBe('{"__proto__":"one"}');
+  });
+
+  it('has such names from a file, as an element of an entry', () => {
+    const view = shownFile(
+      'PermissionSet',
+      'Tray',
+      'permissionsets/Tray.permissionset-meta.xml',
+      xml(
+        'PermissionSet',
+        '<classAccesses><apexClass>Tally</apexClass><enabled>true</enabled><__proto__>one</__proto__><constructor>two</constructor></classAccesses>',
+      ),
+    );
+    const [first] = view.sections.find((one) => one.name === 'classAccesses')?.items ?? [];
+    expect(JSON.stringify(first?.attributes)).toBe('{"enabled":true,"__proto__":"one","constructor":"two"}');
+  });
+
+  it('reads nothing where a view has no file of metadata to read', () => {
+    const facts = noFacts();
+    expect([facts.text('label'), facts.flag('isExposed'), facts.number('length'), facts.texts('targets')]).toEqual([
+      null,
+      null,
+      null,
+      [],
+    ]);
+    expect(facts.rest()).toEqual([]);
   });
 });
 

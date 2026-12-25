@@ -13,11 +13,21 @@ const item = (attributes: ShownAttributes, name = 'Tray', line: number | null = 
   line,
   attributes,
 });
-/** What the columns of a section say of an entry, as `HEADER=cell` for each column that says something. */
-const row = (columns: readonly Column[] | undefined, entry: ShownItem): string[] =>
-  (columns ?? []).flatMap(({ header, cell }) => (cell(entry) === '' ? [] : [`${header}=${cell(entry)}`]));
-const said = (section: string, attributes: ShownAttributes, name?: string, line?: number | null): string[] =>
-  row(OTHER_COLUMNS[section], item(attributes, name, line));
+/**
+ * What the columns of a section say of an entry, as `HEADER=cell` for each column that says something. `folder` is the
+ * folder of the file of metadata of the component.
+ */
+const row = (columns: readonly Column[] | undefined, entry: ShownItem, folder = ''): string[] =>
+  (columns ?? []).flatMap(({ header, cell }) =>
+    cell(entry, folder) === '' ? [] : [`${header}=${cell(entry, folder)}`],
+  );
+const said = (
+  section: string,
+  attributes: ShownAttributes,
+  name?: string,
+  line?: number | null,
+  folder?: string,
+): string[] => row(OTHER_COLUMNS[section], item(attributes, name, line), folder);
 
 describe('the tables of what gives access', () => {
   it('say what an entry gives, and what else its file says of it', () => {
@@ -183,8 +193,25 @@ describe('the tables of what is laid out', () => {
       'COLUMN=1',
       'NAME=(empty space)',
     ]);
-    // An item that names nothing and is no empty space has no name.
+    // Whether an item is an empty space is said by its name where the file agrees with what the item shows. An item that
+    // names nothing and that its file calls no empty space has no name, and the table says what the file says.
     expect(said('layoutItems', { section: 'Twin', column: 1, emptySpace: false }, '')).toEqual([
+      'LINE=3',
+      'SECTION=Twin',
+      'COLUMN=1',
+      'ALSO=emptySpace no',
+    ]);
+    // So it does of an item that shows something and that its file calls an empty space.
+    expect(said('layoutItems', { section: 'Twin', column: 1, shows: 'field', emptySpace: true }, 'Kind__c')).toEqual([
+      'LINE=3',
+      'SECTION=Twin',
+      'COLUMN=1',
+      'SHOWS=field',
+      'NAME=Kind__c',
+      'ALSO=emptySpace yes',
+    ]);
+    // A file that says nothing of it leaves nothing to say.
+    expect(said('layoutItems', { section: 'Twin', column: 1, emptySpace: null }, '')).toEqual([
       'LINE=3',
       'SECTION=Twin',
       'COLUMN=1',
@@ -199,6 +226,17 @@ describe('the tables of what is laid out', () => {
       'LINE=3',
       'COLUMN=1',
       'NAME=(empty space)',
+    ]);
+    expect(said('quickActionLayoutItems', { column: 1, uiBehavior: null, emptySpace: false }, '')).toEqual([
+      'LINE=3',
+      'COLUMN=1',
+      'ALSO=emptySpace no',
+    ]);
+    expect(said('quickActionLayoutItems', { column: 1, uiBehavior: null, emptySpace: true }, 'Kind__c')).toEqual([
+      'LINE=3',
+      'COLUMN=1',
+      'NAME=Kind__c',
+      'ALSO=emptySpace yes',
     ]);
   });
 
@@ -238,6 +276,8 @@ describe('the tables of what is laid out', () => {
     expect(layout?.({ layoutSectionStyle: 'OneColumn', itemsInColumns: [1], shade: 'dark' })).toBe(
       'OneColumn, 1 item in its columns, shade dark',
     );
+    // A layout that holds no column says so, and not that it has items.
+    expect(layout?.({ layoutSectionStyle: 'OneColumn', itemsInColumns: [] })).toBe('OneColumn, no columns');
     // An action without a layout says nothing of one.
     expect(layout?.(null)).toBeNull();
     expect(Object.keys(OTHER_ATTRIBUTES)).toEqual(['quickActionLayout']);
@@ -318,25 +358,43 @@ describe('the tables of what is laid out', () => {
     expect(language).toBe('LANGUAGE=en_US');
     expect(text).toMatch(/^VALUE=Closed for a very long .*\.\.\.$/);
     expect(text?.length).toBe('VALUE='.length + 120);
+    // A tab would move every column after it: it is a space, as a break is.
+    expect(said('labels', { language: null, value: 'Closed\tfor\t\tnow\n\tall day', protected: null })).toContain(
+      'VALUE=Closed for now all day',
+    );
   });
 });
 
 describe('the tables of what is written in markup and code', () => {
-  const at = { file: 'force-app/main/default/lwc/stallCard/stallCard.js', fileLine: 4 };
+  const folder = 'force-app/main/default/lwc/stallCard/';
+  const at = { file: `${folder}stallCard.js`, fileLine: 4 };
+  /** What a table says of an entry of a component whose file of metadata lies in a folder. */
+  const within = (section: string, attributes: ShownAttributes, name: string, of = folder): string[] =>
+    said(section, attributes, name, null, of);
 
   it('say in which file and on which line an entry stands', () => {
-    expect(said('imports', at, 'lwc', null)).toEqual(['AT=stallCard.js:4', 'NAME=lwc']);
-    expect(said('components', { ...at, times: 2 }, 'c-stall-row', null)).toEqual([
+    expect(within('imports', at, 'lwc')).toEqual(['AT=stallCard.js:4', 'NAME=lwc']);
+    expect(within('components', { ...at, times: 2 }, 'c-stall-row')).toEqual([
       'AT=stallCard.js:4',
       'NAME=c-stall-row',
       'TIMES=2',
     ]);
+    // A file in a folder of the component is named with that folder: two folders can hold a file of one name.
+    expect(within('imports', { file: `${folder}tools/sums.js`, fileLine: 1 }, 'lwc')).toEqual([
+      'AT=tools/sums.js:1',
+      'NAME=lwc',
+    ]);
+    // A file outside the folder of the component is named whole, also one in a folder whose name only starts so.
+    expect(
+      within('imports', { file: 'force-app/main/default/lwc/stallCardTools/sums.js', fileLine: 1 }, 'lwc'),
+    ).toEqual(['AT=force-app/main/default/lwc/stallCardTools/sums.js:1', 'NAME=lwc']);
+    expect(within('imports', at, 'lwc', '')).toEqual([`AT=${folder}stallCard.js:4`, 'NAME=lwc']);
     // An entry of which only the file is known, and one of no file.
-    expect(said('imports', { file: 'stallCard.js', fileLine: null }, 'lwc', null)).toEqual([
+    expect(within('imports', { file: `${folder}stallCard.js`, fileLine: null }, 'lwc')).toEqual([
       'AT=stallCard.js',
       'NAME=lwc',
     ]);
-    expect(said('imports', {}, 'lwc', null)).toEqual(['NAME=lwc']);
+    expect(within('imports', {}, 'lwc')).toEqual(['NAME=lwc']);
   });
 
   it('say where a Lightning web component can be used and what can be set there', () => {
@@ -374,45 +432,66 @@ describe('the tables of what is written in markup and code', () => {
 
   it('say what an Aura component declares, with the parameters of a method', () => {
     const markup = { file: 'aura/stallPanel/stallPanel.cmp', fileLine: 2 };
-    expect(
-      said('auraAttributes', { ...markup, type: 'String', default: '[]', access: 'public' }, 'rows', null),
-    ).toEqual(['AT=stallPanel.cmp:2', 'NAME=rows', 'TYPE=String', 'DEFAULT=[]', 'ACCESS=public']);
-    expect(
-      said(
-        'auraMethods',
-        {
-          ...markup,
-          action: '{!c.reload}',
-          access: 'public',
-          parameters: [{ name: 'force', type: 'Boolean', default: 'false' }, { name: 'bare' }],
-        },
-        'reload',
-        null,
-      ),
-    ).toEqual([
+    const ofPanel = (section: string, attributes: ShownAttributes, name: string): string[] =>
+      within(section, { ...markup, ...attributes }, name, 'aura/stallPanel/');
+    expect(ofPanel('auraAttributes', { type: 'String', default: '[]', access: 'public' }, 'rows')).toEqual([
+      'AT=stallPanel.cmp:2',
+      'NAME=rows',
+      'TYPE=String',
+      'DEFAULT=[]',
+      'ACCESS=public',
+    ]);
+    const parameters = [
+      // What the tag of a parameter says beside its name and its type follows in brackets.
+      { name: 'force', type: 'Boolean', default: 'false', description: 'Also where nothing changed.' },
+      { name: 'bare' },
+      { type: 'String' },
+      {},
+    ];
+    expect(ofPanel('auraMethods', { action: '{!c.reload}', access: 'public', parameters }, 'reload')).toEqual([
       'AT=stallPanel.cmp:2',
       'NAME=reload',
       'ACTION={!c.reload}',
       'ACCESS=public',
-      'PARAMETERS=force (Boolean), bare',
+      'PARAMETERS=force (Boolean) [default false, description Also where nothing changed.], bare, (no name) (String), (no name)',
     ]);
-    expect(
-      said('handlers', { ...markup, event: 'c:stallSaved', action: '{!c.saved}', phase: 'capture' }, 'saved', null),
-    ).toEqual(['AT=stallPanel.cmp:2', 'NAME=saved', 'EVENT=c:stallSaved', 'ACTION={!c.saved}', 'ALSO=phase capture']);
-    expect(said('registeredEvents', { ...markup, type: 'c:stallClosed' }, 'closed', null)).toContain(
-      'TYPE=c:stallClosed',
-    );
-    expect(said('dependencies', { ...markup, type: 'COMPONENT' }, 'markup://c:stallRow', null)).toEqual([
+    expect(ofPanel('handlers', { event: 'c:stallSaved', action: '{!c.saved}', phase: 'capture' }, 'saved')).toEqual([
+      'AT=stallPanel.cmp:2',
+      'NAME=saved',
+      'EVENT=c:stallSaved',
+      'ACTION={!c.saved}',
+      'ALSO=phase capture',
+    ]);
+    expect(ofPanel('registeredEvents', { type: 'c:stallClosed' }, 'closed')).toContain('TYPE=c:stallClosed');
+    expect(ofPanel('dependencies', { type: 'COMPONENT' }, 'markup://c:stallRow')).toEqual([
       'AT=stallPanel.cmp:2',
       'NAME=markup://c:stallRow',
       'TYPE=COMPONENT',
     ]);
-    expect(
-      said('designAttributes', { ...markup, label: 'Heading', datasource: 'One,Two', default: 'One' }, 'heading', null),
-    ).toEqual(['AT=stallPanel.cmp:2', 'NAME=heading', 'LABEL=Heading', 'DATASOURCE=One,Two', 'DEFAULT=One']);
-    expect(
-      said('apexAttributes', { ...markup, type: 'Id', required: 'true', description: 'The stall.' }, 'stallId', null),
-    ).toEqual(['AT=stallPanel.cmp:2', 'NAME=stallId', 'TYPE=Id', 'REQUIRED=true', 'DESCRIPTION=The stall.']);
+    expect(ofPanel('designAttributes', { label: 'Heading', datasource: 'One,Two', default: 'One' }, 'heading')).toEqual(
+      ['AT=stallPanel.cmp:2', 'NAME=heading', 'LABEL=Heading', 'DATASOURCE=One,Two', 'DEFAULT=One'],
+    );
+    expect(ofPanel('apexAttributes', { type: 'Id', required: 'true', description: 'The stall.' }, 'stallId')).toEqual([
+      'AT=stallPanel.cmp:2',
+      'NAME=stallId',
+      'TYPE=Id',
+      'REQUIRED=true',
+      'DESCRIPTION=The stall.',
+    ]);
+    // What a component imports, and the tokens of a bundle of tokens.
+    expect(ofPanel('auraImports', { property: 'tools', shade: 'dark' }, 'c:stallTools')).toEqual([
+      'AT=stallPanel.cmp:2',
+      'NAME=c:stallTools',
+      'PROPERTY=tools',
+      'ALSO=shade dark',
+    ]);
+    expect(ofPanel('auraImports', {}, 'c:baseShades')).toEqual(['AT=stallPanel.cmp:2', 'NAME=c:baseShades']);
+    expect(ofPanel('tokens', { value: '#16325c', property: 'color' }, 'ink')).toEqual([
+      'AT=stallPanel.cmp:2',
+      'NAME=ink',
+      'VALUE=#16325c',
+      'ALSO=property color',
+    ]);
   });
 });
 

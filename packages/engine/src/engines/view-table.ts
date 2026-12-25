@@ -66,7 +66,7 @@ function sectionsBy(facts: Facts, { sections, lists }: ViewTable): ShownSection[
       key: null,
       name: named === null ? '' : (entry.text(named) ?? ''),
       line: entry.line,
-      attributes: { ...attributesBy(entry, attributes), ...entry.others(lists) },
+      attributes: entry.withRest(attributesBy(entry, attributes), { lists }),
     })),
   }));
 }

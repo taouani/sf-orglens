@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redact, REDACTED, redactText } from '../src/core/redact.ts';
+import { namesSecret, redact, REDACTED, redactText } from '../src/core/redact.ts';
 
 // Every secret below is made up, and is assembled from pieces so that no
 // scanner mistakes this file for a leak.
@@ -190,6 +190,61 @@ describe('redactText', () => {
     expect(cut).toMatch(/\[cut, \d+ characters\]$/);
     expect(cut).not.toContain('AQEAQ');
     expect(redactText(cut)).toBe(cut);
+  });
+});
+
+describe('namesSecret', () => {
+  it('says that a name ends with the word of a secret, whatever suffix and number follow it', () => {
+    const secrets = [
+      'consumerSecret',
+      'oauthToken',
+      'Api_Password__c',
+      'Password_1__c',
+      'Password1',
+      'password - 12',
+      'Api.Token.007',
+      'sid',
+      'JWT',
+      'Auth_2',
+      'Session_Id__pc',
+      'kit__Api_Token__c',
+      'Token__mdt',
+      'token2__c',
+    ];
+    expect(secrets.filter((name) => !namesSecret(name))).toEqual([]);
+    const others = [
+      'minimumPasswordLength',
+      'tokenUrl',
+      'Token_Type',
+      'Password_Length__c',
+      'inside',
+      'oauth',
+      'Cookies',
+      'secretary',
+      'Colour__c',
+      // Only the number at the end counts for nothing, and one that stands before it is of the name.
+      'Password_1_2',
+      '12',
+      '___',
+      '',
+    ];
+    expect(others.filter((name) => namesSecret(name))).toEqual([]);
+  });
+
+  it('stays fast on a name built to slow a pattern down', () => {
+    const hostile = [
+      '_'.repeat(200_000),
+      `${'1'.repeat(200_000)}x`,
+      `${'_1'.repeat(100_000)}x`,
+      `__${'a'.repeat(200_000)}1`,
+      `${'__a'.repeat(60_000)}1`,
+    ];
+    const long = `token${'_'.repeat(100_000)}${'1'.repeat(100_000)}`;
+    const started = performance.now();
+    for (const name of hostile) expect(namesSecret(name)).toBe(false);
+    expect(namesSecret(long)).toBe(true);
+    // The whole list takes a few milliseconds. The limit only has to catch a pattern that went quadratic.
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
 

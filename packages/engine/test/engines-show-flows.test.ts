@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildKey } from '../src/core/keys.ts';
 import { showComponent } from '../src/engines/show.ts';
-import { ACTIONS_OF_START, BRANCHES, FLOW_LISTS, WAYS } from '../src/engines/view-flows.ts';
+import { ACTIONS_OF_START, BRANCHES, FLOW_LISTS, OWN_OF_FLOW, WAYS } from '../src/engines/view-flows.ts';
 import { WORKFLOW_LISTS, WORKFLOW_TYPES } from '../src/engines/view-workflows.ts';
 import { NAMED_BY, type ComponentToShow, type ComponentView, type ShownItem } from '../src/engines/view.ts';
 import { elementsOf, entryType, typesBelow, type LibraryElement } from './helpers/library-types.ts';
@@ -138,6 +138,14 @@ describe('the elements of a flow', () => {
     const names = order(flow([...steps.reverse(), `<start>${to('S0')}</start>`]));
     expect(names).toHaveLength(count + 1);
     expect(names.slice(0, 3)).toEqual(['flow-start', 'S0', 'S1']);
+
+    // More resources of a kind that is not known than a call of a function takes as arguments.
+    const many = 200_000;
+    const whole = held('Flow:Stall', FILE);
+    const ladles = Array.from({ length: many }, (_, at) => `<ladles><name>L${String(at)}</name></ladles>`);
+    const file = xml('Flow', ladles.join(''));
+    const view = showComponent(whole, snapshot({ [FILE]: file }, [whole]), null);
+    expect(items(view, 'otherResources')).toHaveLength(many);
   });
 });
 
@@ -275,6 +283,46 @@ describe('what an element and a resource of a flow say', () => {
     expect(saying(alone.attributes)).toEqual(facts);
     expect(alone.sections).toEqual([]);
     expect(said(alone.elements)).toEqual(['locationX=1', 'processMetadataValues(name=a)']);
+  });
+
+  it('keeps what the file writes under a name that the answer uses for something of its own', () => {
+    const view = flow([
+      element(
+        'assignments',
+        'Mark',
+        '<kind>odd</kind><element>other</element><next>Windup</next><reached>never</reached>',
+        to('Windup', 'connector', '<way>back</way><to>nowhere</to><name>mine</name><isGoTo>true</isGoTo>'),
+      ),
+      element('assignments', 'Windup'),
+      element('variables', 'varRate', '<kind>odd</kind><dataType>Number</dataType>'),
+      `<start>${to('Mark')}</start>`,
+    ]);
+    expect(entries(view, 'flowElements').slice(1)).toEqual([
+      {
+        line: 3,
+        name: 'Mark',
+        kind: 'assignment',
+        next: [{ ...way('next', 'Windup'), isGoTo: true, '(written)': { way: 'back', to: 'nowhere', name: 'mine' } }],
+        reached: true,
+        // The name of the element of the file is an attribute only of a kind that is not known.
+        '(written)': { kind: 'odd', element: 'other', next: 'Windup', reached: 'never' },
+      },
+      { line: 4, name: 'Windup', kind: 'assignment', next: [way('next', null)], reached: true },
+    ]);
+    expect(entries(view, 'variables')).toEqual([
+      { line: 5, name: 'varRate', kind: 'variable', dataType: 'Number', '(written)': { kind: 'odd' } },
+    ]);
+    expect(view.elements).toEqual([]);
+
+    // An element of a kind that is not known says the name of its element, and the file cannot say another.
+    const unknown = flow([
+      element('kettles', 'Kettle', '<element>other</element>', to('Ladle')),
+      element('ladles', 'Ladle', '<element>other</element>'),
+    ]);
+    expect(entries(unknown, 'flowElements')).toMatchObject([
+      { name: 'Kettle', kind: 'unknown', element: 'kettles', '(written)': { element: 'other' } },
+      { name: 'Ladle', kind: 'unknown', element: 'ladles', '(written)': { element: 'other' } },
+    ]);
   });
 
   it('is a flag only where the Metadata API has one of the name', () => {
@@ -544,6 +592,16 @@ describe('what the views of flows and workflow rules know of the file', () => {
     // What a start holds in the place of an element of its own.
     const held = elementsOf('FlowStart').filter(({ type }) => !type.endsWith('[]') && isElement(type));
     expect(held.map((one) => one.name).sort()).toEqual([...ACTIONS_OF_START].sort());
+  });
+
+  it('is no element of a name under which an entry of a flow says something of its own', () => {
+    // So `(written)` is for a file of another form than the Metadata API has.
+    const named = (all: readonly LibraryElement[], own: readonly string[]): string[] =>
+      all.filter((one) => own.includes(one.name)).map((one) => one.name);
+    expect(inFlow.length).toBeGreaterThan(100);
+    expect(named(inFlow, OWN_OF_FLOW.entry)).toEqual([]);
+    expect(elementsOf('FlowConnector').map((one) => one.name)).toContain('targetReference');
+    expect(named(elementsOf('FlowConnector'), OWN_OF_FLOW.way)).toEqual([]);
   });
 
   it('is each element of a rule and of an action that the Salesforce library declares', () => {

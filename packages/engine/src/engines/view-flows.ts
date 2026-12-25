@@ -228,7 +228,8 @@ function partsOf(root: XmlElement): ReadonlyMap<string, readonly XmlElement[]> {
   const isStep = (element: XmlElement): boolean =>
     !unknown.has(element) || targets.has(foldName(nameOf(element) ?? '')) || namedWays(element).length > 0;
   const steps = sections.get(STEPS) ?? [];
-  sections.get(OTHERS)?.push(...steps.filter((element) => !isStep(element)));
+  const others = sections.get(OTHERS);
+  for (const element of steps) if (!isStep(element)) others?.push(element);
   return sections.set(STEPS, steps.filter(isStep));
 }
 
@@ -293,6 +294,15 @@ function inOrder(
 /** What kind of thing an element of the file is. Of a kind that is not known, the name of the element is all there is. */
 const kindOf = ({ local }: XmlElement): ShownAttributes =>
   KINDS.has(local) ? { kind: KINDS.get(local) ?? null } : { kind: 'unknown', element: local };
+/**
+ * The names under which an entry of a flow says something that no element of that name says: of an element or a
+ * resource, and of a way out of an element. What a file writes under one stands in `(written)`. A test holds that the
+ * Salesforce library declares no element of such a name.
+ */
+export const OWN_OF_FLOW = {
+  entry: ['kind', 'element', 'next', 'reached'],
+  way: ['way', 'name', 'label', 'to'],
+} as const;
 
 /** The attributes of an element of a flow: what it is, where it leads, and everything its file says of it. */
 function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
@@ -304,34 +314,29 @@ function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
   const next = ways.map(({ way, branch, connector }): JsonValue => {
     const of = branch === null ? null : facts.of(branch);
     const target = connector === null ? null : facts.of(connector);
-    return {
+    const said = {
       way,
       // A path of a start that has no name runs as its type says: `AsyncAfterCommit`.
       name: of?.peek('name') ?? of?.peek('pathName') ?? of?.peek('pathType') ?? null,
       label: of === null ? (way === 'otherwise' ? defaultLabel : null) : of.peek('label'),
       to: target?.text('targetReference') ?? null,
-      ...target?.others(FLOW_LISTS),
     };
+    // What the connector says beside where it leads, such as that it goes back to an element.
+    return target === null ? said : target.withRest(said, { lists: FLOW_LISTS, own: OWN_OF_FLOW.way });
   });
-  return {
-    ...kindOf(element),
-    label: facts.text('label'),
-    description: facts.text('description'),
-    next,
-    reached,
-    ...facts.others(FLOW_LISTS, OF_THE_BUILDER),
-  };
+  return facts.withRest(
+    { ...kindOf(element), label: facts.text('label'), description: facts.text('description'), next, reached },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: OWN_OF_FLOW.entry },
+  );
 }
 
 /** The attributes of a resource of a flow, such as a variable. */
 function resourceAttributes(facts: Facts, section: string): ShownAttributes {
   facts.text('name');
-  return {
-    ...kindOf(facts.element),
-    description: facts.text('description'),
-    ...attributesBy(facts, TABLES[section] ?? {}),
-    ...facts.others(FLOW_LISTS, OF_THE_BUILDER),
-  };
+  return facts.withRest(
+    { ...kindOf(facts.element), description: facts.text('description'), ...attributesBy(facts, TABLES[section] ?? {}) },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: OWN_OF_FLOW.entry },
+  );
 }
 
 const NO_CONTENT: NotShown = {

@@ -6,7 +6,7 @@
  */
 import type { JsonValue, ShownItem } from '@sf-orglens/engine';
 import { also, LINE, NAME, of, shortened, type Column } from './show-columns.ts';
-import { isObject, listOf, objectsOf, shownValue } from './show-values.ts';
+import { isObject, listOf, objectsOf, shownValue, type JsonObject } from './show-values.ts';
 
 /** What one thing and several things of a section are called. */
 export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many: string]>> = {
@@ -51,6 +51,8 @@ export const OTHERS_CALLED: Readonly<Record<string, readonly [one: string, many:
   labels: ['label', 'labels'],
   targetConfigs: ['target configuration', 'target configurations'],
   imports: ['import', 'imports'],
+  auraImports: ['import', 'imports'],
+  tokens: ['token', 'tokens'],
   components: ['component in its markup', 'components in its markup'],
   auraAttributes: ['attribute', 'attributes'],
   auraMethods: ['method', 'methods'],
@@ -78,7 +80,9 @@ export const OTHER_ATTRIBUTES: Readonly<Record<string, (value: JsonValue) => str
     const columns = listOf(items).map(shownValue);
     return [
       shownValue(style ?? null),
-      `${columns.join(' + ')} ${columns.join('') === '1' ? 'item' : 'items'} in its columns`,
+      columns.length === 0
+        ? 'no columns'
+        : `${columns.join(' + ')} ${columns.join('') === '1' ? 'item' : 'items'} in its columns`,
       shownValue(others),
     ]
       .filter((part) => part !== '')
@@ -86,13 +90,17 @@ export const OTHER_ATTRIBUTES: Readonly<Record<string, (value: JsonValue) => str
   },
 };
 
-/** Where an entry stands that another file than that of the metadata holds: `invoiceSummary.js:3`. */
+/**
+ * Where an entry stands that another file than that of the metadata holds: `invoiceSummary.js:3`. The file is named
+ * from the folder of the component on, since a component can hold two files of one name in two folders.
+ */
 const AT: Column = {
   header: 'AT',
-  cell: ({ attributes }) => {
+  cell: ({ attributes }, folder) => {
     const { file, fileLine } = attributes;
     if (typeof file !== 'string') return '';
-    return `${file.slice(file.lastIndexOf('/') + 1)}${typeof fileLine === 'number' ? `:${String(fileLine)}` : ''}`;
+    const within = folder !== '' && file.startsWith(folder) ? file.slice(folder.length) : file;
+    return `${within}${typeof fileLine === 'number' ? `:${String(fileLine)}` : ''}`;
   },
 };
 /** What an entry of another file says beside the attributes of the other columns. */
@@ -114,11 +122,28 @@ const OVERRIDE: readonly Column[] = [
   also('profile', 'pageOrSobjectType', 'recordType', 'type', 'content', 'formFactor'),
 ];
 
+/** Whether an item of a layout is an empty space: it shows nothing, and its file says that it is one. */
+const isEmptySpace = ({ name, attributes }: ShownItem): boolean => name === '' && attributes['emptySpace'] === true;
 /** The name of an item of a layout, which is an empty space where it shows nothing. */
-const ITEM: Column = {
-  header: 'NAME',
-  cell: ({ name, attributes }) => (name === '' && attributes['emptySpace'] === true ? '(empty space)' : name),
-};
+const ITEM: Column = { header: 'NAME', cell: (item) => (isEmptySpace(item) ? '(empty space)' : item.name) };
+/**
+ * What an item says beside the other columns. Whether it is an empty space is said by its name where the two agree: an
+ * item that shows something is none, and one that shows nothing is one. Where they do not, the file says it here.
+ */
+const alsoOfItem = (...known: readonly string[]): Column => ({
+  header: 'ALSO',
+  cell: (item, folder) => {
+    const agrees = item.attributes['emptySpace'] === (item.name === '');
+    return also(...known, ...(agrees ? ['emptySpace'] : [])).cell(item, folder);
+  },
+});
+
+/** A parameter as the markup writes it, with what else its tag says in brackets: `amount (Decimal) [default 0]`. */
+function parameterText({ name, type, ...others }: JsonObject): string {
+  const more = shownValue(others);
+  const typed = type === undefined || type === null ? '' : ` (${shownValue(type)})`;
+  return `${shownValue(name) || '(no name)'}${typed}${more === '' ? '' : ` [${more}]`}`;
+}
 
 /** How many items each column of a section holds: `4 + 5`. */
 const IN_COLUMNS: Column = {
@@ -243,7 +268,7 @@ export const OTHER_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
     of('SHOWS', 'shows'),
     ITEM,
     of('BEHAVIOR', 'behavior'),
-    also('section', 'column', 'shows', 'behavior', 'emptySpace'),
+    alsoOfItem('section', 'column', 'shows', 'behavior'),
   ],
   relatedLists: [
     LINE,
@@ -281,7 +306,7 @@ export const OTHER_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
     of('COLUMN', 'column'),
     ITEM,
     of('BEHAVIOR', 'uiBehavior'),
-    also('column', 'uiBehavior', 'emptySpace'),
+    alsoOfItem('column', 'uiBehavior'),
   ],
   fieldOverrides: [LINE, NAME, of('FORMULA', 'formula'), of('VALUE', 'literalValue'), also('formula', 'literalValue')],
   mappings: [LINE, NAME, of('FIELD', 'fieldName'), also('fieldName')],
@@ -305,6 +330,8 @@ export const OTHER_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
     also('objects', 'supportedFormFactors'),
   ],
   imports: [AT, NAME, alsoAt()],
+  auraImports: [AT, NAME, of('PROPERTY', 'property'), alsoAt('property')],
+  tokens: [AT, NAME, of('VALUE', 'value'), alsoAt('value')],
   components: HELD,
   auraAttributes: [
     AT,
@@ -323,11 +350,7 @@ export const OTHER_COLUMNS: Readonly<Record<string, readonly Column[]>> = {
     of('ACCESS', 'access'),
     {
       header: 'PARAMETERS',
-      // A parameter as the markup writes it: `amount (Decimal)`.
-      cell: ({ attributes }: ShownItem) =>
-        objectsOf(attributes['parameters'])
-          .map(({ name, type }) => `${shownValue(name)}${type === undefined ? '' : ` (${shownValue(type)})`}`)
-          .join(', '),
+      cell: ({ attributes }: ShownItem) => objectsOf(attributes['parameters']).map(parameterText).join(', '),
     },
     of('DESCRIPTION', 'description'),
     alsoAt('action', 'access', 'parameters', 'description'),

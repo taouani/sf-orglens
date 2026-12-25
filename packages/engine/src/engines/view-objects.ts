@@ -9,7 +9,7 @@
  * each field says which.
  */
 import type { JsonValue } from '../core/errors.ts';
-import { buildKey, foldName, parseKey } from '../core/keys.ts';
+import { foldName, keyOrNull, parseKey } from '../core/keys.ts';
 import type { DescribedField } from '../sources/describe.ts';
 import type { XmlElement } from '../extraction/xml.ts';
 import { PARTS } from './defaults.ts';
@@ -69,6 +69,13 @@ interface Described {
 }
 
 /**
+ * The names under which an entry says something that no element of that name says: when a value of a picklist can be
+ * chosen, and the type of a value of a record of a custom metadata type. What a file writes under one stands in
+ * `(written)`. A test holds that the Salesforce library declares no element of such a name.
+ */
+export const OWN_OF_VALUE = { picklist: ['controlledBy'], record: ['type'] } as const;
+
+/**
  * The values of a picklist, from the elements that hold them. `ruled` are the entries of a field that say when each can
  * be chosen. It is `null` for the values of a value set shown alone: no field controls them there, so nothing is said
  * of that.
@@ -85,13 +92,15 @@ export function picklistValues(values: readonly Facts[], ruled: readonly Facts[]
     // An entry for a value that the field does not define, as of a global value set, stays an element of the file.
     if (list === undefined) continue;
     rule.text('valueName');
-    list.push(...rule.texts('controllingFieldValue'));
+    for (const value of rule.texts('controllingFieldValue')) list.push(value);
   }
   return values.map((value) => {
     const name = value.text('fullName') ?? '';
     const said = { label: value.text('label'), default: value.flag('default'), isActive: value.flag('isActive') };
     const chosen = ruled === null ? {} : { controlledBy: controlledBy.get(name) ?? [] };
-    return { key: null, name, line: here ? value.line : null, attributes: { ...said, ...chosen, ...value.others() } };
+    // When a value can be chosen is put together of what two places of the file say, and no element of that name says it.
+    const attributes = value.withRest({ ...said, ...chosen }, { own: OWN_OF_VALUE.picklist });
+    return { key: null, name, line: here ? value.line : null, attributes };
   });
 }
 
@@ -176,7 +185,9 @@ function globalValues(
   snapshot: SnapshotContents,
   open: OpenComponent,
 ): { readonly values: readonly Facts[] } | { readonly unknown: string } {
-  const set = snapshot.component(buildKey({ type: 'GlobalValueSet', fullName: name }));
+  // A name that cannot be that of a component is that of no value set of the snapshot.
+  const key = keyOrNull('GlobalValueSet', name);
+  const set = key === null ? null : snapshot.component(key);
   if (set === null || set.path === null) {
     return { unknown: `Its values are those of the global value set ${name}, which no file of the snapshot defines.` };
   }
@@ -317,9 +328,9 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
     const keys = new Set(parts.map((part) => part.key));
     for (const field of left.values()) {
       if (known === null) break;
-      const own = buildKey({ type: 'CustomField', fullName: `${known.name}.${field.name}` });
+      const own = keyOrNull('CustomField', `${known.name}.${field.name}`);
       const attributes = { ...fieldAttributes(null, { by: known.by, field }), values: valueNames(null, field.type) };
-      items.push({ key: keys.has(own) ? own : null, name: field.name, line: null, attributes });
+      items.push({ key: own !== null && keys.has(own) ? own : null, name: field.name, line: null, attributes });
     }
     const order = (item: ShownItem): string => foldName(item.name);
     return items.sort((one, other) => (order(one) < order(other) ? -1 : 1));
@@ -349,12 +360,11 @@ function objectView(component: ObjectToShow, snapshot: SnapshotContents, open: O
         key: null,
         name: entry.text('actionName') ?? '',
         line: entry.line,
-        attributes: {
+        attributes: entry.withRest({
           type: entry.text('type'),
           content: entry.text('content'),
           formFactor: entry.text('formFactor'),
-          ...entry.others(),
-        },
+        }),
       })),
     },
     ...OTHER_SECTIONS.map(([name, type]) => listed(name, type, otherAttributes)),
@@ -408,7 +418,9 @@ const viewOf = ({ path, files, facts, notShown }: ObjectToShow): ComponentView =
 function fieldView(component: ObjectToShow, snapshot: SnapshotContents, open: OpenComponent): ComponentView {
   const { key, facts } = component;
   const described = describedField(snapshot, parseKey(key).name);
-  const attributes = fieldAttributes(facts, described, component.notShown?.reason === 'not-read');
+  // A file that Salesforce hides the content of is a file that cannot be read, as one that is no XML.
+  const reason = component.notShown?.reason;
+  const attributes = fieldAttributes(facts, described, reason === 'not-read' || reason === 'code-hidden');
   const type = typeof attributes['type'] === 'string' ? attributes['type'] : null;
   const values = valuesOf(facts, type);
   const global = values?.in === 'set' ? globalValues(values.name, snapshot, open) : null;
@@ -471,11 +483,10 @@ function fieldSetView(component: ObjectToShow, facts: Facts): ComponentView {
       key: null,
       name: entry.text('field') ?? '',
       line: entry.line,
-      attributes: {
+      attributes: entry.withRest({
         isRequired: entry.flag('isRequired'),
         isFieldManaged: entry.flag('isFieldManaged'),
-        ...entry.others(),
-      },
+      }),
     })),
   }));
   return { ...viewOf(component), attributes, sections };
@@ -485,7 +496,9 @@ function recordView(component: ObjectToShow, facts: Facts): ComponentView {
   const attributes = recordAttributes(facts);
   const items = facts.each('values').map((entry) => {
     const name = entry.text('field') ?? '';
-    return { key: null, name, line: entry.line, attributes: { ...entry.value('value', name), ...entry.others() } };
+    // The type of a value is what the tag of the value says of it, and no element of the entry.
+    const attributes = entry.withRest(entry.value('value', name), { own: OWN_OF_VALUE.record });
+    return { key: null, name, line: entry.line, attributes };
   });
   return { ...viewOf(component), attributes, sections: [{ name: 'values', items }] };
 }

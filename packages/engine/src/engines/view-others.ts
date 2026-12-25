@@ -7,7 +7,7 @@
  * sections, and the names that are lists in what the two hold. Whatever else a file says follows by the names of its
  * elements, so a table that names too little hides nothing.
  */
-import { buildKey } from '../core/keys.ts';
+import { keyOrNull, type ComponentKey } from '../core/keys.ts';
 import { objectOfLayout } from '../extraction/layouts.ts';
 import { saidByTemplateBody } from './view-markup.ts';
 import { picklistValues } from './view-objects.ts';
@@ -319,6 +319,21 @@ export const OTHER_VIEWS: Readonly<Record<string, ViewTable>> = {
   },
 };
 
+/**
+ * The names under which an entry says something that no element of that name says, by the type of the Metadata API the
+ * entry is of. What a file writes under one stands in `(written)`. A test holds that the Salesforce library declares no
+ * element of such a name.
+ */
+export const OWN_NAMES = {
+  LayoutItem: ['section', 'column', 'shows'],
+  LayoutSection: ['itemsInColumns'],
+  QuickActionLayoutItem: ['column'],
+  QuickActionLayout: ['itemsInColumns'],
+  ReportTypeColumn: ['section'],
+  ReportLayoutSection: ['numberOfColumns'],
+  Attachment: ['contentLength'],
+} as const;
+
 /** What an item of a section of a layout shows by a text, in the order that says which one names it. */
 export const SHOWN_BY_ITEM: readonly string[] = ['field', 'customLink', 'page', 'component', 'canvas', 'scontrol'];
 /** What an item shows by an element that holds elements, with the one of them that names it. */
@@ -343,7 +358,7 @@ function itemsInColumns(
   holder.each(columns).forEach((column, at) => {
     const held = column.each(items);
     counts.push(held.length);
-    shown.push(...held.map((item) => entry(item, at + 1)));
+    for (const item of held) shown.push(entry(item, at + 1));
     if (column.rest().length === 0) column.take();
   });
   return { counts, shown };
@@ -363,30 +378,30 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
       const [held, named] = HELD_BY_ITEM.find(([name]) => item.group(name) !== null) ?? [];
       return {
         key: null,
-        name: (text === undefined ? item.group(held ?? '')?.peek(named ?? '') : item.text(text)) ?? '',
+        // The element that names the item is read, so that the entry does not say it a second time.
+        name: (text === undefined ? item.group(held ?? '')?.text(named ?? '') : item.text(text)) ?? '',
         line: item.line,
-        attributes: {
-          section: label,
-          column,
-          shows: text ?? held ?? null,
-          behavior: item.text('behavior'),
-          ...item.others(LAYOUT_LISTS),
-        },
+        attributes: item.withRest(
+          { section: label, column, shows: text ?? held ?? null, behavior: item.text('behavior') },
+          { lists: LAYOUT_LISTS, own: OWN_NAMES.LayoutItem },
+        ),
       };
     });
-    all.push(...shown);
+    for (const item of shown) all.push(item);
     sections.push({
       key: null,
       name: label ?? '',
       line: section.line,
-      attributes: {
-        style: section.text('style'),
-        customLabel: section.flag('customLabel'),
-        detailHeading: section.flag('detailHeading'),
-        editHeading: section.flag('editHeading'),
-        itemsInColumns: counts,
-        ...section.others(LAYOUT_LISTS),
-      },
+      attributes: section.withRest(
+        {
+          style: section.text('style'),
+          customLabel: section.flag('customLabel'),
+          detailHeading: section.flag('detailHeading'),
+          editHeading: section.flag('editHeading'),
+          itemsInColumns: counts,
+        },
+        { lists: LAYOUT_LISTS, own: OWN_NAMES.LayoutSection },
+      ),
     });
   }
   return [
@@ -405,18 +420,20 @@ function layoutOfAction(facts: Facts): { readonly attributes: ShownAttributes; r
           key: null,
           name: item.text('field') ?? '',
           line: item.line,
-          attributes: { column, uiBehavior: item.text('uiBehavior'), ...item.others(OF_A_QUICK_ACTION) },
+          attributes: item.withRest(
+            { column, uiBehavior: item.text('uiBehavior') },
+            { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayoutItem },
+          ),
         }));
   return {
     attributes: {
       quickActionLayout:
         layout === null
           ? null
-          : {
-              layoutSectionStyle: layout.text('layoutSectionStyle'),
-              itemsInColumns: counts,
-              ...layout.others(OF_A_QUICK_ACTION),
-            },
+          : layout.withRest(
+              { layoutSectionStyle: layout.text('layoutSectionStyle'), itemsInColumns: counts },
+              { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayout },
+            ),
     },
     sections: [{ name: 'quickActionLayoutItems', items: shown }],
   };
@@ -434,7 +451,10 @@ function sectionsOfReportType(facts: Facts): ShownSection[] {
       key: null,
       name: join.text('relationship') ?? '',
       line: join.line,
-      attributes: { outerJoin: join.flag('outerJoin'), ...join.others(OF_A_REPORT_TYPE, new Set(['join'])) },
+      attributes: join.withRest(
+        { outerJoin: join.flag('outerJoin') },
+        { lists: OF_A_REPORT_TYPE, without: new Set(['join']) },
+      ),
     });
     join = next;
   }
@@ -443,25 +463,30 @@ function sectionsOfReportType(facts: Facts): ShownSection[] {
   for (const section of facts.each('sections')) {
     const label = section.text('masterLabel');
     const held = section.each('columns');
-    columns.push(
-      ...held.map((column): ShownItem => ({
+    for (const column of held) {
+      columns.push({
         key: null,
         name: column.text('field') ?? '',
         line: column.line,
-        attributes: {
-          section: label,
-          table: column.text('table'),
-          checkedByDefault: column.flag('checkedByDefault'),
-          displayNameOverride: column.text('displayNameOverride'),
-          ...column.others(OF_A_REPORT_TYPE),
-        },
-      })),
-    );
+        attributes: column.withRest(
+          {
+            section: label,
+            table: column.text('table'),
+            checkedByDefault: column.flag('checkedByDefault'),
+            displayNameOverride: column.text('displayNameOverride'),
+          },
+          { lists: OF_A_REPORT_TYPE, own: OWN_NAMES.ReportTypeColumn },
+        ),
+      });
+    }
     sections.push({
       key: null,
       name: label ?? '',
       line: section.line,
-      attributes: { numberOfColumns: held.length, ...section.others(OF_A_REPORT_TYPE) },
+      attributes: section.withRest(
+        { numberOfColumns: held.length },
+        { lists: OF_A_REPORT_TYPE, own: OWN_NAMES.ReportLayoutSection },
+      ),
     });
   }
   return [
@@ -473,17 +498,20 @@ function sectionsOfReportType(facts: Facts): ShownSection[] {
 
 /**
  * The attachments of an email template. The content of one is the bytes of a file as a text, which is no fact about
- * the template: the answer says how long it is.
+ * the template: the answer says how long it is, as a list where an attachment has more than one content.
  */
 const attachmentsOf = (facts: Facts): ShownSection => ({
   name: 'attachments',
   items: facts.each('attachments').map((attachment): ShownItem => {
-    const content = attachment.written('content');
+    const [length = null, ...more] = attachment.lengths('content') ?? [];
     return {
       key: null,
       name: attachment.text('name') ?? '',
       line: attachment.line,
-      attributes: { contentLength: content === null ? null : content.length, ...attachment.others() },
+      attributes: attachment.withRest(
+        { contentLength: more.length === 0 ? length : [length, ...more] },
+        { own: OWN_NAMES.Attachment },
+      ),
     };
   }),
 });
@@ -500,7 +528,7 @@ function readByCode(
   if (type === 'ReportType') return { attributes: {}, sections: sectionsOfReportType(facts) };
   if (type === 'EmailTemplate') {
     // The body of a Visualforce template is markup, whose first tag says what the file of metadata does not.
-    const body = saidByTemplateBody(facts.peek('type') === 'visualforce', files, snapshot);
+    const body = saidByTemplateBody(facts.peek('type') === 'visualforce', files, snapshot, facts.peek('encodingKey'));
     return { ...body, sections: [attachmentsOf(facts)] };
   }
   return { attributes: {}, sections: [] };
@@ -561,8 +589,12 @@ export function viewOfOther(
     sections: view.sections.map((section) => {
       const of = held[section.name];
       if (of === undefined) return section;
-      const keyOf = (own: string): ComponentToShow | null => snapshot.component(buildKey({ type: of, fullName: own }));
-      return { ...section, items: section.items.map((item) => ({ ...item, key: keyOf(item.name)?.key ?? null })) };
+      // An entry without a name, or with one that cannot be that of a component, is none that the snapshot knows.
+      const keyOf = (own: string): ComponentKey | null => {
+        const key = keyOrNull(of, own);
+        return key === null ? null : (snapshot.component(key)?.key ?? null);
+      };
+      return { ...section, items: section.items.map((item) => ({ ...item, key: keyOf(item.name) })) };
     }),
   };
 }

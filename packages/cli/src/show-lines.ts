@@ -265,13 +265,16 @@ function introductionOf({ name, items }: ShownSection): { readonly said: string;
   };
 }
 
-/** A section as a table, without the columns that say nothing of any of its entries. */
-function sectionLines(type: string, section: ShownSection): string[] {
+/**
+ * A section as a table, without the columns that say nothing of any of its entries. `folder` is the folder of the file
+ * of metadata of the component.
+ */
+function sectionLines(type: string, section: ShownSection, folder: string): string[] {
   const { name } = section;
   const { said, left } = introductionOf(section);
   const items = left.length === 0 ? section.items : section.items.filter((item) => !left.includes(item));
   const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? OTHER_COLUMNS[name] ?? ANY).filter((column) =>
-    items.some((item) => column.cell(item) !== '' && column.quiet?.(item) !== true),
+    items.some((item) => column.cell(item, folder) !== '' && column.quiet?.(item) !== true),
   );
   const total = section.items.length;
   if (items.length === 0) return [`${String(total)} ${called(name, total)}${said}.`];
@@ -279,15 +282,15 @@ function sectionLines(type: string, section: ShownSection): string[] {
     `${String(total)} ${called(name, total)}${said}:`,
     ...table(
       columns.map((column) => column.header),
-      items.flatMap((item) => rowsOf(columns, item)),
+      items.flatMap((item) => rowsOf(columns, item, folder)),
     ),
   ];
 }
 
 /** The rows of an entry: one, or as many as its longest cell has lines. */
-function rowsOf(columns: readonly Column[], item: ShownItem): string[][] {
+function rowsOf(columns: readonly Column[], item: ShownItem, folder: string): string[][] {
   const cells = columns.map((column) => {
-    const cell = column.cell(item);
+    const cell = column.cell(item, folder);
     const lines = column.lines === true ? cell.split('\n').map(oneLine) : [oneLine(cell)];
     return lines.join('') === '' ? ['-'] : lines;
   });
@@ -374,7 +377,8 @@ function componentLines(component: ShownComponent, only: string | null): string[
   // A file can say more than the arguments of one call can hold, so the blocks are put together as arrays.
   const attributes = attributeLines(component);
   const held = sections.filter((section) => section.items.length > 0);
-  const blocks: (readonly string[])[] = [attributes, ...held.map((section) => sectionLines(type, section))];
+  const folder = file === null ? '' : file.slice(0, file.lastIndexOf('/') + 1);
+  const blocks: (readonly string[])[] = [attributes, ...held.map((section) => sectionLines(type, section, folder))];
   if (elements.length > 0) {
     const also = attributes.length > 0 || sections.length > 0 ? ' also' : '';
     blocks.push([`Its file of metadata${also} says:`, ...elementLines(elements)]);
@@ -382,6 +386,9 @@ function componentLines(component: ShownComponent, only: string | null): string[
   if (notShown === null) blocks.push(emptyLines(component, only));
   return [...lines, ...blocks.filter((block) => block.length > 0).flatMap((block) => ['', ...block])];
 }
+
+/** The types that are a list of values and nothing else: one that holds none says so. */
+const SETS_OF_VALUES: ReadonlySet<string> = new Set(['GlobalValueSet', 'StandardValueSet']);
 
 /** What to say of a component, or of the section that was asked for, that holds nothing. */
 function emptyLines({ key, attributes, sections, elements }: ShownComponent, only: string | null): string[] {
@@ -393,8 +400,9 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
       ? []
       : [`It has no ${wordsFor(only)?.[1] ?? only}.${beside}`];
   }
-  // A list of values says that the type can have some, and not that this one should.
-  const missed = sections.filter((one) => one.name !== 'values');
+  // A list of values says that the type can have some, and not that this one should, unless it is a set of values.
+  const ofValues = SETS_OF_VALUES.has(key.slice(0, key.indexOf(':')));
+  const missed = sections.filter((one) => one.name !== 'values' || ofValues);
   const [alone, another] = missed;
   if (alone !== undefined && another === undefined) return [`It has no ${called(alone.name, 2)}.${beside}`];
   if (missed.length > 0)

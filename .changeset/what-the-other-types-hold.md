@@ -13,5 +13,16 @@ what they declare, the components in their markup, and the modules a Lightning w
 and line. A name is shown as the file writes it, and no expression and no code is read.
 
 A component of any other type is still shown by the elements of its file. They now hold what the tag of an element says
-by an attribute, and the text of such an element under the name `(text)`. What an element with the name of a secret
-holds is masked whole (decision record 0243).
+by an attribute, also the type of a value (`xsi:type`), and the text of such an element under the name `(text)`. What an
+element with the name of a secret holds is masked whole (decision record 0243).
+
+Every view now reads a fact whole or not at all. An attribute that a file says in a form the view does not understand is
+`null` or empty, and what the file writes follows as it is: among the elements of the component, or in the entry under
+the same name. Before, the part that was understood was shown and the rest was dropped. A number is a number only where
+the file writes it plainly. Where a file writes an element under a name that an answer uses for something of its own,
+such as the column of an item of a layout, the answer keeps its own value and has what the file writes under
+`(written)`.
+
+A file of metadata that holds only `(hidden)` is said to be hidden (`code-hidden`), for every type. Before, it was a
+file that cannot be read. The views of very long files no longer fail or take a time that grows with the square of
+their length, and the text names a file of a component with its folder below the folder of the component.

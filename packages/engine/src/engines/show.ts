@@ -81,11 +81,15 @@ export function showComponent(
     const notShown = 'notShown' in said ? said.notShown : null;
     return viewOfObjectType({ ...component, type, files, facts, notShown }, snapshot, open);
   }
+  if (MARKUP_TYPES.has(type) && path !== null && name !== null) {
+    // What the other files of such a component say is shown also where its file of metadata cannot be read.
+    const facts = 'facts' in said ? said.facts : null;
+    return viewOfMarkup(type, component, files, facts, 'notShown' in said ? said.notShown : null, snapshot);
+  }
   if ('notShown' in said) return nothingOf(path, files, said.notShown);
   const { facts } = said;
   if (type === 'Flow') return viewOfFlow(component, files, facts, snapshot);
   if (WORKFLOW_TYPES.has(type)) return viewOfWorkflow(component, files, facts, snapshot, open);
-  if (MARKUP_TYPES.has(type)) return viewOfMarkup(type, component, files, facts, snapshot);
   if (OTHER_TYPES.has(type)) return viewOfOther(type, component, files, facts, snapshot);
   const access = ACCESS_VIEWS[type];
   if (access !== undefined) {

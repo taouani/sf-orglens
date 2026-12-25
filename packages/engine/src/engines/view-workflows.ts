@@ -116,10 +116,8 @@ export const WORKFLOW_TYPES: ReadonlyMap<string, AttributeTable> = new Map<strin
   ...Object.values(PARTS),
 ]);
 
-const partAttributes = (facts: Facts, table: AttributeTable): ShownAttributes => ({
-  ...attributesBy(facts, table),
-  ...facts.others(WORKFLOW_LISTS),
-});
+const partAttributes = (facts: Facts, table: AttributeTable): ShownAttributes =>
+  facts.withRest(attributesBy(facts, table), { lists: WORKFLOW_LISTS });
 
 /** Shows a file of workflow rules, or a rule or an action in one. */
 export function viewOfWorkflow(

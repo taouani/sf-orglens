@@ -29,8 +29,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    an attribute or a section, and **what a view does not say stays in the elements**. So nothing a file of metadata says
    is lost without a word, also not when Salesforce adds an element, and a type without a view of its own is shown
    whole, by its elements. A test holds that for every file of the fixture project against a second reading of its text.
-   An attribute of an XML element is not shown, but for `xsi:nil`, which makes the value `null`, and the type of a value
-   of a record.
+   What the tag of an element says by an attribute is shown as point 11 says, also the type of a value (`xsi:type`). A
+   namespace says nothing of an element and is not shown, and `xsi:nil` makes the value of its element `null`.
 
 3. **The first view is that of Apex** (`engines/view-apex.ts`). A class has the sections `variables`, `properties`,
    `constructors`, `methods`, `initializers` and `types`, a trigger the same, always all of them and in this order. The
@@ -91,11 +91,11 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    The views of the other analysed types are point 11.
 
 7. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
-   snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the
-   snapshot holds no code (`code-missing`), the file of a flow holds none of its content (`content-hidden`), the file
-   cannot be read (`not-read`), the file that should hold a part does not (`not-found`), or the values of a picklist are
-   not known (`values-not-known`). Where the org listed a component
-   and Salesforce did not hand it out, the answer says so, also in the error `COMPONENT_NOT_FOUND`. A component of a
+   snapshot defines the component (`not-held`), Salesforce hides the content of a file, as it does of the code of a
+   managed package (`code-hidden`), the snapshot holds no code (`code-missing`), the file of a flow holds none of its
+   content (`content-hidden`), the file cannot be read (`not-read`), the file that should hold a part does not
+   (`not-found`), or the values of a picklist are not known (`values-not-known`). Where the org listed a component and
+   Salesforce did not hand it out, the answer says so, also in the error `COMPONENT_NOT_FOUND`. A component of a
    repository that two folders define is shown from the definition that is read (record
    [0214](0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the files of the others,
    which are not shown, for an object also those of its parts. A part that has a file of its own and stands in the file
@@ -157,9 +157,52 @@ metadata it read, byte for byte, and the readers of the analysis are there.
     - **What the tag of an element says by an attribute is shown in every view**, among what the element holds, and the
       text of such an element under the name `(text)`. The files of some types say most of what they say so, as the
       configuration of a Lightning web component does. Since that shows values which were not shown before, what an
-      element with the name of a secret holds is masked whole: its text, what its tag says and the texts of the elements
-      in it. An element that a view reads as a group or as an entry of a list, and that holds a text in the place of
-      elements, keeps that text under the same name, so that no text of a file is lost.
+      element with the name of a secret holds is masked whole: its text, what its tag says, but the type of a value
+      (`xsi:type`), and the texts of the elements in it. An element that a view reads as a group or as an entry of a
+      list, and that holds a text in the place of elements, keeps that text under the same name, so that no text of a
+      file is lost.
+    - **A view reads a fact whole or not at all.** An element is read as a text, a flag or a number only where it says
+      nothing else: its tag has no attribute and it holds no element. A number is one only where the file writes it
+      plainly, so that the number says what the file says: `07` and `1e3` stay texts. A group is read as a list only
+      where it holds nothing but the entries of the list. What is not read so is `null` or empty as an attribute of the
+      component, and stands among its elements as the file writes it. An entry has no elements of its own, so there the
+      attribute has the form of the file. Before, a view read the part it understood and dropped the rest: the
+      attribute of a tag, a second element of a name, a note beside the objects of a configuration.
+    - **No name of an answer is taken by a file.** Some attributes of an entry say what a view counts or puts together
+      and no element of that name says: the column of an item, the section of a column, how long a content is, when a
+      value can be chosen, the kind of an element of a flow and where it leads. A file can write an element of such a
+      name all the same. The attribute then stays what the view says, and what the file writes stands in one attribute
+      of the entry, `(written)` (`joined` of `engines/view.ts`). Before, what the file wrote took the place of what the
+      view said, so a script read a column that no layout has. The names are lists in the code (`OWN_NAMES`,
+      `OWN_OF_FLOW`, `OWN_OF_VALUE`), and tests hold that the Salesforce library declares no element of such a name in
+      the types they are of: only a file of another form than the Metadata API has `(written)`.
+    - **A file of metadata that holds `(hidden)` and nothing else is a hidden file** (`code-hidden`), for every type,
+      and no file that cannot be read as XML. Of a component that is written in markup and code, the other files are
+      read all the same, also where the file of metadata is no XML: what it is stands in them.
+    - **The names of markup are compared without case**, as markup compares them: a tag that declares something is
+      found however its letters are written, an attribute that an answer has by a name of its own has that name, of two
+      attributes of one name in a tag the first counts, and a tag that is written in two ways is one component. An
+      import is shown as the code writes it, also where it writes a character with an escape: no reader of the engine
+      resolves one. A bundle of tokens shows its tokens and what it imports, and an Aura component what its design file
+      says beside its attributes.
+    - **The body of a Visualforce template is read as the analysis reads it**: in UTF-8, or in ISO-8859-1 where it is
+      no text in UTF-8 and the template names that encoding. A first tag that is not closed is said (`not-read`), and
+      is not taken for a template that names no recipient.
+    - **An entry whose name cannot be the name of a component has no key**, such as a label without a name. Before,
+      the answer about the whole file ended with the error of the key.
+    - **Every view takes a time that grows with the length of its file, and reads a list of any length.** A tag with
+      20,000 attributes and 20,000 methods of an Aura component took 4.5 and 5.2 seconds, since each attribute was
+      looked for among those before it and each method among all tags. Both take 0.07 and 0.19 seconds now. Four places
+      of the views handed a list to a function as its arguments, which failed for 150,000 entries and not for 100,000:
+      the items of a column of a layout, the columns of a section of a report type, the values of the controlling field
+      of a value and the resources of a flow. The number at the end of the name of a secret was cut with a pattern
+      whose time grew with the square of a run of signs or digits. Tests hold each with a file made for it.
+    - **The text names a file of a component from the folder of the component on**, since two folders of a bundle can
+      hold a file of one name, and says what the file says of an empty space where that does not fit what the item
+      shows. A set of values that holds none says so.
+    - **A label that the file of the custom labels holds twice is not noticed**: the reading of a source makes one
+      component of the two entries, and no issue says so (issue 334). The answer about the file lists both, and the one
+      about the label shows the first. It is not corrected here, since it is in what every command reads.
 
     The names of every table are held by a file that is read like code, and a test looks for each of them in the
     document of the command. On the eight public codebases every component of these types was shown, 747 of them, with

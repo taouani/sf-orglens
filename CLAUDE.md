@@ -510,7 +510,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   flag only where the name is one of `FLAGS` (`flags.ts`): the text `true` of any other element stays a text. Tests hold
   these lists, and the operators and the logic the text of the CLI knows (`show-values.ts`), against the types of the
   Salesforce library. A view reads its facts with `Facts` (`view.ts`), which keeps what was not read for the elements,
-  and mostly by a table of attributes (`view-table.ts`). `view-access.ts` is the view of a profile, a permission set, a
+  and mostly by a table of attributes (`view-table.ts`). It reads a fact whole or not at all: an element is a text, a
+  flag or a number only where its tag says nothing and it holds no element, a number only where the file writes it
+  plainly, and a group is a list only where it holds nothing but its entries. What is not read so is `null` or empty,
+  and what the file writes stays among the elements, or in an entry under the same name. An attribute of an entry that a
+  view says of its own, such as the column of an item of a layout, is never taken by an element of that name: `joined`
+  keeps what the file writes under `(written)`, and tests hold that the Salesforce library declares no element of such a
+  name (`OWN_NAMES`, `OWN_OF_FLOW`, `OWN_OF_VALUE`). `view-access.ts` is the view of a profile, a permission set, a
   muting permission set and a permission set group, and `view-others.ts` that of a page layout, an email template, a
   report type, a quick action, an application, a named and an external credential, the custom labels, a value set and a
   custom permission: each by a table (`ViewTable`) of the attributes of its type and of the lists of its file that are
@@ -523,14 +529,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Visualforce page and a Visualforce component, read with the readers of the analysis: what the first tag of the markup
   says, the tags that declare something, each with its attributes as the markup writes them, the tags of components, and
   the modules the JavaScript imports, each with its `file` and `fileLine` and no `line`. Nothing of it is resolved, and
-  no expression and no code is read. A component of any other type is shown by its elements, with what a tag says by an
-  attribute and the text of such an element as `(text)`, and a part of another component by its own entry. A value whose
-  element, or the name beside it (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of
-  `core/redact.ts`), and what an element of such a name holds is masked whole. `notShown` says what cannot be shown,
-  `otherDefinitions` names the files of a component that a repository defines once more, and either ends the command
-  with `5`. `--only` shows one part, and a name the component has no section of is `SECTION_UNKNOWN`. The files of a
-  component are found by `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`, which tests hold
-  against the Salesforce library.
+  no expression and no code is read. The names of its tags and of their attributes are compared without case. A
+  component of any other type is shown by its elements, with what a tag says by an attribute and the text of such an
+  element as `(text)`, and a part of another component by its own entry. A value whose element, or the name beside it
+  (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of `core/redact.ts`), and what an element of
+  such a name holds is masked whole, but the type of a value (`xsi:type`). A file of metadata that holds only `(hidden)`
+  is a hidden file (`code-hidden`) for every type. `notShown` says what cannot be shown, `otherDefinitions` names the
+  files of a component that a repository defines once more, and either ends the command with `5`. `--only` shows one
+  part, and a name the component has no section of is `SECTION_UNKNOWN`. The files of a component are found by
+  `filesOf`, and its entry in the file of another by `PARTS` and `OTHER_PARTS`, which tests hold against the Salesforce
+  library.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

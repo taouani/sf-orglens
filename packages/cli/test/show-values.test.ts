@@ -251,7 +251,7 @@ describe('what the text knows of the Metadata API', () => {
 describe('the tables of flows and workflow rules', () => {
   const item = (attributes: ShownAttributes): ShownItem => ({ key: null, name: 'Kiosk', line: 1, attributes });
   const cell = (columns: readonly Column[] | undefined, header: string, attributes: ShownAttributes): string =>
-    columns?.find((column) => column.header === header)?.cell(item(attributes)) ?? '?';
+    columns?.find((column) => column.header === header)?.cell(item(attributes), '') ?? '?';
   const details = (attributes: ShownAttributes): string => cell(FLOW_COLUMNS['flowElements'], 'DETAILS', attributes);
 
   it('say each way out of an element', () => {

@@ -1449,7 +1449,7 @@
               "additionalProperties": false,
               "properties": {
                 "reason": {
-                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package, the content of a file of a component that is written in markup and code, or the body of a Visualforce email template; where another file of such a component is not read to its end, the message says both. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped; of a component that is written in markup and code, a file that is not read to its end or is no text, a module its code imports while it runs or an import of a form that is not known. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the content of a file, which then holds `(hidden)` and nothing else: the code of a class or a trigger of a managed package, a file of a component that is written in markup and code, the body of a Visualforce email template, or the file of metadata of a component of any type; where another file of such a component is not read to its end, the message says both. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped; of a component that is written in markup and code, a file that is not read to its end or is no text, a module its code imports while it runs or an import of a form that is not known. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
                   "enum": [
                     "not-held",
                     "code-hidden",
@@ -1466,7 +1466,7 @@
           ]
         },
         "attributes": {
-          "description": "Single facts by name, those docs/cli.md lists for the type. A fact the files do not give is null, or an empty list. Empty for a type without a view of its own.",
+          "description": "Single facts by name, those docs/cli.md lists for the type. A fact the files do not give is null, or an empty list, and so is one that a file says twice or in a form that is not understood, which is then among `elements`. Empty for a type without a view of its own.",
           "type": "object"
         },
         "sections": {
@@ -1500,7 +1500,7 @@
                       "minimum": 1
                     },
                     "attributes": {
-                      "description": "Single facts by name, those docs/cli.md lists for the section.",
+                      "description": "Single facts by name: every one docs/cli.md lists for the section, null or an empty list where the file does not say it, then what else the file says of the entry, by the names of its elements. Only a part of an object leaves that to the answer about the part alone. An attribute that the file says in a form that is not understood has what the file writes, as an object or a list. `(written)` is an object with what the file writes under a name that the answer uses for something of its own, such as `column` of an item of a layout, and only an entry of such a file has it.",
                       "type": "object"
                     }
                   }
@@ -1515,7 +1515,7 @@
           "items": { "$ref": "#/$defs/shownElement" }
         },
         "otherDefinitions": {
-          "description": "The files of a repository that define the component once more, or for an object a part of it, sorted: in another folder, in the file of its object beside a file of its own, or twice in one file. OrgLens reads one definition, of two folders the one whose path sorts first (decision record 0214), and what the others say is not shown.",
+          "description": "The files of a repository that define the component once more, or for an object a part of it, sorted: in another folder, in the file of its object beside a file of its own, or, for a part of an object, twice in the file of the object. OrgLens reads one definition, of two folders the one whose path sorts first (decision record 0214), and what the others say is not shown.",
           "type": "array",
           "items": { "type": "string" }
         }
@@ -1527,12 +1527,12 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "Its name, as the Metadata API writes it. What the tag of an element says by an attribute is an element in it, before the others, under the name of the attribute, and the text of an element whose tag has such attributes is one under the name `(text)`.",
+          "description": "Its name, as the Metadata API writes it. What the tag of an element says by an attribute is an element in it, before the others, under the name of the attribute, such as `xsi:type`, and the text of an element whose tag has such attributes is one under the name `(text)`. A namespace and `xsi:nil` are no such attributes.",
           "type": "string"
         },
         "line": { "description": "The line of the file of metadata where it starts.", "type": "integer", "minimum": 1 },
         "value": {
-          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token: what an element of such a name holds is masked whole. Null for an element that holds elements or whose tag says something by an attribute, and for one that says it has no value (`xsi:nil`).",
+          "description": "Its text. `[REDACTED]` where a name says that it is a password, a secret or a token: what an element of such a name holds is masked whole, but the type of a value (`xsi:type`). Null for an element that holds elements or whose tag says something by an attribute, and for one that says it has no value (`xsi:nil`).",
           "type": ["string", "null"]
         },
         "elements": {

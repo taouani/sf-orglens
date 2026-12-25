@@ -307,6 +307,33 @@ describe('orglens show', () => {
     });
   });
 
+  it('names a file below the folder of a component with its folder, and shows what a hidden file leaves', async () => {
+    const dir = await fixtureWorkspace((folder) => {
+      mkdirSync(join(folder, 'lwc/invoiceSummary/tools'));
+      writeFileSync(join(folder, 'lwc/invoiceSummary/tools/sums.js'), "import { later } from 'c/invoiceBadge';\n");
+      writeFileSync(join(folder, 'pages/InvoiceDetail.page-meta.xml'), '(hidden)\n');
+    });
+    const imports = await orglens(dir, ['show', 'LightningComponentBundle:invoiceSummary', '--only', 'imports']);
+    expect(imports).toMatchObject({ code: 0, stderr: '' });
+    expect(imports.stdout).toMatch(/^invoiceSummary\.js:1 +lwc$/m);
+    expect(imports.stdout).toMatch(/^tools\/sums\.js:1 +c\/invoiceBadge$/m);
+    // The page says that Salesforce hides its file of metadata, and what its markup says all the same.
+    const page = await orglens(dir, ['show', 'ApexPage:InvoiceDetail']);
+    expect(page).toMatchObject({ code: 5, stderr: '' });
+    expect(page.stdout).toContain(
+      'Not everything of it is shown. Salesforce hides the content of its files, as it does for a managed package: force-app/main/default/pages/InvoiceDetail.page-meta.xml holds "(hidden)" and nothing else.',
+    );
+    expect(page.stdout).toMatch(/^standardController +Invoice__c$/m);
+    expect(await orglensJson(dir, ['show', 'ApexPage:InvoiceDetail'])).toMatchObject({
+      code: 5,
+      ok: true,
+      data: {
+        complete: false,
+        shown: [{ line: null, notShown: { reason: 'code-hidden' }, attributes: { label: null, element: 'apex:page' } }],
+      },
+    });
+  });
+
   it('refuses a section the component does not have and a name no component has with the exit code 2', async () => {
     const dir = await fixtureWorkspace();
     const section = await orglens(dir, ['show', 'InvoiceBatch', '--only', 'method']);
@@ -497,6 +524,13 @@ describe('the text of a component', () => {
     expect(showLines(report({ sections: [{ name: 'methods', items: [] }] }, 'methods'))).toContain(
       'It has no methods.',
     );
+    // A set of values is its values and nothing else, so one that holds none says so beside its attributes. A field
+    // that holds none does not: its values can stand in another place, and most fields have none.
+    const empty = { attributes: { masterLabel: 'Bench Kind' }, sections: [{ name: 'values', items: [] }] };
+    const of = (key: string): string[] => showLines(report({ ...empty, key: key as ShowReport['component']['key'] }));
+    expect(of('GlobalValueSet:bench_kind')).toContain('It has no values.');
+    expect(of('StandardValueSet:bench_kind')).toContain('It has no values.');
+    expect(of('CustomField:stall__c.kind__c').join('\n')).not.toMatch(/It has no|says nothing/);
     const given = report({ otherDefinitions: ['more/classes/Kiosk.cls-meta.xml'] });
     const lines = showLines({ ...given, component: { ...given.component, package: 'acme' } });
     expect(lines).toContain('It is of the managed package acme, which is installed in the org.');
