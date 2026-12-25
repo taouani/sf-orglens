@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <classAccesses>
+        <apexClass>DealerApplicationApi</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <description>For the user the company website calls the org with. Opens the service for new dealers and nothing else.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Website Link</label>
+</PermissionSet>
