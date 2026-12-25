@@ -391,12 +391,20 @@ describe('orglens list of a snapshot of an org', () => {
       ok: true,
       data: { held: 0, coverage: { listed: 0, retrieved: 0, listing: 'excluded' }, complete: false },
     });
-    // A type the org does not describe is none of the snapshot.
-    expect(await orglensJson(dir, ['list', 'StaticResource'])).toMatchObject({
-      code: 2,
-      ok: false,
-      error: { code: 'TYPE_UNKNOWN', details: { types: ['ApexClass', 'Dashboard', 'Report'] } },
-    });
+    // A type the org does not describe is none of the snapshot, and neither is no name at all, though the org has few
+    // types.
+    for (const none of ['StaticResource', '']) {
+      expect(await orglensJson(dir, ['list', none]), none).toMatchObject({
+        code: 2,
+        ok: false,
+        error: {
+          code: 'TYPE_UNKNOWN',
+          message: `The snapshot knows no type "${none}".`,
+          hint: 'The types of the snapshot are shown by: orglens coverage prod --snapshot 1',
+          details: { type: none, types: ['ApexClass', 'Dashboard', 'Report'] },
+        },
+      });
+    }
   });
 
   it('says which components are tests and which are of a managed package', async () => {

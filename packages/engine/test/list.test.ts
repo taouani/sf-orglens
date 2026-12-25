@@ -252,12 +252,25 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         hint: 'The types with that text in their names: ApexClass.',
         details: { type: 'ApexClas', snapshot: 1, types },
       });
-      // A text that many types hold, or none, leaves the list of them to `coverage`.
-      for (const written of ['e', 'Nonsense', '']) {
+      // The hint names up to eight types, in any case of the text, wherever in a name the text stands.
+      const custom = types.filter((one) => one.includes('Custom'));
+      expect(custom).toHaveLength(8);
+      expect(await failure(() => workspace.list('fixture', 'CUSTO'))).toMatchObject({
+        message: 'The snapshot knows no type "CUSTO".',
+        hint: `The types with that text in their names: ${custom.join(', ')}.`,
+        details: { type: 'CUSTO' },
+      });
+      expect(await failure(() => workspace.list('fixture', 'fieldupdat'))).toMatchObject({
+        hint: 'The types with that text in their names: WorkflowFieldUpdate.',
+      });
+      // A text that more types hold, or none, or no text, leaves the list of them to `coverage`.
+      cover('CustomSite', {});
+      for (const written of ['custo', 'e', 'Nonsense', '', '  ']) {
         expect(await failure(() => workspace.list('fixture', written))).toMatchObject({
           code: 'TYPE_UNKNOWN',
-          message: `The snapshot knows no type "${written}".`,
+          message: `The snapshot knows no type "${written.trim()}".`,
           hint: 'The types of the snapshot are shown by: orglens coverage fixture --snapshot 1',
+          details: { type: written.trim(), types: [...types, 'CustomSite'].sort() },
         });
       }
       // So is a type of Salesforce that the project has no component of: a repository says nothing of it.
