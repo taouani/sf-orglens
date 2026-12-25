@@ -574,7 +574,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
 - `orglens list <type>` lists the components of a type that one snapshot holds (`api/list.ts`, decision record 0243),
   all of them or with `--match` those whose names hold a text, so that one can be named for `show`, `impact` and
   `access`. A component is of the type its key starts with, also what another contains by its name, such as a field of
-  an object, and a part after `#`, such as a method, is of none (`ofType` of the graph). The type is named in any case
+  an object, and a part after `#`, such as a method, is of none (`everyOfType` of the graph). The type is named in any case
   and is one the source said something of when the snapshot was taken, a line of `coverage`, or one the snapshot holds
   a component of (`typesOfKeys`): any other name is `TYPE_UNKNOWN`, never an empty list. `complete` is false, and the
   command ends with `5`, where the snapshot may hold fewer components of the type than the source has: by the counts of

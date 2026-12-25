@@ -110,7 +110,7 @@ function typeNamed(
   // A part that stands in the file of another component can be of a type the source said nothing of. The database
   // has keys of other snapshots too, so a type counts only where this snapshot holds a component of it.
   const unsaid = typesOfKeys(store).filter((one) => !said.includes(one));
-  const held = (type: string): boolean => graph.ofType(type).length > 0;
+  const held = (type: string): boolean => graph.everyOfType(type).length > 0;
   const other = unsaid.find((one) => foldName(one) === wanted);
   if (other !== undefined && held(other)) return other;
   const types = [...said, ...unsaid.filter(held)].sort();
@@ -186,7 +186,7 @@ export function listOf(store: Store, source: string, type: string, query: ListQu
   const coverage = readCoverage(store, snapshot.id);
   const named = typeNamed(type.trim(), store, graph, coverage, source);
   const said = coverage.find((one) => one.type === named);
-  const held = graph.ofType(named);
+  const held = graph.everyOfType(named);
   const packages = readPackages(store, snapshot.id);
   const wanted = match === undefined ? null : foldName(match);
   const mayLack = lacksOf(store, snapshot.id, analysis, named);

@@ -90,12 +90,16 @@ export interface SnapshotGraph {
   /** The references that start from the component, sorted by place. */
   referencesFrom(id: number): GraphReference[];
   /**
-   * The components of a type that the snapshot holds, sorted by key, without the parts a key names after `#`, such as
-   * the members of a class: the profiles of an answer about access (decision record 0131), and what `orglens list`
-   * lists (decision record 0243). A component that another one contains by its name, as an object contains a field,
-   * is of its own type and is among them.
+   * The components of a type that the snapshot holds, sorted by key, without what they contain: the profiles of an
+   * answer about access (decision record 0131).
    */
   ofType(type: string): GraphComponent[];
+  /**
+   * The same with those that another component contains by its name, as an object contains a field: they are of a type
+   * of their own, and `orglens list` lists them (decision record 0243). A part that a key names after `#`, such as a
+   * method of a class, is not among them.
+   */
+  everyOfType(type: string): GraphComponent[];
   /**
    * The components with these ids, in no order. An id the database does not know is left out. Whether the
    * snapshot knows a component is not asked: the ids come from references of the snapshot.
@@ -177,18 +181,23 @@ const REFERENCES_FROM = `SELECT ${REFERENCE_COLUMNS}
 
 /**
  * The components the snapshot holds of a range of keys: those of one type. The key holds the type, so they are a range
- * of the index of keys. It takes the range, then the snapshot. A part of a component, such as a method of a class, has
- * a key in that range too, with `#` before the part. A name never holds that character (`core/keys.ts` writes it
- * `%23`), so a key without it is a component of the type.
+ * of the index of keys. It takes the range, then the snapshot, and of those the ones that `which` says.
  */
-const OF_TYPE = `SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
+const ofTypeWhere = (which: string): string => `
+SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
        v.name AS name, p.path AS path, v.attrs AS attrs
   FROM component c
   CROSS JOIN snapshot_component m ON m.snapshot_id = ? AND m.component_id = c.id
   CROSS JOIN component_version v ON v.id = m.version_id
   LEFT JOIN file_path p ON p.id = v.path_id
- WHERE c.key > ? AND c.key < ? AND instr(c.key, '#') = 0
+ WHERE c.key > ? AND c.key < ? AND ${which}
  ORDER BY c.key`;
+const OF_TYPE = ofTypeWhere('c.parent_id IS NULL');
+/**
+ * A part of a component, such as a method of a class, has a key in the range of the type too, with `#` before the part.
+ * A name never holds that character (`core/keys.ts` writes it `%23`), so a key without it is a component of the type.
+ */
+const EVERY_OF_TYPE = ofTypeWhere("instr(c.key, '#') = 0");
 
 /*
  * The statements for many components at once take the ids as one JSON list, so that a list of any length is
@@ -427,6 +436,7 @@ export function sqlGraph(store: Store, snapshotId: number): SnapshotGraph {
     referencesFrom: (id) => store.all(REFERENCES_FROM, snapshotId, id).map(referenceOf),
     // `:` and `;` are next to each other, so the keys of a type lie between `Type:` and `Type;`.
     ofType: (type) => store.all(OF_TYPE, snapshotId, `${type}:`, `${type};`).map(componentOf),
+    everyOfType: (type) => store.all(EVERY_OF_TYPE, snapshotId, `${type}:`, `${type};`).map(componentOf),
     components: (ids) =>
       inParts(ids, (list) => listOf<ComponentValues>(store.all(COMPONENTS, list, snapshotId)).map(componentOfValues)),
     partsOf: (ids) =>

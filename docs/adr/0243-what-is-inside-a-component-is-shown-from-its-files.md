@@ -263,9 +263,9 @@ metadata it read, byte for byte, and the readers of the analysis are there.
       its own type, since it is what `impact` and `show` are asked about: a field, a validation rule, a record type and
       a field set of an object, a rule and an action of a file of workflow rules, a label and a record of a custom
       metadata type. A part that a key names after `#`, such as a method of a class or an element of a flow, is of no
-      type and is not listed: `show` lists what is inside a component. `ofType` of the graph gave only the components
-      that nothing contains, and now gives every component of the type. Its other callers ask for the four types that
-      give access, which nothing contains, so no answer about access changes.
+      type and is not listed: `show` lists what is inside a component. `ofType` of the graph gives only the components
+      that nothing contains, and the trial of the business processes walks from those to what they contain, so the list
+      has a question of its own beside it, `everyOfType`.
     - **A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`**, with the exit code `2`, and never an
       empty list, for the reason of point 9. The type is written in any case of letters. The snapshot knows the types
       the source said something of when it was taken, which are the lines of `coverage`, and those it holds a component
