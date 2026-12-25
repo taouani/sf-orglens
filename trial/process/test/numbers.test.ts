@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readCsv, writeCsv, type Row } from '../src/csv.ts';
 import type { Manifest } from '../src/manifest.ts';
-import type { ProcessReport } from '../src/report.ts';
+import type { ListedProcess, ProcessReport } from '../src/report.ts';
 import { outputFolder, writeRun } from '../src/run-folder.ts';
 import { drawSample, type Judged } from '../src/sheets.ts';
 import { differenceOf } from '../src/tally.ts';
@@ -142,6 +142,15 @@ describe('the sheets of a run', () => {
     ]);
   });
 
+  it('go by the name alone where the key calls something no process, since such an entry has no kind', () => {
+    const report = reportOf([
+      listed({ key: 'x', mainRecord: 'Waiver__c', starts: [start('api', 'ApexClass:waiver_sweep')] }),
+    ]);
+    expect(read(run('one', report), 'judging-sheet.csv')).toContain(
+      '"starts at Waiver_Sweep, which the key calls no process",not recognised',
+    );
+  });
+
   it('list a row for each process and variant that was not found', () => {
     // Of P1 the written-out variant "hardship from 100" is missing, and one of the two that count by number.
     expect(read(run('one'), 'misses.csv').split('\n')).toEqual([
@@ -179,6 +188,28 @@ describe('the folder of a run', () => {
       'The key is of the project "billing-sfdx", and the manifest of "waiver-sfdx".',
     );
   });
+
+  it('can be read again where a selecting value is blank or holds a line end', () => {
+    const variants = [
+      variant('kind=goodwill;band=', { Waiver_Kind__c: 'Goodwill', Amount_Band__c: '' }),
+      variant('kind=two lines', { Waiver_Kind__c: 'two\nlines', Amount_Band__c: 'Under_100' }),
+    ];
+    // Neither is written out in the key, so both count by number.
+    const folder = run('one', reportOf([{ ...WAIVER, variants }]));
+    expect(numbersIn(folder).key).toMatchObject({ variantsFound: { count: 2, of: 4 } });
+  });
+
+  it('is not written for a report that could not be read again', () => {
+    const twice = [variant('a', { Waiver_Kind__c: 'Goodwill' }), variant('A', { Waiver_Kind__c: 'Hardship' })];
+    expect(() => run('one', reportOf([{ ...WAIVER, name: ' ', variants: twice }]))).toThrow(
+      [
+        'The report of the finder has 2 problems.',
+        '  processes[0].name: Expected a text that is not empty.',
+        '  processes[0].variants[1].key: The variant "A" is given twice.',
+      ].join('\n'),
+    );
+    expect(existsSync(join(root, 'one'))).toBe(false);
+  });
 });
 
 describe('the numbers of a run', () => {
@@ -189,8 +220,10 @@ describe('the numbers of a run', () => {
       mark1: { count: 3, of: 6, share: 0.5, met: false },
       processesFound: { count: 1, of: 2, share: 0.5 },
       variantsFound: { count: 2, of: 4, share: 0.5 },
+      variantsFoundBy: { valuesOrPath: 1, number: 1 },
       splits: 1,
       merges: 0,
+      matchesNotFirstChoice: 0,
       variantsBeyondTheKey: 0,
       // P1 has two outcomes in fields, and the listed process holds one with a value. P2 has two more.
       outcomes: { heldByFoundProcesses: { count: 1, of: 2, share: 0.5 }, inFields: 4, inWords: 0 },
@@ -230,6 +263,19 @@ describe('the numbers of a run', () => {
     expect(found.key['misses']).toEqual([{ what: 'variant', startKind: 'screen-flow', cause: null, count: 2 }]);
   });
 
+  it('count the matches that were not the first choice of both sides', () => {
+    // Two processes of the billing key end with a paid invoice: P3, the review on the screen, and P4.
+    const paid = 'Invoice__c.Status__c=Paid';
+    const review = start('screen-flow', 'Flow:invoice_review_screen');
+    const report = reportOf([
+      listed({ key: 'x', mainRecord: 'Invoice__c', starts: [review], outcomes: [paid] }),
+      listed({ key: 'y', mainRecord: 'Invoice__c', outcomes: [paid] }),
+    ]);
+    const folder = run('one', report, { project: 'billing-sfdx', key: keyPath('billing-sfdx') });
+    // `x` shares the start of P3 too and matches it. It sorts first for P4 as well, so P4 gets `y`, its second choice.
+    expect(numbersIn(folder).key).toMatchObject({ processesFound: { count: 2 }, matchesNotFirstChoice: 1 });
+  });
+
   it('hold mark 2, and mark 1 as the matches of the judge would make it', () => {
     const folder = run('one');
     judge(folder, { stray: { verdict: 'recognised', 'changed match': 'P2' } });
@@ -238,6 +284,7 @@ describe('the numbers of a run', () => {
     // Only the sweep is not recognised: 1 of 4, and at most 1 of 5 may be.
     expect(found.judging).toEqual({
       mark2: { count: 1, of: 4, share: 0.25, met: false },
+      mark2WithoutOtherFamilies: { count: 1, of: 4, share: 0.25, met: false },
       recognised: { count: 2, of: 4, share: 0.5 },
       partlyRecognised: { count: 1, of: 4, share: 0.25 },
       notRecognisedByRule7: 1,
@@ -277,32 +324,47 @@ describe('the numbers of a run', () => {
     ]);
   });
 
-  it('meet each mark at its limit', () => {
-    const variants = ['b', 'c', 'd'].map((name) => variant(name, { Waiver_Kind__c: name }));
-    const five = [WAIVER, SWEEP, ...['x', 'y', 'z'].map((key) => listed({ key, mainRecord: 'Waiver__c' }))];
-    const dispute = listed({
-      key: 'dispute',
-      mainRecord: 'Dispute__c',
-      starts: [start('page', 'ApexPage:lodge_a_dispute')],
+  it('leave out beside mark 2 what matches a process of a family the run does not measure', () => {
+    const folder = run('one', REPORT, { families: ['approval'] });
+    judge(folder, { stray: { verdict: 'not recognised', 'changed match': 'P2' } });
+    // The sweep and the stray are 2 of 4. The judge takes the stray for P2, which is care, so 1 of 3 is left.
+    expect(numbersIn(folder).judging).toMatchObject({
+      mark2: { count: 2, of: 4, share: 0.5 },
+      mark2WithoutOtherFamilies: { count: 1, of: 3, share: 0.3333, met: false },
     });
-    const goodwill = WAIVER.variants.slice(0, 1);
-    // 2 processes, 1 variant written out and 2 by number are 5 of 6: 83%.
-    const folder = run(
-      'one',
-      reportOf([{ ...WAIVER, variants: [...goodwill, ...variants] }, dispute, ...five.slice(1)]),
-    );
-    fill(
-      folder,
-      'judging-sheet.csv',
-      Object.fromEntries(['waiver', 'dispute', 'x', 'y', 'z'].map((name) => [name, RECOGNISED])),
-    );
-    const above = numbersIn(folder);
-    expect(above.key).toMatchObject({ mark1: { count: 5, of: 6, met: true } });
-    // 1 of 6 is not recognised. With one less recognised listed, 1 of 5 is the limit itself.
-    expect(above.judging).toMatchObject({ mark2: { count: 1, of: 6, met: true } });
-    const limit = run('two', reportOf(five));
-    fill(limit, 'judging-sheet.csv', Object.fromEntries(['waiver', 'x', 'y', 'z'].map((name) => [name, RECOGNISED])));
-    expect(numbersIn(limit).judging).toMatchObject({ mark2: { count: 1, of: 5, share: 0.2, met: true } });
+  });
+
+  it('meet each mark at its limit, and miss it one below or above', () => {
+    /** A run of 100: the listed processes, and a process with 99 variants of which so many are listed. */
+    const marks = (name: string, variants: number, notRecognised: number) => {
+      const key = join(root, `${name}.yaml`);
+      const [head = ''] = readFileSync(keyPath('waiver-sfdx'), 'utf8').split('  - id: P2');
+      writeFileSync(key, head.replace(/count: 4[^]*$/, 'count: 99\n'));
+      const waiver = {
+        ...WAIVER,
+        variants: Array.from({ length: variants }, (_, index) => variant(`v${String(index)}`, {})),
+      };
+      const others = Array.from({ length: 99 }, (_, index) =>
+        listed({ key: `p${String(index)}`, mainRecord: 'Waiver_Step__c' }),
+      );
+      const folder = run(name, reportOf([waiver, ...others]), { key });
+      const verdict = (index: number): Row => (index < notRecognised ? { verdict: 'not recognised' } : RECOGNISED);
+      fill(folder, 'judging-sheet.csv', {
+        waiver: RECOGNISED,
+        ...Object.fromEntries(others.map((one, index) => [one.key, verdict(index)])),
+      });
+      const found = numbersIn(folder);
+      return [found.key['mark1'], found.judging?.['mark2']];
+    };
+    // The process and 79 variants are 80 of 100, and 20 of 100 are not recognised.
+    expect(marks('at', 79, 20)).toEqual([
+      { count: 80, of: 100, share: 0.8, met: true },
+      { count: 20, of: 100, share: 0.2, met: true },
+    ]);
+    expect(marks('off', 78, 21)).toEqual([
+      { count: 79, of: 100, share: 0.79, met: false },
+      { count: 21, of: 100, share: 0.21, met: false },
+    ]);
   });
 
   it('hold no name of a process, a component or a field', () => {
@@ -340,15 +402,64 @@ describe('the numbers of a run', () => {
       inBoth: 2,
       same: 1,
       differingIn: { name: 1, starts: 1, outcomes: 0 },
+      housekeeping: { onlyHere: 1, onlyThere: 0, inBoth: 0 },
     });
+  });
+
+  it('are not held against a run of another project, another finder or another reading of Apex', () => {
+    const here = run('here');
+    const key = join(root, 'other.yaml');
+    writeFileSync(key, readFileSync(keyPath('waiver-sfdx'), 'utf8').replace('project: waiver-sfdx', 'project: other'));
+    const others = [
+      [run('other', REPORT, { project: 'other', key }), 'of "other" by the finder "flows" with Apex'],
+      [run('lifecycles', { ...REPORT, finder: 'lifecycles' }), 'of "waiver-sfdx" by the finder "lifecycles" with Apex'],
+      [run('no-apex', { ...REPORT, apex: false }), 'of "waiver-sfdx" by the finder "flows" without Apex'],
+    ] as const;
+    for (const [there, said] of others) {
+      const ran = numbers(here, '--against', there);
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain('This one is of "waiver-sfdx" by the finder "flows" with Apex, and ');
+      expect(ran.stderr).toContain(said);
+    }
+    expect(existsSync(join(here, 'numbers.json'))).toBe(false);
   });
 });
 
 describe('the difference of two reports', () => {
-  it('counts what only one lists and what differs, and leaves the places out', () => {
-    const moved = { ...WAIVER, starts: WAIVER.starts.map((one) => ({ ...one, at: [0] })) };
+  type Step = ListedProcess['steps'][number];
+  const FIELDS = [{ field: 'Waiver__c.Waiver_Kind__c' }, { field: 'Waiver__c.Amount_Band__c' }];
+  const WRITES = [
+    { field: 'Waiver__c.Waiver_Stage__c', value: 'Lodged' },
+    { field: 'Waiver__c.Waiver_Kind__c', value: null },
+  ];
+  const ONE: Step = { key: 'one', kind: 'screen', fields: FIELDS, writes: WRITES, tier: 'confirmed', at: [0] };
+  const TWO: Step = { key: 'two', kind: 'update', tier: 'confirmed', at: [0] };
+  const LEFT = { key: 'left', when: 'a', at: [1] };
+  const RIGHT = { key: 'right', when: 'b', at: [2] };
+  const PATH = ['Billing_Lead', 'Billing_Controller'];
+  const GOODWILL = variant('a', { Waiver_Kind__c: 'Goodwill', Amount_Band__c: 'Under_100' }, PATH);
+  const HARDSHIP = variant('b', { Waiver_Kind__c: 'Hardship' });
+  const NOT_READ = { kind: 'element-not-read', count: 2 } as const;
+  const PACKAGE = { kind: 'managed-package', count: 1 } as const;
+  /** A process with something in every list. */
+  const FULL: ListedProcess = {
+    ...WAIVER,
+    steps: [ONE, TWO],
+    branches: [LEFT, RIGHT],
+    variants: [GOODWILL, HARDSHIP],
+    unknowns: [NOT_READ, PACKAGE],
+  };
+  /** The parts in which a process with these differs from the full one. */
+  const differing = (other: Partial<ListedProcess>): string[] => {
+    const { differingIn, same } = differenceOf(reportOf([FULL]), reportOf([{ ...FULL, ...other }]));
+    const parts = Object.entries(differingIn).flatMap(([part, count]) => (count === 0 ? [] : [part]));
+    expect(same).toBe(parts.length === 0 ? 1 : 0);
+    return parts;
+  };
+
+  it('counts what only one lists and what differs', () => {
     const renamed = { ...AGAIN, name: 'Another name', starts: [] };
-    expect(differenceOf(REPORT, reportOf([moved, renamed, listed({ key: 'new', mainRecord: 'Waiver__c' })]))).toEqual({
+    expect(differenceOf(REPORT, reportOf([WAIVER, renamed, listed({ key: 'new', mainRecord: 'Waiver__c' })]))).toEqual({
       onlyHere: 2,
       onlyThere: 1,
       inBoth: 2,
@@ -362,7 +473,44 @@ describe('the difference of two reports', () => {
         outcomes: 0,
         variants: 0,
         tier: 0,
+        unknowns: 0,
+        orderOfSteps: 0,
       },
+      housekeeping: { onlyHere: 1, onlyThere: 0, inBoth: 0 },
+    });
+  });
+
+  it('leaves out the places, and the order of what has none', () => {
+    const turned = { Amount_Band__c: 'Under_100', Waiver_Kind__c: 'Goodwill' };
+    expect(
+      differing({
+        starts: FULL.starts.map((one) => ({ ...one, at: [7] })).reverse(),
+        steps: [{ ...ONE, writes: [...WRITES].reverse() }, TWO],
+        branches: [RIGHT, LEFT],
+        outcomes: [...FULL.outcomes].reverse(),
+        variants: [HARDSHIP, { ...GOODWILL, selects: turned }],
+        unknowns: [PACKAGE, NOT_READ],
+        evidence: [{ component: 'Flow:ask_for_a_waiver', path: 'somewhere', line: 1 }],
+        links: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it('tells the order of the steps, of the fields of a screen and of the approvers', () => {
+    expect(differing({ steps: [TWO, ONE] })).toEqual(['orderOfSteps']);
+    expect(differing({ steps: [TWO] })).toEqual(['steps']);
+    expect(differing({ steps: [{ ...ONE, fields: [...FIELDS].reverse() }, TWO] })).toEqual(['steps']);
+    expect(differing({ variants: [{ ...GOODWILL, path: [...PATH].reverse() }, HARDSHIP] })).toEqual(['variants']);
+  });
+
+  it('compares the unknowns and the housekeeping', () => {
+    expect(differing({ unknowns: [{ ...NOT_READ, count: 3 }, PACKAGE] })).toEqual(['unknowns']);
+    const place = (component: string, path = 'here') => ({ component, path, line: 1 });
+    const here = reportOf([WAIVER], { housekeeping: [place('Flow:waiver_sweep'), place('Flow:step_left')] });
+    const there = reportOf([WAIVER], { housekeeping: [place('Flow:step_left', 'there'), place('Flow:dispute_desk')] });
+    expect(differenceOf(here, there)).toMatchObject({
+      same: 1,
+      housekeeping: { onlyHere: 1, onlyThere: 1, inBoth: 1 },
     });
   });
 });
@@ -393,20 +541,28 @@ describe('the sample of the judged processes', () => {
 });
 
 describe('the numbers of a set', () => {
+  const setOf = (...args: string[]): Numbers => {
+    const out = join(root, 'set');
+    return numbersIn(out, '--set', 'flows', '--out', out, ...args);
+  };
+
   /** A second project, whose key is that of the waiver project under another name. It finds everything. */
-  function second(name: string): string {
+  function second(name: string, more: Partial<ProcessReport> = {}, judged = true): string {
     const key = join(root, `${name}.yaml`);
     writeFileSync(
       key,
       readFileSync(keyPath('waiver-sfdx'), 'utf8').replace('project: waiver-sfdx', `project: ${name}`),
     );
     const four = [...WAIVER.variants, variant('c', { Waiver_Kind__c: 'Hardship', Amount_Band__c: 'From_100' })];
-    const report = reportOf([
-      { ...WAIVER, variants: [...four, variant('d', { Waiver_Kind__c: 'Hardship', Amount_Band__c: 'Under_100' })] },
-      listed({ key: 'dispute', mainRecord: 'Dispute__c', starts: [start('page', 'ApexPage:lodge_a_dispute')] }),
-    ]);
+    const report = reportOf(
+      [
+        { ...WAIVER, variants: [...four, variant('d', { Waiver_Kind__c: 'Hardship', Amount_Band__c: 'Under_100' })] },
+        listed({ key: 'dispute', mainRecord: 'Dispute__c', starts: [start('page', 'ApexPage:lodge_a_dispute')] }),
+      ],
+      more,
+    );
     const folder = run(name, report, { project: name, key });
-    fill(folder, 'judging-sheet.csv', { waiver: RECOGNISED, dispute: RECOGNISED });
+    if (judged) fill(folder, 'judging-sheet.csv', { waiver: RECOGNISED, dispute: RECOGNISED });
     return folder;
   }
 
@@ -420,7 +576,10 @@ describe('the numbers of a set', () => {
     const first = numbersIn(out, ...args);
     expect(first).toMatchObject({
       set: 'flows',
+      families: ['approval', 'care', 'other'],
       passes: false,
+      sampleDrawn: true,
+      sampleChecked: { count: 0, of: 2, share: 0 },
       together: {
         key: { mark1: { count: 9, of: 12, share: 0.75, met: false }, processesFound: { count: 3, of: 4 }, splits: 1 },
         judging: { mark2: { count: 2, of: 6, share: 0.3333, met: false } },
@@ -441,6 +600,7 @@ describe('the numbers of a set', () => {
       dispute: { 'your verdict': 'recognised' },
     });
     expect(numbersIn(out, ...args)).toMatchObject({
+      sampleChecked: { count: 2, of: 2, share: 1 },
       together: {
         judging: { mark2: { count: 3, of: 6, share: 0.5 } },
         sample: { drawn: 2, checked: 2, verdictsChanged: 1 },
@@ -456,8 +616,76 @@ describe('the numbers of a set', () => {
     const out = join(root, 'set');
     const found = numbersIn(out, '--set', 'flows', '--out', out, run('one'), second('two'));
     // Mark 1 is missed, so the set does not pass, whatever the judging says.
-    expect(found).toMatchObject({ passes: false, together: { judging: null, sample: null } });
+    expect(found).toMatchObject({
+      passes: false,
+      sampleDrawn: false,
+      sampleChecked: null,
+      together: { judging: null, sample: null },
+    });
     expect(existsSync(join(out, 'sample.csv'))).toBe(false);
+  });
+
+  it('pass where both marks are met, and say nothing as long as one of them is open', () => {
+    // Everything is found and recognised in both projects.
+    const judged = setOf(second('one'), second('two'));
+    expect(judged).toMatchObject({ passes: true, together: { key: { mark1: { met: true } } } });
+    remove(join(root, 'set'));
+    // Mark 1 is met by the same reports, and nobody has judged the third.
+    expect(setOf(second('three', {}, false))).toMatchObject({
+      passes: null,
+      together: { key: { mark1: { met: true } }, judging: null },
+    });
+  });
+
+  it('do not pass without Apex, since the marks count the runs that read it', () => {
+    expect(setOf(second('one', { apex: false }))).toMatchObject({
+      apex: false,
+      passes: null,
+      together: { key: { mark1: { met: true } }, judging: { mark2: { met: true } } },
+    });
+  });
+
+  it('keep the counts of rule 7 where the maintainer agrees with it, and only there', () => {
+    /** It starts at the screen of P1, so it matches, and at the sweep as well, so rule 7 does not recognise it. */
+    const both = { ...WAIVER, key: 'sweep', starts: [ASK, ...SWEEP.starts] };
+    const folder = run('one', reportOf([both, STRAY]));
+    fill(folder, 'judging-sheet.csv', { stray: RECOGNISED });
+    const out = join(root, 'set');
+    const byRule7 = (): unknown[] => {
+      const { together } = setOf(folder) as unknown as { together: Numbers };
+      const { mark2, notRecognisedByRule7, notRecognisedByRule7AndMatched } = together.judging ?? {};
+      return [(mark2 as { count: number }).count, notRecognisedByRule7, notRecognisedByRule7AndMatched];
+    };
+    expect(byRule7()).toEqual([1, 1, 1]);
+    // One of two is drawn, and the hash of `sweep` stands before that of `stray` (dfd3 and e224).
+    fill(out, 'sample.csv', { sweep: { 'your verdict': 'not recognised' } });
+    expect(byRule7()).toEqual([1, 1, 1]);
+    fill(out, 'sample.csv', { sweep: { 'your verdict': 'recognised' } });
+    expect(byRule7()).toEqual([0, 0, 0]);
+  });
+
+  it('are refused for runs of two finders, with and without Apex, or of other families', () => {
+    const one = run('one');
+    const other = (name: string, report: Partial<ProcessReport>, more: Partial<Manifest> = {}): string => {
+      const key = join(root, `${name}.yaml`);
+      writeFileSync(
+        key,
+        readFileSync(keyPath('waiver-sfdx'), 'utf8').replace('project: waiver-sfdx', `project: ${name}`),
+      );
+      return run(name, { ...REPORT, ...report }, { project: name, key, ...more });
+    };
+    for (const folder of [
+      other('finder', { finder: 'lifecycles' }),
+      other('no-apex', { apex: false }),
+      other('families', {}, { families: ['approval'] }),
+    ]) {
+      const ran = numbers('--set', 'flows', '--out', join(root, 'set'), one, folder);
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain(
+        'The runs of a set are of one finder, all with Apex or all without it, and measure the same families.',
+      );
+    }
+    expect(existsSync(join(root, 'set'))).toBe(false);
   });
 
   it('are refused for one project twice, and for a folder that is no run', () => {
