@@ -376,8 +376,14 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
    */
   const groupsOf = (humans: readonly Human[]): { groups: Map<string, Group>; tidying: readonly Piece[] } => {
     const reached = new Set(humans.flatMap(({ chain }) => broughtAbout(chain)));
-    const reachedAt = (object: ComponentKey): ReadonlySet<string> =>
-      new Set(humans.flatMap(({ chain, main }) => (isWithin(object, main) ? broughtAbout(chain) : [])));
+    const known = new Map<ComponentKey, ReadonlySet<string>>();
+    const reachedAt = (object: ComponentKey): ReadonlySet<string> => {
+      const found =
+        known.get(object) ??
+        new Set(humans.flatMap(({ chain, main }) => (isWithin(object, main) ? broughtAbout(chain) : [])));
+      known.set(object, found);
+      return found;
+    };
     const groups = new Map<string, Group>();
     const tidy: Piece[] = [];
     for (const { piece, object: own } of automation) {
