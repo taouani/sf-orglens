@@ -347,7 +347,8 @@ export const HELD_BY_ITEM: readonly (readonly [shows: string, named: string])[] 
  * The items of the columns of something laid out in columns, in the order of the file, each with the number of its
  * column, and how many items each column holds. `beside` is what the columns say beside their items, under the name of
  * their element: where one says something, such as that it is reserved, a list with an entry for every column, so that
- * the place in the list says which column it is.
+ * the place in the list says which column it is. The name is then one the answer says something of its own under, as
+ * `own` says: what the tag of the holder writes under it is no such list, and stands in `(written)`.
  */
 function itemsInColumns(
   holder: Facts,
@@ -355,7 +356,12 @@ function itemsInColumns(
   items: string,
   lists: ReadonlySet<string>,
   entry: (item: Facts, column: number) => ShownItem,
-): { readonly counts: number[]; readonly shown: ShownItem[]; readonly beside: Record<string, JsonValue> } {
+): {
+  readonly counts: number[];
+  readonly shown: ShownItem[];
+  readonly beside: Record<string, JsonValue>;
+  readonly own: readonly string[];
+} {
   const counts: number[] = [];
   const shown: ShownItem[] = [];
   const more: Record<string, JsonValue>[] = [];
@@ -366,7 +372,7 @@ function itemsInColumns(
     more.push(column.others(lists));
   });
   const beside = more.some((one) => Object.keys(one).length > 0) ? { [columns]: more } : {};
-  return { counts, shown, beside };
+  return { counts, shown, beside, own: [columns] };
 }
 
 /**
@@ -406,7 +412,7 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
           itemsInColumns: inColumns.counts,
           ...inColumns.beside,
         },
-        { lists: LAYOUT_LISTS, own: OWN_NAMES.LayoutSection },
+        { lists: LAYOUT_LISTS, own: [...OWN_NAMES.LayoutSection, ...inColumns.own] },
       ),
     });
   }
@@ -419,18 +425,24 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
 /** The layout of a quick action: its style, how many items each column holds, and the items. */
 function layoutOfAction(facts: Facts): { readonly attributes: ShownAttributes; readonly sections: ShownSection[] } {
   const layout = facts.group('quickActionLayout');
-  const { counts, shown, beside } =
+  const { counts, shown, beside, own } =
     layout === null
-      ? { counts: [], shown: [], beside: {} }
-      : itemsInColumns(layout, 'quickActionLayoutColumns', 'quickActionLayoutItems', OF_A_QUICK_ACTION, (item, column) => ({
-          key: null,
-          name: item.text('field') ?? '',
-          line: item.line,
-          attributes: item.withRest(
-            { column, uiBehavior: item.text('uiBehavior') },
-            { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayoutItem },
-          ),
-        }));
+      ? { counts: [], shown: [], beside: {}, own: [] }
+      : itemsInColumns(
+          layout,
+          'quickActionLayoutColumns',
+          'quickActionLayoutItems',
+          OF_A_QUICK_ACTION,
+          (item, column) => ({
+            key: null,
+            name: item.text('field') ?? '',
+            line: item.line,
+            attributes: item.withRest(
+              { column, uiBehavior: item.text('uiBehavior') },
+              { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayoutItem },
+            ),
+          }),
+        );
   return {
     attributes: {
       quickActionLayout:
@@ -438,7 +450,7 @@ function layoutOfAction(facts: Facts): { readonly attributes: ShownAttributes; r
           ? null
           : layout.withRest(
               { layoutSectionStyle: layout.text('layoutSectionStyle'), itemsInColumns: counts, ...beside },
-              { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayout },
+              { lists: OF_A_QUICK_ACTION, own: [...OWN_NAMES.QuickActionLayout, ...own] },
             ),
     },
     sections: [{ name: 'quickActionLayoutItems', items: shown }],

@@ -508,12 +508,17 @@ export function viewOfMarkup(
   const markupOf = (...endings: readonly string[]): Markup[] =>
     textsOf(read, endings, snapshot, problems).map((one) => tagsOf(one, problems));
   // The markup of the component itself is the file beside its file of metadata: `tally.cmp` of `tally.cmp-meta.xml`.
-  // Another file of markup in its folder declares what it declares, and says nothing of what the component is.
+  // Another file of markup in its folder declares what it declares, and says nothing of what the component is. A name
+  // of a file is compared as Salesforce compares the names of components, without case, and of two files whose names
+  // differ only in case, the one that is written as the file of metadata is.
   const own = path?.endsWith(METADATA_ENDING) === true ? path.slice(0, -METADATA_ENDING.length) : path;
-  const firstTagOf = (markup: readonly Markup[]): MarkupElement | undefined =>
-    markup.find((file) => file.read.path === own)?.tags[0];
+  const fileOf = (markup: readonly Markup[], named: string | null): Markup | undefined =>
+    named === null
+      ? undefined
+      : (markup.find((file) => file.read.path === named) ?? markup.find((file) => same(file.read.path, named)));
+  const firstTagOf = (markup: readonly Markup[]): MarkupElement | undefined => fileOf(markup, own)?.tags[0];
   // Its design is the file of its name with that ending.
-  const ownDesign = `${(own ?? '').replace(/\.[^./]*$/, '')}.design`;
+  const ownDesign = own === null ? null : `${own.replace(/\.[^./]*$/, '')}.design`;
   let attributes: ShownAttributes;
   let sections: ShownSection[];
 
@@ -539,7 +544,7 @@ export function viewOfMarkup(
     attributes = {
       ...metadata,
       ...saidByFirstTag(firstTagOf(markup), ['controller', 'extends', 'implements', 'access'], LISTS_OF_AURA),
-      design: designOf(design.find((file) => file.read.path === ownDesign)),
+      design: designOf(fileOf(design, ownDesign)),
     };
     sections = [
       { name: 'auraAttributes', items: declarations(markup, AURA_ATTRIBUTE) },

@@ -284,6 +284,27 @@ describe('the ways out of an element', () => {
     });
     expect(view.elements).toEqual([]);
 
+    // A way that leads somewhere keeps what the tag of its connector writes under the name of the target, and one
+    // whose target is empty, or says that it has no value, leads nowhere and says what the file writes.
+    const tagged = flow([
+      element(
+        'assignments',
+        'Mark',
+        '<connector targetReference="Windup"><targetReference>Hello</targetReference></connector>',
+      ),
+      element('assignments', 'Hello', '<connector><targetReference/></connector>'),
+      element(
+        'assignments',
+        'Windup',
+        '<connector xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><targetReference xsi:nil="true"/></connector>',
+      ),
+      `<start>${to('Mark')}</start>`,
+    ]);
+    expect(ways(tagged, 'Mark')).toEqual([{ ...way('next', 'Hello'), targetReference: 'Windup' }]);
+    expect(ways(tagged, 'Hello')).toEqual([{ ...way('next', null), targetReference: '' }]);
+    expect(ways(tagged, 'Windup')).toEqual([{ ...way('next', null), targetReference: null }]);
+    expect(order(tagged)).toEqual(['flow-start', 'Mark', 'Hello', 'Windup?']);
+
     // The element a flow starts at and the group of a step are followed in the same way.
     const older = flow([
       element('groups', 'Pack'),
@@ -379,8 +400,10 @@ describe('what an element and a resource of a flow say', () => {
         kind: 'assignment',
         next: [{ ...way('next', 'Windup'), isGoTo: true, '(written)': { way: 'back', to: 'nowhere', name: 'mine' } }],
         reached: true,
-        // The name of the element of the file is an attribute only of a kind that is not known.
-        '(written)': { kind: 'odd', element: 'other', next: 'Windup', reached: 'never' },
+        // The answer says the name of the element of the file only of a kind that is not known. So of this one it says
+        // nothing of its own under that name, and what the file writes there is a fact of the file as any other.
+        element: 'other',
+        '(written)': { kind: 'odd', next: 'Windup', reached: 'never' },
       },
       {
         line: 4,

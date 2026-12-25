@@ -25,7 +25,9 @@ such as the column of an item of a layout, the answer keeps its own value and ha
 a way out of an element of a flow whose target the file writes in another form is no longer shown as the end of the
 flow. It has `to` null and `targetReference` as the file writes it, the text shows it as `-> ?`, and the order of the
 elements does not follow it. An element that says it has no value (`xsi:nil`) and holds a text all the same keeps the
-text.
+text. The text of an element or a resource of a flow that is shown alone leaves out nothing the JSON has: what a file
+writes under a name that the text writes in a way of its own, such as `next`, is written as any other fact where the
+answer says nothing of its own under it.
 
 A file of metadata that holds only `(hidden)` is said to be hidden (`code-hidden`), for every type. Before, it was a
 file that cannot be read. The views of very long files no longer fail or take a time that grows with the square of

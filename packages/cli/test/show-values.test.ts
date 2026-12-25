@@ -308,6 +308,19 @@ describe('the tables of flows and workflow rules', () => {
       '-> ? (targetReference [kind odd, (text) Crate]) (isGoTo yes)',
     );
     expect(waysText([odd], true)).toBe('-> ? (targetReference [kind odd, (text) Crate])');
+    // The tag of a connector can write such a name where the way leads somewhere. That is one more thing the file says
+    // of the way, and the answer about the element alone has it behind where the way leads, with the rest.
+    const twice = { ...way('next', 'Crate'), targetReference: 'Shelf' };
+    expect(next(twice)).toBe('-> Crate');
+    expect(waysText([twice], true)).toBe('-> Crate (targetReference Shelf)');
+    expect(waysText([{ ...twice, isGoTo: true }], true)).toBe('-> Crate (targetReference Shelf, isGoTo yes)');
+    // A way whose file names an empty target, or says that it has none, ends, and leads to no element with no name.
+    for (const nothing of ['', null]) {
+      const empty = { ...way('next', null), targetReference: nothing };
+      expect(next(empty), String(nothing)).toBe('(ends)');
+      expect(waysText([empty], true), String(nothing)).toBe('(ends)');
+      expect(waysText([{ ...empty, isGoTo: true }], true), String(nothing)).toBe('(ends) (isGoTo yes)');
+    }
   });
 
   it('say on the line of an outcome or an event when it is taken', () => {

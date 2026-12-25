@@ -309,10 +309,35 @@ function valueLines(indent: string, name: string, width: number, value: string):
   return [`${before}${first}`.trimEnd(), ...rest.map((line) => `${' '.repeat(before.length)}${line}`.trimEnd())];
 }
 
+/**
+ * Whether a value has the form in which an answer gives an attribute that the text writes in a way of its own. A file
+ * can write an element of the same name where the answer has no such attribute, as in a resource of a flow, and that
+ * is a fact of the file as any other: it is written as any other, so that the text leaves out nothing of it.
+ */
+const IN_ITS_FORM: Readonly<Record<string, (value: JsonValue | undefined) => boolean>> = {
+  // The parameters of a method or a constructor: a type and a name each.
+  parameters: (value) =>
+    entriesOf(value)?.every((one) => isObject(one) && Object.keys(one).join(' ') === 'type name') === true,
+  // The ways out of an element of a flow, each with what kind of way it is.
+  next: (value) => entriesOf(value)?.every((one) => isObject(one) && Object.hasOwn(one, 'way')) === true,
+  // That a flow comes to an element of it.
+  reached: (value) => value === true,
+  // That a field is read from its file.
+  from: (value) => {
+    const said = entriesOf(value);
+    return said?.length === 1 && said[0] === 'file';
+  },
+};
+/** The entries of a value that is a list, and `null` for any other value. */
+function entriesOf(value: JsonValue | undefined): readonly JsonValue[] | null {
+  return Array.isArray(value) ? (value as readonly JsonValue[]) : null;
+}
+const inItsForm = (name: string, value: JsonValue | undefined): boolean => IN_ITS_FORM[name]?.(value) === true;
+
 /** An attribute of a component as text. Each entry of a list of objects is on a line of its own. */
 function attributeText(name: string, value: JsonValue): string {
-  if (name === 'parameters') return parametersOf(value);
-  if (name === 'next') return waysText(value, true);
+  if (name === 'parameters' && inItsForm(name, value)) return parametersOf(value);
+  if (name === 'next' && inItsForm(name, value)) return waysText(value, true);
   const own = OTHER_ATTRIBUTES[name]?.(value) ?? null;
   if (own !== null) return own;
   const list = listOf(value);
@@ -325,7 +350,7 @@ function attributeLines(component: ShownComponent): string[] {
     // That a field is read from its file, and that a flow comes to an element of it, goes without saying.
     .filter(
       ([name, value]) =>
-        value !== '' && !(name === 'from' && value === 'file') && !(name === 'reached' && value === 'yes'),
+        value !== '' && !((name === 'from' || name === 'reached') && inItsForm(name, component.attributes[name])),
     );
   const width = longest(shown.map(([name]) => name));
   return shown.flatMap(([name, value]) => valueLines('', name, width, value));

@@ -281,6 +281,44 @@ describe('what is inside a page layout', () => {
       quickActionLayoutColumns: [{}, { side: 'right' }],
     });
     expect(action.elements).toEqual([]);
+
+    // The name of the columns is one the answer says something of its own under. What the tag of a section writes
+    // under it is no list of the columns, and is kept apart whether or not a column says more than its items.
+    const tagged = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        `<layoutSections layoutColumns="3">${of('label', 'Bare')}${entry('layoutColumns', item(of('field', 'Name')))}</layoutSections>`,
+        `<layoutSections layoutColumns="3">${of('label', 'Twin')}<layoutColumns side="left"/></layoutSections>`,
+      ),
+    });
+    expect(entries(tagged, 'layoutSections')).toEqual([
+      { line: 3, name: 'Bare', itemsInColumns: [1], '(written)': { layoutColumns: ['3'] } },
+      {
+        line: 4,
+        name: 'Twin',
+        itemsInColumns: [0],
+        layoutColumns: [{ side: 'left' }],
+        '(written)': { layoutColumns: ['3'] },
+      },
+    ]);
+    const taggedAction = (...columns: string[]): unknown =>
+      show('QuickAction:Stall__c.Sweep', {
+        'quickActions/Stall__c.Sweep.quickAction-meta.xml': xml(
+          'QuickAction',
+          `<quickActionLayout quickActionLayoutColumns="3">${columns.join('')}</quickActionLayout>`,
+        ),
+      }).attributes['quickActionLayout'] ?? null;
+    expect(taggedAction('<quickActionLayoutColumns/>')).toEqual({
+      layoutSectionStyle: null,
+      itemsInColumns: [0],
+      '(written)': { quickActionLayoutColumns: ['3'] },
+    });
+    expect(taggedAction('<quickActionLayoutColumns side="right"/>')).toEqual({
+      layoutSectionStyle: null,
+      itemsInColumns: [0],
+      quickActionLayoutColumns: [{ side: 'right' }],
+      '(written)': { quickActionLayoutColumns: ['3'] },
+    });
   });
 
   it('gives each item with its section, its column and what it shows', () => {
@@ -1123,6 +1161,37 @@ describe('what a file of any type says in the tags of its elements', () => {
       'latch=shut',
       'apiToken(xsi:nil=true (text)=[REDACTED])',
     ]);
+
+    // Only the white space of XML is nothing: a space, a tab and a line end. A no-break space is a text as any other.
+    const spaces = show('CustomTab:Tray', {
+      'tabs/Tray.tab-meta.xml': xml(
+        'CustomTab',
+        '<wick xsi:nil="true">&#160;</wick>',
+        '<sconce xsi:nil="true"> \t\r\n&#32;&#9;&#13;&#10;</sconce>',
+        '<quill grip="firm">&#160;</quill>',
+        '<nib grip="firm"> \t\r\n&#32;&#9;&#13;&#10;</nib>',
+        // What says neither that the element has no value nor that it has one is one more thing its tag says.
+        '<hinge xsi:nil="maybe">kept</hinge>',
+        '<gauge xsi:nil="maybe"/>',
+        '<latch xsi:nil=" 0 ">shut</latch>',
+        '<handle xsi:nil=" 1 "/>',
+        '<spout xsi:nil="TRUE">narrow</spout>',
+        '<ledge xsi:nil="FALSE">kept</ledge>',
+      ).replace('<CustomTab ', '<CustomTab xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '),
+    });
+    expect(said(spaces.elements)).toEqual([
+      'wick(xsi:nil=true (text)=\u00a0)',
+      'sconce=null',
+      'quill(grip=firm (text)=\u00a0)',
+      'nib(grip=firm)',
+      'hinge(xsi:nil=maybe (text)=kept)',
+      'gauge(xsi:nil=maybe)',
+      'latch=shut',
+      'handle=null',
+      // XML Schema writes `true` and `false` in small letters, so these say neither.
+      'spout(xsi:nil=TRUE (text)=narrow)',
+      'ledge(xsi:nil=FALSE (text)=kept)',
+    ]);
   });
 
   it('keeps what a tag says under the name of an element that is read in another place', () => {
@@ -1839,6 +1908,35 @@ describe('the names of markup, which are compared without case', () => {
     expect(entries(declaring, 'auraMethods')).toMatchObject([{ name: 'reload', parameters: [{ name: 'force' }] }]);
     expect(entries(declaring, 'handlers')).toMatchObject([{ name: 'init', fileLine: 4 }]);
     expect(entries(declaring, 'registeredEvents')).toMatchObject([{ name: 'saved', fileLine: 5 }]);
+  });
+
+  it('find the markup and the design of a component in files named in another case than its file of metadata', () => {
+    const files = {
+      'aura/stallPanel/stallPanel.cmp-meta.xml': xml('AuraDefinitionBundle'),
+      'aura/stallPanel/StallPanel.cmp': '<aura:component controller="Tally" access="global"/>',
+      'aura/stallPanel/StallPanel.design': '<design:component label="Stalls"/>',
+    };
+    const view = show('AuraDefinitionBundle:stallPanel', files);
+    expect(view.notShown).toBeNull();
+    expect(view.attributes).toMatchObject({ element: 'aura:component', controller: 'Tally', access: 'global' });
+    expect(view.attributes['design']).toMatchObject({ element: 'design:component', inTag: { label: 'Stalls' } });
+
+    // Of two files whose names differ only in case, the one that is written as the file of metadata is the component.
+    const both = show('AuraDefinitionBundle:stallPanel', {
+      ...files,
+      'aura/stallPanel/stallPanel.cmp': '<aura:component controller="Ledger"/>',
+      'aura/stallPanel/stallPanel.design': '<design:component label="Spare"/>',
+    });
+    expect(both.attributes).toMatchObject({ controller: 'Ledger', access: null });
+    expect(both.attributes['design']).toMatchObject({ inTag: { label: 'Spare' } });
+
+    // A file of another name is still no file of the component itself, in whatever case it is written.
+    const other = show('AuraDefinitionBundle:stallPanel', {
+      'aura/stallPanel/stallPanel.cmp-meta.xml': xml('AuraDefinitionBundle'),
+      'aura/stallPanel/StallPanels.cmp': '<aura:component controller="Tally"/>',
+      'aura/stallPanel/StallPane.design': '<design:component label="Stalls"/>',
+    });
+    expect(other.attributes).toMatchObject({ element: null, controller: null, design: null });
   });
 
   it('show the tokens of a bundle of tokens, what it imports, and what a design file says beside its attributes', () => {

@@ -534,9 +534,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   what the first tag of the markup of its own name says, the tags that declare something in any file of markup, each
   with its attributes as the markup writes them, the tags of components, and the modules the JavaScript imports, each
   with its `file` and `fileLine` and no `line`. Nothing of it is resolved, and no expression and no code is read. The
-  names of its tags and of their attributes are compared without case. A component of any other type is shown by its
-  elements, with what a tag says by an attribute and the text of such an element as `(text)`, and a part of another
-  component by its own entry. `xsi:nil` is such an attribute only of an element that holds something all the same. Every
+  names of its tags and of their attributes are compared without case, and so are those of its files. A component of
+  any other type is shown by its elements, with what a tag says by an attribute and the text of such an element as
+  `(text)`, and a part of another component by its own entry. `xsi:nil` is such an attribute only of an element that
+  holds something all the same, or where it says neither that the element has a value nor that it has none. The text
+  writes an attribute in a way of its own only where it has the form in which an answer gives it (`IN_ITS_FORM`). Every
   view takes a time that grows with the length of its file, which tests hold with files made for it. A value whose
   element, or the name beside it (`NAMED_BY`), says that it is a secret is `[REDACTED]` (`namesSecret` of
   `core/redact.ts`), and what an element of such a name holds is masked whole, but the type of a value (`xsi:type`). A

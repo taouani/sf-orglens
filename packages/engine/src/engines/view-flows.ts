@@ -301,14 +301,17 @@ const kindOf = ({ local }: XmlElement): ShownAttributes =>
   KINDS.has(local) ? { kind: KINDS.get(local) ?? null } : { kind: 'unknown', element: local };
 /**
  * The names under which an entry of a flow says something that no element of that name says: of an element, and of a
- * way out of an element. What a file writes under one stands in `(written)`. A resource says of these only what kind of
- * thing it is, so only that is kept apart in its entry. A test holds that the Salesforce library declares no element
- * of such a name.
+ * way out of an element. What a file writes under one stands in `(written)`. An entry says `element` only where its
+ * kind is not known, and a resource says neither where it leads nor that it is reached, so only what an entry says
+ * itself is kept apart in it (`ownOf`). A test holds that the Salesforce library declares no element of such a name.
  */
 export const OWN_OF_FLOW = {
   step: ['kind', 'element', 'next', 'reached'],
   way: ['way', 'name', 'label', 'to'],
 } as const;
+/** The names an entry says something of its own under: what kind of thing it is, and for an element where it leads. */
+const ownOf = (kind: ShownAttributes, step: boolean): string[] =>
+  OWN_OF_FLOW.step.filter((name) => Object.hasOwn(kind, name) || (step && name !== 'element'));
 
 /** The attributes of an element of a flow: what it is, where it leads, and everything its file says of it. */
 function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
@@ -330,9 +333,10 @@ function stepAttributes(facts: Facts, reached: boolean): ShownAttributes {
     // What the connector says beside where it leads, such as that it goes back to an element.
     return target === null ? said : target.withRest(said, { lists: FLOW_LISTS, own: OWN_OF_FLOW.way });
   });
+  const kind = kindOf(element);
   return facts.withRest(
-    { ...kindOf(element), label: facts.text('label'), description: facts.text('description'), next, reached },
-    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: OWN_OF_FLOW.step },
+    { ...kind, label: facts.text('label'), description: facts.text('description'), next, reached },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: ownOf(kind, true) },
   );
 }
 
@@ -342,7 +346,7 @@ function resourceAttributes(facts: Facts, section: string): ShownAttributes {
   const kind = kindOf(facts.element);
   return facts.withRest(
     { ...kind, description: facts.text('description'), ...attributesBy(facts, TABLES[section] ?? {}) },
-    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: Object.keys(kind) },
+    { lists: FLOW_LISTS, without: OF_THE_BUILDER, own: ownOf(kind, false) },
   );
 }
 

@@ -212,9 +212,11 @@ metadata it read, byte for byte, and the readers of the analysis are there.
       elements follows a target, a start and a group only in the form that is understood. A list of a Lightning web
       component is read where its element holds nothing but its entries.
     - **What the tag of an entry says is of the entry**, also under the name of an element that is read in another
-      place or left to another answer, and a name whose tag says more is not taken for the name of the entry. An
-      element that says it has no value (`xsi:nil`) and holds a text all the same keeps the text, with what its tag
-      says. A column of a layout that says more than its items says it at the place of the column (`layoutColumns`).
+      place or left to another answer, and a name whose tag says more stays in the answer with what its tag says. A
+      rule or an action of a workflow and an element of a flow are named by it all the same, as the analysis reads it,
+      so that the entry is the component the snapshot holds. An element that says it has no value (`xsi:nil`) and holds
+      a text all the same keeps the text, with what its tag says. A column of a layout that says more than its items
+      says it at the place of the column (`layoutColumns`).
     - **`(written)` stands only where a view makes the name.** A resource of a flow has no way out and is reached by
       none, and a value of a value set that is shown alone depends on no field: what a file writes under such a name
       there is a fact of the file as any other.
@@ -227,6 +229,20 @@ metadata it read, byte for byte, and the readers of the analysis are there.
       about it alone was looked for in a list, and so was each entry that the text of a section counts and does not
       list. An element of a flow that writes its place on the canvas 400,000 times took 33 seconds and takes 0.9, and
       the text of 400,000 overrides of actions that override nothing took 31 seconds and takes 0.1. Tests hold both.
+    - **The text says what the JSON says, also under a name it writes in a way of its own.** A third review, of the
+      corrections of the second, found no wrong answer on a file of the form the Metadata API has, and nine smaller
+      things on files of another form. In three of them the text said less than the JSON. Where an element of a flow
+      leads, that the flow comes to it, the parameters of a method and that a field is read from its file are written
+      in a way of their own, or left out, only where the attribute has the form in which an answer gives it: what a
+      file writes under such a name in an entry that says nothing of its own there, as a resource of a flow does, is
+      written as any other fact. A way that leads somewhere says what the tag of its connector writes of a target too,
+      and one whose file names an empty target ends. The others: an entry of a flow of a kind that is known has no
+      `element` of its own, so what a file writes there is a fact of the file, and the name of the columns of a section
+      of a layout is one the answer says something of its own under. The files of a component of markup are found by
+      their names without case, as Salesforce compares the names of components. Only the white space of XML is no
+      text, so a no-break space is one, and an `xsi:nil` that says neither that an element has a value nor that it has
+      none is one more thing its tag says. A file of metadata that Salesforce hides leaves an object and a field their
+      attributes, and any other part of an object none, as the document of the command now says.
 
     The names of every table are held by a file that is read like code, and a test looks for each of them in the
     document of the command. On the eight public codebases every component of these types was shown, 747 of them, with

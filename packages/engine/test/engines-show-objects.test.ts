@@ -582,6 +582,8 @@ describe('what is inside a record of a custom metadata type', () => {
       '<values><field>Kind__c</field><value xsi:nil="true" xsi:type="xsd:string">oak</value></values>',
       '<values><field>None__c</field><value xsi:nil="true" xsi:type="xsd:string"/></values>',
       '<values><field>Api_Token__c</field><value xsi:nil="true">abc123</value></values>',
+      '<values><field>Rate__c</field><value xsi:nil="maybe" xsi:type="xsd:string">firm</value></values>',
+      '<values><field>Due__c</field><value xsi:nil="false" xsi:type="xsd:string">soon</value></values>',
     );
     // A tag that says the value is none around a text says two things that do not go together. Both are shown.
     expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
@@ -590,6 +592,10 @@ describe('what is inside a record of a custom metadata type', () => {
       // A value that is none and holds nothing is none, of the type its tag names.
       ['None__c', { type: 'string', value: null }],
       ['Api_Token__c', { type: null, value: { 'xsi:nil': 'true', '(text)': '[REDACTED]' } }],
+      // A tag that says neither that the value is none nor that it is one says something that is not understood, and
+      // one that says the value is one says what goes without saying.
+      ['Rate__c', { type: null, value: { 'xsi:nil': 'maybe', 'xsi:type': 'xsd:string', '(text)': 'firm' } }],
+      ['Due__c', { type: 'string', value: 'soon' }],
     ]);
     expect(view.elements).toEqual([]);
   });

@@ -25,6 +25,7 @@ const TARGET = 'targetReference';
 /**
  * One way out of an element: `-> Save_Invoice`, `Is Paid -> Done`, `otherwise (ends)`. A way whose target the file
  * names in a form that is not understood does not end: it says what the file writes, `-> ? (targetReference ...)`.
+ * One whose file names an empty target, or none, ends.
  */
 function wayText(way: JsonObject, whole: boolean): string {
   const { way: kind, name, label, to, ...rest } = way;
@@ -33,15 +34,14 @@ function wayText(way: JsonObject, whole: boolean): string {
     kind === 'otherwise'
       ? `otherwise${called === '' || called === 'Default Outcome' ? '' : ` (${called})`}`
       : [WAYS[shownValue(kind)] ?? '', called].filter((one) => one !== '').join(' ');
+  const leadsTo = shownValue(to);
   const { [TARGET]: written, ...others } = rest;
-  const leads =
-    shownValue(to) !== ''
-      ? `-> ${shownValue(to)}`
-      : written === undefined
-        ? '(ends)'
-        : `-> ? (${shownValue({ [TARGET]: written })})`;
-  // A way has what the file writes of its target only where it leads nowhere that is understood, and that is said.
-  const beside = whole ? shownValue(others) : '';
+  // What the file writes of the target of a way that leads nowhere that is understood stands in the place of the
+  // target. Where the way leads somewhere, the tag of its connector can say such a name too, and that is one more
+  // thing the file says of the way, which stands with the rest.
+  const target = written === undefined ? '' : shownValue({ [TARGET]: written });
+  const leads = leadsTo !== '' ? `-> ${leadsTo}` : target === '' ? '(ends)' : `-> ? (${target})`;
+  const beside = whole ? shownValue(leadsTo === '' ? others : rest) : '';
   return [said, leads, beside === '' ? '' : `(${beside})`].filter((one) => one !== '').join(' ');
 }
 /** Every way out of an element, each on a line. `whole` says everything the file says of one, for the element alone. */

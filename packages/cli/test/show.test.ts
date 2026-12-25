@@ -8,7 +8,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ShownItem, ShowReport } from '@sf-orglens/engine';
+import type { JsonValue, ShownAttributes, ShownItem, ShowReport } from '@sf-orglens/engine';
 import { showLines } from '../src/show-lines.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -502,6 +502,49 @@ describe('the text of a component', () => {
     ]);
     // A fraction of a second, and half a minute where the time grows with the square of the length.
     expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
+  it('writes an attribute in a way of its own only where it has the form in which the answer gives it', () => {
+    const lines = (attributes: ShownAttributes): string[] => showLines(report({ attributes })).slice(3, -3);
+    // Where an element of a flow leads is written as its ways, and that the flow comes to it goes without saying.
+    const to = (target: string): JsonValue => ({ way: 'next', name: null, label: null, to: target });
+    expect(lines({ kind: 'assignment', next: [to('Crate')], reached: true })).toEqual([
+      'kind  assignment',
+      'next  -> Crate',
+    ]);
+    expect(lines({ kind: 'assignment', next: [], reached: false })).toEqual(['kind     assignment', 'reached  no']);
+    // A resource of a flow says neither, so what its file writes under such a name is a fact of the file as any other,
+    // and the text leaves out nothing of it.
+    expect(lines({ kind: 'variable', next: 'Crate', reached: 'yes', from: 'file', parameters: 'Tray' })).toEqual([
+      'kind        variable',
+      'next        Crate',
+      'reached     yes',
+      'from        file',
+      'parameters  Tray',
+    ]);
+    expect(
+      lines({
+        kind: 'variable',
+        next: [{ to: 'Crate' }, { to: 'Shelf' }],
+        from: ['file', 'file'],
+        parameters: [{ type: 'String', name: 'tray', more: 'x' }],
+      }),
+    ).toEqual([
+      'kind        variable',
+      'next        to Crate',
+      '            to Shelf',
+      'from        file, file',
+      'parameters  type String, name tray, more x',
+    ]);
+    // That a field is read from its file goes without saying, and what else says something of it does not.
+    expect(lines({ type: 'Text', from: ['file'] })).toEqual(['type  Text']);
+    expect(lines({ type: 'Text', from: ['unread-file'] })).toEqual(['type  Text', 'from  unread-file']);
+    // The parameters of a method are written as a declaration writes them.
+    const parameters = [
+      { type: 'Id', name: 'crateId' },
+      { type: 'Integer', name: 'most' },
+    ];
+    expect(lines({ parameters })).toEqual(['parameters  Id crateId, Integer most']);
   });
 
   it('says that a file says nothing, and that the body of a trigger can declare variables', () => {

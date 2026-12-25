@@ -203,20 +203,30 @@ const TEXT = '(text)';
 const ofSchema = ({ namespace, local }: XmlAttribute, name: string): boolean =>
   namespace === XSI_NAMESPACE && local === name;
 
+/** Something other than the white space of XML: a space, a tab and the two characters of a line end. */
+const NOT_WHITE_SPACE = /[^ \t\r\n]/;
+/** Whether a text says something: whether it holds more than the white space of XML, which a no-break space is not. */
+const saysSomething = (text: string): boolean => NOT_WHITE_SPACE.test(text);
+
 /** Whether an element holds a text or elements. */
 const holdsSomething = (element: XmlElement): boolean =>
-  element.children.length > 0 || (element.text?.value ?? '').trim() !== '';
+  element.children.length > 0 || saysSomething(element.text?.value ?? '');
+
+/** `xsi:nil` that says that its element is not without a value, which goes without saying. */
+const NOT_NIL = /^[ \t\r\n]*(?:false|0)[ \t\r\n]*$/;
 
 /**
  * The attributes of a tag that say something of its element: not a namespace, and not `xsi:nil`, which says that the
- * element has no value and makes that value `null`. An element that says so and holds a text or elements all the same
- * says two things that do not go together, and then `xsi:nil` is one more thing its tag says, so that neither is lost.
+ * element has no value and makes that value `null`, or that it has one. An element that says it has none and holds a
+ * text or elements all the same says two things that do not go together, and then `xsi:nil` is one more thing its tag
+ * says, so that neither is lost. So is an `xsi:nil` that says neither, as one of a value that XML Schema does not know.
  */
 const saidInTag = (element: XmlElement): readonly XmlAttribute[] =>
   element.attributes.filter(
     (attribute) =>
       attribute.namespace !== XMLNS_NAMESPACE &&
-      (!ofSchema(attribute, 'nil') || (isNil(element) && holdsSomething(element))),
+      (!ofSchema(attribute, 'nil') ||
+        (isNil(element) ? holdsSomething(element) : !NOT_NIL.test(attribute.value.value))),
   );
 
 /** Whether an element says a text and nothing else: it holds no element, and its tag says nothing. */
@@ -276,7 +286,7 @@ function partsOf(
     // The entry of an element whose tag has no attributes says its text as its value, and does not ask here. So this is
     // the text of an element whose tag has attributes, and of one that a view reads as a group or as an entry of a list
     // and that holds a text in the place of elements: its text is not lost.
-    if (text.trim() === '') return { inTag, held: [] };
+    if (!saysSomething(text)) return { inTag, held: [] };
     const { line } = document.place(element.start);
     return { inTag, held: [{ name: TEXT, line, value: shownText(text, masked(element.local)), elements: [] }] };
   }
