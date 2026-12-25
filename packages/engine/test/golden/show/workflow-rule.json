@@ -1,0 +1,194 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "WorkflowRule:invoice__c.remind_when_sent",
+    "type": "WorkflowRule",
+    "name": "Invoice__c.Remind_When_Sent",
+    "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "WorkflowRule:invoice__c.remind_when_sent",
+      "name": "Invoice__c.Remind_When_Sent",
+      "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "line": 70,
+      "files": [
+        "force-app/main/default/workflows/Invoice__c.workflow-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [],
+      "elements": [
+        {
+          "name": "fullName",
+          "line": 71,
+          "value": "Remind_When_Sent",
+          "elements": []
+        },
+        {
+          "name": "actions",
+          "line": 72,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 73,
+              "value": "Invoice_Overdue_Alert",
+              "elements": []
+            },
+            {
+              "name": "type",
+              "line": 74,
+              "value": "Alert",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "actions",
+          "line": 76,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 77,
+              "value": "Notify_Ledger",
+              "elements": []
+            },
+            {
+              "name": "type",
+              "line": 78,
+              "value": "OutboundMessage",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "active",
+          "line": 80,
+          "value": "true",
+          "elements": []
+        },
+        {
+          "name": "criteriaItems",
+          "line": 81,
+          "value": null,
+          "elements": [
+            {
+              "name": "field",
+              "line": 82,
+              "value": "Invoice__c.Status__c",
+              "elements": []
+            },
+            {
+              "name": "operation",
+              "line": 83,
+              "value": "equals",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 84,
+              "value": "Sent",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "criteriaItems",
+          "line": 86,
+          "value": null,
+          "elements": [
+            {
+              "name": "field",
+              "line": 87,
+              "value": "Invoice__c.Amount__c",
+              "elements": []
+            },
+            {
+              "name": "operation",
+              "line": 88,
+              "value": "greaterThan",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 89,
+              "value": "1000",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "description",
+          "line": 91,
+          "value": "A rule with criteria, two actions that run at once and one that runs three days after the due date.",
+          "elements": []
+        },
+        {
+          "name": "triggerType",
+          "line": 92,
+          "value": "onCreateOrTriggeringUpdate",
+          "elements": []
+        },
+        {
+          "name": "workflowTimeTriggers",
+          "line": 93,
+          "value": null,
+          "elements": [
+            {
+              "name": "actions",
+              "line": 94,
+              "value": null,
+              "elements": [
+                {
+                  "name": "name",
+                  "line": 95,
+                  "value": "Set_Sub_Status_Reminder",
+                  "elements": []
+                },
+                {
+                  "name": "type",
+                  "line": 96,
+                  "value": "FieldUpdate",
+                  "elements": []
+                }
+              ]
+            },
+            {
+              "name": "offsetFromField",
+              "line": 98,
+              "value": "Invoice__c.Due_Date__c",
+              "elements": []
+            },
+            {
+              "name": "timeLength",
+              "line": 99,
+              "value": "3",
+              "elements": []
+            },
+            {
+              "name": "workflowTimeTriggerUnit",
+              "line": 100,
+              "value": "Days",
+              "elements": []
+            }
+          ]
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

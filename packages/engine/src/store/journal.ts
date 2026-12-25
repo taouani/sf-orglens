@@ -43,6 +43,46 @@ export function addInventory(store: Store, snapshotId: number, items: readonly I
   }
 }
 
+/** What the source listed under a name. */
+export interface ListedUnderName {
+  readonly type: string;
+  /** The name as the source lists it. */
+  readonly fullName: string;
+  /** The name it came back with, where that is another. `null` where it came back under the listed name, or not. */
+  readonly cameBackAs: string | null;
+  /** False for a component that the source listed and did not hand out. */
+  readonly retrieved: boolean;
+}
+
+/**
+ * What the source of a snapshot listed under a name, in any case, of any type or of one, sorted by type. A snapshot of a
+ * repository has no listing, so the list is empty for one.
+ */
+export function listedUnderName(
+  store: Store,
+  snapshotId: number,
+  fullName: string,
+  type: string | null,
+): ListedUnderName[] {
+  return store
+    .all(
+      `SELECT type, full_name, came_back_as, retrieved FROM inventory_item
+        WHERE snapshot_id = ? AND listed = 1 AND full_name = ? COLLATE NOCASE
+          AND (? IS NULL OR type = ? COLLATE NOCASE)
+        ORDER BY type, full_name`,
+      snapshotId,
+      fullName,
+      type,
+      type,
+    )
+    .map((row) => ({
+      type: String(row['type']),
+      fullName: String(row['full_name']),
+      cameBackAs: typeof row['came_back_as'] === 'string' ? row['came_back_as'] : null,
+      retrieved: Number(row['retrieved']) !== 0,
+    }));
+}
+
 /** What a retrieve asked for, and what Salesforce remarked about it. */
 export interface RetrieveAsked {
   /** The members the retrieve named. */

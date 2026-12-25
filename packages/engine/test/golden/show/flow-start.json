@@ -1,0 +1,181 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Flow:invoice_after_save#element:flow-start",
+    "type": "Flow",
+    "name": "Invoice_After_Save.flow-start",
+    "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "Flow:invoice_after_save#element:flow-start",
+      "name": "Invoice_After_Save.flow-start",
+      "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "line": 212,
+      "files": [
+        "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [],
+      "elements": [
+        {
+          "name": "locationX",
+          "line": 213,
+          "value": "56",
+          "elements": []
+        },
+        {
+          "name": "locationY",
+          "line": 214,
+          "value": "0",
+          "elements": []
+        },
+        {
+          "name": "connector",
+          "line": 215,
+          "value": null,
+          "elements": [
+            {
+              "name": "targetReference",
+              "line": 216,
+              "value": "Amount_Changed",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "doesRequireRecordChangedToMeetCriteria",
+          "line": 218,
+          "value": "true",
+          "elements": []
+        },
+        {
+          "name": "filterLogic",
+          "line": 219,
+          "value": "and",
+          "elements": []
+        },
+        {
+          "name": "filters",
+          "line": 220,
+          "value": null,
+          "elements": [
+            {
+              "name": "field",
+              "line": 221,
+              "value": "Status__c",
+              "elements": []
+            },
+            {
+              "name": "operator",
+              "line": 222,
+              "value": "EqualTo",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 223,
+              "value": null,
+              "elements": [
+                {
+                  "name": "stringValue",
+                  "line": 224,
+                  "value": "Sent",
+                  "elements": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "object",
+          "line": 227,
+          "value": "Invoice__c",
+          "elements": []
+        },
+        {
+          "name": "recordTriggerType",
+          "line": 228,
+          "value": "Update",
+          "elements": []
+        },
+        {
+          "name": "scheduledPaths",
+          "line": 229,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 230,
+              "value": "After_Due_Date",
+              "elements": []
+            },
+            {
+              "name": "connector",
+              "line": 231,
+              "value": null,
+              "elements": [
+                {
+                  "name": "targetReference",
+                  "line": 232,
+                  "value": "Send_Overdue_Alert",
+                  "elements": []
+                }
+              ]
+            },
+            {
+              "name": "label",
+              "line": 234,
+              "value": "After Due Date",
+              "elements": []
+            },
+            {
+              "name": "offsetNumber",
+              "line": 235,
+              "value": "3",
+              "elements": []
+            },
+            {
+              "name": "offsetUnit",
+              "line": 236,
+              "value": "Days",
+              "elements": []
+            },
+            {
+              "name": "recordField",
+              "line": 237,
+              "value": "Due_Date__c",
+              "elements": []
+            },
+            {
+              "name": "timeSource",
+              "line": 238,
+              "value": "RecordField",
+              "elements": []
+            }
+          ]
+        },
+        {
+          "name": "triggerType",
+          "line": 240,
+          "value": "RecordAfterSave",
+          "elements": []
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

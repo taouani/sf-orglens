@@ -36,6 +36,7 @@ import {
   VERDICTS,
 } from '@sf-orglens/engine';
 import { EXIT, printable, table, UsageError, type Io, type Outcome } from './output.ts';
+import { showLines } from './show-lines.ts';
 import { cliVersion } from './version.ts';
 
 export interface Context {
@@ -2952,6 +2953,27 @@ export async function access(context: Context, component: string, options: Acces
     data: report,
     lines: afterFirst(accessLines(report), shownOnAccount(component, report.component)),
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
+  };
+}
+
+/** The options of `show`, as the argument parser delivers them. */
+export interface ShowCommandOptions {
+  readonly source?: string | undefined;
+  readonly snapshot?: string | undefined;
+  readonly only?: string | undefined;
+}
+
+/** Shows what is inside a component of a snapshot (decision record 0243). */
+export async function show(context: Context, component: string, options: ShowCommandOptions): Promise<Outcome> {
+  const snapshotId = snapshotNumber(options.snapshot);
+  const workspace = await openWorkspace(locator(context));
+  const source = onlySource(options.source, await workspace.sources.list());
+  const report = await workspace.show(source, component, { snapshot: snapshotId, only: options.only });
+  return {
+    data: report,
+    lines: showLines(report, shownOnAccount(component, report.component)),
+    // The answer is there, and something of the component is not in it.
+    exitCode: report.complete ? EXIT.ok : EXIT.partial,
   };
 }
 

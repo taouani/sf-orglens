@@ -1,0 +1,75 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:invoicepricing#method:round(decimal)",
+    "type": "ApexClass",
+    "name": "InvoicePricing.round(Decimal)",
+    "file": "force-app/main/default/classes/InvoicePricing.cls",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexClass:invoicepricing#method:round(decimal)",
+      "name": "InvoicePricing.round(Decimal)",
+      "file": "force-app/main/default/classes/InvoicePricing.cls",
+      "line": 15,
+      "files": [
+        "force-app/main/default/classes/InvoicePricing.cls"
+      ],
+      "notShown": null,
+      "attributes": {
+        "access": "public",
+        "modifiers": [],
+        "returns": "Decimal",
+        "parameters": [
+          {
+            "type": "Decimal",
+            "name": "amount"
+          }
+        ],
+        "annotations": [],
+        "lastLine": 17
+      },
+      "sections": [],
+      "elements": [],
+      "otherDefinitions": []
+    },
+    {
+      "key": "ApexClass:invoicepricing#method:round(integer)",
+      "name": "InvoicePricing.round(Integer)",
+      "file": "force-app/main/default/classes/InvoicePricing.cls",
+      "line": 19,
+      "files": [
+        "force-app/main/default/classes/InvoicePricing.cls"
+      ],
+      "notShown": null,
+      "attributes": {
+        "access": "public",
+        "modifiers": [],
+        "returns": "Decimal",
+        "parameters": [
+          {
+            "type": "Integer",
+            "name": "amount"
+          }
+        ],
+        "annotations": [],
+        "lastLine": 21
+      },
+      "sections": [],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

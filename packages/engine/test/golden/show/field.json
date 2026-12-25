@@ -1,0 +1,188 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomField:invoice__c.status__c",
+    "type": "CustomField",
+    "name": "Invoice__c.Status__c",
+    "file": "force-app/main/default/objects/Invoice__c/fields/Status__c.field-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomField:invoice__c.status__c",
+      "name": "Invoice__c.Status__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Status__c.field-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Invoice__c/fields/Status__c.field-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {},
+      "sections": [],
+      "elements": [
+        {
+          "name": "fullName",
+          "line": 3,
+          "value": "Status__c",
+          "elements": []
+        },
+        {
+          "name": "label",
+          "line": 4,
+          "value": "Status",
+          "elements": []
+        },
+        {
+          "name": "required",
+          "line": 5,
+          "value": "false",
+          "elements": []
+        },
+        {
+          "name": "valueSet",
+          "line": 6,
+          "value": null,
+          "elements": [
+            {
+              "name": "restricted",
+              "line": 7,
+              "value": "true",
+              "elements": []
+            },
+            {
+              "name": "valueSetDefinition",
+              "line": 8,
+              "value": null,
+              "elements": [
+                {
+                  "name": "sorted",
+                  "line": 9,
+                  "value": "false",
+                  "elements": []
+                },
+                {
+                  "name": "value",
+                  "line": 10,
+                  "value": null,
+                  "elements": [
+                    {
+                      "name": "fullName",
+                      "line": 11,
+                      "value": "Draft",
+                      "elements": []
+                    },
+                    {
+                      "name": "default",
+                      "line": 12,
+                      "value": "true",
+                      "elements": []
+                    },
+                    {
+                      "name": "label",
+                      "line": 13,
+                      "value": "Draft",
+                      "elements": []
+                    }
+                  ]
+                },
+                {
+                  "name": "value",
+                  "line": 15,
+                  "value": null,
+                  "elements": [
+                    {
+                      "name": "fullName",
+                      "line": 16,
+                      "value": "Sent",
+                      "elements": []
+                    },
+                    {
+                      "name": "default",
+                      "line": 17,
+                      "value": "false",
+                      "elements": []
+                    },
+                    {
+                      "name": "label",
+                      "line": 18,
+                      "value": "Sent",
+                      "elements": []
+                    }
+                  ]
+                },
+                {
+                  "name": "value",
+                  "line": 20,
+                  "value": null,
+                  "elements": [
+                    {
+                      "name": "fullName",
+                      "line": 21,
+                      "value": "Paid",
+                      "elements": []
+                    },
+                    {
+                      "name": "default",
+                      "line": 22,
+                      "value": "false",
+                      "elements": []
+                    },
+                    {
+                      "name": "label",
+                      "line": 23,
+                      "value": "Paid",
+                      "elements": []
+                    }
+                  ]
+                },
+                {
+                  "name": "value",
+                  "line": 25,
+                  "value": null,
+                  "elements": [
+                    {
+                      "name": "fullName",
+                      "line": 26,
+                      "value": "Void",
+                      "elements": []
+                    },
+                    {
+                      "name": "default",
+                      "line": 27,
+                      "value": "false",
+                      "elements": []
+                    },
+                    {
+                      "name": "label",
+                      "line": 28,
+                      "value": "Void",
+                      "elements": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "type",
+          "line": 32,
+          "value": "Picklist",
+          "elements": []
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

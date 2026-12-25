@@ -1,0 +1,27 @@
+ApexClass:invoicebatch (InvoiceBatch), in snapshot #1 of "fixture".
+File: force-app/main/default/classes/InvoiceBatch.cls:4
+Other file: force-app/main/default/classes/InvoiceBatch.cls-meta.xml
+
+kind        class
+access      public
+sharing     with
+implements  Database.Batchable<SObject>, Database.Stateful
+apiVersion  65.0
+status      Active
+
+1 variable:
+LINE  ACCESS   TYPE    NAME
+15    private  Result  result
+
+3 methods:
+LINE  ACCESS  RETURNS                NAME
+17    public  Database.QueryLocator  start(Database.BatchableContext context)
+26    public  void                   execute(Database.BatchableContext context, List<Invoice__c> scope)
+36    public  void                   finish(Database.BatchableContext context)
+
+1 inner type:
+LINE  ACCESS  KIND   SHARING  NAME    HOLDS
+5     public  class  none     Result  2 variables, 1 method
+
+What refers to it is shown by: orglens impact ApexClass:InvoiceBatch --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access ApexClass:InvoiceBatch --source fixture --snapshot 1

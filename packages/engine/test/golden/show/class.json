@@ -1,0 +1,172 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:invoicebatch",
+    "type": "ApexClass",
+    "name": "InvoiceBatch",
+    "file": "force-app/main/default/classes/InvoiceBatch.cls-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "only": null,
+  "shown": [
+    {
+      "key": "ApexClass:invoicebatch",
+      "name": "InvoiceBatch",
+      "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "line": 4,
+      "files": [
+        "force-app/main/default/classes/InvoiceBatch.cls",
+        "force-app/main/default/classes/InvoiceBatch.cls-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "kind": "class",
+        "access": "public",
+        "modifiers": [],
+        "sharing": "with",
+        "extends": [],
+        "implements": [
+          "Database.Batchable<SObject>",
+          "Database.Stateful"
+        ],
+        "annotations": [],
+        "apiVersion": "65.0",
+        "status": "Active"
+      },
+      "sections": [
+        {
+          "name": "variables",
+          "items": [
+            {
+              "key": "ApexClass:invoicebatch#var:result",
+              "name": "result",
+              "line": 15,
+              "attributes": {
+                "access": "private",
+                "modifiers": [],
+                "type": "Result",
+                "annotations": [],
+                "lastLine": 15
+              }
+            }
+          ]
+        },
+        {
+          "name": "properties",
+          "items": []
+        },
+        {
+          "name": "constructors",
+          "items": []
+        },
+        {
+          "name": "methods",
+          "items": [
+            {
+              "key": "ApexClass:invoicebatch#method:start(database.batchablecontext)",
+              "name": "start",
+              "line": 17,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "returns": "Database.QueryLocator",
+                "parameters": [
+                  {
+                    "type": "Database.BatchableContext",
+                    "name": "context"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 24
+              }
+            },
+            {
+              "key": "ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)",
+              "name": "execute",
+              "line": 26,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "returns": "void",
+                "parameters": [
+                  {
+                    "type": "Database.BatchableContext",
+                    "name": "context"
+                  },
+                  {
+                    "type": "List<Invoice__c>",
+                    "name": "scope"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 34
+              }
+            },
+            {
+              "key": "ApexClass:invoicebatch#method:finish(database.batchablecontext)",
+              "name": "finish",
+              "line": 36,
+              "attributes": {
+                "access": "public",
+                "modifiers": [],
+                "returns": "void",
+                "parameters": [
+                  {
+                    "type": "Database.BatchableContext",
+                    "name": "context"
+                  }
+                ],
+                "annotations": [],
+                "lastLine": 38
+              }
+            }
+          ]
+        },
+        {
+          "name": "initializers",
+          "items": []
+        },
+        {
+          "name": "types",
+          "items": [
+            {
+              "key": "ApexClass:invoicebatch#inner:result",
+              "name": "Result",
+              "line": 5,
+              "attributes": {
+                "kind": "class",
+                "access": "public",
+                "modifiers": [],
+                "sharing": "none",
+                "extends": [],
+                "implements": [],
+                "annotations": [],
+                "holds": {
+                  "variables": 2,
+                  "properties": 0,
+                  "constructors": 0,
+                  "methods": 1,
+                  "initializers": 0,
+                  "types": 0
+                },
+                "lastLine": 13
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

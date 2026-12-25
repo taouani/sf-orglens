@@ -46,6 +46,7 @@ describe('EngineError', () => {
       'LOGIN_FAILED',
       'ORG_MISMATCH',
       'REFERENCE_INVALID',
+      'SECTION_UNKNOWN',
       'SNAPSHOT_NOT_ANALYSED',
       'SNAPSHOT_NOT_FOUND',
       'SNAPSHOT_RUNNING',

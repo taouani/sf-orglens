@@ -71,6 +71,14 @@ function isSecretLabel(name: string): boolean {
   return SECRET_WHOLE_NAMES.has(folded) || SECRET_LABEL.test(folded);
 }
 
+/**
+ * Whether the name of an element or a field of metadata says that its value is a secret, such as `consumerSecret`,
+ * `oauthToken` or `Api_Password__c` (decision record 0243). A name that only holds such a word does not say it:
+ * `minimumPasswordLength` and `tokenUrl` name no secret. A number at the end counts for nothing: `Password_1__c`.
+ */
+export const namesSecret = (name: string): boolean =>
+  isSecretLabel(name.replace(/__[a-z]+$/i, '').replace(/[-_.\s]*\d+$/, ''));
+
 /** Labels whose value runs to the end of the line when it is not quoted: HTTP headers. */
 const HEADER_LABELS: ReadonlySet<string> = new Set(['authorization', 'proxyauthorization', 'cookie', 'setcookie']);
 

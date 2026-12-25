@@ -1,0 +1,91 @@
+# 0243. What is inside a component is shown from its files
+
+- Status: Accepted
+- Date: 2026-12-24
+- Decisions: none (the maintainer asked on 24 December 2026 for a command that displays the members of a class, the
+  fields of an object, the attributes of a field, the elements of a flow and the like of other types, read a proposal
+  and chose to build it now, in five pull requests, the fifth a command that lists components; the choices below that
+  the proposal did not make are the author's, which the maintainer can strike)
+
+## Context
+
+An answer of `impact` names a class, a method or an element of a flow, and says nothing of what it is. To see the
+members of a class or the elements of a flow of a snapshot, the maintainer queried the database by hand. The database
+holds little of what such a question asks for: of a component the analysis keeps its key, its name, its place and a few
+attributes that the answers need, such as the keyword of sharing of a class. The names of parameters, the type a method
+returns, the type of a field and what an element of a flow does are not kept. But a snapshot holds every file of
+metadata it read, byte for byte, and the readers of the analysis are there.
+
+## Decision
+
+1. **`orglens show <component>` reads the files of the component when it is asked** (`api/show.ts`,
+   `engines/show.ts`). Nothing new is stored: no table, no migration, and no snapshot has to be taken or analysed again.
+   No reference, no key and no answer of another command changes. A class takes well under a tenth of a second to read,
+   the largest one of the public codebases half a second. The component is named as for `impact`, by the same code, so a
+   name that works in one works in the other, also that of a member of a class and of an element of a flow.
+
+2. **A component is shown as three things**: its `attributes`, single facts by name; its `sections`, lists of what it
+   holds; and the `elements` of its file of metadata. A type has a view of its own that says what of its files becomes
+   an attribute or a section, and **what a view does not say stays in the elements**. So nothing a file of metadata says
+   is lost without a word, also not when Salesforce adds an element, and a type without a view of its own is shown whole,
+   by its elements. A test holds that for every file of the fixture project against a second reading of its text. An
+   attribute of an XML element is not shown, but for `xsi:nil`, which makes the value `null`.
+
+3. **The first view is that of Apex** (`engines/view-apex.ts`). A class has the sections `variables`, `properties`,
+   `constructors`, `methods`, `initializers` and `types`, a trigger the same, always all of them and in this order. The
+   members and their keys are those of the analysis, by the same function. What the syntax does not keep, the arguments
+   of an annotation and the modifiers of an accessor, is read from the text, past comments and texts. The views of
+   objects and fields, of flows and workflow rules, and of the other analysed types follow, each in a pull request that
+   adds it to this record and to `docs/cli.md`. Until then such a component is shown by its elements.
+
+4. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
+   snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the
+   snapshot holds no code (`code-missing`), the file cannot be read (`not-read`), or the file that should hold a part
+   does not (`not-found`). Where the org listed a component and Salesforce did not hand it out, the answer says so, also
+   in the error `COMPONENT_NOT_FOUND`. A component of a repository that two folders define is shown from the definition
+   that is read (record [0214](0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the
+   files of the others, which are not shown.
+
+5. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
+   that stands beside it, as in a record of a custom metadata type, in a field update or in the input of an action. The
+   rule is that of the log (`core/redact.ts`), without the suffix of a custom name and a number at its end. A number, `true`, `false` and the name of a resource of a
+   flow are not masked, and neither are formulas, text templates and custom labels, which are mostly messages. It is a
+   help and no protection: a secret under a harmless name is shown, and the files of a
+   snapshot hold every value as Salesforce handed it out.
+
+6. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component has
+   no section of is the new error `SECTION_UNKNOWN` with the exit code `2`, which names those it has: a list that is
+   empty and a name that is misspelled must not look alike.
+
+7. **The files of a component are found from the file that defines it**, by rules for a folder of a bundle, for a static
+   resource beside its file and for a part in the file of another (`filesOf`, `OTHER_PARTS`), and not from what the
+   analysis resolved the files into: that is kept for the comparison and is read only by the version that wrote it
+   (record [0151](0151-an-analysis-keeps-what-it-resolved-the-files-into.md)). Tests hold the lists of types against the
+   Salesforce library. On the eight public codebases, the files found so were those the analysis had resolved for every
+   component compared, of the largest one a sample, but for a translation of an object that lies in two folders, whose
+   second file is named in `otherDefinitions`.
+
+## Consequences
+
+- The JSON form has one shape for every type, and the names of attributes and sections are part of the contract from
+  `0.1.0` on, as `docs/cli.md` lists them.
+- `show` says what a file says, not what an org does: the description of an object by an org, the values a global value
+  set gives to a field and what an element of a flow does at run time are not in it. The view of an object can use the
+  descriptions a snapshot holds for its standard fields, which no file defines.
+- The variables that the body of a trigger declares are not listed: the parser reads them as variables of its code, and
+  the analysis has no component for them.
+- The code of a class is read again for each question. A question about one method reads its whole class.
+- A file that is no XML, such as the content of a site, and the code of Lightning and Aura components and of pages are
+  named and not shown.
+- The correctness gate is not touched: the command reads no reference and changes none.
+
+## Alternatives considered
+
+- **To store more of each component with the analysis.** A question would be answered from the database alone, but every
+  snapshot would have to be analysed again, the database would grow with facts that only this command reads, and each
+  type would need the same work before anything of it could be shown.
+- **To print the file.** It is what a repository gives already, and a class of a thousand lines or a flow of several
+  thousand is what the question wants to be spared.
+- **A command for each type**, such as `orglens class`. The name of a component says its type, and the commands that
+  exist take any component.
+- **To show an empty answer for a section that does not exist.** Point 6 says why not.

@@ -8,6 +8,7 @@ import {
   doctorCommand,
   impact,
   init,
+  show,
   snapshot,
   snapshotsList,
   sourceAdd,
@@ -20,6 +21,7 @@ import {
   type CompareCommandOptions,
   type Context,
   type ImpactCommandOptions,
+  type ShowCommandOptions,
   type SourceAddOptions,
 } from './commands.ts';
 import { createWriter, EXIT, UsageError, type ExitCode, type Io, type Outcome } from './output.ts';
@@ -434,6 +436,32 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
     .action((component: string, options: AccessCommandOptions, command: Command) =>
       run('access', (context) => access(context, component, options))(command),
+    );
+
+  program
+    .command('show')
+    .summary('show what is inside a component')
+    .description(
+      'Shows what is inside a component of the latest snapshot of a source, from the files the snapshot holds. ' +
+        'For an Apex class or a trigger: its variables, properties, constructors, methods, initializers and inner ' +
+        'types, each with its access, its modifiers, its type, its parameters and its line. For a component of any ' +
+        'other type: the elements of its file of metadata with their values. ' +
+        'The component is named as for impact: by its name, by its type and name or by its key. A member of a class ' +
+        '(InvoicePricing.round) or an element of a flow (Invoice_After_Save.Update_Account) can be shown alone. ' +
+        '--only shows one section, such as methods, or attributes or elements. ' +
+        'A value whose name says that it is a password, a secret or a token is masked, unless it is a number, true or ' +
+        'false. A question reads only. ' +
+        'The exit code is 5 if something of the component is not shown: the snapshot holds no file of it, Salesforce ' +
+        'hides its code, a file of it cannot be read, or a repository defines it in another folder once more. ' +
+        'It is 2 if no component has the name, several have and none of them is an object, or the component has no ' +
+        'section of the name after --only.',
+    )
+    .argument('<component>', 'the name or the key of the component')
+    .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
+    .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
+    .option('--only <section>', 'show one section alone, such as methods, attributes or elements')
+    .action((component: string, options: ShowCommandOptions, command: Command) =>
+      run('show', (context) => show(context, component, options))(command),
     );
 
   program
