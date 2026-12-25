@@ -248,9 +248,10 @@ and one approval process with every element that the types of the Metadata API k
   one project. What the analysis of the engine could not follow in Apex and in
   Lightning components is counted as `analysis:` and its code.
 - `apex-condition-not-read`: each trigger, once.
-- `apex-value-no-literal`: each write of a field in Apex whose value the code does not write out: no literal, no
-  constant of a class that is declared with one, no value of an enum and no label. A write that the code holds in a
-  text, as with `put`, is counted too where the place does not fit.
+- `apex-value-no-literal`: each write of a field in Apex with a value that the code does not write out: no literal, no
+  constant of a class that is declared with one, no local variable that is declared with one of these and never assigned
+  again, no value of an enum and no label. One side of `? :` is enough. A write that the code holds in a text, as with
+  `put`, is counted too where the place does not fit.
 - `page-script-not-read`: each script of a Visualforce page, and each page or component that writes with no Apex the
   snapshot shows: `JavaScript remoting` of a page, a `record form` of Salesforce in the markup of a component, and the
   `user interface API` or Lightning Data Service in its script.
@@ -264,11 +265,6 @@ keeps and by which order, the field an upsert finds its record by, and a step of
 neither for a user nor for a flow in the background. The filters, the sort and the picklist of a choice set are one count
 each.
 
-### What is left to the packages after this one
-
-- Pages and components are read, and a platform event that Apex publishes is told apart: the section "Pages and
-  components as starts" says how. The finder does not take them in yet.
-
 ### The facts of Apex
 
 `apex.ts` parses each class and trigger once, with the reader of the engine (`apex-code.ts`), and joins what it finds to
@@ -280,28 +276,49 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   calls, and every method a class offers: per verb of a REST resource, `webservice`, the handler of inbound mail,
   `@InvocableMethod`, `@AuraEnabled`, `@RemoteAction`, and what Salesforce runs of a schedulable, a batch and a
   queueable. Each has the `place` at which it is declared, the line with its name, below its annotations. `declared` has
-  that of every class, method, constructor and trigger. `reachFrom(apex, start)` walks the stored calls from one, each
-  member once, so it ends where methods call each other. Making an instance also runs the start values of the variables
-  of its class. Where the code hands an instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or
-  `System.scheduleBatch`, the walk goes on to the methods Salesforce runs of its class, marked `later`. Every member is
-  `probable` at most.
-- **Which fields a save holds.** An effect of a walk takes the fields that the members on the way set on its object. A
-  member that sets fields of a record it made or read itself stores that record and nothing others set. A save that only
-  creates takes no field of a record with an id, and one that does not create none of a new record. A trigger that runs
-  before the save sets fields of its own records with no statement: that is one effect with `save: 'before'` and
-  `ofTrigger`, `probable` where the code takes the record from `Trigger.new` itself and `possible` where a method is
-  handed it. A statement that stores records of no known object, as a unit of work does, takes the fields nothing else
-  stores, as `possible`. A field set on a record that nothing on the way stores is in `unstored` and is no effect.
+  that of every class, method, constructor and trigger. Where Salesforce runs a job of a class whose method stands in a
+  class above it, the start is of the class that can be scheduled (`of`), and an abstract class is none.
+  `reachFrom(apex, start.member, start.of)` walks the stored calls from one, each member once, and once more for what
+  runs later, so it ends where methods call each other. The start values and the initialisers of a class run once one of
+  its members is reached. Where the code hands an instance to `System.enqueueJob`, `Database.executeBatch`,
+  `System.schedule` or `System.scheduleBatch`, also `this` or a variable with a type, the walk goes on to the methods
+  Salesforce runs of its class, marked `later`. Every member is `probable` at most.
+- **Which override a call reaches.** The stored calls lead from a method to every method that overrides it. The walk
+  follows one only for a class of which it saw an instance, or of a class below that one: made with `new`, wherever it
+  is kept, handed to Salesforce, or of a class that the code names as `Handler.class` or in a text for `Type.forName`.
+  Where the code puts the name of an inner class together (`name + '.Constructor'`), the inner classes of those it names
+  count. An instance made later in the walk than the call counts too. So a handler that shares a base class with a
+  hundred others gives its own work and not that of the others. Where a map holds the handlers of several objects,
+  each trigger that reads it gets all of them. Where no override can be followed, the place is in `noOverride` and is
+  counted once (`Apex.call of no known override`), as with a handler that custom metadata names.
+- **Which fields a save holds** (`apex-saves.ts`). Each field that is set looks for its save by itself. In its own member
+  it goes with the next save of its record, by the place in the code and not by the order of work, which nobody reads,
+  and with one save on each way of an `if`. A value set after the last save of its record is in no save. Else the save
+  is that of the same variable of the class, then the nearest one in what the member calls, then in the members that
+  lead to it. Where the code shows the record on its way there, through arguments, the field is as sure as the save, and
+  else it is `possible` (`FieldWrite.tier`). A field that finds no save this way goes with any save of its object, so
+  that it is not lost. The two parts of a walk, what runs at once and what runs later, are dealt out apart.
+- **How a record came about** decides too. A new one is only created and a stored one only updated. One that is given an
+  `Id` is stored, and a list is of the records it is made from. A statement that stores records of no known object, as a
+  unit of work does, is one effect for each object whose fields it holds, `possible` unless the same member sets them.
+- **A trigger that runs before the save** sets fields of its own records with no statement: that is one effect with
+  `save: 'before'` and `ofTrigger`, `probable` where the code takes the record from `Trigger.new` itself and `possible`
+  where a method is handed it. A field set on a record that nothing on the way stores is in `unstored` and is no effect.
 - **Values.** A write holds a literal, the value a `final` variable of a class is declared with, over four steps at
-  most, both sides of `? :`, the name of a value of an enum, and the text of a label. The constructor form is read too.
-  `record` says how the member came by the record, and `caught` whether the write stands in a `catch`.
+  most, that of a local variable that is declared with one and never assigned again, both sides of `? :`, the name of a
+  value of an enum, and the text of a label. The constructor form is read too. Any other variable, `map.get`, what a
+  method gives back, a parameter and what a static block sets are not read, and counted. `record` says how the member
+  came by the record, and `caught` whether the write stands in a `catch`.
 - **Submits.** `Approval.process` with a `ProcessSubmitRequest` is a submit of the member, with the object where the
   member declares the record with a type or takes it from `Trigger.new`, the process it names and whether it skips the
   entry criteria. A member with several requests gives one submit per kind of record.
 - **A trigger on an object without a file** takes the object and the events of its first line, as `probable`.
 - **Counted:** a class that only `Type.forName` names (`Apex.Type.forName`), an instance handed to Salesforce of no
-  known class, a submit of no known object, and code that does not parse, all as `element-not-read`.
-- **Not read:** every condition, what a variable or a parameter holds, the target of a DML statement, and
+  known class, a submit of no known object, an answer in an approval process (`Apex.ProcessWorkitemRequest`), and code
+  that does not parse, all as `element-not-read`. A call of a method that no class of the snapshot declares
+  (`Apex.calls of no known method`) is `managed-package` where a class above is of a package or not in the snapshot, and
+  `element-not-read` otherwise.
+- **Not read:** every condition, the order in which code runs, what most variables and parameters hold, the target of a DML statement, and
   `Database.insert` and the like beyond what the analysis stores. A flow that `Flow.Interview.createInterview` names by
   a variable is counted (`Apex.flow of no written name`) and is in no `flows`. A controller that does `update record;`
   with no field named gives an effect without fields.
@@ -317,21 +334,27 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   component or an Aura component), the key of the page or the component as `member`, no `callers`, no `as`, and
   `screen`: its `name` and `label`, `methods` (each with the method, the page or component that names it, `via`, tier,
   place and `onLoad`), `direct` (what it writes with no Apex), `holds`, `heldBy`, `outermost`, `openedBy` (the flows,
-  layouts, objects and applications that name it), `object` (of a standard controller) and `who`.
+  layouts, objects, quick actions, applications, Lightning pages and tabs that name it), `opens` (the constructors that
+  run when a page opens), `object` (of a standard controller) and `who`.
   `reachFrom(apex, start.member)` takes such a key and walks from all its methods, so a finder needs no second way.
   A start is given where the page or component is outermost and has a method or a direct write. Whether a method
   writes a record is for the finder to ask of the walk: a component that only reads is a start with no effect.
 - **A Lightning component** runs the methods the snapshot stores as its calls. **A page** runs the methods its
   attributes `action` name, read with the reader of markup of the engine: `{!name}` is the method of that name without
   arguments of an extension, in the order the page lists them, then of the controller, each with the classes it
-  extends. Such a method is `probable`. The action of `apex:page` itself has `onLoad`.
+  extends. Such a method is `probable`. The action of `apex:page` itself has `onLoad`. The constructor of the controller,
+  the one without arguments, and that of each extension, the one with one argument, run when the page opens, and the
+  class keeps its variables from one click to the next. So a page is one walk, and what a constructor sets is held by the
+  save of an action.
 - **A standard controller.** `{!save}`, `{!quicksave}` and `{!delete}` that no class of the page declares are a direct
-  write of the kind `standard-controller`, with the object. `cancel`, `edit`, `view`, `list` and the like give nothing.
+  write of the kind `standard-controller`, with the object. Where a class behind the page calls `save`, `quicksave` or
+  `delete` of a standard controller, that is an effect of the walk: an update or a delete of a record of the object of
+  the page, with the fields the class sets on it. `cancel`, `edit`, `view`, `list` and the like give nothing.
 - **What holds what.** A page or a component holds another where the snapshot stores a reference between the two that
   is no link (`$Page.Name`), no selector of a style and no comment: a tag, an import of a module, `apex:include`,
   `apex:composition`, a Visualforce component, `$Lightning.createComponent`, and what an Aura component extends. What it
   holds runs with it, so the methods and the direct writes of everything below it are its own, and one that another
-  holds is no start. Of components that only hold each other, the first by its key is the start.
+  holds is no start, unless something else than a page or a component opens it as well. Of components that only hold each other, the first by its key is the start.
 - **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
   Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
   page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
@@ -353,8 +376,8 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   it. An import of a module of the project counts as holding it. The action of a page that runs when it opens is a
   method like any other.
 - **Not done:** `apex:actionFunction` and the like are read by their attribute `action` only, an expression such as
-  `{!IF(...)}` is not read, a getter or a setter that writes is not a method of the page, and a flow or a Lightning
-  page that shows a component is in `openedBy` and gives the component no other start. The test of time holds 2,000
+  `{!IF(...)}` is not read, and a getter or a setter that writes is not a method of the page. Of a Lightning page only
+  the names of its components are read, and of a tab what it opens. The test of time holds 2,000
   made classes: the facts parse each once, and the snapshot with the facts took 7 seconds.
 
 ## The finder from flows
@@ -403,14 +426,15 @@ that it does what was meant, and nothing of how good it is.
 - **A start without a main record is counted and not listed.** It creates, updates or submits no record that the finder
   can see: a screen flow that only sends a mail, or only deletes, is one. A flow that a record sets off is not listed
   either where it does nothing but look and call Apex.
-- **A step belongs to the depth it stands at.** The main record is decided by what the start itself writes, and only
-  where that is nothing by what one link behind it writes, and so on.
+- **A step belongs to the depth it stands at.** The main record is decided by what the start itself writes, with the
+  flows and the Apex it calls taken together, and only where that is nothing by what one link behind it writes, and so
+  on.
 - **A record that is given the id of another record the same start created is its detail**, whatever the type of the
   field and whether a file defines it: an order and its lines, an account and its contact. So is a record with a
   master-detail field to another. Of the objects a start creates, the one with a state field decides, then the one that
-  is no detail, then the one created last. The id is known where a field is set to the step that created the record, to
-  the record variable it saved or to its `Id`, also through a call of a flow. An id that a step only stores in a
-  variable of its own (`assignRecordIdToReference`) is not followed.
+  is no detail, then the one whose code the fewest starts share, then the one created last. The id is known where a field is set to the step that created the record, to
+  the record variable it saved or to its `Id`, also through a call of a flow and where a subflow gives the record or its
+  id back. An id that a step only stores in a variable of its own (`assignRecordIdToReference`) is not followed.
 - **A detail of a record that is updated beside it does not decide.** Neither do activities, notes, files, posts and
   shares, wherever the start writes any other record: a flow that sets a status and leaves a task behind is about the
   record with the status, and one that creates a case and a task is about the case. The list of these objects is in
@@ -528,27 +552,24 @@ nothing is followed from.
   name of the class. One that writes none is in `withoutRecord`.
 - **A scheduled or a batch class** is put where a scheduled flow is put: to the process whose state field it writes,
   and to `housekeeping` where it writes none. No filter of it is read, so of several processes of a person that write
-  the field none is chosen, and the class starts a process of the field.
-- **The main record is not taken from a helper.** Of what a start writes at one distance, the records a flow writes
-  itself decide before those of the Apex it calls. Of Apex, the code that the fewest triggers and called methods of the
-  project reach decides first (`Act.shared`), and rule 2 of the plan chooses among the objects of that code. So a log
-  that every class keeps does not decide where the start writes anything else. This is a choice where the plan says
-  nothing, and it can fail where a start itself writes a record of little weight and a shared service the one it is
-  about.
+  the field none is chosen, and the class starts a process of the field. A batch class that other Apex starts is no
+  start: what it does belongs to the code that starts it, as with a queueable. Of batch classes that start each other in
+  a circle the first by its key is the start.
+- **The main record is decided over all that a start writes**, whoever of its code writes it, as rule 2 of the plan says:
+  what it creates before what it updates, and of several created ones the one with a state field. How many triggers and
+  called methods reach the code (`Act.shared`) only decides between objects that are alike in all of that, so that a log
+  that every class keeps comes last among them. The rule has a cost: a start that updates a record with a state and
+  creates a log is about the log, unless the log is a detail of the record.
 - **A value that only Apex could follow stays an outcome.** No condition of Apex is read, so nothing says that its code
-  sets a value after another one and not instead of it. A flow or a rule behind the code still takes a value out. Where
+  sets a value after another one and not instead of it. A flow or a rule behind the code still takes a value out. A value
+  that a `catch` sets is an outcome as well, since the plan takes every literal that is written. Where
   Apex writes no literal, the outcome has no value, and the facts count it as `apex-value-no-literal`.
 - **What is counted and not read** is what the facts count in the files of the classes that a process rests on: each
   trigger once as `apex-condition-not-read`, each value that is no literal, and what the walk could not follow. The
   count is by file, so a process holds what is not read anywhere in a class that its chain passes.
-- **A call into an override is followed only into a class of which the walk made an instance** (`#onTheWay` of
-  `acts.ts`). A handler calls `run` of its base class, which calls a method that every handler of the project
-  overrides, and the stored calls lead from there to each of them. So the walk of the facts gives for one trigger what
-  every handler writes. The finder leaves out what is reached only through the method of a class that overrides the
-  one called at the same place, unless the walk made an instance of that class with `new` or handed one to Salesforce.
-  Where the code makes the instance from a name in a text or in custom metadata, no handler is followed, and nothing
-  counts that. `Act.shared` still counts every handler as reached by every trigger. This belongs in the walk of the
-  facts, which the finder may not change in this package.
+- **An approval process that code may submit to starts with the button probably, and not surely.** Where a flow or a class
+  submits a record of no known object, and names no approval process or this one, the process and its outcomes are
+  `probable`: if that code submits to it, no user has to.
 
 **Pages and components as starts**
 
@@ -564,14 +585,13 @@ nothing is followed from.
 - **Two components that call one method are two processes.** The rule is read as it stands, though they can be two ways
   into one.
 - **A component that a screen flow shows belongs to the flow**, with everything its methods write, where nothing but
-  flows opens it. Where a page of Lightning shows it as well, which the stored references may not say, it is missed as a
-  start.
+  flows opens it. Where a quick action, an application, a Lightning page or a tab opens it as well, it is a start too,
+  and so is a component that another component holds.
 - **A page or a component that only opens another start is none**: it writes nothing itself, and what it opens is a
   start of its own.
 - **What a standard controller saves** is a create and an update of its object, since nothing says which. The fields of
   the page are not taken for fields it sets, and the link is counted as `apex-to-record`.
-- The place of such a start is the file of the first thing it runs, since the facts give no place of the page itself.
-  Its process is `probable` at most.
+- Each start in Apex stands where its class, its method or its page is declared. Its process is `probable` at most.
 
 **The time of a run** was measured on projects made for the measurement and not kept, on a machine that other work
 shared, so each number is a rough one. It is the time of the finder alone, without the reading of the facts. The projects
@@ -600,8 +620,6 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
 
 ### What it does not do
 
-- What a subflow gives back is not followed. A record that a subflow creates and its caller submits is known to be
-  created, and the approval process is reached as a step of the user, which is `probable`.
 - A loop is walked once. A flow is taken to do each of its acts for one record.
 - Two processes can hold the same step. No step is given to one of them alone.
 - A called flow is followed for at most 500 calls in one flow. A call beyond them is a step alone.
@@ -624,9 +642,10 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
   tier or a group never rests on it.
 - `Chain.links` has the act a link starts from and the piece it leads to, so a walk back from an outcome reads the same
   chain.
-- The facts give no line for a class or a method, so a class that is a start stands at line 1 of its file, and they
-  give the fields of a save and the place of what a trigger sets before the save in the order of the stored calls. The
-  finder puts both in an order of its own (`settled` of `acts.ts`), so that a report does not depend on that order.
+- The effects of a walk through Apex and the fields of each stand by their places in the code, so nothing depends on the
+  order of the stored calls, and `Act.key` with `Act.place` tells two saves of one member apart.
+- `Process.tier` is how sure it is that a process starts the way it is listed. `Walker.from(pieces, atMost)` walks a
+  chain that is no surer than that.
 
 ## How the match rule is read
 

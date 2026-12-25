@@ -516,27 +516,13 @@ export class Pieces {
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];
-    // The walk finds things in the order of the stored calls, which says nothing. So they stand by where they are.
+    // The order of the walk says nothing of the order in which things run. So they stand by where they are.
     const placed = <T extends { readonly place: Place }>(all: readonly T[], more: (one: T) => string): T[] =>
       all
         .map((one) => ({ one, name: `${one.place.component} ${String(one.place.line).padStart(9, '0')} ${more(one)}` }))
         .sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0))
         .map(({ one }) => one);
-    const lineOf = ({ component, line }: Place): string => `${component} ${String(line).padStart(9, '0')}`;
-    /** The same for the fields of a save, and for the place of what a trigger sets before the save: its first field. */
-    const settled = (effect: Effect): Effect => {
-      const name = (one: Effect['fields'][number]): string =>
-        `${one.field} ${one.path} ${one.place === undefined ? '' : lineOf(one.place)}`;
-      const fields = [...effect.fields].sort((one, other) => (name(one) < name(other) ? -1 : 1));
-      const [first] = fields
-        .flatMap((one) => one.place ?? [])
-        .sort((one, other) => (lineOf(one) < lineOf(other) ? -1 : 1));
-      return { ...effect, fields, place: effect.save === 'before' && first !== undefined ? first : effect.place };
-    };
-    const effects = placed(
-      reach.effects.map(settled),
-      (one) => `${String(one.later)} ${String(one.object)} ${one.events.join()}`,
-    );
+    const effects = placed(reach.effects, (one) => `${String(one.later)} ${String(one.object)} ${one.events.join()}`);
     for (const [index, effect] of effects.entries()) {
       const later = base.later || effect.later;
       acts.push({
