@@ -344,6 +344,31 @@ const FIELDS: Record<string, string> = {
         unit.commitWork();
         System.enqueueJob(new WaiverJobUnit());`,
   ),
+  // One statement for what is new and what is stored.
+  ...cls('WaiverStore', 'public class WaiverStore { public static void keep(List<SObject> all) { upsert all; } }'),
+  ...start(
+    'WaiverStored',
+    `        Waiver__c one = [SELECT Id FROM Waiver__c WHERE Id = :recordId];
+        one.Waiver_Stage__c = 'Waived';
+        Dispute__c other = new Dispute__c(Dispute_Status__c = 'Lodged');
+        WaiverStore.keep(new List<SObject>{ one, other });`,
+  ),
+  // Only one side of the `if` runs.
+  ...start(
+    'WaiverSides',
+    `        Waiver__c one = [SELECT Id FROM Waiver__c WHERE Id = :recordId];
+        if (note == null) { one.Waiver_Stage__c = 'Waived'; } else { one.Step_Answer__c = 'other'; update one; }
+        update one;`,
+  ),
+  // Nothing that is read shows that the record saved is a copy of the one that was set.
+  ...start(
+    'WaiverJson',
+    `        Waiver__c one = [SELECT Id FROM Waiver__c WHERE Id = :recordId];
+        one.Waiver_Stage__c = 'Waived';
+        Waiver__c other = new Waiver__c(Id = recordId);
+        other.Step_Answer__c = JSON.serialize(one);
+        update other;`,
+  ),
   ...start(
     'WaiverMerge',
     `        Waiver__c one = new Waiver__c(Id = recordId);
@@ -477,6 +502,24 @@ describe('the save that a field goes with', () => {
     expect(saves('WaiverEither')).toEqual([
       'waiver__c update: Step_Answer__c=other, Waiver_Stage__c=Waived|note',
       'waiver__c update: Waiver_Stage__c=Waived|note',
+    ]);
+  });
+
+  it('is none on the other side of an `if`', () => {
+    expect(saves('WaiverSides')).toEqual([
+      'waiver__c update: Step_Answer__c=other',
+      'waiver__c update: Waiver_Stage__c=Waived',
+    ]);
+  });
+
+  it('is any of its object where nothing shows the one it goes with, and then only possible', () => {
+    expect(saves('WaiverJson')).toEqual(['waiver__c update: Step_Answer__c=serialize, Waiver_Stage__c=Waived?']);
+  });
+
+  it('creates what is new and updates what is stored, where one statement does both', () => {
+    expect(saves('WaiverStored')).toEqual([
+      'dispute__c create?: Dispute_Status__c=Lodged',
+      'waiver__c update?: Waiver_Stage__c=Waived',
     ]);
   });
 

@@ -90,8 +90,10 @@ describe('a job whose method stands in a base class', () => {
       },
       ({ apex }) => {
         for (const { member, of } of startsOf(apex))
-          for (const { fields } of reachFrom(apex, member, of).effects)
-            own.push([of, fields.flatMap(({ values }) => values)]);
+          own.push([
+            of,
+            reachFrom(apex, member, of).effects.flatMap(({ fields }) => fields.flatMap(({ values }) => values)),
+          ]);
       },
     );
     expect(own).toEqual([
