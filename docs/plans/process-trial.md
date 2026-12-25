@@ -795,9 +795,9 @@ three sets and your seven answers stay as they were. The added readers are small
 | Counts of the Apex set                 | 56 and 39 classes, 2 flows and 8 workflow files                     | 54 and 38 classes without the test classes, no flow in the folder that is read, and workflow rules on 3 objects                                                                                                  |
 
 These are choices of mine that you can strike, up to the day the trial starts: the five points on the pass, the rules on
-approval processes, on pages and on the main record where a start creates several objects, and the sentence in rule 6 of
-`CLAUDE.md`. The plan you approved named only the sentence in the deploy rule. Without the other one, rule 6 and record
-0244 would contradict each other.
+approval processes, on pages and on the main record where a start creates several objects, how "Live org" gets the app
+(points 2 and 6 of record 0245), and the sentence in rule 6 of `CLAUDE.md`. The plan you approved named only the
+sentence in the deploy rule. Without the other one, rule 6 and record 0244 would contradict each other.
 
 ## Sources
 
