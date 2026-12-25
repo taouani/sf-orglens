@@ -1,0 +1,338 @@
+/**
+ * The readers held against the types of the Metadata API, as the Salesforce library declares them: every element of
+ * them is read, left aside on purpose, or counted. A file with every element there is stands for all of them.
+ */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import { buildKey } from '../../../packages/engine/src/core/keys.ts';
+import { readXml, type XmlDocument } from '../../../packages/engine/src/extraction/xml.ts';
+import { elementsOf, entryType } from '../../../packages/engine/test/helpers/library-types.ts';
+import { readApproval } from '../src/facts/approvals.ts';
+import { criterion, flowTest } from '../src/facts/conditions.ts';
+import { LEFT_ASIDE, readFlowFile, RESOURCES_READ, STEPS_READ } from '../src/facts/flow-file.ts';
+import { Part } from '../src/facts/part.ts';
+import { literal } from '../src/facts/values.ts';
+import { readAction, readRule } from '../src/facts/workflows.ts';
+import type { StoredComponent } from '../src/snapshot.ts';
+import { xml, type Made } from './made.ts';
+
+const library = createRequire(import.meta.url).resolve('@salesforce/source-deploy-retrieve', {
+  paths: [new URL('../../../packages/engine', import.meta.url).pathname],
+});
+const declared = readFileSync(
+  createRequire(library).resolve('@salesforce/types/metadata').replace(/\.js$/, '.d.ts'),
+  'utf8',
+);
+/** The type of every value in a flow. */
+const VALUE = 'FlowElementReferenceOrValue';
+/** The texts a type of the library allows. */
+function allowed(type: string): string[] {
+  const [, texts = ''] = new RegExp(`^export type ${type} =([^;{]*);`, 'm').exec(declared) ?? [];
+  return [...texts.matchAll(/'([^']*)'/g)].map(([, text = '']) => text);
+}
+
+/**
+ * An element of a type with everything the library says it can hold, but for elements of its own type. A value is a text,
+ * since a file gives it in one form at a time.
+ */
+function everything(type: string, name: string, within: readonly string[] = []): Made {
+  if (type === 'boolean') return true;
+  if (type === 'number') return 1;
+  if (type === VALUE) return { stringValue: 'Any' };
+  const texts = allowed(type);
+  if (texts[0] !== undefined) return texts[0];
+  const held = elementsOf(type);
+  if (held.length === 0) return `Any_${name}`;
+  return Object.fromEntries(
+    held.flatMap((one): [string, Made][] =>
+      [...within, type].includes(entryType(one.type))
+        ? []
+        : [[one.name, everything(entryType(one.type), one.name, [...within, type])]],
+    ),
+  );
+}
+
+const documentOf = (text: string): XmlDocument => {
+  const { document, issue } = readXml(new TextEncoder().encode(text));
+  if (document === null) throw new Error(issue.message);
+  return document;
+};
+const whole = (type: string, more: Record<string, Made> = {}): XmlDocument =>
+  documentOf(xml(type, { ...(everything(type, type) as Record<string, Made>), ...more }));
+const each = (names: readonly { readonly what: string }[]): string[] =>
+  [...new Set(names.map(({ what }) => what))].sort();
+
+const component = (type: string, name: string): StoredComponent => ({
+  key: buildKey({ type, fullName: name }),
+  parent: null,
+  name,
+  path: 'made.xml',
+  attrs: {},
+});
+
+describe('a flow with every element of the library', () => {
+  const flow = readFlowFile(whole('Flow'), buildKey({ type: 'Flow', fullName: 'Made' }), 'Made');
+
+  it('has every element read, left aside or counted', () => {
+    expect(each(flow.notRead)).toMatchInlineSnapshot(`
+      [
+        "Flow.collectionFilterCriteria",
+        "Flow.dataLookups",
+        "Flow.exitRules",
+        "Flow.experiments",
+        "Flow.stages",
+        "Flow.start.activation",
+        "Flow.start.activationDef",
+        "Flow.start.activationTemplate",
+        "Flow.start.capabilityTypes",
+        "Flow.start.conditionLogic",
+        "Flow.start.conditions",
+        "Flow.start.contactPointDedupeWindowDays",
+        "Flow.start.dataGraph",
+        "Flow.start.dataTypeMappings",
+        "Flow.start.entryType",
+        "Flow.start.eventName",
+        "Flow.start.eventType",
+        "Flow.start.fanOutAction",
+        "Flow.start.form",
+        "Flow.start.individualObjectRelatedField",
+        "Flow.start.inputs",
+        "Flow.start.isAsync",
+        "Flow.start.isContactPointDedupeEnabled",
+        "Flow.start.listAction",
+        "Flow.start.objectContainer",
+        "Flow.start.platformDataType",
+        "Flow.start.prioritizedContactPointsList",
+        "Flow.start.publishSegment",
+        "Flow.start.reentryMode",
+        "Flow.start.relatedRecordObject",
+        "Flow.start.relatedRecordPrimaryField",
+        "Flow.start.relatedRecordReferenceField",
+        "Flow.start.segment",
+        "Flow.start.sendMsgToOneContactPtPerIndv",
+        "Flow.start.triggeringDataGraph",
+        "Flow.start.triggeringDataModelObjectPath",
+        "Flow.start.triggers",
+        "Flow.start.versionString",
+        "Flow.steps",
+        "Flow.transforms",
+        "apexPluginCalls.inputParameters",
+        "collectionProcessors.conditionLogic",
+        "collectionProcessors.conditions",
+        "collectionProcessors.formula",
+        "collectionProcessors.mapItems",
+        "collectionProcessors.outputSObjectType",
+        "decisions.attributes",
+        "decisions.rules.attributes",
+        "decisions.rules.conditions.aggregationField",
+        "decisions.rules.conditions.aggregationOperator",
+        "decisions.rules.conditions.conditionLogic",
+        "decisions.rules.conditions.conditionType",
+        "orchestratedStages.exitActionInputParameters",
+        "orchestratedStages.exitActionName",
+        "orchestratedStages.exitActionOutputParameters",
+        "orchestratedStages.exitActionType",
+        "orchestratedStages.exitConditionLogic",
+        "orchestratedStages.exitConditions",
+        "orchestratedStages.stageSteps.autoApprovalActionInputParameters",
+        "orchestratedStages.stageSteps.autoApprovalActionName",
+        "orchestratedStages.stageSteps.autoApprovalActionOutputParameters",
+        "orchestratedStages.stageSteps.autoApprovalActionType",
+        "orchestratedStages.stageSteps.entryActionInputParameters",
+        "orchestratedStages.stageSteps.entryActionName",
+        "orchestratedStages.stageSteps.entryActionOutputParameters",
+        "orchestratedStages.stageSteps.entryActionType",
+        "orchestratedStages.stageSteps.entryConditions.aggregationField",
+        "orchestratedStages.stageSteps.entryConditions.aggregationOperator",
+        "orchestratedStages.stageSteps.entryConditions.conditionLogic",
+        "orchestratedStages.stageSteps.entryConditions.conditionType",
+        "orchestratedStages.stageSteps.exitActionInputParameters",
+        "orchestratedStages.stageSteps.exitActionName",
+        "orchestratedStages.stageSteps.exitActionOutputParameters",
+        "orchestratedStages.stageSteps.exitActionType",
+        "orchestratedStages.stageSteps.exitConditionLogic",
+        "orchestratedStages.stageSteps.exitConditions",
+        "orchestratedStages.stageSteps.outputConfigParams",
+        "orchestratedStages.stageSteps.requiresMultiMemberApproval",
+        "recordCreates.operationMultMatchingRecords",
+        "recordCreates.operationOneMatchingRecord",
+        "recordCreates.operationZeroMatchingRecords",
+        "recordLookups.relatedRecords",
+        "screens.actions",
+        "screens.fields.attributes",
+        "screens.fields.validationRule",
+        "screens.fields.visibilityRule",
+        "screens.rules",
+        "screens.triggers",
+        "waits.waitEvents.automationEventName",
+        "waits.waitEvents.automationEventType",
+        "waits.waitEvents.conditions.aggregationField",
+        "waits.waitEvents.conditions.aggregationOperator",
+        "waits.waitEvents.conditions.conditionLogic",
+        "waits.waitEvents.conditions.conditionType",
+        "waits.waitEvents.filterLogic",
+        "waits.waitEvents.filters",
+        "waits.waitEvents.interactionType",
+        "waits.waitEvents.object",
+        "waits.waitEvents.recordTriggerType",
+      ]
+    `);
+  });
+
+  it('leaves nothing aside that the library does not know', () => {
+    const types: Readonly<Record<string, string>> = {
+      Flow: 'Flow',
+      element: 'FlowNode',
+      screens: 'FlowScreen',
+      fields: 'FlowScreenField',
+      waitEvents: 'FlowWaitEvent',
+    };
+    for (const [group, names] of Object.entries(LEFT_ASIDE)) {
+      const known = elementsOf(types[group] ?? '').map(({ name }) => name);
+      expect(
+        names.filter((name) => !known.includes(name)),
+        group,
+      ).toEqual([]);
+    }
+  });
+
+  it('has a reader for each kind of element and resource, or counts the kind as a whole', () => {
+    const parts = elementsOf('Flow').filter(({ type }) => type.startsWith('Flow') && type.endsWith('[]'));
+    const others = parts.map(({ name }) => name).filter((name) => !STEPS_READ.has(name) && !RESOURCES_READ.has(name));
+    expect(others).toMatchInlineSnapshot(`
+      [
+        "collectionFilterCriteria",
+        "customProperties",
+        "dataLookups",
+        "environments",
+        "exitRules",
+        "experiments",
+        "processMetadataValues",
+        "stages",
+        "steps",
+        "transforms",
+      ]
+    `);
+    const known = parts.map(({ name }) => name);
+    expect([...STEPS_READ, ...RESOURCES_READ].filter((name) => !known.includes(name))).toEqual([]);
+  });
+});
+
+it('has each form of a value in a flow read or counted', () => {
+  const forms = elementsOf(VALUE).map(({ name }) => name);
+  const read = forms.filter((form) => {
+    const document = documentOf(xml('Flow', { constants: { name: 'Made', value: { [form]: 'Any' } } }));
+    return readFlowFile(document, buildKey({ type: 'Flow', fullName: 'Made' }), 'Made').notRead.length === 0;
+  });
+  expect(read).toMatchInlineSnapshot(`
+    [
+      "booleanValue",
+      "dateTimeValue",
+      "dateValue",
+      "elementReference",
+      "formulaDataType",
+      "formulaExpression",
+      "numberValue",
+      "sobjectValue",
+      "stringValue",
+      "timeValue",
+    ]
+  `);
+});
+
+describe('the texts that the library allows', () => {
+  const [left, right] = [{ is: 'field', of: 'record', path: 'Name' } as const, literal('true')];
+
+  it('has each operator of a flow read or counted', () => {
+    const operators = [...new Set([...allowed('FlowComparisonOperator'), ...allowed('FlowRecordFilterOperator')])];
+    expect(operators.length).toBeGreaterThan(40);
+    expect(operators.filter((one) => flowTest(left, one, right, one) === null)).toMatchInlineSnapshot(`
+      [
+        "None",
+        "In",
+        "NotIn",
+        "IsAnniversaryOfToday",
+        "IsNotAnniversaryOfToday",
+        "IsToday",
+        "IsTomorrow",
+        "IsYesterday",
+        "IsThisMonth",
+        "IsNextMonth",
+        "IsLastMonth",
+        "ThisYear",
+        "NextYear",
+        "LastYear",
+        "IsOn",
+        "IsBefore",
+        "IsAfter",
+        "GreaterThanLastNumberOfDays",
+        "LastNumberOfDays",
+        "NextNumberOfDays",
+        "LastNumberOfMonths",
+        "NextNumberOfMonths",
+        "LastNumberOfYears",
+      ]
+    `);
+  });
+
+  it('has each operation of a criterion read or counted', () => {
+    const operations = allowed('FilterOperation');
+    expect(operations.length).toBeGreaterThan(10);
+    expect(operations.filter((one) => criterion(left, one, 'Any', null) === null)).toEqual(['within']);
+  });
+
+  it('has each trigger of a flow read or counted', () => {
+    const triggers = allowed('FlowTriggerType');
+    expect(triggers.length).toBeGreaterThan(20);
+    const counted = triggers.filter((triggerType) => {
+      const document = documentOf(xml('Flow', { start: { triggerType } }));
+      return readFlowFile(document, buildKey({ type: 'Flow', fullName: 'Made' }), 'Made').notRead.length > 0;
+    });
+    expect(triggers.filter((one) => !counted.includes(one))).toEqual([
+      'None',
+      'Scheduled',
+      'RecordBeforeSave',
+      'RecordBeforeDelete',
+      'RecordAfterSave',
+      'PlatformEvent',
+    ]);
+  });
+});
+
+describe('workflow rules and approval processes with every element of the library', () => {
+  const left = (document: XmlDocument, read: (part: Part) => unknown): string[] => {
+    const part = new Part(document, document.root);
+    read(part);
+    return each(part.rest());
+  };
+
+  it('has every element of a rule read', () => {
+    const rule = component('WorkflowRule', 'Waiver__c.Made');
+    expect(left(whole('WorkflowRule'), (part) => readRule(part, rule))).toEqual([]);
+    // No type of action, and no moment, is one that the reader does not know.
+    for (const triggerType of allowed('WorkflowTriggerTypes')) {
+      const counted = left(whole('WorkflowRule', { triggerType }), (part) => readRule(part, rule));
+      expect(counted).toEqual(
+        triggerType === 'OnRecursiveUpdate' ? ['WorkflowRule.triggerType:OnRecursiveUpdate'] : [],
+      );
+    }
+    for (const type of allowed('WorkflowActionType')) {
+      const actions = { name: 'Made', type };
+      expect(left(whole('WorkflowRule', { actions }), (part) => readRule(part, rule))).toEqual([]);
+    }
+  });
+
+  it('has every element of a field update read, and its field looked up in the analysis', () => {
+    const update = component('WorkflowFieldUpdate', 'Waiver__c.Made');
+    for (const operation of allowed('FieldUpdateOperation')) {
+      const document = whole('WorkflowFieldUpdate', { operation, formula: 'TEXT(Name)' });
+      expect(left(document, (part) => readAction(part, update, []))).toEqual(['WorkflowFieldUpdate.field']);
+    }
+  });
+
+  it('has every element of an approval process read', () => {
+    const process = component('ApprovalProcess', 'Waiver__c.Made');
+    expect(left(whole('ApprovalProcess'), (part) => readApproval(part, process))).toEqual([]);
+  });
+});
