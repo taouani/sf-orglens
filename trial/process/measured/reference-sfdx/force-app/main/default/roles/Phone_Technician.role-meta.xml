@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Role xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Answers the service line.</description>
+    <mayForecastManagerShare>false</mayForecastManagerShare>
+    <name>Phone Technician</name>
+    <parentRole>Service_Director</parentRole>
+</Role>
