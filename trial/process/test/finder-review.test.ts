@@ -1,0 +1,167 @@
+/**
+ * The finder from flows on projects made for a test: what a review of it found, each on the least project that shows it.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  WAIVER,
+  approval,
+  fieldUpdate,
+  flow,
+  input,
+  madeReport,
+  nameOf,
+  objectFiles,
+  screenFlow,
+  setTo,
+  step,
+  valuesOf,
+  xml,
+  type Made,
+} from './made.ts';
+
+type Parts = Readonly<Record<string, Made>>;
+
+/** A screen flow with these elements after its first screen. */
+const asking = (parts: Parts, next: string): string =>
+  screenFlow('Ask for a waiver', 'Say_More', { screens: step('Say_More', next), ...parts });
+
+describe('the main record of a start that creates several records', () => {
+  /** A flow that creates a record of each object in turn, each with these fields. */
+  const creates = (records: readonly (readonly [object: string, fields: Parts[]])[]): string =>
+    asking(
+      {
+        recordCreates: records.map(([object, fields], index) =>
+          step(`Create_${String(index)}`, records[index + 1] === undefined ? null : `Create_${String(index + 1)}`, {
+            object,
+            inputAssignments: [setTo('Name', 'A name'), ...fields],
+          }),
+        ),
+      },
+      'Create_0',
+    );
+  const mainOf = async (files: Record<string, string>, made: string): Promise<string | undefined> => {
+    const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: made });
+    return report.processes[0]?.mainRecord;
+  };
+  const look = objectFiles('Waiver_Look__c', {});
+  const line = objectFiles('Waiver_Line__c', {});
+
+  it('is the one whose id the others are given, whatever the field between them is', async () => {
+    // A lookup that no file defines: the line holds the id of the record created before it.
+    const withId = creates([
+      ['Waiver_Look__c', []],
+      ['Waiver_Line__c', [setTo('Waiver_Look__c', '@Create_0')]],
+    ]);
+    expect(await mainOf({ ...look, ...line }, withId)).toBe('Waiver_Look__c');
+    // Without the id, nothing says which is the detail, and the one created last decides.
+    const without = creates([
+      ['Waiver_Look__c', []],
+      ['Waiver_Line__c', []],
+    ]);
+    expect(await mainOf({ ...look, ...line }, without)).toBe('Waiver_Line__c');
+  });
+
+  it('is a standard object whose details hold its id', async () => {
+    const contact = creates([
+      ['Account', []],
+      ['Contact', [setTo('AccountId', '@Create_0')]],
+    ]);
+    expect(await mainOf({}, contact)).toBe('Account');
+  });
+
+  it('is never an activity where the start creates another record, also where it updates nothing', async () => {
+    const task = creates([
+      ['Case', []],
+      ['Task', []],
+    ]);
+    expect(await mainOf({}, task)).toBe('Case');
+  });
+
+  it('is the record that a variable holds, where its details are given the id in the variable', async () => {
+    const made = asking(
+      {
+        recordCreates: [
+          step('Create_Gift', 'Create_Parts', { inputReference: 'gift' }),
+          step('Create_Parts', null, {
+            object: 'Waiver_Line__c',
+            inputAssignments: setTo('Waiver_Look__c', '@gift.Id'),
+          }),
+        ],
+        variables: {
+          name: 'gift',
+          dataType: 'SObject',
+          objectType: 'Waiver_Look__c',
+          isCollection: false,
+          isInput: false,
+          isOutput: false,
+        },
+      },
+      'Create_Gift',
+    );
+    expect(await mainOf({ ...look, ...line }, made)).toBe('Waiver_Look__c');
+  });
+});
+
+describe('a start without a main record', () => {
+  it('is a screen flow that only deletes, or only sends a mail', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Goes')]: asking(
+        {
+          recordDeletes: step('Drop_It', null, {
+            object: 'Waiver__c',
+            filters: { field: 'Name', operator: 'EqualTo', value: { stringValue: 'A name' } },
+          }),
+        },
+        'Drop_It',
+      ),
+      [flow('Waiver_Told')]: asking(
+        {
+          actionCalls: step('Tell_It', null, {
+            actionName: 'emailSimple',
+            actionType: 'emailSimple',
+            inputParameters: input('emailBody', 'Hello'),
+          }),
+        },
+        'Tell_It',
+      ),
+    });
+    expect(report.processes).toEqual([]);
+    expect(report.withoutRecord?.map(nameOf)).toEqual(['waiver_goes', 'waiver_told']);
+  });
+});
+
+describe('a flow that creates a record and submits it itself', () => {
+  it('leaves the first stage no outcome, whatever the approval process asks for', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      'approvalProcesses/Waiver__c.Waiver_Desk.approvalProcess-meta.xml': approval('Waiver desk', null, {
+        approve: 'Uphold_It',
+        reject: 'Turn_It_Down',
+      }),
+      'workflows/Waiver__c.workflow-meta.xml': xml('Workflow', {
+        fieldUpdates: [
+          fieldUpdate('Uphold_It', 'Waiver_Stage__c', 'Upheld'),
+          fieldUpdate('Turn_It_Down', 'Waiver_Stage__c', 'Turned_Down'),
+        ],
+      }),
+      [flow('Ask_For_A_Waiver')]: asking(
+        {
+          recordCreates: step('Lodge_It', 'Submit_It', {
+            object: 'Waiver__c',
+            inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+          }),
+          actionCalls: step('Submit_It', null, {
+            actionName: 'submit',
+            actionType: 'submit',
+            inputParameters: input('objectId', '@Lodge_It'),
+          }),
+        },
+        'Lodge_It',
+      ),
+    });
+    const [process] = report.processes;
+    expect(report.processes).toHaveLength(1);
+    expect(process && valuesOf(process)).toEqual(['Turned_Down', 'Upheld']);
+  });
+});

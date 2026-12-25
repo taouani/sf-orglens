@@ -27,7 +27,10 @@ export interface Processes {
   readonly processes: readonly Process[];
   /** Scheduled automation that writes no state field. */
   readonly housekeeping: readonly Piece[];
-  /** Starts that are no process: nothing that is read of them creates, updates or submits a record, or tells anybody. */
+  /**
+   * Starts that are no process: nothing that is read of them creates, updates or submits a record. A screen flow that
+   * only sends a mail or only deletes is among them, and so is automation that does nothing at all.
+   */
   readonly withoutRecord: readonly Piece[];
 }
 
@@ -81,29 +84,62 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   const isDetailOf = (object: ComponentKey, master: ComponentKey): boolean =>
     objects.fieldsWithFiles().some((one) => one.object === object && one.isDetail && one.leadsTo.includes(master));
 
-  /** The object that decides, of those some acts write, in the order they write them. */
-  const deciding = (written: readonly ComponentKey[]): ComponentKey | null => {
+  /**
+   * The object that decides, of those some acts write, in the order they write them: one with a state field, one that
+   * is no detail of another, the last. `details` has the objects whose records were given the id of another record.
+   */
+  const deciding = (
+    written: readonly ComponentKey[],
+    details: ReadonlyMap<ComponentKey, ReadonlySet<ComponentKey>> = new Map(),
+  ): ComponentKey | null => {
     let left = [...new Set([...written].reverse())];
     const keep = (which: (object: ComponentKey) => boolean): void => {
       const some = left.filter(which);
       if (some.length > 0) left = some;
     };
     keep((object) => statesOf(object).length > 0);
-    keep((object) => !left.some((other) => other !== object && isDetailOf(object, other)));
+    keep(
+      (object) =>
+        !left.some(
+          (other) => other !== object && (isDetailOf(object, other) || details.get(object)?.has(other) === true),
+        ),
+    );
     return left[0] ?? null;
   };
   /** The object that some acts are about: one they create, or else one they update, or else one they submit. */
   const mainOf = (acts: readonly Act[]): ComponentKey | null => {
-    const writes = (event: 'create' | 'update'): ComponentKey[] =>
-      acts.flatMap(({ effect }) =>
-        effect?.object != null && effect.events.includes(event) && !isEvent(effect.object) ? [effect.object] : [],
-      );
-    const updated = writes('update');
+    const writing = (event: 'create' | 'update'): { readonly act: Act; readonly object: ComponentKey }[] =>
+      acts.flatMap((act) => {
+        const { effect } = act;
+        return effect?.object != null && effect.events.includes(event) && !isEvent(effect.object)
+          ? [{ act, object: effect.object }]
+          : [];
+      });
+    const updated = writing('update').map(({ object }) => object);
+    const creates = writing('create');
+    // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record.
+    const own = creates.filter(({ object }) => !goesWith(object));
     // A detail of a record that is there already is a part of that record, and no record of its own.
-    const created = writes('create').filter(
-      (one) => updated.length === 0 || (!goesWith(one) && !updated.some((other) => isDetailOf(one, other))),
+    const made = (own.length > 0 || updated.length > 0 ? own : creates).filter(
+      ({ object }) => !updated.some((other) => isDetailOf(object, other)),
     );
-    return deciding(created) ?? deciding(updated) ?? deciding(acts.flatMap(({ submit }) => submit?.object ?? []));
+    // A record that is given the id of another one the same start created is a detail of it, whatever the field is.
+    const details = new Map<ComponentKey, Set<ComponentKey>>();
+    for (const { act, object } of made) {
+      for (const other of made) {
+        if (other.object === object || other.act.piece !== act.piece || other.act.record === null) continue;
+        if (!act.idsOf.includes(other.act.record)) continue;
+        details.set(object, (details.get(object) ?? new Set()).add(other.object));
+      }
+    }
+    return (
+      deciding(
+        made.map(({ object }) => object),
+        details,
+      ) ??
+      deciding(updated) ??
+      deciding(acts.flatMap(({ submit }) => submit?.object ?? []))
+    );
   };
   const mainOfChain = (chain: Chain): ComponentKey | null => {
     const deepest = Math.max(0, ...chain.visits.map(({ depth }) => depth));
