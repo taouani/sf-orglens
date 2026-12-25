@@ -9,10 +9,12 @@ import type { ProcessReport } from '../src/report.ts';
 import {
   PATH,
   WAIVER,
+  approval,
   decide,
   filter,
   flow,
   flowOn,
+  input,
   keysOf,
   madeProject,
   madeReport,
@@ -217,6 +219,23 @@ describe('what a record without a state sets off', () => {
     }
   });
 
+  it('only tidies where it makes the parts of its own record', async () => {
+    const report = await madeReport({
+      ...SITE,
+      ...objectFiles('Waiver_Visit__c', {
+        Waiver_Site__c: { type: 'MasterDetail', referenceTo: 'Waiver_Site__c', relationshipName: 'Visits' },
+      }),
+      [flow('Waiver_Follow_Up')]: onSite('Plan_It', {
+        recordCreates: step('Plan_It', null, {
+          object: 'Waiver_Visit__c',
+          inputAssignments: setTo('Waiver_Site__c', '@$Record.Id'),
+        }),
+      }),
+    });
+    expect(report.processes).toEqual([]);
+    expect(report.housekeeping.map(nameOf)).toEqual(['waiver_follow_up']);
+  });
+
   it('only tidies where it keeps a log', async () => {
     const report = await madeReport({
       ...SITE,
@@ -375,6 +394,92 @@ describe('a screen flow about several records', () => {
     const named = await madeReport(files('Lodge waiver errands'));
     expect(named.processes.map(({ mainRecord }) => mainRecord)).toEqual(['Waiver_Errand__c']);
   });
+});
+
+describe('a screen flow that another one calls', () => {
+  /** A flow in which a user plans a visit, and one that lodges a waiver and goes on with it. */
+  const PLAN = screenFlow('Plan a visit', 'Visit_Details', {
+    screens: step('Visit_Details', 'Plan_It'),
+    recordCreates: step('Plan_It', null, { object: 'Waiver_Visit__c', inputAssignments: setTo('Name', 'A name') }),
+  });
+  const lodges = (label: string): string =>
+    screenFlow(label, 'Say_More', {
+      screens: step('Say_More', 'Create_It'),
+      recordCreates: step('Create_It', 'Go_On', { object: 'Waiver__c', inputAssignments: setTo('Name', 'A name') }),
+      subflows: step('Go_On', null, { flowName: 'Plan_A_Visit' }),
+    });
+  const FLOWS = { ...SITE, ...VISIT, ...WAIVER, [flow('Plan_A_Visit')]: PLAN };
+
+  it('is a process of its own where it is about a record of its own, and starts where the user comes from too', async () => {
+    const report = await madeReport({ ...FLOWS, [flow('Lodge_The_Waiver')]: lodges('Lodge the waiver') });
+    expect(report.processes.map((one) => [one.key, one.starts.map(nameOf), stepsOf(one)])).toEqual([
+      [
+        'Flow:lodge_the_waiver>CustomObject:waiver__c',
+        ['lodge_the_waiver'],
+        [
+          'screen lodge_the_waiver.say_more',
+          'create lodge_the_waiver.create_it',
+          'call lodge_the_waiver.go_on',
+          'screen plan_a_visit.visit_details',
+          'create plan_a_visit.plan_it',
+        ],
+      ],
+      [
+        'Flow:plan_a_visit>CustomObject:waiver_visit__c',
+        ['plan_a_visit', 'lodge_the_waiver'],
+        ['screen plan_a_visit.visit_details', 'create plan_a_visit.plan_it'],
+      ],
+    ]);
+  });
+
+  it('is a part of its callers where several call it, or where it works on a part of their record', async () => {
+    const several = await madeReport({
+      ...FLOWS,
+      [flow('Lodge_The_Waiver')]: lodges('Lodge the waiver'),
+      [flow('Ask_For_A_Waiver')]: lodges('Ask for a waiver'),
+    });
+    expect(keysOf(several)).toEqual([
+      'Flow:ask_for_a_waiver>CustomObject:waiver__c',
+      'Flow:lodge_the_waiver>CustomObject:waiver__c',
+    ]);
+    const part = await madeReport({
+      ...FLOWS,
+      ...objectFiles('Waiver_Visit__c', {
+        Waiver__c: { type: 'MasterDetail', referenceTo: 'Waiver__c', relationshipName: 'Visits' },
+      }),
+      [flow('Lodge_The_Waiver')]: lodges('Lodge the waiver'),
+    });
+    expect(keysOf(part)).toEqual(['Flow:lodge_the_waiver>CustomObject:waiver__c']);
+  });
+});
+
+it('an approval process of another record than the start is about is a process of its own', async () => {
+  const report = await madeReport({
+    ...objectFiles('Dispute__c', {}),
+    ...objectFiles('Waiver_Look__c', {}),
+    'approvalProcesses/Waiver_Look__c.Waiver_Desk.approvalProcess-meta.xml': approval('Waiver desk', null, {}),
+    [flow('Lodge_A_Dispute')]: screenFlow('Lodge a dispute', 'Say_More', {
+      screens: step('Say_More', 'Create_It'),
+      recordCreates: [
+        step('Create_It', 'Create_The_Look', { object: 'Dispute__c', inputAssignments: setTo('Name', 'A name') }),
+        step('Create_The_Look', 'Submit_It', {
+          object: 'Waiver_Look__c',
+          inputAssignments: setTo('Name', 'A name'),
+          assignRecordIdToReference: 'Look_Id',
+        }),
+      ],
+      actionCalls: step('Submit_It', null, {
+        actionName: 'submit',
+        actionType: 'submit',
+        inputParameters: input('objectId', '@Look_Id'),
+      }),
+      variables: { name: 'Look_Id', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+    }),
+  });
+  expect(report.processes.map(({ mainRecord, starts, tier }) => [mainRecord, starts.map(nameOf), tier])).toEqual([
+    ['Waiver_Look__c', ['waiver_look__c.waiver_desk'], 'probable'],
+    ['Dispute__c', ['lodge_a_dispute'], 'confirmed'],
+  ]);
 });
 
 it('automation with a state of its own is a process beside the start of a person about another record', async () => {

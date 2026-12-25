@@ -146,6 +146,9 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     [...stateFields.values()].filter(({ field }) => field.object === object);
   const isDetailOf = (object: ComponentKey, master: ComponentKey): boolean =>
     objects.fieldsWithFiles().some((one) => one.object === object && one.isDetail && one.leadsTo.includes(master));
+  /** Whether what happens to a record of an object is a part of a process about `main`, as far as the two are known. */
+  const isWithin = (object: ComponentKey | undefined, main: ComponentKey | null): boolean =>
+    object === undefined || main === null || main === object || goesWith(object) || isDetailOf(object, main);
 
   /**
    * The object that decides, of those some acts write, in the order they write them: one with a state field, one that
@@ -197,8 +200,9 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       });
     const updated = writing('update');
     const creates = writing('create');
-    // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record.
-    const own = creates.filter(({ object }) => !goesWith(object));
+    // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record. A
+    // log of what a program did does too.
+    const own = creates.filter(({ object }) => !goesWith(object) && !isLog(objects.nameOf(object)));
     // A detail of a record that is there already is a part of that record, and no record of its own.
     const made = (own.length > 0 || updated.length > 0 ? own : creates).filter(
       ({ object }) => !updated.some((other) => isDetailOf(object, other.object)),
@@ -275,6 +279,20 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return [...found.values()];
   });
 
+  // A screen flow that one other flow calls, and that is about a record of its own, is a process as well as a part of its
+  // caller. A person comes to it through the caller, so that is a start of it too. One that several flows call is a
+  // helper of them all.
+  const calledFlows = calledByOne(facts, pieces).flatMap((piece) => {
+    const callers = opened.filter((one) => one !== piece && one.runs.has(piece.key));
+    const chain = walker.from([piece]);
+    const main = mainOfChain(chain, piece);
+    const isPart = screens.some(
+      (one) => one.piece.runs.has(piece.key) && main !== null && (one.main === main || isDetailOf(main, one.main)),
+    );
+    if (main === null || callers.length === 0 || goesWith(main) || isPart || opened.includes(piece)) return [];
+    return [{ piece, callers, chain, main }];
+  });
+
   // A class that a caller outside the org can call, a page and a component are starts as a screen flow is, where what
   // they run writes a record.
   const inApex = startsInApex(facts, pieces);
@@ -302,11 +320,15 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return [{ piece, object: (isEvent(object) ? mainOf(piece.acts) : null) ?? object }];
   });
 
-  /** Whether an act leaves a record that somebody has to work on: no log, and nothing that only goes with another one. */
+  /**
+   * Whether an act leaves a record that somebody has to work on: no log, and nothing that only goes with another one or
+   * is a part of the record at hand, `own`.
+   */
   const makesWork = ({ effect }: Act, own: ComponentKey | null): boolean => {
     const object = effect?.object ?? null;
     if (object === null || effect?.save !== 'own' || !effect.events.includes('create')) return false;
-    if (object === own || isEvent(object) || isLog(objects.nameOf(object))) return false;
+    if (own !== null && (object === own || isDetailOf(object, own))) return false;
+    if (isEvent(object) || isLog(objects.nameOf(object))) return false;
     return !goesWith(object) || ACTIVITIES.has(nameIn(object));
   };
   /** Whether an act hands a record that is there already to another owner. */
@@ -355,11 +377,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   const groupsOf = (humans: readonly Human[]): { groups: Map<string, Group>; tidying: readonly Piece[] } => {
     const reached = new Set(humans.flatMap(({ chain }) => broughtAbout(chain)));
     const reachedAt = (object: ComponentKey): ReadonlySet<string> =>
-      new Set(
-        humans.flatMap(({ chain, main }) =>
-          main === null || main === object || goesWith(object) || isDetailOf(object, main) ? broughtAbout(chain) : [],
-        ),
-      );
+      new Set(humans.flatMap(({ chain, main }) => (isWithin(object, main) ? broughtAbout(chain) : [])));
     const groups = new Map<string, Group>();
     const tidy: Piece[] = [];
     for (const { piece, object: own } of automation) {
@@ -422,10 +440,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     .concat(inApex.map(({ piece }) => piece))
     .flatMap(({ acts }) => acts.flatMap(({ submit }) => (submit?.object === null ? [submit.process] : [])));
   /**
-   * How sure it is that an approval process starts with the button. Code that submits records of an object that nobody
-   * knows can be what submits to it, and then no user does.
+   * How sure it is that an approval process starts with the button. Something that leads to it can be what submits to it,
+   * and so can code that submits records of an object that nobody knows. Then no user does.
    */
   const tierOfButton = ({ key }: Piece): ConfidenceTier => {
+    if (comeTo.has(key)) return 'probable';
     const name = foldName(facts.approvals.get(key)?.name ?? '');
     return submitted.some((one) => one === null || foldName(one) === name) ? 'probable' : 'confirmed';
   };
@@ -434,17 +453,27 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   // groups, which can leave another one unreached, so this goes on until nothing changes.
   const approvals = [...facts.approvals.keys()].sort().flatMap((key) => pieces.of(key) ?? []);
   const buttons = new Map<ComponentKey, { readonly piece: Piece; readonly chain: Chain }>();
+  /** The approval processes that something leads to, whatever it is about. */
+  const comeTo = new Set<ComponentKey>();
   let groups: Map<string, Group>;
   let tidying: readonly Piece[];
   for (;;) {
     const humans: Human[] = [
       ...screens,
+      ...calledFlows,
       ...open,
       ...[...buttons.values()].map(({ piece, chain }) => ({ chain, main: piece.object })),
     ];
     ({ groups, tidying } = groupsOf(humans));
-    const all = [...humans.map(({ chain }) => chain), ...[...groups.values()].flatMap(({ chain }) => chain ?? [])];
-    const reached = new Set(all.flatMap((chain) => brings(chain)));
+    const automatic = [...groups.values()].flatMap(({ chain, object }) =>
+      chain === null ? [] : [{ chain, main: object }],
+    );
+    const all = [...humans, ...automatic];
+    // One that a process about another record comes to is a step there, and still what somebody decides about its own.
+    const reached = new Set(
+      all.flatMap(({ chain, main }) => brings(chain).filter((key) => isWithin(facts.approvals.get(key)?.object, main))),
+    );
+    for (const key of all.flatMap(({ chain }) => brings(chain))) comeTo.add(key);
     const left = approvals.filter(({ key }) => !reached.has(key) && !buttons.has(key));
     if (left.length === 0) break;
     const chains = new Map(left.map((piece) => [piece.key, walker.from([piece], tierOfButton(piece))]));
@@ -463,6 +492,15 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
 
   const found: Process[] = [
     ...screens.map(({ piece, chain, main }) => processOf(piece, 'screen-flow', chain, main)),
+    ...calledFlows.map(({ piece, callers, chain, main }): Process => ({
+      key: `${piece.key}>${main}`,
+      chain,
+      starts: [piece, ...callers].map((one) => ({ kind: 'screen-flow', piece: one })),
+      later: [],
+      mainRecord: main,
+      field: null,
+      tier: 'confirmed',
+    })),
     ...open.map(({ piece, chain, main, kind }) => processOf(piece, kind, chain, main)),
     ...[...buttons.values()].map(({ piece, chain }) =>
       processOf(piece, 'button', chain, piece.object ?? mainOfChain(chain, piece), tierOfButton(piece)),
@@ -511,7 +549,9 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const own = made.filter(({ effect }) => effect?.object != null && !goesWith(effect.object));
     const others = piece.acts.filter((act) => act.submit !== null || movesOn(act) || handsOn(act));
     const main = own.length > 0 ? mainOf(own) : mainOf(others);
-    return main ?? (made.length === 0 ? null : (goesThrough(piece) ?? mainOf(made)));
+    if (main === null) return made.length === 0 ? null : (goesThrough(piece) ?? mainOf(made));
+    // The parts that a schedule adds to a record are of that record.
+    return piece.object !== null && isDetailOf(main, piece.object) ? piece.object : main;
   }
   /**
    * The object whose records a schedule goes through: that of its start, of its first lookup, or the one of which its
@@ -772,6 +812,19 @@ function startsInApex({ apex }: ProjectFacts, pieces: Pieces): StartInApex[] {
   }));
   const nameOf = ({ piece, kind }: StartInApex): string => `${piece.key} ${kind}`;
   return [...classes, ...opened].sort((one, other) => (nameOf(one) < nameOf(other) ? -1 : 1));
+}
+
+/** The flows with screens that exactly one other flow calls, in the order of their keys. */
+function calledByOne({ flows }: ProjectFacts, pieces: Pieces): Piece[] {
+  const callers = new Map<ComponentKey, Set<ComponentKey>>();
+  for (const flow of flows.values()) {
+    if (pieces.of(flow.key) === null) continue;
+    for (const to of pieces.callsOf(flow))
+      if (to !== flow.key) callers.set(to, (callers.get(to) ?? new Set()).add(flow.key));
+  }
+  return [...callers]
+    .sort(([one], [other]) => (one < other ? -1 : 1))
+    .flatMap(([key, by]) => (by.size === 1 && flows.get(key)?.onScreen === true ? (pieces.of(key) ?? []) : []));
 }
 
 /**
