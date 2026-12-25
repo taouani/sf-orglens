@@ -26,6 +26,7 @@ import {
   ASKED,
   ASSESSED,
   LODGED,
+  ON_CREATE,
   STAGE,
   apartOf,
   board,
@@ -154,6 +155,25 @@ describe('a start', () => {
     expect(await reopened([onStage('Withdrawn')])).toEqual(alone);
   });
 
+  it('is no job that sets the first automation off, but for a person who does', async () => {
+    const answers = setTo('Step_Answer__c', 'For');
+    const files = {
+      ...LODGED,
+      [flow('Waiver_Is_Answered')]: writing([setTo('Waiver_Stage__c', 'Upheld')], {
+        filterLogic: 'and',
+        filters: filter('Step_Answer__c', 'For'),
+      }),
+    };
+    const itself = 'record-change waiver_is_answered';
+    expect(startsOf(await lifecycleOf({ ...files, [flow('Waiver_Nightly_Look')]: nightly(answers, {}) }))).toEqual([
+      itself,
+    ]);
+    expect(startsOf(await lifecycleOf({ ...files, [flow('Answer_The_Waiver')]: pressing(answers) }))).toEqual([
+      'screen-flow answer_the_waiver',
+      itself,
+    ]);
+  });
+
   it('is with only a path no automation that asks for a state no new record has', async () => {
     const survey = (stage: string): string =>
       writing([setTo('Step_Answer__c', 'Asked')], { filterLogic: 'and', filters: onStage(stage) });
@@ -261,6 +281,39 @@ describe('a state field with no move that says it all', () => {
     // What waits for the state every waiver has at first waits for nothing.
     const first = await lifecyclesOf({ ...LODGED, [flow('Waiver_Is_Looked_At')]: looksAt('Lodged') });
     expect(apartOf(first)).toEqual(['waiver__c.waiver_stage__c no-automation']);
+    // Where a user chooses the state of a new waiver, that can be the one the flow waits for.
+    const chosen = { [flow('Ask_For_A_Waiver')]: creating([setTo('Waiver_Stage__c', '@Say_More.Stage')]) };
+    expect(
+      apartOf(await lifecyclesOf({ ...LODGED, ...chosen, [flow('Waiver_Is_Looked_At')]: looksAt('Upheld') })),
+    ).toEqual(['waiver__c.waiver_stage__c kind']);
+    // What only a new waiver sets off asks how it begins.
+    const begins = writing([setTo('Step_Answer__c', 'Looked at')], {
+      ...ON_CREATE,
+      filterLogic: 'and',
+      filters: onStage('Upheld'),
+    });
+    expect(apartOf(await lifecyclesOf({ ...LODGED, [flow('Waiver_Is_Looked_At')]: begins }))).toEqual([
+      'waiver__c.waiver_stage__c no-automation',
+    ]);
+  });
+
+  it('is no lifecycle beside a field of the same object that does move', async () => {
+    const files = {
+      ...LODGED,
+      ...objectFiles(
+        'Waiver__c',
+        { Waiver_Kind__c: { ...picklist(['Goodwill', 'Hardship'], true), trackHistory: true } },
+        { enableHistory: true },
+      ),
+      [flow('Waiver_Is_Looked_At')]: writing([setTo('Step_Answer__c', 'Looked at')], {
+        filterLogic: 'and',
+        filters: filter('Waiver_Kind__c', 'Hardship'),
+      }),
+    };
+    const report = await lifecyclesOf({ ...files, ...ASSESSED });
+    expect([keysOf(report), apartOf(report)]).toEqual([[STAGE], ['waiver__c.waiver_kind__c no-automation']]);
+    // Where nothing moves the stage, the kind is all there is to say how far a waiver has come.
+    expect(keysOf(await lifecyclesOf(files))).toEqual(['CustomField:waiver__c.waiver_kind__c']);
   });
 
   it('is listed where a checkbox says when it moves', async () => {
@@ -353,6 +406,15 @@ describe('an end', () => {
     expect([sureEndsOf(sure), sure.outcomesInDoubt]).toEqual([['Upheld confirmed'], undefined]);
   });
 
+  it('is no state that automation waits for where a move may lead on from it', async () => {
+    const one = await lifecycleOf({
+      ...LODGED,
+      ...pressed([['Answer_The_Waiver', 'Upheld']]),
+      [flow('Waiver_Is_Looked_At')]: looksAt('Under_Assessment'),
+    });
+    expect(endsOf(one)).toEqual(['Waiver_Stage__c=Upheld']);
+  });
+
   const value = (fullName: string, closed: boolean): Parts => ({ fullName, closed, default: false, label: fullName });
   const values = {
     ...objectFiles('Case', { Status: { type: 'Picklist', trackHistory: true } }),
@@ -420,6 +482,21 @@ describe('an end', () => {
     );
     const one = await lifecycleOf({ ...casePath, [flow('Waiver_Survey')]: surveyed });
     expect(sureEndsOf(one)).toEqual(['Dismissed probable']);
+    // The values of a business process are some of them, and it does not say which ones close a case.
+    const some = {
+      'objects/Case/businessProcesses/Waiver_Work.businessProcess-meta.xml': xml('BusinessProcess', {
+        fullName: 'Waiver_Work',
+        isActive: true,
+        values: ['New', 'On_Hold', 'Settled'].map((fullName) => ({ fullName, default: fullName === 'New' })),
+      }),
+      'objects/Case/recordTypes/Goodwill.recordType-meta.xml': xml('RecordType', {
+        fullName: 'Goodwill',
+        active: true,
+        businessProcess: 'Waiver_Work',
+        label: 'Goodwill',
+      }),
+    };
+    expect((await lifecycleOf({ ...casePath, ...some })).outcomes).toEqual([]);
     expect(sureEndsOf(await lifecycleOf({ ...casePath, ...values }))).toEqual([
       'Settled probable',
       'Dismissed probable',
@@ -454,11 +531,6 @@ describe('the variants', () => {
       ...LODGED,
       [flow('Waiver_Is_Answered')]: ofKind('Goodwill', 'Upheld'),
       [flow('Courtesy_Is_Answered')]: ofKind('Courtesy', 'Waived'),
-      // What only comes after a move, and moves nothing itself, says nothing of the lifecycle.
-      [flow('Waiver_Is_Looked_At')]: writing([setTo('Step_Answer__c', 'None')], {
-        filterLogic: 'and',
-        filters: [onStage('Upheld'), filter('Waiver_Kind__c', 'Hardship')],
-      }),
     });
     expect(one.variants.map(({ selects }) => selects)).toEqual([
       { Waiver_Kind__c: 'Courtesy' },

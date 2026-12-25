@@ -119,10 +119,7 @@ function listedLifecycle(
     }),
   ];
   const inDoubt = endings.filter(({ isSure }) => !isSure).length;
-  // What a chain only passes on its way to the record has decisions about something else.
-  const own = new Set([...births, ...moves.map(({ deed }) => deed)].map(({ piece }) => piece.key));
-  const ofLife = { ...chain, visits: chain.visits.filter(({ piece }) => own.has(piece.key)) };
-  const { variants, rowsOf } = variantsOf({ ...process, chain: ofLife }, facts);
+  const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf, false);
   const startsInApex = process.starts.some(
     ({ kind, piece }) => kind === 'page' || kind === 'component' || piece.acts.some(({ shared }) => shared > 0),

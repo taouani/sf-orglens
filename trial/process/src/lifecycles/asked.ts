@@ -74,8 +74,12 @@ export function askedValues(facts: ProjectFacts): ReadonlyMap<ComponentKey, read
         read(null, step.lookup.filters, step.place, new Map([['', step.lookup.object], ...rows]));
     }
   }
-  for (const { object, before, events, place } of facts.effects) {
+  const ofNew = new Set<string>(
+    facts.listeners.flatMap(({ component, events }) => (hearsUpdates(events) ? [] : [component])),
+  );
+  for (const { from, object, before, events, ofTrigger, place } of facts.effects) {
     if (object === null || events.includes('create')) continue;
+    if (ofTrigger && ofNew.has(from.split('#')[0] ?? from)) continue;
     for (const [path, values] of before)
       for (const value of values) if (value !== null) add(object, path, value, place);
   }
