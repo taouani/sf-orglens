@@ -166,6 +166,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return { is: 'other', name: `${objects.nameOf(object)}.${value.path}` };
   };
 
+  /**
+   * The field of the main record that the flow of an act writes a value to as well: a kind that a caller hands over, and
+   * that both selects the row and stands in the new record. The rows are then selected by that field.
+   */
+  const writtenAs = (value: Value, { piece }: Held): Source | null => {
+    const name = JSON.stringify(value);
+    for (const { effect } of piece.acts) {
+      if (effect?.object !== mainRecord) continue;
+      const field = effect.fields.find(({ values }) => values.length === 1 && JSON.stringify(values[0]) === name);
+      if (field !== undefined) return { is: 'main', path: field.path };
+    }
+    return null;
+  };
+
   /** The rows a lookup finds, each with the values that lead to it. */
   const tableOf = (lookup: Held, within: readonly Act[] = []): Table | null => {
     const { act } = lookup;
@@ -179,7 +193,10 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     let choices: Choice[] = rows.map((row) => ({ row, selects: new Map<string, string>(), places: [row.place] }));
     for (const test of act.tests) {
       const { field } = test;
-      const sources = test.values.map((value) => sourceOf(value, lookup));
+      const sources = test.values.map((value) => {
+        const source = sourceOf(value, lookup);
+        return source === null || source.is === 'other' ? (writtenAs(value, lookup) ?? source) : source;
+      });
       // One value that the flow writes out is the same for every record. What a user chooses is not.
       const [only, more] = test.values;
       if (only?.asked === undefined && more === undefined && (only?.is === 'literal' || only?.is === 'empty')) continue;
@@ -194,7 +211,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         choices = choices.flatMap((one) => {
           const cell = exports.value(one.row, field);
           return other.choices
-            .filter(({ row }) => cell != null && exports.value(row, behind.path) === cell)
+            .filter(({ row }) => cell != null && isSameId(exports.value(row, behind.path), cell))
             .map((from) => ({
               row: one.row,
               selects: new Map([...one.selects, ...from.selects]),
@@ -482,6 +499,13 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
 
 const keyOfSelects = (selects: ReadonlyMap<string, string>): string =>
   [...selects].map(([field, value]) => `${foldName(field)}=${foldName(value)}`).join(';');
+
+/** Whether two cells hold the same id. One export can hold the 15 characters that another one holds with 3 more. */
+function isSameId(one: string | null | undefined, other: string): boolean {
+  if (one == null) return false;
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+  return one === other || (/^[a-z0-9]{15}$/i.test(short) && /^[a-z0-9]{18}$/i.test(long) && long.startsWith(short));
+}
 
 /** Whether a condition is one test, or several of which one has to hold. */
 const isPlain = (condition: Condition): boolean =>

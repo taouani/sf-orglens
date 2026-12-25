@@ -289,13 +289,11 @@ describe('variants from the rows of configuration objects', () => {
       rowsOf('Waiver_Step__c', STEPS),
     ]);
     const { variants, evidence, links } = startingAt(report, 'Ask_For_A_Waiver');
+    // The flow keeps the kind on the waiver, and the band nowhere.
     expect(shown(variants)).toEqual([
-      [{ 'Waiver_Rule__c.Waiver_Kind__c': 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': '' }, ['Waiver_Desk']],
-      [{ 'Waiver_Rule__c.Waiver_Kind__c': 'Hardship', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Dispute_Desk']],
-      [
-        { 'Waiver_Rule__c.Waiver_Kind__c': 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' },
-        ['Waiver_Desk', 'Dispute_Desk'],
-      ],
+      [{ Waiver_Kind__c: 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': '' }, ['Waiver_Desk']],
+      [{ Waiver_Kind__c: 'Hardship', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Dispute_Desk']],
+      [{ Waiver_Kind__c: 'Goodwill', 'Waiver_Rule__c.Amount_Band__c': 'Under_100' }, ['Waiver_Desk', 'Dispute_Desk']],
     ]);
     expect(new Set(variants.map(({ from }) => from))).toEqual(new Set(['rows of Waiver_Step__c']));
     expect(evidence.map(({ path }) => path)).toEqual(
@@ -419,6 +417,22 @@ describe('variants from the rows of configuration objects', () => {
       [{ Waiver_Kind__c: 'Hardship' }, ['Dispute_Desk']],
       [{ Waiver_Kind__c: 'Goodwill' }, ['Waiver_Desk', 'Dispute_Desk']],
     ]);
+  });
+
+  it('are put together by an id that one export holds with 15 characters and another one with 18', async () => {
+    const long = (line: string): string => line.replace(/\bR(\d)\b/, 'a0000000000000$1AAQ');
+    const short = (line: string): string => line.replace(/\bR(\d)\b/, 'a0000000000000$1');
+    const pathsOf = async (rules: readonly string[], steps: readonly string[]): Promise<string[][]> => {
+      const rows = [rowsOf('Waiver_Rule__c', rules), rowsOf('Waiver_Step__c', steps)];
+      const { variants } = startingAt(await madeReport(goesThrough, rows), 'Ask_For_A_Waiver');
+      return variants.map(({ path }) => [...path]);
+    };
+    const whole = [['Dispute_Desk'], ['Waiver_Desk', 'Dispute_Desk']];
+    expect(await pathsOf(PLAIN.map(long), STEPS.map(short))).toEqual(whole);
+    expect(await pathsOf(PLAIN.map(short), STEPS.map(long))).toEqual(whole);
+    // The case of the letters tells two ids apart.
+    const other = STEPS.map((line) => short(line).replace('a000', 'A000'));
+    expect(await pathsOf(PLAIN.map(long), other)).not.toEqual(whole);
   });
 
   it('name no user, and are left out where no file has the rows', async () => {
