@@ -31,7 +31,7 @@ export interface ApexStart {
 }
 
 /** A platform event that the code publishes, with the triggers it sets off. The flows are found by `linksFrom`. */
-export interface Published {
+interface Published {
   readonly object: ComponentKey;
   readonly place: Place;
   readonly later: boolean;

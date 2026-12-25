@@ -18,7 +18,7 @@ import { Part } from './part.ts';
 import type { Grants } from './people.ts';
 
 /** A method of Apex that a page or a component runs. */
-export interface ScreenMethod {
+interface ScreenMethod {
   readonly method: ComponentKey;
   /** The page or the component that names it, which can be one that the start holds. */
   readonly from: ComponentKey;
@@ -31,7 +31,7 @@ export interface ScreenMethod {
 }
 
 /** A write of records that passes no Apex the snapshot shows. */
-export interface DirectWrite {
+interface DirectWrite {
   /**
    * `standard-controller`: `{!save}`, `{!quicksave}` or `{!delete}` of a page with a standard controller, which is read.
    * The others are counted and not read: `record-form` is a form of Salesforce in the markup, `ui-api` the user
