@@ -1,7 +1,8 @@
 /**
  * The process report (`process-report/0-trial`): its types, and the reader that checks one. Both finders write it, and
  * the scorer reads nothing else of a run. The section "The process report" of docs/plans/process-trial.md has the
- * format. Three parts are added to it here and may be left out, `labels`, `coverage` and `links`: the README says why.
+ * format. What is added to it here may be left out, such as `labels`, `coverage` and `links`: the README lists each part
+ * and says why.
  */
 import { foldName } from '../../../packages/engine/src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../packages/engine/src/core/references.ts';
@@ -17,7 +18,7 @@ export type StartKind = (typeof START_KINDS)[number];
 
 const STEP_KINDS = ['screen', 'create', 'update', 'delete', 'submit', 'approve', 'send', 'call'] as const;
 
-const UNKNOWN_KINDS = [
+export const UNKNOWN_KINDS = [
   'apex-condition-not-read',
   'apex-value-no-literal',
   'page-script-not-read',
@@ -36,6 +37,21 @@ const LINK_KINDS = [
   'configuration-rows',
   'other',
 ] as const;
+
+/**
+ * Why a picklist with the signs of a state field is no process of its own for the finder from lifecycles: nothing that
+ * is read moves it, its values say what kind a record is, its object only goes with other records, its moves belong to
+ * another state field or to the record it is a detail of, or only programs keep the record, as a log.
+ */
+const WHY_LEFT_APART = [
+  'no-automation',
+  'kind',
+  'goes-with-a-record',
+  'moves-with-another-field',
+  'part-of-its-master',
+  'kept-by-programs',
+] as const;
+export type WhyLeftApart = (typeof WHY_LEFT_APART)[number];
 
 /** The places of the list `evidence` that something rests on, by their number in it. */
 type At = readonly number[];
@@ -90,6 +106,7 @@ export interface Variant {
 
 interface Place {
   readonly component: string;
+  /** Empty where the facts do not say which file it is, as for a class of which nothing that was read has a place. */
   readonly path: string;
   readonly line: number;
 }
@@ -100,8 +117,15 @@ export interface ListedProcess {
   readonly mainRecord: string;
   readonly starts: readonly Start[];
   readonly steps: readonly Step[];
+  /** How many steps of its chain are not in `steps`, since the chain is too long to be listed as a whole. */
+  readonly stepsLeftOut?: number;
   readonly branches: readonly Branch[];
   readonly outcomes: readonly Outcome[];
+  /**
+   * How many of the outcomes something may lead on from, since a move does not say which state it leaves. Only the finder
+   * from lifecycles writes it.
+   */
+  readonly outcomesInDoubt?: number;
   readonly variants: readonly Variant[];
   readonly tier: ConfidenceTier;
   readonly evidence: readonly Place[];
@@ -133,6 +157,14 @@ export interface ProcessReport {
   readonly apex: boolean;
   readonly processes: readonly ListedProcess[];
   readonly housekeeping: readonly Place[];
+  /** Starts that are no process, since nothing that is read of them says which record they are about. */
+  readonly withoutRecord?: readonly Place[];
+  /** Flows that could run and that nothing in the snapshot starts, as far as the finder follows it. */
+  readonly notStarted?: readonly Place[];
+  /** The state fields that give no process, with the reason. Only the finder from lifecycles writes it. */
+  readonly leftApart?: readonly (Place & { readonly why: WhyLeftApart })[];
+  /** What was not read and belongs to no listed process, by kind and count. Listed, never dropped. */
+  readonly unknowns?: ListedProcess['unknowns'];
   /** The labels of the components, objects, fields and values the report names, by `labelKey`. */
   readonly labels?: Readonly<Record<string, string>>;
   readonly coverage?: Coverage;
@@ -158,7 +190,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       'evidence',
       'unknowns',
     ],
-    ['links'],
+    ['links', 'stepsLeftOut', 'outcomesInDoubt'],
   );
   const evidence = file.list(entry['evidence'], [...path, 'evidence'], (one, place) => readPlace(file, one, place));
   const at = (value: unknown, place: readonly (string | number)[]): number[] =>
@@ -170,7 +202,8 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
   const tier = (value: unknown, place: readonly (string | number)[]): ConfidenceTier =>
     file.oneOf(value, [...place, 'tier'], CONFIDENCE_TIERS);
   const valueOrNull = (value: unknown, place: readonly (string | number)[]): string | null =>
-    value === null ? null : file.text(value, place);
+    // An empty text empties the field.
+    value === null || value === '' ? value : file.text(value, place);
   const variantKeys = new Set<string>();
   return {
     key: file.text(entry['key'], [...path, 'key']),
@@ -241,6 +274,9 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
         at: at(step['at'], place),
       };
     }),
+    ...(entry['stepsLeftOut'] === undefined
+      ? {}
+      : { stepsLeftOut: file.count(entry['stepsLeftOut'], [...path, 'stepsLeftOut']) }),
     branches: file.list(entry['branches'], [...path, 'branches'], (one, place): Branch => {
       const branch = file.fields(one, place, ['key', 'when', 'at']);
       return {
@@ -260,6 +296,9 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
         at: at(outcome['at'], place),
       };
     }),
+    ...(entry['outcomesInDoubt'] === undefined
+      ? {}
+      : { outcomesInDoubt: file.count(entry['outcomesInDoubt'], [...path, 'outcomesInDoubt']) }),
     variants: file.list(entry['variants'], [...path, 'variants'], (one, place): Variant => {
       const variant = file.fields(one, place, ['key', 'selects', 'path', 'from', 'at']);
       const key = file.text(variant['key'], [...place, 'key']);
@@ -287,21 +326,28 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
             };
           }),
         }),
-    unknowns: file.list(entry['unknowns'], [...path, 'unknowns'], (one, place) => {
-      const unknown = file.fields(one, place, ['kind', 'count']);
-      return {
-        kind: file.oneOf(unknown['kind'], [...place, 'kind'], UNKNOWN_KINDS),
-        count: file.count(unknown['count'], [...place, 'count']),
-      };
-    }),
+    unknowns: readUnknowns(file, entry['unknowns'], [...path, 'unknowns']),
   };
 }
 
+function readUnknowns(file: Checked, list: unknown, path: At0): ListedProcess['unknowns'] {
+  return file.list(list, path, (one, place) => {
+    const unknown = file.fields(one, place, ['kind', 'count']);
+    return {
+      kind: file.oneOf(unknown['kind'], [...place, 'kind'], UNKNOWN_KINDS),
+      count: file.count(unknown['count'], [...place, 'count']),
+    };
+  });
+}
+
 function readPlace(file: Checked, item: unknown, path: readonly (string | number)[]): Place {
-  const place = file.fields(item, path, ['component', 'path', 'line']);
+  return placeOf(file, file.fields(item, path, ['component', 'path', 'line']), path);
+}
+
+function placeOf(file: Checked, place: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): Place {
   return {
     component: file.text(place['component'], [...path, 'component']),
-    path: file.text(place['path'], [...path, 'path']),
+    path: place['path'] === '' ? '' : file.text(place['path'], [...path, 'path']),
     line: file.count(place['line'], [...path, 'line']),
   };
 }
@@ -312,7 +358,7 @@ export function readReport(name: string, text: string): ProcessReport {
     file.value,
     [],
     ['schema', 'finder', 'apex', 'processes', 'housekeeping'],
-    ['labels', 'coverage'],
+    ['labels', 'coverage', 'withoutRecord', 'notStarted', 'leftApart', 'unknowns'],
   );
   const covered = (value: unknown, path: At0): Covered => {
     const one = file.fields(value, path, ['listed', 'of']);
@@ -330,6 +376,23 @@ export function readReport(name: string, text: string): ProcessReport {
       return process;
     }),
     housekeeping: file.list(root['housekeeping'], ['housekeeping'], (one, path) => readPlace(file, one, path)),
+    ...(root['withoutRecord'] === undefined
+      ? {}
+      : {
+          withoutRecord: file.list(root['withoutRecord'], ['withoutRecord'], (one, path) => readPlace(file, one, path)),
+        }),
+    ...(root['notStarted'] === undefined
+      ? {}
+      : { notStarted: file.list(root['notStarted'], ['notStarted'], (one, path) => readPlace(file, one, path)) }),
+    ...(root['leftApart'] === undefined
+      ? {}
+      : {
+          leftApart: file.list(root['leftApart'], ['leftApart'], (one, path) => {
+            const place = file.fields(one, path, ['component', 'path', 'line', 'why']);
+            return { ...placeOf(file, place, path), why: file.oneOf(place['why'], [...path, 'why'], WHY_LEFT_APART) };
+          }),
+        }),
+    ...(root['unknowns'] === undefined ? {} : { unknowns: readUnknowns(file, root['unknowns'], ['unknowns']) }),
     ...(root['labels'] === undefined ? {} : { labels: Object.fromEntries(file.texts(root['labels'], ['labels'])) }),
     ...(root['coverage'] === undefined
       ? {}

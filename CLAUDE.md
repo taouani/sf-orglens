@@ -146,8 +146,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
 - `trial/process` is the trial of process discovery (decision record 0244): code that lists the business processes of a
   stored snapshot with no language model, held against answer keys. It opens a workspace read-only, imports the modules
   of the engine by path, is not part of the engine and is not shipped. Its tests run with the others. Its ground is
-  built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. Its finders are
-  not built yet.
+  built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. So are the
+  facts it reads from the files of a snapshot, also of Apex, pages and components (`src/facts`), the finder from flows
+  (`src/finder`) and the finder from lifecycles (`src/lifecycles`). What they are measured on stays on a branch of its own
+  until the last measured run.
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.

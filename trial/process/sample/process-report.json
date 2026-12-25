@@ -1,0 +1,679 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "flows",
+  "apex": true,
+  "processes": [
+    {
+      "key": "ApexPage:lodge_a_dispute>CustomObject:dispute__c",
+      "name": "Lodge a dispute",
+      "mainRecord": "Dispute__c",
+      "starts": [
+        {
+          "kind": "page",
+          "component": "ApexPage:lodge_a_dispute",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "ApexClass:lodgeadisputecontroller#method:lodge()",
+          "kind": "create",
+          "writes": [
+            {
+              "field": "Dispute__c.Dispute_Status__c",
+              "value": "Lodged"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "ApprovalProcess:dispute__c.dispute_desk",
+          "kind": "submit",
+          "label": "Dispute Desk",
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:dispute__c.dispute_reaches_desk",
+          "kind": "update",
+          "label": "Dispute Reaches Desk",
+          "writes": [
+            {
+              "field": "Dispute__c.Dispute_Status__c",
+              "value": "Under_Assessment"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApprovalProcess:dispute__c.dispute_desk#element:desk_answers",
+          "kind": "approve",
+          "label": "Desk Answers",
+          "approvers": [
+            "Invoice_Desk"
+          ],
+          "tier": "probable",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:dispute__c.dispute_is_upheld",
+          "kind": "update",
+          "label": "Dispute Is Upheld",
+          "writes": [
+            {
+              "field": "Dispute__c.Dispute_Status__c",
+              "value": "Upheld"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "WorkflowTask:dispute__c.tell_the_customer",
+          "kind": "update",
+          "label": "Tell the customer",
+          "writes": [
+            {
+              "field": "Task.Status",
+              "value": "Not Started"
+            },
+            {
+              "field": "Task.Priority",
+              "value": "Normal"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "WorkflowTask:dispute__c.tell_the_customer",
+          "kind": "create",
+          "label": "Tell the customer",
+          "tier": "probable",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:dispute__c.dispute_is_dismissed",
+          "kind": "update",
+          "label": "Dispute Is Dismissed",
+          "writes": [
+            {
+              "field": "Dispute__c.Dispute_Status__c",
+              "value": "Dismissed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "Dispute__c",
+          "field": "Dispute_Status__c",
+          "value": "Upheld",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        },
+        {
+          "object": "Dispute__c",
+          "field": "Dispute_Status__c",
+          "value": "Dismissed",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "ApexPage:lodge_a_dispute",
+          "path": "force-app/main/default/pages/Lodge_A_Dispute.page",
+          "line": 1
+        },
+        {
+          "component": "ApexClass:lodgeadisputecontroller#method:lodge()",
+          "path": "force-app/main/default/classes/LodgeADisputeController.cls",
+          "line": 13
+        },
+        {
+          "component": "ApprovalProcess:dispute__c.dispute_desk",
+          "path": "force-app/main/default/approvalProcesses/Dispute__c.Dispute_Desk.approvalProcess-meta.xml",
+          "line": 2
+        },
+        {
+          "component": "WorkflowFieldUpdate:dispute__c.dispute_reaches_desk",
+          "path": "force-app/main/default/workflows/Dispute__c.workflow-meta.xml",
+          "line": 21
+        },
+        {
+          "component": "ApprovalProcess:dispute__c.dispute_desk",
+          "path": "force-app/main/default/approvalProcesses/Dispute__c.Dispute_Desk.approvalProcess-meta.xml",
+          "line": 13
+        },
+        {
+          "component": "WorkflowFieldUpdate:dispute__c.dispute_is_upheld",
+          "path": "force-app/main/default/workflows/Dispute__c.workflow-meta.xml",
+          "line": 12
+        },
+        {
+          "component": "WorkflowTask:dispute__c.tell_the_customer",
+          "path": "force-app/main/default/workflows/Dispute__c.workflow-meta.xml",
+          "line": 30
+        },
+        {
+          "component": "WorkflowFieldUpdate:dispute__c.dispute_is_dismissed",
+          "path": "force-app/main/default/workflows/Dispute__c.workflow-meta.xml",
+          "line": 3
+        }
+      ],
+      "links": [
+        {
+          "kind": "step-left-to-a-user",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "key": "Flow:ask_for_a_waiver>CustomObject:waiver__c",
+      "name": "Ask for a waiver",
+      "mainRecord": "Waiver__c",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:ask_for_a_waiver",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:ask_for_a_waiver#element:waiver_details",
+          "kind": "screen",
+          "label": "Waiver details",
+          "fields": [
+            {
+              "field": "Waiver__c.Waiver_Kind__c",
+              "label": "Kind of waiver",
+              "required": true
+            },
+            {
+              "field": "Waiver__c.Waiver_Amount__c",
+              "label": "Amount to waive",
+              "required": true
+            },
+            {
+              "field": "Waiver__c.Waiver_Reason__c",
+              "label": "Why the customer asks"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:ask_for_a_waiver#element:lodge_the_waiver",
+          "kind": "create",
+          "label": "Lodge the waiver",
+          "writes": [
+            {
+              "field": "Waiver__c.Amount_Band__c",
+              "value": "Under_100"
+            },
+            {
+              "field": "Waiver__c.Amount_Band__c",
+              "value": "From_100"
+            },
+            {
+              "field": "Waiver__c.Waiver_Amount__c",
+              "value": null
+            },
+            {
+              "field": "Waiver__c.Waiver_Kind__c",
+              "value": null
+            },
+            {
+              "field": "Waiver__c.Waiver_Reason__c",
+              "value": null
+            },
+            {
+              "field": "Waiver__c.Waiver_Stage__c",
+              "value": "Lodged"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:ask_for_a_waiver#element:waiver_has_arrived",
+          "kind": "screen",
+          "label": "Waiver has arrived",
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "ApexTrigger:waiver_has_arrived",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Waiver__c.Waiver_Stage__c",
+              "value": "Lodged"
+            }
+          ],
+          "tier": "possible",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:waiver_moves_on#element:turn_it_down",
+          "kind": "update",
+          "label": "Turn it down",
+          "writes": [
+            {
+              "field": "Waiver__c.Waiver_Stage__c",
+              "value": "Turned_Down"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:waiver_moves_on#element:move_it_on",
+          "kind": "update",
+          "label": "Move it on",
+          "writes": [
+            {
+              "field": "Waiver__c.Approver_Role__c",
+              "value": null
+            },
+            {
+              "field": "Waiver__c.Step_Answer__c",
+              "value": ""
+            },
+            {
+              "field": "Waiver__c.Step_Order__c",
+              "value": null
+            },
+            {
+              "field": "Waiver__c.Waiver_Stage__c",
+              "value": "Under_Assessment"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:waiver_moves_on#element:uphold_it",
+          "kind": "update",
+          "label": "Uphold it",
+          "writes": [
+            {
+              "field": "Waiver__c.Waiver_Stage__c",
+              "value": "Upheld"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:waiver_moves_on#element:tell_the_requester",
+          "kind": "send",
+          "label": "Tell the requester",
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:waiver_moves_on#element:step_is_turned_down",
+          "when": "$Record.Step_Answer__c EqualTo Against",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "Flow:waiver_moves_on#element:step_left",
+          "when": "Waiver_Step_Ahead.Id IsNull false",
+          "at": [
+            10
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Waiver__c",
+          "field": "Waiver_Stage__c",
+          "value": "Turned_Down",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            5
+          ]
+        },
+        {
+          "object": "Waiver__c",
+          "field": "Waiver_Stage__c",
+          "value": "Upheld",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            7
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "key": "waiver_kind__c=goodwill;amount_band__c=under_100",
+          "selects": {
+            "Waiver_Kind__c": "Goodwill",
+            "Amount_Band__c": "Under_100"
+          },
+          "path": [
+            "Billing_Lead"
+          ],
+          "from": "rows of Waiver_Step__c",
+          "at": [
+            11,
+            12
+          ]
+        },
+        {
+          "key": "waiver_kind__c=goodwill;amount_band__c=from_100",
+          "selects": {
+            "Waiver_Kind__c": "Goodwill",
+            "Amount_Band__c": "From_100"
+          },
+          "path": [
+            "Billing_Controller"
+          ],
+          "from": "rows of Waiver_Step__c",
+          "at": [
+            13,
+            14
+          ]
+        },
+        {
+          "key": "waiver_kind__c=hardship;amount_band__c=under_100",
+          "selects": {
+            "Waiver_Kind__c": "Hardship",
+            "Amount_Band__c": "Under_100"
+          },
+          "path": [
+            "Billing_Lead"
+          ],
+          "from": "rows of Waiver_Step__c",
+          "at": [
+            15,
+            16
+          ]
+        },
+        {
+          "key": "waiver_kind__c=hardship;amount_band__c=from_100",
+          "selects": {
+            "Waiver_Kind__c": "Hardship",
+            "Amount_Band__c": "From_100"
+          },
+          "path": [
+            "Billing_Lead",
+            "Billing_Controller"
+          ],
+          "from": "rows of Waiver_Step__c",
+          "at": [
+            17,
+            18,
+            19
+          ]
+        }
+      ],
+      "tier": "possible",
+      "evidence": [
+        {
+          "component": "Flow:ask_for_a_waiver",
+          "path": "force-app/main/default/flows/Ask_For_A_Waiver.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:ask_for_a_waiver#element:waiver_details",
+          "path": "force-app/main/default/flows/Ask_For_A_Waiver.flow-meta.xml",
+          "line": 81
+        },
+        {
+          "component": "Flow:ask_for_a_waiver#element:lodge_the_waiver",
+          "path": "force-app/main/default/flows/Ask_For_A_Waiver.flow-meta.xml",
+          "line": 40
+        },
+        {
+          "component": "Flow:ask_for_a_waiver#element:waiver_has_arrived",
+          "path": "force-app/main/default/flows/Ask_For_A_Waiver.flow-meta.xml",
+          "line": 117
+        },
+        {
+          "component": "ApexClass:waivermoves#method:arrive(list<waiver__c>)",
+          "path": "force-app/main/default/classes/WaiverMoves.cls",
+          "line": 10
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:turn_it_down",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 194
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:move_it_on",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 163
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:uphold_it",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 210
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:tell_the_requester",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:step_is_turned_down",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 32
+        },
+        {
+          "component": "Flow:waiver_moves_on#element:step_left",
+          "path": "force-app/main/default/flows/Waiver_Moves_On.flow-meta.xml",
+          "line": 57
+        },
+        {
+          "component": "CustomObject:waiver_step__c",
+          "path": "Waiver_Step__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:waiver_rule__c",
+          "path": "Waiver_Rule__c.csv",
+          "line": 2
+        },
+        {
+          "component": "CustomObject:waiver_step__c",
+          "path": "Waiver_Step__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:waiver_rule__c",
+          "path": "Waiver_Rule__c.csv",
+          "line": 3
+        },
+        {
+          "component": "CustomObject:waiver_step__c",
+          "path": "Waiver_Step__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:waiver_rule__c",
+          "path": "Waiver_Rule__c.csv",
+          "line": 4
+        },
+        {
+          "component": "CustomObject:waiver_step__c",
+          "path": "Waiver_Step__c.csv",
+          "line": 6
+        },
+        {
+          "component": "CustomObject:waiver_rule__c",
+          "path": "Waiver_Rule__c.csv",
+          "line": 5
+        },
+        {
+          "component": "CustomObject:waiver_step__c",
+          "path": "Waiver_Step__c.csv",
+          "line": 5
+        }
+      ],
+      "links": [
+        {
+          "kind": "apex-to-record",
+          "tier": "possible",
+          "count": 1
+        },
+        {
+          "kind": "configuration-rows",
+          "tier": "confirmed",
+          "count": 2
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 1
+        },
+        {
+          "kind": "other",
+          "tier": "probable",
+          "count": 1
+        },
+        {
+          "kind": "step-left-to-a-user",
+          "tier": "probable",
+          "count": 2
+        },
+        {
+          "kind": "trigger-to-apex",
+          "tier": "probable",
+          "count": 1
+        }
+      ],
+      "unknowns": [
+        {
+          "kind": "apex-condition-not-read",
+          "count": 1
+        },
+        {
+          "kind": "element-not-read",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "housekeeping": [
+    {
+      "component": "Flow:waiver_sweep",
+      "path": "force-app/main/default/flows/Waiver_Sweep.flow-meta.xml",
+      "line": 1
+    }
+  ],
+  "withoutRecord": [],
+  "notStarted": [],
+  "unknowns": [],
+  "labels": {
+    "ApexPage:lodge_a_dispute": "Lodge a dispute",
+    "ApprovalProcess:dispute__c.dispute_desk": "Dispute Desk",
+    "CustomField:dispute__c.dispute_status__c": "Dispute Status",
+    "CustomField:dispute__c.dispute_status__c#value:dismissed": "Dismissed",
+    "CustomField:dispute__c.dispute_status__c#value:lodged": "Lodged",
+    "CustomField:dispute__c.dispute_status__c#value:under_assessment": "Under Assessment",
+    "CustomField:dispute__c.dispute_status__c#value:upheld": "Upheld",
+    "CustomField:waiver__c.amount_band__c": "Amount Band",
+    "CustomField:waiver__c.amount_band__c#value:from_100": "From 100",
+    "CustomField:waiver__c.amount_band__c#value:under_100": "Under 100",
+    "CustomField:waiver__c.step_answer__c": "Step Answer",
+    "CustomField:waiver__c.waiver_kind__c": "Waiver Kind",
+    "CustomField:waiver__c.waiver_kind__c#value:goodwill": "Goodwill",
+    "CustomField:waiver__c.waiver_kind__c#value:hardship": "Hardship",
+    "CustomField:waiver__c.waiver_stage__c": "Waiver Stage",
+    "CustomField:waiver__c.waiver_stage__c#value:lodged": "Lodged",
+    "CustomField:waiver__c.waiver_stage__c#value:turned_down": "Turned Down",
+    "CustomField:waiver__c.waiver_stage__c#value:under_assessment": "Under Assessment",
+    "CustomField:waiver__c.waiver_stage__c#value:upheld": "Upheld",
+    "CustomObject:dispute__c": "Dispute",
+    "CustomObject:waiver__c": "Waiver",
+    "Flow:ask_for_a_waiver": "Ask for a waiver",
+    "PermissionSet:billing_controller": "Billing Controller",
+    "PermissionSet:billing_lead": "Billing Lead",
+    "Queue:invoice_desk": "Invoice Desk",
+    "WorkflowFieldUpdate:dispute__c.dispute_is_dismissed": "Dispute Is Dismissed",
+    "WorkflowFieldUpdate:dispute__c.dispute_is_upheld": "Dispute Is Upheld",
+    "WorkflowFieldUpdate:dispute__c.dispute_reaches_desk": "Dispute Reaches Desk",
+    "WorkflowTask:dispute__c.tell_the_customer": "Tell the customer"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 2,
+      "of": 3
+    },
+    "triggers": {
+      "listed": 1,
+      "of": 1
+    },
+    "callersOfApex": {
+      "listed": 1,
+      "of": 1
+    }
+  }
+}
