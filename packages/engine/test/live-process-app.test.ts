@@ -31,7 +31,7 @@ import {
   processAppOf,
   processAppStep,
 } from './live/deploy-process-app.ts';
-import { longestMs, processInputs, startsAt } from './live/process-runs.ts';
+import { commandOf, longestMs, processInputs, startsAt } from './live/process-runs.ts';
 import { everydayWords, maskedText, publicLog, type PublicLog } from './live/public-log.ts';
 import type { ScratchOrgs } from './live/scratch-org.ts';
 
@@ -1403,6 +1403,18 @@ await ends[which]();
     },
     MANY_PROCESSES_MS,
   );
+
+  it('gives a command no variable of a login, also where the process that starts it still has one', async () => {
+    const own = dirs.next();
+    mkdirSync(own, { recursive: true });
+    Object.assign(process.env, { ORGLENS_JWT_DEV_HUB_KEY: 'a key', KEY_PATH: 'a path', HOME: 'the home folder' });
+    const command = standInCommand('console.log(JSON.stringify(process.env));');
+    const { why, wrote } = await commandOf(own, { args: [command], ms: 15_000, read: true });
+    expect(why).toBeNull();
+    const given = JSON.parse(wrote) as Record<string, string>;
+    expect(Object.keys(given).filter((name) => /orglens|key/i.test(name))).toEqual([]);
+    expect(given['HOME']).toBe(join(own, 'home'));
+  });
 
   it.each([
     [

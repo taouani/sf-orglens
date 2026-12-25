@@ -239,10 +239,10 @@ interface Command {
 }
 
 /**
- * Runs a command in a process of its own, in the folder of the step. Its home folder is one of the step that holds no
- * login. The command has ended when its process has: a process that it started and left behind can hold its streams open.
+ * Runs a command in a process of its own, in the folder of the step. It gets the variables of `PASSED_ON` alone, also
+ * where this process still holds others, and its home folder is one of the step that holds no login. The command has ended when its process has: a process that it started and left behind can hold its streams open.
  */
-function commandOf(own: string, { args, ms, read = false }: Command): Promise<Ended> {
+export function commandOf(own: string, { args, ms, read = false }: Command): Promise<Ended> {
   return new Promise((done) => {
     const home = join(own, 'home');
     mkdirSync(home, { recursive: true });
