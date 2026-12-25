@@ -39,7 +39,7 @@ describe('what gives access', () => {
         entry('layoutAssignments', of('layout', 'Stall__c-Stall Layout'), of('recordType', 'Stall__c.Awning')),
         entry('loginIpRanges', of('startAddress', '10.0.0.1'), of('endAddress', '10.0.0.9')),
         entry('loginFlows', of('friendlyName', 'Greeting'), of('flow', 'Gate_Open'), of('flowType', 'UI')),
-        entry('loginHours', of('mondayStart', 480), of('mondayEnd', 1020)),
+        entry('loginHours', of('mondayStart', 480), of('mondayEnd', 1080)),
         entry(
           'categoryGroupVisibilities',
           of('dataCategoryGroup', 'Timber'),
@@ -59,7 +59,7 @@ describe('what gives access', () => {
     expect(saying(view.attributes)).toEqual({
       userLicense: 'Salesforce',
       custom: true,
-      loginHours: { mondayStart: '480', mondayEnd: '1020' },
+      loginHours: { mondayStart: '480', mondayEnd: '1080' },
     });
     expect(entries(view, 'objectPermissions')).toEqual([
       { line: 5, name: 'Stall__c', allowRead: true, allowEdit: false },
@@ -166,7 +166,7 @@ describe('what is inside a page layout', () => {
           item(of('emptySpace', true)),
           item(of('customLink', 'Print_Slip')),
         ),
-        entry('layoutColumns', item(of('component', 'sfa:socialPanel'), of('height', 300))),
+        entry('layoutColumns', item(of('component', 'sfa:socialPanel'), of('height', 240))),
       ),
       entry(
         'layoutSections',
@@ -220,7 +220,7 @@ describe('what is inside a page layout', () => {
       { line: 5, name: 'Name', section: 'Twin', column: 1, shows: 'field', behavior: 'Required' },
       { line: 5, name: '', section: 'Twin', column: 1, emptySpace: true },
       { line: 5, name: 'Print_Slip', section: 'Twin', column: 1, shows: 'customLink' },
-      { line: 5, name: 'sfa:socialPanel', section: 'Twin', column: 2, shows: 'component', height: '300' },
+      { line: 5, name: 'sfa:socialPanel', section: 'Twin', column: 2, shows: 'component', height: '240' },
       {
         line: 6,
         name: 'Stalls_By_Month',
