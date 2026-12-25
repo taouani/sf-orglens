@@ -19,6 +19,7 @@ import {
   type Link,
 } from '../facts/links.ts';
 import { fieldOf, weakest, type Effect, type Listener } from '../facts/model.ts';
+import { literal } from '../facts/values.ts';
 import type { ListedProcess } from '../report.ts';
 import { does, type Act, type Piece, type Pieces } from './acts.ts';
 
@@ -94,6 +95,11 @@ interface Way {
   readonly acts: readonly Reached[];
   readonly carried: Carried;
 }
+/** The same with the link it gives a chain, which is made once for all the chains that go this way. */
+interface NamedWay extends Way {
+  readonly link: OpenLink;
+  readonly name: string;
+}
 
 interface OpenVisit {
   readonly piece: Piece;
@@ -135,8 +141,10 @@ export class Walker {
   readonly #carries = new Map<ComponentKey, readonly string[]>();
   /** The paths of the state fields of an object. */
   readonly #states = new Map<ComponentKey, string[]>();
-  readonly #ways = new Map<Act, Map<string, readonly Way[]>>();
+  readonly #ways = new Map<Act, Map<string, readonly NamedWay[]>>();
   readonly #setsOff = new WeakMap<Effect, Map<Act, boolean>>();
+  readonly #setsOffLater = new WeakMap<Effect, Map<Act, boolean>>();
+  readonly #valued = new WeakMap<Act, Map<string, Effect>>();
   readonly #tested = new WeakMap<Condition, readonly string[]>();
   /** Whether an effect still sets off an act by the way, by what the chain has set before. */
   readonly #answers = new WeakMap<Act, Map<string, boolean>>();
@@ -226,13 +234,7 @@ export class Walker {
           way.kind === 'step-left-to-a-user' && without.has(way.piece.key) ? [] : [{ way, act, tier }],
         );
       });
-      for (const { way, act } of reached) {
-        const { piece, kind } = way;
-        const aside = way.acts.every((one) => one.aside);
-        const asides = way.acts.flatMap((one) => (one.aside ? [one.act] : []));
-        const link = { from: act, to: piece.key, kind, tier: way.tier, aside, asides };
-        links.set(nameOfLink(link), link);
-      }
+      for (const { way } of reached) links.set(way.name, way.link);
       for (const { way, tier: before } of reached) {
         let visit = visits.get(way.piece.key);
         const isNew = visit === undefined;
@@ -250,7 +252,8 @@ export class Walker {
             (known.depth === depth && known.aside === aside && weakest(known.tier, tier) !== tier);
           if (isBetter) take(visit, act, depth, tier, aside);
         }
-        const carried = isNew ? visit.carried : eitherOf(visit.carried, way.carried);
+        if (isNew || visit.carried.size === 0) continue;
+        const carried = eitherOf(visit.carried, way.carried);
         if (sizeOf(carried) === sizeOf(visit.carried)) continue;
         // Less is known of the record than when the piece was first reached, so more can follow from it.
         visit.carried = carried;
@@ -454,8 +457,34 @@ export class Walker {
     if (this.setsOffAtOnce(effect, act, piece)) return true;
     const { listener } = piece;
     if (effect.object !== listener?.object || !listener.events.includes('update')) return false;
-    const { objects } = this.#facts;
-    return linkByHand(listener.object, leftBy(effect, testedPaths(act.when), objects), act.when, objects) !== null;
+    let known = this.#setsOffLater.get(effect);
+    if (known === undefined) this.#setsOffLater.set(effect, (known = new Map<Act, boolean>()));
+    let answer = known.get(act);
+    if (answer === undefined) {
+      const { objects } = this.#facts;
+      const left = leftBy(effect, testedPaths(act.when), objects);
+      answer = linkByHand(listener.object, left, act.when, objects) !== null;
+      known.set(act, answer);
+    }
+    return answer;
+  }
+
+  /**
+   * The effect of an act where it sets the field at a path to this one value. Each is made once, so that what it sets
+   * off is worked out once for all processes the act is in.
+   */
+  withValue(act: Act, effect: Effect, path: string, value: string): Effect {
+    const known = this.#valued.get(act) ?? new Map<string, Effect>();
+    this.#valued.set(act, known);
+    const name = JSON.stringify([path, value]);
+    let one = known.get(name);
+    if (one === undefined) {
+      const fields = effect.fields.map((write) =>
+        canonical(write.path) === path ? { ...write, values: [literal(value)], always: true } : write,
+      );
+      known.set(name, (one = { ...effect, fields }));
+    }
+    return one;
   }
 
   #orderOf({ from }: Effect): number | null {
@@ -467,12 +496,12 @@ export class Walker {
     return order;
   }
 
-  #waysFrom(act: Act, carried: Carried): readonly Way[] {
+  #waysFrom(act: Act, carried: Carried): readonly NamedWay[] {
     if (act.effect === null && act.submit === null && act.runs.length === 0) return [];
     // Only an act on the record that set the piece off knows it as the chain left it.
     const known = act.record === 'record' ? carried : NOTHING_KNOWN;
     const name = JSON.stringify([...known]);
-    const of = this.#ways.get(act) ?? new Map<string, readonly Way[]>();
+    const of = this.#ways.get(act) ?? new Map<string, readonly NamedWay[]>();
     this.#ways.set(act, of);
     let ways = of.get(name);
     if (ways === undefined) {
@@ -484,7 +513,12 @@ export class Walker {
         ...(act.effect === null ? [] : this.#fromEffect(act, withKnown(act.effect))),
         ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit), act.shared > 0)),
         ...this.#fromCall(act),
-      ];
+      ].map((way): NamedWay => {
+        const { piece, kind, tier, acts } = way;
+        const asides = acts.flatMap((one) => (one.aside ? [one.act] : []));
+        const link = { from: act, to: piece.key, kind, tier, aside: asides.length === acts.length, asides };
+        return { ...way, link, name: nameOfLink(link) };
+      });
       of.set(name, ways);
     }
     return ways;
