@@ -249,15 +249,16 @@ and one approval process with every element that the types of the Metadata API k
   package that would be a state field if it were a picklist.
 
 Elements that say nothing of what a flow does, such as places on the canvas, are left aside and not counted. `LEFT_ASIDE`
-of `flow-file.ts` lists them.
+of `flow-file.ts` lists them by the types of the library, and nothing else of a flow is put aside. So the object, the
+filters and the sort of a record choice set are counted, the picklist a choice set offers, how many rows a step reads or
+keeps and by which order, the field an upsert finds its record by, and a step of a stage that locks its record or is
+neither for a user nor for a flow in the background. The filters, the sort and the picklist of a choice set are one count
+each.
 
 ### What the review of the facts left open
 
 A review of the facts named 24 things. These are not done:
 
-- Some elements of a flow are still left aside without a count: the object, the filters and the sort of a record choice
-  set, the limit of a step that sorts a list, and other elements that `flow-file.ts` leaves aside in place and not
-  through `LEFT_ASIDE`. The sentence below on `LEFT_ASIDE` is true only of that table.
 - A text in the form of a user name (`x@y.z`) is not masked in conditions, values and the inputs of actions.
 - The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
   yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:

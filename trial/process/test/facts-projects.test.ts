@@ -190,8 +190,11 @@ describe('the waiver project', () => {
     ]);
   });
 
-  it('is read whole, but for the condition in the class of its trigger', () => {
-    expect(counts(waiver)).toEqual({ 'apex-condition-not-read ApexTrigger': 1 });
+  it('is read whole, but for the condition in the class of its trigger and the choices of a picklist', () => {
+    expect(counts(waiver)).toEqual({
+      'apex-condition-not-read ApexTrigger': 1,
+      'element-not-read Flow.dynamicChoiceSets.picklistField': 1,
+    });
   });
 });
 
@@ -253,6 +256,12 @@ describe('the billing project', () => {
       'element-not-read QuickAction': 1,
       'element-not-read analysis:PATH_NOT_FOLLOWED': 8,
       'element-not-read screens.fields.validationRule': 1,
+      ...Object.fromEntries(
+        ['filters', 'object', 'outputAssignments', 'sortField'].map((name) => [
+          `element-not-read Flow.dynamicChoiceSets.${name}`,
+          1,
+        ]),
+      ),
       'apex-condition-not-read ApexTrigger': 3,
       'apex-value-no-literal Apex.writes': 19,
       'element-not-read Apex.Type.forName': 2,
