@@ -40,8 +40,8 @@ function wayText(way: JsonObject, whole: boolean): string {
       : written === undefined
         ? '(ends)'
         : `-> ? (${shownValue({ [TARGET]: written })})`;
-  // Where the way leads somewhere, what the file writes of the target beside it is said with the rest.
-  const beside = whole ? shownValue(shownValue(to) === '' ? others : rest) : '';
+  // A way has what the file writes of its target only where it leads nowhere that is understood, and that is said.
+  const beside = whole ? shownValue(others) : '';
   return [said, leads, beside === '' ? '' : `(${beside})`].filter((one) => one !== '').join(' ');
 }
 /** Every way out of an element, each on a line. `whole` says everything the file says of one, for the element alone. */

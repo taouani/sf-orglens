@@ -300,6 +300,15 @@ describe('the ways out of an element', () => {
     const unknown = flow([element('kettles', 'Kettle', odd.replace('Mark', 'Ladle')), element('ladles', 'Ladle')]);
     expect(order(unknown)).toEqual(['Kettle?']);
     expect(entries(unknown, 'otherResources')).toMatchObject([{ name: 'Ladle', kind: 'unknown' }]);
+    // So it is for the element that a flow of an older form starts at.
+    const started = flow([
+      element('ladles', 'Ladle'),
+      '<startElementReference kind="odd">Ladle</startElementReference>',
+    ]);
+    expect(order(started)).toEqual([]);
+    expect(entries(started, 'otherResources')).toMatchObject([{ name: 'Ladle', kind: 'unknown' }]);
+    const plainly = flow([element('ladles', 'Ladle'), '<startElementReference>Ladle</startElementReference>']);
+    expect(order(plainly)).toEqual(['Ladle']);
   });
 
   it('are those of the action that a start holds', () => {
@@ -509,6 +518,15 @@ describe('what an element and a resource of a flow say', () => {
         scheduledPaths: [{ pathType: { kind: 'odd', '(text)': 'AsyncAfterCommit' } }],
       },
     ]);
+    // Each of the three is read so, also where its tag says more.
+    const tagged = start(
+      '<object kind="odd">Stall__c</object>',
+      '<recordTriggerType kind="odd">Create</recordTriggerType>',
+    );
+    expect(saying(tagged.attributes)).toEqual({});
+    expect(entries(tagged, 'flowElements')).toMatchObject([
+      { object: { kind: 'odd', '(text)': 'Stall__c' }, recordTriggerType: { kind: 'odd', '(text)': 'Create' } },
+    ]);
   });
 
   it('is not known of a flow of a package that does not show its content', () => {
@@ -678,6 +696,20 @@ describe('what is inside a file of workflow rules', () => {
     expect(view.notShown).toMatchObject({ reason: 'not-read' });
     expect(view.notShown?.message).toContain('Lost');
     expect(view.elements).toEqual([]);
+  });
+
+  it('is the component the snapshot holds also where the tag of its name says more', () => {
+    const odd = {
+      [RULES]: xml('Workflow', '<rules><fullName kind="odd">Late</fullName><active>true</active></rules>'),
+    };
+    const [whole, , late] = parts;
+    if (whole === undefined || late === undefined) throw new Error('nothing to show');
+    // The name is read as the analysis reads it, and what its tag says is kept with the entry.
+    const written = { active: true, fullName: { kind: 'odd', '(text)': 'Late' } };
+    const view = showComponent(whole, snapshot(odd, parts), null);
+    expect(items(view, 'rules').map((item) => item.key)).toEqual(['WorkflowRule:stall__c.late']);
+    expect(entries(view, 'rules')).toEqual([{ line: 3, name: 'Late', ...written }]);
+    expect(saying(showComponent(late, snapshot(odd, parts), null).attributes)).toEqual(written);
   });
 
   it('keep what the file of the object says of a rule that is read in a file of its own', () => {

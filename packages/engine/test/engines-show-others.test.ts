@@ -234,7 +234,7 @@ describe('what is inside a page layout', () => {
         entry(
           'layoutSections',
           of('label', 'Twin'),
-          entry('layoutColumns', item(of('field', 'Name')), of('reserved', 'later')),
+          entry('layoutColumns', item(of('field', 'Name')), of('reserved', 'later'), of('fields', 'Due__c')),
           entry('layoutColumns'),
           `<layoutColumns side="left">${item(of('field', 'Kind__c'))}</layoutColumns>`,
         ),
@@ -252,7 +252,8 @@ describe('what is inside a page layout', () => {
         line: 3,
         name: 'Twin',
         itemsInColumns: [1, 0, 1],
-        layoutColumns: [{ reserved: 'later' }, {}, { side: 'left' }],
+        // What a layout can say more than once is a list also where a column says it once.
+        layoutColumns: [{ reserved: 'later', fields: ['Due__c'] }, {}, { side: 'left' }],
       },
       // Where no column says more than its items, nothing is said of the columns.
       { line: 4, name: 'Bare', itemsInColumns: [1, 0] },
@@ -968,6 +969,15 @@ describe('what is inside an Aura component', () => {
       message:
         'aura/stallPanel/stallPanel.design, line 8: a comment is not closed, so what the file holds after it is not shown.',
     });
+
+    // Of a section that is never closed nothing is read: the text before it is the text of the entry.
+    const open = show('AuraDefinitionBundle:stallPanel', {
+      [META]: meta,
+      'aura/stallPanel/stallPanel.cmp': '<aura:component/>',
+      'aura/stallPanel/stallPanel.design': '<design:component><sfdc:objects><sfdc:object>Stall__c<![CDATA[ and more',
+    });
+    expect(open.attributes['design']).toMatchObject({ objects: ['Stall__c'] });
+    expect(open.notShown).toMatchObject({ reason: 'not-read' });
   });
 
   it('shows an event and a component without markup, and says where the markup is not read', () => {
@@ -1145,6 +1155,17 @@ describe('what a file of any type says in the tags of its elements', () => {
       { line: 3, name: 'Lids__r' },
     ]);
     expect(report.elements).toEqual([]);
+
+    // A join that holds two is no chain that is understood. The first stays an entry, and what it leaves stays said.
+    const forked = show('ReportType:Stalls_With_Crates', {
+      'reportTypes/Stalls_With_Crates.reportType-meta.xml': xml(
+        'ReportType',
+        '<join><relationship>Crates__r</relationship><join><relationship>Lids__r</relationship></join>' +
+          '<join><relationship>Hinges__r</relationship></join></join>',
+      ),
+    });
+    expect(entries(forked, 'joins')).toEqual([{ line: 3, name: 'Crates__r' }]);
+    expect(said(forked.elements)).toEqual(['join(join(relationship=Lids__r) join(relationship=Hinges__r))']);
   });
 
   it('keeps the text of an entry of a list that holds a text in the place of elements', () => {
@@ -1726,8 +1747,10 @@ describe('a component of which a file hides its content or cannot be read', () =
     const read = shown(of('encodingKey', 'ISO-8859-1'));
     expect(read.notShown).toBeNull();
     expect(read.attributes).toMatchObject({ recipientType: 'Contact', relatedToType: 'Stall__c' });
-    // The same bytes are no text in UTF-8, which a template that names no encoding is read in.
-    for (const other of [shown(of('encodingKey', 'UTF-8')), shown()]) {
+    // The same bytes are no text in UTF-8, which a template is read in that names no encoding, or names one in a form
+    // that is not understood.
+    const odd = '<encodingKey kind="odd">ISO-8859-1</encodingKey>';
+    for (const other of [shown(of('encodingKey', 'UTF-8')), shown(), shown(odd)]) {
       expect(other.notShown).toMatchObject({ reason: 'not-read' });
       expect(other.attributes).toMatchObject({ recipientType: null, relatedToType: null });
     }

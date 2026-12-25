@@ -147,6 +147,7 @@ describe('what is inside a field', () => {
       '<value><fullName>Timber</fullName></value>',
       '<value><fullName>Crate</fullName></value>',
       '<value><fullName>Crate</fullName></value>',
+      '<value><fullName>Shelf</fullName><controllingFieldValues>Z</controllingFieldValues></value>',
       '</valueSetDefinition>',
       rule(by('A'), of('Birch')),
       rule(by('A'), '<controllingFieldValue kind="odd">B</controllingFieldValue>', of('Timber')),
@@ -155,6 +156,9 @@ describe('what is inside a field', () => {
       rule(by('E'), of('Timber'), '<note>kept</note>'),
       rule(by('F'), of('Crate')),
       rule(by('G'), of('Timber'), of('Crate')),
+      rule(by('H'), of('Shelf')),
+      rule(of('Kiosk')),
+      rule(by('I'), of('')),
       '</valueSet>',
     );
     expect(entries(view, 'values')).toEqual([
@@ -164,6 +168,8 @@ describe('what is inside a field', () => {
       // Two values of one name are a fault of the file, and what is said of the name is said of both.
       { line: 10, name: 'Crate', controlledBy: ['F'] },
       { line: 11, name: 'Crate', controlledBy: ['F'] },
+      // What a file of an older form says beside a value comes first, then what the entries of the field say.
+      { line: 12, name: 'Shelf', controlledBy: ['Z', 'H'] },
     ]);
     // An entry that is not read stays whole with what the file says: no part of it is said twice, and none is lost.
     expect(said(view.elements)).toEqual([
@@ -173,6 +179,9 @@ describe('what is inside a field', () => {
         'valueSettings(controllingFieldValue=D valueName(kind=odd (text)=Timber))',
         'valueSettings(controllingFieldValue=E valueName=Timber note=kept)',
         'valueSettings(controllingFieldValue=G valueName=Timber valueName=Crate)',
+        // An entry for a value that the field does not define says nothing that an answer puts together.
+        'valueSettings(valueName=Kiosk)',
+        'valueSettings(controllingFieldValue=I valueName=)',
       ].join(' ')})`,
     ]);
   });
