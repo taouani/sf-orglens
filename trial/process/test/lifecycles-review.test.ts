@@ -164,18 +164,37 @@ describe('a start', () => {
     expect(await reopened([onStage('Withdrawn')])).toEqual(alone);
   });
 
-  it('is no job that sets the first automation off, but for a person who does', async () => {
-    const answers = setTo('Step_Answer__c', 'For');
+  it('is no job and no other record that sets the first automation off, but a person who does', async () => {
+    const answers = setTo('Waiver_Kind__c', 'Hardship');
     const files = {
       ...LODGED,
       [flow('Waiver_Is_Answered')]: writing([setTo('Waiver_Stage__c', 'Upheld')], {
         filterLogic: 'and',
-        filters: filter('Step_Answer__c', 'For'),
+        filters: filter('Waiver_Kind__c', 'Hardship'),
       }),
       [flow('Waiver_Is_Closed')]: moving('Upheld', 'Withdrawn'),
     };
     const itself = 'record-change waiver_is_answered';
     expect(startsOf(await lifecycleOf({ ...files, [flow('Waiver_Nightly_Look')]: nightly(answers, {}) }))).toEqual([
+      itself,
+    ]);
+    // Nor is a record of another object whose save writes that kind.
+    const ofDispute = flowOn(
+      'Dispute__c',
+      { connector: to('Write_It') },
+      {
+        recordUpdates: step('Write_It', null, {
+          object: 'Waiver__c',
+          filterLogic: 'and',
+          filters: { field: 'Id', operator: 'EqualTo', value: valueOf('@$Record.Waiver__c') },
+          inputAssignments: answers,
+        }),
+      },
+    );
+    const disputes = objectFiles('Dispute__c', {
+      Waiver__c: { type: 'Lookup', referenceTo: 'Waiver__c', relationshipName: 'Disputes' },
+    });
+    expect(startsOf(await lifecycleOf({ ...files, ...disputes, [flow('Waiver_Is_Looked_At')]: ofDispute }))).toEqual([
       itself,
     ]);
     expect(startsOf(await lifecycleOf({ ...files, [flow('Answer_The_Waiver')]: pressing(answers) }))).toEqual([

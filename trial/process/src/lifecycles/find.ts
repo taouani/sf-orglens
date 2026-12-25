@@ -408,7 +408,7 @@ export function findLifecycles(
       // Whoever saves the record sets its own automation off, whatever else is seen to lead there.
       const itself: Origin = { kind, piece, chain: walker.from([piece]), isEntry: true };
       if (kind === 'button') return left.origins.length > 0 ? left : { ...deed, origins: [itself] };
-      return { ...deed, origins: [itself, ...left.origins.filter(isOfPerson)] };
+      return { ...deed, origins: [itself, ...left.origins] };
     };
     const moving = from([...first.map(ofFirst), ...maybe]);
     if (moving.length > 0 || path === null) return moving;
