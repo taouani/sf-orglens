@@ -2,9 +2,10 @@
  * What the facts of flows, workflow rules, approval processes and Apex come down to: effects, which change a record,
  * and listeners, which a changed record sets off. `links.ts` says which effect sets off which listener.
  */
-import { buildKey, foldName, parseKey, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import { buildKey, parseKey, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
 import type { Condition, Known } from './conditions.ts';
+import { foldName } from './folded.ts';
 import type { Value } from './values.ts';
 
 /** Where a fact stands. */
@@ -113,10 +114,24 @@ export function keyOf(type: string, fullName: string, element?: string): Compone
 }
 
 /** The folded name in a key: `waiver__c` of `CustomObject:waiver__c`. */
-export const nameIn = (key: ComponentKey): string => parseKey(key).name;
+export function nameIn(key: ComponentKey): string {
+  let name = namesInKeys.get(key);
+  if (name === undefined) namesInKeys.set(key, (name = parseKey(key).name));
+  return name;
+}
+const namesInKeys = new Map<ComponentKey, string>();
 
 /** The key of a field of an object, from the name of the field. `null` for a path through a relationship. */
 export function fieldOf(object: ComponentKey, path: string): ComponentKey | null {
+  let ofObject = fieldsByPath.get(object);
+  if (ofObject === undefined) fieldsByPath.set(object, (ofObject = new Map<string, ComponentKey | null>()));
+  let field = ofObject.get(path);
+  if (field === undefined) ofObject.set(path, (field = keyOfField(object, path)));
+  return field;
+}
+/** The keys that were asked for, by the object and the path. A key is made and checked in many steps. */
+const fieldsByPath = new Map<ComponentKey, Map<string, ComponentKey | null>>();
+function keyOfField(object: ComponentKey, path: string): ComponentKey | null {
   // The record type of a record is one field, whether its id or its name is meant.
   const name = /^RecordType\./i.test(path) ? 'RecordTypeId' : path;
   return name.includes('.') ? null : keyOf('CustomField', `${nameIn(object)}.${foldName(name)}`);

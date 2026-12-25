@@ -6,10 +6,11 @@
  * Of an object, a field and a record type only this is read. Their other settings, such as who may see a record, say
  * nothing of a process and are not counted.
  */
-import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { StoredComponent, StoredSnapshot } from '../snapshot.ts';
 import { momentOf, type Known } from './conditions.ts';
 import type { Files } from './files.ts';
+import { foldName } from './folded.ts';
 import { fieldOf, keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
 import { ADDRESS, withoutAddresses } from './values.ts';
@@ -235,6 +236,8 @@ export class Objects {
   readonly #noHistory = new Set<ComponentKey>();
   readonly #described: StoredSnapshot['described'];
   readonly #fields = new Map<ComponentKey, FieldFacts>();
+  /** The types that were asked for, as `#typeOf` gives them. */
+  readonly #types = new Map<ComponentKey, string | undefined>();
   /** The values that record types make the default of a picklist, by the field. */
   readonly #typeDefaults = new Map<ComponentKey, string[]>();
 
@@ -422,6 +425,10 @@ export class Objects {
 
   /** The type of a field as its file or the description of the org writes it, in small letters. */
   #typeOf(key: ComponentKey): string | undefined {
+    if (!this.#types.has(key)) this.#types.set(key, this.#readType(key));
+    return this.#types.get(key);
+  }
+  #readType(key: ComponentKey): string | undefined {
     const [objectName = '', ...rest] = nameIn(key).split('.');
     const described = this.#described.get(objectName)?.fields.find(({ name }) => foldName(name) === rest.join('.'));
     return (this.#files.get(key)?.read.type ?? described?.type)?.toLowerCase();

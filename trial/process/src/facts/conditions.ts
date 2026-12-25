@@ -5,7 +5,7 @@
  * the parts that could not be decided. Nothing is guessed: a part the trial cannot read, a value it does not know and
  * two texts that differ in the case of their letters alone leave the answer open.
  */
-import { foldName } from '../../../../packages/engine/src/core/keys.ts';
+import { foldName } from './folded.ts';
 import { EMPTY, literal, wordsOf, type Value } from './values.ts';
 
 /** What a test compares by. `starts`, `ends`, `contains` and `includes` are tests of a text. */
@@ -361,6 +361,14 @@ const fieldName = (field: Extract<Value, { is: 'field' }>): FieldName =>
  * `Stage = A OR Stage = B` it is one of the two. A field of which the condition does not say it is left out.
  */
 export function limitsOf(condition: Condition, holds = true): ReadonlyMap<FieldName, Known> {
+  if (!holds) return limitsWhere(condition, holds);
+  let limits = limitsKnown.get(condition);
+  if (limits === undefined) limitsKnown.set(condition, (limits = limitsWhere(condition, holds)));
+  return limits;
+}
+/** What each condition says of fields, worked out once. */
+const limitsKnown = new WeakMap<Condition, ReadonlyMap<FieldName, Known>>();
+function limitsWhere(condition: Condition, holds: boolean): ReadonlyMap<FieldName, Known> {
   const limits = new Map<FieldName, Known>();
   if (condition.is === 'not') return limitsOf(condition.of, !holds);
   // One that did not come to hold can have held before, so its opposite says nothing.
@@ -397,7 +405,15 @@ export function limitsOf(condition: Condition, holds = true): ReadonlyMap<FieldN
  * The fields that a condition tests, folded, each once: those of the record itself, or those of the rows that the step
  * with the folded name `rows` found.
  */
-export function testedPaths(condition: Condition, rows?: string): string[] {
+export function testedPaths(condition: Condition, rows?: string): readonly string[] {
+  if (rows !== undefined) return pathsIn(condition, rows);
+  let paths = testedOf.get(condition);
+  if (paths === undefined) testedOf.set(condition, (paths = pathsIn(condition)));
+  return paths;
+}
+/** The fields of the record that each condition tests. A walk asks for those of the same conditions again and again. */
+const testedOf = new WeakMap<Condition, readonly string[]>();
+function pathsIn(condition: Condition, rows?: string): readonly string[] {
   const paths = (one: Condition): string[] => {
     if (one.is === 'all' || one.is === 'any') return one.of.flatMap(paths);
     if (one.is === 'not' || one.is === 'came') return paths(one.of);

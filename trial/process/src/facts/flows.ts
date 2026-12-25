@@ -1565,7 +1565,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references, c
         choices,
         offers: choices.flatMap((one) => {
           const value = file.choices.get(foldName(one));
-          return value?.is === 'literal' ? (withoutAddresses(value.text) ?? []) : [];
+          return value?.is === 'literal' ? [withoutAddresses(value.text)] : [];
         }),
         fills: [...(fills.get(asked) ?? [])].sort(),
       })),

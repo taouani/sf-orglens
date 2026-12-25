@@ -15,10 +15,11 @@
  * Which automation runs in a save, and which comes first, follows the order of execution as Salesforce documents it.
  * It was written from knowledge of that order and checked against no org.
  */
-import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
 import { ALWAYS, decide, limitsOf, testedPaths, type Condition, type Known, type RecordState } from './conditions.ts';
 import type { ApprovalFacts } from './approvals.ts';
+import { foldName } from './folded.ts';
 import type { Submit } from './flows.ts';
 import { fieldOf, weakest, type Effect, type FieldWrite, type Listener, type RecordEvent } from './model.ts';
 import { isRecordType, type Objects } from './objects.ts';
@@ -31,7 +32,13 @@ export interface Link {
 }
 
 /** One name for a field, whichever way a record type is named. */
-export const canonical = (path: string): string => (isRecordType(path) ? 'recordtype.developername' : foldName(path));
+export function canonical(path: string): string {
+  let name = NAMES.get(path);
+  if (name === undefined) NAMES.set(path, (name = isRecordType(path) ? 'recordtype.developername' : foldName(path)));
+  return name;
+}
+/** Each name that was asked for, since the walk asks for the same few again and again. */
+const NAMES = new Map<string, string>();
 
 /** The ways the values of an effect can fall out, up to this many. Beyond it, a field with several is not known. */
 const MOST_WAYS = 64;
