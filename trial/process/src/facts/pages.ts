@@ -101,7 +101,9 @@ const UI_API = /import\s*\{([^}]*)\}\s*from\s*['"]lightning\/uiRecordApi['"]/g;
 const UI_API_WRITES = /\b(createRecord|updateRecord|deleteRecord)\b/;
 /** Lightning Data Service of an Aura component, and the events that open the form of Salesforce. */
 const AURA_WRITES = /\.(saveRecord|deleteRecord)\s*\(|\be\.force:(createRecord|editRecord)\b/;
-const REMOTING = /\$RemoteAction\s*\.|\.remoting\s*\.\s*Manager\s*\.\s*invokeAction/i;
+/** A remote action as an expression of a page names it: `$RemoteAction.Class.method`, with a namespace or without. */
+const REMOTE_ACTION = /\$RemoteAction\s*\.\s*((?:\w+\s*\.\s*)+)(\w+)/gi;
+const REMOTING = /\.remoting\s*\.\s*Manager\s*\.\s*invokeAction/i;
 
 interface Own {
   methods: ScreenMethod[];
@@ -139,12 +141,14 @@ function indexOf(text: string, line: number, column: number): number {
 
 /**
  * Reads every page and component of the snapshot. `supertypes` are the classes that a class extends, as `readApex`
- * found them: an action of a page can be a method of a class that its controller extends.
+ * found them: an action of a page can be a method of a class that its controller extends. `remoteActions` are the
+ * methods with `@RemoteAction`, which a script of a page calls.
  */
 export function readScreens(
   { components, references, files: tree }: StoredSnapshot,
   files: Files,
   supertypes: ReadonlyMap<ComponentKey, readonly ComponentKey[]>,
+  remoteActions: readonly ComponentKey[],
 ): Map<ComponentKey, ScreenFacts> {
   const own = new Map<ComponentKey, Own>();
   for (const { key } of components.values()) {
@@ -277,9 +281,23 @@ export function readScreens(
         }
       }
     }
-    const remoting = REMOTING.exec(text);
-    if (remoting !== null) {
-      const place = placeAt(remoting.index);
+    // A script calls a remote action by a name that the page writes as an expression, which is read. Any other call
+    // of a script is not: it is told once for the page, and counted.
+    let notRead = -1;
+    for (const found of text.matchAll(REMOTE_ACTION)) {
+      const names = (found[1] ?? '').split('.').flatMap((one) => (one.trim() === '' ? [] : [foldName(one.trim())]));
+      const wanted = `method:${foldName(found[2] ?? '')}(`;
+      const of = [`ApexClass:${names.join('__')}#`, `ApexClass:${names.at(-1) ?? ''}#`];
+      const methods = remoteActions.filter((one) => of.some((start) => one.startsWith(start)) && one.includes(wanted));
+      const place = placeAt(found.index);
+      for (const method of methods)
+        said.methods.push({ method, from: key, via: 'remoting', tier: 'probable', place, onLoad: false });
+      if (methods.length === 0 && notRead === -1) notRead = found.index;
+    }
+    const called = REMOTING.exec(text);
+    if (notRead === -1 && called !== null && !text.includes('$RemoteAction')) notRead = called.index;
+    if (notRead !== -1) {
+      const place = placeAt(notRead);
       said.direct.push({ how: 'remoting', object: null, from: key, place });
       files.count('page-script-not-read', 'JavaScript remoting', key, path, place.line);
     }

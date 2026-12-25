@@ -164,6 +164,9 @@ const FILES: Record<string, string> = {
     'Dispute_Frame',
     `<apex:page controller="LodgeADisputeController">
     <apex:form><apex:commandButton action="{!lodge}" value="Lodge it"/></apex:form>
+    <script>
+        Visualforce.remoting.Manager.invokeAction('LodgeADisputeController.lodge', function () {});
+    </script>
 </apex:page>
 `,
   ),
@@ -202,7 +205,9 @@ const FILES: Record<string, string> = {
         return null;
     }
     @RemoteAction
-    public static void tell() {}
+    public static void tell(Id disputeId) {
+        update new Dispute__c(Id = disputeId, Dispute_Status__c = 'Settled');
+    }
 }
 `,
   ),
@@ -373,6 +378,8 @@ describe('a project made for the test', () => {
       ['dispute_home', 'disputepage#method:arrive()', true],
       ['dispute_home', 'disputepagebase#method:settle()', false],
       ['dispute_home', 'disputepage#method:withdraw()', false],
+      // The script calls a remote action by a name that the page writes as an expression.
+      ['dispute_home', 'disputepage#method:tell(id)', false],
       ['dispute_frame', 'lodgeadisputecontroller#method:lodge()', false],
       ['dispute_strip', 'disputepagebase#method:settle()', false],
     ]);
@@ -381,10 +388,14 @@ describe('a project made for the test', () => {
     expect(home?.direct.map(({ how, object, action }) => [how, object, action])).toEqual([
       ['standard-controller', 'CustomObject:dispute__c', 'save'],
       ['standard-controller', 'CustomObject:dispute__c', 'quicksave'],
+      // The page it includes calls one by a text of its script, which nobody reads.
       ['remoting', null, undefined],
     ]);
+    expect(home?.direct.at(-1)?.from).toBe('ApexPage:dispute_frame');
     expect(effectsOf(reachFrom(made.facts.apex, key('ApexPage:dispute_home')))).toEqual([
       'dispute__c create: Dispute_Status__c=Lodged',
+      // Once by the button, and once by the remote action of the script.
+      'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Withdrawn',
     ]);
@@ -412,7 +423,7 @@ describe('a project made for the test', () => {
       'managed-package ApexPage.action of no known method': 1,
       'page-script-not-read JavaScript remoting': 1,
       'page-script-not-read record form': 1,
-      'page-script-not-read script': 1,
+      'page-script-not-read script': 2,
       // The user interface API of a Lightning web component, and Lightning Data Service of an Aura component.
       'page-script-not-read user interface API': 2,
       'managed-package component': 1,

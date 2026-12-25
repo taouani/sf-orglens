@@ -451,7 +451,10 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     ),
   );
   countHidden(snapshot, files);
-  const screens = readScreens(snapshot, files, supertypes);
+  const remoteActions = [...classes.values()].flatMap(({ test, open: offered }) =>
+    test ? [] : offered.flatMap(({ method, as }) => (as === 'remote-action' ? [method] : [])),
+  );
+  const screens = readScreens(snapshot, files, supertypes, remoteActions);
   return { triggers, members, supertypes, callers, classes, screens };
 }
 
