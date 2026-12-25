@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { shippedStandardModel } from '../../../packages/engine/src/api/standard-model.ts';
 import { buildKey } from '../../../packages/engine/src/core/keys.ts';
@@ -20,7 +21,7 @@ import type { StoredComponent } from '../src/snapshot.ts';
 import { xml, type Made } from './made.ts';
 
 const library = createRequire(import.meta.url).resolve('@salesforce/source-deploy-retrieve', {
-  paths: [new URL('../../../packages/engine', import.meta.url).pathname],
+  paths: [join(import.meta.dirname, '../../../packages/engine')],
 });
 const declared = readFileSync(
   createRequire(library).resolve('@salesforce/types/metadata').replace(/\.js$/, '.d.ts'),
