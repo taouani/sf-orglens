@@ -174,6 +174,23 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       heardOf(name, object) === 0
     );
   };
+  /**
+   * Whether a user fills in the records of an object on the screens of a start: more of the answers go there than into
+   * any other object. The hours that somebody enters are his work, whatever the name of their object is. A log of a change
+   * that keeps some of the answers beside the change is still a log.
+   */
+  const isFilledIn = (object: ComponentKey, acts: readonly Act[]): boolean => {
+    const answers = new Map<ComponentKey, Set<string>>();
+    for (const { effect } of acts) {
+      if (effect?.object == null) continue;
+      const known = answers.get(effect.object) ?? new Set<string>();
+      for (const { values } of effect.fields)
+        for (const { asked } of values) if (asked !== undefined) known.add(foldName(asked));
+      answers.set(effect.object, known);
+    }
+    const own = answers.get(object)?.size ?? 0;
+    return own > 0 && [...answers].every(([other, { size }]) => other === object || size < own);
+  };
   /** Whether what happens to a record of an object is a part of a process about `main`, as far as the two are known. */
   const isWithin = (object: ComponentKey | undefined, main: ComponentKey | null): boolean =>
     object === undefined || main === null || main === object || goesWith(object) || isDetailOf(object, main);
@@ -225,8 +242,10 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const updated = writing('update');
     const creates = writing('create');
     // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record. A
-    // log of what a program did does too.
-    const own = creates.filter(({ object }) => !goesWith(object) && !isOnlyLog(object, name));
+    // log of what a program did does too, but not one that a user fills in.
+    const own = creates.filter(
+      ({ object }) => !goesWith(object) && (!isOnlyLog(object, name) || isFilledIn(object, acts)),
+    );
     const moved = new Set(
       updated.flatMap(({ act, object }) =>
         act.effect?.fields.some(({ field }) => stateFields.has(field)) ? object : [],
@@ -335,7 +354,8 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     /** The record that some acts are about, where it is one that somebody would start for. */
     const about = (acts: readonly Act[]): ComponentKey | null => {
       const main = mainOf(acts, name);
-      return main === null || goesWith(main) || isOnlyLog(main, name) ? null : main;
+      if (main === null || goesWith(main)) return null;
+      return isOnlyLog(main, name) && !isFilledIn(main, acts) ? null : main;
     };
     const isPart = (one: ComponentKey, other: ComponentKey): boolean =>
       isDetailOf(one, other) || isDetailOf(other, one);

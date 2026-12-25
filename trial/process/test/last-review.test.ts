@@ -284,6 +284,51 @@ describe('a screen on which a user goes on with a record', () => {
   });
 });
 
+describe('an object that is named like a log', () => {
+  const text = { type: 'Text', length: 80 };
+  const PERSON = objectFiles('Waiver_Visitor__c', { Last_Hours__c: text, Town__c: text });
+  const LOG = objectFiles('Waiver_Hours_Log__c', { Hours_Kept__c: text, Day_Kept__c: text });
+  const ask = (name: string): Parts => ({
+    name,
+    dataType: 'String',
+    fieldType: 'InputField',
+    fieldText: name,
+    isRequired: true,
+  });
+  /** A screen with two questions, whose answers go into a log and into the visitor. */
+  const enters = async (log: readonly Parts[], visitor: readonly Parts[]): Promise<string> => {
+    const report = await madeReport({
+      ...PERSON,
+      ...LOG,
+      [flow('Lodge_More')]: screenFlow('Enter what you did', 'Say_More', {
+        variables: given('recordId'),
+        screens: step('Say_More', 'Keep_It', { fields: [ask('Hours_Spent'), ask('Day_Spent')] }),
+        recordCreates: { ...creates('Keep_It', log, 'Waiver_Hours_Log__c'), connector: to('Tell_The_Visitor') },
+        recordUpdates: step('Tell_The_Visitor', null, {
+          object: 'Waiver_Visitor__c',
+          filterLogic: 'and',
+          filters: { field: 'Id', operator: 'EqualTo', value: { elementReference: 'recordId' } },
+          inputAssignments: visitor,
+        }),
+      }),
+    });
+    return startingAt(report, 'Lodge_More').mainRecord;
+  };
+  const [hours, day] = [setTo('Hours_Kept__c', '@Hours_Spent'), setTo('Day_Kept__c', '@Day_Spent')];
+
+  it('is what a start is about where a user fills it in', async () => {
+    expect(await enters([hours, day], [setTo('Last_Hours__c', 'x')])).toBe('Waiver_Hours_Log__c');
+    expect(await enters([hours, day], [setTo('Last_Hours__c', '@Hours_Spent')])).toBe('Waiver_Hours_Log__c');
+  });
+
+  it('is none where it only keeps what a user wrote somewhere else, or what a program did', async () => {
+    const both = [setTo('Last_Hours__c', '@Hours_Spent'), setTo('Town__c', '@Day_Spent')];
+    expect(await enters([hours, day], both)).toBe('Waiver_Visitor__c');
+    expect(await enters([setTo('Hours_Kept__c', 'x')], both)).toBe('Waiver_Visitor__c');
+    expect(await enters([setTo('Hours_Kept__c', 'x')], [setTo('Last_Hours__c', 'x')])).toBe('Waiver_Visitor__c');
+  });
+});
+
 describe('a lifecycle', () => {
   it('is that of a detail with a screen of its own, also where its own automation then moves its master', async () => {
     const payment = {
