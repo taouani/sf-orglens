@@ -625,6 +625,19 @@ describe('what a chain comes to by the way', () => {
       ],
     });
     expect(await told(twice('Withdraw_It'))).toEqual(['send tell_goodwill.tell_it']);
+    // Nor is it where several ways leave more than four values, though none of them is the one asked for.
+    const stages = ['Under_Assessment', 'Upheld', 'Turned_Down', 'Waived', 'Withdrawn'];
+    const several = (values: readonly string[]): Parts => ({
+      actionCalls: step('Drop_It', 'Look_At_It', { actionName: 'refresh', actionType: 'refresh' }),
+      decisions: decide(
+        'Look_At_It',
+        values.map((value) => ['Say_More', value, `Set_${value}`]),
+        null,
+      ),
+      recordUpdates: values.map((value) => ({ ...setsStage(null, value), name: `Set_${value}` })),
+    });
+    expect(await told(several(stages.slice(0, 4)))).toEqual(['send tell_goodwill.tell_it']);
+    expect(await told(several(stages))).toEqual(BOTH);
     expect(await told(twice('Note_It'))).toEqual(BOTH);
   });
 });
