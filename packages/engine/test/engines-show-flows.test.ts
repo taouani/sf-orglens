@@ -428,6 +428,17 @@ describe('what an element and a resource of a flow say', () => {
     ]);
     expect(view.elements).toEqual([]);
 
+    // An element that names no way has an empty list of them. That says nothing, and what its file writes under the
+    // name of the list still does not take its place.
+    const none = flow([
+      element('groups', 'Pack', '<next>Windup</next>'),
+      element('steps', 'First', '<group>Pack</group>'),
+    ]);
+    expect(items(none, 'flowElements').find((item) => item.name === 'Pack')).toMatchObject({
+      name: 'Pack',
+      attributes: { kind: 'group', next: [], '(written)': { next: 'Windup' } },
+    });
+
     // An element of a kind that is not known says the name of its element, and the file cannot say another.
     const unknown = flow([
       element('kettles', 'Kettle', '<element>other</element>', to('Ladle')),
