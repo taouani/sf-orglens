@@ -422,6 +422,92 @@ describe('automation that no person starts', () => {
   });
 });
 
+describe('an object with several state fields', () => {
+  const twice = {
+    ...WAIVER,
+    ...PATH,
+    ...objectFiles(
+      'Waiver__c',
+      {
+        Waiver_Stage__c: { ...picklist(['Lodged', 'Upheld', 'Withdrawn']), trackHistory: true },
+        Waiver_Phase__c: { ...picklist(['Looked_At', 'Looked_Into']), trackHistory: true },
+        Waiver_Kind__c: picklist(['Goodwill', 'Hardship']),
+      },
+      { enableHistory: true },
+    ),
+  };
+  const sets = (field: string, when: string, value: string): string =>
+    flowOn(
+      'Waiver__c',
+      { filters: filter(field, when), connector: to('Go_On') },
+      { recordUpdates: step('Go_On', null, { inputReference: '$Record', inputAssignments: setTo(field, value) }) },
+    );
+
+  it('has a process for each where no person starts them, and one with the outcomes of both where one does', async () => {
+    const files = {
+      ...twice,
+      [flow('Waiver_Moves_On')]: sets('Waiver_Stage__c', 'Lodged', 'Upheld'),
+      [flow('Waiver_Follows')]: sets('Waiver_Phase__c', 'Looked_At', 'Looked_Into'),
+    };
+    const alone = await madeReport(files);
+    expect(alone.processes.map((one) => [one.key, valuesOf(one)])).toEqual([
+      ['CustomField:waiver__c.waiver_phase__c', ['Looked_Into']],
+      ['CustomField:waiver__c.waiver_stage__c', ['Upheld']],
+    ]);
+    const asked = await madeReport({
+      ...files,
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Say_More', {
+        screens: step('Say_More', 'Lodge_It'),
+        recordCreates: step('Lodge_It', null, {
+          object: 'Waiver__c',
+          inputAssignments: [setTo('Waiver_Stage__c', 'Lodged'), setTo('Waiver_Phase__c', 'Looked_At')],
+        }),
+      }),
+    });
+    expect(asked.processes.map((one) => [one.key, one.outcomes.map(({ field, value }) => [field, value])])).toEqual([
+      [
+        'Flow:ask_for_a_waiver>CustomObject:waiver__c',
+        [
+          ['Waiver_Phase__c', 'Looked_Into'],
+          ['Waiver_Stage__c', 'Upheld'],
+        ],
+      ],
+    ]);
+  });
+});
+
+it('gives no value for an outcome that the chain goes on from through another field', async () => {
+  const sets = (when: Parameters<typeof flowOn>[1], field: string, value: string): string =>
+    flowOn(
+      'Waiver__c',
+      { ...when, connector: to('Go_On') },
+      { recordUpdates: step('Go_On', null, { inputReference: '$Record', inputAssignments: setTo(field, value) }) },
+    );
+  const report = await madeReport({
+    ...WAIVER,
+    ...PATH,
+    [flow('Waiver_Look_Twice')]: screenFlow('Look twice', 'Say_More', {
+      screens: step('Say_More', 'Take_It_On'),
+      recordUpdates: step('Take_It_On', null, {
+        object: 'Waiver__c',
+        filters: { field: 'Id', operator: 'EqualTo', value: valueOf('@recordId') },
+        inputAssignments: setTo('Waiver_Stage__c', 'Under_Assessment'),
+      }),
+      variables: given('recordId'),
+    }),
+    [flow('Waiver_Follows')]: sets({ filters: onStage('Under_Assessment') }, 'Step_Answer__c', 'For'),
+    [flow('Waiver_Closes')]: sets({ filters: filter('Step_Answer__c', 'For') }, 'Waiver_Stage__c', 'Upheld'),
+  });
+  const process = startingAt(report, 'Waiver_Look_Twice');
+  expect(stepsOf(process)).toEqual([
+    'screen waiver_look_twice.say_more',
+    'update waiver_look_twice.take_it_on',
+    'update waiver_follows.go_on',
+    'update waiver_closes.go_on',
+  ]);
+  expect(valuesOf(process)).toEqual(['Upheld']);
+});
+
 describe('approval processes', () => {
   const desk = (submit?: string): Record<string, string> => ({
     'approvalProcesses/Waiver__c.Waiver_Desk.approvalProcess-meta.xml': approval(
@@ -471,6 +557,33 @@ describe('approval processes', () => {
     const [process] = report.processes;
     expect(process && valuesOf(process)).toEqual(['Turned_Down', 'Upheld']);
     expect(process?.links).toContainEqual({ kind: 'flow-to-approval-process', tier: 'confirmed', count: 1 });
+  });
+
+  it('are reached where another flow submits the record by the id it is handed', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...desk(),
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Say_More', {
+        screens: step('Say_More', 'Lodge_It'),
+        recordCreates: step('Lodge_It', 'Send_It', {
+          object: 'Waiver__c',
+          inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+        }),
+        subflows: step('Send_It', null, { flowName: 'Waiver_Handling', inputAssignments: input('id', '@Lodge_It') }),
+      }),
+      [flow('Waiver_Handling')]: flowOf('Waiver handling', 'Submit_It', {
+        actionCalls: step('Submit_It', null, {
+          actionName: 'submit',
+          actionType: 'submit',
+          inputParameters: input('objectId', '@id'),
+        }),
+        variables: given('id'),
+      }),
+    });
+    expect(keysOf(report)).toEqual(['Flow:ask_for_a_waiver>CustomObject:waiver__c']);
+    const [process] = report.processes;
+    expect(process && valuesOf(process)).toEqual(['Turned_Down', 'Upheld']);
+    expect(process?.links?.map(({ kind }) => kind)).toEqual(['flow-to-approval-process', 'flow-to-flow']);
   });
 
   it('are a step left to a user where a flow leaves a record that can enter', async () => {

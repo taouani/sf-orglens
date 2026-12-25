@@ -135,8 +135,30 @@ export class Walker {
     }
   }
 
-  /** The chain that starts with everything some pieces do. */
+  /**
+   * The chain that starts with everything some pieces do. A record that the chain submits for approval is submitted by
+   * nobody else, so a step of a user into the same approval process is left out where the chain gets there without it.
+   */
   from(starts: readonly Piece[]): Chain {
+    const submitted = (chain: Chain, among: (key: ComponentKey) => boolean): ReadonlySet<ComponentKey> =>
+      new Set(chain.links.flatMap(({ kind, to }) => (kind === 'flow-to-approval-process' && among(to) ? [to] : [])));
+    let chain = this.#walk(starts, new Set());
+    const { links } = chain;
+    const isTwice = (key: ComponentKey): boolean =>
+      links.some(({ kind, to }) => kind === 'step-left-to-a-user' && to === key);
+    for (let without = submitted(chain, isTwice); without.size > 0;) {
+      chain = this.#walk(starts, without);
+      const left = submitted(chain, (key) => without.has(key));
+      if (left.size === without.size) break;
+      // The chain submits it only behind the step of the user, so that step stays.
+      without = left;
+      if (left.size === 0) chain = this.#walk(starts, left);
+    }
+    return chain;
+  }
+
+  /** `without`: the approval processes that no user puts a record into. */
+  #walk(starts: readonly Piece[], without: ReadonlySet<ComponentKey>): Chain {
     const visits = new Map<ComponentKey, OpenVisit>();
     const links = new Map<string, ChainLink>();
     let next = new Map<Act, OpenVisit>();
@@ -155,7 +177,9 @@ export class Walker {
       next = new Map();
       const reached = round.flatMap(({ act, visit, carried }) => {
         const tier = visit.acts.get(act.id)?.tier ?? 'possible';
-        return this.#waysFrom(act, carried).map((way) => ({ way, act, tier }));
+        return this.#waysFrom(act, carried).flatMap((way) =>
+          way.kind === 'step-left-to-a-user' && without.has(way.piece.key) ? [] : [{ way, act, tier }],
+        );
       });
       for (const { way, act } of reached) {
         const { piece, kind } = way;
@@ -192,7 +216,13 @@ export class Walker {
         for (const taken of visit.acts.values()) if (!taken.aside) next.set(taken.act, visit);
       }
     }
+    /** How many links lead to what the chain brings about there. It can have come by the piece before that. */
+    const depthOf = ({ depth, acts }: OpenVisit): number => {
+      const own = [...acts.values()].filter(({ aside }) => !aside).map((one) => one.depth);
+      return own.length === 0 ? depth : Math.min(...own);
+    };
     const kept = [...visits.values()]
+      .map((visit) => ({ ...visit, depth: depthOf(visit) }))
       .sort((one, other) => one.depth - other.depth || byText(one.piece.key, other.piece.key))
       .flatMap(({ piece, depth, acts }): Visit[] => {
         const doing = [...acts.values()].filter(({ act }) => does(act));
@@ -215,14 +245,20 @@ export class Walker {
     };
   }
 
-  /** Whether an effect sets off an act of a piece, by itself or once a user has gone on with the record. */
-  setsOff(effect: Effect, act: Act, piece: Piece): boolean {
+  /** Whether an effect sets off an act of a piece by itself. */
+  setsOffAtOnce(effect: Effect, act: Act, { listener }: Piece): boolean {
+    if (listener === null) return false;
     const { objects } = this.#facts;
-    if (piece.listener === null) return false;
-    const listener = { ...piece.listener, condition: act.when };
-    const order = this.#orderOf(effect);
-    if (linkOf(effect, listener, objects, order) !== null && !isByTheWay(effect, act.when, objects)) return true;
-    if (effect.object !== listener.object || !listener.events.includes('update')) return false;
+    const link = linkOf(effect, { ...listener, condition: act.when }, objects, this.#orderOf(effect));
+    return link !== null && !isByTheWay(effect, act.when, objects);
+  }
+
+  /** The same, or once a user has gone on with the record. */
+  setsOff(effect: Effect, act: Act, piece: Piece): boolean {
+    if (this.setsOffAtOnce(effect, act, piece)) return true;
+    const { listener } = piece;
+    if (effect.object !== listener?.object || !listener.events.includes('update')) return false;
+    const { objects } = this.#facts;
     return linkByHand(listener.object, leftBy(effect, testedPaths(act.when), objects), act.when, objects) !== null;
   }
 

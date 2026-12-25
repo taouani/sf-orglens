@@ -7,7 +7,7 @@ import type { ConfidenceTier } from '../../../../packages/engine/src/core/refere
 import { limitsOf, type Known } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { canonical } from '../facts/links.ts';
-import { weakest, type FieldWrite, type Place } from '../facts/model.ts';
+import { weakest, type Effect, type FieldWrite, type Place } from '../facts/model.ts';
 import { isRecordType } from '../facts/objects.ts';
 import { literal, type Value } from '../facts/values.ts';
 import { comesAfter, type Act } from './acts.ts';
@@ -67,8 +67,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
     objects.same(mainRecord, path, one, other) !== false;
   /** Whether the chain can go on from a value of a field to another one. */
   const isFollowed = (set: Setting, value: string): boolean => {
-    const { act, piece } = set.taken;
-    const { effect } = act;
+    const { effect } = set.taken.act;
     if (effect === null) return false;
     const { path } = set.write;
     const name = canonical(path);
@@ -79,6 +78,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
         canonical(one.path) === name ? { ...one, values: [literal(value)], always: true } : one,
       ),
     };
+    const behind = followersOf(set.taken, withValue);
     return sets.some((other) => {
       if (canonical(other.write.path) !== name) return false;
       if (other.value.is === 'literal' && isSame(path, other.value.text, value)) return false;
@@ -89,23 +89,45 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
       if (asks !== null) return asks.some((one) => one !== null && isSame(path, one, value));
       const known = beforeOf(next.act, name);
       if (known !== null) return known.some((one) => one !== null && isSame(path, one, value));
-      if (next.act === act) return walker.setsOff(withValue, act, piece);
-      if (next.piece === piece) {
-        const isOneRecord = act.record !== null && act.record === next.act.record;
-        if (isOneRecord && comesAfter(piece, act, next.act)) return true;
-      }
-      if (next.piece.listener === null) return next.piece !== piece && comesTo(set.taken, next);
-      return walker.setsOff(withValue, next.act, next.piece);
+      return behind.has(next);
     });
   };
-  /** Whether a chain goes from an act into an approval process: by a user, or by a submit later in the same flow. */
-  const comesTo = ({ act, piece }: Taken, next: Taken): boolean =>
-    chain.links.some(
-      ({ from, to, aside }) =>
-        to === next.piece.key &&
-        !aside &&
-        (from === act || (from.piece === piece.key && from.record === act.record && comesAfter(piece, act, from))),
-    );
+  const takenIn = Map.groupBy(taken, ({ piece }) => piece.key);
+  const linksOf = Map.groupBy(
+    chain.links.filter(({ aside }) => !aside),
+    ({ from }) => from,
+  );
+  /**
+   * What the chain can go on with on the same record once an act has had its effect: the acts after it in its own flow,
+   * those the effect sets off, and those behind them. `effect` has the one value that the question is about.
+   */
+  const followersOf = (first: Taken, effect: Effect): ReadonlySet<Taken> => {
+    const found = new Set<Taken>();
+    const open: Taken[] = [];
+    const add = (one: Taken): void => {
+      if (found.has(one)) return;
+      found.add(one);
+      // What an act does to another record says nothing of this one.
+      const same = one.piece === first.piece ? first.act.record : 'record';
+      if (one.act.record !== null && one.act.record === same) open.push(one);
+    };
+    for (const one of taken) if (isDoing(one) && walker.setsOff(effect, one.act, one.piece)) add(one);
+    for (let next: Taken | undefined = first; next !== undefined; next = open.pop()) {
+      const { act, piece } = next;
+      for (const one of takenIn.get(piece.key) ?? [])
+        if (act.record !== null && one.act.record === act.record && comesAfter(piece, act, one.act)) add(one);
+      for (const { to, kind } of linksOf.get(act) ?? []) {
+        for (const one of takenIn.get(to) ?? []) {
+          if (one.piece.listener === null) add(one);
+          // Behind another act, a step that is left to a user would be a guess on a guess.
+          else if (next === first || kind === 'step-left-to-a-user' || act.effect === null || !isDoing(one)) continue;
+          else if (walker.setsOffAtOnce(act.effect, one.act, one.piece)) add(one);
+        }
+      }
+    }
+    return found;
+  };
+  const isDoing = ({ act }: Taken): boolean => act.kind !== 'decision' && act.kind !== 'lookup';
   /** What the field held before an act, as far as the conditions on the way to it say so. */
   const beforeOf = ({ effect, record, when }: Act, name: string): Known | null => {
     for (const [path, values] of effect?.before ?? []) if (canonical(path) === name) return values;
