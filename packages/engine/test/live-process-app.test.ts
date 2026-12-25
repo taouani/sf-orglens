@@ -330,11 +330,14 @@ describe('the folder of the app', () => {
 });
 
 describe('the step "process app"', () => {
-  it('asks for a scratch org of the edition Developer without sample data and features', () => {
+  it('asks for a scratch org of the edition Developer in English, without sample data and features', () => {
     const file = fileURLToPath(new URL(`../../../${DEFINITION_FILE}`, import.meta.url));
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       orgName: 'OrgLens process trial',
       edition: 'Developer',
+      // Without them the org takes those of the Dev Hub, and Salesforce words its problems in that language.
+      country: 'US',
+      language: 'en_US',
       hasSampleData: false,
       settings: { lightningExperienceSettings: { enableS1DesktopEnabled: true } },
     });
