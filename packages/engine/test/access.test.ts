@@ -409,6 +409,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         flowFile('<start><triggerType>Scheduled</triggerType></start>', '<processType>Workflow</processType>'),
         'Scheduled',
       ],
+      // Settings alone, of which one says what starts it: whether it is restricted is not known, and need not be.
+      ['a process that an event starts', 'Started', flowFile('<processType>CustomEvent</processType>'), 'CustomEvent'],
     ])('looks for no user permission for %s', async (_what, name, content, trigger) => {
       const workspace = await setUp((root) => {
         withRunFlow(root);

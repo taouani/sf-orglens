@@ -2807,7 +2807,7 @@ export function accessLines(report: AccessReport): string[] {
     );
   }
   const reasons = gapReasons(notCovered);
-  if (report.flow !== null && report.flow.restricted === null && report.flow.trigger === null) {
+  if (report.flow?.restricted === null && report.flow.trigger === null) {
     reasons.push('the snapshot does not tell whether the flow restricts who runs it');
   }
   lines.push(

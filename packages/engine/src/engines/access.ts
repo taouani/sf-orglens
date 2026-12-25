@@ -96,7 +96,7 @@ const FLAG: ReadonlyMap<string, boolean> = new Map([
  */
 export function whoRuns(file: Uint8Array): FlowRun {
   const { document } = readXml(file);
-  if (document === null || document.root.local !== 'Flow') return NOT_TOLD;
+  if (document?.root.local !== 'Flow') return NOT_TOLD;
   const { root } = document;
   const flag = childOf(root, 'isAdditionalPermissionRequiredToRun');
   const start = childOf(root, 'start');

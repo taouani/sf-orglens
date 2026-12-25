@@ -181,7 +181,7 @@ export function accessOf(store: Store, source: string, component: string, query:
     withoutGrantLookedFor: access.withoutGrantLookedFor,
     withoutGrant: access.withoutGrant.map(withPackage),
     code: access.code,
-    complete: coversEverything(notCovered) && (flow === null || flow.restricted !== null || flow.trigger !== null),
+    complete: coversEverything(notCovered) && (flow?.restricted !== null || flow.trigger !== null),
     notCovered,
     mayMiss: mayMissSomething(notCovered),
   };
