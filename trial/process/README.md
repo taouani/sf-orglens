@@ -207,8 +207,9 @@ open. That is not counted as an unknown.
   without it.
 - **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file
   and no description says is counted, and is none. A value that Apex writes out counts as a sign, as one that a flow
-  writes does. A value that a flow hands to a subflow, which writes it, does count. Automation that asks for one value
-  and writes another one makes a state field alone, see "Extensions after the first measured run".
+  writes does, also one that a trigger sets before the save. A value that a flow hands to a subflow, which writes it,
+  does count. Automation that asks for one value and writes another one makes a state field alone, see "Extensions after
+  the first measured run".
 - **A flow without a status counts as active**, since a repository can leave that to the deployment.
 - **No workflow rule runs on an answer in an approval process**, also where a field update asks for the rules to be
   looked at again: "Considerations for Field Update Actions" in the help of Salesforce says that a field update of an
@@ -723,12 +724,13 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
 `findFromLifecycles(facts)` of `src/lifecycles/lifecycles.ts` gives the report, and `run.ts --finder lifecycles` runs
 it. The rules are those of the plan, under "The finder from lifecycles". It asks which states a record goes through, where
 the finder from flows asks what a start sets off. Both rest on the same facts, and this one takes from the other the
-pieces, the walk along a chain, the entry points, the variants of configuration rows and the parts of the report.
+pieces, the walk along a chain, the entry points, the variants and the parts of the report.
 
 | File            | What it does                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `origins.ts`    | Every entry point with the chain behind it, and what each chain does to the records of an object: its **deeds**. |
-| `moves.ts`      | The **moves** of a state field: a deed that sets one value, with the states it can leave.                        |
+| `moves.ts`      | The **moves** of a state field: each value that a deed sets, with the states it can leave.                       |
+| `asked.ts`      | The values that automation asks for in the fields of a record.                                                   |
 | `states.ts`     | The states of one lifecycle: the first ones, their order, the ways out of each, and the ends.                    |
 | `find.ts`       | Which lifecycles there are, with their record types and starts, and which state fields are left apart.           |
 | `describe.ts`   | The report.                                                                                                      |
@@ -754,19 +756,22 @@ there, and why:
   payment. The other two endings of the review are words in the key and no states.
 - **To pay an invoice** (P4), without Apex. Only Apex writes the status, so without Apex the field has no sign but its
   tests. With Apex it is found once, with both components as its starts, where the finder from flows lists it twice.
-- **The variants.** Those of the key are record types and the ways of a decision. The plan gives a lifecycle the variants
-  of configuration rows, and the project has none.
+- **The variants.** Those of the key are of the two processes it misses, P1 and P3. The two lifecycles it lists each have
+  three variants, the ways of a decision, and the key names none for them: they are beyond the key.
 - **Two of the four endings of P2.** Void is a state of the other field, and Billed is one of the lines.
 
 It finds no process of the two keys that the finder from flows misses with Apex. What it does better is the shape: with
-Apex it lists two processes in the billing project and not six, none of them a split, and none with variants beyond the
-key. This finder too was written with both projects in view, so the table says nothing of how good it is.
+Apex it lists two processes in the billing project and not seven, and none of them is a split. This finder too was
+written with both projects in view, so the table says nothing of how good it is.
 
 ### What was decided where the plan leaves room
 
 **A deed and its entry points.** What the automation does to a record is taken from the chains of all entry points that
 the finder from flows knows, housekeeping too, since a job that writes no state can still create the record that has one.
 A lifecycle keeps only that part of a chain that leads to a move or to the creation of the record.
+
+**A move** is each value that a deed sets, so a method of Apex that writes one state in one place and another state in
+the next one makes two. What the code asks before is not read, so either may be what happens.
 
 **The state a move leaves** is what a condition on the way asks of the field, now or before the change. Where the value
 comes from a row of a configuration object that was looked up by the state, the row says both. Where nothing says it,
@@ -775,18 +780,54 @@ that sets it sets, by another field it writes, the next move off for certain.
 
 **The first states** are the default of the field and what creates the record. Without either, they are the values that a
 save of a new record brings about, and on a path the first value of the picklist. A value is no first one where what writes it
-asks another picklist for a value that a new record does not have.
+asks another picklist or a checkbox for a value that a new record does not have. A default that no file says, as that of
+a standard field whose value set is not in the project, is not known, and not none: then only what listens to new
+records alone gives a first state.
+
+**What may create a record and may also save one**, an upsert or a page that saves through the controller of Salesforce,
+is a move where it sets a later state, and creates the record where it sets a first one. Where nothing else says the
+first state, it is the one among the values of all upserts that the picklist has first. It is a start beside the first
+moves, and beside what surely creates the record only where it sets a first state too.
 
 **Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
 where nothing else is known to create one. Where a user creates the record, the start is what gives it its first state,
-and where the field has a default, the first moves. If one of those runs because a user saves the record, then a page or
-a job that saves the same record for a reason of its own is no start. What creates records of another record type is no
-start either. Every other entry point that moves the record is a part of the chain, and its moves are steps.
+and where the field has a default, the first moves. If one of those is a flow, a rule or a trigger of the object itself,
+the start is that a user saves the record (`record-change`). A screen, a page or a button that is seen to set it off is
+a start beside that, unless another saved record of the object sets it off too: then what saves the same record for a
+reason of its own is no start, and a job never is one there. What only brings the record back to a first state, as a
+screen that opens it again does, is no start. What creates records of another record type is no start either. Where only
+a path speaks for the field, the start is what a new record sets off, but for automation that asks for a state or a kind
+that no new record has. Every other entry point that moves the record is a part of the chain, and its moves are steps.
 
-**Ends** are the states that a move leads to and none leaves. A value of the picklist that nothing sets is neither a step
-nor an end. In a **circle** no state is an end, so the one is taken from which every move leads back to a state nearer to
-the start. A move whose value the source does not write out (a formula, a field, a value Apex works out) gives an outcome
-without a value, which the match rule cannot hold against a key.
+**Ends** are the states that a move leads to and none leaves. In a **circle** no state is an end, so the one is taken from
+which every move leads back to a state nearer to the start. A move whose value the source does not write out (a formula, a
+field, a value Apex works out) gives an outcome without a value, which the match rule cannot hold against a key.
+
+- **It leans towards too many ends.** A move that does not say which state it leaves, as one of a screen without a
+  condition and nearly every one of Apex, may leave any state. Each other end is then `probable`, and `outcomesInDoubt`
+  of the process counts them. Screens that set "under assessment", "upheld" and "withdrawn" without a condition give
+  three ends, though the first of them is a state in the middle. A document names few states in the middle as results,
+  so a judge sees too many, and the match rule, which asks for one shared outcome, matches more easily than it should.
+- **The order of the picklist takes no end away.** It was looked at whether a state is no end where the same start or a
+  later step sets one that stands behind it in the picklist or on the path. It does not hold: "turned down" stands behind
+  "upheld", one screen sets either, and both are ends. The rule would take the first of every pair of answers away, which
+  are the outcomes a document does name. In the projects made for it nothing in the source told such a pair from two
+  states in a row.
+- **What the picklist says does.** Where it calls some states closed, as a standard value set can, and one of them is an
+  end, a state that it does not call closed and that something may leave is none.
+- **Ends that only people reach** are `probable`: the states that the picklist calls closed, with a path or without one.
+  Where it calls none so, they are the states that automation waits for, unless a move may lead on from there, and the
+  last state of the picklist where a path shows it and nothing else sets it. Where no file lists the values, or only a
+  business process or a record type names some, the last step of a path is no end, since neither has to show every state
+  or to say which ones close the record.
+
+**States that automation waits for.** A flow, a rule or an approval process can ask for a state that no default, no
+creation and no move gives. People bring the record there, so the field gives a lifecycle, `probable`, also without a
+move that was read. It then has no step for what people do, since no component does it, and no start where none is seen.
+Four things keep this from listing every picklist that a flow asks for. Automation that only new records set off asks
+how a record begins, and does not count. The first value of the picklist does not count where nothing says the first
+state. Nothing is waited for where a start writes a value that nobody can read, such as one that a user chooses. And where
+another state field of the object has a move or a path, one that is only asked for is left apart beside it.
 
 **Steps and branches.** The steps are the moves, first what creates the record, then what gives it its first state, then
 the others by how many moves lead to the state they set, and at one distance as the picklist has the states. A move that
@@ -803,22 +844,23 @@ the values that a record type allows. Three cases have no record type in the key
 - one that only allows fewer of the values than another. It goes through the same life and does not come to its end, so it
   is not listed beside it.
 
-**Moves only a user makes.** A path says that people take records through the states, so a field with an active path always
-gives a lifecycle. The states that no automation sets are steps of the user, with the key of the path, `probable` as the
-whole lifecycle then is. Its ends are those that the picklist calls closed, or else the last state of the picklist where
-only a user sets it. The path takes no end away from automation: a state that a flow sets stays an end though the path
-shows others after it, since a path puts "turned down" beside "upheld" and does not say which state is left. Where nothing
-but the path speaks for the field, the lifecycle can have no start, because the source has none.
+**Moves only a user makes.** A path says that people take records through the states, so a field with an active path
+always gives a lifecycle. The states that no automation sets are steps of the user, with the key of the path, `probable`
+as the whole lifecycle then is. The path takes no end away from automation: a state that a flow sets stays an end though
+the path shows others after it, since a path puts "turned down" beside "upheld" and does not say which state is left.
+Where nothing but the path speaks for the field, the lifecycle can have no start, because the source has none.
 
-**Variants** come from configuration rows alone, as the plan says. What a decision or a record type tells apart is a
-branch or a lifecycle of its own here.
+**Variants** come from the same sources as in the other finder, in the same order and over the whole chain, with those
+added after the first measured run. The plan names only configuration rows for this finder. A decision that leads to
+several states gives a branch for each as well. Where some record types have a lifecycle of their own, they are no
+variants of another one, and a record type that is left alone in a lifecycle is not listed.
 
 **Key and name.** The key is that of the state field, with `>` and the keys of the record types where it is for some of
 them. The name is the label of the object and the one of the field, "Waiver: Waiver Stage", with the labels of the record
 types in brackets.
 
 **Tier.** As in the other finder: the weakest link on the way, and `probable` at most where it starts in Apex or a user
-goes on along a path.
+goes on along a path, or where no move was read.
 
 **Housekeeping** is what the other finder calls so, and every schedule that is a part of no listed lifecycle.
 
@@ -827,13 +869,14 @@ goes on along a path.
 At most one listed process in five may be one that nobody recognises (mark 2), so a state field is not listed only
 because it has the signs of one. The report names each that is left out in `leftApart`, with one of these reasons:
 
-| Reason                     | When                                                                                                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-automation`            | No automation that was read sets it, and no path shows it. That people move it is likely, but nothing in the source says how.                                                                                                   |
-| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, and what a new record has can come back. Such a value says what kind a record is, or how it is classed at the moment. |
-| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                |
-| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                  |
-| `part-of-its-master`       | It is of a detail whose master has a state too, and no automation that a save of the detail sets off brings it on.                                                                                                              |
+| Reason                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `no-automation`            | No automation that was read sets it, none waits for a state of it, and no path shows it. That people move it is likely, but nothing in the source says how. Or something waits for a state of it, and another state field of the object has a move or a path.                                                                                                                                                                              |
+| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, what a new record has can come back, and no start writes it. Where the default is not known, one automation has to give a value on every way. Such a value says what kind a record is, or how it is classed at the moment. So it is as well where the moves of all record types together make a life and those of none alone do. |
+| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                                                                                                                                                                                                                           |
+| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                                                                                                                                                                                                                             |
+| `part-of-its-master`       | It is of a detail whose master has a state too, and each move of it is made by automation of the master or by a start that also moves the state of the master. A detail with a screen or automation of its own is worked on and has a lifecycle.                                                                                                                                                                                           |
+| `kept-by-programs`         | Only Apex creates the records and no person moves one, so far as was read, and either the name of the object says that it is a log, an audit or an error, or three or more places share the code that creates them and each start behind it writes another object as well. A log that people work through on a screen has a lifecycle.                                                                                                     |
 
 A field with an active path is never left apart.
 
@@ -842,8 +885,15 @@ A field with an active path is never left apart.
 - A process that moves no state is not seen. That is the finder and not a fault of it.
 - One lifecycle holds everything that moves a field, so two processes that a document tells apart by who does them, such
   as a review and a payment, are one here, and the match rule calls it a merge.
+- Two processes of one object that a field for the kind tells apart, such as a return and a repair, are one lifecycle too,
+  with a variant for each kind at best. Only record types tell lifecycles apart.
 - A record type is told apart by a condition that names it. One that is ruled out (`is not`) takes part in every way.
 - The creation of a record by a user is not seen, so a lifecycle whose record one odd job creates starts at that job.
+- What people do is a step only where a path shows it. A lifecycle that is listed because a flow waits for a state says
+  nothing of who brings the record there.
+- Conditions of Apex are not read, so its moves leave any state, and the ends beside them are in doubt.
+- A log is told by who writes it. One that a flow writes, or that fewer than three places share and whose name does not
+  say what it is, is listed.
 - The state of a parent that a child moves is a move of the parent. The state of the child is not brought together with it,
   but for a detail, which is left apart.
 - Two state fields that are moved by different automation are two lifecycles, also where a person sees one.
@@ -950,7 +1000,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with eight parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with nine parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -963,9 +1013,12 @@ stands there, and a test holds that.
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
 - `notStarted`: the active flows that nothing in the snapshot starts, each with its place, so that a reader can see and
   count them. They are no processes, and are counted in no mark.
-- `leftApart`: the state fields that gave no lifecycle, each with its place and one of five reasons (see "What it leaves
+- `leftApart`: the state fields that gave no lifecycle, each with its place and one of six reasons (see "What it leaves
   apart"). Only the finder from lifecycles writes it. They are no processes, and are counted in no mark.
 - `stepsLeftOut`, on a process: how many steps of a very long chain are not in `steps` (see "The time of a run").
+- `outcomesInDoubt`, on a process: how many of its outcomes something may lead on from, since a move does not say which
+  state it leaves (see "What was decided where the plan leaves room" of the finder from lifecycles). Only that finder
+  writes it.
 - `unknowns`, beside the processes: what was not read and belongs to no listed process, by kind and count, as each
   process lists its own. The file of numbers adds both up. An unknown of a flow that several processes call counts for
   each of them, also where the flow hides what it does, and so does one of an export file that could not be read, for
