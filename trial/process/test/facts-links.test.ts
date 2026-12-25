@@ -403,7 +403,8 @@ describe('Apex', () => {
   it('is probable at most', () => {
     const links = sets_off('ApexClass:disputesaver');
     expect(Object.values(links).every((one) => one.startsWith('probable'))).toBe(true);
-    expect(links).toMatchObject({ dispute_is_lodged: 'probable | Dispute_Status__c EqualTo Lodged' });
+    // The status it writes is read in its code, so nothing of the condition is open. Its own conditions are not read.
+    expect(links).toMatchObject({ dispute_is_lodged: 'probable' });
   });
 
   it('writes a record of an object that nobody knows, which sets off nothing and is counted', () => {
