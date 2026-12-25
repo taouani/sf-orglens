@@ -7,19 +7,33 @@
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
-import type { ApexFacts, ApexMember, ApexSubmit, ApexWrite, Call, ClassRole } from './apex.ts';
-import { keyOf, nameIn, weakest, type Effect, type RecordEvent } from './model.ts';
+import type { ApexEffect, ApexFacts, ApexMember, ApexSubmit, ApexWrite, Call, ClassRole } from './apex.ts';
+import { keyOf, nameIn, weakest, type Place, type RecordEvent } from './model.ts';
+import type { ScreenFacts } from './pages.ts';
 
 /** Where a walk through Apex can begin. */
 export interface ApexStart {
-  /** The trigger, or the method. */
+  /** The trigger, or the method. For `page` and `component`, the page or the component itself. */
   readonly member: ComponentKey;
-  /** `trigger`: a record sets it off. `caller`: something outside Apex calls it. `open`: its class offers it. */
-  readonly by: 'trigger' | 'caller' | 'open';
+  /**
+   * `trigger`: a record sets it off. `caller`: something outside Apex calls it. `open`: its class offers it. `page` and
+   * `component`: a user opens it, and it runs the methods of `screen`.
+   */
+  readonly by: 'trigger' | 'caller' | 'open' | 'page' | 'component';
   /** The flows, components and pages that call it, as the snapshot stores them. */
   readonly callers: readonly Call[];
   /** What it is open as: to a caller outside the org, to a component, or to Salesforce, which runs it. */
   readonly as: readonly ClassRole[];
+  /** Of a page or a component: the methods it runs, what it holds, what it writes with no Apex, and who can open it. */
+  readonly screen?: ScreenFacts;
+}
+
+/** A platform event that the code publishes, with the triggers it sets off. The flows are found by `linksFrom`. */
+export interface Published {
+  readonly object: ComponentKey;
+  readonly place: Place;
+  readonly later: boolean;
+  readonly triggers: readonly ComponentKey[];
 }
 
 export interface Reached {
@@ -39,7 +53,9 @@ export interface ApexReach {
    * The records it writes. The fields of an effect are those that any member on the way sets on a record of the object
    * that the effect can be about: none of a record with an id where it only creates, none of a new one where it does not.
    */
-  readonly effects: readonly Effect[];
+  readonly effects: readonly ApexEffect[];
+  /** The platform events among the effects. Nothing keeps such a record: it only sets off what listens to it. */
+  readonly published: readonly Published[];
   /** The fields set on records that nothing on the way is seen to store. */
   readonly unstored: readonly ApexWrite[];
   readonly submits: readonly (ApexSubmit & { readonly later: boolean })[];
@@ -48,8 +64,12 @@ export interface ApexReach {
   readonly notFollowed: number;
 }
 
-/** Every trigger that is active, every method that something outside Apex calls, and every method a class offers. */
-export function startsOf({ triggers, callers, classes }: ApexFacts): ApexStart[] {
+/**
+ * Every trigger that is active, every method that something outside Apex calls, and every method a class offers. After
+ * them every page and component that no other holds and that runs a method or writes with no Apex: `reachFrom` takes
+ * its key and walks from all its methods, those of what it holds too.
+ */
+export function startsOf({ triggers, callers, classes, screens }: ApexFacts): ApexStart[] {
   const found = new Map<ComponentKey, { by: ApexStart['by']; callers: Call[]; as: Set<ClassRole> }>();
   const at = (member: ComponentKey, by: ApexStart['by']): { callers: Call[]; as: Set<ClassRole> } => {
     const known = found.get(member) ?? { by, callers: [], as: new Set<ClassRole>() };
@@ -62,18 +82,35 @@ export function startsOf({ triggers, callers, classes }: ApexFacts): ApexStart[]
   for (const { test, open } of classes.values()) {
     if (!test) for (const { method, as } of open) at(method, 'open').as.add(as);
   }
-  return [...found].map(([member, { by, callers: calling, as }]) => ({ member, by, callers: calling, as: [...as] }));
+  const opened = [...screens.values()].flatMap((screen): ApexStart[] =>
+    screen.outermost && screen.methods.length + screen.direct.length > 0
+      ? [{ member: screen.key, by: screen.kind, callers: [], as: [], screen }]
+      : [],
+  );
+  return [
+    ...[...found].map(([member, { by, callers: calling, as }]) => ({ member, by, callers: calling, as: [...as] })),
+    ...opened,
+  ];
 }
 
 const ownerOf = (field: ComponentKey): ComponentKey | null => keyOf('CustomObject', nameIn(field).split('.')[0] ?? '');
 const creates = (events: readonly RecordEvent[]): boolean => events.includes('create');
 
-/** Everything Apex reaches from a trigger or a method. */
+/** Everything Apex reaches from a trigger or a method, or from the methods that a page or a component runs. */
 export function reachFrom(apex: ApexFacts, start: ComponentKey): ApexReach {
   const { members, classes, triggers } = apex;
   const reached = new Map<ComponentKey, Reached>();
   let notFollowed = 0;
-  const queue: Reached[] = [{ member: start, tier: 'probable', later: false, from: null }];
+  const screen = apex.screens.get(start);
+  const queue: Reached[] =
+    screen === undefined
+      ? [{ member: start, tier: 'probable', later: false, from: null }]
+      : screen.methods.map(({ method, tier }) => ({
+          member: method,
+          tier: weakest(tier, 'probable'),
+          later: false,
+          from: null,
+        }));
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     const { member, tier, later } = next;
     // A member that runs at once and was reached as one that runs later is walked from again, once.
@@ -136,8 +173,8 @@ export function reachFrom(apex: ApexFacts, start: ComponentKey): ApexReach {
     for (const one of taken) stored.add(one);
     return taken;
   };
-  const effects: Effect[] = [];
-  const ofNoObject: Effect[] = [];
+  const effects: ApexEffect[] = [];
+  const ofNoObject: ApexEffect[] = [];
   for (const { member, tier, later } of all) {
     for (const effect of members.get(member)?.effects ?? []) {
       const moved = { ...effect, later, tier: weakest(effect.tier, tier) };
@@ -159,6 +196,7 @@ export function reachFrom(apex: ApexFacts, start: ComponentKey): ApexReach {
       place: first.place,
       by: 'apex',
       object: trigger.object,
+      published: false,
       events: trigger.events.filter((one) => one === 'create' || one === 'update'),
       save: 'before',
       fields: before,
@@ -184,10 +222,23 @@ export function reachFrom(apex: ApexFacts, start: ComponentKey): ApexReach {
     }
     if (loose.length === 0) effects.push(...ofNoObject);
   }
+  const published = effects.flatMap(({ object, published: is, place, later }): Published[] =>
+    is && object !== null
+      ? [
+          {
+            object,
+            place,
+            later,
+            triggers: triggers.flatMap((one) => (one.active && one.object === object ? [one.component] : [])),
+          },
+        ]
+      : [],
+  );
   return {
     start,
     members: all,
     effects,
+    published,
     unstored: writes.flatMap(({ write }) => (stored.has(write) ? [] : [write])),
     submits: all.flatMap(({ member, later }) =>
       (members.get(member)?.submits ?? []).map((one) => ({

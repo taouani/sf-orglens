@@ -68,11 +68,13 @@ describe('the projects for development', () => {
     expect(reach.unstored).toEqual([]);
   });
 
-  it('reads the status a dispute is lodged with, and starts at the trigger only', () => {
+  it('reads the status a dispute is lodged with, and starts at the trigger and at the page', () => {
     const lodge = reachFrom(waiver.apex, key('ApexClass:lodgeadisputecontroller#method:lodge()'));
     expect(effectsOf(lodge)).toEqual(['dispute__c create own: Dispute_Status__c=Lodged']);
+    // The controller of the page is no start of its own: the page is, with the method its button names.
     expect(startsOf(waiver.apex).map(({ member, by }) => [short(member), by])).toEqual([
       ['waiver_has_arrived', 'trigger'],
+      ['lodge_a_dispute', 'page'],
     ]);
     expect(counted(waiver, 'Apex')).toEqual({ 'apex-condition-not-read ApexTrigger': 1 });
   });
