@@ -99,6 +99,15 @@ describe('a move', () => {
       ['component waiverboard'],
       ['Lodged', 'Under_Assessment', 'Upheld'],
     ]);
+    // One that only saves a waiver in a state others are created in brings none on.
+    const created = await lifecyclesOf({
+      ...WAIVER,
+      ...ASKED,
+      [flow('Ask_For_A_Courtesy')]: creating([setTo('Waiver_Stage__c', 'Waived')]),
+      ...methods(saving('lodge', 'Lodged')),
+      ...board('lodge'),
+    });
+    expect(apartOf(created)).toEqual(['waiver__c.waiver_stage__c kind']);
     // Without a default the first of the states in the picklist is the one of a new record.
     const without = await lifecycleOf({
       ...WAIVER,
@@ -163,6 +172,7 @@ describe('a start', () => {
         filterLogic: 'and',
         filters: filter('Step_Answer__c', 'For'),
       }),
+      [flow('Waiver_Is_Closed')]: moving('Upheld', 'Withdrawn'),
     };
     const itself = 'record-change waiver_is_answered';
     expect(startsOf(await lifecycleOf({ ...files, [flow('Waiver_Nightly_Look')]: nightly(answers, {}) }))).toEqual([
