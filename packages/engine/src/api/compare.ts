@@ -357,19 +357,31 @@ function gapsOf(issues: readonly StoredIssue[]): {
     const details = issue.details ?? {};
     const type = typeof details['type'] === 'string' ? details['type'] : null;
     if (issue.code === 'NOT_RETRIEVED' && details['holdsNothing'] === true && type !== null) holdNothing.add(type);
-    // Outside the logic tier, a snapshot of an org writes as a warning what is an error in it (decision record 0046).
-    if (issue.severity !== 'error' && details['tier'] !== 'other') continue;
-    if (TOLD_BY_THE_LISTING.has(issue.code) && (type !== null || issue.code === 'RETRIEVE_FAILED')) continue;
-    const listed = details['types'];
-    const types = [
-      ...(type === null ? [] : [type]),
-      ...(Array.isArray(listed) ? listed.filter((one): one is string => typeof one === 'string') : []),
-      ...(TYPES_OF_ERROR.get(issue.code) ?? []),
-    ];
+    const types = typesAReadingErrorCosts(issue);
+    if (types === null) continue;
     if (types.length === 0) untypedErrors += 1;
     for (const one of types) errorTypes.add(one);
   }
   return { errorTypes, untypedErrors, holdNothing };
+}
+
+/**
+ * The types of which an issue of a reading says the snapshot may lack components. An empty list for an error that names
+ * no type: what is missing can be of any. `null` for an issue that says no such thing, and for one whose cost the
+ * listing tells.
+ */
+export function typesAReadingErrorCosts(issue: StoredIssue): readonly string[] | null {
+  const details = issue.details ?? {};
+  const type = typeof details['type'] === 'string' ? details['type'] : null;
+  // Outside the logic tier, a snapshot of an org writes as a warning what is an error in it (decision record 0046).
+  if (issue.severity !== 'error' && details['tier'] !== 'other') return null;
+  if (TOLD_BY_THE_LISTING.has(issue.code) && (type !== null || issue.code === 'RETRIEVE_FAILED')) return null;
+  const listed = details['types'];
+  return [
+    ...(type === null ? [] : [type]),
+    ...(Array.isArray(listed) ? listed.filter((one): one is string => typeof one === 'string') : []),
+    ...(TYPES_OF_ERROR.get(issue.code) ?? []),
+  ];
 }
 
 /** Reads what the comparison needs of a snapshot. */

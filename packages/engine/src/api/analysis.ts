@@ -437,7 +437,7 @@ const COUNTS = [
  * may have stored it. What is handed out has the fields of this version and no other, so that the output keeps
  * its form.
  */
-function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
+export function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
   if (stored === null) return null;
   if (!COUNTS.every((name) => isCount(stored[name]))) return null;
   const {

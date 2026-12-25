@@ -1,0 +1,7 @@
+Snapshot #1 of "prod" holds 2 components of the type ApexClass.
+
+NAME         TEST  PACKAGE  FILE
+Greeter      no    none     classes/Greeter.cls-meta.xml
+GreeterTest  yes   pkg      classes/GreeterTest.cls-meta.xml
+
+What is inside one of them is shown by: orglens show ApexClass:Greeter --source prod --snapshot 1

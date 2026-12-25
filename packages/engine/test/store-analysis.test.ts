@@ -31,6 +31,7 @@ import {
   type GraphEdge,
   type GraphLink,
   type GraphReference,
+  typesOfKeys,
 } from '../src/store/graph.ts';
 import { readSnapshotContents } from '../src/store/contents.ts';
 import { MIGRATIONS } from '../src/store/migrate.ts';
@@ -895,6 +896,77 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     expect(keysOf(graph.ofType('PermissionSet'))).toEqual([SET]);
     expect(keysOf(graph.ofType('PermissionSetGroup'))).toEqual([GROUP]);
     expect(keysOf(graph.ofType('ApexClass'))).toEqual([CLASS]);
+    // What another component contains by its name is of its own type. It is given where every component is asked for.
+    expect(keysOf(graph.ofType('CustomObject'))).toEqual([ACCOUNT, INVOICE]);
+    expect(graph.ofType('CustomField')).toEqual([]);
+    expect(keysOf(graph.everyOfType('CustomObject'))).toEqual([ACCOUNT, INVOICE]);
+    expect(keysOf(graph.everyOfType('CustomField'))).toEqual([AMOUNT, TOTAL]);
+    expect(keysOf(graph.everyOfType('ValidationRule'))).toEqual([RULE]);
+    expect(keysOf(graph.everyOfType('PermissionSet'))).toEqual([SET]);
+    expect(keysOf(graph.everyOfType('ApexClass'))).toEqual([CLASS]);
+    // A type is named as the keys write it, and a snapshot that holds none of it gives nothing.
+    expect(graph.everyOfType('customfield')).toEqual([]);
+    expect(graph.everyOfType('Custom')).toEqual([]);
+    expect(sqlGraph(store, snapshot(store)).everyOfType('CustomField')).toEqual([]);
+    store.close();
+  });
+
+  it('names the types of the keys, each with one step into the index of the keys', () => {
+    const store = open();
+    expect(typesOfKeys(store)).toEqual([]);
+    const id = snapshot(store);
+    const CLASS = key('ApexClass', 'InvoiceService');
+    writeAnalysis(
+      store,
+      id,
+      analysisOf([
+        ...project(),
+        component(CLASS, 'InvoiceService', 'classes/InvoiceService.cls'),
+        component(`${CLASS}#method:run()` as ComponentKey, 'InvoiceService.run', 'classes/InvoiceService.cls'),
+        // A name may hold a colon: the type ends at the first one of the key.
+        component(key('Layout', 'Invoice__c-Late: Soon'), 'Invoice__c-Late: Soon', 'f.layout-meta.xml'),
+        // Types whose names start with the name of another, and one with a digit, which sorts before the colon.
+        component(key('PermissionSet', 'Invoice_Manager'), 'Invoice_Manager', 'a.permissionset-meta.xml'),
+        component(key('PermissionSetGroup', 'Billing_Team'), 'Billing_Team', 'b.permissionsetgroup-meta.xml'),
+        component(key('Territory', 'North'), 'North', 'c.territory-meta.xml'),
+        component(key('Territory2', 'North'), 'North', 'd.territory2-meta.xml'),
+        component(key('Territory2Model', 'North'), 'North', 'e.territory2Model-meta.xml'),
+      ]),
+    );
+    const asked: [string, SqlValue[]][] = [];
+    const listening: Store = {
+      ...store,
+      get: (sql, ...parameters) => {
+        asked.push([sql, parameters]);
+        return store.get(sql, ...parameters);
+      },
+    };
+    const types = typesOfKeys(listening);
+    // In the order of the keys, where a digit stands before the colon that ends a type.
+    expect(types).toEqual([
+      'ApexClass',
+      'CustomField',
+      'CustomObject',
+      'Layout',
+      'PermissionSet',
+      'PermissionSetGroup',
+      'Territory2',
+      'Territory2Model',
+      'Territory',
+      'ValidationRule',
+    ]);
+    // One question for each type, and one that finds no more.
+    expect(asked).toHaveLength(types.length + 1);
+    expect(new Set(asked.map(([sql]) => sql)).size).toBe(1);
+    for (const [sql, parameters] of asked) {
+      const steps = store.all(`EXPLAIN QUERY PLAN ${sql}`, ...parameters).map((row) => String(row['detail']));
+      expect(steps).toHaveLength(1);
+      expect(steps[0]).toMatch(/^SEARCH component USING COVERING INDEX \S+ \(key>\?\)$/);
+    }
+    // A key without a type, which the engine never writes, is stepped over, wherever it stands among the others.
+    for (const odd of ['A', 'CustomObject', 'Territory2Mode', 'Zebra'])
+      store.run('INSERT INTO component (key) VALUES (?)', odd);
+    expect(typesOfKeys(store)).toEqual(types);
     store.close();
   });
 
@@ -935,6 +1007,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       'component',
       'components',
       'edges',
+      'everyOfType',
       'find',
       'linksFrom',
       'linksTo',
@@ -959,7 +1032,8 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     graph.components([amount]);
     graph.edges([...graph.linksTo([amount]), ...graph.linksFrom([amount])]);
     expect(graph.ofType('CustomObject').map((one) => one.key)).toContain(INVOICE);
-    expect(new Set(asked.map(([sql]) => sql)).size).toBe(14);
+    expect(graph.everyOfType('CustomField').map((one) => one.key)).toContain(AMOUNT);
+    expect(new Set(asked.map(([sql]) => sql)).size).toBe(15);
     for (const [sql, parameters] of asked) {
       const steps = store.all(`EXPLAIN QUERY PLAN ${sql}`, ...parameters).map((row) => String(row['detail']));
       // No table is walked. What is walked is a list a statement makes for itself or is handed: what a

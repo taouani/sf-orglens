@@ -95,6 +95,12 @@ export interface SnapshotGraph {
    */
   ofType(type: string): GraphComponent[];
   /**
+   * The same with those that another component contains by its name, as an object contains a field: they are of a type
+   * of their own, and `orglens list` lists them (decision record 0243). A part that a key names after `#`, such as a
+   * method of a class, is not among them.
+   */
+  everyOfType(type: string): GraphComponent[];
+  /**
    * The components with these ids, in no order. An id the database does not know is left out. Whether the
    * snapshot knows a component is not asked: the ids come from references of the snapshot.
    */
@@ -175,16 +181,23 @@ const REFERENCES_FROM = `SELECT ${REFERENCE_COLUMNS}
 
 /**
  * The components the snapshot holds of a range of keys: those of one type. The key holds the type, so they are a range
- * of the index of keys. It takes the range, then the snapshot.
+ * of the index of keys. It takes the range, then the snapshot, and of those the ones that `which` says.
  */
-const OF_TYPE = `SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
+const ofTypeWhere = (which: string): string => `
+SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
        v.name AS name, p.path AS path, v.attrs AS attrs
   FROM component c
   CROSS JOIN snapshot_component m ON m.snapshot_id = ? AND m.component_id = c.id
   CROSS JOIN component_version v ON v.id = m.version_id
   LEFT JOIN file_path p ON p.id = v.path_id
- WHERE c.key > ? AND c.key < ? AND c.parent_id IS NULL
+ WHERE c.key > ? AND c.key < ? AND ${which}
  ORDER BY c.key`;
+const OF_TYPE = ofTypeWhere('c.parent_id IS NULL');
+/**
+ * A part of a component, such as a method of a class, has a key in the range of the type too, with `#` before the part.
+ * A name never holds that character (`core/keys.ts` writes it `%23`), so a key without it is a component of the type.
+ */
+const EVERY_OF_TYPE = ofTypeWhere("instr(c.key, '#') = 0");
 
 /*
  * The statements for many components at once take the ids as one JSON list, so that a list of any length is
@@ -364,6 +377,30 @@ function edgeOf(link: GraphLink, values: EdgeValues): GraphEdge {
 }
 
 /**
+ * The types of the keys of the database, each once, in the order of the keys: of every snapshot, and of what a snapshot
+ * only refers to. The keys of a type are one range of the index of keys, so each type is found with one step into the
+ * index, from the end of the range before it.
+ */
+export function typesOfKeys(store: Store): string[] {
+  const types: string[] = [];
+  let after = '';
+  for (;;) {
+    const key = store.get('SELECT min(key) AS key FROM component WHERE key > ?', after)?.['key'];
+    if (typeof key !== 'string') return types;
+    const colon = key.indexOf(':');
+    if (colon === -1) {
+      // No key the engine writes is without a type. One that is, is stepped over, so that the walk goes on.
+      after = key;
+    } else {
+      const type = key.slice(0, colon);
+      types.push(type);
+      // `:` and `;` are next to each other, so the keys of a type lie between `Type:` and `Type;`.
+      after = `${type};`;
+    }
+  }
+}
+
+/**
  * The components and references of one snapshot, read from the database. A question takes one statement. For
  * a component the snapshot does not hold, up to two more find out whether the snapshot knows it.
  */
@@ -399,6 +436,7 @@ export function sqlGraph(store: Store, snapshotId: number): SnapshotGraph {
     referencesFrom: (id) => store.all(REFERENCES_FROM, snapshotId, id).map(referenceOf),
     // `:` and `;` are next to each other, so the keys of a type lie between `Type:` and `Type;`.
     ofType: (type) => store.all(OF_TYPE, snapshotId, `${type}:`, `${type};`).map(componentOf),
+    everyOfType: (type) => store.all(EVERY_OF_TYPE, snapshotId, `${type}:`, `${type};`).map(componentOf),
     components: (ids) =>
       inParts(ids, (list) => listOf<ComponentValues>(store.all(COMPONENTS, list, snapshotId)).map(componentOfValues)),
     partsOf: (ids) =>
