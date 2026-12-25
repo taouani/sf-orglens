@@ -1,9 +1,12 @@
 /*
- * Downloads the public codebases listed in fixtures/corpora.toml into .corpora, each at its pinned commit.
+ * Downloads the public codebases listed in fixtures/corpora.toml, or in another file of pins, into .corpora, each at
+ * its pinned commit.
  *
  *   node scripts/fetch-corpora.mjs            fetch every corpus
  *   node scripts/fetch-corpora.mjs npsp       fetch the named ones
  *   node scripts/fetch-corpora.mjs --list     print the manifest and fetch nothing
+ *   node scripts/fetch-corpora.mjs --from trial/process/measured/projects.toml
+ *                                             read another file of pins, of the same form
  *
  * A corpus that is already at its commit, with no file changed and the history its `depth` asks for, is left alone,
  * so the script can run again at any time. Any other content of its folder is deleted and fetched again. Only the one
@@ -12,7 +15,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 
@@ -27,7 +30,7 @@ function fail(message) {
 /** Reads the manifest and refuses anything that could fetch something other than one pinned public commit. */
 function readManifest(text) {
   const corpora = parse(text).corpus;
-  if (!Array.isArray(corpora) || corpora.length === 0) throw new Error('corpora.toml lists no corpus.');
+  if (!Array.isArray(corpora) || corpora.length === 0) throw new Error('it lists no corpus.');
   const names = new Set();
   for (const corpus of corpora) {
     const { name, url, commit, licence, paths, use, depth = 1 } = corpus;
@@ -132,13 +135,20 @@ function fetchCorpus(corpus) {
   console.log(`${corpus.name}: fetched ${corpus.commit.slice(0, 12)}${history} (${corpus.licence})`);
 }
 
+const args = process.argv.slice(2);
+let manifest = 'fixtures/corpora.toml';
+const from = args.indexOf('--from');
+if (from !== -1) {
+  const [, file] = args.splice(from, 2);
+  if (file === undefined || file.startsWith('--')) fail('--from needs the path of a file of pins.');
+  manifest = file;
+}
 let corpora;
 try {
-  corpora = readManifest(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8'));
+  corpora = readManifest(readFileSync(resolve(root, manifest), 'utf8'));
 } catch (error) {
-  fail(`fixtures/corpora.toml: ${error.message}`);
+  fail(`${manifest}: ${error.message}`);
 }
-const args = process.argv.slice(2);
 if (args.includes('--list')) {
   for (const corpus of corpora) {
     const depth = corpus.depth === undefined ? '' : `  depth ${String(corpus.depth)}`;
