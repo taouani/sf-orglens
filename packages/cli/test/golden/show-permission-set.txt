@@ -1,0 +1,55 @@
+PermissionSet:invoice_manager (Invoice_Manager), in snapshot #1 of "fixture".
+File: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:2
+
+label                  Invoice Manager
+description            Everything on invoices and their lines. Grants no access to Unused_Field__c.
+hasActivationRequired  no
+
+2 object permissions:
+LINE  NAME             READ  CREATE  EDIT  DELETE  VIEW ALL  MODIFY ALL  VIEW ALL FIELDS
+59    Invoice__c       yes   yes     yes   yes     yes       yes         no
+69    Invoice_Line__c  yes   yes     yes   yes     no        no          no
+
+5 field permissions:
+LINE  NAME                         READ  EDIT
+28    Invoice__c.Amount__c         yes   yes
+33    Invoice__c.Legacy_Code__c    no    no
+38    Invoice__c.Paid_Date__c      yes   yes
+43    Invoice__c.Total__c          yes   no
+48    Invoice_Line__c.Quantity__c  yes   yes
+
+1 record type setting:
+LINE  NAME                    VISIBLE
+83    Invoice__c.Credit_Note  yes
+
+1 application setting:
+LINE  NAME     VISIBLE
+3     Billing  yes
+
+1 tab setting:
+LINE  NAME        VISIBILITY
+87    Invoice__c  Visible
+
+3 Apex classes:
+LINE  NAME                   ENABLED
+7     InvoiceController      yes
+11    InvoicePageController  yes
+15    ParserTorture          no
+
+1 Visualforce page:
+LINE  NAME         ENABLED
+79    InvoiceList  yes
+
+1 flow:
+LINE  NAME                   ENABLED
+53    Invoice_Review_Screen  yes
+
+1 custom permission:
+LINE  NAME                    ENABLED
+23    Approve_Large_Invoices  yes
+
+1 custom metadata type:
+LINE  NAME               ENABLED
+19    Billing_Rule__mdt  yes
+
+What refers to it is shown by: orglens impact PermissionSet:Invoice_Manager --source fixture --snapshot 1

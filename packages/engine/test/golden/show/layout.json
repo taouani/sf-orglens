@@ -1,0 +1,325 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Layout:invoice__c-invoice layout",
+    "type": "Layout",
+    "name": "Invoice__c-Invoice Layout",
+    "file": "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "Layout:invoice__c-invoice layout",
+      "name": "Invoice__c-Invoice Layout",
+      "file": "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "object": "Invoice__c",
+        "customButtons": [],
+        "excludeButtons": [],
+        "relatedObjects": [
+          "Replaces__c"
+        ],
+        "multilineLayoutFields": [],
+        "headers": [],
+        "miniLayout": {
+          "fields": [
+            "Name",
+            "Status__c"
+          ],
+          "relatedLists": [
+            {
+              "fields": [
+                "NAME"
+              ],
+              "relatedList": "Invoice_Line__c.Invoice__c"
+            }
+          ]
+        },
+        "platformActionList": null,
+        "emailDefault": null,
+        "runAssignmentRulesDefault": null,
+        "showEmailCheckbox": false,
+        "showHighlightsPanel": false,
+        "showInteractionLogPanel": false,
+        "showKnowledgeComponent": null,
+        "showRunAssignmentRulesCheckbox": false,
+        "showSolutionSection": null,
+        "showSubmitAndAttachButton": false
+      },
+      "sections": [
+        {
+          "name": "layoutSections",
+          "items": [
+            {
+              "key": null,
+              "name": "Information",
+              "line": 3,
+              "attributes": {
+                "style": "TwoColumnsTopToBottom",
+                "customLabel": false,
+                "detailHeading": false,
+                "editHeading": true,
+                "itemsInColumns": [
+                  4,
+                  5
+                ]
+              }
+            },
+            {
+              "key": null,
+              "name": "Summary",
+              "line": 50,
+              "attributes": {
+                "style": "OneColumn",
+                "customLabel": true,
+                "detailHeading": true,
+                "editHeading": false,
+                "itemsInColumns": [
+                  1
+                ]
+              }
+            },
+            {
+              "key": null,
+              "name": "System Information",
+              "line": 66,
+              "attributes": {
+                "style": "TwoColumnsTopToBottom",
+                "customLabel": false,
+                "detailHeading": false,
+                "editHeading": true,
+                "itemsInColumns": [
+                  1,
+                  1
+                ]
+              }
+            },
+            {
+              "key": null,
+              "name": "Custom Links",
+              "line": 85,
+              "attributes": {
+                "style": "CustomLinks",
+                "customLabel": true,
+                "detailHeading": false,
+                "editHeading": true,
+                "itemsInColumns": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "layoutItems",
+          "items": [
+            {
+              "key": null,
+              "name": "Name",
+              "line": 9,
+              "attributes": {
+                "section": "Information",
+                "column": 1,
+                "shows": "field",
+                "behavior": "Readonly"
+              }
+            },
+            {
+              "key": null,
+              "name": "Account__c",
+              "line": 13,
+              "attributes": {
+                "section": "Information",
+                "column": 1,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "Status__c",
+              "line": 17,
+              "attributes": {
+                "section": "Information",
+                "column": 1,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "Replaces__c",
+              "line": 21,
+              "attributes": {
+                "section": "Information",
+                "column": 1,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "OwnerId",
+              "line": 27,
+              "attributes": {
+                "section": "Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "Amount__c",
+              "line": 31,
+              "attributes": {
+                "section": "Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "Due_Date__c",
+              "line": 35,
+              "attributes": {
+                "section": "Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "Status_Rank__c",
+              "line": 39,
+              "attributes": {
+                "section": "Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Readonly"
+              }
+            },
+            {
+              "key": null,
+              "name": "Footnote__c",
+              "line": 43,
+              "attributes": {
+                "section": "Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Edit"
+              }
+            },
+            {
+              "key": null,
+              "name": "InvoiceDetail",
+              "line": 56,
+              "attributes": {
+                "section": "Summary",
+                "column": 1,
+                "shows": "page",
+                "behavior": null,
+                "height": "200",
+                "showLabel": false,
+                "showScrollbars": false,
+                "width": "100%"
+              }
+            },
+            {
+              "key": null,
+              "name": "CreatedById",
+              "line": 72,
+              "attributes": {
+                "section": "System Information",
+                "column": 1,
+                "shows": "field",
+                "behavior": "Readonly"
+              }
+            },
+            {
+              "key": null,
+              "name": "LastModifiedById",
+              "line": 78,
+              "attributes": {
+                "section": "System Information",
+                "column": 2,
+                "shows": "field",
+                "behavior": "Readonly"
+              }
+            }
+          ]
+        },
+        {
+          "name": "relatedLists",
+          "items": [
+            {
+              "key": null,
+              "name": "Invoice_Line__c.Invoice__c",
+              "line": 103,
+              "attributes": {
+                "fields": [
+                  "NAME",
+                  "Quantity__c",
+                  "Status__c",
+                  "Value_Text__c"
+                ],
+                "sortField": "Value_Text__c",
+                "sortOrder": "Desc",
+                "customButtons": [],
+                "excludeButtons": [],
+                "quickActions": []
+              }
+            },
+            {
+              "key": null,
+              "name": "Invoice__c.Replaces__c",
+              "line": 112,
+              "attributes": {
+                "fields": [
+                  "NAME",
+                  "Status__c"
+                ],
+                "sortField": null,
+                "sortOrder": null,
+                "customButtons": [],
+                "excludeButtons": [],
+                "quickActions": []
+              }
+            }
+          ]
+        },
+        {
+          "name": "quickActionListItems",
+          "items": []
+        },
+        {
+          "name": "platformActionListItems",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

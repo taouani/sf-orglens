@@ -34,7 +34,7 @@ Salesforce.
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.                                                                           | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.                                                                         | The database             |
 | `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.                                                                                 | No data                  |
-| `orglens show <component>`           | Shows what is inside a component: the members of a class, the fields of an object, the elements of a flow, or what the file of any other component says.        | No data                  |
+| `orglens show <component>`           | Shows what is inside a component: the members of a class, the fields of an object, the elements of a flow, the entries of a profile, or what its file says.     | No data                  |
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.                                                                                  | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.                                                                     | No data                  |
 
@@ -2570,12 +2570,45 @@ Who is given access to it is shown by: orglens access ApexClass:InvoiceBatch --s
 An answer has the same three parts for every type:
 
 - `attributes`: single facts by name. The text leaves out one the files do not give, and `--json` has it as `null` or as
-  an empty list.
+  an empty list. The text also leaves out the two that go without saying: that a field is read from its file, and that a
+  flow comes to an element of it. A fact that a file of metadata says twice, or in a form that is not understood, is
+  `null` too, and what the file says of it is among the `elements`: a flag that is neither `true` nor `false`, a number
+  that is not written plainly, a text whose element holds elements, and any fact whose tag says something by an
+  attribute.
 - `sections`: lists of what the component holds. The text leaves out a section that is empty, and `--json` has every
   section of the type.
 - `elements`: what the file of metadata says beside the two, element by element, as the file writes it. Nothing a file
   of metadata says is left out: what no attribute and no section says is an element. What the answer about a component
   leaves to the answers about its parts, such as the place of an element of a flow on the canvas, is said below.
+
+An entry of a section has a `key`, where it is a component that can be shown alone, a `name`, a `line`, the one its
+element starts in where it stands in the file of metadata of the component, and `attributes` of its own. Every attribute
+that this page names for a section is there for each of its entries, `null` or an empty list where the file does not say
+it. Only an entry that a tag of markup declares, such as an attribute of an Aura component, has just what its tag
+writes. What else the file says of the entry follows, by the names of its elements: a text, an object for an element
+that holds elements or whose tag says something, and a list for what the file has more than once. What the tag of the
+entry itself says by an attribute follows in the same way, under the name of the attribute. The parts of an object are
+shorter, as said below. Three things hold for every other entry, and for a part that is shown alone with the attributes
+of its entry, which is a rule or an action of the workflow rules of an object and an element or a resource of a flow:
+
+- An attribute that the file says in a form that is not understood is not `null`. It has what the file writes, in the
+  form just said, since an entry has no list of elements to keep that in. So an attribute that is a text in most files
+  can be an object or a list in a file of another form. What the answer puts together of several facts, such as what an
+  item of a layout shows or where a way out of an element of a flow leads, is put together only of facts in the form
+  that is understood.
+- A number is a number only where the file writes it plainly: digits, at most nine, without a sign and without a zero
+  before them. Any other text, such as `07` or `1e3`, is not understood as one: it stays the text of the file in an
+  entry, and is `null` as an attribute of the component. The numbers a file writes are `length`, `precision`, `scale`
+  and `startingNumber` of a field, `scale` and `triggerOrder` in a flow, `sortOrder` of an action of the action bar of a
+  layout and `sequenceNumber` of a parameter of a credential. Every other number is what the answer counts itself:
+  `line`, `lastLine`, `fileLine`, `blocks` and the numbers of `holds` in a class, `column`, `itemsInColumns`,
+  `numberOfColumns`, `contentLength` and `times`.
+- Some attributes say what no element of their name says, such as `column` of an item of a layout, which the answer
+  counts. Where a file writes an element of such a name in an entry, or markup an attribute of such a name in a tag, the
+  attribute stays what the answer says of it, and the entry has one more attribute, `(written)`: an object with what the
+  file writes, under the names of the file. A way out of an element of a flow and the layout of a quick action, which
+  are objects that the answer puts together, have it in the same way. The Metadata API has no element of such a name, so
+  only a file of another form has one.
 
 **An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
 `enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
@@ -2702,7 +2735,8 @@ Who is given access to it is shown by: orglens access Flow:Invoice_Purge_Void --
 
 The attributes of a flow are `label`, `description`, `processType`, `status`, `apiVersion`, `runInMode`, `triggerType`,
 `object` and `recordTriggerType` of its start, `triggerOrder`, and `startElementReference`, which a flow of an older
-form has in the place of a start. The sections are:
+form has in the place of a start. The three of the start are `null` where the start says them in a form that is not
+understood, and its entry then has what the file writes. The sections are:
 
 | Section          | Holds                                                                                                | Attributes of each entry, beside `kind` and `description`                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -2726,14 +2760,23 @@ form has in the place of a start. The sections are:
   `update` or `wait`, and of a resource `variable`, `formula`, `constant`, `choice`, `choice-set`, `text-template`,
   `stage`, `collection-filter`, `data-lookup` or `exit-rule`. Of a kind OrgLens does not know it is `unknown`, and
   `element` is the name of the element in the file. Such an element is one of `flowElements` where the flow goes through
-  it, and one of `otherResources` otherwise.
+  it, and one of `otherResources` otherwise. A resource has no `next` and no `reached`, and an entry of a kind that is
+  known has no `element`: what a file of another form writes under such a name there is a fact of the file as any other,
+  and the text writes it as one. Only what an entry says itself is kept apart from what the file writes: `kind`,
+  `element` of a kind that is not known, and `next` and `reached` of an element that does something.
 - `next` lists the ways out of an element, each with `way`, `name`, `label` and `to`, the name of the element it leads
   to, or `null` where the flow ends that way. `way` is `next`, `outcome` of a decision, `path` of a start, an action or
   an experiment, `event` of a wait, `otherwise` for what no outcome or event takes, `each` and `after-last` of a loop,
-  `timeout`, or `fault`. A way has `isGoTo` where the file says that it goes back or across. The ways that are taken
-  where no other fits come behind the others, and `fault` is last. The list is empty where the file names no way and
-  none is known to be missing: for a group, whose elements are the steps, for an experiment without paths, and for an
-  element of an unknown kind that names none.
+  `timeout`, or `fault`. A way has `isGoTo` where the file says that it goes back or across. `to` is `null` too where
+  the file names the element in a form that is not understood, such as twice: the way then has `targetReference`, with
+  what the file writes, and the text shows it as `-> ? (targetReference ...)` and not as the end of the flow. A way
+  whose file names an element by an empty text, or by one that says it has no value, ends: it has `targetReference` too,
+  and the text shows the end of the flow. A way that leads somewhere has `targetReference` only where the tag of its
+  connector writes one, which the answer about the element alone shows behind where the way leads. Neither the order of
+  the elements nor `reached` follows such a way, and the same holds for the element an older flow starts at and for the
+  group of a step. The ways that are taken where no other fits come behind the others, and `fault` is last. The list is
+  empty where the file names no way and none is known to be missing: for a group, whose elements are the steps, for an
+  experiment without paths, and for an element of an unknown kind that names none.
 - The elements are in the order they run: each after those that lead to it, as far as the flow does not go back, and of
   two ways out of an element, what only the first one leads to stands first. Those that no way from the start leads to
   come last, in an order of the same kind, and have `reached` false. The text counts them and names the first ten.
@@ -2767,29 +2810,300 @@ names and no file defines has an entry with its key and no attributes:
 The user of an outbound message, the addresses of an alert and the user a task is assigned to are shown as the file has
 them.
 
-**A component of any other type** has no attributes and no sections so far, and is shown by the elements of its file.
-What has files of its own is not in the answer, and the answer does not name it. A component that stands in the file of
-another, such as a custom label, is shown by its own part of that file. Of a Lightning web component, an Aura component,
-a Visualforce page or a static resource, the other files are named, and what they hold is not shown.
+**A profile, a permission set, a muting permission set and a permission set group.** The answer has what the file says,
+entry by entry in the order of the file, and judges nothing: an entry that gives nothing is an entry too. Who is given
+access to a component, through which sets and groups, and what a muting permission set takes away from it, is the
+question of `orglens access`.
+
+```
+$ orglens show Invoice_No_Create
+MutingPermissionSet:invoice_no_create (Invoice_No_Create), in snapshot #1 of "repo".
+File: force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml:2
+It takes away what it names from the permission set groups that hold it: "yes" below is what it mutes.
+
+label  Invoice No Create
+
+1 object permission:
+LINE  NAME        READ  CREATE  EDIT  DELETE  VIEW ALL  MODIFY ALL  VIEW ALL FIELDS
+4     Invoice__c  no    yes     no    no      no        no          no
+
+What refers to it is shown by: orglens impact MutingPermissionSet:Invoice_No_Create --source repo --snapshot 1
+```
+
+The attributes of a profile are `description`, `userLicense`, `custom` and `loginHours`, with the hours the file names.
+Those of a permission set and of a muting permission set are `label`, `description`, `license` and
+`hasActivationRequired`. A permission set group has `label`, `description`, `status`, `hasActivationRequired` and the
+names of its `permissionSets` and `mutingPermissionSets`, and no section. The sections of the other three are the lists
+of the file, under their names of the Metadata API and in this order:
+
+| Section                                                                           | An entry is named by         | Attributes of each entry                                                                                      |
+| --------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `objectPermissions`                                                               | The object                   | `allowRead`, `allowCreate`, `allowEdit`, `allowDelete`, `viewAllRecords`, `modifyAllRecords`, `viewAllFields` |
+| `fieldPermissions`                                                                | The field                    | `readable`, `editable`                                                                                        |
+| `recordTypeVisibilities`                                                          | The record type              | `visible`, and in a profile `default` and `personAccountDefault`                                              |
+| `layoutAssignments`, of a profile                                                 | The layout                   | `recordType`, or `null` for an assignment that names none                                                     |
+| `applicationVisibilities`                                                         | The application              | `visible`, and in a profile `default`                                                                         |
+| `tabVisibilities` of a profile, `tabSettings` of a permission set                 | The tab                      | `visibility`                                                                                                  |
+| `classAccesses` and the other lists that turn one thing on, which are named below | What it gives access to      | `enabled`                                                                                                     |
+| `categoryGroupVisibilities`, of a profile                                         | The group of data categories | `visibility`, `dataCategories`                                                                                |
+| `profileActionOverrides`, of a profile                                            | The action                   | `pageOrSobjectType`, `recordType`, `formFactor`, `type`, `content`                                            |
+| `loginFlows`, of a profile                                                        | Its `friendlyName`           | `flowType`, `uiLoginFlowType`, `flow`, `vfFlowPage`, `vfFlowPageTitle`, `useLightningRuntime`                 |
+| `loginIpRanges`, of a profile                                                     | Its first address            | `endAddress`, `description`                                                                                   |
+| `userPermissions`                                                                 | The user permission          | `enabled`                                                                                                     |
+
+- The lists that turn one thing on are `classAccesses`, `pageAccesses`, `flowAccesses`, `customPermissions`,
+  `customMetadataTypeAccesses`, `customSettingAccesses`, `externalDataSourceAccesses`, of a permission set
+  `externalCredentialPrincipalAccesses` and `emailRoutingAddressAccesses`, then `agentAccesses`,
+  `servicePresenceStatusAccesses` and `genComputingSummaryDefAccesses`. They stand between the settings of the tabs and
+  the groups of data categories.
+- An entry is no component, so its `key` is `null`. Its name is as the file writes it: `Invoice__c.Amount__c` for a
+  field, `Invoice__c-Invoice Layout` for a layout.
+- The file of a muting permission set says `true` for what the set takes away. The answer has it as the file says it,
+  and the text says so in a line of its own.
+- A user permission is shown by its name. What it lets a user do is not explained.
+
+**A page layout.**
+
+```
+$ orglens show "Invoice__c-Invoice Layout"
+Layout:invoice__c-invoice layout (Invoice__c-Invoice Layout), in snapshot #1 of "repo".
+File: force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml:2
+
+object                          Invoice__c
+relatedObjects                  Replaces__c
+miniLayout                      fields Name, Status__c, relatedLists [fields NAME, relatedList Invoice_Line__c.Invoice__c]
+showEmailCheckbox               no
+showHighlightsPanel             no
+showInteractionLogPanel         no
+showRunAssignmentRulesCheckbox  no
+showSubmitAndAttachButton       no
+
+4 sections:
+LINE  NAME                STYLE                  ITEMS IN ITS COLUMNS  HEADING ON  CUSTOM LABEL
+3     Information         TwoColumnsTopToBottom  4 + 5                 edit        no
+50    Summary             OneColumn              1                     detail      yes
+66    System Information  TwoColumnsTopToBottom  1 + 1                 edit        no
+85    Custom Links        CustomLinks            0 + 0 + 0             edit        yes
+
+12 items in the sections:
+LINE  SECTION             COLUMN  SHOWS  NAME              BEHAVIOR  ALSO
+9     Information         1       field  Name              Readonly  -
+13    Information         1       field  Account__c        Edit      -
+17    Information         1       field  Status__c         Edit      -
+21    Information         1       field  Replaces__c       Edit      -
+27    Information         2       field  OwnerId           Edit      -
+31    Information         2       field  Amount__c         Edit      -
+35    Information         2       field  Due_Date__c       Edit      -
+39    Information         2       field  Status_Rank__c    Readonly  -
+43    Information         2       field  Footnote__c       Edit      -
+56    Summary             1       page   InvoiceDetail     -         height 200, showLabel no, showScrollbars no, width 100%
+72    System Information  1       field  CreatedById       Readonly  -
+78    System Information  2       field  LastModifiedById  Readonly  -
+
+2 related lists:
+LINE  NAME                        FIELDS                                       SORTED BY
+103   Invoice_Line__c.Invoice__c  NAME, Quantity__c, Status__c, Value_Text__c  Value_Text__c Desc
+112   Invoice__c.Replaces__c      NAME, Status__c                              -
+
+What refers to it is shown by: orglens impact "Layout:Invoice__c-Invoice Layout" --source repo --snapshot 1
+```
+
+The attributes of a layout are `object`, the object whose records it lays out, which its name says and which is `null`
+for a layout of no object, then `customButtons`, `excludeButtons`, `relatedObjects`, `multilineLayoutFields`, `headers`,
+`miniLayout` and `platformActionList` with what the file says of them, and the flags `emailDefault`,
+`runAssignmentRulesDefault`, `showEmailCheckbox`, `showHighlightsPanel`, `showInteractionLogPanel`,
+`showKnowledgeComponent`, `showRunAssignmentRulesCheckbox`, `showSolutionSection` and `showSubmitAndAttachButton`. The
+sections are:
+
+| Section                   | Holds                                                        | Attributes of each entry                                                                                               |
+| ------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `layoutSections`          | The sections, under their labels                             | `style`, `customLabel`, `detailHeading`, `editHeading`, and `itemsInColumns`: how many items each of its columns holds |
+| `layoutItems`             | The items of all sections, under the names of what they show | `section`, `column`, counted from 1, `shows` and `behavior`                                                            |
+| `relatedLists`            | The related lists                                            | `fields`, `sortField`, `sortOrder`, `customButtons`, `excludeButtons`, `quickActions`                                  |
+| `quickActionListItems`    | The quick actions of the layout                              | None                                                                                                                   |
+| `platformActionListItems` | The actions of the action bar                                | `actionType`, `subtype`, `sortOrder`                                                                                   |
+
+- `shows` of an item is `field`, `customLink`, `page`, `component`, `canvas`, `scontrol`, `analyticsCloudComponent` or
+  `reportChartComponent`, and the item has the name of that. What the file says of a chart of a report or of a component
+  of CRM Analytics beside its name is an attribute of the name of `shows`, such as `reportChartComponent` with
+  `cacheData`. `shows` is `null`, with an empty name, for an item that shows none of them, such as an empty space, and
+  for one that names what it shows only in a form that is not understood.
+- The text names an item `(empty space)` where it shows nothing and its file says that it is one (`emptySpace`). Where
+  the two do not agree, for an item that shows something and is called an empty space and for one that shows nothing and
+  is called none, the last column says what the file says.
+- Two sections can have one label, and a section can have none. The items are in the order of the sections, and
+  `itemsInColumns` says how many of them each section holds, column by column.
+- A column that says more than its items, such as that it is reserved, is said with its section under the name of its
+  element, `layoutColumns`: a list with an entry for each column of the section, in their order, which is empty for a
+  column that says nothing more. A section none of whose columns says more has no such attribute. What the tag of a
+  section writes under that name is no such list, and stands in `(written)`. The layout of a quick action has
+  `quickActionLayoutColumns` in the same way.
+- What else a layout says, such as its feed, its summary and the components of a console, is among the `elements`.
+
+**The other types with a view of their own.**
+
+| Type                                 | Attributes                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Sections                                                                                                                                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EmailTemplate`                      | `folder`, `name`, `description`, `type`, `uiType`, `subject`, `available`, `relatedEntityType`, `letterhead`, `style`, `encodingKey`, `apiVersion`, `pageDevName`, `textOnly`, `attachedDocuments`, `packageVersions`, and `recipientType` and `relatedToType`, which the first tag of the body of a Visualforce template says                                                                                                                                                | `attachments`, each with `contentLength`, the number of characters of its content, or a list of them where the file gives it more than one content                                                                                                                                                    |
+| `ReportType`                         | `label`, `description`, `baseObject`, `category`, `deployed`, `autogenerated`                                                                                                                                                                                                                                                                                                                                                                                                 | `joins`: the objects it joins, each to the one before it, under the name of the relationship, with `outerJoin`. `sections`, with `numberOfColumns`. `columns`: the columns of all sections, each with `section`, `table`, `checkedByDefault` and `displayNameOverride`                                |
+| `QuickAction`                        | `object`, which its name says and which is `null` for a global action, `label`, `standardLabel`, `description`, `type`, `actionSubtype`, `targetObject`, `targetRecordType`, `targetParentField`, `quickActionSendEmailOptions`, `lightningComponent`, `lightningWebComponent`, `flowDefinition`, `page`, `canvas`, `flexiPage`, `icon`, `successMessage`, `optionsCreateFeedItem`, `isProtected`, and `quickActionLayout` with its `layoutSectionStyle` and `itemsInColumns` | `quickActionLayoutItems`: the fields of its layout, each with `column` and `uiBehavior`. `fieldOverrides`: the fields it sets, each with `formula` and `literalValue`                                                                                                                                 |
+| `CustomApplication`                  | `label`, `description`, `navType`, `uiType`, `formFactors`, `tabs`, `subscriberTabs`, `defaultLandingTab`, `utilityBar`, `logo`, `brand`, `setupExperience`, `isServiceCloudConsole`                                                                                                                                                                                                                                                                                          | `actionOverrides`, each with `pageOrSobjectType`, `formFactor`, `type`, `content`, `skipRecordTypeSelect` and `comment`. `profileActionOverrides`, each with `profile`, `pageOrSobjectType`, `recordType`, `formFactor`, `type` and `content`. `mappings` of a console, each tab with its `fieldName` |
+| `NamedCredential`                    | `label`, `description`, `namedCredentialType`, `calloutStatus`, `endpoint`, `principalType`, `protocol`, `authProvider`, `certificate`, `username`, `password`, `oauthScope`, `outboundNetworkConnection`, `allowMergeFieldsInBody`, `allowMergeFieldsInHeader`, `generateAuthorizationHeader`                                                                                                                                                                                | `namedCredentialParameters`, each with `parameterType`, `parameterValue`, `externalCredential`, `certificate`, `outboundNetworkConnection`, `description` and `sequenceNumber`                                                                                                                        |
+| `ExternalCredential`                 | `label`, `description`, `authenticationProtocol`                                                                                                                                                                                                                                                                                                                                                                                                                              | `externalCredentialParameters`, each with `parameterType`, `parameterGroup`, `parameterValue`, `authProvider`, `externalAuthIdentityProvider`, `certificate`, `description` and `sequenceNumber`                                                                                                      |
+| `CustomLabels`                       | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `labels`: the labels of the file, each a component that can be shown alone, with the attributes of one                                                                                                                                                                                                |
+| `CustomLabel`                        | `language`, `value`, `shortDescription`, `categories`, `protected`                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                                                                                                                                                                                                  |
+| `GlobalValueSet`, `StandardValueSet` | `masterLabel`, `description` and `sorted` of a global value set, `sorted` and `groupingStringEnum` of a standard one                                                                                                                                                                                                                                                                                                                                                          | `values`, each with `label`, `default` and `isActive`                                                                                                                                                                                                                                                 |
+| `CustomPermission`                   | `label`, `description`, `connectedApp`, `externalClientApplication`, `isLicensed`, and `requiredPermission`, the custom permissions it needs                                                                                                                                                                                                                                                                                                                                  | None                                                                                                                                                                                                                                                                                                  |
+
+- The body of an email template is not shown, and the content of an attachment neither: the answer names the file of the
+  body among the files of the component. Of the body of a Visualforce template only the first tag is read, as the
+  analysis reads it: in UTF-8, or in ISO-8859-1 where the body is no text in UTF-8 and the template names that encoding
+  (`encodingKey`). A body that is no text so, or whose first tag is not closed, gives `notShown` with the reason
+  `not-read`, and `recipientType` and `relatedToType` are `null`.
+- The address and the parameters of a credential are shown as the file has them, but for a value whose name says that it
+  is a secret, as said below.
+- An entry of a section of these types is no component and has the `key` `null`, but a label. The key of a label is
+  `null` too where its name cannot be the name of a component, such as an empty one.
+- The text counts the `actionOverrides` of an application that are of the type `Default`, which override nothing, as it
+  does for an object. Of a value set that holds no value it says that it has none.
+
+**A Lightning web component, an Aura component, a Visualforce page and a Visualforce component.** The file of metadata
+of such a component says little. What it is, what it can be set to and what it holds stands in its other files, which
+are read with the readers of the analysis: the tags of its markup with their attributes, and the modules its JavaScript
+imports.
+
+```
+$ orglens show invoiceSummary
+LightningComponentBundle:invoicesummary (invoiceSummary), in snapshot #1 of "repo".
+File: force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml:2
+Other files: force-app/main/default/lwc/invoiceSummary/invoiceSummary.html, force-app/main/default/lwc/invoiceSummary/invoiceSummary.js
+
+masterLabel  Invoice Summary
+description  The recent invoices of an account. Fixture component of the OrgLens tests.
+apiVersion   65.0
+isExposed    yes
+targets      lightning__RecordPage
+
+9 imports:
+AT                   NAME
+invoiceSummary.js:1  lwc
+invoiceSummary.js:2  lightning/uiRecordApi
+invoiceSummary.js:3  @salesforce/apex/InvoiceController.recentInvoices
+invoiceSummary.js:4  @salesforce/apex/InvoiceController.pay
+invoiceSummary.js:5  @salesforce/schema/Invoice__c
+invoiceSummary.js:6  @salesforce/schema/Invoice__c.Amount__c
+invoiceSummary.js:7  @salesforce/schema/Invoice__c.Account__r.Tier__c
+invoiceSummary.js:8  @salesforce/label/c.Overdue_Notice
+invoiceSummary.js:9  @salesforce/customPermission/Approve_Large_Invoices
+
+5 components in its markup:
+AT                      NAME                        TIMES
+invoiceSummary.html:2   lightning-card              1
+invoiceSummary.html:4   lightning-record-view-form  1
+invoiceSummary.html:5   lightning-output-field      2
+invoiceSummary.html:10  c-invoice-badge             1
+invoiceSummary.html:14  lightning-button            1
+
+What refers to it is shown by: orglens impact LightningComponentBundle:invoiceSummary --source repo --snapshot 1
+```
+
+| Type                       | Attributes                                                                                                                                                                                                                                                                                                                                         | Sections                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LightningComponentBundle` | `masterLabel`, `description`, `apiVersion`, `isExposed`, `runtimeNamespace`, `targets`, `capabilities`                                                                                                                                                                                                                                             | `targetConfigs`: what its file of metadata sets for some targets, each under the targets it is for, with `objects` and `supportedFormFactors`. `properties`: the properties a configuration declares, each with `targets`, `type`, `label`, `default`, `required` and `description`. `imports`: the modules its JavaScript imports. `components`: the tags with a hyphen in its templates |
+| `AuraDefinitionBundle`     | `description`, `apiVersion`, `type`, `packageVersions`, and of the first tag of its markup `element`, the name of the tag, such as `aura:component`, `aura:event` or `aura:tokens`, `controller`, `extends`, `implements` as a list, `access`, and `inTag`. `design`: what its design file says beside its attributes, or `null` where it has none | `auraAttributes`, `auraMethods` with their `parameters`, `handlers`, `registeredEvents`, `dependencies` and `auraImports`, as its markup declares them. `tokens` of a bundle of tokens. `designAttributes` of its design file. `components`: the tags of another namespace than `aura` in its markup                                                                                      |
+| `ApexPage`                 | `label`, `description`, `apiVersion`, `availableInTouch`, `confirmationTokenRequired`, `packageVersions`, and of its first tag `element`, `standardController`, `controller`, `extensions` as a list, and `inTag`                                                                                                                                  | `components`: the tags of another namespace than `apex` in its markup                                                                                                                                                                                                                                                                                                                     |
+| `ApexComponent`            | `label`, `description`, `apiVersion`, `packageVersions`, and of its first tag `element`, `controller`, `extensions` as a list, `access`, and `inTag`                                                                                                                                                                                               | `apexAttributes`, as its markup declares them, and `components`, as for a page                                                                                                                                                                                                                                                                                                            |
+
+- What stands in another file than that of the metadata has no `line`, which is a line of that file. It says its `file`
+  and its `fileLine`, and the text shows both as `invoiceSummary.js:3`, with the path from the folder of the component
+  on: `tools/sums.js:3` for a file in a folder of it.
+- An entry that a tag declares has every attribute of its tag but the one it is named by, with the value the markup
+  writes, so `required` of an attribute of an Aura component is the text `true`, and a value can be an expression such
+  as `{!c.init}`. `required` of a property of a Lightning web component is a flag. The tags are:
+
+  | Section            | Tag                  | Named by                                                        | Attributes with a column in the text                                              |
+  | ------------------ | -------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+  | `auraAttributes`   | `aura:attribute`     | `name`                                                          | `type`, `default`, `required`, `access`, `description`                            |
+  | `auraMethods`      | `aura:method`        | `name`                                                          | `action`, `access`, `description`, and `parameters`: the attributes its tag holds |
+  | `handlers`         | `aura:handler`       | `name`, or `event` for a handler of an event of the application | `event`, `value`, `action`                                                        |
+  | `registeredEvents` | `aura:registerEvent` | `name`                                                          | `type`                                                                            |
+  | `dependencies`     | `aura:dependency`    | `resource`                                                      | `type`                                                                            |
+  | `auraImports`      | `aura:import`        | `library`, or `name` for the tokens a bundle of tokens imports  | `property`                                                                        |
+  | `tokens`           | `aura:token`         | `name`                                                          | `value`                                                                           |
+  | `designAttributes` | `design:attribute`   | `name`                                                          | `label`, `datasource`, `default`, `description`                                   |
+  | `apexAttributes`   | `apex:attribute`     | `name`                                                          | `type`, `default`, `required`, `access`, `description`                            |
+
+- The names of tags and of their attributes are compared without case, as markup does. An attribute that an answer has
+  by a name of its own, as those of the first tag and of the table above, and `phase` of a handler, `min`, `max`,
+  `placeholder` and `required` of a design attribute and `assignTo` and `encode` of an attribute of a Visualforce
+  component, has that name however the markup writes its letters. Any other has the name the markup writes. Of two
+  attributes of one name in a tag, the first counts. A tag that the markup writes in more than one way, such as
+  `c:stallRow` and `C:StallRow`, is one entry of `components`, under the name of the first.
+- `inTag` is what the first tag says beside the attributes named before it. `design` of an Aura component has the
+  `element` and the `inTag` of the first tag of its design file, the `objects` the file names with `sfdc:object` and the
+  `supportedFormFactors`, by their `type`. An object is the text behind its tag, without a comment in it and with what a
+  section of character data (`CDATA`) holds, and an entry that names nothing, a tag that holds no text there or a form
+  factor without a `type`, is an empty text.
+- What a component is, which its first tag says, is read in the file of markup of its own name, the one its file of
+  metadata is named after, and its design in the design file of that name. The names of the files are compared without
+  case. Of two that differ only in case, the one written exactly as the file of metadata is named is read. Another file
+  of markup in the folder of an Aura component adds what it declares to the sections, each entry with its `file`, and
+  nothing else. A component whose folder holds no markup of its name has `null` for what a first tag says, as one
+  without markup.
+- A parameter of a method of an Aura component is an `aura:attribute` in the tag of the method. Any other tag of the
+  table that stands there declares what it declares anywhere.
+- `targets` and `capabilities` of a Lightning web component are read where their element holds nothing but the entries
+  of the list. Where it holds more, or its tag says something, the list is empty and the element is among the `elements`
+  as the file writes it.
+- An entry of `components` stands once for a file, with the line of the first such tag and how often the file holds it
+  (`times`). In a template of a Lightning web component it is a tag with a hyphen, also one of Salesforce such as
+  `lightning-card`, but the few elements of SVG and MathML whose names have one.
+- A name is shown as the file writes it, also a module whose name the code writes with an escape, such as `\u0063`, and
+  nothing is resolved: which class a controller is, which method an import names and which component a tag is says
+  `orglens impact --outgoing`.
+- No expression and no code is read. The public properties and methods of a Lightning web component, which its
+  JavaScript declares with `@api`, are not listed, and neither is what an expression of markup names. The files of a
+  Lightning web component below a folder `__tests__` of its own are not read.
+- A file whose whole content is `(hidden)`, as Salesforce hands out the files of a managed package, gives `notShown`
+  with the reason `code-hidden`. A file that a reader does not read to its end, a module the code imports while it runs
+  and an import of a form that is not known give the reason `not-read`, with the file and the line of the first. A
+  component of which one file is hidden and another is not read to its end has the reason `code-hidden`, and its
+  message says both. What was read before is shown. That holds for the file of metadata too: where it is hidden or
+  cannot be read, the attributes it gives are `null` or empty, `line` is `null`, and what the other files say is shown.
+
+**A component of any other type** has no attributes and no sections, and is shown by the elements of its file: each with
+its name, its line and its text, or with the elements it holds. What the tag of an element says by an attribute stands
+first among what the element holds, under the name of the attribute, and the text of an element whose tag has attributes
+under the name `(text)`. The type of a value, `xsi:type`, is such an attribute. A namespace is none, and neither is
+`xsi:nil`, which says by `true` or `1` that an element has no value: its value is `null`. An element that says so and
+holds a text or elements all the same says two things that do not go together: both are shown, `xsi:nil` as what its tag
+says and what it holds as for any element, and a fact of that form is not understood. So is an `xsi:nil` that says
+neither that nor, by `false` or `0`, that the element has a value. A text is nothing only where it holds the white space
+of XML alone, a space, a tab or a line end: a no-break space is a text. What has files of its own is not in the answer,
+and the answer does not name it. A component that stands in the file of another, such as an assignment rule, is shown by
+its own part of that file. Of a static resource, a document and the like, the other files are named, and what they hold
+is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 
-| `notShown.reason`  | Situation                                                                                                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown. |
-| `code-hidden`      | Salesforce hides the code of a class or a trigger of a managed package. What its file of metadata says is shown.                                                                                                               |
-| `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                        |
-| `content-hidden`   | The file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. What it says is shown.                                                                  |
-| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object and of the workflow rules of one, a part whose file cannot be read: the message names the first five.  |
-| `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                       |
-| `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                             |
+| `notShown.reason`  | Situation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `code-hidden`      | Salesforce hides the content of a file, which then holds `(hidden)` and nothing else: the code of a class or a trigger of a managed package, a file of a component that is written in markup and code, the body of a Visualforce email template, or the file of metadata of a component of any type. The message names the first such file, and says so where another file of the component is not read to its end. What the other files say is shown of a class, a trigger and a component that is written in markup and code, and so is what the file of metadata of an email template says whose body is hidden. An object and a field keep their attributes, without the values a file gives: an object says its `kind` where its name tells it and lists the parts that have files of their own, and a field says `unread-file` in `from`, with what the description of its object says of it. Any other component whose file of metadata is hidden, also another part of an object, has no attributes and no sections, and no other file of it is read, so not the body of an email template either. |
+| `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `content-hidden`   | The file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. What it says is shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object and of the workflow rules of one, a part whose file cannot be read: the message names the first five. Of a component that is written in markup and code, a file that is not read to its end or is no text, a module that its code imports while it runs and an import of a form that is not known: the message names the file and the line of the first, and says how many more there are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 `complete` is also false where a repository defines the component once more, or for an object a part of it: in another
-folder, in the file of its object beside a file of its own, or twice in one file. OrgLens reads one definition, of two
-folders the one whose path sorts first (decision record
+folder, in the file of its object beside a file of its own, or, for a part of an object, twice in the file of the
+object. OrgLens reads one definition, of two folders the one whose path sorts first (decision record
 [0214](adr/0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the files of the others,
 which are not shown. What the file of an object says of a part that was read in another place is an element of the
-answer about the object.
+answer about the object. A label that the file of the custom labels holds twice is not noticed: the answer about the
+file lists both entries, the answer about the label shows the first, and `complete` stays true
+([issue 334](https://github.com/taouani/sf-orglens/issues/334)).
 
 A name that no component has is the error `COMPONENT_NOT_FOUND`. Where the org lists a component of the name that
 Salesforce did not hand out, or that came back under another name, the message says so, and `details.listed` has the
@@ -2801,8 +3115,11 @@ a record of a custom metadata type, of a field update and of a quick action, the
 input in a flow, what an assignment, a condition, a filter, a transform or a rule of a screen of a flow names, the name
 of a parameter of a named credential, and the name of a field with a default value. It is a help and no protection. A
 secret under another name is shown, and so are formulas, of fields, rules, flows and field updates, the text templates
-and the texts of screens of a flow, and custom labels, so read an answer before you pass it on. An XML attribute of an
-element is not shown, but for the type of a value of a record.
+and the texts of screens of a flow, and custom labels, so read an answer before you pass it on. What an element with
+such a name holds is masked whole: its text, what its tag says by an attribute, but the type of a value (`xsi:type`),
+and the texts of the elements in it. In markup, the value of an attribute of a tag is masked where the name of the
+attribute says so, and so are the `default` of an attribute or a property and the `value` of a token that are declared
+under such a name.
 
 ### Comparison
 

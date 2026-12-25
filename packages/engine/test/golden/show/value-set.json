@@ -1,0 +1,78 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "GlobalValueSet:billing_region",
+    "type": "GlobalValueSet",
+    "name": "Billing_Region",
+    "file": "force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "GlobalValueSet:billing_region",
+      "name": "Billing_Region",
+      "file": "force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "masterLabel": "Billing Region",
+        "description": "The regions of billing. Two fields share these values.",
+        "sorted": false
+      },
+      "sections": [
+        {
+          "name": "values",
+          "items": [
+            {
+              "key": null,
+              "name": "EMEA",
+              "line": 3,
+              "attributes": {
+                "label": "EMEA",
+                "default": false,
+                "isActive": null
+              }
+            },
+            {
+              "key": null,
+              "name": "AMER",
+              "line": 8,
+              "attributes": {
+                "label": "AMER",
+                "default": false,
+                "isActive": null
+              }
+            },
+            {
+              "key": null,
+              "name": "APAC",
+              "line": 13,
+              "attributes": {
+                "label": "APAC",
+                "default": false,
+                "isActive": null
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

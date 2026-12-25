@@ -1,0 +1,11 @@
+MutingPermissionSet:invoice_no_create (Invoice_No_Create), in snapshot #1 of "fixture".
+File: force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml:2
+It takes away what it names from the permission set groups that hold it: "yes" below is what it mutes.
+
+label  Invoice No Create
+
+1 object permission:
+LINE  NAME        READ  CREATE  EDIT  DELETE  VIEW ALL  MODIFY ALL  VIEW ALL FIELDS
+4     Invoice__c  no    yes     no    no      no        no          no
+
+What refers to it is shown by: orglens impact MutingPermissionSet:Invoice_No_Create --source fixture --snapshot 1

@@ -8,7 +8,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ShownItem, ShowReport } from '@sf-orglens/engine';
+import type { JsonValue, ShownAttributes, ShownItem, ShowReport } from '@sf-orglens/engine';
 import { showLines } from '../src/show-lines.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -76,6 +76,30 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
   complete: true,
 });
 
+/** Prints a component as text and as JSON, which the helper holds against the schema, and the text as its golden file. */
+async function printed(dir: string, args: readonly string[], file: string): Promise<void> {
+  const shown = await orglens(dir, ['show', ...args]);
+  expect(shown, file).toMatchObject({ code: 0, stderr: '' });
+  await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
+  const json = await orglensJson(dir, ['show', ...args]);
+  expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
+  // The text has words of its own for each section the answer can have, also one that is empty here: a section it does
+  // not know is laid out as "entries of" its name.
+  for (const { key, sections } of (json.data as ShowReport).shown) {
+    for (const { name } of sections) {
+      const entry = { key: null, name: 'Tray', line: 9, attributes: { ledge: 1 } };
+      const lines = showLines(report({ key, sections: [{ name, items: [entry] }] }));
+      const header = lines.find((line) => line.startsWith('1 '));
+      expect(header, `${file}: ${name}`).toBeDefined();
+      expect(header, `${file}: ${name}`).not.toMatch(/^1 entry of /);
+    }
+  }
+  // A command that the text names is one that works.
+  for (const [, command = ''] of shown.stdout.matchAll(/ is shown by: orglens (show .*)$/gm)) {
+    expect(await orglens(dir, command.split(' ')), command).toMatchObject({ code: 0, stderr: '' });
+  }
+}
+
 describe('orglens show', () => {
   it('prints components as their golden files say, and the same as JSON that fits the schema', async () => {
     const dir = await fixtureWorkspace();
@@ -102,15 +126,33 @@ describe('orglens show', () => {
       // The name alone means the object, and the answer names the tab and the file of workflow rules of the name.
       [['Invoice__c'], 'object'],
     ] as const) {
-      const shown = await orglens(dir, ['show', ...args]);
-      expect(shown, file).toMatchObject({ code: 0, stderr: '' });
-      await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
-      const json = await orglensJson(dir, ['show', ...args]);
-      expect(json, file).toMatchObject({ code: 0, command: 'show', ok: true, error: null, data: { complete: true } });
-      // A command that the text names is one that works.
-      for (const [, command = ''] of shown.stdout.matchAll(/ is shown by: orglens (show .*)$/gm)) {
-        expect(await orglens(dir, command.split(' ')), command).toMatchObject({ code: 0, stderr: '' });
-      }
+      await printed(dir, args, file);
+    }
+  });
+
+  it('prints what gives access, what is laid out and what is written in markup as their golden files say', async () => {
+    const dir = await fixtureWorkspace();
+    for (const [component, file] of [
+      ['Profile:Billing_Clerk', 'profile'],
+      ['PermissionSet:Invoice_Manager', 'permission-set'],
+      ['MutingPermissionSet:Invoice_No_Create', 'muting-permission-set'],
+      ['PermissionSetGroup:Billing_Team', 'permission-set-group'],
+      ['Layout:Invoice__c-Invoice Layout', 'layout'],
+      ['EmailTemplate:Billing/Invoice_Lines_Summary', 'email-template'],
+      ['ReportType:Invoices_with_Lines', 'report-type'],
+      ['QuickAction:Invoice__c.New_Line', 'quick-action'],
+      ['CustomApplication:Billing', 'application'],
+      ['NamedCredential:Billing_Gateway', 'named-credential'],
+      ['ExternalCredential:Billing_Gateway_Auth', 'external-credential'],
+      ['CustomLabels:CustomLabels', 'labels'],
+      ['GlobalValueSet:Billing_Region', 'value-set'],
+      ['CustomPermission:Approve_Large_Invoices', 'custom-permission'],
+      ['LightningComponentBundle:invoiceSummary', 'lightning-code'],
+      ['AuraDefinitionBundle:invoicePanel', 'aura'],
+      ['ApexPage:InvoiceDetail', 'page'],
+      ['ApexComponent:InvoiceLinesTable', 'visualforce-component'],
+    ] as const) {
+      await printed(dir, [component], file);
     }
   });
 
@@ -261,6 +303,33 @@ describe('orglens show', () => {
       data: {
         complete: false,
         shown: [{ notShown: { reason: 'values-not-known' }, attributes: { type: 'Picklist' } }],
+      },
+    });
+  });
+
+  it('names a file below the folder of a component with its folder, and shows what a hidden file leaves', async () => {
+    const dir = await fixtureWorkspace((folder) => {
+      mkdirSync(join(folder, 'lwc/invoiceSummary/tools'));
+      writeFileSync(join(folder, 'lwc/invoiceSummary/tools/sums.js'), "import { later } from 'c/invoiceBadge';\n");
+      writeFileSync(join(folder, 'pages/InvoiceDetail.page-meta.xml'), '(hidden)\n');
+    });
+    const imports = await orglens(dir, ['show', 'LightningComponentBundle:invoiceSummary', '--only', 'imports']);
+    expect(imports).toMatchObject({ code: 0, stderr: '' });
+    expect(imports.stdout).toMatch(/^invoiceSummary\.js:1 +lwc$/m);
+    expect(imports.stdout).toMatch(/^tools\/sums\.js:1 +c\/invoiceBadge$/m);
+    // The page says that Salesforce hides its file of metadata, and what its markup says all the same.
+    const page = await orglens(dir, ['show', 'ApexPage:InvoiceDetail']);
+    expect(page).toMatchObject({ code: 5, stderr: '' });
+    expect(page.stdout).toContain(
+      'Not everything of it is shown. Salesforce hides the content of its files, as it does for a managed package: force-app/main/default/pages/InvoiceDetail.page-meta.xml holds "(hidden)" and nothing else.',
+    );
+    expect(page.stdout).toMatch(/^standardController +Invoice__c$/m);
+    expect(await orglensJson(dir, ['show', 'ApexPage:InvoiceDetail'])).toMatchObject({
+      code: 5,
+      ok: true,
+      data: {
+        complete: false,
+        shown: [{ line: null, notShown: { reason: 'code-hidden' }, attributes: { label: null, element: 'apex:page' } }],
       },
     });
   });
@@ -418,6 +487,66 @@ describe('the text of a component', () => {
     expect(showLines(report({ sections: [{ name: 'shelves', items }] }))).toHaveLength(items.length + 8);
   });
 
+  it('lays out in a time that grows with its length a section of which very many entries are left out', () => {
+    // Salesforce writes an override for each action of an object. One of the type Default is counted, and not listed.
+    const many = 400_000;
+    const items = Array.from({ length: many }, (_, at): ShownItem => ({
+      key: null,
+      name: `Act${String(at)}`,
+      line: 3,
+      attributes: { type: 'Default' },
+    }));
+    const started = performance.now();
+    expect(showLines(report({ sections: [{ name: 'actionOverrides', items }] })).slice(3, -3)).toEqual([
+      `${String(many)} action overrides, ${String(many)} of type Default, which override nothing.`,
+    ]);
+    // A fraction of a second, and half a minute where the time grows with the square of the length.
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
+  it('writes an attribute in a way of its own only where it has the form in which the answer gives it', () => {
+    const lines = (attributes: ShownAttributes): string[] => showLines(report({ attributes })).slice(3, -3);
+    // Where an element of a flow leads is written as its ways, and that the flow comes to it goes without saying.
+    const to = (target: string): JsonValue => ({ way: 'next', name: null, label: null, to: target });
+    expect(lines({ kind: 'assignment', next: [to('Crate')], reached: true })).toEqual([
+      'kind  assignment',
+      'next  -> Crate',
+    ]);
+    expect(lines({ kind: 'assignment', next: [], reached: false })).toEqual(['kind     assignment', 'reached  no']);
+    // A resource of a flow says neither, so what its file writes under such a name is a fact of the file as any other,
+    // and the text leaves out nothing of it.
+    expect(lines({ kind: 'variable', next: 'Crate', reached: 'yes', from: 'file', parameters: 'Tray' })).toEqual([
+      'kind        variable',
+      'next        Crate',
+      'reached     yes',
+      'from        file',
+      'parameters  Tray',
+    ]);
+    expect(
+      lines({
+        kind: 'variable',
+        next: [{ to: 'Crate' }, { to: 'Shelf' }],
+        from: ['file', 'file'],
+        parameters: [{ type: 'String', name: 'tray', more: 'x' }],
+      }),
+    ).toEqual([
+      'kind        variable',
+      'next        to Crate',
+      '            to Shelf',
+      'from        file, file',
+      'parameters  type String, name tray, more x',
+    ]);
+    // That a field is read from its file goes without saying, and what else says something of it does not.
+    expect(lines({ type: 'Text', from: ['file'] })).toEqual(['type  Text']);
+    expect(lines({ type: 'Text', from: ['unread-file'] })).toEqual(['type  Text', 'from  unread-file']);
+    // The parameters of a method are written as a declaration writes them.
+    const parameters = [
+      { type: 'Id', name: 'crateId' },
+      { type: 'Integer', name: 'most' },
+    ];
+    expect(lines({ parameters })).toEqual(['parameters  Id crateId, Integer most']);
+  });
+
   it('says that a file says nothing, and that the body of a trigger can declare variables', () => {
     expect(showLines(report({}))).toContain('Its file of metadata says nothing.');
     const empty = [
@@ -455,6 +584,13 @@ describe('the text of a component', () => {
     expect(showLines(report({ sections: [{ name: 'methods', items: [] }] }, 'methods'))).toContain(
       'It has no methods.',
     );
+    // A set of values is its values and nothing else, so one that holds none says so beside its attributes. A field
+    // that holds none does not: its values can stand in another place, and most fields have none.
+    const empty = { attributes: { masterLabel: 'Bench Kind' }, sections: [{ name: 'values', items: [] }] };
+    const of = (key: string): string[] => showLines(report({ ...empty, key: key as ShowReport['component']['key'] }));
+    expect(of('GlobalValueSet:bench_kind')).toContain('It has no values.');
+    expect(of('StandardValueSet:bench_kind')).toContain('It has no values.');
+    expect(of('CustomField:stall__c.kind__c').join('\n')).not.toMatch(/It has no|says nothing/);
     const given = report({ otherDefinitions: ['more/classes/Kiosk.cls-meta.xml'] });
     const lines = showLines({ ...given, component: { ...given.component, package: 'acme' } });
     expect(lines).toContain('It is of the managed package acme, which is installed in the org.');

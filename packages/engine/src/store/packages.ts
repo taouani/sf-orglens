@@ -7,8 +7,7 @@
  * carries the name of its object. A snapshot of a repository has no listing, so nothing of it is of a package. A
  * component of a package that the org lists and does not hand out makes no snapshot partial.
  */
-import { EngineError } from '../core/errors.ts';
-import { buildKey, parentKey, type ComponentKey } from '../core/keys.ts';
+import { keyOrNull, parentKey, type ComponentKey } from '../core/keys.ts';
 import type { Store } from './open.ts';
 
 /**
@@ -36,16 +35,6 @@ export interface Packages {
   of(key: ComponentKey): string | null;
 }
 
-/** The key of a listed name, or `null` for a name that cannot be one. */
-function keyOf(type: string, fullName: string): ComponentKey | null {
-  try {
-    return buildKey({ type, fullName });
-  } catch (error) {
-    if (error instanceof EngineError && error.code === 'KEY_INVALID') return null;
-    throw error;
-  }
-}
-
 /**
  * Reads which components of a snapshot are of an installed package: each component the org listed as one, under
  * the name it listed and under the name it came back with, where that is another.
@@ -64,7 +53,7 @@ export function readPackages(store: Store, snapshotId: number): Packages {
     const prefix = String(row['namespace_prefix']);
     for (const name of [row['full_name'], row['came_back_as']]) {
       if (typeof name !== 'string') continue;
-      const key = keyOf(type, name);
+      const key = keyOrNull(type, name);
       if (key !== null) packages.set(key, prefix);
     }
   }
@@ -154,7 +143,7 @@ export function countMissingOfPackagesNothingNames(store: Store, snapshotId: num
  * components than one is named by.
  */
 function isNamed(store: Store, snapshotId: number, type: string, name: string): boolean {
-  const key = keyOf(type, name);
+  const key = keyOrNull(type, name);
   const byKey =
     key !== null &&
     store.get(
