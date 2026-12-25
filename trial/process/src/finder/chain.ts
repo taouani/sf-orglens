@@ -420,7 +420,6 @@ export class Walker {
       const other = one.effect;
       if (other?.object == null || other.object !== effect.object || (one.later && !act.later)) continue;
       const isSame = one.record !== null && one.record === act.record;
-      if (!isSame && other.events.every((event) => event === 'create')) continue;
       const paths = other.fields.map(({ path }) => canonical(path)).filter((path) => asked.has(path));
       if (paths.length === 0) continue;
       const left = leftBy({ ...other, before: known }, paths, this.#facts.objects);

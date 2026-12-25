@@ -308,6 +308,9 @@ describe('a project with Apex in the forms that projects use', () => {
     // Both triggers and the flow that goes on behind them are later steps of what a person starts.
     expect(report.coverage).toMatchObject({ triggers: { listed: 2, of: 2 }, activeFlows: { listed: 3, of: 3 } });
     expect(report.withoutRecord).toEqual([]);
+    // A flow that only Apex starts has nothing that starts it where Apex is not read.
+    expect(report.notStarted).toEqual([]);
+    expect(reportOf(without).notStarted?.map(nameOf)).toEqual(['tell_desk']);
   });
 
   it('leads a chain from a flow into a method, through a trigger with its handler, and on to a flow', () => {
