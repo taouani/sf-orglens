@@ -375,9 +375,7 @@ export function findLifecycles(
     }
     // Where a user who saves the record sets a move off, a page or a job that saves it for a reason of its own is no start.
     const ofUser = (deed: Deed): Deed => {
-      const saves = deed.origins.filter(
-        ({ isEntry, kind, piece }) => isEntry && kind === 'record-change' && piece.object === object,
-      );
+      const saves = deed.origins.filter(({ kind, piece }) => kind === 'record-change' && piece.object === object);
       return saves.length === 0 ? deed : { ...deed, origins: saves };
     };
     // A user creates the record. What that save sets off gives it its first state.
