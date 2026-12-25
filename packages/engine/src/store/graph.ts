@@ -90,8 +90,10 @@ export interface SnapshotGraph {
   /** The references that start from the component, sorted by place. */
   referencesFrom(id: number): GraphReference[];
   /**
-   * The components of a type that the snapshot holds, sorted by key, without what they contain: the profiles of an
-   * answer about access (decision record 0131).
+   * The components of a type that the snapshot holds, sorted by key, without the parts a key names after `#`, such as
+   * the members of a class: the profiles of an answer about access (decision record 0131), and what `orglens list`
+   * lists (decision record 0243). A component that another one contains by its name, as an object contains a field,
+   * is of its own type and is among them.
    */
   ofType(type: string): GraphComponent[];
   /**
@@ -175,7 +177,9 @@ const REFERENCES_FROM = `SELECT ${REFERENCE_COLUMNS}
 
 /**
  * The components the snapshot holds of a range of keys: those of one type. The key holds the type, so they are a range
- * of the index of keys. It takes the range, then the snapshot.
+ * of the index of keys. It takes the range, then the snapshot. A part of a component, such as a method of a class, has
+ * a key in that range too, with `#` before the part. A name never holds that character (`core/keys.ts` writes it
+ * `%23`), so a key without it is a component of the type.
  */
 const OF_TYPE = `SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
        v.name AS name, p.path AS path, v.attrs AS attrs
@@ -183,7 +187,7 @@ const OF_TYPE = `SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.ve
   CROSS JOIN snapshot_component m ON m.snapshot_id = ? AND m.component_id = c.id
   CROSS JOIN component_version v ON v.id = m.version_id
   LEFT JOIN file_path p ON p.id = v.path_id
- WHERE c.key > ? AND c.key < ? AND c.parent_id IS NULL
+ WHERE c.key > ? AND c.key < ? AND instr(c.key, '#') = 0
  ORDER BY c.key`;
 
 /*
@@ -361,6 +365,30 @@ function edgeOf(link: GraphLink, values: EdgeValues): GraphEdge {
       ? { location: { file: path, line, ...(col === null ? {} : { column: col }) } }
       : {}),
   };
+}
+
+/**
+ * The types of the keys of the database, each once, in the order of the keys: of every snapshot, and of what a snapshot
+ * only refers to. The keys of a type are one range of the index of keys, so each type is found with one step into the
+ * index, from the end of the range before it.
+ */
+export function typesOfKeys(store: Store): string[] {
+  const types: string[] = [];
+  let after = '';
+  for (;;) {
+    const key = store.get('SELECT min(key) AS key FROM component WHERE key > ?', after)?.['key'];
+    if (typeof key !== 'string') return types;
+    const colon = key.indexOf(':');
+    if (colon === -1) {
+      // No key the engine writes is without a type. One that is, is stepped over, so that the walk goes on.
+      after = key;
+    } else {
+      const type = key.slice(0, colon);
+      types.push(type);
+      // `:` and `;` are next to each other, so the keys of a type lie between `Type:` and `Type;`.
+      after = `${type};`;
+    }
+  }
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   doctorCommand,
   impact,
   init,
+  list,
   show,
   snapshot,
   snapshotsList,
@@ -21,6 +22,7 @@ import {
   type CompareCommandOptions,
   type Context,
   type ImpactCommandOptions,
+  type ListCommandOptions,
   type ShowCommandOptions,
   type SourceAddOptions,
 } from './commands.ts';
@@ -316,6 +318,29 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option('--snapshot <number>', 'the snapshot to show (default: the latest)')
     .action((name: string, options: { snapshot?: string }, command: Command) =>
       run('coverage', (context) => coverage(context, name, options))(command),
+    );
+
+  program
+    .command('list')
+    .summary('list the components of a type')
+    .description(
+      'Lists the components of a type in the latest snapshot of a source, sorted, each with the file that defines ' +
+        'it, so that one can be named for show, impact and access. The type is named as Salesforce names it, in any ' +
+        'case, such as ApexClass, CustomObject, CustomField or Flow. Which types a snapshot holds is shown by ' +
+        'coverage. --match keeps the components whose names hold a text, in any case. ' +
+        'A part of a component, such as a method of a class or an element of a flow, is not listed: show lists what ' +
+        'is inside a component. A question reads only. ' +
+        'The exit code is 5 if the snapshot may hold fewer components of the type than the source has: the source ' +
+        'lists more than are in the snapshot with all their files, it refused to list them, Salesforce never lists ' +
+        'them, or the configuration of the source leaves the type out. It is 2 if the name is no type the snapshot ' +
+        'knows.',
+    )
+    .argument('<type>', 'the metadata type, such as ApexClass')
+    .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
+    .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
+    .option('--match <text>', 'list only the components whose names hold the text, in any case')
+    .action((type: string, options: ListCommandOptions, command: Command) =>
+      run('list', (context) => list(context, type, options))(command),
     );
 
   program

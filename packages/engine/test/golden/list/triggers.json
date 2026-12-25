@@ -1,0 +1,45 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "type": "ApexTrigger",
+  "match": null,
+  "held": 3,
+  "coverage": {
+    "listed": 3,
+    "retrieved": 3,
+    "listing": "ok"
+  },
+  "complete": true,
+  "components": [
+    {
+      "key": "ApexTrigger:invoicelinelimit",
+      "type": "ApexTrigger",
+      "name": "InvoiceLineLimit",
+      "file": "force-app/main/default/triggers/InvoiceLineLimit.trigger-meta.xml",
+      "test": false,
+      "package": null
+    },
+    {
+      "key": "ApexTrigger:invoicelinetrigger",
+      "type": "ApexTrigger",
+      "name": "InvoiceLineTrigger",
+      "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml",
+      "test": false,
+      "package": null
+    },
+    {
+      "key": "ApexTrigger:invoicetrigger",
+      "type": "ApexTrigger",
+      "name": "InvoiceTrigger",
+      "file": "force-app/main/default/triggers/InvoiceTrigger.trigger-meta.xml",
+      "test": false,
+      "package": null
+    }
+  ]
+}

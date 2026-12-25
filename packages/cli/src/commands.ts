@@ -36,6 +36,7 @@ import {
   VERDICTS,
 } from '@sf-orglens/engine';
 import { EXIT, printable, table, UsageError, type Io, type Outcome } from './output.ts';
+import { listLines } from './list-lines.ts';
 import { showLines } from './show-lines.ts';
 import { cliVersion } from './version.ts';
 
@@ -2973,6 +2974,30 @@ export async function show(context: Context, component: string, options: ShowCom
     data: report,
     lines: showLines(report, shownOnAccount(component, report.component)),
     // The answer is there, and something of the component is not in it.
+    exitCode: report.complete ? EXIT.ok : EXIT.partial,
+  };
+}
+
+/** The options of `list`, as the argument parser delivers them. */
+export interface ListCommandOptions {
+  readonly source?: string | undefined;
+  readonly snapshot?: string | undefined;
+  readonly match?: string | undefined;
+}
+
+/** Lists the components of a type that a snapshot holds (decision record 0243). */
+export async function list(context: Context, type: string, options: ListCommandOptions): Promise<Outcome> {
+  const snapshotId = snapshotNumber(options.snapshot);
+  if (options.match === '') {
+    throw new UsageError('--match takes a text that the names hold, and the text is empty.');
+  }
+  const workspace = await openWorkspace(locator(context));
+  const source = onlySource(options.source, await workspace.sources.list());
+  const report = await workspace.list(source, type, { snapshot: snapshotId, match: options.match });
+  return {
+    data: report,
+    lines: listLines(report),
+    // The list is there, and the source has components of the type that are not in it.
     exitCode: report.complete ? EXIT.ok : EXIT.partial,
   };
 }

@@ -1,0 +1,45 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "type": "CustomField",
+  "match": "Tax",
+  "held": 62,
+  "coverage": {
+    "listed": 62,
+    "retrieved": 62,
+    "listing": "ok"
+  },
+  "complete": true,
+  "components": [
+    {
+      "key": "CustomField:invoice__c.tax_code_name__c",
+      "type": "CustomField",
+      "name": "Invoice__c.Tax_Code_Name__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Tax_Code_Name__c.field-meta.xml",
+      "test": false,
+      "package": null
+    },
+    {
+      "key": "CustomField:invoice__c.tax_rate__c",
+      "type": "CustomField",
+      "name": "Invoice__c.Tax_Rate__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Tax_Rate__c.field-meta.xml",
+      "test": false,
+      "package": null
+    },
+    {
+      "key": "CustomField:tax_code__c.rate__c",
+      "type": "CustomField",
+      "name": "Tax_Code__c.Rate__c",
+      "file": "force-app/main/default/objects/Tax_Code__c/fields/Rate__c.field-meta.xml",
+      "test": false,
+      "package": null
+    }
+  ]
+}

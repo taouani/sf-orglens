@@ -253,6 +253,42 @@ metadata it read, byte for byte, and the readers of the analysis are there.
     made for the purpose, the command shows a profile of 8.7 MB in 1.5 seconds, a file of 20,000 custom labels in 1.3
     seconds, and a layout, a Lightning web component and an Aura component of 1.4 to 1.9 MB in half a second or less.
 
+12. **`orglens list <type>` lists the components of a type that a snapshot holds** (`api/list.ts`), all of them or with
+    `--match` those whose names hold a text, so that one can be named for `show`, `impact` and `access`. Until now a
+    name had to be known already, or was read from the database by hand. The list is read from the database alone, where
+    the keys of a type are one range of the index of keys, so it reads no file.
+    - **The type is required.** `coverage` shows the types of a snapshot, and a list of every component of an org is a
+      hundred thousand lines that answer no question.
+    - **A component is of the type its key starts with.** What another component contains by its name is listed under
+      its own type, since it is what `impact` and `show` are asked about: a field, a validation rule, a record type and
+      a field set of an object, a rule and an action of a file of workflow rules, a label and a record of a custom
+      metadata type. A part that a key names after `#`, such as a method of a class or an element of a flow, is of no
+      type and is not listed: `show` lists what is inside a component. `ofType` of the graph gave only the components
+      that nothing contains, and now gives every component of the type. Its other callers ask for the four types that
+      give access, which nothing contains, so no answer about access changes.
+    - **A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`**, with the exit code `2`, and never an
+      empty list, for the reason of point 9. The type is written in any case of letters. The snapshot knows the types
+      the source said something of when it was taken, which are the lines of `coverage`, and those it holds a component
+      of (`typesOfKeys`): a repository in the metadata format keeps the list views and the custom links of an object in
+      its file and lists no such type. An org says something of every type it knows, so the list of a type it has no
+      component of is empty there. A repository says something only of the types it holds files of, so the name of a
+      type of Salesforce it has no component of is refused there. A list of the types of Salesforce in the engine would
+      tell such a name from a misspelled one, and would have to follow every release of Salesforce.
+    - **`--match` takes a text and no pattern.** It keeps the names that hold the text, without the case of letters,
+      which finds a component of whose name a part is known. A pattern would need quotes in every shell and rules of its
+      own, and `--json` hands the whole list to whatever wants to choose otherwise.
+    - **The answer says where the snapshot may hold less of the type than the source has.** `complete` is false, and the
+      command ends with `5`, where the source lists more components of the type than are in the snapshot with all their
+      files, where it refused to list them, where Salesforce never lists them, and where the configuration of the source
+      leaves the type out. The text says which in a sentence and names `coverage`, which shows what is missing. The list
+      is there all the same, as the answer of every command that ends with `5`. `held` counts what the snapshot holds of
+      the type, which is not `retrieved` of `coverage`: an object of which a repository holds only fields is held and
+      was not retrieved, and neither was a field that stands in the file of its object.
+    - **A name of the list is one the other commands take.** On the eight public codebases, each of the 258 lists of a
+      type held the keys the database holds of it, in their order, and each of their 22,160 names, after its type and a
+      colon, was shown by `show` as the component of its key. Two types of one codebase are those the source said
+      nothing of, and four more of it hold components where `coverage` counts none retrieved.
+
 ## Consequences
 
 - The JSON form has one shape for every type, and the names of attributes and sections are part of the contract from
@@ -272,6 +308,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - A file that is no XML, such as the content of a site, is named and not shown. Of the markup and the code of a
   Lightning component, an Aura component and a page, the answer has what point 11 names, and not the rest.
 - The correctness gate is not touched: the command reads no reference and changes none.
+- `list` names what a snapshot holds, not what an org has. Where the two can differ, the answer says so and ends with
+  `5`, and a component that the org lists and does not hand out is in no list.
 
 ## Alternatives considered
 
@@ -283,3 +321,6 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - **A command for each type**, such as `orglens class`. The name of a component says its type, and the commands that
   exist take any component.
 - **To show an empty answer for a section that does not exist.** Point 9 says why not.
+- **To list every type where `list` is given none.** `coverage` does that already, with what each type lacks, and two
+  commands that print the same table would have to be kept alike.
+- **To give an empty list for a name that is no type.** Point 12 says why not.

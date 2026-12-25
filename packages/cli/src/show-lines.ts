@@ -441,7 +441,7 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
 const SUMMARISED: Readonly<Record<string, string>> = { Flow: 'element', Workflow: 'rule or action' };
 
 /** An argument of a command line, in quotes where a shell would read it as something else. */
-const argument = (text: string): string => (/^[\w.:/-]+$/.test(text) ? text : `"${text}"`);
+export const argument = (text: string): string => (/^[\w.:/-]+$/.test(text) ? text : `"${text}"`);
 
 /** The text of an answer. `after` are lines that go below the first one. */
 export function showLines(report: ShowReport, after: readonly string[] = []): string[] {

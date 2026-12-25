@@ -1,0 +1,29 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "type": "Layout",
+  "match": null,
+  "held": 1,
+  "coverage": {
+    "listed": 1,
+    "retrieved": 1,
+    "listing": "ok"
+  },
+  "complete": true,
+  "components": [
+    {
+      "key": "Layout:invoice__c-invoice layout",
+      "type": "Layout",
+      "name": "Invoice__c-Invoice Layout",
+      "file": "force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml",
+      "test": false,
+      "package": null
+    }
+  ]
+}

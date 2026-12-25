@@ -1,0 +1,6 @@
+Snapshot #1 of "fixture" holds 1 component of the type Layout.
+
+NAME                       FILE
+Invoice__c-Invoice Layout  force-app/main/default/layouts/Invoice__c-Invoice Layout.layout-meta.xml
+
+What is inside it is shown by: orglens show "Layout:Invoice__c-Invoice Layout" --source fixture --snapshot 1

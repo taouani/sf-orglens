@@ -54,6 +54,7 @@ const EXIT_OF_ERROR: Readonly<Record<OutputErrorCode, ExitCode>> = {
   CHANGE_INVALID: EXIT.usage,
   ACCESS_NOT_GRANTED: EXIT.usage,
   SECTION_UNKNOWN: EXIT.usage,
+  TYPE_UNKNOWN: EXIT.usage,
   SNAPSHOT_RUNNING: EXIT.failure,
   SNAPSHOT_NOT_ANALYSED: EXIT.failure,
   LOGIN_FAILED: EXIT.connection,

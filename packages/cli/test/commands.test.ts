@@ -1224,6 +1224,7 @@ describe('the --json contract', () => {
       'CHANGE_INVALID',
       'ACCESS_NOT_GRANTED',
       'SECTION_UNKNOWN',
+      'TYPE_UNKNOWN',
     ];
     const connection: readonly ErrorCode[] = ['LOGIN_FAILED', 'ORG_MISMATCH'];
     const silent = createWriter({ stdout: () => undefined, stderr: () => undefined, cwd: '', env: {} }, true);

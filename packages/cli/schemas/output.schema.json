@@ -24,6 +24,7 @@
         "snapshots list",
         "analyse",
         "coverage",
+        "list",
         "impact",
         "access",
         "show",
@@ -164,6 +165,15 @@
       }
     },
     {
+      "title": "list",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "list" },
+        "data": { "$ref": "#/$defs/list" },
+        "error": { "type": "null" }
+      }
+    },
+    {
       "title": "impact",
       "properties": {
         "ok": { "const": true },
@@ -263,6 +273,7 @@
             "CHANGE_INVALID",
             "ACCESS_NOT_GRANTED",
             "SECTION_UNKNOWN",
+            "TYPE_UNKNOWN",
             "LOGIN_FAILED",
             "ORG_MISMATCH",
             "INTERNAL"
@@ -1361,6 +1372,56 @@
         "readInPart": {
           "description": "True for a type that the analysis reads in part (decision records 0101 and 0198): `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
           "type": "boolean"
+        }
+      }
+    },
+    "list": {
+      "description": "The components of one type that a snapshot holds (decision record 0243).",
+      "type": "object",
+      "required": ["snapshot", "type", "match", "held", "coverage", "complete", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "description": "The snapshot that was asked, as in the answer of `impact`.",
+          "$ref": "#/$defs/impact/properties/snapshot"
+        },
+        "type": {
+          "description": "The metadata type, as Salesforce names it, in whatever case the question wrote it.",
+          "type": "string"
+        },
+        "match": {
+          "description": "The text the names were asked to hold (`--match`), as it was given. Null where every component of the type was asked for.",
+          "type": ["string", "null"]
+        },
+        "held": {
+          "description": "How many components of the type the snapshot holds, whatever their names.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "description": "What the source said of the type when the snapshot was taken, as `coverage` gives it. Null where it said nothing of the type: the snapshot then holds no component of it.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["listed", "retrieved", "listing"],
+              "additionalProperties": false,
+              "properties": {
+                "listed": { "$ref": "#/$defs/impactGap/properties/listed" },
+                "retrieved": { "$ref": "#/$defs/impactGap/properties/retrieved" },
+                "listing": { "$ref": "#/$defs/impactGap/properties/listing" }
+              }
+            }
+          ]
+        },
+        "complete": {
+          "description": "False where the snapshot holds less of the type than the source has: the source lists more components than are in the snapshot with all their files, an org refused to list them, or the configuration of the source leaves the type out. The exit code is then 5.",
+          "type": "boolean"
+        },
+        "components": {
+          "description": "The components of the type whose names hold the text, or all of them, sorted by key. A component that another one contains by its name, such as a field of an object, is of its own type and is listed under it. A part of a component, such as a method of a class or an element of a flow, is not listed.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/impactComponent" }
         }
       }
     },

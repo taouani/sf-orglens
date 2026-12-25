@@ -1,0 +1,13 @@
+Snapshot #1 of "fixture" holds 8 components of the type CustomObject.
+
+NAME                 FILE
+Account              no file
+Billing_Rule__mdt    force-app/main/default/objects/Billing_Rule__mdt/Billing_Rule__mdt.object-meta.xml
+Billing_Settings__c  force-app/main/default/objects/Billing_Settings__c/Billing_Settings__c.object-meta.xml
+Invoice__c           force-app/main/default/objects/Invoice__c/Invoice__c.object-meta.xml
+Invoice_Line__c      force-app/main/default/objects/Invoice_Line__c/Invoice_Line__c.object-meta.xml
+Invoice_Paid__e      force-app/main/default/objects/Invoice_Paid__e/Invoice_Paid__e.object-meta.xml
+Tax_Code__c          force-app/main/default/objects/Tax_Code__c/Tax_Code__c.object-meta.xml
+User                 no file
+
+What is inside one of them is shown by: orglens show CustomObject:Account --source fixture --snapshot 1
