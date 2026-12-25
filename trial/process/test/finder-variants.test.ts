@@ -192,6 +192,7 @@ describe('variants from record types', () => {
     // A start that is for one record type alone has one way to go.
     const one = await madeReport({
       ...WAIVER,
+      ...PATH,
       ...types,
       [flow('Waiver_Opens')]: flowOn(
         'Waiver__c',

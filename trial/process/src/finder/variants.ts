@@ -4,7 +4,7 @@
  * decision on a field of the main record, or its record types.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
-import { all, limitsOf, type Condition } from '../facts/conditions.ts';
+import { all, limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
 import type { ExportRow } from '../facts/exports.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { LookupTest } from '../facts/flows.ts';
@@ -294,18 +294,55 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       }),
     );
 
+  /** Whether a field of the main record can tell records apart: it is no state of theirs, and the chain does not move it. */
+  const tellsApart = (path: string): boolean =>
+    path.includes('.') === (canonical(path) === canonical(RECORD_TYPE)) &&
+    !isState(path) &&
+    !writesOf(path).some(({ moves }) => moves);
+  /** The rules of a decision that can be taken, each with what it asks of the main record. */
+  const rulesOf = (by: Held) =>
+    by.act.rules.flatMap((rule) => {
+      const holds = aboutMain(rule.condition, by);
+      // A branch that asks for something else than the way to it leaves open is never taken.
+      const isTaken = [...limitsOf(all([aboutMain(by.act.when, by), holds])).values()].every((one) => one.length > 0);
+      return isTaken ? [{ ...rule, by, values: valuesIn(holds), tested: testedPaths(holds).filter(tellsApart) }] : [];
+    });
+  const otherwiseOf = ({ act }: Held): string | null =>
+    act.step?.ways.find(({ way }) => way === 'otherwise')?.to ?? null;
+  /** The decision that the default way of another one leads to at once, in the same run of the same flow. */
+  const decisionAt = ({ act, piece }: Held, name: string): Held | null =>
+    held.find(
+      (one) =>
+        one.piece === piece &&
+        one.act.kind === 'decision' &&
+        one.act.position.length === act.position.length &&
+        one.act.position.at(-1) === name &&
+        one.act.position.slice(0, -1).every((part, index) => part === act.position[index]),
+    ) ?? null;
+
   const fromDecision = (): Variants | null => {
     for (const by of held) {
       const { act } = by;
       if (act.kind !== 'decision' || act.step === null) continue;
-      const otherwise = act.step.ways.find(({ way }) => way === 'otherwise')?.to ?? null;
-      const rules = act.rules.flatMap((rule) => {
-        const holds = aboutMain(rule.condition, by);
-        // A branch that asks for something else than the way to it leaves open is never taken.
-        const isTaken = [...limitsOf(all([aboutMain(act.when, by), holds])).values()].every((one) => one.length > 0);
-        return isTaken ? [{ ...rule, values: valuesIn(holds) }] : [];
-      });
-      if (rules.every(({ values }) => values.size === 0)) continue;
+      let rules = rulesOf(by);
+      // The first decision on a field of the main record counts, whatever its operators are.
+      const fields = new Set(rules.flatMap(({ tested }) => tested));
+      if (fields.size === 0) continue;
+      // "If, else if": a decision on the default way that asks for the same field goes on with the same question, as
+      // each criterion of a process of Process Builder does.
+      let last = by;
+      let otherwise = otherwiseOf(by);
+      const passed = new Set([act]);
+      while (otherwise !== null) {
+        const next = decisionAt(last, otherwise);
+        if (next === null || passed.has(next.act)) break;
+        const more = rulesOf(next);
+        if (!more.some(({ tested }) => tested.some((path) => fields.has(path)))) break;
+        passed.add(next.act);
+        rules = [...rules, ...more];
+        last = next;
+        otherwise = otherwiseOf(next);
+      }
       const leads = new Set([...rules.map(({ to }) => to), otherwise].filter((one) => one !== null));
       if (leads.size < 2) continue;
       const selectsOf = (values: ReadonlyMap<string, readonly string[]>): Map<string, string> =>
@@ -315,16 +352,17 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           ),
         );
       const branches = [
-        ...rules.map(({ name, to, values }) => ({ name: name ?? '', to, selects: selectsOf(values) })),
-        { name: 'otherwise', to: otherwise, selects: selectsOf(whatIsLeft(rules)) },
+        ...rules.map(({ name, values, by: of }) => ({ name: name ?? '', of, selects: selectsOf(values) })),
+        { name: 'otherwise', of: last, selects: selectsOf(whatIsLeft(rules)) },
       ];
       const taken = new Set<string>();
       return {
-        variants: branches.map(({ name, selects }) => {
-          const own = `${act.key}>${foldName(name)}`;
+        variants: branches.map(({ name, of, selects }) => {
+          // A branch that no one value selects, as one by a threshold, is known by its decision and its rule.
+          const own = `${of.act.key}>${foldName(name)}`;
           const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
           taken.add(key);
-          return { key, selects, path: [], from: `branches of ${act.step?.name ?? ''}`, places: [act.place] };
+          return { key, selects, path: [], from: `branches of ${act.step?.name ?? ''}`, places: [of.act.place] };
         }),
         rowsOf: [],
       };

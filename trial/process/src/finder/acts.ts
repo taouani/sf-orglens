@@ -61,6 +61,8 @@ export interface Act {
   readonly users: number;
   /** Whether it is an action of the final approval or the final rejection. */
   readonly isFinal: boolean;
+  /** The records its piece created whose ids it writes into the record it creates, by the words for them. */
+  readonly idsOf: readonly string[];
 }
 
 /** Automation that runs as a whole. */
@@ -145,8 +147,16 @@ const MOST_CALLS = 500;
 export const does = ({ kind }: Act): boolean =>
   kind !== 'screen' && kind !== 'call' && kind !== 'decision' && kind !== 'lookup';
 
+/**
+ * A field that is set in a record while it is created, by a field update or by a flow before the record is saved, is an
+ * update of that record: the record is created by whatever set the automation off. Only what deletes is a delete.
+ */
 const kindOfEffect = ({ events, save }: Effect): ActKind =>
-  events.includes('create') && save === 'own' ? 'create' : events.includes('update') ? 'update' : 'delete';
+  events.includes('create') && save === 'own'
+    ? 'create'
+    : events.length > 0 && events.every((event) => event === 'delete')
+      ? 'delete'
+      : 'update';
 
 const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label' | 'place' | 'when'> = {
   later: false,
@@ -163,6 +173,7 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
   approvers: [],
   users: 0,
   isFinal: false,
+  idsOf: [],
 };
 
 /** What a piece has that calls no flow. */
@@ -317,6 +328,34 @@ export class Pieces {
     const enter = (frame: Frame, within: readonly ComponentKey[]): void => {
       const handed = new Handed(frame);
       entered.set(frame.position.join('>'), frame.flow);
+      // The names a record that this run creates goes by: that of the step, and that of the variable with it or its id.
+      const creating = new Set(
+        frame.flow.effects.flatMap(({ from, events }) => (events.includes('create') ? [from] : [])),
+      );
+      const createdAs = new Map<string, string>();
+      for (const one of frame.flow.steps) {
+        const made = one.record?.is ?? null;
+        if (creating.has(one.key ?? frame.flow.key))
+          createdAs.set(foldName(one.name), `created ${frame.prefix}${foldName(one.name)}`);
+        if (one.record !== null && made !== null && made !== 'record' && 'created' in made)
+          createdAs.set(one.record.name, `created ${frame.prefix}${made.created}`);
+      }
+      /** The records created before whose ids an effect writes: `Create_It`, `created.Id`, or what a caller handed over. */
+      const idsIn = (effect: Effect): string[] => [
+        ...new Set(
+          effect.fields.flatMap(({ values }) =>
+            values.flatMap((value) => {
+              if (value.is !== 'not-known') return [];
+              const [head = '', path, more] = value.text.split('.');
+              if (more !== undefined || (path !== undefined && foldName(path) !== 'id')) return [];
+              const here = createdAs.get(foldName(head));
+              if (here !== undefined) return [here];
+              const given = handed.record(null, foldName(head));
+              return given !== null && given !== 'record' && 'created' in given ? [`created ${given.created}`] : [];
+            }),
+          ),
+        ),
+      ];
       for (const step of frame.flow.steps) {
         if (!step.reached) continue;
         const position = [...frame.position, foldName(step.name)];
@@ -363,9 +402,12 @@ export class Pieces {
         const record = handed.record(step.record?.is ?? null, step.record?.name ?? null);
         for (const effect of effects) {
           const own = effect.ofTrigger ? handed.record('record', null) : record;
+          const creates = effect.events.includes('create') && effect.save === 'own';
           add(kindOfEffect(effect), {
-            record: named(own),
+            // A record that is created is known by its step, so that what comes after in the flow is known to be about it.
+            record: named(own) ?? (creates ? `created ${rows}` : null),
             effect: frame.given === null ? effect : handedOn(effect, handed, own, base),
+            idsOf: creates ? idsIn(effect) : [],
           });
           if (effect.events.includes('create')) objects.set(`created ${rows}`, effect.object);
         }

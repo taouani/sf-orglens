@@ -103,10 +103,14 @@ class Labels {
 export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker): ProcessReport {
   const labels = new Labels(facts);
   const listed = new Set<ComponentKey>();
+  /** The components that a listed process rests on. What was not read of any other is listed apart. */
+  const rested = new Set<string>();
   const processes = found.processes.map((one) => {
     for (const { piece, acts } of one.chain.visits)
       if ([...acts.values()].some(({ aside }) => !aside)) for (const key of piece.runs) listed.add(key);
-    return listedProcess(one, facts, walker, labels);
+    const { process, parts } = listedProcess(one, facts, walker, labels);
+    for (const part of parts) rested.add(part);
+    return process;
   });
   const active = [...facts.flows.values()].filter((one) => one.active !== false);
   const triggers = facts.apex.triggers.filter((one) => one.active);
@@ -128,6 +132,7 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     processes,
     housekeeping: found.housekeeping.map(({ place }) => place),
     withoutRecord: found.withoutRecord.map(({ place }) => place),
+    unknowns: unknownsOf(rested, facts, false),
     labels: labels.all(),
     coverage: {
       activeFlows: covered(active.map(({ key }) => key)),
@@ -137,11 +142,23 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
   };
 }
 
-function listedProcess(process: Process, facts: ProjectFacts, walker: Walker, labels: Labels): ListedProcess {
+function listedProcess(
+  process: Process,
+  facts: ProjectFacts,
+  walker: Walker,
+  labels: Labels,
+): { readonly process: ListedProcess; readonly parts: ReadonlySet<string> } {
   const { chain, mainRecord, field } = process;
   const { objects } = facts;
   const evidence = new Evidence();
-  const taken = chain.visits.flatMap(({ acts }) => [...acts.values()]);
+  // The chain goes from every piece of a process at once. In a report the entry points stand first, then what they set
+  // off, and what a schedule does comes after all that a person started.
+  const later = new Set(process.later.map(({ key }) => key));
+  const waits = new Set([...later].filter((key) => facts.flows.get(key)?.schedule != null));
+  const turnOf = ({ piece, depth }: (typeof chain.visits)[number]): number =>
+    waits.has(piece.key) ? 3 : later.has(piece.key) ? 1 : depth === 0 ? 0 : 2;
+  const visits = [0, 1, 2, 3].flatMap((turn) => chain.visits.filter((one) => turnOf(one) === turn));
+  const taken = visits.flatMap(({ acts }) => [...acts.values()]);
   const starts = process.starts.map(({ kind, piece }): Start => {
     labels.component(piece.key);
     return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
@@ -182,7 +199,8 @@ function listedProcess(process: Process, facts: ProjectFacts, walker: Walker, la
   });
   const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf);
-  return {
+  const parts = partsOf(process, rowsOf);
+  const listed: ListedProcess = {
     key: process.key,
     name: nameOf(process, facts),
     mainRecord: objects.nameOf(mainRecord),
@@ -198,8 +216,9 @@ function listedProcess(process: Process, facts: ProjectFacts, walker: Walker, la
     tier: weakest(...links.map(({ tier }) => tier)),
     evidence: evidence.places,
     links,
-    unknowns: unknownsOf(process, rowsOf, facts),
+    unknowns: unknownsOf(parts, facts),
   };
+  return { process: listed, parts };
 }
 
 function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFacts): string {
@@ -290,18 +309,31 @@ function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
   );
 }
 
-/** What was not read of the files that a process rests on. */
-function unknownsOf({ chain }: Process, rowsOf: readonly ComponentKey[], { unknowns }: ProjectFacts) {
-  const parts = new Set<string>([
+/**
+ * The components whose files a process rests on: every flow that runs with it, what its acts stand in, each flow that a
+ * step names and that could not be followed, and each object whose rows it looks up.
+ */
+function partsOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Set<string> {
+  const whole = (key: string): string => key.split('#')[0] ?? '';
+  return new Set<string>([
     ...chain.visits.flatMap(({ piece, acts }) => [
       ...piece.runs,
-      ...[...acts.values()].map(({ act }) => act.key.split('#')[0] ?? ''),
+      ...[...acts.values()].flatMap(({ act }) => [
+        whole(act.key),
+        ...(act.step?.targets ?? []).flatMap(({ key }) => (key.startsWith('Flow:') ? [whole(key)] : [])),
+        ...(act.step?.lookup?.object == null ? [] : [act.step.lookup.object]),
+      ]),
     ]),
     ...rowsOf,
   ]);
-  const own = unknowns.filter(({ place }) => parts.has(place.component.split('#')[0] ?? ''));
-  return UNKNOWN_KINDS.flatMap((kind) => {
-    const count = own.filter((one) => one.kind === kind).length;
+}
+
+const countsOf = (unknowns: ProjectFacts['unknowns']): ListedProcess['unknowns'] =>
+  UNKNOWN_KINDS.flatMap((kind) => {
+    const count = unknowns.filter((one) => one.kind === kind).length;
     return count === 0 ? [] : [{ kind, count }];
   });
-}
+
+/** What was not read of the files that some parts are in, or of all the others. */
+const unknownsOf = (parts: ReadonlySet<string>, { unknowns }: ProjectFacts, inside = true) =>
+  countsOf(unknowns.filter(({ place }) => parts.has(place.component.split('#')[0] ?? '') === inside));

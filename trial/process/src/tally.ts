@@ -274,8 +274,11 @@ export function countsOf(
       ),
     },
     evidence: evidenceOf(report, matched),
+    // Those of each listed process, and those the report lists for none of them.
     unknowns: countWords(
-      report.processes.flatMap(({ unknowns }) => unknowns.map(({ kind, count }) => [kind, count] as const)),
+      [...report.processes.flatMap(({ unknowns }) => unknowns), ...(report.unknowns ?? [])].map(
+        ({ kind, count }) => [kind, count] as const,
+      ),
     ),
     coverage:
       report.coverage === undefined

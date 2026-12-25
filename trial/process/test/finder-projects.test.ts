@@ -3,7 +3,7 @@
  * those of a run without Apex: what only Apex starts is missed, and the test says so.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFacts } from '../src/facts/facts.ts';
@@ -102,14 +102,20 @@ describe('the finder from flows', () => {
   it('finds the processes of the billing project that need no Apex', () => {
     const { report, scored } = runOf('billing-sfdx');
     expect(matched(runOf('billing-sfdx'))).toEqual([
-      ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 2, outcomes: 1 }],
+      // What a new invoice sets off neither writes nor asks for a state field, so it is listed apart and is no process.
+      ['P1', null, { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 4, outcomes: 1 }],
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
       // It starts at a component of a page, and its steps are of Apex.
       ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
     ]);
-    expect(report.processes).toHaveLength(3);
+    expect(report.processes).toHaveLength(2);
     expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
+    expect(report.housekeeping.map(({ component }) => component)).toEqual([
+      'Flow:invoice_before_save',
+      'Flow:invoice_ledger_notice',
+      'WorkflowRule:invoice__c.stamp_code_when_paid',
+    ]);
   });
 
   it.each(PROJECTS)('lists nothing of %s that its key calls no process', (project) => {
@@ -197,6 +203,41 @@ describe('the command of a run', () => {
       '<root>/run-waiver-sfdx already holds a run. Give this one a folder of its own.',
       expect.stringContaining('is inside the repository') as string,
       expect.stringContaining("Unknown option '--colour'") as string,
+    ]);
+    expect(existsSync(path('new'))).toBe(false);
+  });
+
+  it('checks the workspace, the key, the export files and the folder before the work', () => {
+    mkdirSync(path('empty'));
+    writeFileSync(path('a-file'), 'held\n');
+    const manifestWith = (name: string, lines: readonly string[]): string => {
+      writeFileSync(path(name), ['version: 1', 'project: waiver-sfdx', 'source: waiver-sfdx', ...lines, ''].join('\n'));
+      return path(name);
+    };
+    const refusals = [
+      [manifestWith('no-workspace.yaml', ['workspace: nowhere'])],
+      [manifestWith('no-database.yaml', ['workspace: empty'])],
+      [manifestWith('no-key-file.yaml', ['workspace: .', 'key: none.yaml'])],
+      [
+        manifestWith('no-export.yaml', [
+          'workspace: .',
+          'configuration:',
+          '  - { object: Waiver_Rule__c, export: none.csv }',
+        ]),
+      ],
+      [path('waiver-sfdx.yaml'), path('a-file')],
+    ].map(([manifest = '', out = path('new')]) => {
+      const { status, stdout, stderr } = run(manifest, '--finder', 'flows', '--out', out, '--no-apex');
+      expect([status, stdout]).toEqual([1, '']);
+      return stderr.trimEnd().split('\n');
+    });
+    expect(refusals.every(({ length }) => length === 1)).toBe(true);
+    expect(refusals.map(([only]) => only?.replaceAll(root, '<root>').replaceAll('\\', '/'))).toEqual([
+      'There is no workspace <root>/nowhere.',
+      'The workspace <root>/empty holds no database. Take a snapshot of the source first.',
+      'There is no key <root>/none.yaml.',
+      'There is no export file <root>/none.csv, which the manifest names for Waiver_Rule__c.',
+      '<root>/a-file is a file. A run writes into a folder.',
     ]);
     expect(existsSync(path('new'))).toBe(false);
   });

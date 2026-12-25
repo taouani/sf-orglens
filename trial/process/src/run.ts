@@ -4,10 +4,11 @@
  *
  *   node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
+import { workspacePaths } from '../../../packages/engine/src/api/layout.ts';
 import { InputError } from './checked.ts';
 import { readFacts } from './facts/facts.ts';
 import { findFromFlows } from './finder/flows.ts';
@@ -31,7 +32,18 @@ function main(): string {
     throw new InputError(`There is no finder "${values.finder}". The one there is: flows.`);
   if (!existsSync(path)) throw new InputError(`There is no manifest ${path}.`);
   const manifest = readManifest(path, readFileSync(path, 'utf8'));
-  // A folder that cannot be written is said before the work, and not after it.
+  // What is wrong with what was given is said before the work, and not after it, each in one sentence.
+  const isFile = (one: string): boolean => existsSync(one) && statSync(one).isFile();
+  if (!existsSync(manifest.workspace)) throw new InputError(`There is no workspace ${manifest.workspace}.`);
+  if (!isFile(workspacePaths(manifest.workspace).databaseFile)) {
+    throw new InputError(`The workspace ${manifest.workspace} holds no database. Take a snapshot of the source first.`);
+  }
+  if (manifest.key !== null && !isFile(manifest.key)) throw new InputError(`There is no key ${manifest.key}.`);
+  // Without its rows a configuration object gives no variant, and a run would say nothing of it.
+  for (const { object, export: rows } of manifest.configuration) {
+    if (!isFile(rows)) throw new InputError(`There is no export file ${rows}, which the manifest names for ${object}.`);
+  }
+  if (isFile(resolve(values.out))) throw new InputError(`${values.out} is a file. A run writes into a folder.`);
   const folder = outputFolder(values.out);
   if (existsSync(join(folder, 'process-report.json'))) {
     throw new InputError(`${values.out} already holds a run. Give this one a folder of its own.`);
