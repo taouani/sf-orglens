@@ -7,7 +7,7 @@ import type { ProjectFacts } from '../facts/facts.ts';
 import type { PathFacts, RecordTypeFacts } from '../facts/objects.ts';
 import type { Place } from '../facts/model.ts';
 import type { StateField } from '../facts/state-fields.ts';
-import { does } from '../finder/acts.ts';
+import { does, type Piece } from '../finder/acts.ts';
 import type { Walker } from '../finder/chain.ts';
 import { goesWith, type Process } from '../finder/entries.ts';
 import { isLog } from '../finder/words.ts';
@@ -204,7 +204,8 @@ export function findLifecycles(
   }
   /**
    * Whether the records of an object are only moved along with those they are a detail of: by automation of the master, or
-   * by what moves the state of the master as well. A detail with a screen of its own is worked on.
+   * by what moves the state of the master as well. A detail with a screen of its own is worked on, also where its own
+   * automation then moves the master, as the last payment closes what is paid.
    */
   const isPartOfMaster = ({ object, moves, paths, states }: Candidate): boolean => {
     const steps = moves.filter((one) => states.isStep(one));
@@ -213,7 +214,11 @@ export function findLifecycles(
       objects.fieldsWithFiles().flatMap((one) => (one.object === object && one.isDetail ? one.leadsTo : [])),
     );
     const masters = candidates.filter((one) => one.object !== object && above.has(one.object) && !classes.has(one));
-    const ofMaster = new Set(masters.flatMap((one) => one.moves).flatMap(({ deed }) => deed.origins.map(nameOfOrigin)));
+    const ofMaster = new Set(
+      masters
+        .flatMap((one) => one.moves)
+        .flatMap(({ deed }) => (deed.piece.object === object ? [] : deed.origins.map(nameOfOrigin))),
+    );
     return steps.every(
       ({ deed: { piece, origins: from } }) =>
         masters.some((one) => one.object === piece.object) ||
@@ -314,13 +319,20 @@ export function findLifecycles(
 
   /**
    * A deed without the starts that create records of other types. Where no other start is left, a user who saves a record
-   * sets it off, however that record came to be.
+   * sets it off, however that record came to be, or submits it with the button.
    */
   function withoutStarts(deed: Deed, others: ReadonlySet<string>): Deed {
     const { piece } = deed;
     const left = deed.origins.filter((one) => !others.has(nameOfOrigin(one)));
-    if (left.length > 0 || piece.listener === null) return left.length > 0 ? { ...deed, origins: left } : deed;
-    return { ...deed, origins: [{ kind: 'record-change', piece, chain: walker.from([piece]), isEntry: false }] };
+    if (left.length > 0) return { ...deed, origins: left };
+    const kind = kindOfSelf(piece);
+    if (kind === null) return deed;
+    return { ...deed, origins: [{ kind, piece, chain: walker.from([piece]), isEntry: kind === 'button' }] };
+  }
+
+  /** How a user sets a piece off by itself: he saves a record, or submits one for approval. `null`: it is neither. */
+  function kindOfSelf({ key, listener }: Piece): 'record-change' | 'button' | null {
+    return listener !== null ? 'record-change' : facts.approvals.has(key) ? 'button' : null;
   }
 
   function processOf(one: Candidate, group: Group, states: States): Process {
@@ -401,7 +413,7 @@ export function findLifecycles(
         ...deed,
         origins: deed.origins.filter((one) => own.has(one.piece) || !back.has(nameOfOrigin(one))),
       };
-      const kind = piece.listener !== null ? 'record-change' : facts.approvals.has(piece.key) ? 'button' : null;
+      const kind = kindOfSelf(piece);
       if (piece.object !== object || kind === null) return deed;
       const saved = ofUser(left);
       if (saved !== left) return saved;
