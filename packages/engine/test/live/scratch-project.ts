@@ -97,16 +97,22 @@ export function projectWords(project: ProjectFolders): Set<string> {
   return words;
 }
 
-/** The project in the form the Metadata API takes, and what it holds. */
-export async function projectZip(
-  project: ProjectFolders,
-  apiVersion: string | null,
-): Promise<{
-  zip: Buffer;
-  entries: Set<string>;
-  files: number;
-  components: ProjectComponent[];
-}> {
+/** A project in the form the Metadata API takes, and what it holds. */
+export interface ProjectZip {
+  readonly zip: Buffer;
+  /** The names of the files and folders of the zip file. */
+  readonly entries: Set<string>;
+  readonly files: number;
+  readonly components: ProjectComponent[];
+  /**
+   * The files on the disk the zip file is made of, each with the components it defines, as `Type:FullName`: none for a
+   * file that only holds the content of one, such as the code of a class.
+   */
+  readonly sources: ReadonlyMap<string, readonly string[]>;
+}
+
+/** The project in the form the Metadata API takes, as the Salesforce library makes it. */
+export async function projectZip(project: ProjectFolders, apiVersion: string | null): Promise<ProjectZip> {
   const { ComponentSet, MetadataConverter } = await loadSourceLibrary();
   const set = ComponentSet.fromSource({ fsPaths: project.paths.map((path) => join(project.folder, path)) });
   if (apiVersion !== null) {
@@ -116,8 +122,17 @@ export async function projectZip(
   // Each component with the parts it holds in files of their own, such as the fields of an object, which the org lists
   // on their own.
   const components: ProjectComponent[] = [];
+  const sources = new Map<string, string[]>();
   const add = (one: SourceComponent): void => {
     components.push({ type: one.type.name, fullName: one.fullName });
+    if (one.xml !== undefined) {
+      sources.set(one.xml, [...(sources.get(one.xml) ?? []), `${one.type.name}:${one.fullName}`]);
+    }
+    // Of an object, and of what else has its parts in files of their own, the zip file holds what those files say, and
+    // no other file of its folder.
+    if (one.type.strategies?.adapter !== 'decomposed') {
+      for (const file of one.walkContent()) if (!sources.has(file)) sources.set(file, []);
+    }
     for (const child of one.getChildren()) add(child);
   };
   for (const one of set.getSourceComponents()) add(one);
@@ -130,6 +145,7 @@ export async function projectZip(
     entries: new Set(Object.keys(archive.files)),
     files: Object.values(archive.files).filter((one) => !one.dir).length,
     components,
+    sources,
   };
 }
 

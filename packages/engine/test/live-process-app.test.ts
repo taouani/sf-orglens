@@ -10,7 +10,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -500,6 +500,27 @@ describe('the folder of the app', () => {
     );
   });
 
+  it.each(['.forceignore', 'force-app/main/.forceignore'])('is refused where it holds %s', (path) => {
+    const folder = written({ packageDirectories: directories });
+    mkdirSync(join(folder, 'force-app', 'main'));
+    writeFileSync(join(folder, path), '# nothing\n');
+    expect(processAppOf(folder)).toBe(
+      'The folder of the app holds a .forceignore, with which the Salesforce library leaves files out.',
+    );
+  });
+
+  it('is refused where a folder above it holds a .forceignore, which the Salesforce library looks for up to the root', () => {
+    const above = dirs.next();
+    const folder = join(above, 'reference-sfdx');
+    mkdirSync(join(folder, 'force-app'), { recursive: true });
+    writeFileSync(join(folder, 'sfdx-project.json'), JSON.stringify({ packageDirectories: directories }));
+    expect(processAppOf(folder)).toMatchObject({ paths: ['force-app'] });
+    writeFileSync(join(above, '.forceignore'), '# nothing\n');
+    expect(processAppOf(folder)).toBe(
+      'A folder above the folder of the app holds a .forceignore, with which the Salesforce library leaves files out.',
+    );
+  });
+
   // Windows lets only an administrator make a link.
   it.skipIf(process.platform === 'win32')('is refused where it holds a link', () => {
     const folder = written({ packageDirectories: directories });
@@ -531,6 +552,7 @@ describe('the step "process app"', () => {
     const lines = timeless(text()).split('\n');
     expect(lines).toEqual([
       'The reference app: 177 components in 146 files of a zip file, API version 65.0.',
+      'Not sent, as they are outside the package folders of the app: 1 file (sfdx-project.json).',
       'The definition of its scratch org, trial/process/scratch-def.json, asks for the edition Developer, 0 features and settings of 1 kind.',
       'After N s: logged in to the Dev Hub, with API version 66.0.',
       'After N s: the scratch org is created and logged in to, with API version 66.0.',
@@ -543,7 +565,7 @@ describe('the step "process app"', () => {
       expect.stringMatching(/^After N s: the snapshot of the scratch org is complete\. It holds \d+ files\.$/),
       'Components of the reference app: 177. Listed by the scratch org: 177. Retrieved: 177.',
       'After N s: the scratch org is deleted.',
-      'Salesforce took the app as its files are.',
+      'Salesforce took every file of the package folders of the app as it is.',
     ]);
     expectNoSecret(text());
 
@@ -670,12 +692,107 @@ describe('the step "process app"', () => {
     expectNoSecret(text());
   });
 
+  it('sends nothing where the Salesforce library would leave a file of a package folder out, and names each', async () => {
+    const folder = appFolder();
+    const base = join(folder, 'force-app/main/default');
+    // A class without its file of metadata, files the library knows no component for, and one component twice.
+    rmSync(join(base, 'classes/InvoiceService.cls-meta.xml'));
+    writeFileSync(join(base, 'classes/scrap ##[error].txt'), 'x');
+    writeFileSync(join(base, 'objects/Invoice__c/fields/Amount__c.xml'), '<CustomField/>');
+    writeFileSync(join(folder, 'force-app/package.xml'), '<Package xmlns="http://soap.sforce.com/2006/04/metadata"/>');
+    mkdirSync(join(folder, 'force-app/addon/classes'), { recursive: true });
+    for (const end of ['cls', 'cls-meta.xml']) {
+      cpSync(
+        join(base, `classes/InvoiceSelector.${end}`),
+        join(folder, `force-app/addon/classes/InvoiceSelector.${end}`),
+      );
+    }
+    // Labels are put together from several files, and an object from the files of several folders.
+    writeFileSync(
+      join(base, 'labels/Loose.labels-meta.xml'),
+      '<CustomLabels xmlns="http://soap.sforce.com/2006/04/metadata"><labels><fullName>Invoice_Draft</fullName></labels></CustomLabels>',
+    );
+    mkdirSync(join(folder, 'force-app/addon/objects/Invoice__c/fields'), { recursive: true });
+    writeFileSync(
+      join(folder, 'force-app/addon/objects/Invoice__c/fields/Draft__c.field-meta.xml'),
+      '<CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Draft__c</fullName></CustomField>',
+    );
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await deployProcessApp(log, folder, stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text().split('\n')).toEqual([
+      '::error::The reference app was not sent, because the Salesforce library would leave files of its package folders out.',
+      '- not taken: force-app/main/default/classes/InvoiceService.cls',
+      '- not taken: force-app/main/default/classes/scrap #[error].txt',
+      '- not taken: force-app/main/default/objects/Invoice__c/fields/Amount__c.xml',
+      '- not taken: force-app/package.xml',
+      '- defined by several files, of which one is sent: ApexClass InvoiceSelector, by force-app/addon/classes/InvoiceSelector.cls-meta.xml and force-app/main/default/classes/InvoiceSelector.cls-meta.xml',
+    ]);
+    expect(asked.created).toEqual([]);
+  });
+
+  it('names no more than 20 files that would be left out, and the files outside the package folders', async () => {
+    const folder = appFolder();
+    for (let index = 0; index < 23; index += 1) writeFileSync(join(folder, `force-app/scrap${String(index)}.txt`), 'x');
+    const { orgs } = standIns({ failCreate: true });
+    const first = collected();
+    await deployProcessApp(first.log, folder, stepOptions(orgs));
+    expect(first.text().split('\n')).toHaveLength(22);
+    expect(first.text().split('\n').at(-1)).toBe('- and 3 more of them');
+
+    const other = appFolder();
+    mkdirSync(join(other, 'leftover'));
+    for (let index = 0; index < 21; index += 1) writeFileSync(join(other, `leftover/stray${String(index)}.csv`), 'x');
+    const second = collected();
+    await deployProcessApp(second.log, other, stepOptions(orgs));
+    expect(second.text()).toMatch(
+      /\nNot sent, as they are outside the package folders of the app: 22 files \(leftover\/stray0\.csv, .*, and 2 more files\)\.\n/,
+    );
+  });
+
+  it('says which file cannot be converted, and nothing else of the message of the library', async () => {
+    const failed = async (change: (base: string) => void): Promise<string[]> => {
+      const folder = appFolder();
+      change(join(folder, 'force-app/main/default'));
+      const { orgs, asked } = standIns();
+      const { log, text } = collected();
+      await deployProcessApp(log, folder, stepOptions(orgs));
+      expect(log.failed).toBe(true);
+      expect(asked.created).toEqual([]);
+      expect(text()).not.toContain(folder);
+      return text().split('\n');
+    };
+    const what =
+      '::error::The reference app was not sent, because its files could not be converted: an error that is not one of OrgLens';
+    // A class of which the code is missing. Its name begins the one of its test class.
+    expect(
+      await failed((base) => {
+        rmSync(join(base, 'classes/InvoiceService.cls'));
+      }),
+    ).toEqual([
+      `${what} (ExpectedSourceFilesError). Its message is not shown here.`,
+      'Its message names force-app/main/default/classes/InvoiceService.cls-meta.xml.',
+    ]);
+    // A file that is no XML, with the line where the library stopped.
+    expect(
+      await failed((base) => {
+        writeFileSync(join(base, 'objects/Invoice__c/fields/Amount__c.field-meta.xml'), '<CustomField>\n<!-- ');
+      }),
+    ).toEqual([
+      `${what} (LibraryError). Its message is not shown here.`,
+      expect.stringMatching(
+        /^Its message names force-app\/main\/default\/objects\/Invoice__c\/fields\/Amount__c\.field-meta\.xml, line \d+\.$/,
+      ),
+    ]);
+  });
+
   it('tells a scratch org that was not created, and a deploy that did not start, from an app that was refused', async () => {
     const refused = standIns({ failCreate: true });
     const first = collected();
     await deployProcessApp(first.log, appFolder(), stepOptions(refused.orgs));
     expect(first.log.failed).toBe(true);
-    expect(timeless(first.text()).split('\n').slice(3)).toEqual([
+    expect(timeless(first.text()).split('\n').slice(4)).toEqual([
       '::error::The reference app was not deployed, because the scratch org was not created: an error that is not one of OrgLens (SignupRefused). Its message is not shown here.',
       'The Dev Hub named no user of a scratch org, so nothing was deleted. An org it creates all the same ends after 1 day.',
       'Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (decision record 0245, point 5).',
@@ -691,7 +808,7 @@ describe('the step "process app"', () => {
     const second = collected();
     await deployProcessApp(second.log, appFolder(), stepOptions(orgs));
     expect(second.log.failed).toBe(true);
-    expect(timeless(second.text()).split('\n').slice(4)).toEqual([
+    expect(timeless(second.text()).split('\n').slice(5)).toEqual([
       '::error::The deploy of the reference app could not be started (INSUFFICIENT_ACCESS). What the org or the library said is not shown here.',
       'After N s: the scratch org is deleted.',
       'The step saw no end of the deploy, so this run does not count as a failed deploy of the app (decision record 0245, point 5).',
@@ -705,9 +822,18 @@ describe('the step "process app"', () => {
     const { log, text } = collected();
     await deployProcessApp(log, appFolder(), { ...stepOptions(orgs), snapshotMs: 1 });
     expect(log.failed).toBe(true);
-    expect(text()).toMatch(/::error::The snapshot of the scratch org did not end within \d+ minutes\./);
-    expect(text()).toContain('::error::The scratch org was not deleted: ');
-    expect(text()).toContain('Salesforce took the app as its files are.');
+    const lines = timeless(text()).split('\n');
+    const late = lines.findIndex((line) =>
+      line.startsWith('::error::The snapshot of the scratch org did not end within'),
+    );
+    expect(late, text()).toBeGreaterThan(-1);
+    // The snapshot goes on until the org is gone, and says nothing more.
+    expect(lines.slice(late)).toEqual([
+      '::error::The snapshot of the scratch org did not end within 0 minutes. It was not waited for, so that the org is deleted before the step is stopped.',
+      expect.stringMatching(/^::error::The scratch org was not deleted: /),
+      expect.stringMatching(/^It ends after 1 day\./),
+      'Salesforce took every file of the package folders of the app as it is.',
+    ]);
     expectNoSecret(text());
   });
 

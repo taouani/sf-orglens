@@ -6,9 +6,12 @@
  * The app is an invented project that waits on a branch of its own until the trial has ended. A step before this one
  * fetches it as data (`scripts/fetch-process-app.mjs`), and this tool, as `main` holds it, takes the folder. It reads
  * of the project file the package folders and the API version, and refuses a project file that would have files changed
- * on the way, and a folder that holds a link. The scratch org is created from the Dev Hub with the definition of this
- * repository, `trial/process/scratch-def.json`, not with one of the app. The app goes there as its files are, in one
- * deploy without tests, and no record is loaded.
+ * on the way, a folder that holds a link, and a `.forceignore` in the folder or above it. It holds the files on the disk
+ * against those the Salesforce library takes, and sends nothing where a file of a package folder would be left out, or
+ * where two files define one component, of which the library sends one (`leftOut`). The files outside the package
+ * folders are named and not sent. The scratch org is created from the Dev Hub with the definition of this repository,
+ * `trial/process/scratch-def.json`, not with one of the app. The app goes there as its files are, in one deploy without
+ * tests, and no record is loaded.
  *
  * The scratch org is created, logged in to and deleted as `scratch-org.ts` says, also after a failure, with the same
  * waits as in the step of the public codebases, with which this one shares `scratch-project.ts`. The snapshot does not
@@ -18,9 +21,9 @@
  * snapshot lacks. An app that does not deploy is mended by someone who sees this log and nothing else, so of every
  * problem the type and the name of the component are printed, the file, the line and the column, and the text of
  * Salesforce, in which every word is masked that is neither an everyday word nor one of the metadata of Salesforce nor
- * one of the files of the app (`problemText` here, `maskedText` in `public-log.ts`). The app is invented and public, and
- * the org holds nothing else. An id, a user name, the name of a host, and a message that is not of the deploy are never
- * printed.
+ * one of the files of the app (`problemText` here, `maskedText` in `public-log.ts`, which says what is masked by its form
+ * whatever its words are). The app is invented and public, and the org holds nothing else. A message that is not of the
+ * deploy is never printed: of one of the Salesforce library about a file it cannot convert, only which file it names.
  *
  * The step fails when the folder does not hold the app, when the scratch org is not created, when the deploy or the
  * snapshot does not end well or in time, and when the Dev Hub does not delete the org. After four deploys that
@@ -31,7 +34,7 @@
  *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <folder of the app>
  */
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { workspacePaths } from '../../src/api/layout.ts';
 import type { CoverageReport } from '../../src/api/snapshot.ts';
 import { shippedStandardModel } from '../../src/api/standard-model.ts';
@@ -52,6 +55,7 @@ import {
   withinSnapshotTime,
   type ProjectComponent,
   type ProjectFolders,
+  type ProjectZip,
 } from './scratch-project.ts';
 import { failureLines } from './test-org.ts';
 
@@ -59,6 +63,9 @@ import { failureLines } from './test-org.ts';
 const ROOT = join(import.meta.dirname, '../../../..');
 /** The definition of the scratch org, as this repository holds it. */
 export const DEFINITION_FILE = 'trial/process/scratch-def.json';
+
+/** How many files of the app that are not sent are named at most. */
+const NAMES_SHOWN = 20;
 
 /** The app, as the lines of the step name it. */
 const APP = 'the reference app';
@@ -91,11 +98,39 @@ function holdsLink(dir: string): boolean {
   });
 }
 
+/** The files below a folder, as sorted paths in it with forward slashes. */
+function filesBelow(dir: string, prefix = ''): string[] {
+  return readdirSync(dir)
+    .sort()
+    .flatMap((name) =>
+      lstatSync(join(dir, name)).isDirectory()
+        ? filesBelow(join(dir, name), `${prefix}${name}/`)
+        : [`${prefix}${name}`],
+    );
+}
+
+/** The file with which the Salesforce library leaves files of a project out. */
+const IGNORE_FILE = '.forceignore';
+
+/** Whether a folder above this one holds the file: the library looks for it from a package folder up to the root. */
+function ignoreFileAbove(folder: string): boolean {
+  for (let at = dirname(resolve(folder)); ; at = dirname(at)) {
+    if (existsSync(join(at, IGNORE_FILE))) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
 /** The app in a folder, or a sentence that says why the folder does not hold one that can be sent. */
 export function processAppOf(folder: string): ProcessApp | string {
   const projectFile = join(folder, 'sfdx-project.json');
   if (!existsSync(projectFile)) return 'The folder the tool was given holds no sfdx-project.json.';
   if (holdsLink(folder)) return 'The folder of the app holds a link. Only files and folders are sent.';
+  if (filesBelow(folder).some((file) => file.split('/').at(-1) === IGNORE_FILE)) {
+    return `The folder of the app holds a ${IGNORE_FILE}, with which the Salesforce library leaves files out.`;
+  }
+  if (ignoreFileAbove(folder)) {
+    return `A folder above the folder of the app holds a ${IGNORE_FILE}, with which the Salesforce library leaves files out.`;
+  }
   let project: unknown;
   try {
     project = JSON.parse(readFileSync(projectFile, 'utf8'));
@@ -155,6 +190,59 @@ export async function metadataWords(): Promise<Set<string>> {
     for (const child of object.childRelationships) add(child.relationshipName);
   }
   return words;
+}
+
+/** The name of a file of the app, as its folder holds it. */
+const shownName = (log: PublicLog, name: string): string => (log.clean(name) ? name : '(a name that is not shown)');
+
+/** The first of the names, on a line each or in one, and how many more there are. */
+function firstOf(names: readonly string[], more: string): string[] {
+  const left = names.length - NAMES_SHOWN;
+  return [...names.slice(0, NAMES_SHOWN), ...(left > 0 ? [`and ${String(left)} more ${more}`] : [])];
+}
+
+/**
+ * What of the package folders the zip file does not hold, a line each: a file the Salesforce library does not take, such
+ * as a class without its `-meta.xml`, and a component that several files define, of which the library sends one. The file
+ * of the custom labels is the one component that it puts together from several files.
+ */
+function leftOut(log: PublicLog, app: ProcessApp, sources: ProjectZip['sources']): string[] {
+  // Both sides as paths below the folder of the app, so that they are compared as the system compares paths.
+  const inApp = (file: string): string => relative(app.folder, file).split(sep).join('/');
+  const taken = new Set([...sources.keys()].map(inApp));
+  const files = app.paths.flatMap((path) =>
+    filesBelow(join(app.folder, path)).map((file) => inApp(join(app.folder, path, file))),
+  );
+  const by = new Map<string, string[]>();
+  for (const [file, components] of sources) {
+    for (const component of new Set(components)) by.set(component, [...(by.get(component) ?? []), inApp(file)]);
+  }
+  by.delete('CustomLabels:CustomLabels');
+  return [
+    ...files.filter((file) => !taken.has(file)).map((file) => `not taken: ${shownName(log, file)}`),
+    ...[...by]
+      .filter(([, defining]) => defining.length > 1)
+      .map(([component, defining]) => {
+        const [type = '', name = ''] = component.split(/:(.*)/s);
+        const named = [...defining].sort().map((file) => shownName(log, file));
+        return `defined by several files, of which one is sent: ${type} ${shownName(log, name)}, by ${named.join(' and ')}`;
+      }),
+  ];
+}
+
+/**
+ * The file of the app that a message of the Salesforce library names, with the line where it says one, or the folder of
+ * a file that is not there. Nothing else of the message.
+ */
+function namedInMessage(log: PublicLog, app: ProcessApp, error: unknown): string {
+  const said = error instanceof Error ? error.message : '';
+  const places = filesBelow(app.folder).flatMap((file) =>
+    file.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/')),
+  );
+  const [named] = places.filter((place) => said.includes(join(app.folder, place))).sort((a, b) => b.length - a.length);
+  if (named === undefined) return 'Its message names no file of the app.';
+  const line = /\bline: (\d{1,6})\b/.exec(said)?.[1];
+  return `Its message names ${shownName(log, named)}${line === undefined ? '' : `, line ${line}`}.`;
 }
 
 /** What Salesforce writes before the problem of another class, where a class cannot be compiled for it. */
@@ -267,7 +355,7 @@ export async function deployProcessApp(
 ): Promise<void> {
   // Everything that can be worked out without an org comes first, so that an app that does not fit fails before
   // anything is sent.
-  const app = processAppOf(folder);
+  const app = processAppOf(resolve(folder));
   if (typeof app === 'string') {
     log.fail([`${app} Nothing was sent.`]);
     return;
@@ -281,11 +369,22 @@ export async function deployProcessApp(
     log.fail([`The definition ${DEFINITION_FILE} could not be read. Nothing was sent.`]);
     return;
   }
-  let sent: Awaited<ReturnType<typeof projectZip>>;
+  let sent: ProjectZip;
   try {
     sent = await projectZip(app, app.apiVersion);
   } catch (error) {
-    log.fail(failureLines(log, 'The reference app was not sent, because its files could not be converted', error));
+    log.fail([
+      ...failureLines(log, 'The reference app was not sent, because its files could not be converted', error),
+      namedInMessage(log, app, error),
+    ]);
+    return;
+  }
+  const lost = leftOut(log, app, sent.sources);
+  if (lost.length > 0) {
+    log.fail([
+      'The reference app was not sent, because the Salesforce library would leave files of its package folders out.',
+      ...firstOf(lost, 'of them').map((line) => `- ${line}`),
+    ]);
     return;
   }
   if (sent.components.length === 0) {
@@ -306,6 +405,13 @@ export async function deployProcessApp(
   log.say(
     `The reference app: ${plural(sent.components.length, 'component', 'components')} in ${plural(sent.files, 'file', 'files')} of a zip file, ` +
       `API version ${app.apiVersion ?? 'of the library'}.`,
+  );
+  const outside = filesBelow(app.folder).filter((file) => !app.paths.some((path) => file.startsWith(`${path}/`)));
+  log.say(
+    `Not sent, as they are outside the package folders of the app: ${plural(outside.length, 'file', 'files')} (${firstOf(
+      outside.map((file) => shownName(log, file)),
+      'files',
+    ).join(', ')}).`,
   );
   log.say(definitionLine(log, { definitionFile: DEFINITION_FILE, definition }));
 
@@ -338,7 +444,7 @@ export async function deployProcessApp(
     'no org': `Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (${COUNTED}).`,
     'no end': `The step saw no end of the deploy, so this run does not count as a failed deploy of the app (${COUNTED}).`,
     refused: `This run counts as one failed deploy of the app (${COUNTED}).`,
-    deployed: 'Salesforce took the app as its files are.',
+    deployed: 'Salesforce took every file of the package folders of the app as it is.',
   };
   log.say(counts[came.to]);
 }
