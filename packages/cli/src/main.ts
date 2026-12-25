@@ -449,6 +449,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'the keyword of sharing of its class, the version of the API of its file, and how the statement runs where ' +
         'the code says so, with the access of the user (WITH USER_MODE, AccessLevel.USER_MODE, as user, ' +
         'stripInaccessible), after a check of it in the same member, or in system mode. Nothing is judged. ' +
+        'For a flow that a user runs, it says whether the flow restricts who runs it, and where it does not, it names ' +
+        'the profiles and the permission sets that hold the user permission RunFlow ("Run Flows"). ' +
         'The component is an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or ' +
         'an application, named by its name, by its type and name or by its key. A question reads only. ' +
         'The exit code is 5 if something of the source was not read that the answer claims to cover: the snapshot ' +

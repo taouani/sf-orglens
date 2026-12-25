@@ -259,6 +259,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md)                 | The trial of process discovery runs beside the correctness gate                                                          | Accepted                                                               |            |
 | [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md) | The reference app of the process trial is deployed to a scratch org of its own                                           | Accepted                                                               |            |
 | [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md)             | Live org deploys the reference app of the process trial                                                                  | Accepted                                                               |            |
+| [0247](0247-run-flows-in-the-answer-about-access.md)                                | The answer about access to a flow names who holds Run Flows                                                              | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -9,7 +9,8 @@
  * Some user permissions and object permissions give access to an object or a field without a grant on it, by the
  * documentation of Salesforce: "View All Data" and "Modify All Data" to every object, and "View All Fields" of an
  * object to each of its fields. The answer names the profiles and the sets that hold one, and does not decide what it
- * gives: how they meet the grants of a field is not verified on an org.
+ * gives: how they meet the grants of a field is not verified on an org. "Run Flows" lets a user run every active flow
+ * whose file does not restrict who runs it (decision record 0247).
  *
  * For an object or a field, the answer names each read and write of it in Apex, with the keyword of sharing of the
  * class of the member and the version of the API its file is saved at, and how the statement runs where the code says
@@ -18,6 +19,9 @@
 import type { JsonValue } from '../core/errors.ts';
 import { parentKey, type ComponentKey } from '../core/keys.ts';
 import type { ConfidenceTier } from '../core/references.ts';
+import { holdsNoContent } from '../extraction/flows.ts';
+import { textOf } from '../extraction/values.ts';
+import { childOf, readXml } from '../extraction/xml.ts';
 import type { GraphComponent, GraphReference, SnapshotGraph } from '../store/graph.ts';
 import { impactComponent } from './impact.ts';
 
@@ -45,14 +49,69 @@ export const APEX_TYPES = ['ApexClass', 'ApexTrigger'] as const;
 
 /**
  * What gives access to a component of a type without a grant on it, by the documentation of Salesforce: user
- * permissions, by their names in the Metadata API, and what a grant of the object of a field gives (decision record
- * 0131).
+ * permissions, by their names in the Metadata API, and what a grant of the object of a field gives (decision records
+ * 0131 and 0247). That of a flow is looked for only where it can let a user run it (`runFlowCounts`).
  */
 const WITHOUT_A_GRANT: ReadonlyMap<string, { readonly user: readonly string[]; readonly ofObject: readonly string[] }> =
   new Map([
     ['CustomObject', { user: ['ViewAllData', 'ModifyAllData'], ofObject: [] }],
     ['CustomField', { user: ['ViewAllData', 'ModifyAllData'], ofObject: ['view-all-fields'] }],
+    ['Flow', { user: ['RunFlow'], ofObject: [] }],
   ]);
+
+/** What the file of a flow says of who runs it. */
+export interface FlowRun {
+  /**
+   * True where only a profile or a permission set that grants the flow lets a user run it, false where that is not so.
+   * `null` where the snapshot does not tell.
+   */
+  readonly restricted: boolean | null;
+  /** The status of the version the snapshot holds, such as `Active` or `Draft`. `null` where the snapshot does not tell. */
+  readonly status: string | null;
+  /**
+   * What starts the flow where Salesforce does and no user: the type of its trigger, such as `RecordAfterSave`, or
+   * for a process of Process Builder the type of the process. `null` for any other flow, and where the snapshot does not
+   * tell.
+   */
+  readonly trigger: string | null;
+}
+
+/** What is known of a flow whose file the snapshot does not hold, or holds of a version that may not be the active one. */
+export const NOT_TOLD: FlowRun = { restricted: null, status: null, trigger: null };
+
+/** The types of the processes that a change of a record or an event starts. */
+const STARTED_PROCESSES: ReadonlySet<string> = new Set(['Workflow', 'CustomEvent']);
+
+const FLAG: ReadonlyMap<string, boolean> = new Map([
+  ['true', true],
+  ['1', true],
+  ['false', false],
+  ['0', false],
+]);
+
+/**
+ * What the file of a flow says of who runs it. Salesforce takes a file that does not say whether the flow is restricted
+ * as one of a flow that is not, but a flow of a managed package can hand out only settings (`holdsNoContent`), which
+ * need not be all there are.
+ */
+export function whoRuns(file: Uint8Array): FlowRun {
+  const { document } = readXml(file);
+  if (document?.root.local !== 'Flow') return NOT_TOLD;
+  const { root } = document;
+  const flag = childOf(root, 'isAdditionalPermissionRequiredToRun');
+  const start = childOf(root, 'start');
+  const triggerType = start === null ? null : textOf(childOf(start, 'triggerType'));
+  const processType = textOf(childOf(root, 'processType'));
+  const process = processType !== null && STARTED_PROCESSES.has(processType) ? processType : null;
+  return {
+    restricted: flag === null ? (holdsNoContent(document) ? null : false) : (FLAG.get(textOf(flag) ?? '') ?? null),
+    status: textOf(childOf(root, 'status')),
+    trigger: triggerType === null || triggerType === 'None' ? process : triggerType,
+  };
+}
+
+/** Whether `RunFlow` can let a user run a flow: Salesforce does not start it, and it is not known to be restricted. */
+const runFlowCounts = (flow: FlowRun | null): boolean => flow?.restricted !== true && flow?.trigger === null;
 
 /** The order of the holders of an answer: profiles first. */
 const HOLDER_ORDER = ['Profile', 'PermissionSet', 'MutingPermissionSet'];
@@ -264,9 +323,9 @@ const topOf = (key: ComponentKey): ComponentKey =>
 
 /**
  * What gives access to a component and the code that reads or writes it, from the references of a snapshot. The
- * component is of one of `GRANTED_TYPES`.
+ * component is of one of `GRANTED_TYPES`. `flow`: for a flow, what its file says of who runs it.
  */
-export function findAccess(graph: SnapshotGraph, component: GraphComponent): AccessFound {
+export function findAccess(graph: SnapshotGraph, component: GraphComponent, flow: FlowRun | null): AccessFound {
   const type = typeOf(component.key);
   const references = graph.referencesTo(component.id);
   const groups = groupsOf(graph);
@@ -311,7 +370,10 @@ export function findAccess(graph: SnapshotGraph, component: GraphComponent): Acc
     }))
     .sort(byHolder);
 
-  const lookedFor = WITHOUT_A_GRANT.get(type) ?? { user: [], ofObject: [] };
+  const lookedFor = (type === 'Flow' && !runFlowCounts(flow) ? undefined : WITHOUT_A_GRANT.get(type)) ?? {
+    user: [],
+    ofObject: [],
+  };
   const withoutGrant = withoutAGrant(graph, component, lookedFor, groups);
   const code = CODE_TYPES.has(type) ? codeOf(graph, references) : [];
   return {

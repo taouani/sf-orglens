@@ -1633,6 +1633,7 @@
         "snapshot",
         "component",
         "sameName",
+        "flow",
         "grants",
         "muted",
         "withoutGrantLookedFor",
@@ -1660,6 +1661,26 @@
           },
           "uniqueItems": true
         },
+        "flow": {
+          "description": "For a flow: what its file says of who runs it. Null for a component of another type. Where `trigger` is null and `restricted` is not true, the user permission `RunFlow` lets a user run the flow without a grant once it is active.",
+          "type": ["object", "null"],
+          "required": ["restricted", "status", "trigger"],
+          "additionalProperties": false,
+          "properties": {
+            "restricted": {
+              "description": "True where the file restricts who runs it to the profiles and the permission sets that grant it, and false where it does not. Null where the snapshot does not tell: it holds no file of the flow or one that cannot be read, the file holds only settings, or the version it holds may not be the active one.",
+              "type": ["boolean", "null"]
+            },
+            "status": {
+              "description": "The status of the version the snapshot holds, such as `Active` or `Draft`. Null where the snapshot does not tell.",
+              "type": ["string", "null"]
+            },
+            "trigger": {
+              "description": "What starts the flow where Salesforce does and no user: the type of its trigger, such as `RecordAfterSave` or `Scheduled`, or for a process of Process Builder the type of the process, `Workflow` or `CustomEvent`. Null for any other flow, and where the snapshot does not tell.",
+              "type": ["string", "null"]
+            }
+          }
+        },
         "grants": {
           "description": "The profiles and the permission sets that grant it, profiles first and then by key.",
           "type": "array",
@@ -1675,13 +1696,13 @@
           }
         },
         "withoutGrantLookedFor": {
-          "description": "For an object or a field: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for a component of another type.",
+          "description": "For an object, a field, and a flow that a user starts and that is not known to be restricted: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for any other component.",
           "type": "object",
           "required": ["user", "ofObject"],
           "additionalProperties": false,
           "properties": {
             "user": {
-              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`.",
+              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`, or for a flow `RunFlow`.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -1697,7 +1718,7 @@
           }
         },
         "withoutGrant": {
-          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. The answer does not decide what they give.",
+          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. Of an object or a field, the answer does not decide what they give.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/accessWithoutGrant"
@@ -1711,7 +1732,7 @@
           }
         },
         "complete": {
-          "description": "True if nothing is known that the answer could miss: the lists of `notCovered` are empty and its counts are 0.",
+          "description": "True if nothing is known that the answer could miss: the lists of `notCovered` are empty and its counts are 0, and for a flow, `flow.restricted` or `flow.trigger` is not null.",
           "type": "boolean"
         },
         "notCovered": {

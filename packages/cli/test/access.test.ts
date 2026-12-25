@@ -4,7 +4,7 @@
  * The answers themselves are tested in the engine. Here the fixture project is asked through the command line,
  * and what is printed is held against golden files.
  */
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -37,6 +37,7 @@ describe('orglens access', () => {
     ['an object, of which a muting permission set takes something away', 'Invoice__c', 'object'],
     ['a field that only View All Fields of its object gives', 'Tax_Code__c.Rate__c', 'rate'],
     ['a class', 'InvoiceController', 'class'],
+    ['a flow', 'Invoice_Review_Screen', 'flow'],
   ])('prints the answer for %s as its golden file says', async (_what, component, file) => {
     const dir = await fixtureWorkspace();
     const shown = await orglens(dir, ['access', component]);
@@ -114,6 +115,73 @@ describe('orglens access', () => {
     const rows = lines.filter((line) => line.startsWith('ApexClass:'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((line) => !/ (yes|no) +unknown +65\.0 /.test(line))).toEqual([]);
+  });
+
+  it('says for a flow what the user permission RunFlow gives, and lists who holds it', async () => {
+    const dir = await fixtureWorkspace((project) => {
+      const profile = join(project, 'force-app/main/default/profiles/Billing_Clerk.profile-meta.xml');
+      writeFileSync(
+        profile,
+        readFileSync(profile, 'utf8').replace(
+          '</Profile>',
+          '    <userPermissions>\n        <enabled>true</enabled>\n        <name>RunFlow</name>\n    </userPermissions>\n</Profile>',
+        ),
+      );
+    });
+    // No profile and no permission set has an entry for this flow, and the answer does not end there.
+    const { code, stdout } = await orglens(dir, ['access', 'Invoice_Recalculate']);
+    expect(code).toBe(0);
+    expect(stdout.split('\n').slice(4)).toEqual([
+      'No profile and no permission set grants it by an entry of its own.',
+      '',
+      'The flow does not restrict who runs it, so the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds RunFlow:',
+      'TYPE     NAME           HOLDS',
+      'Profile  Billing_Clerk  RunFlow',
+      '',
+    ]);
+
+    const report = (await orglensJson(dir, ['access', 'Invoice_Recalculate'])).data as AccessReport;
+    const of = (flow: AccessReport['flow'], more: Partial<AccessReport> = {}): string[] =>
+      accessLines({ ...report, flow, ...more });
+    const nobody = { withoutGrantLookedFor: { user: [], ofObject: [] }, withoutGrant: [] };
+    const unknown = of({ restricted: null, status: null, trigger: null });
+    expect(unknown[1]).toBe(
+      'The answer is not complete: the snapshot does not tell whether the flow restricts who runs it. The details are below the answer.',
+    );
+    expect(unknown[6]).toBe(
+      'Whether the flow restricts who runs it is not known from the snapshot. If it does not, the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds RunFlow:',
+    );
+    expect(of({ restricted: true, status: 'Active', trigger: null }, nobody).at(-1)).toBe(
+      'The flow restricts who runs it to the profiles and the permission sets that grant it, so the user permission RunFlow ("Run Flows" in Setup) does not let a user run it.',
+    );
+    const triggered = of({ restricted: null, status: 'Active', trigger: 'RecordAfterSave' }, nobody);
+    expect(triggered[1]).toMatch(/^The answer is complete: /);
+    expect(triggered.at(-1)).toBe(
+      'Salesforce starts the flow itself (RecordAfterSave), and not a user, so the answer does not look for who holds the user permission RunFlow ("Run Flows" in Setup).',
+    );
+    const draft =
+      'The flow is not active (Draft). By the documentation of Salesforce, a user who does not manage flows can run it only once it is active. The flow ';
+    expect(of({ restricted: false, status: 'Draft', trigger: null })[6]).toMatch(
+      new RegExp(`^${draft.replace(/[().]/g, '\\$&')}does not restrict who runs it`),
+    );
+    expect(of({ restricted: true, status: 'Draft', trigger: null }, nobody).at(-1)).toMatch(
+      new RegExp(`^${draft.replace(/[().]/g, '\\$&')}restricts who runs it`),
+    );
+  });
+
+  it('says that the answer is about the flow where the name fits its definition too', async () => {
+    const dir = await fixtureWorkspace((project) => {
+      const folder = join(project, 'force-app/main/default/flowDefinitions');
+      mkdirSync(folder);
+      writeFileSync(
+        join(folder, 'Invoice_Recalculate.flowDefinition-meta.xml'),
+        '<FlowDefinition xmlns="http://soap.sforce.com/2006/04/metadata"><activeVersionNumber>1</activeVersionNumber></FlowDefinition>\n',
+      );
+    });
+    const { stdout } = await orglens(dir, ['access', 'Invoice_Recalculate']);
+    expect(stdout.split('\n')[1]).toBe(
+      'The name also fits FlowDefinition:invoice_recalculate. The answer is about the flow. To ask about the other, name it by its key.',
+    );
   });
 
   it('ends with 2 for a name that no component has', async () => {
