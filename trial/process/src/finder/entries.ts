@@ -9,6 +9,7 @@ import type { ClassRole } from '../facts/apex.ts';
 import { limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
 import { canonical } from '../facts/links.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
+import type { FlowFacts } from '../facts/flows.ts';
 import { fieldOf, nameIn } from '../facts/model.ts';
 import type { StateField } from '../facts/state-fields.ts';
 import type { Start } from '../report.ts';
@@ -42,6 +43,8 @@ export interface Processes {
    * only sends a mail or only deletes is among them, and so is automation that does nothing at all.
    */
   readonly withoutRecord: readonly Piece[];
+  /** Flows that could run, and that nothing in the snapshot starts, as far as it is followed. They are in no process. */
+  readonly notStarted: readonly Piece[];
 }
 
 /** What a class is open as to a caller outside the org. Such a class is a start of the kind `api`. */
@@ -197,7 +200,8 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return strongest(writtenBy(piece.acts).filter(ofObject)) ?? strongest(tested.filter(ofObject));
   };
 
-  const screens = screenFlows(facts, pieces).flatMap((piece) => {
+  const { starts: opened, notStarted } = flowsOfPeople(facts, pieces);
+  const screens = opened.flatMap((piece) => {
     const chain = walker.from([piece]);
     const main = mainOfChain(chain);
     if (main === null) withoutRecord.set(piece.key, piece);
@@ -355,6 +359,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     processes: [...processes].sort(byKey),
     housekeeping: [...housekeeping, ...tidying].sort(byKey),
     withoutRecord: [...withoutRecord.values()].sort(byKey),
+    notStarted,
   };
 
   function processOf(piece: Piece, kind: Start['kind'], chain: Chain, main: ComponentKey | null): Process | null {
@@ -513,32 +518,51 @@ function startsInApex(pieces: Pieces): StartInApex[] {
   return [...classes, ...opened].sort((one, other) => (nameOf(one) < nameOf(other) ? -1 : 1));
 }
 
-/** The screen flows that a person starts. One that only other flows call belongs to them. */
-function screenFlows({ flows, people }: ProjectFacts, pieces: Pieces): Piece[] {
+/**
+ * The flows that a person starts: those with screens, and an orchestration that nothing starts by itself and whose steps
+ * show screens to somebody. One that only other flows call belongs to them. `notStarted` has every other flow that
+ * nothing starts, and those that only such a flow calls.
+ */
+function flowsOfPeople(
+  { flows, people }: ProjectFacts,
+  pieces: Pieces,
+): { readonly starts: readonly Piece[]; readonly notStarted: readonly Piece[] } {
   const active = [...flows.values()].filter(({ key }) => pieces.of(key) !== null).sort(byKey);
   const calls = new Map(active.map((one) => [one.key, new Set(pieces.callsOf(one))]));
   const called = new Set([...calls].flatMap(([from, to]) => [...to].filter((one) => one !== from)));
-  const isStart = ({ key, listener, schedule, onScreen }: (typeof active)[number]): boolean =>
-    listener !== null || schedule !== null || (onScreen && (people.opened.has(key) || !called.has(key)));
+  const byApex = pieces.startedByApex();
+  const isAutomatic = ({ key, listener, schedule }: FlowFacts): boolean =>
+    listener !== null || schedule !== null || byApex.has(key);
+  const isOpened = (one: FlowFacts): boolean =>
+    one.onScreen
+      ? people.opened.has(one.key) || !called.has(one.key)
+      : pieces.runsScreens(one) && !called.has(one.key) && !isAutomatic(one);
   const reached = new Set<ComponentKey>();
-  const reach = (key: ComponentKey): void => {
-    for (const one of calls.get(key) ?? []) {
-      if (reached.has(one)) continue;
-      reached.add(one);
-      reach(one);
+  // A set goes on through what is added to it while it is read.
+  const reach = (from: readonly FlowFacts[]): void => {
+    const open = new Set(from.map(({ key }) => key));
+    for (const key of open) {
+      reached.add(key);
+      for (const one of calls.get(key) ?? []) open.add(one);
     }
   };
-  const starts = active.filter(isStart);
-  for (const { key } of starts) reach(key);
+  const starts = active.filter((one) => isAutomatic(one) || isOpened(one));
+  reach(starts);
   // Called by nothing that starts: flows that call each other, or one that a flow with no start of its own calls.
-  const left = active.filter((one) => one.onScreen && !starts.includes(one) && !reached.has(one.key));
+  const left = active.filter((one) => one.onScreen && !reached.has(one.key));
   const first = firstOf(
     left.map(({ key }) => key),
     (from, to) => calls.get(from)?.has(to) === true,
   );
-  return active.flatMap((one) =>
-    one.onScreen && one.listener === null && one.schedule === null && (starts.includes(one) || first.includes(one.key))
-      ? (pieces.of(one.key) ?? [])
-      : [],
-  );
+  reach(left);
+  const pieceOf = ({ key }: FlowFacts): readonly Piece[] => {
+    const piece = pieces.of(key);
+    return piece === null ? [] : [piece];
+  };
+  return {
+    starts: active
+      .filter((one) => (one.listener === null && one.schedule === null && isOpened(one)) || first.includes(one.key))
+      .flatMap(pieceOf),
+    notStarted: active.filter(({ key }) => !reached.has(key)).flatMap(pieceOf),
+  };
 }

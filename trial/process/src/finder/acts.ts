@@ -738,6 +738,17 @@ export class Pieces {
     );
   }
 
+  /** Whether a step of a stage shows somebody a flow with screens, as an interactive step of an orchestration does. */
+  runsScreens({ steps }: FlowFacts): boolean {
+    return steps.some(({ stageSteps }) => stageSteps.some(({ action }) => this.#called(action)?.onScreen === true));
+  }
+
+  /** The flows that Apex starts by name. None in a run without Apex. */
+  startedByApex(): ReadonlySet<ComponentKey> {
+    const starts = [...this.#startsInApex().keys()];
+    return new Set(starts.flatMap((member) => this.#reachOf(member).flows.flatMap(({ flow }) => flow ?? [])));
+  }
+
   #ofFlow(flow: FlowFacts): Piece {
     const { key, label, listener, schedule } = flow;
     const object = listener?.object ?? schedule?.object ?? null;

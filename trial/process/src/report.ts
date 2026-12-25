@@ -139,6 +139,8 @@ export interface ProcessReport {
   readonly housekeeping: readonly Place[];
   /** Starts that are no process, since nothing that is read of them says which record they are about. */
   readonly withoutRecord?: readonly Place[];
+  /** Flows that could run and that nothing in the snapshot starts, as far as the finder follows it. */
+  readonly notStarted?: readonly Place[];
   /** What was not read and belongs to no listed process, by kind and count. Listed, never dropped. */
   readonly unknowns?: ListedProcess['unknowns'];
   /** The labels of the components, objects, fields and values the report names, by `labelKey`. */
@@ -328,7 +330,7 @@ export function readReport(name: string, text: string): ProcessReport {
     file.value,
     [],
     ['schema', 'finder', 'apex', 'processes', 'housekeeping'],
-    ['labels', 'coverage', 'withoutRecord', 'unknowns'],
+    ['labels', 'coverage', 'withoutRecord', 'notStarted', 'unknowns'],
   );
   const covered = (value: unknown, path: At0): Covered => {
     const one = file.fields(value, path, ['listed', 'of']);
@@ -351,6 +353,9 @@ export function readReport(name: string, text: string): ProcessReport {
       : {
           withoutRecord: file.list(root['withoutRecord'], ['withoutRecord'], (one, path) => readPlace(file, one, path)),
         }),
+    ...(root['notStarted'] === undefined
+      ? {}
+      : { notStarted: file.list(root['notStarted'], ['notStarted'], (one, path) => readPlace(file, one, path)) }),
     ...(root['unknowns'] === undefined ? {} : { unknowns: readUnknowns(file, root['unknowns'], ['unknowns']) }),
     ...(root['labels'] === undefined ? {} : { labels: Object.fromEntries(file.texts(root['labels'], ['labels'])) }),
     ...(root['coverage'] === undefined

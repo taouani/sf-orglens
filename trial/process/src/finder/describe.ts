@@ -138,6 +138,7 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     processes,
     housekeeping: found.housekeeping.map(({ place }) => place),
     withoutRecord: found.withoutRecord.map(({ place }) => place),
+    notStarted: found.notStarted.map(({ place }) => place),
     unknowns: unknownsOf(rested, facts, false),
     labels: labels.all(),
     coverage: {

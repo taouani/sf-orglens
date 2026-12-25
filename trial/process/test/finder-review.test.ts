@@ -628,3 +628,58 @@ describe('what a chain comes to by the way', () => {
     expect(await told(twice('Note_It'))).toEqual(BOTH);
   });
 });
+
+describe('a flow that nothing in the snapshot starts', () => {
+  const lodges = step('Lodge_It', null, {
+    object: 'Waiver__c',
+    inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+  });
+  /** A flow without a trigger and without screens. */
+  const quiet = (parts: Parts, first: string, processType = 'AutoLaunchedFlow'): string =>
+    xml('Flow', { label: 'Made for a test', processType, status: 'Active', start: { connector: to(first) }, ...parts });
+  /** An orchestration with one stage, whose steps run these flows. */
+  const rounds = (kind: string, names: readonly string[]): string =>
+    quiet(
+      {
+        orchestratedStages: step('First_Round', null, {
+          stageSteps: names.map((name) => ({ name: `Run_${name}`, label: name, actionName: name, actionType: kind })),
+        }),
+      },
+      'First_Round',
+      'Orchestrator',
+    );
+
+  it('is listed apart, with the flows that only it calls', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Sweep')]: quiet({ subflows: step('Hand_On', null, { flowName: 'Waiver_Handling' }) }, 'Hand_On'),
+      [flow('Waiver_Handling')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Waiver_Note')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Ask_For_A_Waiver')]: asking({ subflows: step('Hand_On', null, { flowName: 'Waiver_Note' }) }, 'Hand_On'),
+    });
+    expect(report.notStarted?.map(nameOf)).toEqual(['waiver_handling', 'waiver_sweep']);
+    expect(report.processes.flatMap(({ starts }) => starts.map(nameOf))).toEqual(['ask_for_a_waiver']);
+  });
+
+  it('is the start of the screen flows that its steps show, where it is an orchestration', async () => {
+    const files = {
+      ...WAIVER,
+      [flow('Waiver_Round')]: rounds('stepInteractive', ['Waiver_Details', 'Waiver_Checks']),
+      [flow('Waiver_Details')]: asking({ recordCreates: lodges }, 'Lodge_It'),
+      [flow('Waiver_Checks')]: asking({ recordCreates: lodges }, 'Lodge_It'),
+    };
+    const report = await madeReport(files);
+    expect(report.processes.map(({ starts }) => starts.map(({ kind, component }) => [kind, component]))).toEqual([
+      [['screen-flow', 'Flow:waiver_round']],
+    ]);
+    expect(report.processes[0]?.steps.filter(({ kind }) => kind === 'screen')).toHaveLength(2);
+    expect(report.notStarted).toEqual([]);
+    // One of which no step shows a screen is started by nobody.
+    const unseen = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Round')]: rounds('stepBackground', ['Waiver_Handling']),
+      [flow('Waiver_Handling')]: quiet({ recordCreates: lodges }, 'Lodge_It'),
+    });
+    expect([unseen.processes, unseen.notStarted?.map(nameOf)]).toEqual([[], ['waiver_handling', 'waiver_round']]);
+  });
+});
