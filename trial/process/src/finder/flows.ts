@@ -1,6 +1,6 @@
 /**
  * The finder from flows: from the facts of a project to a report of its processes. It follows flows, workflow rules and
- * approval processes. A chain through Apex comes with the packages after this one.
+ * approval processes, and Apex where the facts were read with it.
  */
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { ProcessReport } from '../report.ts';

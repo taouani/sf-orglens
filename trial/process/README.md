@@ -6,11 +6,11 @@ a Salesforce project so that they match what its documentation says it does? The
 [0244](../../docs/adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md) says why it runs beside the
 correctness gate. The folder is not part of the engine and is not shipped.
 
-**What is built so far is the ground, the facts and the finder from flows without Apex** (work packages 1 to 3): the
-invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its sheets and
-numbers, the facts that both finders rest on, and a finder that follows flows, workflow rules and approval processes.
-No chain leads through Apex yet, and the finder from lifecycles is not built. The finder has only been tried on invented
-projects.
+**What is built so far is the ground, the facts and the finder from flows, with Apex in its chain** (work packages 1
+to 4, and of 5 the classes as starts and the values): the invented project, the keys of the development data, the reader
+of a stored snapshot, the scorer with its sheets and numbers, the facts that both finders rest on, and a finder that
+follows flows, workflow rules, approval processes and Apex. A start in a Lightning component or a Visualforce page and
+the finder from lifecycles are not built. The finder has only been tried on invented projects.
 
 ## What is here
 
@@ -41,7 +41,7 @@ Node.js runs the TypeScript files as they are. From the root of the repository:
 
 ```sh
 # Find and score.
-node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> --no-apex
+node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
 
 # What is wrong with a key, with the line, and what may not be meant. For every key, before it is sealed.
 node trial/process/src/check-key.ts <key.yaml> [<key.yaml> ...]
@@ -59,8 +59,8 @@ node trial/process/src/numbers.ts --set <name> --out <folder> <folder> [<folder>
 ```
 
 `run.ts` opens the latest snapshot of the source that the manifest names, and it takes none itself. With `--no-apex`
-nothing of Apex takes part. Without it the run is the same today, and a line says so. It prints how many processes it
-found and no name of the project.
+nothing of Apex takes part, and without it the run reads Apex. The report says which in `apex`. It prints how many
+processes it found and no name of the project.
 
 ### The manifest
 
@@ -305,7 +305,7 @@ from flows".
 
 | File          | What it does                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `acts.ts`     | One form for a flow with the flows it calls, a workflow rule and an approval process: a **piece** with its **acts** in their order. |
+| `acts.ts`     | One form for a flow with the flows it calls, a workflow rule, an approval process and Apex: a **piece** with its **acts** in order. |
 | `chain.ts`    | The walk from the acts of a start to what they set off, at most six links far. It keeps each link with both of its ends.            |
 | `entries.ts`  | Where processes start, their main records, the groups of what no person starts, and the schedules.                                  |
 | `outcomes.ts` | The values of state fields that nothing in the chain follows.                                                                       |
@@ -317,17 +317,24 @@ variables. So ten screen flows that call one subflow are ten processes, and each
 
 ### What it finds on the projects for development
 
-| Project        | Processes of the key found | Variants of the key found | Listed | Named by the key as no process |
-| -------------- | -------------------------- | ------------------------- | ------ | ------------------------------ |
-| `waiver-sfdx`  | 2 of 2                     | 4 of 4                    | 2      | 0                              |
-| `billing-sfdx` | 2 of 4                     | 3 of 5                    | 2      | 0                              |
+| Project        | Apex | Processes of the key found | Variants of the key found | Mark 1 | Listed | Listed that match none of the key | Named by the key as no process |
+| -------------- | ---- | -------------------------- | ------------------------- | ------ | ------ | --------------------------------- | ------------------------------ |
+| `waiver-sfdx`  | off  | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
+| `waiver-sfdx`  | on   | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
+| `billing-sfdx` | off  | 3 of 4                     | 3 of 5                    | 6 of 9 | 3      | 0                                 | 0                              |
+| `billing-sfdx` | on   | 3 of 4                     | 5 of 5                    | 8 of 9 | 4      | 1, a split                        | 0                              |
 
-Mark 1 is 6 of 6 on the waiver project and 5 of 9 on the billing project. One process that is missed, to pay an invoice,
-starts at two components of a page and runs in Apex. The other, to enter an invoice, was found until a review of the
-finder: its two flows and a workflow rule write and ask for no state field, so they are listed apart with the
-housekeeping, three on the billing project and one on the waiver project, and its two variants go with it. The process
-that sends an invoice lists four variants beyond its key, from the criteria of a process of Process Builder. The finder
-was written with both projects in view, so this says that it does what was meant, and nothing of how good it is.
+Mark 2 is a judgement of the key writer and is not made here: the column before the last says what the match rule
+proposes for it. The process that is missed in every run, to pay an invoice, starts at two components of a page, and
+components are no starts yet. The process that a new invoice starts is found again (see "Groups" below). Without Apex
+its variants are the two ways of a decision by a threshold, which are not the record types of its key. With Apex the
+flow with that decision belongs to the status, which Apex makes a state field, and the record types are left. With Apex
+the screen that reviews an invoice has the outcome that its method writes, the batch class that voids invoices is a
+start of the process of the status, and the class that reminds, which writes no state field, is housekeeping, though the
+key names it as a start. The process of the other state field of an invoice is then listed beside the one of the status
+and shares with the same process of the key: a split. The process that sends an invoice lists four variants beyond its
+key, from the criteria of a process of Process Builder. The finder was written with both projects in view, so this says
+that it does what was meant, and nothing of how good it is.
 
 ### What was decided where the plan leaves room
 
@@ -368,11 +375,20 @@ was written with both projects in view, so this says that it does what was meant
 
 - **Automation is left out of the groups only where every act of it that does something is reached by a start of a
   person.** So one flow can stand in a process of a screen flow and in a group as well.
-- A group is of the state field its automation writes, or else asks for. **There is no group without a state field.**
-  Automation that neither writes nor asks for one only tidies: it is listed apart in `housekeeping`, is no listed
+- A group is of the state field its automation writes, or else asks for. **On an object without a state field there
+  is no group.** Automation there that a record sets off only tidies: it is listed apart in `housekeeping`, is no listed
   process and is counted in no mark, unless a listed process sets it off, and then it is a later step of that one. Two
   things make it a process all the same: it creates a record of an object that has a state field, and is then of that
   object and field, or it submits a record for approval, and is then of the object it submits.
+- **On an object that has a state field, automation that neither writes nor asks for one is one process of the
+  object**, beside the processes of its state fields. Its key is the key of the object, it is named by the object, and
+  it has no outcomes. This is the answer to a question the review of the finder left open. Rule 4 of the plan groups
+  "per object and state field", and the finding of the review was made with objects that have no state field, for
+  which it stands. A record with a state has a life that the finder sees, and what a save of it sets off is part of the
+  work on it: both keys for development agree, since the billing key names such automation as a process (to enter an
+  invoice) beside the one that moves the state, and the waiver project has none. Where other listed processes set all
+  of it off, it is a later step of them and no process. The risk is on the side of mark 2: on an object with a state
+  field, automation that truly only tidies is now listed as one process of the object, and not as housekeeping.
 - **The entry points of a group** are its automation that no other automation of the group sets off by itself. What
   another piece of the group sets off is a later step, with its steps in the report and no entry in `starts`. What waits
   for a person to go on with the record is an entry point, and of automation that sets each other off in a circle the
@@ -407,9 +423,55 @@ was written with both projects in view, so this says that it does what was meant
   the flow stores it in such a field. The branch that is left over selects a value where only one is left.
 - **Record types** count where the start leaves at least two of them open.
 
+### Apex in the finder
+
+A run reads Apex unless it is started with `--no-apex`, and the report says which in `apex`. With the option nothing of
+Apex takes part: no piece, no act, no link and no sign of a state field, and an action that calls Apex is a step that
+nothing is followed from.
+
+- **A trigger is a piece** as a flow that a record sets off is one, with its object and events for a listener. Its acts
+  are what `reachFrom` of the facts gives from it: one for each save of records, each submit and each flow the code
+  starts, of every method the stored calls reach, and of the methods Salesforce runs of a class the code hands on. So a
+  trigger that hands over to a handler with a base class, a service and a unit of work is one piece, and no class of it
+  is a process. A chain comes to a trigger from every save of its object and operation, since its condition is not read.
+- **A method that an action of a flow calls stands in the flow**, as a flow it calls does, with what the method writes.
+  So a screen flow whose only writing is in Apex has its main record and its outcomes from there.
+- **From Apex back.** A record that Apex creates or a field it sets leads to flows, workflow rules, triggers and, as a
+  step of a user, approval processes, by the same links as an effect of a flow. A record that Apex submits reaches the
+  approval process, and no user submits it then. A flow that the code starts with `Flow.Interview` runs as a whole.
+- **Tiers.** Every act of Apex, every link from one and every link to a trigger is `probable` at most, and `possible`
+  where the facts say so, as for a save through a unit of work. A process that starts in Apex is `probable` at most.
+- **A step** names the method by its key and has no label. One method gives one step for what it creates, one for what
+  it updates and one for what it deletes, whatever the number of statements. The steps of Apex stand by class and line,
+  which says nothing of the order in which they run, and there is no branch.
+- **A class that a caller outside the org can call** (`@RestResource`, `webservice`, a handler of inbound mail) is a
+  start of the kind `api`, with all the methods it offers so taken together, where they write a record. Its name is the
+  name of the class. One that writes none is in `withoutRecord`.
+- **A scheduled or a batch class** is put where a scheduled flow is put: to the process whose state field it writes,
+  and to `housekeeping` where it writes none. No filter of it is read, so of several processes of a person that write
+  the field none is chosen, and the class starts a process of the field.
+- **The main record is not taken from a helper.** Of what a start writes at one distance, the records a flow writes
+  itself decide before those of the Apex it calls. Of Apex, the code that the fewest triggers and called methods of the
+  project reach decides first (`Act.shared`), and rule 2 of the plan chooses among the objects of that code. So a log
+  that every class keeps does not decide where the start writes anything else. This is a choice where the plan says
+  nothing, and it can fail where a start itself writes a record of little weight and a shared service the one it is
+  about.
+- **A value that only Apex could follow stays an outcome.** No condition of Apex is read, so nothing says that its code
+  sets a value after another one and not instead of it. A flow or a rule behind the code still takes a value out. Where
+  Apex writes no literal, the outcome has no value, and the facts count it as `apex-value-no-literal`.
+- **What is counted and not read** is what the facts count in the files of the classes that a process rests on: each
+  trigger once as `apex-condition-not-read`, each value that is no literal, and what the walk could not follow. The
+  count is by file, so a process holds what is not read anywhere in a class that its chain passes.
+- **A start in a Lightning component or a Visualforce page is not built.** `KIND_OF_CALLER` of `entries.ts` is empty.
+  Once `startsOf` gives the methods a component or a page calls with their callers, a line there per type of caller
+  makes each a start with the methods it calls taken together, by the code that makes a class one.
+
+Not verified: the time of a run on a project of some thousand components. The billing project, 414 components, takes
+under a second with Apex. Each trigger and each called method is walked once, but the walk of the facts is made again
+for every trigger and method that becomes a piece.
+
 ### What it does not do
 
-- Nothing of Apex takes part: an action that calls Apex is a step, and nothing is followed from it.
 - What a subflow gives back is not followed. A record that a subflow creates and its caller submits is known to be
   created, and the approval process is reached as a step of the user, which is `probable`.
 - A loop is walked once. A flow is taken to do each of its acts for one record.
@@ -425,11 +487,14 @@ was written with both projects in view, so this says that it does what was meant
 
 ### What the packages after it need to know
 
-- Apex joins as pieces: a trigger, or a method that something calls, with an act for each write. `Pieces` makes them, and
-  the walk, the outcomes and the report ask nothing of where a piece comes from. `Act.effect` is the form of the facts.
+- Apex is in the pieces: a trigger, the methods of a class taken together (`Pieces.ofMethods`), and the acts of a
+  method inside the flow that calls it. The walk, the outcomes and the report ask nothing of where a piece comes from.
+  `Act.effect` is the form of the facts, and `Act.shared` is above 0 for an act of Apex.
 - `Chain.links` has the act a link starts from and the piece it leads to, so a walk back from an outcome reads the same
   chain.
-- `run.ts` always writes `apex: false`, until a chain leads through Apex.
+- The facts give no line for a class or a method, so a class that is a start stands at line 1 of its file, and they
+  give the fields of a save and the place of what a trigger sets before the save in the order of the stored calls. The
+  finder puts both in an order of its own (`settled` of `acts.ts`), so that a report does not depend on that order.
 
 ## How the match rule is read
 

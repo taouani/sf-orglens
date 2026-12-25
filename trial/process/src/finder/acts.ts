@@ -1,6 +1,6 @@
 /**
  * One form for everything that automation does, whichever kind it is: a flow with the flows it calls, a workflow rule, an
- * approval process. The walk along a chain (`chain.ts`) reads nothing else, so Apex joins it as pieces of the same form.
+ * approval process, a trigger with the classes behind it. The walk along a chain (`chain.ts`) reads nothing else.
  *
  * A flow that another one calls is no piece of its own. Its elements stand in the caller, once for each call, with what
  * the caller hands over in place of its input variables. So a subflow that sets a status it is given sets that status,
