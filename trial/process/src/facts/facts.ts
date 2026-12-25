@@ -153,10 +153,14 @@ export function readFacts(
       files.count('element-not-read', 'change event', component, place.path, place.line);
   }
   const { components, references } = snapshot;
+  // What a trigger sets before the save is no save of a member. The walk from the trigger gives it.
+  const beforeSave = (usesApex ? apex.triggers : [])
+    .filter(({ active }) => active)
+    .flatMap(({ component }) => reachFrom(apex, component).effects.filter(({ save }) => save === 'before'));
   const states = stateFieldsOf({
     flows: activeFlows,
     approvals: activeApprovals,
-    effects,
+    effects: [...effects, ...beforeSave],
     handedOn: writesOfCalled(activeFlows),
     objects,
     components,

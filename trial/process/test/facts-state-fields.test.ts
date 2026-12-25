@@ -179,6 +179,48 @@ describe('a state field', () => {
   });
 });
 
+describe('a project made for one rule', () => {
+  it('has a state field that only a trigger before the save writes', async () => {
+    const trigger = (event: string, active = true): Record<string, string> => ({
+      ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld', 'Withdrawn']) }),
+      'triggers/Waiver_Handling.trigger': `trigger Waiver_Handling on Waiver__c (${event}) {
+        for (Waiver__c one : Trigger.new) {
+          if (one.Name == 'A') one.Waiver_Stage__c = 'Upheld';
+          else one.Waiver_Stage__c = 'Withdrawn';
+        }
+      }\n`,
+      'triggers/Waiver_Handling.trigger-meta.xml': xml('ApexTrigger', {
+        apiVersion: '65.0',
+        status: active ? 'Active' : 'Inactive',
+      }),
+      [`objects/Waiver__c/validationRules/Not_Withdrawn.validationRule-meta.xml`]: xml('ValidationRule', {
+        fullName: 'Not_Withdrawn',
+        active: true,
+        errorConditionFormula: 'ISPICKVAL(Waiver_Stage__c, "Withdrawn")',
+        errorMessage: 'No.',
+      }),
+    });
+    const written = async (files: Record<string, string>, apex = true): Promise<(readonly string[])[]> => {
+      const { facts, close } = await madeProject(files, [], { apex });
+      close();
+      return [...facts.stateFields.values()].map((one) => one.written);
+    };
+    expect(await written(trigger('before insert, before update'))).toEqual([['Upheld', 'Withdrawn']]);
+    // What it sets after the save is not saved, and one that is not active, or a run without Apex, sets nothing.
+    expect(await written(trigger('after update'))).toEqual([]);
+    expect(await written(trigger('before update', false))).toEqual([]);
+    expect(await written(trigger('before update'), false)).toEqual([]);
+  });
+
+  it('is read where it adds fields to standard objects and has no file of an object', async () => {
+    const { snapshot, close } = await madeProject(
+      objectFiles('Account', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']) }),
+    );
+    close();
+    expect([...snapshot.components.keys()]).toEqual(['CustomObject:account', 'CustomField:account.waiver_stage__c']);
+  });
+});
+
 describe('the rows of configuration objects', () => {
   it('have their cells by the names of the columns, and the line they stand on', () => {
     const steps = made.facts.exports.of(STEP);

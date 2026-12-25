@@ -14,7 +14,7 @@ import type { ObjectDescription } from '../../../packages/engine/src/sources/des
 import type { SourceTree } from '../../../packages/engine/src/sources/tree.ts';
 import { readAnalysis } from '../../../packages/engine/src/store/analysis.ts';
 import { readDescriptions } from '../../../packages/engine/src/store/descriptions.ts';
-import { sqlGraph, type GraphComponent } from '../../../packages/engine/src/store/graph.ts';
+import { sqlGraph, typesOfKeys, type GraphComponent } from '../../../packages/engine/src/store/graph.ts';
 import { openStore, type Store } from '../../../packages/engine/src/store/open.ts';
 import {
   readCoverage,
@@ -59,7 +59,9 @@ export interface StoredSnapshot {
 function componentsOf(store: Store, snapshotId: number): GraphComponent[] {
   const graph = sqlGraph(store, snapshotId);
   const found: GraphComponent[] = [];
-  let level = readCoverage(store, snapshotId).flatMap(({ type }) => graph.ofType(type));
+  // The coverage lists the types of what the source defines. An object that has fields and no file is not among them.
+  const types = new Set([...readCoverage(store, snapshotId).map(({ type }) => type), ...typesOfKeys(store)]);
+  let level = [...types].sort().flatMap((type) => graph.ofType(type));
   while (level.length > 0) {
     found.push(...level);
     level = graph.partsOf(level.map(({ id }) => id));
@@ -88,7 +90,7 @@ export function openSnapshot(workspace: string, source: string): StoredSnapshot 
     }
     const held = componentsOf(store, snapshot.id);
     if (held.length !== analysis.components) {
-      // Every component is below one of a type the coverage lists. If that is no longer so, nothing may go on silently.
+      // Every component is below one of a type that was asked for. If that is no longer so, nothing may go on silently.
       throw new EngineError(
         'INTERNAL',
         `The snapshot holds ${String(analysis.components)} components, and ${String(held.length)} were read.`,
