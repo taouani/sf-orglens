@@ -1,0 +1,75 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "RecordType:invoice__c.credit_note",
+    "type": "RecordType",
+    "name": "Invoice__c.Credit_Note",
+    "file": "force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "RecordType:invoice__c.credit_note",
+      "name": "Invoice__c.Credit_Note",
+      "file": "force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Credit Note",
+        "active": true,
+        "description": "Money that goes back to the account. A credit note is never sent by post.",
+        "businessProcess": null,
+        "compactLayoutAssignment": null
+      },
+      "sections": [
+        {
+          "name": "picklistValues",
+          "items": [
+            {
+              "key": null,
+              "name": "Channels__c",
+              "line": 7,
+              "attributes": {
+                "values": [
+                  "Email"
+                ],
+                "default": []
+              }
+            },
+            {
+              "key": null,
+              "name": "Status__c",
+              "line": 14,
+              "attributes": {
+                "values": [
+                  "Draft",
+                  "Void"
+                ],
+                "default": [
+                  "Draft"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

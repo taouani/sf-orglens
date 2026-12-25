@@ -1,0 +1,29 @@
+CustomObject:billing_rule__mdt (Billing_Rule__mdt), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Billing_Rule__mdt/Billing_Rule__mdt.object-meta.xml:2
+
+kind         custom-metadata-type
+label        Billing Rule
+pluralLabel  Billing Rules
+description  Limits of billing, as a custom metadata type. Fixture object of the OrgLens tests.
+visibility   Public
+
+5 fields:
+NAME            LABEL        TYPE
+Field__c        Field        MetadataRelationship(FieldDefinition)
+Field_Name__c   Field Name   Text(80)
+From_Object__c  From Object  Text(80)
+Max_Amount__c   Max Amount   Number(16, 2)
+Object__c       Object       MetadataRelationship(EntityDefinition)
+
+7 records:
+NAME              LABEL
+Account_Limit     Limit of Credit_Limit__c
+Default           Default
+Invoice_Amount    Invoice Amount
+Invoice_Late_Fee  Invoice Late Fee
+Invoice_Status    Invoice Status
+Line_Amount       Line Amount
+Line_Quantity     Line Quantity
+
+What refers to it is shown by: orglens impact CustomObject:Billing_Rule__mdt --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomObject:Billing_Rule__mdt --source fixture --snapshot 1

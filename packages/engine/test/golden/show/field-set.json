@@ -1,0 +1,88 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "FieldSet:invoice__c.invoice_summary",
+    "type": "FieldSet",
+    "name": "Invoice__c.Invoice_Summary",
+    "file": "force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "FieldSet:invoice__c.invoice_summary",
+      "name": "Invoice__c.Invoice_Summary",
+      "file": "force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Summary",
+        "description": "What a summary of an invoice shows. Total__c is not in it."
+      },
+      "sections": [
+        {
+          "name": "displayedFields",
+          "items": [
+            {
+              "key": null,
+              "name": "Name",
+              "line": 10,
+              "attributes": {
+                "isRequired": false,
+                "isFieldManaged": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Amount__c",
+              "line": 15,
+              "attributes": {
+                "isRequired": true,
+                "isFieldManaged": false
+              }
+            },
+            {
+              "key": null,
+              "name": "Account__r.Tier__c",
+              "line": 20,
+              "attributes": {
+                "isRequired": false,
+                "isFieldManaged": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "availableFields",
+          "items": [
+            {
+              "key": null,
+              "name": "Due_Date__c",
+              "line": 4,
+              "attributes": {
+                "isRequired": false,
+                "isFieldManaged": false
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

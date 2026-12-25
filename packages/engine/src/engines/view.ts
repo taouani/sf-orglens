@@ -9,7 +9,17 @@ import type { JsonValue } from '../core/errors.ts';
 import type { ComponentKey } from '../core/keys.ts';
 import { namesSecret, REDACTED } from '../core/redact.ts';
 import { textOf } from '../extraction/values.ts';
-import { childOf, isNil, readXml, type XmlDocument, type XmlElement } from '../extraction/xml.ts';
+import {
+  attributeOf,
+  childOf,
+  childrenOf,
+  isNil,
+  readXml,
+  XSI_NAMESPACE,
+  type XmlDocument,
+  type XmlElement,
+} from '../extraction/xml.ts';
+import type { DescribedField } from '../sources/describe.ts';
 
 /** Single facts by their names. A fact the file does not give is `null`, or an empty list. */
 export type ShownAttributes = Readonly<Record<string, JsonValue>>;
@@ -48,8 +58,11 @@ export interface ShownElement {
  * - `code-missing`: the snapshot holds the metadata of a class or a trigger and no file with its code.
  * - `not-read`: its file cannot be read. The message says where the reader stopped.
  * - `not-found`: the file that holds it does not hold it under its name.
+ * - `values-not-known`: a picklist whose values are in a value set that the snapshot does not hold, that cannot be read or
+ *   that the file of the field does not name.
  */
-export type NotShownReason = 'code-hidden' | 'code-missing' | 'not-found' | 'not-held' | 'not-read';
+export type NotShownReason =
+  'code-hidden' | 'code-missing' | 'not-found' | 'not-held' | 'not-read' | 'values-not-known';
 
 export interface NotShown {
   readonly reason: NotShownReason;
@@ -82,15 +95,45 @@ export interface SnapshotFiles {
   read(path: string): Uint8Array;
 }
 
+/** A component to show, as the snapshot holds it. */
+export interface ComponentToShow {
+  readonly key: ComponentKey;
+  /** Its name as the source spells it: `Invoice__c.Amount__c`. `null` where the snapshot does not hold it. */
+  readonly name: string | null;
+  /** The file that defines it. `null` where none does. */
+  readonly path: string | null;
+}
+
+/** What is known of an object beside the files of the snapshot. */
+export interface DescribedObject {
+  /** `org`: the org described it for the snapshot. `standard-model`: the model of the standard objects the engine ships. */
+  readonly by: 'org' | 'standard-model';
+  /** The name of the object, as the description writes it. */
+  readonly name: string;
+  readonly fields: readonly DescribedField[];
+}
+
+/** What a view asks a snapshot for: its files, its components, and what is known of its objects beside them. */
+export interface SnapshotContents extends SnapshotFiles {
+  /** The component with a key, if the snapshot knows it. */
+  component(key: ComponentKey): ComponentToShow | null;
+  /** The components the snapshot knows that a component contains directly, sorted by key. */
+  partsOf(key: ComponentKey): readonly ComponentToShow[];
+  /** What is known of an object beside its files, by the name in its key. `null` where nothing is. */
+  described(object: string): DescribedObject | null;
+}
+
 /**
  * The elements whose text names what the value beside them is of, with the elements such a value stands in: a field of
  * a record, of a field update and of a quick action, a variable, a constant and an input of a flow, what an assignment
- * of a flow sets, and a parameter of a named credential.
+ * of a flow sets, a parameter of a named credential, and a field, of an object or of a screen, with its default value.
  */
 const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
   ['assignToReference', 'value'],
   ['field', 'literalValue'],
   ['field', 'value'],
+  ['fullName', 'defaultValue'],
+  ['name', 'defaultValue'],
   ['name', 'value'],
   ['parameterName', 'parameterValue'],
 ];
@@ -98,41 +141,214 @@ const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
 const NAMES: ReadonlySet<string> = new Set(['elementReference']);
 const PLAIN_VALUE = /^(?:true|false|[-+]?\d+(?:\.\d+)?)$/i;
 
+/** A text of a file as an answer shows it: masked where its name says that it is a secret and it can be one. */
+const shownText = (value: string, secret: boolean): string =>
+  secret && value.trim() !== '' && !PLAIN_VALUE.test(value.trim()) ? REDACTED : value;
+
 /**
- * An element of a file with everything in it. A text whose name says that it is a secret is masked, by the name of its
- * element or by the name that stands beside it, as in a record of a custom metadata type. A number, `true` and `false`
- * are no secret.
+ * The names of the elements in an element that hold a secret, by the name that stands beside them. `fullName` is the name
+ * of the component the element is, which its file need not say.
  */
-function elementOf(document: XmlDocument, element: XmlElement, secret = false): ShownElement {
+const secretsIn = (element: XmlElement, fullName = ''): ReadonlySet<string> =>
+  new Set(
+    NAMED_BY.filter(([named]) =>
+      namesSecret(textOf(childOf(element, named)) ?? (named === 'fullName' ? fullName : '')),
+    ).map(([, value]) => value),
+  );
+
+/**
+ * An element of a file with everything in it but what was `taken`: `null` for a group of which nothing is left. A text
+ * whose name says that it is a secret is masked, by the name of its element or by the name that stands beside it, as in
+ * a record of a custom metadata type. A number, `true` and `false` are no secret.
+ */
+function elementOf(
+  document: XmlDocument,
+  element: XmlElement,
+  taken: ReadonlySet<XmlElement>,
+  secret: boolean,
+): ShownElement | null {
+  if (taken.has(element)) return null;
   const { line } = document.place(element.start);
   const name = element.local;
   if (element.children.length > 0) {
-    return { name, line, value: null, elements: elementsOf(document, element, new Set(), secret) };
+    const elements = elementsOf(document, element, taken, secret);
+    return elements.length === 0 ? null : { name, line, value: null, elements };
   }
   if (isNil(element)) return { name, line, value: null, elements: [] };
   const value = element.text?.value ?? '';
-  const masked = (namesSecret(name) || (secret && !NAMES.has(name))) && !PLAIN_VALUE.test(value.trim());
-  return { name, line, value: masked && value.trim() !== '' ? REDACTED : value, elements: [] };
+  return { name, line, value: shownText(value, namesSecret(name) || (secret && !NAMES.has(name))), elements: [] };
 }
 
 /**
- * The elements of an element without those of the given names. An element that names a secret can be one that is shown
- * alone, such as a constant of a flow, so it is asked here, for the elements in it.
+ * The elements of an element, without those that were `taken`. `secret` says that the element is the value of something
+ * whose name says that it is a secret, and `secrets` names the elements in it that are.
  */
-export function elementsOf(
+function elementsOf(
   document: XmlDocument,
   element: XmlElement,
-  without: ReadonlySet<string> = new Set(),
-  secret = false,
+  taken: ReadonlySet<XmlElement>,
+  secret: boolean,
+  secrets = secretsIn(element),
 ): ShownElement[] {
-  const secrets = new Set(
-    NAMED_BY.filter(([named]) => namesSecret(textOf(childOf(element, named)) ?? '')).map(([, value]) => value),
-  );
   return element.children
-    .filter((child) => !without.has(child.local))
-    .map((child) => elementOf(document, child, secret || secrets.has(child.local)));
+    .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
+    .filter((child) => child !== null);
 }
 
+const flagOrText = (value: string | null): JsonValue => (value === 'true' ? true : value === 'false' ? false : value);
+
+/** Elements as values by their names. One that stands more than once is a list. */
+function valuesOf(elements: readonly ShownElement[]): Record<string, JsonValue> {
+  const lists = new Map<string, JsonValue[]>();
+  for (const { name, value, elements: held } of elements) {
+    const list = lists.get(name) ?? [];
+    list.push(held.length > 0 ? valuesOf(held) : flagOrText(value));
+    lists.set(name, list);
+  }
+  return Object.fromEntries([...lists].map(([name, list]) => [name, list.length === 1 ? (list[0] ?? null) : list]));
+}
+
+/** The names a component of a type can have in the file of another: its full name, and that without its parent. */
+export const namesIn = (name: string): string[] => [name, name.slice(name.indexOf('.') + 1)];
+
+const WHOLE_NUMBER = /^\d{1,9}$/;
+
+/**
+ * Reads single facts out of an element, each by the name of the element that says it. What was read is `taken`, so that
+ * `rest` gives everything else the element says. A fact is read only where the file says it once and in a form that is
+ * understood. Otherwise it is `null`, and `rest` has what the file says.
+ */
+export class Facts {
+  readonly document: XmlDocument;
+  readonly element: XmlElement;
+  private readonly taken: Set<XmlElement>;
+  /** Whether the element is the value of something whose name says that it is a secret. */
+  private readonly secret: boolean;
+  /** The names of the elements in it that hold a secret. */
+  private readonly secrets: ReadonlySet<string>;
+
+  /** `fullName` is the name of the component the element is, without that of its parent. */
+  constructor(
+    document: XmlDocument,
+    element: XmlElement,
+    fullName = '',
+    taken = new Set<XmlElement>(),
+    secret = false,
+  ) {
+    this.document = document;
+    this.element = element;
+    this.taken = taken;
+    this.secret = secret;
+    this.secrets = secretsIn(element, fullName);
+  }
+
+  /** The facts of an element in this one. What is read of them is taken here too. */
+  of(element: XmlElement): Facts {
+    return new Facts(this.document, element, '', this.taken, this.secret || this.secrets.has(element.local));
+  }
+
+  /** The facts of the one element of a name. `null` where there is none, or more than one. */
+  group(name: string): Facts | null {
+    const one = this.once(name);
+    return one === null || one.children.length === 0 ? null : this.of(one);
+  }
+
+  /** The elements of a name, each with its facts, in the order of the file. */
+  each(name: string): Facts[] {
+    return childrenOf(this.element, name).map((one) => this.of(one));
+  }
+
+  text(name: string): string | null {
+    return this.read(name, (value) => shownText(value, this.masks(name)));
+  }
+
+  /** The text of the one element of a name, which stays with what the element says beside what was read of it. */
+  peek(name: string): string | null {
+    return textOf(this.once(name));
+  }
+
+  flag(name: string): boolean | null {
+    return this.read(name, (value) => (value === 'true' ? true : value === 'false' ? false : null));
+  }
+
+  number(name: string): number | null {
+    return this.read(name, (value) => (WHOLE_NUMBER.test(value) ? Number(value) : null));
+  }
+
+  /** The texts of every element of a name that is one. */
+  texts(name: string): string[] {
+    return childrenOf(this.element, name).flatMap((one) => {
+      const value = textOf(one);
+      if (value === null) return [];
+      this.taken.add(one);
+      return [shownText(value, this.masks(name))];
+    });
+  }
+
+  /**
+   * What the element says beside what was read of it, as attributes by the names of its elements: a text, a flag, or
+   * the same of an element that holds elements. An element that stands more than once is a list.
+   */
+  others(): Record<string, JsonValue> {
+    const others = valuesOf(this.rest());
+    this.take();
+    return others;
+  }
+
+  /** Takes the element as a whole: the answer has what it says in another place. */
+  take(): void {
+    this.taken.add(this.element);
+  }
+
+  /**
+   * The value the one element of a name holds for something called `of`, and the type the file gives it, without its
+   * prefix: `string` of `xsd:string`. The text is the one of the file with its white space, and `null` where the
+   * element says that it has no value.
+   */
+  value(name: string, of: string): { readonly type: string | null; readonly value: string | null } {
+    const one = this.once(name);
+    if (one === null || one.text === null) return { type: null, value: null };
+    this.taken.add(one);
+    const type = attributeOf(one, 'type', XSI_NAMESPACE)?.value.value.trim() ?? '';
+    return {
+      type: type === '' ? null : type.slice(type.indexOf(':') + 1),
+      value: isNil(one) ? null : shownText(one.text.value, namesSecret(of)),
+    };
+  }
+
+  /** The name of the component, which the answer has already: the element that says it is taken without a word. */
+  named(name: string | null): void {
+    const one = this.once('fullName');
+    if (one !== null && name !== null && namesIn(name).includes(textOf(one) ?? '')) this.taken.add(one);
+  }
+
+  /** What the element says beside what was read of it. */
+  rest(): ShownElement[] {
+    return elementsOf(this.document, this.element, this.taken, this.secret, this.secrets);
+  }
+
+  get line(): number {
+    return this.document.place(this.element.start).line;
+  }
+
+  /** Whether the text of an element of a name is masked, by that name or by the one that stands beside it. */
+  private masks(name: string): boolean {
+    return namesSecret(name) || ((this.secret || this.secrets.has(name)) && !NAMES.has(name));
+  }
+
+  private once(name: string): XmlElement | null {
+    const [one, second] = childrenOf(this.element, name);
+    return one === undefined || second !== undefined ? null : one;
+  }
+
+  private read<T>(name: string, understood: (value: string) => T | null): T | null {
+    const one = this.once(name);
+    const value = textOf(one);
+    const fact = value === null ? null : understood(value);
+    if (one !== null && fact !== null) this.taken.add(one);
+    return fact;
+  }
+}
 /** A view of a component of which nothing but its files can be shown. */
 export const nothingOf = (path: string | null, files: readonly string[], notShown: NotShown): ComponentView => ({
   file: path,

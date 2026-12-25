@@ -1,0 +1,18 @@
+CustomField:invoice__c.sub_status__c (Invoice__c.Sub_Status__c), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Invoice__c/fields/Sub_Status__c.field-meta.xml:2
+
+label             Sub Status
+type              Picklist
+required          no
+restricted        yes
+sorted            no
+controllingField  Status__c
+description       A dependent picklist. The status controls which values can be chosen.
+
+2 values:
+LINE  NAME               DEFAULT  CONTROLLED BY
+12    Awaiting Approval  no       Draft
+17    Reminder Sent      no       Sent
+
+What refers to it is shown by: orglens impact CustomField:Invoice__c.Sub_Status__c --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access CustomField:Invoice__c.Sub_Status__c --source fixture --snapshot 1

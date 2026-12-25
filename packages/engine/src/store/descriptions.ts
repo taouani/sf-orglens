@@ -127,6 +127,16 @@ export function readDescriptions(store: Store, snapshotId: number): ObjectDescri
     .map((row) => described(String(row['object']), String(row['description'])));
 }
 
+/** The description a snapshot holds of one object, by its name in any case. `undefined` where it holds none. */
+export function readDescription(store: Store, snapshotId: number, object: string): ObjectDescription | undefined {
+  const row = store.get(
+    'SELECT object, description FROM snapshot_object_description WHERE snapshot_id = ? AND object = ? COLLATE NOCASE',
+    snapshotId,
+    object,
+  );
+  return row === undefined ? undefined : described(String(row['object']), String(row['description']));
+}
+
 /**
  * The objects of which a snapshot of an org holds a file, by the name the org listed them with, sorted: those the
  * org is asked to describe. An object of a package that came back without its prefix is asked for with it, as the

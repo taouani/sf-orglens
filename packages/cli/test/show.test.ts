@@ -4,11 +4,11 @@
  * What a component holds is tested in the engine. Here the fixture project is asked through the command line, and what
  * is printed is held against golden files.
  */
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ShowReport } from '@sf-orglens/engine';
+import type { ShownItem, ShowReport } from '@sf-orglens/engine';
 import { showLines } from '../src/show-lines.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -47,6 +47,7 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
     package: null,
   },
   sameName: [],
+  inSnapshot: true,
   only,
   shown: [
     {
@@ -76,6 +77,12 @@ describe('orglens show', () => {
       [['InvoicePricing.round'], 'overloads'],
       [['InvoiceBatch', '--only', 'methods'], 'only-methods'],
       [['Invoice__c.Status__c'], 'field'],
+      [['Invoice__c.Sub_Status__c'], 'field-controlled'],
+      [['Invoice__c.Tax_Rate_Matches_Code'], 'validation-rule'],
+      [['RecordType:Invoice__c.Credit_Note'], 'record-type'],
+      [['Invoice__c.Invoice_Summary'], 'field-set'],
+      [['Billing_Rule__mdt'], 'metadata-type'],
+      [['Billing_Rule.Invoice_Amount'], 'record'],
       [['Invoice_After_Save.Update_Account'], 'flow-element'],
       [['invoiceBadge'], 'lightning'],
       // The name alone means the object, and the answer names the tab and the file of workflow rules of the name.
@@ -89,9 +96,24 @@ describe('orglens show', () => {
     }
   });
 
+  it('prints a standard object and its fields, and ends with 5 as no file defines them', async () => {
+    const dir = await fixtureWorkspace();
+    for (const [asked, file] of [
+      ['User', 'standard-object'],
+      ['Account.Name', 'standard-field'],
+      ['Account.Fax', 'standard-field-unnamed'],
+    ] as const) {
+      const shown = await orglens(dir, ['show', asked]);
+      expect(shown, file).toMatchObject({ code: 5, stderr: '' });
+      await expect(shown.stdout).toMatchFileSnapshot(`./golden/show-${file}.txt`);
+      expect(await orglensJson(dir, ['show', asked]), file).toMatchObject({ code: 5, ok: true });
+    }
+  });
+
   it('ends with 5 and says why where something is not shown', async () => {
     const dir = await fixtureWorkspace((folder) => {
       writeFileSync(join(folder, 'classes/InvoiceBatch.cls'), 'public class InvoiceBatch {\n    void run( {\n}\n');
+      rmSync(join(folder, 'globalValueSets'), { recursive: true });
     });
     const broken = await orglens(dir, ['show', 'InvoiceBatch']);
     expect(broken).toMatchObject({ code: 5, stderr: '' });
@@ -103,7 +125,17 @@ describe('orglens show', () => {
     });
     const standard = await orglens(dir, ['show', 'Account', '--only', 'fields']);
     expect(standard).toMatchObject({ code: 5, stderr: '' });
-    expect(standard.stdout).toContain('Not everything of it is shown. No file of the snapshot defines it.');
+    expect(standard.stdout).toContain(
+      'Not everything of it is shown. No file of the snapshot defines it, so its settings are not known.',
+    );
+    expect(await orglensJson(dir, ['show', 'Account.Billing_Region__c'])).toMatchObject({
+      code: 5,
+      ok: true,
+      data: {
+        complete: false,
+        shown: [{ notShown: { reason: 'values-not-known' }, attributes: { type: 'Picklist' } }],
+      },
+    });
   });
 
   it('refuses a section the component does not have and a name no component has with the exit code 2', async () => {
@@ -165,6 +197,92 @@ describe('the text of a component', () => {
     ]);
   });
 
+  it('counts the action overrides that override nothing, and lists the others with all they say', () => {
+    const override = (name: string, type: string, more = {}): ShownItem => ({
+      key: null,
+      name,
+      line: 3,
+      attributes: { type, content: null, formFactor: null, ...more },
+    });
+    const text = (...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name: 'actionOverrides', items }] })).slice(3, -3);
+    const nothing = [override('New', 'Default'), override('Edit', 'Default')];
+    expect(text(...nothing)).toEqual(['2 action overrides, 2 of type Default, which override nothing.']);
+    expect(text(...nothing, override('View', 'Flexipage', { content: 'Stall_Page', comment: 'ours' }))).toEqual([
+      '3 action overrides, 2 of type Default, which override nothing:',
+      'LINE  NAME  TYPE       CONTENT     ALSO',
+      '3     View  Flexipage  Stall_Page  comment ours',
+    ]);
+  });
+
+  it('says of a value what the other columns do not, and tells a value that is none from one that is empty', () => {
+    const value = (name: string, attributes: ShownItem['attributes']): ShownItem => ({
+      key: null,
+      name,
+      line: null,
+      attributes,
+    });
+    const text = (...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name: 'values', items }] })).slice(3, -3);
+    expect(
+      text(
+        value('Birch', { label: 'Birch', default: true, isActive: null, controlledBy: [], color: '#00FF00' }),
+        value('Timber', { label: 'Wood', default: false, isActive: null, controlledBy: ['A', 'B'] }),
+      ),
+    ).toEqual([
+      '2 values:',
+      'NAME    LABEL  DEFAULT  CONTROLLED BY  ALSO',
+      'Birch   Birch  yes      -              color #00FF00',
+      'Timber  Wood   no       A, B           -',
+    ]);
+    expect(
+      text(value('One__c', { type: 'string', value: 'a\n  b' }), value('Two__c', { type: null, value: null })),
+    ).toEqual(['2 values:', 'NAME    TYPE    VALUE', 'One__c  string  a b', 'Two__c  -       (no value)']);
+  });
+
+  it('says who described the fields without a file, which are known by name only, and shortens a long list of objects', () => {
+    const field = (name: string, from: string[], more: ShownItem['attributes'] = {}): ShownItem => ({
+      key: `CustomField:stall__c.${name.toLowerCase()}` as ShownItem['key'] & string,
+      name,
+      line: null,
+      attributes: { type: null, length: null, precision: null, scale: null, referenceTo: [], ...more, from },
+    });
+    const text = (name: string, ...items: ShownItem[]): string[] =>
+      showLines(report({ sections: [{ name, items }] })).slice(3, -3);
+    const many = { type: 'reference', referenceTo: ['Awning', 'Birch', 'Crate', 'Lantern', 'Plank__c'] };
+    expect(
+      text(
+        'fields',
+        field('Birch__c', ['file'], { type: 'Text', length: 12 }),
+        field('Hatch__c', ['unread-file']),
+        field('Id', ['org'], { type: 'id' }),
+        field('Latch__c', ['file', 'org'], many),
+        field('Name', ['standard-model'], { type: 'string' }),
+        field('ownerid', []),
+      ),
+    ).toEqual([
+      '6 fields, 1 without a file, as the org described them, 1 without a file, from the list of standard fields that OrgLens ships, 1 known by name only:',
+      'NAME      TYPE                                        FROM',
+      'Birch__c  Text(12)                                    file',
+      'Hatch__c  -                                           file (not read)',
+      'Id        id                                          org',
+      'Latch__c  reference(Awning, Birch, Crate and 2 more)  file, org',
+      'Name      string                                      standard list',
+      'ownerid   -                                           -',
+    ]);
+    const key = 'ValidationRule:stall__c.shut_out' as ShownItem['key'] & string;
+    const rule = (attributes: ShownItem['attributes']): ShownItem => ({
+      key,
+      name: 'Shut_Out',
+      line: null,
+      attributes,
+    });
+    // What a file leaves out is not what no file says.
+    expect(text('validationRules', rule({ active: null }), rule({}))[0]).toBe(
+      '2 validation rules, 1 known by name only:',
+    );
+  });
+
   it('lays out a file of any length', () => {
     const element = { line: 1, elements: [] };
     const many = Array.from({ length: 200_000 }, (_, at) => ({ ...element, name: 'item', value: String(at) }));
@@ -214,7 +332,7 @@ describe('the text of a component', () => {
     const lines = showLines({ ...given, component: { ...given.component, package: 'acme' } });
     expect(lines).toContain('It is of the managed package acme, which is installed in the org.');
     expect(lines).toContain(
-      'It is defined in more than one place. OrgLens reads the first definition, so this is not shown: more/classes/Kiosk.cls-meta.xml',
+      'It is defined in more than one place. OrgLens reads one definition of each, so this is not shown: more/classes/Kiosk.cls-meta.xml',
     );
   });
 });

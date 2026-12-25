@@ -11,11 +11,9 @@ import { HIDDEN_CODE } from '../extraction/analyse.ts';
 import type { ApexReader } from '../extraction/apex-syntax.ts';
 import type { Declared, Pos, TypeDecl, TypeRef } from '../extraction/apex-syntax.ts';
 import { readApexUnit, type ApexPart } from '../extraction/apex.ts';
-import { textOf } from '../extraction/values.ts';
-import { childOf } from '../extraction/xml.ts';
 import {
   documentOf,
-  elementsOf,
+  Facts,
   nothingOf,
   type ComponentView,
   type NotShown,
@@ -236,14 +234,9 @@ export function viewOfApex(component: ApexToShow, snapshot: SnapshotFiles, apex:
   // The file of metadata of the class or the trigger itself: the version of its API, whether it is active, and the rest.
   const meta = files.find((file) => file.endsWith(META));
   const said = !whole || meta === undefined ? null : documentOf(meta, snapshot.read(meta));
-  const document = said !== null && 'document' in said ? said.document : null;
-  const ofMeta = !whole
-    ? {}
-    : {
-        apiVersion: document === null ? null : textOf(childOf(document.root, 'apiVersion')),
-        status: document === null ? null : textOf(childOf(document.root, 'status')),
-      };
-  const elements = document === null ? [] : elementsOf(document, document.root, new Set(['apiVersion', 'status']));
+  const facts = said !== null && 'document' in said ? new Facts(said.document, said.document.root) : null;
+  const ofMeta = whole ? { apiVersion: facts?.text('apiVersion') ?? null, status: facts?.text('status') ?? null } : {};
+  const elements = facts?.rest() ?? [];
   // Its file of metadata is read apart from the code, so that either is shown where the other cannot be.
   const metaNotShown = said !== null && 'notShown' in said ? said.notShown : null;
   const without = ({ reason, message }: NotShown, line: number | null = null): ComponentView => ({

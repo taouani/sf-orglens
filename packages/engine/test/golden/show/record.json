@@ -1,0 +1,84 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomMetadata:billing_rule.invoice_amount",
+    "type": "CustomMetadata",
+    "name": "Billing_Rule.Invoice_Amount",
+    "file": "force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomMetadata:billing_rule.invoice_amount",
+      "name": "Billing_Rule.Invoice_Amount",
+      "file": "force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Amount",
+        "description": null,
+        "protected": false
+      },
+      "sections": [
+        {
+          "name": "values",
+          "items": [
+            {
+              "key": null,
+              "name": "Field_Name__c",
+              "line": 5,
+              "attributes": {
+                "type": "string",
+                "value": "see Amount__c of the invoice"
+              }
+            },
+            {
+              "key": null,
+              "name": "Field__c",
+              "line": 9,
+              "attributes": {
+                "type": "string",
+                "value": "Amount__c"
+              }
+            },
+            {
+              "key": null,
+              "name": "Max_Amount__c",
+              "line": 13,
+              "attributes": {
+                "type": "double",
+                "value": "10000.0"
+              }
+            },
+            {
+              "key": null,
+              "name": "Object__c",
+              "line": 17,
+              "attributes": {
+                "type": "string",
+                "value": "Invoice__c"
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

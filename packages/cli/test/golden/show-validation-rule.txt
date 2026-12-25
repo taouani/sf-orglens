@@ -1,0 +1,16 @@
+ValidationRule:invoice__c.tax_rate_matches_code (Invoice__c.Tax_Rate_Matches_Code), in snapshot #1 of "fixture".
+File: force-app/main/default/objects/Invoice__c/validationRules/Tax_Rate_Matches_Code.validationRule-meta.xml:2
+
+active                 yes
+errorConditionFormula  AND(
+                         NOT(ISBLANK(Tax_Code_Name__c)),
+                         Tax_Rate__c <> VLOOKUP(
+                           $ObjectType.Tax_Code__c.Fields.Rate__c,
+                           $ObjectType.Tax_Code__c.Fields.Name,
+                           Tax_Code_Name__c
+                         )
+                       )
+errorDisplayField      Tax_Rate__c
+errorMessage           The tax rate is not the rate of the tax code.
+
+What refers to it is shown by: orglens impact ValidationRule:Invoice__c.Tax_Rate_Matches_Code --source fixture --snapshot 1

@@ -1,0 +1,184 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomObject:billing_settings__c",
+    "type": "CustomObject",
+    "name": "Billing_Settings__c",
+    "file": "force-app/main/default/objects/Billing_Settings__c/Billing_Settings__c.object-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomObject:billing_settings__c",
+      "name": "Billing_Settings__c",
+      "file": "force-app/main/default/objects/Billing_Settings__c/Billing_Settings__c.object-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Billing_Settings__c/Billing_Settings__c.object-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "kind": "custom-setting",
+        "label": "Billing Settings",
+        "pluralLabel": null,
+        "description": "Settings of billing, as a hierarchy custom setting. Fixture object of the OrgLens tests.",
+        "nameField": null,
+        "sharingModel": null,
+        "externalSharingModel": null,
+        "deploymentStatus": null,
+        "visibility": "Public",
+        "customSettingsType": "Hierarchy",
+        "eventType": null,
+        "publishBehavior": null
+      },
+      "sections": [
+        {
+          "name": "fields",
+          "items": [
+            {
+              "key": "CustomField:billing_settings__c.grace_days__c",
+              "name": "Grace_Days__c",
+              "line": null,
+              "attributes": {
+                "label": "Grace Days",
+                "type": "Number",
+                "length": null,
+                "precision": 3,
+                "scale": 0,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": "7",
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [],
+                "relationshipName": null,
+                "relationshipLabel": null,
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": null,
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            },
+            {
+              "key": "CustomField:billing_settings__c.late_fee_percent__c",
+              "name": "Late_Fee_Percent__c",
+              "line": null,
+              "attributes": {
+                "label": "Late Fee Percent",
+                "type": "Percent",
+                "length": null,
+                "precision": 5,
+                "scale": 2,
+                "required": false,
+                "unique": null,
+                "externalId": null,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [],
+                "relationshipName": null,
+                "relationshipLabel": null,
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": null,
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            }
+          ]
+        },
+        {
+          "name": "records",
+          "items": []
+        },
+        {
+          "name": "recordTypes",
+          "items": []
+        },
+        {
+          "name": "validationRules",
+          "items": []
+        },
+        {
+          "name": "fieldSets",
+          "items": []
+        },
+        {
+          "name": "actionOverrides",
+          "items": []
+        },
+        {
+          "name": "businessProcesses",
+          "items": []
+        },
+        {
+          "name": "compactLayouts",
+          "items": []
+        },
+        {
+          "name": "indexes",
+          "items": []
+        },
+        {
+          "name": "listViews",
+          "items": []
+        },
+        {
+          "name": "sharingReasons",
+          "items": []
+        },
+        {
+          "name": "webLinks",
+          "items": []
+        }
+      ],
+      "elements": [
+        {
+          "name": "enableFeeds",
+          "line": 5,
+          "value": "false",
+          "elements": []
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

@@ -38,6 +38,7 @@ orglens compare repo                      # what the repository changes, held ag
 orglens impact --base main --head HEAD    # what the changes between two commits affect
 orglens access Account.Industry           # who is given access to a component
 orglens show InvoiceBatch                 # what is inside a component, such as the members of a class
+orglens show Invoice__c --only fields     # the fields of an object with their types
 orglens doctor                            # check that OrgLens can run here
 ```
 

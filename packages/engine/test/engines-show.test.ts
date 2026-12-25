@@ -7,25 +7,14 @@ import { registry } from '@salesforce/source-deploy-retrieve';
 import { describe, expect, it } from 'vitest';
 import { buildKey, type SubComponent } from '../src/core/keys.ts';
 import { PARTS } from '../src/engines/defaults.ts';
-import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS, showComponent } from '../src/engines/show.ts';
-import type { ComponentView, ShownElement, SnapshotFiles } from '../src/engines/view.ts';
+import { showComponent } from '../src/engines/show.ts';
+import { BUNDLES, filesOf, MIXED_CONTENT, OTHER_PARTS } from '../src/engines/view-files.ts';
+import type { ComponentView } from '../src/engines/view.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import { entries, said, snapshot } from './helpers/views.ts';
 import { xml } from './helpers/written-source.ts';
 
 const apex = await loadApexReader();
-
-/** A snapshot that holds the given files. */
-const snapshot = (files: Readonly<Record<string, string | Uint8Array>>): SnapshotFiles => ({
-  below: (folder) =>
-    Object.keys(files)
-      .filter((path) => path.startsWith(folder))
-      .sort(),
-  read: (path) => {
-    const content = files[path];
-    if (content === undefined) throw new Error(`no file ${path}`);
-    return typeof content === 'string' ? new TextEncoder().encode(content) : content;
-  },
-});
 
 const META = xml('ApexClass', '<apiVersion>65.0</apiVersion>', '<status>Active</status>');
 
@@ -41,25 +30,9 @@ function shownClass(
   return showComponent({ key, name: member?.name ?? name, path }, snapshot(files), apex);
 }
 
-/** The entries of a section, each as its line, its name and the attributes that say something. */
-const entries = (view: ComponentView, section: string): unknown[] =>
-  (view.sections.find((one) => one.name === section)?.items ?? []).map(({ line, name, attributes }) => ({
-    line,
-    name,
-    ...Object.fromEntries(
-      Object.entries(attributes).filter(([, value]) => value !== null && !(Array.isArray(value) && value.length === 0)),
-    ),
-  }));
-
 /** Shows a component of any other type from its file of metadata. */
 const shownFile = (type: string, fullName: string, path: string, content: string | Uint8Array): ComponentView =>
   showComponent({ key: buildKey({ type, fullName }), name: fullName, path }, snapshot({ [path]: content }), null);
-
-/** Elements as `name=value`, with what stands in one in brackets. */
-const said = (elements: readonly ShownElement[]): string[] =>
-  elements.map(({ name, value, elements: inside }) =>
-    inside.length > 0 ? `${name}(${said(inside).join(' ')})` : `${name}=${String(value)}`,
-  );
 
 describe('what is inside a class', () => {
   it('gives annotations as they are written, with their arguments', () => {
@@ -417,14 +390,14 @@ describe('what the file of a component of any other type says', () => {
       message: `${path} holds no CustomLabel of the name Three.`,
     });
 
-    // A part whose name has that of its parent in front, in the file of an object as an org hands it out.
+    // A part whose name has that of its parent in front, in the file of an object in the form of the Metadata API.
     const object = xml(
       'CustomObject',
-      '<fields><fullName>Name</fullName></fields>',
-      '<fields><fullName>Colour__c</fullName><type>Text</type></fields>',
+      '<listViews><fullName>All</fullName></listViews>',
+      '<listViews><fullName>Red</fullName><label>Red ones</label></listViews>',
     );
-    const colour = shownFile('CustomField', 'Kiosk__c.Colour__c', 'objects/Kiosk__c.object', object);
-    expect(said(colour.elements)).toEqual(['fullName=Colour__c', 'type=Text']);
+    const red = shownFile('ListView', 'Kiosk__c.Red', 'objects/Kiosk__c.object', object);
+    expect(said(red.elements)).toEqual(['fullName=Red', 'label=Red ones']);
   });
 
   it('shows the element of a flow of a name, and not a setting of the flow of the same name', () => {
@@ -481,11 +454,11 @@ describe('what the file of a component of any other type says', () => {
     const values = (field: string, value: string): string =>
       `<values><field>${field}</field><value xsi:type="xsd:string">${value}</value></values>`;
     const view = shownFile(
-      'CustomMetadata',
-      'Kiosk.Main',
-      'customMetadata/Kiosk.Main.md-meta.xml',
+      'FlexiPage',
+      'Main',
+      'flexipages/Main.flexipage-meta.xml',
       xml(
-        'CustomMetadata',
+        'FlexiPage',
         '<label>Main</label>',
         values('Api_Token__c', 'abc123'),
         values('Client_Secret__c', ''),
@@ -498,7 +471,7 @@ describe('what the file of a component of any other type says', () => {
         '<parameters><parameterName>Password</parameterName><parameterValue>hunter2</parameterValue></parameters>',
         '<inputs><name>accessToken</name><value><stringValue>abc</stringValue></value></inputs>',
         '<inputs><name>accessToken</name><value><elementReference>varToken</elementReference></value></inputs>',
-      ).replace('<CustomMetadata ', '<CustomMetadata xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '),
+      ).replace('<FlexiPage ', '<FlexiPage xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '),
     );
     expect(said(view.elements)).toEqual([
       'label=Main',
@@ -530,7 +503,7 @@ describe('what the file of a component of any other type says', () => {
   });
 
   it('says that no file defines a component', () => {
-    const key = buildKey({ type: 'CustomObject', fullName: 'Account' });
+    const key = buildKey({ type: 'CustomLabel', fullName: 'Shut_Out' });
     const view = showComponent({ key, name: null, path: null }, snapshot({}), null);
     expect(view).toMatchObject({ file: null, line: null, files: [], notShown: { reason: 'not-held' } });
   });

@@ -1,0 +1,366 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomObject:billing_rule__mdt",
+    "type": "CustomObject",
+    "name": "Billing_Rule__mdt",
+    "file": "force-app/main/default/objects/Billing_Rule__mdt/Billing_Rule__mdt.object-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomObject:billing_rule__mdt",
+      "name": "Billing_Rule__mdt",
+      "file": "force-app/main/default/objects/Billing_Rule__mdt/Billing_Rule__mdt.object-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Billing_Rule__mdt/Billing_Rule__mdt.object-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "kind": "custom-metadata-type",
+        "label": "Billing Rule",
+        "pluralLabel": "Billing Rules",
+        "description": "Limits of billing, as a custom metadata type. Fixture object of the OrgLens tests.",
+        "nameField": null,
+        "sharingModel": null,
+        "externalSharingModel": null,
+        "deploymentStatus": null,
+        "visibility": "Public",
+        "customSettingsType": null,
+        "eventType": null,
+        "publishBehavior": null
+      },
+      "sections": [
+        {
+          "name": "fields",
+          "items": [
+            {
+              "key": "CustomField:billing_rule__mdt.field__c",
+              "name": "Field__c",
+              "line": null,
+              "attributes": {
+                "label": "Field",
+                "type": "MetadataRelationship",
+                "length": null,
+                "precision": null,
+                "scale": null,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [
+                  "FieldDefinition"
+                ],
+                "relationshipName": "Billing_Rules_By_Field",
+                "relationshipLabel": "Billing Rules",
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": "The field a rule is about. A record names it through a relationship to the definition of a field.",
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            },
+            {
+              "key": "CustomField:billing_rule__mdt.field_name__c",
+              "name": "Field_Name__c",
+              "line": null,
+              "attributes": {
+                "label": "Field Name",
+                "type": "Text",
+                "length": 80,
+                "precision": null,
+                "scale": null,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [],
+                "relationshipName": null,
+                "relationshipLabel": null,
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": "The name of a field, as text. Nothing tells Salesforce that it is one.",
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            },
+            {
+              "key": "CustomField:billing_rule__mdt.from_object__c",
+              "name": "From_Object__c",
+              "line": null,
+              "attributes": {
+                "label": "From Object",
+                "type": "Text",
+                "length": 80,
+                "precision": null,
+                "scale": null,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [],
+                "relationshipName": null,
+                "relationshipLabel": null,
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": "The name of an object, as text. Nothing tells Salesforce that it is one.",
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            },
+            {
+              "key": "CustomField:billing_rule__mdt.max_amount__c",
+              "name": "Max_Amount__c",
+              "line": null,
+              "attributes": {
+                "label": "Max Amount",
+                "type": "Number",
+                "length": null,
+                "precision": 16,
+                "scale": 2,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [],
+                "relationshipName": null,
+                "relationshipLabel": null,
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": null,
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            },
+            {
+              "key": "CustomField:billing_rule__mdt.object__c",
+              "name": "Object__c",
+              "line": null,
+              "attributes": {
+                "label": "Object",
+                "type": "MetadataRelationship",
+                "length": null,
+                "precision": null,
+                "scale": null,
+                "required": false,
+                "unique": false,
+                "externalId": false,
+                "caseSensitive": null,
+                "defaultValue": null,
+                "formula": null,
+                "formulaTreatBlanksAs": null,
+                "summaryOperation": null,
+                "summarizedField": null,
+                "summaryForeignKey": null,
+                "referenceTo": [
+                  "EntityDefinition"
+                ],
+                "relationshipName": "Billing_Rules",
+                "relationshipLabel": "Billing Rules",
+                "deleteConstraint": null,
+                "valueSetName": null,
+                "restricted": null,
+                "sorted": null,
+                "controllingField": null,
+                "displayFormat": null,
+                "startingNumber": null,
+                "description": "The object a rule is about. A record names it through a relationship to the definition of an object.",
+                "inlineHelpText": null,
+                "from": [
+                  "file"
+                ],
+                "values": []
+              }
+            }
+          ]
+        },
+        {
+          "name": "records",
+          "items": [
+            {
+              "key": "CustomMetadata:billing_rule.account_limit",
+              "name": "Account_Limit",
+              "line": null,
+              "attributes": {
+                "label": "Limit of Credit_Limit__c",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.default",
+              "name": "Default",
+              "line": null,
+              "attributes": {
+                "label": "Default",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.invoice_amount",
+              "name": "Invoice_Amount",
+              "line": null,
+              "attributes": {
+                "label": "Invoice Amount",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.invoice_late_fee",
+              "name": "Invoice_Late_Fee",
+              "line": null,
+              "attributes": {
+                "label": "Invoice Late Fee",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.invoice_status",
+              "name": "Invoice_Status",
+              "line": null,
+              "attributes": {
+                "label": "Invoice Status",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.line_amount",
+              "name": "Line_Amount",
+              "line": null,
+              "attributes": {
+                "label": "Line Amount",
+                "description": null,
+                "protected": false
+              }
+            },
+            {
+              "key": "CustomMetadata:billing_rule.line_quantity",
+              "name": "Line_Quantity",
+              "line": null,
+              "attributes": {
+                "label": "Line Quantity",
+                "description": null,
+                "protected": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "recordTypes",
+          "items": []
+        },
+        {
+          "name": "validationRules",
+          "items": []
+        },
+        {
+          "name": "fieldSets",
+          "items": []
+        },
+        {
+          "name": "actionOverrides",
+          "items": []
+        },
+        {
+          "name": "businessProcesses",
+          "items": []
+        },
+        {
+          "name": "compactLayouts",
+          "items": []
+        },
+        {
+          "name": "indexes",
+          "items": []
+        },
+        {
+          "name": "listViews",
+          "items": []
+        },
+        {
+          "name": "sharingReasons",
+          "items": []
+        },
+        {
+          "name": "webLinks",
+          "items": []
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

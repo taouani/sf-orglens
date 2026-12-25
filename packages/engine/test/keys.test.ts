@@ -400,7 +400,7 @@ describe('KeyRegistry', () => {
       key: 'ApexClass:foo',
       kept: 'Foo',
       dropped: 'foo',
-      message: '"foo" and "Foo" have the same key ApexClass:foo. The first one is kept.',
+      message: '"foo" has the same key ApexClass:foo as "Foo", which is kept.',
     });
     expect(registry.collisions).toEqual([collision]);
     expect(registry.size).toBe(1);
@@ -414,7 +414,7 @@ describe('KeyRegistry', () => {
     registry.register({ key: composed, displayName: 'Caf\u00E9', file: 'flows/a.flow-meta.xml' });
     const collision = registry.register({ key: decomposed, displayName: 'Cafe\u0301', file: 'flows/b.flow-meta.xml' });
     expect(collision?.message).toBe(
-      '"Cafe\u0301" (flows/b.flow-meta.xml) and "Caf\u00E9" (flows/a.flow-meta.xml) have the same key Flow:caf\u00E9. The first one is kept.',
+      '"Cafe\u0301" (flows/b.flow-meta.xml) has the same key Flow:caf\u00E9 as "Caf\u00E9" (flows/a.flow-meta.xml), which is kept.',
     );
   });
 

@@ -580,7 +580,7 @@ export function analyseSource(
       code: collision.code,
       message: collision.message,
       componentKey: key,
-      details: { kept: collision.kept, dropped: collision.dropped },
+      details: { kept: collision.kept, dropped: collision.dropped, ...(file === undefined ? {} : { droppedIn: file }) },
     });
     return null;
   };

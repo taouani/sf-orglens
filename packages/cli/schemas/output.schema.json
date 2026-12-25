@@ -1367,7 +1367,7 @@
     "show": {
       "description": "What is inside a component of one snapshot, read from the files the snapshot holds (decision record 0243).",
       "type": "object",
-      "required": ["snapshot", "component", "sameName", "only", "shown", "complete"],
+      "required": ["snapshot", "component", "sameName", "inSnapshot", "only", "shown", "complete"],
       "additionalProperties": false,
       "properties": {
         "snapshot": {
@@ -1384,8 +1384,12 @@
           "items": { "type": "string" },
           "uniqueItems": true
         },
+        "inSnapshot": {
+          "description": "Whether the snapshot knows the component itself: a file defines it, or something in the snapshot refers to it or stands below it. False for a standard object or field that only its description knows, which the other commands do not find.",
+          "type": "boolean"
+        },
         "only": {
-          "description": "The one thing `--only` asked for: `attributes`, `elements` or the name of a section. Null where everything is shown, and for a component that no file of the snapshot defines.",
+          "description": "The one thing `--only` asked for: `attributes`, `elements` or the name of a section. Null where everything is shown, and for a component that no file of the snapshot defines and that has no sections.",
           "type": ["string", "null"]
         },
         "shown": {
@@ -1418,7 +1422,7 @@
       "properties": {
         "key": { "description": "Its key.", "type": "string" },
         "name": {
-          "description": "The name as the source spells it. Null for a component the snapshot does not hold.",
+          "description": "The name as the source spells it, or for an object or a field without a file as its description does. Null for any other component the snapshot does not hold.",
           "type": ["string", "null"]
         },
         "file": {
@@ -1445,8 +1449,8 @@
               "additionalProperties": false,
               "properties": {
                 "reason": {
-                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `not-read`: its file cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name.",
-                  "enum": ["not-held", "code-hidden", "code-missing", "not-read", "not-found"]
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `not-read`: its file cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
+                  "enum": ["not-held", "code-hidden", "code-missing", "not-read", "not-found", "values-not-known"]
                 },
                 "message": { "description": "The same for a person. The wording can change.", "type": "string" }
               }
@@ -1467,7 +1471,7 @@
             "properties": {
               "name": { "type": "string" },
               "items": {
-                "description": "What it holds, in the order of the file.",
+                "description": "What it holds, in the order of the file. The parts of an object, which can have files of their own, by name.",
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -1475,7 +1479,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "key": {
-                      "description": "Its key, which `show` and `impact` take as their argument. Null where it is no component of its own.",
+                      "description": "Its key, which `show` and `impact` take as their argument. Null where it is no component of its own, and for a field without a file that nothing in the snapshot refers to.",
                       "type": ["string", "null"]
                     },
                     "name": {
@@ -1503,7 +1507,7 @@
           "items": { "$ref": "#/$defs/shownElement" }
         },
         "otherDefinitions": {
-          "description": "The files of a repository that define the component once more in another folder, sorted. OrgLens reads the definition whose path sorts first (decision record 0214), and what these say is not shown.",
+          "description": "The files of a repository that define the component once more, or for an object a part of it, sorted: in another folder, in the file of its object beside a file of its own, or twice in one file. OrgLens reads one definition, of two folders the one whose path sorts first (decision record 0214), and what the others say is not shown.",
           "type": "array",
           "items": { "type": "string" }
         }

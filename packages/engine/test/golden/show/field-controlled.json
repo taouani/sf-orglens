@@ -1,0 +1,101 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "CustomField:invoice__c.sub_status__c",
+    "type": "CustomField",
+    "name": "Invoice__c.Sub_Status__c",
+    "file": "force-app/main/default/objects/Invoice__c/fields/Sub_Status__c.field-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "CustomField:invoice__c.sub_status__c",
+      "name": "Invoice__c.Sub_Status__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Sub_Status__c.field-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/objects/Invoice__c/fields/Sub_Status__c.field-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Sub Status",
+        "type": "Picklist",
+        "length": null,
+        "precision": null,
+        "scale": null,
+        "required": false,
+        "unique": null,
+        "externalId": null,
+        "caseSensitive": null,
+        "defaultValue": null,
+        "formula": null,
+        "formulaTreatBlanksAs": null,
+        "summaryOperation": null,
+        "summarizedField": null,
+        "summaryForeignKey": null,
+        "referenceTo": [],
+        "relationshipName": null,
+        "relationshipLabel": null,
+        "deleteConstraint": null,
+        "valueSetName": null,
+        "restricted": true,
+        "sorted": false,
+        "controllingField": "Status__c",
+        "displayFormat": null,
+        "startingNumber": null,
+        "description": "A dependent picklist. The status controls which values can be chosen.",
+        "inlineHelpText": null,
+        "from": [
+          "file"
+        ]
+      },
+      "sections": [
+        {
+          "name": "values",
+          "items": [
+            {
+              "key": null,
+              "name": "Awaiting Approval",
+              "line": 12,
+              "attributes": {
+                "label": "Awaiting Approval",
+                "default": false,
+                "isActive": null,
+                "controlledBy": [
+                  "Draft"
+                ]
+              }
+            },
+            {
+              "key": null,
+              "name": "Reminder Sent",
+              "line": 17,
+              "attributes": {
+                "label": "Reminder Sent",
+                "default": false,
+                "isActive": null,
+                "controlledBy": [
+                  "Sent"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "elements": [],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}
