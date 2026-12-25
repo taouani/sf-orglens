@@ -124,6 +124,10 @@
  * component of the org. On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
+ *
+ * A name in a line can be anything the name of a file can be, so a line is
+ * made safe for the runner of the workflow before it is printed (`safeLine`):
+ * no name in it begins a command of the runner.
  */
 
 /** A code: capitals, digits and underscores. */
@@ -151,7 +155,10 @@ export interface PublicLog {
   count(value: unknown): string;
   /** True if the text holds none of the forbidden words and nothing of the form of an org id. */
   clean(text: string): boolean;
-  /** Prints a line. A line that is not clean is replaced by a line that says so. */
+  /**
+   * Prints a line, made safe for the runner of the workflow (`safeLine`). A line that is not clean is replaced by a line
+   * that says so.
+   */
   say(line: string): void;
   /** Prints the first line as an error of the run, and the others after it. The step has failed from then on. */
   fail(lines: readonly string[]): void;
@@ -176,6 +183,24 @@ function wordsOf(value: string): string[] {
   return words.filter((word) => word.length >= 4);
 }
 
+/** The commands of the runner a line of a tool may begin with: they mark it on the page of the run. */
+const OWN_COMMAND = /^::(?:error|warning)::/;
+
+/**
+ * A text as one line that gives the runner of a workflow no command. The runner takes `##[` for the start of one
+ * wherever it stands in a line, and `::` where nothing but white space stands before it. A line end and a tab become a
+ * space, and any other control or format character, such as the one a colour begins with or one that is not seen, the
+ * sign U+FFFD, so that it shows. In a line with a command of ours the runner makes a line end of `%0A`, so the `%` is
+ * written as the runner reads one.
+ */
+function safeLine(text: string): string {
+  const line = text
+    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
+    .replace(/\p{C}/gu, '\uFFFD')
+    .replace(/#+(?=\[)/g, '#');
+  return OWN_COMMAND.test(line) ? line.replace(/%(?=25|0A|0D)/gi, '%25') : line.replace(/^(\s*):(?=:)/, '$1: ');
+}
+
 export function publicLog(print: (line: string) => void = console.log): PublicLog {
   const forbidden = new Set<string>();
   const lines: string[] = [];
@@ -191,8 +216,8 @@ export function publicLog(print: (line: string) => void = console.log): PublicLo
     (value: unknown): string | null =>
       typeof value === 'string' && form.test(value) && clean(value) ? value : null;
   const say = (text: string): void => {
-    // One line stays one line.
-    const line = text.replace(/[\r\n]+/g, ' ');
+    // One line stays one line, and nothing in it is a command but the one it may begin with.
+    const line = safeLine(text);
     const safe = clean(line) ? line : 'A line is not shown here, because it holds a word of the settings of the login.';
     lines.push(safe);
     print(safe);
