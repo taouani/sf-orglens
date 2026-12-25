@@ -60,7 +60,8 @@ class Reader {
   values(node: FormulaNode): Value[] {
     const unknown = [notKnown(this.#written(node))];
     if (node.kind === 'text') return [literal(node.value)];
-    if (node.kind === 'number') return [{ is: 'literal', text: this.#text.slice(node.start, node.end) }];
+    if (node.kind === 'number')
+      return [{ is: 'literal', text: this.#text.slice(node.start, node.end), inFormula: true }];
     if (node.kind === 'word') {
       const word = node.text.toLowerCase();
       return [word === 'null' ? EMPTY : { is: 'literal', text: word }];
@@ -69,7 +70,7 @@ class Reader {
     const [first, second, third] = node.kind === 'call' ? node.args : node.operands;
     if (node.kind === 'operation') {
       if (node.text !== '-' || second !== undefined || first?.kind !== 'number') return unknown;
-      return [{ is: 'literal', text: `-${this.#written(first)}` }];
+      return [{ is: 'literal', text: `-${this.#written(first)}`, inFormula: true }];
     }
     const each = (nodes: readonly (FormulaNode | undefined)[]): Value[] =>
       distinct(nodes.flatMap((one) => (one === undefined ? [] : this.values(one))));
@@ -79,8 +80,11 @@ class Reader {
         return first === undefined ? unknown : this.values(first);
       case 'priorvalue': {
         const values = first === undefined ? [] : this.values(first);
+        // Of a new record it is the present value, as Salesforce documents it.
         return values.map((one) =>
-          one.is === 'field' && one.of === 'record' ? { ...one, of: 'before' } : notKnown(this.#written(node)),
+          one.is === 'field' && one.of === 'record'
+            ? { ...one, of: 'before', elseNow: true }
+            : notKnown(this.#written(node)),
         );
       }
       case 'if':
@@ -175,7 +179,11 @@ class Reader {
   }
 
   #test(first: FormulaNode, operator: Operator, second: FormulaNode, written: string): Condition {
-    return this.#single(first, (left) => this.#single(second, (right) => test(left, operator, right, written)));
+    const side = (value: Value): Value =>
+      value.is === 'field' && value.of !== 'row' ? { ...value, inFormula: true } : value;
+    return this.#single(first, (left) =>
+      this.#single(second, (right) => test(side(left), operator, side(right), written)),
+    );
   }
 }
 

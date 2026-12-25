@@ -147,6 +147,10 @@ export interface RecordState {
   readonly changed: (path: string) => boolean | null;
   /** Whether two texts are the same value of the field at a path. `null`: not known. */
   readonly same: (path: string, one: string, other: string) => boolean | null;
+  /** Whether the field at a path holds a percentage, which a formula sees as a fraction. */
+  readonly isPercent?: (path: string) => boolean;
+  /** The one value that a field is known not to have, where nothing else is known of it. */
+  readonly isNot?: (path: string) => string | null | undefined;
 }
 
 export interface Decision {
@@ -156,15 +160,26 @@ export interface Decision {
 }
 
 const NUMBER = /^[-+]?\d+(\.\d+)?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[-+]\d{2}:?\d{2})$/;
+
+/**
+ * The day or the moment that a text of the ISO form names. `null` for any other text, such as `1/31/2027` or `TODAY`,
+ * which a criterion can hold in the place of a date.
+ */
+export function momentOf(text: string): { readonly form: 'day' | 'time'; readonly at: number } | null {
+  const form = DAY.test(text) ? 'day' : TIME.test(text) ? 'time' : null;
+  const at = form === null ? NaN : Date.parse(text.replace(/([-+]\d{2})(\d{2})$/, form === 'time' ? '$1:$2' : '$&'));
+  return form === null || Number.isNaN(at) ? null : { form, at };
+}
 
 /** Whether two values stand in an order. `null` where they are neither two numbers nor two dates of the same form. */
 function inOrder(operator: Operator, one: string | null, other: string | null): boolean | null {
   if (one === null || other === null) return null;
+  const [first, second] = [momentOf(one), momentOf(other)];
   let difference: number;
   if (NUMBER.test(one) && NUMBER.test(other)) difference = Number(one) - Number(other);
-  else if (DATE.test(one) && DATE.test(other) && one.length === other.length)
-    difference = one < other ? -1 : one > other ? 1 : 0;
+  else if (first !== null && first.form === second?.form) difference = first.at - second.at;
   else return null;
   if (operator === 'greater') return difference > 0;
   if (operator === 'less') return difference < 0;
@@ -220,7 +235,57 @@ function valuesOf(value: Value, state: RecordState): Known | null {
   if (value.is === 'literal') return [value.text];
   if (value.is === 'empty') return [null];
   if (value.is === 'not-known' || value.of === 'row') return null;
-  return value.of === 'record' ? state.now(value.path) : state.before(value.path);
+  const isNow = value.of === 'record' || (value.elseNow === true && state.created === true);
+  return isNow ? state.now(value.path) : state.before(value.path);
+}
+
+/** The record before a change, as far as what is known of it after the change says so. */
+const beforeChange = (state: RecordState): RecordState => ({
+  ...state,
+  created: false,
+  now: (path) => state.before(path) ?? (state.changed(path) === false ? state.now(path) : null),
+  before: () => null,
+  changed: () => null,
+  // A field that changes held something else than it does now.
+  isNot: (path) => {
+    const [now, more] = state.before(path) === null && state.changed(path) === true ? (state.now(path) ?? []) : [];
+    return more === undefined ? now : undefined;
+  },
+});
+
+/** Decides a test of which both sides are known, or of which it is known what one side is not. */
+function decideTest({ left, operator, right }: Extract<Condition, { is: 'test' }>, state: RecordState): boolean | null {
+  const asksEqual = operator === 'equals' ? true : operator === 'differs' ? false : null;
+  const ofChange = comparesWithBefore(left, right);
+  const isSelf = [left, right].some((side) => side.is === 'field' && side.of === 'before' && side.elseNow === true);
+  // A new record that is compared with itself.
+  if (ofChange && isSelf && state.created === true && asksEqual !== null) return asksEqual;
+  const isPercent = (side: Value): boolean =>
+    side.is === 'field' && side.of !== 'row' && side.inFormula === true && state.isPercent?.(side.path) === true;
+  if ((isPercent(left) && right.is !== 'empty') || (isPercent(right) && left.is !== 'empty')) return null;
+
+  const [ones, others] = [valuesOf(left, state), valuesOf(right, state)];
+  const path = left.is === 'field' ? left.path : right.is === 'field' ? right.path : '';
+  const same = (one: string, other: string): boolean | null => state.same(path, one, other);
+  if (ones !== null && others !== null) {
+    // Whether a flow takes a field without a value for the empty text is not known here.
+    const asText = [left, right].some((side) => side.is === 'empty' && side.asText === true) && asksEqual !== null;
+    return agreed(
+      ones.flatMap((one) =>
+        others.map((other) => (asText && one === null && other === null ? null : compared(operator, one, other, same))),
+      ),
+    );
+  }
+  if (asksEqual === null) return null;
+  // A field that is compared with what it was before asks whether it has changed.
+  const changed = ofChange ? state.changed(left.path) : null;
+  if (changed !== null) return changed !== asksEqual;
+  const [asked, wanted] = ones === null ? [left, others] : [right, ones];
+  if (asked.is !== 'field' || asked.of !== 'record' || wanted === null) return null;
+  const not = state.isNot?.(asked.path);
+  const isExcluded = (one: string | null): boolean =>
+    not !== undefined && (one === null || not === null ? one === not : same(one, not) === true);
+  return wanted.every(isExcluded) ? !asksEqual : null;
 }
 
 /** The answer that several cases give together: theirs where they agree, and none otherwise. */
@@ -250,23 +315,8 @@ export function decide(condition: Condition, state: RecordState): Decision {
       const { holds, open: left } = decide(condition.of, state);
       return { holds: holds === null ? null : !holds, open: left };
     }
-    case 'test': {
-      const { left, operator, right, written } = condition;
-      const ones = valuesOf(left, state);
-      const others = valuesOf(right, state);
-      if (ones === null || others === null) {
-        // A field that is compared with what it was before asks whether it has changed.
-        const changed = comparesWithBefore(left, right) ? state.changed(left.path) : null;
-        const known = changed !== null && (operator === 'equals' || operator === 'differs');
-        return answer(known ? changed === (operator === 'differs') : null, written);
-      }
-      const path = left.is === 'field' ? left.path : right.is === 'field' ? right.path : '';
-      const same = (one: string, other: string): boolean | null => state.same(path, one, other);
-      return answer(
-        agreed(ones.flatMap((one) => others.map((other) => compared(operator, one, other, same)))),
-        written,
-      );
-    }
+    case 'test':
+      return answer(decideTest(condition, state), condition.written);
     case 'changed':
       if (state.created === true) return answer(condition.onCreate, condition.written);
       return answer(state.created === null ? null : state.changed(condition.path), condition.written);
@@ -276,19 +326,14 @@ export function decide(condition: Condition, state: RecordState): Decision {
       const now = decide(condition.of, state);
       if (now.holds === false || state.created === true) return now;
       const written = conditionText(condition);
-      const before: RecordState = {
-        ...state,
-        created: false,
-        now: state.before,
-        before: () => null,
-        changed: () => null,
-      };
       if (state.created === null) return answer(null, written);
-      if (decide(condition.of, before).holds === true) return answer(false, written);
+      const { holds: did } = decide(condition.of, beforeChange(state));
+      if (did === true) return answer(false, written);
+      if (did === false) return now;
       const changes = testedPaths(condition.of).map((path) => state.changed(path));
-      // A change of a field it tests is taken to be what made it hold, since nothing says that it held before.
-      if (changes.includes(true)) return now;
-      return answer(changes.includes(null) || !restsOnRecord(condition.of) ? null : false, written);
+      // Nothing it tests changes, so it held before or does not hold now.
+      if (restsOnRecord(condition.of) && changes.every((one) => one === false)) return answer(false, written);
+      return now.holds === null && changes.includes(true) ? now : answer(null, written);
     }
     case 'open':
       return answer(null, condition.written);
@@ -325,6 +370,8 @@ export function limitsOf(condition: Condition, holds = true): ReadonlyMap<FieldN
     if (operator !== (holds ? 'equals' : 'differs')) return limits;
     const [field, value] = left.is === 'field' ? [left, right] : [right, left];
     if (field.is !== 'field' || (value.is !== 'literal' && value.is !== 'empty')) return limits;
+    // The number of a formula can be the fraction that a percent field is seen as, and nothing here knows the field.
+    if (field.inFormula === true && value.is === 'literal' && value.inFormula === true) return limits;
     return limits.set(fieldName(field), [value.is === 'empty' ? null : value.text]);
   }
   if (condition.is !== 'all' && condition.is !== 'any') return limits;

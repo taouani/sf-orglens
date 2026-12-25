@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   all,
+  any,
   came,
   conditionText,
   criterion,
   decide,
   flowTest,
   limitsOf,
+  momentOf,
   not,
   open,
   testedPaths,
@@ -17,7 +19,7 @@ import {
   type RecordState,
 } from '../src/facts/conditions.ts';
 import { conditionOfFormula, FIELDS_OF_RECORD, valuesOfFormula, type FormulaNames } from '../src/facts/formulas.ts';
-import { EMPTY, literal, notKnown, type Value } from '../src/facts/values.ts';
+import { EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from '../src/facts/values.ts';
 
 const field = (path: string): Value => ({ is: 'field', of: 'record', path });
 const is = (path: string, value: string): Condition => {
@@ -112,7 +114,8 @@ describe('the answer to a condition', () => {
   it('asks of a record that came to meet a condition whether it did before', () => {
     const comes = came(all([is('Stage', 'Lodged'), is('Kind', 'Goodwill')]));
     const now = { Stage: ['Lodged'], Kind: ['Goodwill'] };
-    const onlyStage = (path: string): boolean => path === 'stage';
+    // A state is asked for a field by the name the condition writes, and by the folded one.
+    const onlyStage = (path: string): boolean => path.toLowerCase() === 'stage';
     expect(holds(comes, record(now, { created: true }))).toBe(true);
     expect(holds(comes, record(now, { changed: onlyStage }))).toBe(true);
     expect(holds(comes, record(now, { changed: () => false }))).toBe(false);
@@ -120,6 +123,85 @@ describe('the answer to a condition', () => {
     const before = (path: string): Known | null => ({ Stage: ['Lodged'], Kind: ['Goodwill'] })[path] ?? null;
     expect(holds(comes, record(now, { changed: () => true, before }))).toBe(false);
     expect(conditionText(comes)).toBe('NEWLY (Stage = Lodged AND Kind = Goodwill)');
+  });
+});
+
+describe('a record that came to meet a condition', () => {
+  const stageChanged = { changed: (path: string): boolean => path.toLowerCase() === 'stage' };
+  const differs = flowTest(field('Stage'), 'NotEqualTo', literal('Upheld'), 'Stage <> Upheld') ?? open('');
+  const either = any([is('Stage', 'Lodged'), is('Stage', 'Withdrawn')]);
+
+  it('came to it where the value before is excluded, and may have met it before otherwise', () => {
+    const lodged = record({ Stage: ['Lodged'] }, stageChanged);
+    expect(holds(came(is('Stage', 'Lodged')), lodged)).toBe(true);
+    // The stage was another one before, and that one can have met these as well.
+    expect(decide(came(differs), lodged)).toEqual({ holds: null, open: ['NEWLY (Stage <> Upheld)'] });
+    expect(holds(came(either), lodged)).toBeNull();
+    const more = flowTest(field('Amount'), 'GreaterThan', literal('100'), 'Amount > 100') ?? open('');
+    expect(holds(came(more), record({ Amount: ['500'] }, { changed: () => true }))).toBeNull();
+  });
+
+  it('came to it where the value before is known not to meet it', () => {
+    const before = (): Known => ['Upheld'];
+    expect(holds(came(differs), record({ Stage: ['Lodged'] }, { ...stageChanged, before }))).toBe(true);
+    expect(holds(came(either), record({ Stage: ['Lodged'] }, { ...stageChanged, before }))).toBe(true);
+    expect(holds(came(either), record({ Stage: ['Lodged'] }, { ...stageChanged, before: () => ['Withdrawn'] }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('the value before a change', () => {
+  const asked = (formula: string, state: RecordState): boolean | null =>
+    holds(conditionOfFormula(formula, FIELDS_OF_RECORD), state);
+  const isNew = { created: true, before: (): Known => [null] };
+
+  it('is the present one for PRIORVALUE of a new record, and none for $Record__Prior of a flow', () => {
+    const turned = 'AND(ISPICKVAL(Stage__c, "Upheld"), NOT(ISPICKVAL(PRIORVALUE(Stage__c), "Upheld")))';
+    expect(asked(turned, record({ Stage__c: ['Upheld'] }, isNew))).toBe(false);
+    expect(asked(turned, record({ Stage__c: ['Upheld'] }, { before: () => ['Lodged'] }))).toBe(true);
+    expect(asked('Amount__c <> PRIORVALUE(Amount__c)', record({}, isNew))).toBe(false);
+    expect(asked('Amount__c = PRIORVALUE(Amount__c)', record({}, isNew))).toBe(true);
+    const prior = flowTest({ is: 'field', of: 'before', path: 'Stage__c' }, 'EqualTo', literal('Upheld'), '');
+    expect(holds(prior, record({ Stage__c: ['Upheld'] }, isNew))).toBe(false);
+  });
+});
+
+describe('values that are not what they look like', () => {
+  const asked = (formula: string, state: RecordState): boolean | null =>
+    holds(conditionOfFormula(formula, FIELDS_OF_RECORD), state);
+
+  it('leaves a test for the empty text open on a field without a value', () => {
+    const blank = (operator: string): Condition => flowTest(field('Note'), operator, EMPTY_TEXT, '') ?? open('');
+    expect(holds(blank('EqualTo'), record({ Note: [null] }))).toBeNull();
+    expect(holds(blank('NotEqualTo'), record({ Note: [null] }))).toBeNull();
+    expect(holds(blank('EqualTo'), record({ Note: ['Any'] }))).toBe(false);
+    expect(holds(flowTest(field('Note'), 'IsNull', literal('true'), ''), record({ Note: [null] }))).toBe(true);
+  });
+
+  it('leaves the number of a formula open against a percent field, which the formula sees as a fraction', () => {
+    const tenth = record({ Share__c: ['10'] }, { isPercent: (path) => path === 'Share__c' });
+    expect(asked('Share__c = 10', tenth)).toBeNull();
+    expect(asked('Share__c > 5', tenth)).toBeNull();
+    expect(asked('ISBLANK(Share__c)', tenth)).toBe(false);
+    expect(asked('Share__c = 10', record({ Share__c: ['10'] }))).toBe(true);
+    // A criterion that is no formula sees the percentage as it is written.
+    expect(holds(criterion(field('Share__c'), 'equals', '10', null), tenth)).toBe(true);
+    const limits = (formula: string): Record<string, Known> =>
+      Object.fromEntries(limitsOf(conditionOfFormula(formula, FIELDS_OF_RECORD) ?? open('')));
+    expect(limits('Share__c = 10')).toEqual({});
+    expect(limits('ISPICKVAL(Stage__c, "1")')).toEqual({ 'record:stage__c': ['1'] });
+  });
+
+  it('compares two days or two moments of the ISO form, and no other form of a date', () => {
+    const asked = (operator: string, one: string, other: string): boolean | null =>
+      holds(flowTest(field('X'), operator, literal(other), ''), record({ X: [one] }));
+    expect(asked('LessThan', '2027-01-31T10:00:00Z', '2027-01-31T12:00:00.000+01:00')).toBe(true);
+    expect(asked('GreaterThanOrEqualTo', '2027-01-31T11:00:00Z', '2027-01-31T12:00:00+0100')).toBe(true);
+    expect(asked('LessThan', '2027-01-31', '2027-02-01T00:00:00Z')).toBeNull();
+    expect(asked('LessThan', '2027-01-31', '2/1/2027')).toBeNull();
+    expect(momentOf('TODAY')).toBeNull();
+    expect(momentOf('2027-02-30T25:00:00Z')).toBeNull();
   });
 });
 

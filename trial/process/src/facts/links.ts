@@ -93,6 +93,7 @@ function stateAfter(
     now,
     before,
     same,
+    isPercent: (path) => object !== null && objects.isPercent(object, path),
     changed: (path) => {
       const name = canonical(path);
       if (written.has(name)) {
@@ -228,6 +229,7 @@ const stateOfKnown = (object: ComponentKey, known: ReadonlyMap<string, Known>, o
   before: () => null,
   changed: () => null,
   same: (path, one, other) => objects.same(object, path, one, other),
+  isPercent: (path) => objects.isPercent(object, path),
 });
 
 /**
@@ -316,6 +318,7 @@ export function linkByHand(
     before: (path) => given.get(canonical(path)) ?? null,
     changed: (path) => (given.has(canonical(path)) ? false : isEmpty(path) ? true : null),
     same: (path, one, other) => objects.same(object, path, one, other),
+    isPercent: (path) => objects.isPercent(object, path),
   });
   return holds === false ? null : { tier: 'probable', open };
 }

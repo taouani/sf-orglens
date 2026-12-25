@@ -3,10 +3,12 @@
  * condition.
  */
 
-/** How a value came about, where a user gave it. */
+/** How a value came about, where that matters. */
 interface Asked {
   /** The field of a screen in which a user typed or chose the value. */
   readonly asked?: string;
+  /** Whether a formula reads or writes it. A formula sees the 10% of a percent field as 0.1. */
+  readonly inFormula?: true;
 }
 
 export type Value = Asked &
@@ -14,19 +16,26 @@ export type Value = Asked &
     | /** A value the file writes out: `Lodged`, `5.0`, `true`. */
       { readonly is: 'literal'; readonly text: string }
       /** No value, which is also what the empty text is once it is stored in a field. */
-    | { readonly is: 'empty' }
+    | {
+        readonly is: 'empty';
+        /** Whether the source writes the empty text there, which a flow may tell from no value. */
+        readonly asText?: true;
+      }
     /**
      * A field of the record the automation is about, as it is (`record`) or as it was before the change (`before`), or
      * a field of the rows that a lookup or an update chooses (`row`). The path can lead through relationships. `rows`
      * is the folded name of the step of a flow that found the rows, and is left out in the filters of that step itself.
+     * With `elseNow`, a new record gives its present value in place of the one before, as `PRIORVALUE` does.
      */
-    | { readonly is: 'field'; readonly of: 'record' | 'before'; readonly path: string }
+    | { readonly is: 'field'; readonly of: 'record' | 'before'; readonly path: string; readonly elseNow?: true }
     | { readonly is: 'field'; readonly of: 'row'; readonly path: string; readonly rows?: string }
     /** Anything else: what the file writes there, such as the name of a variable. */
     | { readonly is: 'not-known'; readonly text: string }
   );
 
 export const EMPTY: Value = { is: 'empty' };
+/** The empty text on one side of a test of a flow. */
+export const EMPTY_TEXT: Value = { is: 'empty', asText: true };
 export const literal = (text: string): Value => (text === '' ? EMPTY : { is: 'literal', text });
 export const notKnown = (text: string): Value => ({ is: 'not-known', text });
 

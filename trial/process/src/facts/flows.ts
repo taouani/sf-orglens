@@ -39,7 +39,7 @@ import {
 import { conditionOfFormula, valuesOfFormula, type FormulaNames } from './formulas.ts';
 import { fieldOf, keyOf, type Effect, type FieldWrite, type Listener, type Place, type RecordEvent } from './model.ts';
 import type { NotRead } from './part.ts';
-import { distinct, EMPTY, literal, notKnown, type Value } from './values.ts';
+import { distinct, EMPTY, EMPTY_TEXT, literal, notKnown, type Value } from './values.ts';
 
 /** A field of a screen, with the fields of records it fills. */
 interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line'> {
@@ -486,7 +486,9 @@ class Walk {
     sideOf?: (path: string) => Value,
   ): Condition {
     const written = `${left} ${operator ?? '?'} ${wordsOfWritten(right)}`;
-    const rights = this.resolve(right, held);
+    // A test tells the empty text from no value, where a field that is stored does not.
+    const isEmptyText = right.is === 'reference' && foldName(right.text) === '$globalconstant.emptystring';
+    const rights = isEmptyText ? [EMPTY_TEXT] : this.resolve(right, held);
     const [other] = rights;
     if (sideOf === undefined && (operator === 'EqualTo' || operator === 'NotEqualTo') && other?.is === 'literal') {
       // A formula that is compared with true or false is the condition itself.

@@ -8,7 +8,7 @@
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { StoredComponent, StoredSnapshot } from '../snapshot.ts';
-import type { Known } from './conditions.ts';
+import { momentOf, type Known } from './conditions.ts';
 import type { Files } from './files.ts';
 import { fieldOf, keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
@@ -412,11 +412,31 @@ export class Objects {
     return name === '' ? (this.#described.get(folded)?.name ?? folded) : name;
   }
 
+  /** The type of a field as its file or the description of the org writes it, in small letters. */
+  #typeOf(key: ComponentKey): string | undefined {
+    const [objectName = '', ...rest] = nameIn(key).split('.');
+    const described = this.#described.get(objectName)?.fields.find(({ name }) => foldName(name) === rest.join('.'));
+    return (this.#files.get(key)?.read.type ?? described?.type)?.toLowerCase();
+  }
+
+  /** Whether a field holds a percentage, which a formula sees as a fraction: 10% is 0.1 there. */
+  isPercent(object: ComponentKey, path: string): boolean {
+    const key = fieldOf(object, path);
+    return key !== null && this.#typeOf(key) === 'percent';
+  }
+
   /** Whether two texts are the same value of a field. `null`: not known. */
   same(object: ComponentKey, path: string, one: string, other: string): boolean | null {
     if (isRecordType(path)) return this.#sameType(object, one, other);
     const key = fieldOf(object, path);
     const { kind, values } = key === null ? { kind: null, values: null } : this.field(key);
+    const [first, second] = [momentOf(one), momentOf(other)];
+    const type = key === null ? undefined : this.#typeOf(key);
+    if (type === 'date' || type === 'datetime' || (kind === null && (first !== null || second !== null))) {
+      // Two days or two moments of the ISO form are compared. `1/31/2027` and `TODAY` are days that nothing here reads.
+      if (one === other) return true;
+      return first !== null && first.form === second?.form && kind !== null ? first.at === second.at : null;
+    }
     if (kind === 'checkbox') {
       const [first, second] = [BOOLEANS[one.toLowerCase()], BOOLEANS[other.toLowerCase()]];
       return first === undefined || second === undefined ? null : first === second;
@@ -437,7 +457,7 @@ export class Objects {
     if (kind !== null) return false;
     // Of a field that nothing is known of, two texts can be one number, one date or one answer.
     const booleans = one.toLowerCase() in BOOLEANS && other.toLowerCase() in BOOLEANS;
-    return numbers || booleans || (/^\d{4}-\d{2}/.test(one) && /^\d{4}-\d{2}/.test(other)) ? null : false;
+    return numbers || booleans ? null : false;
   }
 
   #sameType(object: ComponentKey, one: string, other: string): boolean | null {
