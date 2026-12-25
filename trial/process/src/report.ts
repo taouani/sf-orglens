@@ -38,6 +38,20 @@ const LINK_KINDS = [
   'other',
 ] as const;
 
+/**
+ * Why a picklist with the signs of a state field is no process of its own for the finder from lifecycles: nothing that
+ * is read moves it, its values say what kind a record is, its object only goes with other records, or its moves belong
+ * to another state field or to the record it is a detail of.
+ */
+const WHY_LEFT_APART = [
+  'no-automation',
+  'kind',
+  'goes-with-a-record',
+  'moves-with-another-field',
+  'part-of-its-master',
+] as const;
+export type WhyLeftApart = (typeof WHY_LEFT_APART)[number];
+
 /** The places of the list `evidence` that something rests on, by their number in it. */
 type At = readonly number[];
 
@@ -141,6 +155,8 @@ export interface ProcessReport {
   readonly withoutRecord?: readonly Place[];
   /** Flows that could run and that nothing in the snapshot starts, as far as the finder follows it. */
   readonly notStarted?: readonly Place[];
+  /** The state fields that give no process, with the reason. Only the finder from lifecycles writes it. */
+  readonly leftApart?: readonly (Place & { readonly why: WhyLeftApart })[];
   /** What was not read and belongs to no listed process, by kind and count. Listed, never dropped. */
   readonly unknowns?: ListedProcess['unknowns'];
   /** The labels of the components, objects, fields and values the report names, by `labelKey`. */
@@ -316,7 +332,10 @@ function readUnknowns(file: Checked, list: unknown, path: At0): ListedProcess['u
 }
 
 function readPlace(file: Checked, item: unknown, path: readonly (string | number)[]): Place {
-  const place = file.fields(item, path, ['component', 'path', 'line']);
+  return placeOf(file, file.fields(item, path, ['component', 'path', 'line']), path);
+}
+
+function placeOf(file: Checked, place: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): Place {
   return {
     component: file.text(place['component'], [...path, 'component']),
     path: place['path'] === '' ? '' : file.text(place['path'], [...path, 'path']),
@@ -330,7 +349,7 @@ export function readReport(name: string, text: string): ProcessReport {
     file.value,
     [],
     ['schema', 'finder', 'apex', 'processes', 'housekeeping'],
-    ['labels', 'coverage', 'withoutRecord', 'notStarted', 'unknowns'],
+    ['labels', 'coverage', 'withoutRecord', 'notStarted', 'leftApart', 'unknowns'],
   );
   const covered = (value: unknown, path: At0): Covered => {
     const one = file.fields(value, path, ['listed', 'of']);
@@ -356,6 +375,14 @@ export function readReport(name: string, text: string): ProcessReport {
     ...(root['notStarted'] === undefined
       ? {}
       : { notStarted: file.list(root['notStarted'], ['notStarted'], (one, path) => readPlace(file, one, path)) }),
+    ...(root['leftApart'] === undefined
+      ? {}
+      : {
+          leftApart: file.list(root['leftApart'], ['leftApart'], (one, path) => {
+            const place = file.fields(one, path, ['component', 'path', 'line', 'why']);
+            return { ...placeOf(file, place, path), why: file.oneOf(place['why'], [...path, 'why'], WHY_LEFT_APART) };
+          }),
+        }),
     ...(root['unknowns'] === undefined ? {} : { unknowns: readUnknowns(file, root['unknowns'], ['unknowns']) }),
     ...(root['labels'] === undefined ? {} : { labels: Object.fromEntries(file.texts(root['labels'], ['labels'])) }),
     ...(root['coverage'] === undefined

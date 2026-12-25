@@ -294,8 +294,8 @@ describe('the command of a run', () => {
     });
     expect(refusals.every(({ length }) => length === 1)).toBe(true);
     expect(refusals.map(([only]) => only?.replaceAll(root, '<root>').replaceAll('\\', '/'))).toEqual([
-      'usage: run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]',
-      'There is no finder "words". The one there is: flows.',
+      'usage: run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]',
+      'There is no finder "words". Those there are: flows, lifecycles.',
       'There is no manifest <root>/none.yaml.',
       '<root>/run-waiver-sfdx already holds a run. Give this one a folder of its own.',
       expect.stringContaining('is inside the repository') as string,
