@@ -134,6 +134,66 @@ describe('what is inside a field', () => {
     }
   });
 
+  it('reads what says when a value can be chosen whole, or leaves it to what the file says', () => {
+    const rule = (...inside: string[]): string => `<valueSettings>${inside.join('')}</valueSettings>`;
+    const by = (value: string): string => `<controllingFieldValue>${value}</controllingFieldValue>`;
+    const of = (name: string): string => `<valueName>${name}</valueName>`;
+    const view = shownField(
+      '<type>Picklist</type>',
+      '<valueSet>',
+      '<controllingField>Latch__c</controllingField>',
+      '<valueSetDefinition>',
+      '<value><fullName kind="odd">Birch</fullName></value>',
+      '<value><fullName>Timber</fullName></value>',
+      '<value><fullName>Crate</fullName></value>',
+      '<value><fullName>Crate</fullName></value>',
+      '</valueSetDefinition>',
+      rule(by('A'), of('Birch')),
+      rule(by('A'), '<controllingFieldValue kind="odd">B</controllingFieldValue>', of('Timber')),
+      rule(by('C'), of('Timber')),
+      rule(by('D'), '<valueName kind="odd">Timber</valueName>'),
+      rule(by('E'), of('Timber'), '<note>kept</note>'),
+      rule(by('F'), of('Crate')),
+      rule(by('G'), of('Timber'), of('Crate')),
+      '</valueSet>',
+    );
+    expect(entries(view, 'values')).toEqual([
+      // A value whose name is not understood has none, so no entry of the field is about it.
+      { line: 8, name: '', fullName: { kind: 'odd', '(text)': 'Birch' } },
+      { line: 9, name: 'Timber', controlledBy: ['C'] },
+      // Two values of one name are a fault of the file, and what is said of the name is said of both.
+      { line: 10, name: 'Crate', controlledBy: ['F'] },
+      { line: 11, name: 'Crate', controlledBy: ['F'] },
+    ]);
+    // An entry that is not read stays whole with what the file says: no part of it is said twice, and none is lost.
+    expect(said(view.elements)).toEqual([
+      `valueSet(${[
+        'valueSettings(controllingFieldValue=A valueName=Birch)',
+        'valueSettings(controllingFieldValue=A controllingFieldValue(kind=odd (text)=B) valueName=Timber)',
+        'valueSettings(controllingFieldValue=D valueName(kind=odd (text)=Timber))',
+        'valueSettings(controllingFieldValue=E valueName=Timber note=kept)',
+        'valueSettings(controllingFieldValue=G valueName=Timber valueName=Crate)',
+      ].join(' ')})`,
+    ]);
+  });
+
+  it('keeps a name that its tag says more of, of the field and of the set of its values', () => {
+    const files = { [FIELD]: xml('CustomField', '<fullName kind="odd">Hatch__c</fullName>', '<label>Hatch</label>') };
+    const view = show(files, [held('CustomField:Stall__c.Hatch__c', FIELD)]);
+    // The name of the component is no element of it only where its element says the name and nothing else.
+    expect(saying(view.attributes)).toEqual({ label: 'Hatch', from: ['file'] });
+    expect(said(view.elements)).toEqual(['fullName(kind=odd (text)=Hatch__c)']);
+
+    // A set of values that is named in a form that is not understood is none that the answer looks for.
+    const ofSet = shownField(
+      '<type>Picklist</type>',
+      '<valueSet><valueSetName kind="odd">Bench_Kind</valueSetName></valueSet>',
+    );
+    expect(ofSet.attributes['valueSetName']).toBeNull();
+    expect(said(ofSet.elements)).toEqual(['valueSet(valueSetName(kind=odd (text)=Bench_Kind))']);
+    expect(ofSet.notShown?.reason).toBe('values-not-known');
+  });
+
   it('reads a value that very many values of the controlling field let choose', () => {
     // More than a call of a function takes as arguments.
     const count = 200_000;
@@ -503,6 +563,24 @@ describe('what is inside a record of a custom metadata type', () => {
       ],
       // A value whose tag names no type has none, also where the entry writes an element of that name.
       ['Due__c', { type: null, value: 'soon', '(written)': { type: 'odd' } }],
+    ]);
+    expect(view.elements).toEqual([]);
+  });
+
+  it('keeps the text of a value that says it has none', () => {
+    const view = shownRecord(
+      '<values><field>Note__c</field><value xsi:nil="true">kept</value></values>',
+      '<values><field>Kind__c</field><value xsi:nil="true" xsi:type="xsd:string">oak</value></values>',
+      '<values><field>None__c</field><value xsi:nil="true" xsi:type="xsd:string"/></values>',
+      '<values><field>Api_Token__c</field><value xsi:nil="true">abc123</value></values>',
+    );
+    // A tag that says the value is none around a text says two things that do not go together. Both are shown.
+    expect(view.sections[0]?.items.map(({ name, attributes }) => [name, attributes])).toEqual([
+      ['Note__c', { type: null, value: { 'xsi:nil': 'true', '(text)': 'kept' } }],
+      ['Kind__c', { type: null, value: { 'xsi:nil': 'true', 'xsi:type': 'xsd:string', '(text)': 'oak' } }],
+      // A value that is none and holds nothing is none, of the type its tag names.
+      ['None__c', { type: 'string', value: null }],
+      ['Api_Token__c', { type: null, value: { 'xsi:nil': 'true', '(text)': '[REDACTED]' } }],
     ]);
     expect(view.elements).toEqual([]);
   });

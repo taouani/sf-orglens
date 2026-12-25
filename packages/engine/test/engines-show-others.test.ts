@@ -227,6 +227,61 @@ describe('what is inside a page layout', () => {
     ]);
   });
 
+  it('says what a column says beside its items at the place of the column', () => {
+    const columns = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        entry(
+          'layoutSections',
+          of('label', 'Twin'),
+          entry('layoutColumns', item(of('field', 'Name')), of('reserved', 'later')),
+          entry('layoutColumns'),
+          `<layoutColumns side="left">${item(of('field', 'Kind__c'))}</layoutColumns>`,
+        ),
+        entry(
+          'layoutSections',
+          of('label', 'Bare'),
+          entry('layoutColumns', item(of('field', 'Due__c'))),
+          '<layoutColumns/>',
+        ),
+      ),
+    });
+    expect(entries(columns, 'layoutSections')).toEqual([
+      // An entry for each column, so that the second column is not taken for the third.
+      {
+        line: 3,
+        name: 'Twin',
+        itemsInColumns: [1, 0, 1],
+        layoutColumns: [{ reserved: 'later' }, {}, { side: 'left' }],
+      },
+      // Where no column says more than its items, nothing is said of the columns.
+      { line: 4, name: 'Bare', itemsInColumns: [1, 0] },
+    ]);
+    expect(entries(columns, 'layoutItems')).toMatchObject([
+      { name: 'Name', column: 1 },
+      { name: 'Kind__c', column: 3 },
+      { name: 'Due__c', column: 1 },
+    ]);
+    expect(columns.elements).toEqual([]);
+
+    const action = show('QuickAction:Stall__c.Sweep', {
+      'quickActions/Stall__c.Sweep.quickAction-meta.xml': xml(
+        'QuickAction',
+        entry(
+          'quickActionLayout',
+          entry('quickActionLayoutColumns', entry('quickActionLayoutItems', of('field', 'Kind__c'))),
+          '<quickActionLayoutColumns side="right"/>',
+        ),
+      ),
+    });
+    expect(action.attributes['quickActionLayout']).toEqual({
+      layoutSectionStyle: null,
+      itemsInColumns: [1, 0],
+      quickActionLayoutColumns: [{}, { side: 'right' }],
+    });
+    expect(action.elements).toEqual([]);
+  });
+
   it('gives each item with its section, its column and what it shows', () => {
     expect(entries(view, 'layoutItems')).toEqual([
       { line: 5, name: 'Name', section: 'Twin', column: 1, shows: 'field', behavior: 'Required' },
@@ -597,6 +652,17 @@ describe('what is inside an application, a credential, the labels and a value se
       ],
     ]);
     expect(names(own, 'values')).toEqual(['Oak_Tree', 'Birch']);
+    // So a value of such a set says nothing of its own under the name that says when a value of a field can be
+    // chosen: what a file writes there is a fact of the file as any other.
+    const written = show('GlobalValueSet:Bench_Kind', {
+      'globalValueSets/Bench_Kind.globalValueSet-meta.xml': xml(
+        'GlobalValueSet',
+        value('customValue', 'Birch', of('controlledBy', 'hand')),
+      ),
+    });
+    expect(entries(written, 'values')).toEqual([
+      { line: 3, name: 'Birch', label: 'Birch', default: false, controlledBy: 'hand' },
+    ]);
 
     const standard = show('StandardValueSet:LeadSource', {
       'standardValueSets/LeadSource.standardValueSet-meta.xml': xml(
@@ -837,6 +903,73 @@ describe('what is inside an Aura component', () => {
     expect(view.notShown).toBeNull();
   });
 
+  it('reads what the component is in the file of its own name, and what it declares in every file of markup', () => {
+    const files = {
+      [META]: meta,
+      'aura/stallPanel/stallPanel.cmp':
+        '<aura:component controller="Tally" access="global">\n<aura:attribute name="heading"/>\n</aura:component>',
+      // A file that sorts before that of the component, as one of a folder in its folder does.
+      'aura/stallPanel/kit/easel.cmp':
+        '<aura:component controller="Ledger" extends="c:easel">\n<aura:attribute name="spare"/>\n</aura:component>',
+      'aura/stallPanel/kit/easel.design':
+        '<design:component label="Spare">\n<design:attribute name="spare"/>\n<sfdc:objects><sfdc:object>Crate__c</sfdc:object></sfdc:objects>\n</design:component>',
+    };
+    const view = show('AuraDefinitionBundle:stallPanel', files);
+    expect(view.attributes).toMatchObject({ controller: 'Tally', extends: null, access: 'global', design: null });
+    // Each entry says in which file it is declared.
+    expect(entries(view, 'auraAttributes')).toMatchObject([
+      { name: 'spare', file: 'aura/stallPanel/kit/easel.cmp' },
+      { name: 'heading', file: 'aura/stallPanel/stallPanel.cmp' },
+    ]);
+    expect(entries(view, 'designAttributes')).toMatchObject([
+      { name: 'spare', file: 'aura/stallPanel/kit/easel.design' },
+    ]);
+
+    const designed = show('AuraDefinitionBundle:stallPanel', {
+      ...files,
+      'aura/stallPanel/stallPanel.design':
+        '<design:component label="Stalls"><sfdc:objects><sfdc:object>Stall__c</sfdc:object></sfdc:objects></design:component>',
+    });
+    expect(designed.attributes['design']).toEqual({
+      element: 'design:component',
+      inTag: { label: 'Stalls' },
+      objects: ['Stall__c'],
+      supportedFormFactors: [],
+    });
+
+    // A component whose folder holds no markup of its name says nothing of a first tag, as one without markup.
+    const others = Object.fromEntries(Object.entries(files).filter(([path]) => !path.endsWith('/stallPanel.cmp')));
+    const without = show('AuraDefinitionBundle:stallPanel', others);
+    expect(without.attributes).toMatchObject({ element: null, controller: null, extends: null, design: null });
+    expect(names(without, 'auraAttributes')).toEqual(['spare']);
+  });
+
+  it('reads the text of an entry of a design file around a comment, and in a section of character data', () => {
+    const view = show('AuraDefinitionBundle:stallPanel', {
+      [META]: meta,
+      'aura/stallPanel/stallPanel.cmp': '<aura:component/>',
+      'aura/stallPanel/stallPanel.design': [
+        '<design:component>',
+        '<sfdc:objects>',
+        '<sfdc:object><!-- the first -->Stall__c</sfdc:object>',
+        '<sfdc:object><![CDATA[Crate__c]]></sfdc:object>',
+        '<sfdc:object> Kind<!-- cut -->__c </sfdc:object>',
+        '<sfdc:object><!-- none --></sfdc:object>',
+        '<sfdc:object><b/>Stall__c</sfdc:object>',
+        '<sfdc:object><!-- open</sfdc:object>',
+        '</sfdc:objects>',
+        '</design:component>',
+      ].join('\n'),
+    });
+    // An entry that holds no text before its first tag, or none at all, is an empty name.
+    expect(view.attributes['design']).toMatchObject({ objects: ['Stall__c', 'Crate__c', 'Kind__c', '', '', ''] });
+    expect(view.notShown).toEqual({
+      reason: 'not-read',
+      message:
+        'aura/stallPanel/stallPanel.design, line 8: a comment is not closed, so what the file holds after it is not shown.',
+    });
+  });
+
   it('shows an event and a component without markup, and says where the markup is not read', () => {
     const event = show('AuraDefinitionBundle:stallSaved', {
       'aura/stallSaved/stallSaved.evt-meta.xml': meta,
@@ -958,6 +1091,60 @@ describe('what a file of any type says in the tags of its elements', () => {
       'vent(password=[REDACTED])',
     ]);
     expect(view.elements.map((element) => element.line)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('keeps what an element holds whose tag says that it has no value', () => {
+    const view = show('CustomTab:Tray', {
+      'tabs/Tray.tab-meta.xml': xml(
+        'CustomTab',
+        '<spout xsi:nil="true">narrow</spout>',
+        '<base xsi:nil="true" shape="flat"><note>steady</note></base>',
+        '<handle xsi:nil="true"/>',
+        '<latch xsi:nil="false">shut</latch>',
+        '<apiToken xsi:nil="true">abc</apiToken>',
+      ).replace('<CustomTab ', '<CustomTab xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '),
+    });
+    expect(said(view.elements)).toEqual([
+      // The tag and what it is around say two things that do not go together. Both are shown, as the file writes them.
+      'spout(xsi:nil=true (text)=narrow)',
+      'base(xsi:nil=true shape=flat note=steady)',
+      // An element that has no value and holds nothing says one thing, and so does one that says it has a value.
+      'handle=null',
+      'latch=shut',
+      'apiToken(xsi:nil=true (text)=[REDACTED])',
+    ]);
+  });
+
+  it('keeps what a tag says under the name of an element that is read in another place', () => {
+    const layout = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        '<platformActionList platformActionListItems="odd" side="left"><actionListContext>Record</actionListContext>' +
+          '<platformActionListItems><actionName>Edit</actionName></platformActionListItems></platformActionList>',
+      ),
+    });
+    // The entries of the list are a section. What the tag says under their name is of the list, and is said with it.
+    expect(layout.attributes['platformActionList']).toEqual({
+      platformActionListItems: ['odd'],
+      side: 'left',
+      actionListContext: 'Record',
+    });
+    expect(names(layout, 'platformActionListItems')).toEqual(['Edit']);
+    expect(layout.elements).toEqual([]);
+
+    const report = show('ReportType:Stalls_With_Crates', {
+      'reportTypes/Stalls_With_Crates.reportType-meta.xml': xml(
+        'ReportType',
+        '<join join="odd" grip="firm"><relationship>Crates__r</relationship>' +
+          '<join><relationship>Lids__r</relationship></join></join>',
+      ),
+    });
+    // A join holds the next one, which is an entry of its own.
+    expect(entries(report, 'joins')).toEqual([
+      { line: 3, name: 'Crates__r', join: 'odd', grip: 'firm' },
+      { line: 3, name: 'Lids__r' },
+    ]);
+    expect(report.elements).toEqual([]);
   });
 
   it('keeps the text of an entry of a list that holds a text in the place of elements', () => {
@@ -1087,6 +1274,87 @@ describe('what a file says in a form that a view does not read', () => {
     ]);
     expect(view.sections[0]?.items[2]?.attributes).toEqual({ objects: [], supportedFormFactors: [] });
     expect(view.elements).toEqual([]);
+  });
+
+  it('shows where a Lightning web component can be used as the file writes it where the list holds more', () => {
+    const view = show('LightningComponentBundle:stallCard', {
+      'lwc/stallCard/stallCard.js-meta.xml': xml(
+        'LightningComponentBundle',
+        entry('targets', of('target', 'lightning__AppPage'), of('note', 'kept')),
+        '<capabilities grip="firm"><capability>lightningCommunity__RelaxedCSP</capability></capabilities>',
+      ),
+    });
+    // A list is read whole or not at all, so nothing of it is said in two places.
+    expect(view.attributes).toMatchObject({ targets: [], capabilities: [] });
+    expect(said(view.elements)).toEqual([
+      'targets(target=lightning__AppPage note=kept)',
+      'capabilities(grip=firm capability=lightningCommunity__RelaxedCSP)',
+    ]);
+
+    const plain = show('LightningComponentBundle:stallCard', {
+      'lwc/stallCard/stallCard.js-meta.xml': xml(
+        'LightningComponentBundle',
+        entry('targets', of('target', 'lightning__AppPage'), of('target', 'lightning__HomePage')),
+        entry('capabilities', of('capability', 'lightningCommunity__RelaxedCSP')),
+      ),
+    });
+    expect(plain.attributes).toMatchObject({
+      targets: ['lightning__AppPage', 'lightning__HomePage'],
+      capabilities: ['lightningCommunity__RelaxedCSP'],
+    });
+    expect(plain.elements).toEqual([]);
+  });
+
+  it('puts an answer together only of facts in the form that is understood', () => {
+    const layout = show('Layout:Stall__c-Stall Layout', {
+      'layouts/Stall__c-Stall Layout.layout-meta.xml': xml(
+        'Layout',
+        entry(
+          'layoutSections',
+          entry(
+            'layoutColumns',
+            entry('layoutItems', '<field kind="odd">Name</field>'),
+            entry('layoutItems', of('customLink', 'Print_Slip'), of('customLink', 'Tidy')),
+            entry('layoutItems', '<field kind="odd">Name</field>', of('customLink', 'Print_Slip')),
+          ),
+        ),
+      ),
+    });
+    // What an item shows is the first fact of a known name that is understood, and the entry has the others as written.
+    expect(entries(layout, 'layoutItems')).toEqual([
+      { line: 3, name: '', column: 1, field: { kind: 'odd', '(text)': 'Name' } },
+      { line: 3, name: '', column: 1, customLink: ['Print_Slip', 'Tidy'] },
+      {
+        line: 3,
+        name: 'Print_Slip',
+        column: 1,
+        shows: 'customLink',
+        field: { kind: 'odd', '(text)': 'Name' },
+      },
+    ]);
+
+    // The body of a template is read as the kind of template and in the encoding that its file says in that form.
+    const body = {
+      'email/Jottings/Howdy.email':
+        '<messaging:emailTemplate recipientType="Contact" relatedToType="Stall__c"></messaging:emailTemplate>',
+    };
+    const odd = show('EmailTemplate:Jottings/Howdy', {
+      'email/Jottings/Howdy.email-meta.xml': xml('EmailTemplate', '<type kind="odd">visualforce</type>'),
+      ...body,
+    });
+    expect(odd.attributes).toMatchObject({ type: null, recipientType: null, relatedToType: null });
+    expect(said(odd.elements)).toEqual(['type(kind=odd (text)=visualforce)']);
+    const known = show('EmailTemplate:Jottings/Howdy', {
+      'email/Jottings/Howdy.email-meta.xml': xml(
+        'EmailTemplate',
+        of('type', 'visualforce'),
+        '<encodingKey kind="odd">UTF-16</encodingKey>',
+      ),
+      ...body,
+    });
+    // An encoding that is not understood is none, and the body is read as most are written.
+    expect(known.attributes).toMatchObject({ type: 'visualforce', encodingKey: null, recipientType: 'Contact' });
+    expect(said(known.elements)).toEqual(['encodingKey(kind=odd (text)=UTF-16)']);
   });
 
   it('gives what can stand more than once as a list, also where it stands once in an entry that has none', () => {
@@ -1305,6 +1573,29 @@ describe('what a file says in a form that a view does not read', () => {
     ]);
     expect(view.notShown).toBeNull();
 
+    // A name that its tag says more of is not understood as one, so the entry has none, and the file's form is kept.
+    const odd = {
+      [file]: xml('CustomLabels', entry('labels', '<fullName kind="odd">Sorry</fullName>', of('value', 'Closed'))),
+    };
+    const one = held('CustomLabel:Sorry', file);
+    const list = showComponent(whole, snapshot(odd, [whole, one]), null);
+    expect(list.sections[0]?.items).toEqual([
+      {
+        key: null,
+        name: '',
+        line: 3,
+        attributes: expect.objectContaining({
+          value: 'Closed',
+          fullName: { kind: 'odd', '(text)': 'Sorry' },
+        }) as unknown,
+      },
+    ]);
+    // The label alone is found as the analysis reads its name, and says what the file writes of the name too.
+    const alone = showComponent(one, snapshot(odd, [whole, one]), null);
+    expect(alone.attributes).toMatchObject({ value: 'Closed' });
+    expect(said(alone.elements)).toEqual(['fullName(kind=odd (text)=Sorry)']);
+    expect(alone.notShown).toBeNull();
+
     // A field that names a value set by such a name has its values in no set of the snapshot.
     const field = show('CustomField:Stall__c.Kind__c', {
       'objects/Stall__c/fields/Kind__c.field-meta.xml': xml(
@@ -1507,6 +1798,24 @@ describe('the names of markup, which are compared without case', () => {
     const [method] = panel.sections.find((one) => one.name === 'auraMethods')?.items ?? [];
     expect(method?.attributes['parameters']).toEqual([{ name: 'force' }]);
     expect(names(panel, 'components')).toEqual(['c:stallRow']);
+
+    // Only an attribute in a method is its parameter. Another tag that declares something there declares it.
+    const declaring = show('AuraDefinitionBundle:stallPanel', {
+      'aura/stallPanel/stallPanel.cmp-meta.xml': xml('AuraDefinitionBundle'),
+      'aura/stallPanel/stallPanel.cmp': [
+        '<aura:component>',
+        '<aura:method name="reload">',
+        '<aura:attribute name="force"/>',
+        '<aura:handler name="init" value="{!this}"/>',
+        '<aura:registerEvent name="saved" type="c:stallSaved"/>',
+        '</aura:method>',
+        '</aura:component>',
+      ].join('\n'),
+    });
+    expect(names(declaring, 'auraAttributes')).toEqual([]);
+    expect(entries(declaring, 'auraMethods')).toMatchObject([{ name: 'reload', parameters: [{ name: 'force' }] }]);
+    expect(entries(declaring, 'handlers')).toMatchObject([{ name: 'init', fileLine: 4 }]);
+    expect(entries(declaring, 'registeredEvents')).toMatchObject([{ name: 'saved', fileLine: 5 }]);
   });
 
   it('show the tokens of a bundle of tokens, what it imports, and what a design file says beside its attributes', () => {

@@ -21,7 +21,11 @@ Every view now reads a fact whole or not at all. An attribute that a file says i
 the same name. Before, the part that was understood was shown and the rest was dropped. A number is a number only where
 the file writes it plainly. Where a file writes an element under a name that an answer uses for something of its own,
 such as the column of an item of a layout, the answer keeps its own value and has what the file writes under
-`(written)`.
+`(written)`. What an answer puts together of several facts is put together only of facts in the form that is understood:
+a way out of an element of a flow whose target the file writes in another form is no longer shown as the end of the
+flow. It has `to` null and `targetReference` as the file writes it, the text shows it as `-> ?`, and the order of the
+elements does not follow it. An element that says it has no value (`xsi:nil`) and holds a text all the same keeps the
+text.
 
 A file of metadata that holds only `(hidden)` is said to be hidden (`code-hidden`), for every type. Before, it was a
 file that cannot be read. The views of very long files no longer fail or take a time that grows with the square of

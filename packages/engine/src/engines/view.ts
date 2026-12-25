@@ -203,15 +203,34 @@ const TEXT = '(text)';
 const ofSchema = ({ namespace, local }: XmlAttribute, name: string): boolean =>
   namespace === XSI_NAMESPACE && local === name;
 
+/** Whether an element holds a text or elements. */
+const holdsSomething = (element: XmlElement): boolean =>
+  element.children.length > 0 || (element.text?.value ?? '').trim() !== '';
+
 /**
  * The attributes of a tag that say something of its element: not a namespace, and not `xsi:nil`, which says that the
- * element has no value and makes that value `null`.
+ * element has no value and makes that value `null`. An element that says so and holds a text or elements all the same
+ * says two things that do not go together, and then `xsi:nil` is one more thing its tag says, so that neither is lost.
  */
 const saidInTag = (element: XmlElement): readonly XmlAttribute[] =>
-  element.attributes.filter((attribute) => attribute.namespace !== XMLNS_NAMESPACE && !ofSchema(attribute, 'nil'));
+  element.attributes.filter(
+    (attribute) =>
+      attribute.namespace !== XMLNS_NAMESPACE &&
+      (!ofSchema(attribute, 'nil') || (isNil(element) && holdsSomething(element))),
+  );
 
 /** Whether an element says a text and nothing else: it holds no element, and its tag says nothing. */
 const plain = (element: XmlElement): boolean => element.children.length === 0 && saidInTag(element).length === 0;
+
+/**
+ * The text of the one element of a name in an element, where that element says a text and nothing else. It is how a view
+ * understands a text, so what an answer puts together of several facts reads each of them this way, and follows a name
+ * only where the entry of that name shows it.
+ */
+export function saidAsText(element: XmlElement, name: string): string | null {
+  const [one, second] = childrenOf(element, name);
+  return one === undefined || second !== undefined || !plain(one) ? null : textOf(one);
+}
 
 /**
  * An element of a file with everything in it but what was `taken`: `null` for a group of which nothing is left. A text
@@ -233,17 +252,17 @@ function elementOf(document: XmlDocument, element: XmlElement, taken: Taken, sec
 }
 
 /**
- * What an element holds, without what was `taken`: the attributes of its tag, then its elements, or its text, under the
- * name `(text)`, where it has no elements. `secret` says that the element is a secret by its name, or the value of
- * something whose name says so, and `secrets` names what in it is.
+ * What an element says, without what was `taken`, in two parts: what its tag says by its attributes (`inTag`), and what
+ * it holds (`held`), its elements, or its text, under the name `(text)`, where it has no elements. `secret` says that
+ * the element is a secret by its name, or the value of something whose name says so, and `secrets` names what in it is.
  */
-function elementsOf(
+function partsOf(
   document: XmlDocument,
   element: XmlElement,
   taken: Taken,
   secret: boolean,
   secrets = secretsIn(element),
-): ShownElement[] {
+): { readonly inTag: ShownElement[]; readonly held: ShownElement[] } {
   const masked = (name: string): boolean => namesSecret(name) || ((secret || secrets.has(name)) && !NAMES.has(name));
   const inTag = saidInTag(element)
     .filter((attribute) => !taken.has(attribute))
@@ -257,16 +276,26 @@ function elementsOf(
     // The entry of an element whose tag has no attributes says its text as its value, and does not ask here. So this is
     // the text of an element whose tag has attributes, and of one that a view reads as a group or as an entry of a list
     // and that holds a text in the place of elements: its text is not lost.
-    if (text.trim() === '' || isNil(element)) return inTag;
+    if (text.trim() === '') return { inTag, held: [] };
     const { line } = document.place(element.start);
-    return [...inTag, { name: TEXT, line, value: shownText(text, masked(element.local)), elements: [] }];
+    return { inTag, held: [{ name: TEXT, line, value: shownText(text, masked(element.local)), elements: [] }] };
   }
-  return [
-    ...inTag,
-    ...element.children
-      .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
-      .filter((child) => child !== null),
-  ];
+  const held = element.children
+    .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
+    .filter((child) => child !== null);
+  return { inTag, held };
+}
+
+/** What an element says, without what was `taken`: what its tag says, then what it holds. */
+function elementsOf(
+  document: XmlDocument,
+  element: XmlElement,
+  taken: Taken,
+  secret: boolean,
+  secrets = secretsIn(element),
+): ShownElement[] {
+  const { inTag, held } = partsOf(document, element, taken, secret, secrets);
+  return [...inTag, ...held];
 }
 
 /** The text of an element as a value: `true` or `false` where its name is that of a flag, and the text otherwise. */
@@ -387,15 +416,26 @@ export class Facts {
    * or stands twice, nothing of it is taken and the result is `null`, so that `rest` has all of it as the file writes
    * it.
    */
-  whole<T>(name: string, read: (held: Facts) => T): T | null {
+  whole<T>(name: string, read: (held: Facts) => T | null): T | null {
     const one = this.once(name);
-    if (one === null) return null;
+    return one === null ? null : this.wholeOf(one, this.secret || this.secrets.has(one.local), read);
+  }
+
+  /**
+   * Reads this element as a whole, or not at all, as `whole` reads an element in it. `read` gives `null` where it does
+   * not understand the element, and then nothing of it is taken either.
+   */
+  wholly<T>(read: (held: Facts) => T | null): T | null {
+    return this.wholeOf(this.element, this.secret, read);
+  }
+
+  private wholeOf<T>(one: XmlElement, secret: boolean, read: (held: Facts) => T | null): T | null {
     const { taken } = this;
     const tried = new Set<Part>();
     const both: Taking = { has: (part) => tried.has(part) || taken.has(part), add: (part) => tried.add(part) };
-    const held = new Facts(this.document, one, '', both, this.secret || this.secrets.has(one.local));
+    const held = new Facts(this.document, one, '', both, secret);
     const result = read(held);
-    if (held.rest().length > 0) return null;
+    if (result === null || held.rest().length > 0) return null;
     // Nothing looks into an element that is taken, so what `read` took of it is not kept.
     taken.add(one);
     return result;
@@ -410,8 +450,19 @@ export class Facts {
     return this.read(name, (value) => shownText(value, this.masks(name)));
   }
 
-  /** The text of the one element of a name, which stays with what the element says beside what was read of it. */
+  /**
+   * The text of the one element of a name as `text` understands it, without its mask. The element is not taken: it
+   * stays with what the element says beside what was read of it.
+   */
   peek(name: string): string | null {
+    return saidAsText(this.element, name);
+  }
+
+  /**
+   * The text of the one element of a name whatever its tag says, as the analysis reads the name of a component. It is
+   * for finding the component an entry is, and the element is not taken.
+   */
+  raw(name: string): string | null {
     return textOf(this.once(name));
   }
 
@@ -461,14 +512,16 @@ export class Facts {
    * `lists` in any case. The elements `without` names stay with what the element says.
    */
   others(lists = NONE, without = NONE): Record<string, JsonValue> {
-    const others = valuesOf(
-      this.rest().filter((one) => !without.has(one.name)),
-      lists,
-    );
-    const left = this.element.children.filter((one) => without.has(one.local));
-    for (const child of this.element.children) if (!left.includes(child)) this.taken.add(child);
+    const { inTag, held } = partsOf(this.document, this.element, this.taken, this.secret, this.secrets);
+    // `without` names elements. What the tag says is of the entry, also under the name of one of them.
+    const others = valuesOf([...inTag, ...held.filter((one) => !without.has(one.name))], lists);
+    let left = 0;
+    for (const child of this.element.children) {
+      if (without.has(child.local)) left += 1;
+      else this.taken.add(child);
+    }
     for (const attribute of saidInTag(this.element)) this.taken.add(attribute);
-    if (left.length === 0) this.take();
+    if (left === 0) this.take();
     return others;
   }
 
@@ -512,10 +565,14 @@ export class Facts {
     return shownText(one.value.value, this.masks(name));
   }
 
-  /** The name of the component, which the answer has already: the element that says it is taken without a word. */
+  /**
+   * The name of the component, which the answer has already: the element that says it is taken without a word, where it
+   * says the name and nothing else.
+   */
   named(name: string | null): void {
     const one = this.once('fullName');
-    if (one !== null && name !== null && namesIn(name).includes(textOf(one) ?? '')) this.taken.add(one);
+    if (one === null || name === null || !plain(one)) return;
+    if (namesIn(name).includes(textOf(one) ?? '')) this.taken.add(one);
   }
 
   /** What the element says beside what was read of it. */

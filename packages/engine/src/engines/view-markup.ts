@@ -218,10 +218,12 @@ function declarations(
   [tag, named, known]: Declaring,
   also: (file: Markup, at: number) => ShownAttributes = () => ({}),
 ): ShownItem[] {
+  // A parameter of a method of an Aura component is written as an attribute in its tag, and is one of the method.
+  const ofMethod = (file: Markup, element: MarkupElement): boolean =>
+    same(tag, AURA_ATTRIBUTE[0]) && same(file.tags[element.parent]?.name ?? '', AURA_METHOD[0]);
   return markup.flatMap((file) =>
     file.tags.flatMap((element, at): ShownItem[] => {
-      // A parameter of a method of an Aura component is written as an attribute, and is one of the method.
-      if (!same(element.name, tag) || same(file.tags[element.parent]?.name ?? '', 'aura:method')) return [];
+      if (!same(element.name, tag) || ofMethod(file, element)) return [];
       const by = named.find((one) => saidIn(element, one) !== null);
       const name = by === undefined ? '' : (saidIn(element, by) ?? '');
       const own = { file: file.read.path, fileLine: lineOf(file.read, element.start), ...also(file, at) };
@@ -288,9 +290,13 @@ function saidByFirstTag(
   };
 }
 
+const COMMENT = ['<!--', '-->'] as const;
+const CDATA = ['<![CDATA[', ']]>'] as const;
+
 /**
- * The text a tag holds right behind its start tag, without the white space around it: `Invoice__c` of
- * `<sfdc:object>Invoice__c</sfdc:object>`. It is empty for a tag that closes itself and for one that holds a tag first.
+ * The text a tag holds behind its start tag, up to the next tag, without the white space around it: `Invoice__c` of
+ * `<sfdc:object>Invoice__c</sfdc:object>`. A comment in it is no part of it, and what a section of `CDATA` holds is.
+ * It is empty for a tag that closes itself and for one that holds a tag first.
  */
 function textBehind({ read, texts }: Markup, tag: MarkupElement): string {
   const source = read.document.text;
@@ -298,7 +304,22 @@ function textBehind({ read, texts }: Markup, tag: MarkupElement): string {
   const from = last === undefined ? tag.start + tag.name.length : last.valueStart + (last.value ?? last.name).length;
   // Behind the last attribute of a tag stands nothing but a quote, white space and a slash before the end of the tag.
   const end = source.indexOf('>', from);
-  return end === -1 || source[end - 1] === '/' ? '' : (texts.get(end + 1) ?? '').trim();
+  if (end === -1 || source[end - 1] === '/') return '';
+  let text = '';
+  for (let at = end + 1; ;) {
+    const run = texts.get(at);
+    const [open, close] = source.startsWith(COMMENT[0], at) ? COMMENT : CDATA;
+    if (run !== undefined) {
+      text += run;
+      at += run.length;
+    } else if (source.startsWith(open, at)) {
+      const closed = source.indexOf(close, at + open.length);
+      if (closed === -1) break;
+      if (open === CDATA[0]) text += source.slice(at + open.length, closed);
+      at = closed + close.length;
+    } else break;
+  }
+  return text.trim();
 }
 
 /**
@@ -306,16 +327,13 @@ function textBehind({ read, texts }: Markup, tag: MarkupElement): string {
  * gives it, the objects whose pages the component can be put on, and the form factors it supports. `null` for a
  * component of which no design file is read.
  */
-function designOf(design: readonly Markup[]): JsonValue {
-  const [first] = design;
-  if (first === undefined) return null;
-  const tagsOfName = (file: Markup, name: string): MarkupElement[] => file.tags.filter((tag) => same(tag.name, name));
+function designOf(design: Markup | undefined): JsonValue {
+  if (design === undefined) return null;
+  const tagsOfName = (name: string): MarkupElement[] => design.tags.filter((tag) => same(tag.name, name));
   return {
-    ...saidByFirstTag(first.tags[0], [], new Set()),
-    objects: design.flatMap((file) => tagsOfName(file, 'sfdc:object').map((tag) => textBehind(file, tag))),
-    supportedFormFactors: design.flatMap((file) =>
-      tagsOfName(file, 'design:supportedFormFactor').map((tag) => saidIn(tag, 'type') ?? ''),
-    ),
+    ...saidByFirstTag(design.tags[0], [], new Set()),
+    objects: tagsOfName('sfdc:object').map((tag) => textBehind(design, tag)),
+    supportedFormFactors: tagsOfName('design:supportedFormFactor').map((tag) => saidIn(tag, 'type') ?? ''),
   };
 }
 
@@ -348,6 +366,9 @@ const componentOutside =
     const namespace = namespaceOf(tag);
     return namespace !== null && namespace !== own;
   };
+
+/** The ending of the file of metadata of a component, behind the name of the file it describes. */
+const METADATA_ENDING = '-meta.xml';
 
 const LISTS_OF_PAGE: ReadonlySet<string> = new Set(['extensions']);
 const LISTS_OF_AURA: ReadonlySet<string> = new Set(['implements']);
@@ -486,14 +507,22 @@ export function viewOfMarkup(
   const read = files.filter((file) => !ofTests(file));
   const markupOf = (...endings: readonly string[]): Markup[] =>
     textsOf(read, endings, snapshot, problems).map((one) => tagsOf(one, problems));
+  // The markup of the component itself is the file beside its file of metadata: `tally.cmp` of `tally.cmp-meta.xml`.
+  // Another file of markup in its folder declares what it declares, and says nothing of what the component is.
+  const own = path?.endsWith(METADATA_ENDING) === true ? path.slice(0, -METADATA_ENDING.length) : path;
+  const firstTagOf = (markup: readonly Markup[]): MarkupElement | undefined =>
+    markup.find((file) => file.read.path === own)?.tags[0];
+  // Its design is the file of its name with that ending.
+  const ownDesign = `${(own ?? '').replace(/\.[^./]*$/, '')}.design`;
   let attributes: ShownAttributes;
   let sections: ShownSection[];
 
   if (type === 'LightningComponentBundle') {
     attributes = {
       ...metadata,
-      targets: said.group('targets')?.texts('target') ?? [],
-      capabilities: said.group('capabilities')?.texts('capability') ?? [],
+      // A list is read where its element holds nothing else. Otherwise the answer has what the file writes there.
+      targets: said.whole('targets', (list) => list.texts('target')) ?? [],
+      capabilities: said.whole('capabilities', (list) => list.texts('capability')) ?? [],
     };
     sections = [
       ...configurationOf(said),
@@ -509,8 +538,8 @@ export function viewOfMarkup(
     const design = markupOf('.design');
     attributes = {
       ...metadata,
-      ...saidByFirstTag(markup[0]?.tags[0], ['controller', 'extends', 'implements', 'access'], LISTS_OF_AURA),
-      design: designOf(design),
+      ...saidByFirstTag(firstTagOf(markup), ['controller', 'extends', 'implements', 'access'], LISTS_OF_AURA),
+      design: designOf(design.find((file) => file.read.path === ownDesign)),
     };
     sections = [
       { name: 'auraAttributes', items: declarations(markup, AURA_ATTRIBUTE) },
@@ -527,7 +556,7 @@ export function viewOfMarkup(
     const ofPage = type === 'ApexPage';
     const markup = markupOf(ofPage ? '.page' : '.component');
     const known = ofPage ? ['standardController', 'controller', 'extensions'] : ['controller', 'extensions', 'access'];
-    attributes = { ...metadata, ...saidByFirstTag(markup[0]?.tags[0], known, LISTS_OF_PAGE) };
+    attributes = { ...metadata, ...saidByFirstTag(firstTagOf(markup), known, LISTS_OF_PAGE) };
     sections = [
       ...(ofPage ? [] : [{ name: 'apexAttributes', items: declarations(markup, APEX_ATTRIBUTE) }]),
       // A component of the org or of a package, or one of Salesforce in another namespace, such as `chatter:feed`.

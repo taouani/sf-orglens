@@ -7,6 +7,7 @@
  * sections, and the names that are lists in what the two hold. Whatever else a file says follows by the names of its
  * elements, so a table that names too little hides nothing.
  */
+import type { JsonValue } from '../core/errors.ts';
 import { keyOrNull, type ComponentKey } from '../core/keys.ts';
 import { objectOfLayout } from '../extraction/layouts.ts';
 import { saidByTemplateBody } from './view-markup.ts';
@@ -344,24 +345,28 @@ export const HELD_BY_ITEM: readonly (readonly [shows: string, named: string])[] 
 
 /**
  * The items of the columns of something laid out in columns, in the order of the file, each with the number of its
- * column, and how many items each column holds. A column that says more than its items is not taken, so that what
- * holds it says the rest.
+ * column, and how many items each column holds. `beside` is what the columns say beside their items, under the name of
+ * their element: where one says something, such as that it is reserved, a list with an entry for every column, so that
+ * the place in the list says which column it is.
  */
 function itemsInColumns(
   holder: Facts,
   columns: string,
   items: string,
+  lists: ReadonlySet<string>,
   entry: (item: Facts, column: number) => ShownItem,
-): { readonly counts: number[]; readonly shown: ShownItem[] } {
+): { readonly counts: number[]; readonly shown: ShownItem[]; readonly beside: Record<string, JsonValue> } {
   const counts: number[] = [];
   const shown: ShownItem[] = [];
+  const more: Record<string, JsonValue>[] = [];
   holder.each(columns).forEach((column, at) => {
     const held = column.each(items);
     counts.push(held.length);
     for (const item of held) shown.push(entry(item, at + 1));
-    if (column.rest().length === 0) column.take();
+    more.push(column.others(lists));
   });
-  return { counts, shown };
+  const beside = more.some((one) => Object.keys(one).length > 0) ? { [columns]: more } : {};
+  return { counts, shown, beside };
 }
 
 /**
@@ -373,7 +378,7 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
   const all: ShownItem[] = [];
   for (const section of facts.each('layoutSections')) {
     const label = section.text('label');
-    const { counts, shown } = itemsInColumns(section, 'layoutColumns', 'layoutItems', (item, column) => {
+    const inColumns = itemsInColumns(section, 'layoutColumns', 'layoutItems', LAYOUT_LISTS, (item, column) => {
       const text = SHOWN_BY_ITEM.find((name) => item.peek(name) !== null);
       const [held, named] = HELD_BY_ITEM.find(([name]) => item.group(name) !== null) ?? [];
       return {
@@ -387,7 +392,7 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
         ),
       };
     });
-    for (const item of shown) all.push(item);
+    for (const item of inColumns.shown) all.push(item);
     sections.push({
       key: null,
       name: label ?? '',
@@ -398,7 +403,8 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
           customLabel: section.flag('customLabel'),
           detailHeading: section.flag('detailHeading'),
           editHeading: section.flag('editHeading'),
-          itemsInColumns: counts,
+          itemsInColumns: inColumns.counts,
+          ...inColumns.beside,
         },
         { lists: LAYOUT_LISTS, own: OWN_NAMES.LayoutSection },
       ),
@@ -413,10 +419,10 @@ function sectionsOfLayout(facts: Facts): ShownSection[] {
 /** The layout of a quick action: its style, how many items each column holds, and the items. */
 function layoutOfAction(facts: Facts): { readonly attributes: ShownAttributes; readonly sections: ShownSection[] } {
   const layout = facts.group('quickActionLayout');
-  const { counts, shown } =
+  const { counts, shown, beside } =
     layout === null
-      ? { counts: [], shown: [] }
-      : itemsInColumns(layout, 'quickActionLayoutColumns', 'quickActionLayoutItems', (item, column) => ({
+      ? { counts: [], shown: [], beside: {} }
+      : itemsInColumns(layout, 'quickActionLayoutColumns', 'quickActionLayoutItems', OF_A_QUICK_ACTION, (item, column) => ({
           key: null,
           name: item.text('field') ?? '',
           line: item.line,
@@ -431,7 +437,7 @@ function layoutOfAction(facts: Facts): { readonly attributes: ShownAttributes; r
         layout === null
           ? null
           : layout.withRest(
-              { layoutSectionStyle: layout.text('layoutSectionStyle'), itemsInColumns: counts },
+              { layoutSectionStyle: layout.text('layoutSectionStyle'), itemsInColumns: counts, ...beside },
               { lists: OF_A_QUICK_ACTION, own: OWN_NAMES.QuickActionLayout },
             ),
     },

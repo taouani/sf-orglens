@@ -487,6 +487,23 @@ describe('the text of a component', () => {
     expect(showLines(report({ sections: [{ name: 'shelves', items }] }))).toHaveLength(items.length + 8);
   });
 
+  it('lays out in a time that grows with its length a section of which very many entries are left out', () => {
+    // Salesforce writes an override for each action of an object. One of the type Default is counted, and not listed.
+    const many = 400_000;
+    const items = Array.from({ length: many }, (_, at): ShownItem => ({
+      key: null,
+      name: `Act${String(at)}`,
+      line: 3,
+      attributes: { type: 'Default' },
+    }));
+    const started = performance.now();
+    expect(showLines(report({ sections: [{ name: 'actionOverrides', items }] })).slice(3, -3)).toEqual([
+      `${String(many)} action overrides, ${String(many)} of type Default, which override nothing.`,
+    ]);
+    // A fraction of a second, and half a minute where the time grows with the square of the length.
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
   it('says that a file says nothing, and that the body of a trigger can declare variables', () => {
     expect(showLines(report({}))).toContain('Its file of metadata says nothing.');
     const empty = [

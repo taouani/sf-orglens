@@ -297,6 +297,17 @@ describe('the tables of flows and workflow rules', () => {
     expect(next(way('outcome', 'Crate', 'Is\n  Open'), way('otherwise', null))).toBe(
       'Is Open -> Crate\notherwise (ends)',
     );
+    // A way whose target the file names in a form that is not understood does not end: it says what the file writes.
+    const odd = { ...way('next', null), targetReference: { kind: 'odd', '(text)': 'Crate' } };
+    expect(next(odd)).toBe('-> ? (targetReference [kind odd, (text) Crate])');
+    expect(next({ ...way('otherwise', null, 'Else'), targetReference: ['Crate', 'Shelf'] })).toBe(
+      'otherwise (Else) -> ? (targetReference Crate, Shelf)',
+    );
+    // The answer about the element alone says the target once, and the rest of the way behind it.
+    expect(waysText([{ ...odd, isGoTo: true }], true)).toBe(
+      '-> ? (targetReference [kind odd, (text) Crate]) (isGoTo yes)',
+    );
+    expect(waysText([odd], true)).toBe('-> ? (targetReference [kind odd, (text) Crate])');
   });
 
   it('say on the line of an outcome or an event when it is taken', () => {

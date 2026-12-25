@@ -203,6 +203,30 @@ metadata it read, byte for byte, and the readers of the analysis are there.
     - **A label that the file of the custom labels holds twice is not noticed**: the reading of a source makes one
       component of the two entries, and no issue says so (issue 334). The answer about the file lists both, and the one
       about the label shows the first. It is not corrected here, since it is in what every command reads.
+    - **What a view puts together of several facts is put together only of facts it understands.** A second review of
+      the views found the rule of reading a fact whole broken where an answer joins facts. A rule that says when a
+      value of a picklist can be chosen, and that names its value in a form that is not understood, still gave the
+      values it could read. A way out of an element of a flow whose target the file writes twice was shown as the end
+      of the flow. Such a rule is now read whole or left to what the file says (`wholly` of `Facts`). Such a way leads
+      nowhere and keeps `targetReference` as the file writes it, which the text shows as `-> ?`, and the order of the
+      elements follows a target, a start and a group only in the form that is understood. A list of a Lightning web
+      component is read where its element holds nothing but its entries.
+    - **What the tag of an entry says is of the entry**, also under the name of an element that is read in another
+      place or left to another answer, and a name whose tag says more is not taken for the name of the entry. An
+      element that says it has no value (`xsi:nil`) and holds a text all the same keeps the text, with what its tag
+      says. A column of a layout that says more than its items says it at the place of the column (`layoutColumns`).
+    - **`(written)` stands only where a view makes the name.** A resource of a flow has no way out and is reached by
+      none, and a value of a value set that is shown alone depends on no field: what a file writes under such a name
+      there is a fact of the file as any other.
+    - **What a component of markup is stands in the file of its own name.** Before, the first tag of the first file of
+      markup in its folder was taken, and so that of another file that sorts before it. Every file of markup still
+      declares what it declares, and its entries say their file. The text of an entry of a design file is read around
+      a comment and in a section of character data, and only an attribute that stands directly in a method is a
+      parameter of it.
+    - **Two more places took a time that grew with the square of a length.** What an element leaves to the answer
+      about it alone was looked for in a list, and so was each entry that the text of a section counts and does not
+      list. An element of a flow that writes its place on the canvas 400,000 times took 33 seconds and takes 0.9, and
+      the text of 400,000 overrides of actions that override nothing took 31 seconds and takes 0.1. Tests hold both.
 
     The names of every table are held by a file that is read like code, and a test looks for each of them in the
     document of the command. On the eight public codebases every component of these types was shown, 747 of them, with

@@ -2582,24 +2582,31 @@ An answer has the same three parts for every type:
 An entry of a section has a `key`, where it is a component that can be shown alone, a `name`, a `line`, the one its
 element starts in where it stands in the file of metadata of the component, and `attributes` of its own. Every attribute
 that this page names for a section is there for each of its entries, `null` or an empty list where the file does not say
-it. What else the file says of the entry follows, by the names of its elements: a text, an object for an element that
-holds elements or whose tag says something, and a list for what the file has more than once. Only the parts of an object
-are shorter, as said below. Three things hold for every other entry:
+it. Only an entry that a tag of markup declares, such as an attribute of an Aura component, has just what its tag
+writes. What else the file says of the entry follows, by the names of its elements: a text, an object for an element
+that holds elements or whose tag says something, and a list for what the file has more than once. What the tag of the
+entry itself says by an attribute follows in the same way, under the name of the attribute. The parts of an object are
+shorter, as said below. Three things hold for every other entry, and for a part that is shown alone with the attributes
+of its entry, which is a rule or an action of the workflow rules of an object and an element or a resource of a flow:
 
 - An attribute that the file says in a form that is not understood is not `null`. It has what the file writes, in the
   form just said, since an entry has no list of elements to keep that in. So an attribute that is a text in most files
-  can be an object or a list in a file of another form.
+  can be an object or a list in a file of another form. What the answer puts together of several facts, such as what an
+  item of a layout shows or where a way out of an element of a flow leads, is put together only of facts in the form
+  that is understood.
 - A number is a number only where the file writes it plainly: digits, at most nine, without a sign and without a zero
   before them. Any other text, such as `07` or `1e3`, is not understood as one: it stays the text of the file in an
   entry, and is `null` as an attribute of the component. The numbers a file writes are `length`, `precision`, `scale`
   and `startingNumber` of a field, `scale` and `triggerOrder` in a flow, `sortOrder` of an action of the action bar of a
   layout and `sequenceNumber` of a parameter of a credential. Every other number is what the answer counts itself:
-  `line`, `lastLine`, `fileLine`, `column`, `itemsInColumns`, `numberOfColumns`, `contentLength` and `times`.
+  `line`, `lastLine`, `fileLine`, `blocks` and the numbers of `holds` in a class, `column`, `itemsInColumns`,
+  `numberOfColumns`, `contentLength` and `times`.
 - Some attributes say what no element of their name says, such as `column` of an item of a layout, which the answer
   counts. Where a file writes an element of such a name in an entry, or markup an attribute of such a name in a tag, the
   attribute stays what the answer says of it, and the entry has one more attribute, `(written)`: an object with what the
-  file writes, under the names of the file. The Metadata API has no element of such a name, so only a file of another
-  form has one.
+  file writes, under the names of the file. A way out of an element of a flow and the layout of a quick action, which
+  are objects that the answer puts together, have it in the same way. The Metadata API has no element of such a name, so
+  only a file of another form has one.
 
 **An Apex class or a trigger, and a member of one.** The attributes of a class are `kind` (`class`, `interface` or
 `enum`), `access` (`private`, `protected`, `public` or `global`, and `null` where it says none), `modifiers`, `sharing`
@@ -2726,7 +2733,8 @@ Who is given access to it is shown by: orglens access Flow:Invoice_Purge_Void --
 
 The attributes of a flow are `label`, `description`, `processType`, `status`, `apiVersion`, `runInMode`, `triggerType`,
 `object` and `recordTriggerType` of its start, `triggerOrder`, and `startElementReference`, which a flow of an older
-form has in the place of a start. The sections are:
+form has in the place of a start. The three of the start are `null` where the start says them in a form that is not
+understood, and its entry then has what the file writes. The sections are:
 
 | Section          | Holds                                                                                                | Attributes of each entry, beside `kind` and `description`                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -2750,14 +2758,19 @@ form has in the place of a start. The sections are:
   `update` or `wait`, and of a resource `variable`, `formula`, `constant`, `choice`, `choice-set`, `text-template`,
   `stage`, `collection-filter`, `data-lookup` or `exit-rule`. Of a kind OrgLens does not know it is `unknown`, and
   `element` is the name of the element in the file. Such an element is one of `flowElements` where the flow goes through
-  it, and one of `otherResources` otherwise.
+  it, and one of `otherResources` otherwise. A resource has no `next` and no `reached`: what a file of another form
+  writes under such a name in one is a fact of the file as any other, and only `kind`, and `element` of a kind that is
+  not known, are kept apart from what the file writes.
 - `next` lists the ways out of an element, each with `way`, `name`, `label` and `to`, the name of the element it leads
   to, or `null` where the flow ends that way. `way` is `next`, `outcome` of a decision, `path` of a start, an action or
   an experiment, `event` of a wait, `otherwise` for what no outcome or event takes, `each` and `after-last` of a loop,
-  `timeout`, or `fault`. A way has `isGoTo` where the file says that it goes back or across. The ways that are taken
-  where no other fits come behind the others, and `fault` is last. The list is empty where the file names no way and
-  none is known to be missing: for a group, whose elements are the steps, for an experiment without paths, and for an
-  element of an unknown kind that names none.
+  `timeout`, or `fault`. A way has `isGoTo` where the file says that it goes back or across. `to` is `null` too where
+  the file names the element in a form that is not understood, such as twice: the way then has `targetReference`, with
+  what the file writes, and the text shows it as `-> ? (targetReference ...)` and not as the end of the flow. Neither
+  the order of the elements nor `reached` follows such a way, and the same holds for the element an older flow starts at
+  and for the group of a step. The ways that are taken where no other fits come behind the others, and `fault` is last.
+  The list is empty where the file names no way and none is known to be missing: for a group, whose elements are the
+  steps, for an experiment without paths, and for an element of an unknown kind that names none.
 - The elements are in the order they run: each after those that lead to it, as far as the flow does not go back, and of
   two ways out of an element, what only the first one leads to stands first. Those that no way from the start leads to
   come last, in an order of the same kind, and have `reached` false. The text counts them and names the first ten.
@@ -2907,12 +2920,17 @@ sections are:
 - `shows` of an item is `field`, `customLink`, `page`, `component`, `canvas`, `scontrol`, `analyticsCloudComponent` or
   `reportChartComponent`, and the item has the name of that. What the file says of a chart of a report or of a component
   of CRM Analytics beside its name is an attribute of the name of `shows`, such as `reportChartComponent` with
-  `cacheData`. `shows` is `null`, with an empty name, for an item that shows none of them, such as an empty space.
+  `cacheData`. `shows` is `null`, with an empty name, for an item that shows none of them, such as an empty space, and
+  for one that names what it shows only in a form that is not understood.
 - The text names an item `(empty space)` where it shows nothing and its file says that it is one (`emptySpace`). Where
   the two do not agree, for an item that shows something and is called an empty space and for one that shows nothing and
   is called none, the last column says what the file says.
 - Two sections can have one label, and a section can have none. The items are in the order of the sections, and
   `itemsInColumns` says how many of them each section holds, column by column.
+- A column that says more than its items, such as that it is reserved, is said with its section under the name of its
+  element, `layoutColumns`: a list with an entry for each column of the section, in their order, which is empty for a
+  column that says nothing more. A section none of whose columns says more has no such attribute. The layout of a quick
+  action has `quickActionLayoutColumns` in the same way.
 - What else a layout says, such as its feed, its summary and the components of a console, is among the `elements`.
 
 **The other types with a view of their own.**
@@ -3016,7 +3034,18 @@ What refers to it is shown by: orglens impact LightningComponentBundle:invoiceSu
   `c:stallRow` and `C:StallRow`, is one entry of `components`, under the name of the first.
 - `inTag` is what the first tag says beside the attributes named before it. `design` of an Aura component has the
   `element` and the `inTag` of the first tag of its design file, the `objects` the file names with `sfdc:object` and the
-  `supportedFormFactors`, by their `type`.
+  `supportedFormFactors`, by their `type`. An object is the text behind its tag, without a comment in it and with what a
+  section of character data (`CDATA`) holds, and an entry that names nothing, a tag that holds no text there or a form
+  factor without a `type`, is an empty text.
+- What a component is, which its first tag says, is read in the file of markup of its own name, the one its file of
+  metadata is named after, and its design in the design file of that name. Another file of markup in the folder of an
+  Aura component adds what it declares to the sections, each entry with its `file`, and nothing else. A component whose
+  folder holds no markup of its name has `null` for what a first tag says, as one without markup.
+- A parameter of a method of an Aura component is an `aura:attribute` in the tag of the method. Any other tag of the
+  table that stands there declares what it declares anywhere.
+- `targets` and `capabilities` of a Lightning web component are read where their element holds nothing but the entries
+  of the list. Where it holds more, or its tag says something, the list is empty and the element is among the `elements`
+  as the file writes it.
 - An entry of `components` stands once for a file, with the line of the first such tag and how often the file holds it
   (`times`). In a template of a Lightning web component it is a tag with a hyphen, also one of Salesforce such as
   `lightning-card`, but the few elements of SVG and MathML whose names have one.
@@ -3037,22 +3066,24 @@ What refers to it is shown by: orglens impact LightningComponentBundle:invoiceSu
 its name, its line and its text, or with the elements it holds. What the tag of an element says by an attribute stands
 first among what the element holds, under the name of the attribute, and the text of an element whose tag has attributes
 under the name `(text)`. The type of a value, `xsi:type`, is such an attribute. A namespace is none, and neither is
-`xsi:nil`, which says that an element has no value: its value is `null`. What has files of its own is not in the answer,
+`xsi:nil`, which says that an element has no value: its value is `null`. An element that says so and holds a text or
+elements all the same says two things that do not go together: both are shown, `xsi:nil` as what its tag says and what
+it holds as for any element, and a fact of that form is not understood. What has files of its own is not in the answer,
 and the answer does not name it. A component that stands in the file of another, such as an assignment rule, is shown by
 its own part of that file. Of a static resource, a document and the like, the other files are named, and what they hold
 is not shown.
 
 What the answer says it does not show, with `complete` false and the exit code `5`:
 
-| `notShown.reason`  | Situation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown.                                                                                                                                                                                                                                                                                     |
-| `code-hidden`      | Salesforce hides the content of a file, which then holds `(hidden)` and nothing else: the code of a class or a trigger of a managed package, a file of a component that is written in markup and code, the body of a Visualforce email template, or the file of metadata of a component of any type. The message names the first such file, and says so where another file of the component is not read to its end. What the other files of the component say is shown.                                            |
-| `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `content-hidden`   | The file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. What it says is shown.                                                                                                                                                                                                                                                                                                                                                      |
-| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object and of the workflow rules of one, a part whose file cannot be read: the message names the first five. Of a component that is written in markup and code, a file that is not read to its end or is no text, a module that its code imports while it runs and an import of a form that is not known: the message names the file and the line of the first, and says how many more there are. |
-| `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                                                                                                                                                                                                                                                                                                                 |
+| `notShown.reason`  | Situation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `not-held`         | No file of the snapshot defines the component: the snapshot knows its name from what refers to it, such as a standard object in a repository, or from what it contains. Of an object and a field, what else is known is shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `code-hidden`      | Salesforce hides the content of a file, which then holds `(hidden)` and nothing else: the code of a class or a trigger of a managed package, a file of a component that is written in markup and code, the body of a Visualforce email template, or the file of metadata of a component of any type. The message names the first such file, and says so where another file of the component is not read to its end. What the other files say is shown of a class, a trigger and a component that is written in markup and code, and so is what the file of metadata of an email template says whose body is hidden. An object and a part of one keep their attributes, each without a value, and an object the parts that have files of their own. Any other component whose file of metadata is hidden has no attributes and no sections, and no other file of it is read, so not the body of an email template either. |
+| `code-missing`     | The snapshot holds the file of metadata of a class or a trigger and none with its code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `content-hidden`   | The file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. What it says is shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `not-read`         | The file cannot be read. The message says where the reader stopped, and names the file where it is no XML. Of an object and of the workflow rules of one, a part whose file cannot be read: the message names the first five. Of a component that is written in markup and code, a file that is not read to its end or is no text, a module that its code imports while it runs and an import of a form that is not known: the message names the file and the line of the first, and says how many more there are.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `not-found`        | The file that should hold the component does not hold it under its name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `values-not-known` | The field is a picklist, and its values are in a global value set that the snapshot does not hold or that cannot be read, or its file does not say where they are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 `complete` is also false where a repository defines the component once more, or for an object a part of it: in another
 folder, in the file of its object beside a file of its own, or, for a part of an object, twice in the file of the

@@ -151,7 +151,8 @@ export function viewOfWorkflow(
   const sections = Object.entries(PARTS).map(([section, [ofType, table]]) => {
     const items: ShownItem[] = [];
     for (const entry of facts.each(section)) {
-      const own = entry.peek('fullName') ?? '';
+      // The name is read as the analysis reads it, so that the entry is the component the snapshot holds.
+      const own = entry.raw('fullName') ?? '';
       const named = `${ofType}:${foldName(`${name ?? ''}.${own}`)}`;
       const part = parts.get(named);
       // A part that is read in a file of its own stays with what this file says.

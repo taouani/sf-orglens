@@ -173,6 +173,14 @@ describe('the tables of what is laid out', () => {
       'CUSTOM LABEL=yes',
       'ALSO=layoutColumns [reserved later]',
     ]);
+    // What the columns say beside their items stands at the place of each column, also of one that says nothing.
+    const beside = [{ reserved: 'later' }, {}, { side: 'left' }];
+    expect(section({ itemsInColumns: [1, 0, 1], layoutColumns: beside })).toEqual([
+      'LINE=3',
+      'NAME=Twin',
+      'ITEMS IN ITS COLUMNS=1 + 0 + 1',
+      'ALSO=layoutColumns [reserved later; ; side left]',
+    ]);
   });
 
   it('say what an item shows and where, and name an empty space', () => {
@@ -276,6 +284,13 @@ describe('the tables of what is laid out', () => {
     expect(layout?.({ layoutSectionStyle: 'OneColumn', itemsInColumns: [1], shade: 'dark' })).toBe(
       'OneColumn, 1 item in its columns, shade dark',
     );
+    expect(
+      layout?.({
+        layoutSectionStyle: 'OneColumn',
+        itemsInColumns: [1, 0],
+        quickActionLayoutColumns: [{}, { side: 'right' }],
+      }),
+    ).toBe('OneColumn, 1 + 0 items in its columns, quickActionLayoutColumns [; side right]');
     // A layout that holds no column says so, and not that it has items.
     expect(layout?.({ layoutSectionStyle: 'OneColumn', itemsInColumns: [] })).toBe('OneColumn, no columns');
     // An action without a layout says nothing of one.

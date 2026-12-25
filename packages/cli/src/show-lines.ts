@@ -272,7 +272,9 @@ function introductionOf({ name, items }: ShownSection): { readonly said: string;
 function sectionLines(type: string, section: ShownSection, folder: string): string[] {
   const { name } = section;
   const { said, left } = introductionOf(section);
-  const items = left.length === 0 ? section.items : section.items.filter((item) => !left.includes(item));
+  // A set, so that a long section is gone through once and not once for each entry that is left out.
+  const leftOut = new Set(left);
+  const items = leftOut.size === 0 ? section.items : section.items.filter((item) => !leftOut.has(item));
   const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? OTHER_COLUMNS[name] ?? ANY).filter((column) =>
     items.some((item) => column.cell(item, folder) !== '' && column.quiet?.(item) !== true),
   );

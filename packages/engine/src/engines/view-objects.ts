@@ -81,25 +81,30 @@ export const OWN_OF_VALUE = { picklist: ['controlledBy'], record: ['type'] } as 
  * of that.
  */
 export function picklistValues(values: readonly Facts[], ruled: readonly Facts[] | null, here: boolean): ShownItem[] {
-  const controlledBy = new Map<string, string[]>();
+  // What the entries of the field say of the values of each name. A value is found by its name as its entry shows it.
+  const byRules = new Map<string, string[]>();
   for (const value of ruled === null ? [] : values) {
     const name = value.peek('fullName');
-    // A file of a version before 38 says beside each value when it can be chosen.
-    if (name !== null) controlledBy.set(name, value.texts('controllingFieldValues'));
+    if (name !== null) byRules.set(name, []);
   }
   for (const rule of ruled ?? []) {
-    const list = controlledBy.get(rule.peek('valueName') ?? '');
-    // An entry for a value that the field does not define, as of a global value set, stays an element of the file.
-    if (list === undefined) continue;
-    rule.text('valueName');
-    for (const value of rule.texts('controllingFieldValue')) list.push(value);
+    // An entry is read whole or not at all. One for a value that the field does not define, as of a global value set,
+    // and one that says more than a name and the values that allow it, stays an element of the file as it is.
+    const read = rule.wholly((held) => {
+      const name = held.text('valueName');
+      const list = name === null ? undefined : byRules.get(name);
+      return list === undefined ? null : { list, allowedBy: held.texts('controllingFieldValue') };
+    });
+    if (read !== null) for (const value of read.allowedBy) read.list.push(value);
   }
   return values.map((value) => {
     const name = value.text('fullName') ?? '';
     const said = { label: value.text('label'), default: value.flag('default'), isActive: value.flag('isActive') };
-    const chosen = ruled === null ? {} : { controlledBy: controlledBy.get(name) ?? [] };
+    if (ruled === null) return { key: null, name, line: here ? value.line : null, attributes: value.withRest(said) };
+    // A file of a version before 38 says beside each value when it can be chosen.
+    const controlledBy = [...value.texts('controllingFieldValues'), ...(byRules.get(name) ?? [])];
     // When a value can be chosen is put together of what two places of the file say, and no element of that name says it.
-    const attributes = value.withRest({ ...said, ...chosen }, { own: OWN_OF_VALUE.picklist });
+    const attributes = value.withRest({ ...said, controlledBy }, { own: OWN_OF_VALUE.picklist });
     return { key: null, name, line: here ? value.line : null, attributes };
   });
 }
