@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <decisions>
+        <name>Is_Something_Missing</name>
+        <label>Is Something Missing</label>
+        <locationX>304</locationX>
+        <locationY>276</locationY>
+        <defaultConnector>
+            <targetReference>Mark_In_Order</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Record Complete</defaultConnectorLabel>
+        <rules>
+            <name>Record_Not_Complete</name>
+            <conditionLogic>1 OR (2 AND 3)</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Serial_No__c</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.Loan_Fleet__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.Customer_Account__c</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Mark_To_Check</targetReference>
+            </connector>
+            <label>Record Not Complete</label>
+        </rules>
+    </decisions>
+    <description>Looks once a week for machines whose record is not complete, and marks them.</description>
+    <environments>Default</environments>
+    <interviewLabel>Machine Registry Check {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Machine Registry Check</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordUpdates>
+        <name>Mark_In_Order</name>
+        <label>Mark In Order</label>
+        <locationX>440</locationX>
+        <locationY>384</locationY>
+        <inputAssignments>
+            <field>Registry_State__c</field>
+            <value>
+                <stringValue>In_Order</stringValue>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <recordUpdates>
+        <name>Mark_To_Check</name>
+        <label>Mark To Check</label>
+        <locationX>176</locationX>
+        <locationY>384</locationY>
+        <inputAssignments>
+            <field>Registry_State__c</field>
+            <value>
+                <stringValue>To_Check</stringValue>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <start>
+        <locationX>178</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Is_Something_Missing</targetReference>
+        </connector>
+        <object>Floor_Machine__c</object>
+        <schedule>
+            <frequency>Weekly</frequency>
+            <startDate>2027-01-03</startDate>
+            <startTime>03:00:00.000Z</startTime>
+        </schedule>
+        <triggerType>Scheduled</triggerType>
+    </start>
+    <status>Active</status>
+</Flow>
