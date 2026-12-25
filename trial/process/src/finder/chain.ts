@@ -267,7 +267,7 @@ export class Walker {
   }
 
   #waysFrom(act: Act, carried: Carried): readonly Way[] {
-    if (act.effect === null && act.submit === null) return [];
+    if (act.effect === null && act.submit === null && act.runs.length === 0) return [];
     // Only an act on the record that set the piece off knows it as the chain left it.
     const known = act.record === 'record' ? carried : NOTHING_KNOWN;
     const name = JSON.stringify([...known]);
@@ -281,7 +281,8 @@ export class Walker {
       });
       ways = [
         ...(act.effect === null ? [] : this.#fromEffect(act, withKnown(act.effect))),
-        ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit))),
+        ...(act.submit === null ? [] : this.#fromSubmit(withKnown(act.submit), act.effect?.by === 'apex' || act.far > 0)),
+        ...this.#fromCall(act),
       ];
       of.set(name, ways);
     }
@@ -305,11 +306,17 @@ export class Walker {
         const link = linkOf(effect, { ...listener, condition: one.when }, objects, order);
         return link === null ? [] : [{ act: one, tier: link.tier, aside: isByTheWay(effect, one.when, objects) }];
       });
-      const kind = act.effect?.by === 'flow' && listener.by !== 'workflow-rule' ? 'flow-to-flow' : 'other';
+      const isApex = effect.by === 'apex' || listener.by === 'trigger';
+      const kind =
+        effect.by === 'apex'
+          ? 'apex-to-record'
+          : effect.by === 'flow' && listener.by !== 'workflow-rule' && listener.by !== 'trigger'
+            ? 'flow-to-flow'
+            : 'other';
       if (acts.length > 0) {
         const { tier } = linkOf(effect, listener, objects, order) ?? { tier: 'probable' };
-        // A link that brings nothing about is no sure one, whatever the entry condition says.
-        const isSure = acts.some(({ aside }) => !aside);
+        // A link that brings nothing about is no sure one, whatever the entry condition says. Nor is one through Apex.
+        const isSure = !isApex && acts.some(({ aside }) => !aside);
         ways.push({ piece, kind, tier: isSure ? tier : weakest(tier, 'probable'), acts, carried });
       }
       if (held.length === 0 || !listener.events.includes('update')) continue;
@@ -357,10 +364,22 @@ export class Walker {
     );
   }
 
-  #fromSubmit(submit: NonNullable<Act['submit']>): Way[] {
+  /** What Apex starts by itself: a flow, with everything it does. */
+  #fromCall({ runs }: Act): Way[] {
+    return runs.flatMap(({ to, tier }): Way[] => {
+      const piece = this.#pieces.of(to);
+      if (piece === null) return [];
+      const acts = piece.acts.map((one) => ({ act: one, tier, aside: false }));
+      return [{ piece, kind: 'other', tier, acts, carried: NOTHING_KNOWN }];
+    });
+  }
+
+  /** `inApex`: the code of Apex submits, under conditions that are not read. */
+  #fromSubmit(submit: NonNullable<Act['submit']>, inApex: boolean): Way[] {
     const { approvals, objects } = this.#facts;
     const active = [...approvals.values()].filter(({ active: isActive }) => isActive);
-    return linksOfSubmit(submit, active, objects).flatMap(({ to, tier }): Way[] => {
+    return linksOfSubmit(submit, active, objects).flatMap(({ to, tier: said }): Way[] => {
+      const tier = inApex ? weakest(said, 'probable') : said;
       const piece = this.#pieces.of(to.key);
       if (piece === null) return [];
       // The flow has submitted the record, so nobody else does.

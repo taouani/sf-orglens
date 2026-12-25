@@ -8,8 +8,9 @@
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
+import { reachFrom, startsOf, type ApexReach, type ApexStart } from '../facts/apex-graph.ts';
 import { effectsOfApproval, type ApprovalFacts } from '../facts/approvals.ts';
-import { all, ALWAYS, type Condition } from '../facts/conditions.ts';
+import { all, ALWAYS, open, type Condition } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { FlowFacts, FlowInputValue, FlowStageStep, FlowStep, Hands, LookupTest, Submit } from '../facts/flows.ts';
 import { keyOf, weakest, type Effect, type Listener, type Place } from '../facts/model.ts';
@@ -63,6 +64,13 @@ export interface Act {
   readonly isFinal: boolean;
   /** The records its piece created whose ids it writes into the record it creates, by the words for them. */
   readonly idsOf: readonly string[];
+  /** The pieces it runs by itself, with no record in between: the flow that Apex starts. */
+  readonly runs: readonly { readonly to: ComponentKey; readonly tier: ConfidenceTier }[];
+  /**
+   * How many calls lie between its piece and the code that does it: 0 for what a flow, a rule or a trigger does itself,
+   * 1 for the method that is called, and one more for each call behind it. A helper that many share is far.
+   */
+  readonly far: number;
 }
 
 /** Automation that runs as a whole. */
@@ -81,8 +89,13 @@ export interface Piece {
   readonly flows: ReadonlyMap<string, FlowFacts>;
   /** The lookup behind each name that values of the kind `row` give to rows, such as that of a loop over them. */
   readonly lookups: ReadonlyMap<string, string>;
-  /** The calls of flows in it, each with the tier of the stored reference. */
-  readonly calls: readonly { readonly from: ComponentKey; readonly to: ComponentKey; readonly tier: ConfidenceTier }[];
+  /** The calls of flows in it, each with the tier of the stored reference, and the calls into Apex, with their `kind`. */
+  readonly calls: readonly {
+    readonly from: ComponentKey;
+    readonly to: ComponentKey;
+    readonly tier: ConfidenceTier;
+    readonly kind?: 'flow-to-apex' | 'trigger-to-apex';
+  }[];
 }
 
 /** The actions of a flow that tell somebody something, by the names of the Metadata API. */
@@ -174,6 +187,8 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
   users: 0,
   isFinal: false,
   idsOf: [],
+  runs: [],
+  far: 0,
 };
 
 /** What a piece has that calls no flow. */
@@ -272,6 +287,11 @@ class Handed {
 export class Pieces {
   readonly #facts: ProjectFacts;
   readonly #known = new Map<ComponentKey, Piece | null>();
+  /** Where a walk through Apex can begin, by trigger and method. Empty in a run without Apex. */
+  #apexStarts: ReadonlyMap<ComponentKey, ApexStart> | null = null;
+  /** The methods that an element of a flow calls. */
+  #apexCalled: ReadonlyMap<ComponentKey, Act['runs']> | null = null;
+  readonly #reaches = new Map<ComponentKey, ApexReach>();
 
   constructor(facts: ProjectFacts) {
     this.#facts = facts;
@@ -291,7 +311,143 @@ export class Pieces {
     const rule = rules.get(key);
     if (rule?.active === true) return this.#ofRule(rule);
     const approval = approvals.get(key);
-    return approval?.active === true && !flows.has(key) ? this.#ofApproval(approval) : null;
+    if (approval?.active === true && !flows.has(key)) return this.#ofApproval(approval);
+    const start = this.#startsInApex().get(key);
+    return start === undefined ? null : this.#ofApex(start);
+  }
+
+  #startsInApex(): ReadonlyMap<ComponentKey, ApexStart> {
+    const { apex, usesApex } = this.#facts;
+    this.#apexStarts ??= new Map((usesApex ? startsOf(apex) : []).map((one) => [one.member, one]));
+    return this.#apexStarts;
+  }
+
+  /** The methods of Apex that an element of a flow calls, as the snapshot stores the calls. */
+  #calledBy(element: ComponentKey): Act['runs'] {
+    if (this.#apexCalled === null) {
+      const called = new Map<ComponentKey, { to: ComponentKey; tier: ConfidenceTier }[]>();
+      for (const { member, callers } of this.#startsInApex().values()) {
+        for (const { from, tier } of callers) {
+          if (!from.startsWith('Flow:')) continue;
+          const known = called.get(from) ?? [];
+          called.set(from, known);
+          if (!known.some(({ to }) => to === member)) known.push({ to: member, tier });
+        }
+      }
+      this.#apexCalled = called;
+    }
+    return this.#apexCalled.get(element) ?? [];
+  }
+
+  /**
+   * What Apex does from a trigger or a method, as acts: one for each save of records, each submit and each flow it
+   * starts, of everything the stored calls reach. No condition of the code is read, so every act is `probable` at most,
+   * and they stand in the order in which the walk found them, which says nothing of the order in which they run.
+   */
+  #actsOfApex(
+    member: ComponentKey,
+    base: Pick<Act, 'piece' | 'when' | 'later' | 'tier' | 'position'> & { readonly name: string },
+    ofTrigger: boolean,
+  ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[] } {
+    let reach = this.#reaches.get(member);
+    if (reach === undefined) this.#reaches.set(member, (reach = reachFrom(this.#facts.apex, member)));
+    const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
+    const from = new Map(reach.members.map((one) => [one.member, one.from]));
+    const farOf = (key: ComponentKey): number => {
+      let far = ofTrigger ? 0 : 1;
+      const seen = new Set<ComponentKey>();
+      for (let at = from.get(key) ?? null; at !== null && !seen.has(at); at = from.get(at) ?? null) {
+        seen.add(at);
+        far += 1;
+      }
+      return far;
+    };
+    const tier = weakest(base.tier, 'probable');
+    const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
+    const acts: Act[] = [];
+    for (const [index, effect] of reach.effects.entries()) {
+      const later = base.later || effect.later;
+      acts.push({
+        ...common,
+        id: `${base.name}apex ${member} save ${String(index)}`,
+        component: whole(effect.from),
+        key: effect.from,
+        kind: kindOfEffect(effect),
+        place: effect.place,
+        later,
+        tier: weakest(tier, effect.tier),
+        // The records of a trigger are those that set it off. A method that a flow calls is handed ids, and no record.
+        effect: { ...effect, later, ofTrigger: ofTrigger && effect.ofTrigger },
+        record: ofTrigger && effect.ofTrigger ? 'record' : null,
+        far: farOf(effect.from),
+      });
+    }
+    for (const [index, one] of reach.submits.entries()) {
+      const at = one.place.component;
+      const isOwn = ofTrigger && one.ofTrigger;
+      acts.push({
+        ...common,
+        id: `${base.name}apex ${member} submit ${String(index)}`,
+        component: whole(at),
+        key: at,
+        kind: 'submit',
+        place: one.place,
+        later: base.later || one.later,
+        tier,
+        record: isOwn ? 'record' : null,
+        submit: {
+          from: at,
+          place: one.place,
+          object: one.object,
+          before: new Map(),
+          process: one.process,
+          ofTrigger: isOwn,
+          skipsCriteria: one.skipsCriteria,
+          when: base.when,
+        },
+        far: farOf(at),
+      });
+    }
+    for (const [index, { flow, place }] of reach.flows.entries()) {
+      acts.push({
+        ...common,
+        id: `${base.name}apex ${member} flow ${String(index)}`,
+        component: whole(place.component),
+        key: place.component,
+        kind: 'call',
+        place,
+        later: base.later,
+        tier,
+        runs: flow === null || this.#runnable(flow) === null ? [] : [{ to: flow, tier: 'probable' }],
+        far: farOf(place.component),
+      });
+    }
+    return { acts, classes: [...new Set(reach.members.map((one) => whole(one.member)))] };
+  }
+
+  /** A trigger, or a method that something outside Apex calls or Salesforce runs, with everything its calls reach. */
+  #ofApex({ member }: ApexStart): Piece {
+    const { apex } = this.#facts;
+    const trigger = apex.triggers.find(({ component }) => component === member) ?? null;
+    const when = trigger?.condition ?? open('Apex');
+    const base = { piece: member, name: '', when, later: false, tier: 'probable' as const, position: [] };
+    const { acts, classes } = this.#actsOfApex(member, base, trigger !== null);
+    const of = (member.split('#')[0] ?? member) as ComponentKey;
+    const [first] = acts;
+    return {
+      key: member,
+      label: trigger?.name ?? apex.classes.get(of)?.name ?? null,
+      // No fact gives the line of a method, so a method stands where it first does something.
+      place: trigger?.place ?? first?.place ?? { component: of, path: '', line: 1 },
+      object: trigger?.object ?? null,
+      listener: trigger,
+      acts,
+      runs: new Set([member, of, ...classes]),
+      flows: new Map(),
+      lookups: new Map(),
+      // What a trigger does rests on its code, of which no condition is read.
+      calls: [{ from: member, to: member, tier: 'probable', kind: 'trigger-to-apex' }],
+    };
   }
 
   /** A flow that can run. One without a status is left to the deployment, and counts as active. */
@@ -456,6 +612,14 @@ export class Pieces {
         if (action !== null) {
           add(SENDS.has(action.type ?? '') ? 'send' : 'call', { hands });
           call(action, ALWAYS, '', false);
+          // A method of Apex that the action calls stands in the flow as a flow it calls does: with what it writes.
+          for (const { to, tier } of this.#calledBy(base.key)) {
+            const name = `${position.join('>')} `;
+            const called = this.#actsOfApex(to, { ...base, name, tier: weakest(base.tier, tier) }, false);
+            acts.push(...called.acts);
+            for (const one of called.classes) runs.add(one);
+            calls.push({ from: base.key, to, tier: weakest(tier, 'probable'), kind: 'flow-to-apex' });
+          }
         }
         for (const [index, stage] of step.stageSteps.entries()) {
           const given = stage.assignees.flatMap(({ values }) => values);

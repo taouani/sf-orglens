@@ -127,8 +127,7 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
   return {
     schema: 'process-report/0-trial',
     finder: 'flows',
-    // No chain leads through Apex yet, whatever the facts hold of it.
-    apex: false,
+    apex: facts.usesApex,
     processes,
     housekeeping: found.housekeeping.map(({ place }) => place),
     withoutRecord: found.withoutRecord.map(({ place }) => place),
@@ -297,7 +296,9 @@ function together(one: Step, other: Step): Step {
 function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
   const all: { kind: Links[number]['kind']; tier: ConfidenceTier }[] = [
     ...chain.links,
-    ...chain.visits.flatMap(({ piece }) => piece.calls.map(({ tier }) => ({ kind: 'flow-to-flow' as const, tier }))),
+    ...chain.visits.flatMap(({ piece }) =>
+      piece.calls.map(({ tier, kind }) => ({ kind: kind ?? ('flow-to-flow' as const), tier })),
+    ),
     ...rowsOf.map(() => ({ kind: 'configuration-rows' as const, tier: 'confirmed' as const })),
   ];
   const kinds = [...new Set(all.map(({ kind }) => kind))].sort();

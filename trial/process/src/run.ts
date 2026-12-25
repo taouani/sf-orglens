@@ -48,12 +48,9 @@ function main(): string {
   if (existsSync(join(folder, 'process-report.json'))) {
     throw new InputError(`${values.out} already holds a run. Give this one a folder of its own.`);
   }
-  if (values['no-apex'] !== true) {
-    console.error('No chain leads through Apex yet, so this is a run without it, as with --no-apex.');
-  }
   const snapshot = openSnapshot(manifest.workspace, manifest.source);
   try {
-    const report = findFromFlows(readFacts(snapshot, manifest.configuration, { apex: false }));
+    const report = findFromFlows(readFacts(snapshot, manifest.configuration, { apex: values['no-apex'] !== true }));
     writeRun(values.out, manifest, report, {
       seconds: Math.round(performance.now() - began) / 1000,
       // The system counts the memory of a process in KiB.
