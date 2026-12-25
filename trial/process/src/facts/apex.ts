@@ -33,6 +33,7 @@ import {
   type Place,
   type RecordEvent,
 } from './model.ts';
+import { readScreens, type ScreenFacts } from './pages.ts';
 import { EMPTY, literal, notKnown as noLiteral, type Value } from './values.ts';
 
 /** Something that calls a method, starts a class or creates an instance of one. */
@@ -53,6 +54,11 @@ export interface ApexWrite extends FieldWrite {
   /** Whether it stands in a `catch`, and so runs only when something failed. */
   readonly caught: boolean;
   readonly tier: ConfidenceTier;
+}
+
+/** A save of Apex. A platform event that is published is no record that somebody keeps: it only sets off what listens. */
+export interface ApexEffect extends Effect {
+  readonly published: boolean;
 }
 
 /** Records that Apex submits for approval with a `ProcessSubmitRequest`. */
@@ -84,7 +90,7 @@ export interface ApexMember {
   /** The fields it sets, each where it does, with the value where the code writes one out. */
   readonly writes: readonly ApexWrite[];
   /** The records it writes. The fields of an effect are those the same member sets on that object. */
-  readonly effects: readonly Effect[];
+  readonly effects: readonly ApexEffect[];
   readonly submits: readonly ApexSubmit[];
   /** The flows it starts, by `Flow.Interview`. `flow` is `null` where the snapshot holds no flow of the name. */
   readonly flows: readonly { readonly flow: ComponentKey | null; readonly name: string; readonly place: Place }[];
@@ -136,6 +142,8 @@ export interface ApexFacts {
   readonly callers: readonly Call[];
   /** Every class and inner class whose code was read, test classes too. */
   readonly classes: ReadonlyMap<ComponentKey, ApexClassFacts>;
+  /** Every Visualforce page and component, Lightning web component and Aura component, with the methods it runs. */
+  readonly screens: ReadonlyMap<ComponentKey, ScreenFacts>;
 }
 
 /** What an operation does to records. A merge changes one record and deletes the others. */
@@ -335,11 +343,12 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     op: string,
     object: ComponentKey | null,
     tier: ConfidenceTier,
-  ): Effect => ({
+  ): ApexEffect => ({
     from,
     place,
     by: 'apex',
     object,
+    published: op === 'publish',
     events: OPERATIONS[op] ?? ['create', 'update'],
     save: 'own',
     fields: (held.get(from)?.writes ?? []).filter(({ field }) => ownerOf(field) === object),
@@ -352,7 +361,7 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     reevaluates: false,
     tier: weakest(tier, 'probable'),
   });
-  const notKnown = new Map<ComponentKey, Effect[]>();
+  const notKnown = new Map<ComponentKey, ApexEffect[]>();
   for (const { code, severity, componentKey, details } of snapshot.issues) {
     const from = componentKey as ComponentKey | null;
     // Flows, objects and workflow rules are read from their files here, and counted where they are.
@@ -389,7 +398,8 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     return candidates.find((one) => classes.has(one)) ?? null;
   };
   const inCode = [...code.members].filter(([key, one]) => {
-    const said = one.submits.length + one.flows.length + one.handsOn.length + one.byName.length;
+    const said =
+      one.submits.length + one.flows.length + one.flowsNotNamed.length + one.handsOn.length + one.byName.length;
     return said > 0 && !isTest(key);
   });
   const members = new Map(
@@ -421,6 +431,9 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
         });
         // A class that only a text names is made by a dispatcher, and no stored call leads to it.
         for (const at of said?.byName ?? []) files.count('element-not-read', 'Apex.Type.forName', key, path, at.line);
+        // A flow that the code starts by a name it holds in a variable can be any flow.
+        for (const at of said?.flowsNotNamed ?? [])
+          files.count('element-not-read', 'Apex.flow of no written name', key, path, at.line);
         return [
           key,
           {
@@ -438,7 +451,11 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     ),
   );
   countHidden(snapshot, files);
-  return { triggers, members, supertypes, callers, classes };
+  const remoteActions = [...classes.values()].flatMap(({ test, open: offered }) =>
+    test ? [] : offered.flatMap(({ method, as }) => (as === 'remote-action' ? [method] : [])),
+  );
+  const screens = readScreens(snapshot, files, supertypes, remoteActions);
+  return { triggers, members, supertypes, callers, classes, screens };
 }
 
 const placeIn = ({ line, column }: { readonly line?: number; readonly column?: number }): string =>

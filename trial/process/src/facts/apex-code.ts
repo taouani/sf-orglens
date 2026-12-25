@@ -71,6 +71,8 @@ export interface MemberCode {
   /** The places of `Some_Class.class`. Such a class is handed to something that makes an instance of it. */
   readonly named: ReadonlySet<At>;
   readonly flows: readonly { readonly name: string; readonly at: Pos }[];
+  /** The places where `createInterview` starts a flow whose name the call does not write out. */
+  readonly flowsNotNamed: readonly Pos[];
   readonly submits: readonly SubmitInCode[];
   readonly handsOn: readonly HandedOn[];
   /** The places of `Type.forName`, which makes an instance of a class that only a text names. */
@@ -144,6 +146,7 @@ class MemberReader {
   readonly caught = new Set<At>();
   readonly named = new Set<At>();
   readonly flows: { name: string; at: Pos }[] = [];
+  readonly flowsNotNamed: Pos[] = [];
   readonly handsOn: HandedOn[] = [];
   readonly byName: Pos[] = [];
   readonly #types = new Map<string, TypeRef>();
@@ -396,6 +399,8 @@ class MemberReader {
       // The name stands alone, or behind the namespace of a package.
       const words = args.flatMap((one) => (one.kind === 'string' ? [one.raw] : []));
       if (words.length > 0) this.flows.push({ name: words.join('__'), at: name.at });
+      // A name that a variable holds is one of any flow, and nothing here says which.
+      else this.flowsNotNamed.push(name.at);
     }
   }
 
@@ -464,7 +469,7 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
     ): void => {
       const found = new MemberReader(outer);
       const { submits } = found.read({ params, bodies });
-      const { sets, caught, named, flows, handsOn, byName } = found;
+      const { sets, caught, named, flows, flowsNotNamed, handsOn, byName } = found;
       const { annotations, modifiers } = declared;
       const called = syntax.kind === 'method' && !syntax.member.ctor ? foldName(syntax.member.name.text) : '';
       members.set(key, {
@@ -477,6 +482,7 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
         caught,
         named,
         flows,
+        flowsNotNamed,
         submits,
         handsOn,
         byName,
