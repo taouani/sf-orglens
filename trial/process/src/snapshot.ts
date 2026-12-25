@@ -5,19 +5,28 @@
  * as its own tests do: the trial is no client of the engine and adds nothing to its public API.
  */
 import { workspacePaths } from '../../../packages/engine/src/api/layout.ts';
+import { shippedStandardModel } from '../../../packages/engine/src/api/standard-model.ts';
 import { EngineError, type JsonValue } from '../../../packages/engine/src/core/errors.ts';
-import type { ComponentKey } from '../../../packages/engine/src/core/keys.ts';
+import { foldName, type ComponentKey } from '../../../packages/engine/src/core/keys.ts';
 import type { Reference } from '../../../packages/engine/src/core/references.ts';
 import { engineVersion } from '../../../packages/engine/src/core/version.ts';
+import type { ObjectDescription } from '../../../packages/engine/src/sources/describe.ts';
 import type { SourceTree } from '../../../packages/engine/src/sources/tree.ts';
 import { readAnalysis } from '../../../packages/engine/src/store/analysis.ts';
+import { readDescriptions } from '../../../packages/engine/src/store/descriptions.ts';
 import { sqlGraph, type GraphComponent } from '../../../packages/engine/src/store/graph.ts';
 import { openStore, type Store } from '../../../packages/engine/src/store/open.ts';
-import { readCoverage, readSnapshot, snapshotTree } from '../../../packages/engine/src/store/snapshots.ts';
+import {
+  readCoverage,
+  readIssues,
+  readSnapshot,
+  snapshotTree,
+  type StoredIssue,
+} from '../../../packages/engine/src/store/snapshots.ts';
 import { InputError } from './checked.ts';
 
 /** A component the snapshot holds. */
-interface StoredComponent {
+export interface StoredComponent {
   readonly key: ComponentKey;
   /** The component that contains this one, such as the class of a method. */
   readonly parent: ComponentKey | null;
@@ -34,8 +43,15 @@ export interface StoredSnapshot {
   readonly components: ReadonlyMap<ComponentKey, StoredComponent>;
   /** The references, in the order of the components they start from, and of their places in each. */
   readonly references: readonly Reference[];
+  /** What the analysis says it did not read or follow, in the order it says so. */
+  readonly issues: readonly StoredIssue[];
   /** The files. Each is read from the database when it is asked for, so not after `close`. */
   readonly files: SourceTree;
+  /**
+   * The fields of an object with their types, by its folded name: as the org described it, or as the engine ships it for
+   * a standard object. No file of a project lists every standard field.
+   */
+  readonly described: ReadonlyMap<string, ObjectDescription>;
   close(): void;
 }
 
@@ -80,6 +96,8 @@ export function openSnapshot(workspace: string, source: string): StoredSnapshot 
     }
     const keys = new Map(held.map(({ id, key }) => [id, key]));
     const graph = sqlGraph(store, snapshot.id);
+    // What the org said of an object stands before what the engine ships.
+    const described = [...shippedStandardModel().objects, ...readDescriptions(store, snapshot.id)];
     return {
       source,
       components: new Map(
@@ -95,7 +113,9 @@ export function openSnapshot(workspace: string, source: string): StoredSnapshot 
         ]),
       ),
       references: held.flatMap(({ id }) => graph.referencesFrom(id)),
+      issues: readIssues(store, snapshot.id).filter(({ stage }) => stage === 'analysis'),
       files: snapshotTree(store, snapshot.id),
+      described: new Map(described.map((one) => [foldName(one.name), one])),
       close: () => {
         store.close();
       },

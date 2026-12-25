@@ -346,16 +346,20 @@ export function limitsOf(condition: Condition, holds = true): ReadonlyMap<FieldN
   return limits;
 }
 
-/** The fields of a record that a condition tests, folded, each once. */
-export function testedPaths(condition: Condition, of: 'record' | 'row' = 'record'): string[] {
+/**
+ * The fields that a condition tests, folded, each once: those of the record itself, or those of the rows that the step
+ * with the folded name `rows` found.
+ */
+export function testedPaths(condition: Condition, rows?: string): string[] {
   const paths = (one: Condition): string[] => {
     if (one.is === 'all' || one.is === 'any') return one.of.flatMap(paths);
     if (one.is === 'not' || one.is === 'came') return paths(one.of);
-    if (one.is === 'changed') return of === 'record' ? [one.path] : [];
+    if (one.is === 'changed') return rows === undefined ? [one.path] : [];
     if (one.is !== 'test') return [];
-    return [one.left, one.right].flatMap((side) =>
-      side.is === 'field' && (side.of === of || (of === 'record' && side.of === 'before')) ? [side.path] : [],
-    );
+    return [one.left, one.right].flatMap((side) => {
+      if (side.is !== 'field') return [];
+      return (side.of === 'row' ? rows !== undefined && side.rows === rows : rows === undefined) ? [side.path] : [];
+    });
   };
   return [...new Set(paths(condition).map(foldName))];
 }

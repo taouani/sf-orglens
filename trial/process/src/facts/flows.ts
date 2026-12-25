@@ -117,6 +117,8 @@ export interface Submit {
   readonly from: ComponentKey;
   readonly place: Place;
   readonly object: ComponentKey | null;
+  /** What fields of the record hold, by their folded names, as far as the flow says it. */
+  readonly before: ReadonlyMap<string, Known>;
   /** The approval process it names. Without one, Salesforce takes the first process whose entry criteria the record meets. */
   readonly process: string | null;
   /** Whether it is the record that set the flow off. */
@@ -333,6 +335,17 @@ class Walk {
       ({ group, filters }) => group === 'recordLookups' && foldName(idAskedFor(filters) ?? '') === foldName(id),
     );
     return like === undefined || this.#set.has(foldName(id)) ? NO_TARGET : of(like.name);
+  }
+
+  /** The step that creates the record a name stands for: by the record, by its id, or by the name of the step. */
+  createOf(name: string): FileStep | null {
+    const folded = foldName(name);
+    const creates = this.#file.steps.filter(
+      (step) =>
+        step.group === 'recordCreates' &&
+        [step.name, step.record ?? '', ...step.outputs.map(({ to }) => to)].some((one) => foldName(one) === folded),
+    );
+    return creates.length === 1 ? (creates[0] ?? null) : null;
   }
 
   /** The fields a step sets in the records it writes, by their folded names, with the name as the file writes it. */
@@ -671,6 +684,8 @@ const WRITES: Readonly<Record<string, readonly RecordEvent[]>> = {
   recordDeletes: ['delete'],
 };
 
+const isLookup = ({ toType, attrs }: Reference): boolean => toType === 'CustomObject' && attrs?.['op'] === 'lookup';
+
 /** Reads a flow. */
 export function readFlow(document: XmlDocument, { key, name, path, references }: FlowInput): FlowFacts {
   const file = readFlowFile(document, key, name);
@@ -691,10 +706,10 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     return from === null ? [] : references(from);
   };
   /** The object a step or a variable is of, as the analysis worked it out. `op` asks for what the step does to it. */
-  const objectOf = (step: string, op: boolean): { object: ComponentKey; tier: ConfidenceTier } | null => {
+  const objectOf = (step: string): { object: ComponentKey; tier: ConfidenceTier } | null => {
     const found = storedOf(step).find(
       ({ to, toType, attrs }) =>
-        to !== null && toType === 'CustomObject' && (!op || (attrs?.['op'] !== undefined && attrs['op'] !== 'lookup')),
+        to !== null && toType === 'CustomObject' && attrs?.['op'] !== undefined && attrs['op'] !== 'lookup',
     );
     return found?.to == null ? null : { object: found.to, tier: found.confidence };
   };
@@ -752,6 +767,23 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     ),
   ];
 
+  /** What is known of a record a step writes: what the filters that chose it ask for, and the conditions on the way. */
+  const knownOf = (
+    { ofTrigger, rows }: ReturnType<Walk['targetOf']>,
+    filters: Tests | null,
+    when: Condition,
+    { held }: State,
+    line: number,
+  ): Map<string, Known> => {
+    const asked = [...(filters === null ? [] : [filters]), ...(rows === null ? [] : [rows.of.filters])];
+    const found = new Map<string, Known | null>([
+      ...asked.flatMap((one) => known(walk.conditionOf(one, held, line, ofRow), 'row:')),
+      ...(rows === null ? [] : known(when, `row:${rows.name}>`)),
+      ...(ofTrigger ? knownOfRecord(when, held) : []),
+    ]);
+    return new Map([...found].flatMap(([field, values]) => (values === null ? [] : [[field, values]])));
+  };
+
   const effects: Effect[] = [];
   const submits: Submit[] = [];
   const effectsOf = (step: FileStep, state: State, when: Condition, later: boolean): void => {
@@ -759,19 +791,13 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     const base = { from, place: placeAt(step.line, from), by: 'flow' as const, when, later, reevaluates: false };
     const wrote = WRITES[step.group];
     if (wrote !== undefined) {
-      const found = objectOf(step.name, true);
+      const found = objectOf(step.name);
       if (found === null) notRead.push({ what: `${step.group}.object`, line: step.line });
-      const { ofTrigger, rows } = walk.targetOf(step);
-      // What is known of the record: what the filters that chose it ask for, and what the conditions on the way say.
-      const before = new Map<string, Known | null>();
-      if (step.group !== 'recordCreates') {
-        for (const filters of [step.filters, ...(rows === null ? [] : [rows.of.filters])]) {
-          for (const [field, values] of known(walk.conditionOf(filters, state.held, step.line, ofRow), 'row:'))
-            before.set(field, values);
-        }
-        if (rows !== null) for (const [field, values] of known(when, `row:${rows.name}>`)) before.set(field, values);
-        if (ofTrigger) for (const [field, values] of knownOfRecord(when, state.held)) before.set(field, values);
-      }
+      const { ofTrigger } = walk.targetOf(step);
+      const before =
+        step.group === 'recordCreates'
+          ? new Map<string, Known>()
+          : knownOf(walk.targetOf(step), step.filters, when, state, step.line);
       const object = found?.object ?? null;
       const isDelete = step.group === 'recordDeletes';
       const head = splitName(step.record ?? '')[0];
@@ -783,7 +809,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
         fields: isDelete ? [] : writesOf(object, walk.setBy(step, state.held)),
         complete: step.fields.length > 0 || step.record === null || !foreign.has(foldName(head)),
         ofTrigger,
-        before: new Map([...before].flatMap(([field, values]) => (values === null ? [] : [[field, values]]))),
+        before,
         tier: found?.tier ?? 'possible',
       });
     }
@@ -823,14 +849,28 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
     };
     const id = given('objectId');
     const [head] = splitName(id?.is === 'reference' ? id.text : '');
-    const ofTrigger = walk.isRecord(head);
-    const object = ofTrigger ? (sets?.to ?? null) : head === '' ? null : (objectOf(head, false)?.object ?? null);
+    const target = { ofTrigger: walk.isRecord(head), rows: walk.rowsOf(head) };
+    const create = walk.createOf(head);
+    let object = target.ofTrigger ? (sets?.to ?? null) : null;
+    let before = knownOf(target, null, when, state, line);
+    if (create !== null) {
+      object = objectOf(create.name)?.object ?? null;
+      const set = walk.setBy(create, states.get(foldName(create.name))?.held ?? state.held);
+      before = new Map(
+        [...set].flatMap(([field, { values }]) => {
+          const written = knownIn(values);
+          return written === null ? [] : [[field, written]];
+        }),
+      );
+    } else if (target.rows !== null) object = storedOf(target.rows.of.name).find(isLookup)?.to ?? null;
+    if (object === null) notRead.push({ what: 'actionCalls.objectId', line });
     return {
       from,
       place: placeAt(line, from),
       object,
+      before,
       process: only('processDefinitionNameOrId'),
-      ofTrigger,
+      ofTrigger: target.ofTrigger,
       skipsCriteria: only('skipEntryCriteria')?.toLowerCase() === 'true',
       when,
     };
@@ -876,7 +916,7 @@ export function readFlow(document: XmlDocument, { key, name, path, references }:
         lookup:
           step.group === 'recordLookups'
             ? {
-                object: storedOf(step.name).find(({ attrs }) => attrs?.['op'] === 'lookup')?.to ?? null,
+                object: storedOf(step.name).find(isLookup)?.to ?? null,
                 filters: walk.conditionOf(step.filters, held, step.line, ofRow),
                 sort: step.sort,
                 firstOnly: step.firstOnly,

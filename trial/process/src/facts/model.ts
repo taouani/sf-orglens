@@ -32,8 +32,8 @@ export interface FieldWrite {
   readonly values: readonly Value[];
   /** Whether it is set on every way to the effect. */
   readonly always: boolean;
-  /** The line of the file where the value is given, where that is another than the one of the effect. */
-  readonly line?: number;
+  /** Where the value is given, where that is another place than the one of the effect. */
+  readonly place?: Place;
 }
 
 /**
@@ -45,9 +45,12 @@ export interface FieldWrite {
  */
 type Save = 'own' | 'before' | 'after';
 
-/** Something that changes records: an element of a flow, a field update, a statement of Apex. */
+/**
+ * Something that changes records in one save: an element of a flow, the field updates that a workflow rule or an answer
+ * in an approval process starts, a statement of Apex.
+ */
 export interface Effect {
-  /** The element, the field update or the method. */
+  /** The element of the flow, the workflow rule, the approval process or the method. */
   readonly from: ComponentKey;
   readonly place: Place;
   readonly by: 'flow' | 'workflow-rule' | 'approval-process' | 'apex';

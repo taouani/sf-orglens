@@ -16,7 +16,7 @@ type StartKind = (typeof START_KINDS)[number];
 
 const STEP_KINDS = ['screen', 'create', 'update', 'delete', 'submit', 'approve', 'send', 'call'] as const;
 
-const UNKNOWN_KINDS = [
+export const UNKNOWN_KINDS = [
   'apex-condition-not-read',
   'apex-value-no-literal',
   'page-script-not-read',
