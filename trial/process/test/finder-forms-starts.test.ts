@@ -104,21 +104,28 @@ describe('a schedule that writes no state field', () => {
     ]);
   });
 
-  it('is a process where it moves a picklist, also where nothing else says that the picklist is a state', async () => {
-    const report = await madeReport({
-      ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Withdrawn']), Ends_On__c: { type: 'Date' } }),
+  it('is no process for a picklist that nothing else shows to be a state, and one of its state otherwise', async () => {
+    const files = (more: Parts): Record<string, string> => ({
+      ...objectFiles('Waiver__c', { Waiver_Stage__c: { ...picklist(['Lodged', 'Withdrawn']), ...more } }),
       [flow('Waiver_Sweep')]: nightly(
         'Sweep_It',
         {
           recordUpdates: step('Sweep_It', null, {
-            inputReference: '$Record',
+            object: 'Waiver__c',
+            filterLogic: 'and',
+            filters: onStage('Lodged'),
             inputAssignments: setTo('Waiver_Stage__c', 'Withdrawn'),
           }),
         },
-        'Waiver__c',
+        null,
       ),
     });
-    expect(startsOf(report)).toEqual([['Flow:waiver_sweep>CustomObject:waiver__c', 'Waiver__c', ['schedule']]]);
+    const plain = await madeReport(files({}));
+    expect(plain.processes).toEqual([]);
+    expect(plain.housekeeping.map(nameOf)).toEqual(['waiver_sweep']);
+    // It takes the stage from one value to another, and the history is a second sign.
+    const tracked = await madeReport(files({ trackHistory: true }));
+    expect(startsOf(tracked)).toEqual([['CustomField:waiver__c.waiver_stage__c', 'Waiver__c', ['schedule']]]);
   });
 
   it('stays housekeeping where it only keeps a log, corrects a field or deletes', async () => {
@@ -277,10 +284,10 @@ describe('what a record without a state sets off', () => {
   });
 });
 
-it('a picklist that automation takes from one value to another is a state', async () => {
-  // One value is written, and there is no path and no history. The flow asks for the value before it.
-  const report = await madeReport({
-    ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']) }),
+describe('a picklist that automation takes from one value to another', () => {
+  /** One value is written, and there is no path. The flow asks for the value before it. */
+  const files = (more: Parts): Record<string, string> => ({
+    ...objectFiles('Waiver__c', { Waiver_Stage__c: { ...picklist(['Lodged', 'Upheld']), ...more } }),
     [flow('Waiver_Moves_On')]: flowOn(
       'Waiver__c',
       { filterLogic: 'and', filters: onStage('Lodged'), connector: to('Uphold_It') },
@@ -292,7 +299,26 @@ it('a picklist that automation takes from one value to another is a state', asyn
       },
     ),
   });
-  expect(keysOf(report)).toEqual(['CustomField:waiver__c.waiver_stage__c']);
+  /** A rule for everybody who enters a waiver, which asks for the stage as well. */
+  const RULE = {
+    'objects/Waiver__c/validationRules/Keep_A_Copy.validationRule-meta.xml': xml('ValidationRule', {
+      fullName: 'Keep_A_Copy',
+      active: true,
+      errorConditionFormula: 'ISPICKVAL(Waiver_Stage__c, "Upheld")',
+      errorMessage: 'No.',
+    }),
+  };
+
+  it('is a state where one more sign says so: its history, or something else that asks for it', async () => {
+    for (const made of [files({ trackHistory: true }), { ...files({}), ...RULE }])
+      expect(keysOf(await madeReport(made))).toEqual(['CustomField:waiver__c.waiver_stage__c']);
+  });
+
+  it('is only corrected where nothing but the same automation asks for it', async () => {
+    const report = await madeReport(files({}));
+    expect(report.processes).toEqual([]);
+    expect(report.housekeeping.map(nameOf)).toEqual(['waiver_moves_on']);
+  });
 });
 
 describe('a screen flow about several records', () => {
@@ -486,7 +512,15 @@ it('automation with a state of its own is a process beside the start of a person
   const report = await madeReport({
     ...WAIVER,
     ...PATH,
-    ...objectFiles('Dispute__c', {}),
+    // Both records have a state, so the name of the flow says which of them it is about.
+    ...objectFiles('Dispute__c', { Dispute_Status__c: picklist(['Lodged', 'Settled']) }),
+    'pathAssistants/Dispute_Path.pathAssistant-meta.xml': xml('PathAssistant', {
+      active: true,
+      entityName: 'Dispute__c',
+      fieldName: 'Dispute_Status__c',
+      masterLabel: 'Dispute path',
+      recordTypeName: '__MASTER__',
+    }),
     [flow('Lodge_A_Dispute')]: screenFlow('Lodge a dispute', 'Say_More', {
       screens: step('Say_More', 'Create_It'),
       recordCreates: [
@@ -572,6 +606,11 @@ describe('a component that writes with no Apex', () => {
         '<template><lightning-record-edit-form object-api-name="Waiver__c"></lightning-record-edit-form></template>',
       ),
       ...lwc(
+        'waiverChange',
+        'export default class WaiverChange {}\n',
+        '<template><lightning-record-form object-api-name="Waiver__c" record-id={recordId}></lightning-record-form></template>',
+      ),
+      ...lwc(
         'siteLook',
         `import { updateRecord } from 'lightning/uiRecordApi';
 import NEXT_LOOK from '@salesforce/schema/Waiver_Site__c.Next_Look__c';
@@ -598,7 +637,12 @@ import SITE from '@salesforce/schema/Waiver_Site__c';
       ),
     });
     expect(startingAt(report, 'waiverForm').mainRecord).toBe('Waiver__c');
-    expect(stepsOf(startingAt(report, 'waiverForm'))).toContain('update waiver_has_arrived.take_it');
+    // A form without a record makes a new one, which sets off what waits for a new waiver.
+    expect(stepsOf(startingAt(report, 'waiverForm'))).toEqual([
+      'create waiverform',
+      'update waiver_has_arrived.take_it',
+    ]);
+    expect(stepsOf(startingAt(report, 'waiverChange'))).toEqual(['update waiverchange']);
     expect(startingAt(report, 'siteLook').mainRecord).toBe('Waiver_Site__c');
     expect(stepsOf(startingAt(report, 'siteLook'))).toEqual(['update sitelook']);
     expect(report.withoutRecord?.map(nameOf)).toEqual(['waiverpair']);

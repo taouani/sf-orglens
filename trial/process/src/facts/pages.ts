@@ -15,7 +15,7 @@ import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/
 import type { XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
-import { keyOf, nameIn, type Place } from './model.ts';
+import { isSetup, keyOf, nameIn, type Place } from './model.ts';
 import { Part } from './part.ts';
 import type { Grants } from './people.ts';
 
@@ -408,7 +408,9 @@ export function readScreens(
   }
 
   function readBundle(key: ComponentKey, folder: string, said: Own): void {
-    const [imported, others] = said.imports;
+    // A component names a user to show who works with it, and no form of a setup object is work on a record.
+    const isRecord = (object: ComponentKey | null): object is ComponentKey => object !== null && !isSetup(object);
+    const [imported, others] = [...said.imports].filter(isRecord);
     const onlyOne = others === undefined ? (imported ?? null) : null;
     const write = (
       how: DirectWrite['how'],
@@ -420,7 +422,7 @@ export function readScreens(
       const place = { component: key, path, line };
       said.direct.push({
         how,
-        object: object ?? onlyOne,
+        object: object === null ? onlyOne : isRecord(object) ? object : null,
         ...(action === undefined ? {} : { action }),
         from: key,
         place,
@@ -447,7 +449,7 @@ export function readScreens(
           write(aura[2] === undefined ? 'ui-api' : 'record-form', null, path, lineAt(text, aura.index));
       } else {
         for (const element of readMarkup(text).elements) {
-          if (FORMS.has(foldName(element.name)))
+          if (FORMS.has(foldName(element.name)) && !isReadOnly(element))
             write('record-form', objectOf(element), path, lineAt(text, element.start), updates(element));
         }
       }
@@ -527,6 +529,10 @@ export function readScreens(
 /** `update` where a form is given the record it shows. Without one it creates a record. */
 const updates = ({ attributes }: MarkupElement): string =>
   attributes.some(({ name }) => /^record-?id$/i.test(name)) ? 'update' : 'create';
+
+/** Whether a form only shows its record. Without a mode, or in the mode "view", a user can still change it there. */
+const isReadOnly = ({ attributes }: MarkupElement): boolean =>
+  attributes.some(({ name, value }) => foldName(name) === 'mode' && foldName(value ?? '') === 'readonly');
 
 /** The object that a form names, where it writes the name out. */
 function objectOf({ attributes }: MarkupElement): ComponentKey | null {

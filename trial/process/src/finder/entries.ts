@@ -12,12 +12,13 @@ import { limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
 import { canonical } from '../facts/links.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { FlowFacts } from '../facts/flows.ts';
-import { fieldOf, nameIn } from '../facts/model.ts';
+import { fieldOf, isSetup, nameIn, type Effect } from '../facts/model.ts';
 import type { StateField } from '../facts/state-fields.ts';
+import type { Value } from '../facts/values.ts';
 import type { Start } from '../report.ts';
 import { actsOnWay, does, type Act, type Piece, type Pieces } from './acts.ts';
 import type { Chain, Walker } from './chain.ts';
-import { isLog, wordsIn } from './words.ts';
+import { isLog, NO_NAME, nameOfStart, speaksOf, wordsIn, type StartName } from './words.ts';
 
 /** A process before it is described. */
 export interface Process {
@@ -104,21 +105,6 @@ export const goesWith = (object: ComponentKey): boolean => {
   return GOES_WITH.has(name) || /__(share|feed|history)$/.test(name);
 };
 
-/** Objects that say how an org is set up, which code reads on its way to the records it is about. */
-const SETUP: ReadonlySet<string> = new Set([
-  'emailtemplate',
-  'group',
-  'groupmember',
-  'holiday',
-  'organization',
-  'orgwideemailaddress',
-  'permissionsetassignment',
-  'profile',
-  'recordtype',
-  'user',
-  'userrole',
-]);
-
 /** The parts of a chain that it brings about, at one distance from its start. */
 const actsAt = (chain: Chain, depth: number): Act[] =>
   chain.visits.flatMap(({ acts }) =>
@@ -133,6 +119,8 @@ const broughtAbout = (chain: Chain): string[] =>
 const isCovered = ({ key, acts }: Piece, by: ReadonlySet<string>): boolean =>
   acts.filter(does).every(({ id }) => by.has(`${key} ${id}`));
 
+const nameOf = ({ key, label }: Piece): StartName => nameOfStart([label ?? '', nameIn(key)]);
+
 /** An object that an act writes a record of, or submits one of. */
 interface Written {
   readonly act: Act;
@@ -142,34 +130,45 @@ interface Written {
 export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walker): Processes {
   const { objects, stateFields } = facts;
   const withoutRecord = new Map<ComponentKey, Piece>();
-  const statesOf = (object: ComponentKey): StateField[] =>
-    [...stateFields.values()].filter(({ field }) => field.object === object);
+  // Both are asked for each start and each record it writes, so they are worked out once.
+  const statesByObject = new Map<ComponentKey, StateField[]>();
+  for (const one of stateFields.values())
+    statesByObject.set(one.field.object, [...(statesByObject.get(one.field.object) ?? []), one]);
+  const statesOf = (object: ComponentKey): readonly StateField[] => statesByObject.get(object) ?? [];
+  const mastersOf = new Map<ComponentKey, Set<ComponentKey>>();
+  for (const { object, isDetail, leadsTo } of objects.fieldsWithFiles())
+    if (isDetail) mastersOf.set(object, new Set([...(mastersOf.get(object) ?? []), ...leadsTo]));
   const isDetailOf = (object: ComponentKey, master: ComponentKey): boolean =>
-    objects.fieldsWithFiles().some((one) => one.object === object && one.isDetail && one.leadsTo.includes(master));
+    mastersOf.get(object)?.has(master) === true;
+  /** The objects whose records somebody answers, or that come in several kinds. */
+  const handled = new Set(
+    [...facts.approvals.values(), ...objects.recordTypes.values()].flatMap((one) => (one.active ? [one.object] : [])),
+  );
+  /**
+   * Whether an object only keeps what programs did, so that nobody works on its records: by its name, and only where
+   * nothing says otherwise. It has no state, no record types and no approval process, and the start of a person that
+   * writes it, `name`, does not speak of it: "Log a call" is about the log of the call.
+   */
+  const isOnlyLog = (object: ComponentKey, name: StartName = NO_NAME): boolean => {
+    const called = objects.nameOf(object);
+    return isLog(called) && statesOf(object).length === 0 && !handled.has(object) && !speaksOf(name, wordsIn(called));
+  };
   /** Whether what happens to a record of an object is a part of a process about `main`, as far as the two are known. */
   const isWithin = (object: ComponentKey | undefined, main: ComponentKey | null): boolean =>
     object === undefined || main === null || main === object || goesWith(object) || isDetailOf(object, main);
 
   /**
    * The object that decides, of those some acts write, in the order they write them: one with a state field, one that
-   * is no detail of another, one whose code the fewest starts share, the last. A helper that many share, such as one
-   * that keeps a log, says the least of what a start is about. `details` has the objects whose records were given the id
-   * of another record. Before all of that comes the one object that the name of the start speaks of, by its `words`.
+   * is no detail of another, the one that the name of the start speaks of, one whose code the fewest starts share, the
+   * last. A helper that many share, such as one that keeps a log, says the least of what a start is about. `details`
+   * has the objects whose records were given the id of another record.
    */
   const deciding = (
     written: readonly Written[],
-    words: ReadonlySet<string>,
+    name: StartName,
     details: ReadonlyMap<ComponentKey, ReadonlySet<ComponentKey>> = new Map(),
   ): ComponentKey | null => {
     let left = [...new Set(written.map(({ object }) => object).reverse())];
-    // A name with all the words of `Waiver_Step__c` has those of `Waiver__c` too, and speaks of the step.
-    const named = left.flatMap((object) => {
-      const own = wordsIn(objects.nameOf(object));
-      return own.length > 0 && own.every((one) => words.has(one)) ? [{ object, count: own.length }] : [];
-    });
-    const most = Math.max(...named.map(({ count }) => count));
-    const [spokenOf, others] = named.filter(({ count }) => count === most);
-    if (spokenOf !== undefined && others === undefined) return spokenOf.object;
     const sharedBy = (object: ComponentKey): number =>
       Math.min(...written.flatMap((one) => (one.object === object ? [one.act.shared] : [])));
     const keep = (which: (object: ComponentKey) => boolean): void => {
@@ -183,14 +182,22 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
           (other) => other !== object && (isDetailOf(object, other) || details.get(object)?.has(other) === true),
         ),
     );
+    // A name with all the words of `Waiver_Step__c` has those of `Waiver__c` too, and speaks of the step.
+    const named = left.flatMap((object) => {
+      const own = wordsIn(objects.nameOf(object));
+      return speaksOf(name, own) ? [{ object, count: own.length }] : [];
+    });
+    const most = Math.max(...named.map(({ count }) => count));
+    const [spokenOf, others] = named.filter(({ count }) => count === most);
+    if (spokenOf !== undefined && others === undefined) return spokenOf.object;
     const least = Math.min(...left.map(sharedBy));
     return left.find((object) => sharedBy(object) === least) ?? null;
   };
   /**
-   * The object that some acts are about: one they create, or else one they update, or else one they submit. `words` are
-   * those of the name of the start.
+   * The object that some acts are about: one they create, or else one they update, or else one they submit. `name` is
+   * that of the start.
    */
-  const mainOf = (acts: readonly Act[], words: ReadonlySet<string> = new Set()): ComponentKey | null => {
+  const mainOf = (acts: readonly Act[], name: StartName = NO_NAME): ComponentKey | null => {
     const writing = (event: 'create' | 'update'): Written[] =>
       acts.flatMap((act) => {
         const { effect } = act;
@@ -202,7 +209,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const creates = writing('create');
     // An activity, a note, a file, a post or a share goes with a record, wherever the start writes any other record. A
     // log of what a program did does too.
-    const own = creates.filter(({ object }) => !goesWith(object) && !isLog(objects.nameOf(object)));
+    const own = creates.filter(({ object }) => !goesWith(object) && !isOnlyLog(object, name));
     // A detail of a record that is there already is a part of that record, and no record of its own.
     const made = (own.length > 0 || updated.length > 0 ? own : creates).filter(
       ({ object }) => !updated.some((other) => isDetailOf(object, other.object)),
@@ -217,20 +224,19 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       }
     }
     return (
-      deciding(made, words, details) ??
-      deciding(updated, words) ??
+      deciding(made, name, details) ??
+      deciding(updated, name) ??
       deciding(
         acts.flatMap((act) => (act.submit?.object == null ? [] : [{ act, object: act.submit.object }])),
-        words,
+        name,
       )
     );
   };
   const mainOfChain = (chain: Chain, piece: Piece): ComponentKey | null => {
-    const words = new Set([...wordsIn(piece.label ?? ''), ...wordsIn(nameIn(piece.key))]);
     const deepest = Math.max(0, ...chain.visits.map(({ depth }) => depth));
     for (let depth = 0; depth <= deepest; depth++) {
       // What a start writes itself and through the Apex it calls stands at one depth, and is taken together.
-      const main = mainOf(actsAt(chain, depth), words);
+      const main = mainOf(actsAt(chain, depth), nameOf(piece));
       if (main !== null) return main;
     }
     return null;
@@ -263,12 +269,50 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return strongest(writtenBy(piece.acts).filter(ofObject)) ?? strongest(tested.filter(ofObject));
   };
 
+  /**
+   * The record that a user answers in a screen flow: two ways of a choice give one state field of a stored record
+   * different values, such as "Approve" and "Reject". What only one of the ways creates, such as the order after an
+   * approval, does not decide there. `null` where the flow is no such answer.
+   */
+  const answeredIn = (piece: Piece, main: ComponentKey): ComponentKey | null => {
+    const offered = choicesIn(piece);
+    for (const decision of piece.acts) {
+      if (decision.kind !== 'decision') continue;
+      if (!decision.rules.some(({ condition }) => choicesAskedFor(condition, offered).length > 0)) continue;
+      const ways = ownActsOfWays(piece, decision);
+      const others = piece.acts.filter((act) => !ways.some((acts) => acts.includes(act)));
+      if (objectsOf(others).has(main) || ways.filter((acts) => objectsOf(acts).has(main)).length !== 1) continue;
+      /** The values of each state field, with the way that gives each. */
+      const given = new Map<ComponentKey, Map<string, number>>();
+      for (const [way, { effect }] of ways.flatMap((acts, index) => acts.map((act) => [index, act] as const))) {
+        if (effect === null || effect.events.includes('create')) continue;
+        for (const { field, values } of effect.fields.filter((one) => stateFields.has(one.field))) {
+          const known = given.get(field) ?? new Map<string, number>();
+          for (const one of values) if (one.is === 'literal') known.set(foldName(one.text), way);
+          given.set(field, known);
+        }
+      }
+      const answer = strongest([...given].flatMap(([field, by]) => (new Set(by.values()).size > 1 ? [field] : [])));
+      if (answer !== null) return objects.field(answer).object;
+    }
+    return null;
+  };
+
   const { starts: opened, notStarted } = flowsOfPeople(facts, pieces);
   const screens = opened.flatMap((whole) => {
     const found = new Map<ComponentKey, { piece: Piece; chain: Chain; main: ComponentKey }>();
-    for (const one of byChoice(whole, (acts) => mainOf(acts))) {
+    const name = nameOf(whole);
+    /** The record that some acts are about, where it is one that somebody would start for. */
+    const about = (acts: readonly Act[]): ComponentKey | null => {
+      const main = mainOf(acts, name);
+      return main === null || goesWith(main) || isOnlyLog(main, name) ? null : main;
+    };
+    const isPart = (one: ComponentKey, other: ComponentKey): boolean =>
+      isDetailOf(one, other) || isDetailOf(other, one);
+    for (const one of byChoice(whole, about, isPart)) {
       const chain = walker.from([one]);
-      const main = mainOfChain(chain, one);
+      const written = mainOfChain(chain, one);
+      const main = written === null ? null : (answeredIn(one, written) ?? written);
       const known = main === null ? undefined : found.get(main);
       // Two choices about one record are two ways of one process.
       const ids = new Set([...(known?.piece.acts ?? []), ...one.acts].map(({ id }) => id));
@@ -328,20 +372,40 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const object = effect?.object ?? null;
     if (object === null || effect?.save !== 'own' || !effect.events.includes('create')) return false;
     if (own !== null && (object === own || isDetailOf(object, own))) return false;
-    if (isEvent(object) || isLog(objects.nameOf(object))) return false;
+    if (isEvent(object) || isOnlyLog(object) || isCopy(effect)) return false;
     return !goesWith(object) || ACTIVITIES.has(nameIn(object));
   };
-  /** Whether an act hands a record that is there already to another owner. */
+  /**
+   * Whether a new record only keeps what another one holds, such as a snapshot of it: a field is copied that is no link
+   * and no name, and nothing says that somebody works on the new one. It gets no owner and no value of a picklist, has
+   * no state and no kinds, and is of an object of the project: a task or a case is there to be worked on.
+   */
+  const isCopy = ({ object, fields }: Effect): boolean =>
+    object !== null &&
+    nameIn(object).endsWith('__c') &&
+    statesOf(object).length === 0 &&
+    !handled.has(object) &&
+    fields.some(
+      ({ field, values }) =>
+        objects.field(field).leadsTo.length === 0 &&
+        values.some((one) => !/(^|\.)(id|name)$/i.test(copiedFrom(one) ?? 'id')),
+    ) &&
+    !fields.some(
+      ({ field, path, values }) =>
+        foldName(path) === 'ownerid' ||
+        (objects.field(field).kind === 'picklist' && values.some(({ is }) => is === 'literal')),
+    );
+  /**
+   * Whether an act hands a record that is there already to another owner. One that takes over the owner of another
+   * record only keeps the two in step.
+   */
   const handsOn = ({ effect }: Act): boolean =>
     effect?.object != null &&
     !(effect.save === 'own' && effect.events.includes('create')) &&
-    effect.fields.some(({ path }) => foldName(path) === 'ownerid');
-  /** Whether an act writes one of the values of a picklist into a record that is there already. */
-  const movesOn = ({ effect }: Act): boolean =>
-    effect?.object != null &&
-    !effect.events.includes('create') &&
     effect.fields.some(
-      ({ field, values }) => objects.field(field).kind === 'picklist' && values.some(({ is }) => is === 'literal'),
+      ({ path, values }) =>
+        foldName(path) === 'ownerid' &&
+        (values.length === 0 || values.some((one) => !/(^|\.)owner\.?id$/i.test(copiedFrom(one) ?? ''))),
     );
 
   /**
@@ -547,13 +611,14 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
 
   /**
    * The record that a schedule without a state field works on: one it creates for somebody, one it submits, or else one
-   * that it moves on or hands to another owner. Where all it leaves is an activity, it is about the record it goes
-   * through. `null` where it only tidies: it corrects a field, adds something up, keeps a log or deletes.
+   * that it hands to another owner. Where all it leaves is an activity, it is about the record it goes through. `null`
+   * where it only tidies: it corrects a field, adds something up, keeps a log or deletes. A value of a picklist says
+   * nothing of its own: a job that works out a level every night writes several of them.
    */
   function workOf(piece: Piece): ComponentKey | null {
     const made = piece.acts.filter((act) => makesWork(act, null));
     const own = made.filter(({ effect }) => effect?.object != null && !goesWith(effect.object));
-    const others = piece.acts.filter((act) => act.submit !== null || movesOn(act) || handsOn(act));
+    const others = piece.acts.filter((act) => act.submit !== null || handsOn(act));
     const main = own.length > 0 ? mainOf(own) : mainOf(others);
     if (main === null) return made.length === 0 ? null : (goesThrough(piece) ?? mainOf(made));
     // The parts that a schedule adds to a record are of that record.
@@ -566,7 +631,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   function goesThrough(piece: Piece): ComponentKey | null {
     if (piece.object !== null) return piece.object;
     const isAbout = (object: ComponentKey): boolean =>
-      !goesWith(object) && !SETUP.has(nameIn(object)) && facts.exports.of(object) === null;
+      !goesWith(object) && !isSetup(object) && facts.exports.of(object) === null;
     const looked = piece.acts.flatMap(({ step }) => step?.lookup?.object ?? []).find(isAbout);
     if (looked !== undefined) return looked;
     const read = new Set([...piece.members].flatMap((member) => facts.apex.members.get(member)?.reads ?? []));
@@ -639,6 +704,13 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   }
 }
 
+/**
+ * The path by which a value is taken from a field of a record, `null` where it is something else. Of Apex the facts keep
+ * the words of the code, `one.OwnerId`. What starts with a "$" is a resource of a flow and no record.
+ */
+const copiedFrom = (value: Value): string | null =>
+  value.is === 'field' ? value.path : value.is === 'not-known' && /^\w+\./.test(value.text) ? value.text : null;
+
 /** The flows that run at a time of their own, in the order of their keys. */
 const scheduledFlows = ({ flows }: ProjectFacts, pieces: Pieces): Piece[] =>
   [...flows.values()]
@@ -709,39 +781,88 @@ function firstOf(
   );
 }
 
-/** Whether a condition asks for what a user chose on a screen. */
-const asksUser = (condition: Condition): boolean =>
-  condition.is === 'all' || condition.is === 'any'
-    ? condition.of.some(asksUser)
-    : condition.is === 'not' || condition.is === 'came'
-      ? asksUser(condition.of)
-      : condition.is === 'test' && (condition.left.asked !== undefined || condition.right.asked !== undefined);
+/** What answers a question, and is no kind of work that a user picks from a menu. */
+const YES_OR_NO: ReadonlySet<string> = new Set(['false', 'no', 'true', 'yes']);
+
+/** The fields of the screens of a piece that offer a user some choices, by their folded names. */
+const choicesIn = ({ acts }: Piece): ReadonlySet<string> =>
+  new Set(
+    acts.flatMap(({ step }) =>
+      (step?.asks ?? []).flatMap(({ name, choices }) => (choices.length === 0 ? [] : [foldName(name)])),
+    ),
+  );
 
 /**
- * A screen flow as the starts it stands for. Where a user chooses what to do, each choice leads to a record of another
+ * The choices of a user that a condition asks for: a field of a screen that offers some (`offered`) is held against a
+ * value that is written out. What a user types or ticks is no such choice.
+ */
+function choicesAskedFor(condition: Condition, offered: ReadonlySet<string>): string[] {
+  if (condition.is === 'all' || condition.is === 'any')
+    return condition.of.flatMap((one) => choicesAskedFor(one, offered));
+  if (condition.is === 'not' || condition.is === 'came') return choicesAskedFor(condition.of, offered);
+  if (condition.is !== 'test') return [];
+  const { left, right } = condition;
+  const held = (one: Value, value: Value): string[] =>
+    one.asked !== undefined && offered.has(foldName(one.asked)) && value.is === 'literal' ? [foldName(value.text)] : [];
+  return [...held(left, right), ...held(right, left)];
+}
+
+/** What a piece does on each way of a decision and on no other one. */
+function ownActsOfWays(piece: Piece, decision: Act): readonly (readonly Act[])[] {
+  const leads = new Set([
+    ...decision.rules.map(({ to }) => to),
+    ...(decision.step?.ways ?? []).flatMap(({ way, to }) => (way === 'otherwise' ? [to] : [])),
+  ]);
+  const ways = [...leads].map((to) => new Set(actsOnWay(piece, decision, to)));
+  return ways.map((acts, at) => [...acts].filter((act) => !ways.some((one, other) => other !== at && one.has(act))));
+}
+
+/** The objects that some acts write or submit a record of, without what only goes with another record. */
+const objectsOf = (acts: readonly Act[]): ReadonlySet<ComponentKey> =>
+  new Set(
+    acts
+      .flatMap(({ effect, submit }) => [effect?.object ?? [], submit?.object ?? []].flat())
+      .filter((one) => !goesWith(one)),
+  );
+
+/**
+ * A screen flow as the starts it stands for. Where a user picks one of some choices, each leads to a record of another
  * object, and nothing beside the choices writes a record, it is several starts behind one screen: one for each object,
  * without what only the other choices do. Any other flow is one start.
+ *
+ * `about` gives the record that some acts are about, or `null` where nobody would start for it. Two ways that write the
+ * same object, or of which one writes a part of what the other one writes (`isPart`), are two answers in one piece of
+ * work, such as "Approve" and "Reject".
  */
-function byChoice(piece: Piece, mainOf: (acts: readonly Act[]) => ComponentKey | null): Piece[] {
-  for (const decision of piece.acts) {
-    if (decision.kind !== 'decision' || !decision.rules.some(({ condition }) => asksUser(condition))) continue;
-    const leads = new Set([
-      ...decision.rules.map(({ to }) => to),
-      ...(decision.step?.ways ?? []).flatMap(({ way, to }) => (way === 'otherwise' ? [to] : [])),
-    ]);
-    const ways = [...leads].map((to) => new Set(actsOnWay(piece, decision, to)));
-    const own = ways.map((acts, index) =>
-      [...acts].filter((act) => !ways.some((one, at) => at !== index && one.has(act))),
+function byChoice(
+  piece: Piece,
+  about: (acts: readonly Act[]) => ComponentKey | null,
+  isPart: (one: ComponentKey, other: ComponentKey) => boolean,
+): Piece[] {
+  const offered = choicesIn(piece);
+  for (const [index, decision] of piece.acts.entries()) {
+    if (decision.kind !== 'decision') continue;
+    const asked = decision.rules.flatMap(({ condition }) => choicesAskedFor(condition, offered));
+    if (!asked.some((one) => !YES_OR_NO.has(one))) continue;
+    const ways = ownActsOfWays(piece, decision).map((own) => ({ own, main: about(own), writes: objectsOf(own) }));
+    const objects = new Set(ways.flatMap(({ main }) => main ?? []));
+    const chosen = new Set(ways.flatMap(({ own }) => own));
+    // What the flow does before it comes to the choice stands beside it, also where a choice leads back there.
+    const beside = piece.acts.filter((act, at) => at < index || !chosen.has(act));
+    if (objects.size < 2 || about(beside) !== null) continue;
+    const isOneWork = ways.some(({ main, writes }) =>
+      ways.some(
+        (other) =>
+          main !== null &&
+          other.main !== null &&
+          other.main !== main &&
+          (isPart(main, other.main) || [...writes].some((one) => other.writes.has(one))),
+      ),
     );
-    const mains = own.map(mainOf);
-    const objects = new Set(mains.flatMap((one) => one ?? []));
-    const chosen = new Set(own.flat());
-    if (objects.size < 2 || mainOf(piece.acts.filter((act) => !chosen.has(act))) !== null) continue;
+    if (isOneWork) continue;
     return [...objects].flatMap((object) => {
-      const others = new Set(
-        own.flatMap((acts, index) => (mains[index] === null || mains[index] === object ? [] : acts)),
-      );
-      return byChoice({ ...piece, acts: piece.acts.filter((act) => !others.has(act)) }, mainOf);
+      const others = new Set(ways.flatMap(({ own, main }) => (main === null || main === object ? [] : own)));
+      return byChoice({ ...piece, acts: piece.acts.filter((act) => !others.has(act)) }, about, isPart);
     });
   }
   return [piece];

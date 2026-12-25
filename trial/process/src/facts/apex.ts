@@ -335,7 +335,12 @@ export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
         const holder =
           before?.kind === 'name' || before?.kind === 'dot' ? named.get(`${from} ${atOf(before.name.at)}`) : undefined;
         const isValue = [to, holder].some((one) => one !== undefined && code.classes.get(one)?.kind === 'enum');
-        return [isValue ? literal(expr.name.text) : noLiteral(expr.name.text)];
+        if (isValue) return [literal(expr.name.text)];
+        // With what it is taken from, `site.OwnerId`, so that a field of a record is told from a variable. A variable
+        // of a class is one whether the class stands before it or not.
+        const of = expr.kind === 'dot' ? expr.target : undefined;
+        if (of === undefined || of.kind === 'this' || to?.includes('#') === true) return [noLiteral(expr.name.text)];
+        return [noLiteral(`${'name' in of ? of.name.text : of.kind}.${expr.name.text}`)];
       }
       default:
         return [noLiteral(expr.kind)];
