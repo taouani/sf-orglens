@@ -112,10 +112,10 @@ name: Live org
 #           snapshot of it with the engine, in a folder that is deleted when
 #           the step ends, says whether that is complete, and deletes the
 #           scratch org (decision records 0245 and 0246). Where Salesforce
-#           refuses the app, it prints each problem. Then it runs the
+#           refuses the app, it prints each problem. Then it runs the two
 #           finders and the scorer of the trial, as this commit holds them,
-#           on that snapshot and on the app as Git holds it, with Apex and
-#           without it, and prints the numbers of each run and how the
+#           on that snapshot and then on the app as Git holds it, with Apex
+#           and without it, and prints the numbers of each run and how the
 #           two reports differ (decision record 0247). No code of that branch
 #           runs. The test org plays no part.
 #
@@ -438,10 +438,10 @@ jobs:
           if-no-files-found: error
       # The reference app goes to a scratch org of its own, which the tool deletes when its snapshot is taken, also after
       # a failure (decision records 0245 and 0246). The tool waits for the org, the deploy and the snapshot as long as
-      # that of the codebases, 70 minutes at most. Then it runs the finders of the trial, which hold no org and get no
-      # secret, 3 minutes at most for each of the four runs of a finder (decision record 0247). Of what the step above
-      # fetched it reads the app, its key and its manifest with the rows. The step needs that folder and the Dev Hub, not
-      # the test org.
+      # that of the codebases, 70 minutes at most. Then it runs the two finders of the trial, whose processes get no
+      # variable of a login, for 35 minutes at most: 3 for each of the four runs of a finder, 30 seconds for each count,
+      # and 5 for the snapshot of the app as Git holds it (decision record 0247). Of what the step above fetched it reads
+      # the app, its key and its manifest with the rows. The step needs that folder and the Dev Hub, not the test org.
       - name: Deploy the reference app of the process trial to a scratch org
         if: >-
           ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app') &&

@@ -651,7 +651,8 @@ it into an issue or a pull request.
 Where the deploy failed, the last line of the second step says whether the run counts as a failed deploy. Only a deploy
 that Salesforce refused with at least one problem of a component counts. After four of them the app is read from Git only.
 Where the deploy went well, a line says that Salesforce took every file, and the lines about the finders follow it, once
-the scratch org is deleted.
+the scratch org is deleted or could not be. Where the snapshot of the scratch org did not end, or not in time, that line
+is the last one, and no finder runs.
 
 | What the step says                                                      | What it means                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Counts                |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
@@ -662,7 +663,7 @@ the scratch org is deleted.
 | the deploy of the reference app failed without a problem of a component | Salesforce ended the deploy with an error of its own, or with warnings only. The lines give its code and what it says of the deploy as a whole. Start the run again.                                                                                                                                                                                                                                                                                                                           | No                    |
 | Salesforce refused the reference app                                    | The lines below it name each problem: the component, the file in the zip file, the line and the column, and what Salesforce says, with … for each word that may not be printed. The app is mended on its branch, and nothing is changed on `main`.                                                                                                                                                                                                                                             | Yes                   |
 | The snapshot of the scratch org is not complete                         | A warning. The app is in the org, and the lines name the types that were not read. A component of the app that is missing is named in a warning of its own.                                                                                                                                                                                                                                                                                                                                    | No                    |
-| The scratch org was not deleted                                         | The org ends after a day, or can be deleted in the Dev Hub on the list **Active Scratch Orgs**.                                                                                                                                                                                                                                                                                                                                                                                                | As the last line says |
+| The scratch org was not deleted                                         | The org ends after a day, or can be deleted in the Dev Hub on the list **Active Scratch Orgs**. The finders run all the same where the snapshot was taken.                                                                                                                                                                                                                                                                                                                                     | See the deploy's line |
 
 In the text of a problem, a word is shown where it is an everyday word, a word of the metadata of Salesforce or a word of
 the files of the app. Whatever holds an `@`, an address, an id written in groups and the name of a host with a common
@@ -675,16 +676,24 @@ Nothing was sent then.
 
 What the lines about the finders mean:
 
-- **The run of the finder … on the scratch org**, or **on Git**, begins the numbers of one run. There are four for each
-  finder: with Apex and without it, on the app as its scratch org handed it out and as Git holds it. Mark 1 is the share
-  of the processes and variants of the answer key that were found. `P1` and the like are the ids of processes of the
-  key, which say nothing of the app.
+- **8 runs of the finders follow** begins them. The trial has two finders, and each makes four runs: with Apex and
+  without it, on the app as its scratch org handed it out and as Git holds it. **The marks of the trial count the runs
+  with Apex.** Those without it stand beside them. No run of this step is judged.
+- **The run of the finder … on the scratch org**, or **on Git**, begins the numbers of one run. Those on the scratch org
+  come first. Mark 1 is the share of the processes and variants of the answer key that were found, over the families of
+  processes that the line names, and where there are several, the next line has it for each. `P1` and the like are the
+  ids of processes of the key, which say nothing of the app. Of a run on Git only what is not as on the scratch org is
+  said.
 - **The scratch org against Git** says how the two reports differ, and at which component of the app each process starts
   that is not the same in both. Differences are no failure: the runner looks at them.
-- **Mark 2 is left open**, since nothing is judged in the step. The last line of a run that made it to the finders says
-  how many of the runs are made.
-- **The run of the finder … threw an error**, or **did not end within 180 seconds**, is a fault of the trial and not of
-  the app or the org. The step has failed, and the deploy does not count as a failed one. Tell the runner.
+- **Mark 1 of every run** is the list to look at first. The last line of a run that made it to the finders says how many
+  of the runs and of the comparisons are made. Mark 2 is left open there, since nothing is judged in the step.
+- **The run of the finder … threw an error**, **did not end within 180 seconds** or **was not counted** is a fault of the
+  trial and not of the app or the org. The step has failed, and the deploy does not count as a failed one. The other runs
+  are made all the same. Tell the runner.
+- **The snapshot of the reference app as Git holds it was not taken** says that nothing is compared. The step has failed,
+  and the lines above it say what the runs on the scratch org gave. Start the run again, and tell the runner if it says so
+  twice.
 
 No file of the runs is kept. The page of the run holds the log and nothing else.
 

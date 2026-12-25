@@ -42,8 +42,9 @@
  *   the form of `P1`, and the names of the components of the app at which
  *   a process starts that the scratch org and Git show otherwise. Of a
  *   component that is not of the app it prints only how many there are,
- *   and of an error of a finder its name and the place in this repository
- *   (`process-runs.ts`, decision record 0247).
+ *   and of an error of a finder its name, where it is one of a list, and
+ *   the place in this repository (`process-runs.ts`, decision record
+ *   0247).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
