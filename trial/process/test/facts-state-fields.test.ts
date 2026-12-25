@@ -212,6 +212,35 @@ describe('a project made for one rule', () => {
     expect(await written(trigger('before update'), false)).toEqual([]);
   });
 
+  it('is one that a flow takes from one value to another, also where the flow runs for new records too', async () => {
+    const found = async (recordTriggerType: string): Promise<boolean[]> => {
+      const { facts, close } = await madeProject({
+        ...objectFiles('Dispute__c', { Dispute_Kind__c: picklist(['Goodwill', 'Hardship']) }),
+        'flows/Dispute_Goes_On.flow-meta.xml': flowOn(
+          'Dispute__c',
+          {
+            triggerType: 'RecordBeforeSave',
+            recordTriggerType,
+            filters: filter('Dispute_Kind__c', 'Goodwill'),
+            connector: to('Change_It'),
+          },
+          {
+            recordUpdates: {
+              name: 'Change_It',
+              label: 'Change it',
+              inputReference: '$Record',
+              inputAssignments: { field: 'Dispute_Kind__c', value: { stringValue: 'Hardship' } },
+            },
+          },
+        ),
+      });
+      close();
+      return [...facts.stateFields.values()].map(({ moves }) => moves);
+    };
+    expect(await found('Update')).toEqual([true]);
+    expect(await found('CreateAndUpdate')).toEqual([true]);
+  });
+
   it('is read where it adds fields to standard objects and has no file of an object', async () => {
     const { snapshot, close } = await madeProject(
       objectFiles('Account', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']) }),

@@ -316,6 +316,12 @@ describe('the steps of an approval process', () => {
   it('do not ask for the state, which only says when a record is submitted', async () => {
     const found = await lodged({
       ...PATH,
+      // The user says how far the waiver has come, so it can hold any value where it is submitted.
+      [flow('Lodge_The_Waiver')]: screenFlow('Lodge the waiver', 'Say_More', {
+        choices: choicesOf(['Lodged', 'Under_Assessment']),
+        screens: step('Say_More', 'Create_It', { fields: asked('How_Far', ['Lodged', 'Under_Assessment']) }),
+        recordCreates: creates('Create_It', [setTo('Waiver_Stage__c', '@How_Far')]),
+      }),
       [approvals('Waiver_Desk')]: process(1, [
         answers('Billing_Lead', null),
         answers('Billing_Controller', ['Waiver_Stage__c', 'equals', 'Under_Assessment']),
@@ -665,17 +671,34 @@ describe('the records of a custom metadata type', () => {
       Row_In_Use__c: { type: 'Checkbox', defaultValue: true },
       Row_Order__c: { type: 'Number', precision: 3, scale: 0 },
     };
-    const setup = {
-      ...readsAll('Waiver_Setup', ['Row_In_Use__c', 'Row_Order__c']),
+    const queues = ['Billing_Controller', 'Billing_Lead'];
+    /** Two rows that name a queue each, and hold a cell of one more column. */
+    const byColumn = (column: string, cells: readonly [string, string]): Files => ({
+      ...readsAll('Waiver_Setup', [column, 'Row_Queue__c']),
       ...objectFiles('Waiver__c', own),
-      ...objectFiles('Waiver_Setup__mdt', { ...own, Waiver_Mail__c: TEXT }),
+      ...objectFiles('Waiver_Setup__mdt', { ...own, Row_Queue__c: TEXT }),
       ...together(
-        [10, 20, 30].map((order) =>
-          metadata('Waiver_Setup', `Row_${String(order)}`, { Row_In_Use__c: 'true', Row_Order__c: String(order) }),
-        ),
+        queues.map((one, at) => ({
+          [`queues/${one}.queue-meta.xml`]: xml('Queue', { doesSendEmailToMembers: false, name: one }),
+          ...metadata('Waiver_Setup', `For_${one}`, { [column]: cells[at] ?? '', Row_Queue__c: one }),
+        })),
       ),
+    });
+    // The rows say who works on a waiver, but not on which one, whether they are in use or numbered.
+    expect(await withApex(byColumn('Row_In_Use__c', ['true', 'false']))).toEqual(ofTypes);
+    expect(await withApex(byColumn('Row_Order__c', ['1', '2']))).toEqual(ofTypes);
+    // Any other column of the waiver says on which.
+    expect(await withApex(byColumn('Waiver_Kind__c', ['Goodwill', 'Hardship']))).toEqual(
+      ofKinds('Goodwill', 'Hardship'),
+    );
+    // Rows that name nobody say what they are for only by a field with a list of values.
+    const numbered = {
+      ...readsAll('Waiver_Setup', ['Row_Order__c']),
+      ...objectFiles('Waiver__c', own),
+      ...objectFiles('Waiver_Setup__mdt', own),
+      ...together(['10', '20'].map((one) => metadata('Waiver_Setup', `Row_${one}`, { Row_Order__c: one }))),
     };
-    expect(await withApex(setup)).toEqual(ofTypes);
+    expect(await withApex(numbered)).toEqual(ofTypes);
   });
 
   it('are none by a column that has the name of a state', async () => {
