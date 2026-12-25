@@ -6,10 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import { findFromFlows } from '../src/finder/flows.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
-import { cls, trigger } from './lives.ts';
+import { ASKED, ASSESSED, LODGED, STAGE, cls, creating, lifecyclesOf, pressing, startsOf, trigger } from './lives.ts';
 import {
   PATH,
   WAIVER,
+  decide,
   filter,
   flow,
   flowOn,
@@ -27,7 +28,7 @@ import {
   xml,
   type Made,
 } from './made.ts';
-import { FIELDS, creates } from './ways.ts';
+import { FIELDS, UPDATES, answers, approvals, asked, creates, process } from './ways.ts';
 
 type Parts = Readonly<Record<string, Made>>;
 type Files = Readonly<Record<string, string>>;
@@ -283,6 +284,63 @@ describe('a screen on which a user goes on with a record', () => {
   });
 });
 
+describe('a lifecycle', () => {
+  it('is that of a detail with a screen of its own, also where its own automation then moves its master', async () => {
+    const payment = {
+      ...objectFiles(
+        'Waiver_Payment__c',
+        {
+          Waiver__c: { type: 'MasterDetail', referenceTo: 'Waiver__c', relationshipName: 'Held_By' },
+          Payment_Stage__c: { ...picklist(['Lodged', 'Settled'], true), trackHistory: true },
+        },
+        { enableHistory: true },
+      ),
+      [flow('Payment_Is_Settled')]: flowOn(
+        'Waiver_Payment__c',
+        { filterLogic: 'and', filters: filter('Payment_Stage__c', 'Settled'), connector: to('Close_It') },
+        {
+          recordUpdates: step('Close_It', null, {
+            object: 'Waiver__c',
+            filterLogic: 'and',
+            filters: { field: 'Id', operator: 'EqualTo', value: { elementReference: '$Record.Waiver__c' } },
+            inputAssignments: setTo('Waiver_Stage__c', 'Withdrawn'),
+          }),
+        },
+      ),
+    };
+    const own = pressing(setTo('Payment_Stage__c', 'Settled'), [], 'Waiver_Payment__c');
+    const report = await lifecyclesOf({ ...LODGED, ...ASSESSED, ...payment, [flow('Settle_A_Payment')]: own });
+    expect(keysOf(report)).toEqual([STAGE, 'CustomField:waiver_payment__c.payment_stage__c']);
+    expect(report.leftApart).toEqual([]);
+  });
+
+  it('of a record type that no screen creates starts with the button of the approval process they share', async () => {
+    const type = (name: string): Files => ({
+      [`objects/Waiver__c/recordTypes/${name}.recordType-meta.xml`]: xml('RecordType', {
+        fullName: name,
+        active: true,
+        label: `Of ${name}`,
+      }),
+    });
+    const lodged = [setTo('Waiver_Stage__c', 'Lodged')];
+    const report = await lifecyclesOf({
+      ...WAIVER,
+      ...UPDATES,
+      ...type('Goodwill'),
+      ...type('Hardship'),
+      ...type('Courtesy'),
+      [flow('Ask_For_A_Waiver')]: creating(lodged, 'Goodwill'),
+      [flow('Ask_For_A_Courtesy')]: creating(lodged, 'Courtesy'),
+      [approvals('Waiver_Desk')]: process(1, [answers('Waiver_Desk', null)]),
+    });
+    expect(report.processes.map((one) => [one.key.slice(STAGE.length), startsOf(one)])).toEqual([
+      ['', ['button waiver__c.waiver_desk']],
+      ['>RecordType:waiver__c.courtesy', ['screen-flow ask_for_a_courtesy']],
+      ['>RecordType:waiver__c.goodwill', ['screen-flow ask_for_a_waiver']],
+    ]);
+  });
+});
+
 describe('the kinds of a case', () => {
   const TYPES = ['By_Letter', 'By_Telephone', 'By_Word_Of_Mouth'];
   const KINDS = ['Goodwill', 'Hardship', 'Courtesy'];
@@ -338,6 +396,47 @@ describe('the kinds of a case', () => {
     const found = selected(await askedFor({ ...urgent, ...byKind }));
     expect(found).toHaveLength(3);
     expect(found).toEqual(expect.arrayContaining(KINDS.map((one) => ({ Waiver_Kind__c: one }))));
+  });
+
+  it('are what differs in the choices of a screen, whatever word they share', async () => {
+    /** A screen that asks which one it is, and leaves something else behind for each. */
+    const asks = (choices: readonly string[]): Files => ({
+      [flow('Ask_For_A_Waiver')]: screenFlow('Ask for a waiver', 'Say_More', {
+        choices: choices.map((one, at) => ({
+          name: `Choice_${String(at)}`,
+          choiceText: one,
+          dataType: 'String',
+          value: { stringValue: one },
+        })),
+        screens: step('Say_More', 'Lodge_It', {
+          fields: { ...asked('Who_Asks', []), choiceReferences: choices.map((_, at) => `Choice_${String(at)}`) },
+        }),
+        recordCreates: { ...creates('Lodge_It', []), connector: to('Which_Way') },
+        decisions: decide(
+          'Which_Way',
+          choices.slice(1).map((one, at) => ['Who_Asks', one, `Do_${String(at + 1)}`] as const),
+          'Do_0',
+        ),
+        actionCalls: choices.map((_, at) =>
+          step(`Do_${String(at)}`, null, { actionName: `WaiverDoor${String(at)}`, actionType: 'apex' }),
+        ),
+      }),
+    });
+    const found = async (...choices: readonly string[]): Promise<number> =>
+      (await askedFor(asks(choices))).variants.length;
+    expect(await found('New employee', 'New contractor', 'New vendor')).toBe(3);
+    // Of two choices one is mostly the way that is left over, and no rule names it.
+    expect(await found('New employee', 'New contractor')).toBe(2);
+    expect(await found('New customer', 'Existing customer')).toBe(0);
+    expect(await found('Approve', 'Reject with a word')).toBe(0);
+    expect(await found('Now', 'Later')).toBe(0);
+  });
+
+  it('are the record types that a start can give, and none where it looks one of them up by its name', async () => {
+    const typed = { ...recordTypes, ...ASKED };
+    expect(selected(await askedFor(typed))).toHaveLength(3);
+    const only = { ...typed, [flow('Ask_For_A_Waiver')]: creating([], 'By_Letter') };
+    expect(selected(await askedFor(only))).toEqual([]);
   });
 
   it('are what the tick says where nothing else names them', async () => {

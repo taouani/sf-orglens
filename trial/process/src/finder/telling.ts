@@ -41,9 +41,21 @@ export const namesKind = (text: string): boolean =>
 const OF_THE_COURSE: ReadonlySet<string> = new Set(
   wordsIn('accept again approve approved back continue done existing finish later new next now reject rejected skip'),
 );
-/** Whether every one of some choices of a user only says how the work goes on: "Now" or "Later", "New" or "Existing". */
-export const areOfTheCourse = (choices: readonly string[]): boolean =>
-  choices.every((one) => !namesKind(one) || wordsIn(one).some((word) => OF_THE_COURSE.has(word)));
+/**
+ * Whether the choices that a decision asks for (`asked`) only say how the work goes on: "Now" or "Later", "New customer"
+ * or "Existing customer". Where the choices of the user name different things beside that, as "New employee" and "New
+ * contractor" do, they are kinds. `offered` has all of them, since mostly no rule asks for the last one.
+ */
+export function areOfTheCourse(asked: readonly string[], offered: readonly string[]): boolean {
+  const isOfCourse = (word: string): boolean => OF_THE_COURSE.has(word);
+  if (asked.some((one) => namesKind(one) && !wordsIn(one).some(isOfCourse))) return false;
+  const things = [...asked, ...offered].filter(namesKind).map((one) =>
+    wordsIn(one)
+      .filter((word) => !isOfCourse(word))
+      .join(' '),
+  );
+  return new Set(things.filter((one) => one !== '')).size < 2;
+}
 
 /** The most ways of one process that a person would tell apart. More of them are rows of data or a product of choices. */
 export const MOST_WAYS = 10;

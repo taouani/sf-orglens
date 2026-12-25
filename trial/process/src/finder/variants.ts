@@ -127,17 +127,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   const held = chain.visits.flatMap(({ piece, acts }) =>
     [...acts.values()].flatMap(({ act, aside }) => (aside ? [] : [{ act, piece }])),
   );
-  /** What the chain writes into a field of the main record. */
+  /**
+   * What the chain writes into a field of the main record. Where a flow looks a record type up by its name, the facts
+   * hold a write of the id and one of the name. They are one write, and only the name says which it is.
+   */
   const writesOf = (path: string): { readonly value: Value; readonly by: Held; readonly moves: boolean }[] =>
-    held.flatMap((by) =>
-      by.act.effect?.object !== mainRecord
-        ? []
-        : by.act.effect.fields
-            .filter((one) => canonical(one.path) === canonical(path))
-            .flatMap(({ values }) =>
-              values.map((value) => ({ value, by, moves: movesTo(value, path, by.act.effect) })),
-            ),
-    );
+    held.flatMap((by) => {
+      const { effect } = by.act;
+      if (effect?.object !== mainRecord) return [];
+      const all = effect.fields.filter((one) => canonical(one.path) === canonical(path));
+      const named = all.filter((one) => foldName(one.path) === canonical(RECORD_TYPE));
+      return (named.length > 0 ? named : all).flatMap(({ values }) =>
+        values.map((value) => ({ value, by, moves: movesTo(value, path, effect) })),
+      );
+    });
   /**
    * Whether a write changes what a record is, and does not only fill it in. What may be a new record is only filled in
    * where the field was empty, or where the value is not the automation's own: the one a user gives it.
@@ -689,7 +692,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   function* fromChoices(): Generator<Variants> {
     for (const by of held) {
       const asked = askedAt(by, onChoice);
-      if (asked === null || areOfTheCourse(textsOf(asked))) continue;
+      if (asked === null || areOfTheCourse(textsOf(asked), offeredTo(asked))) continue;
       if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1) yield ofWays(asked);
     }
   }
@@ -703,6 +706,14 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       }
     }
   }
+  /** What a user could choose in the fields of a screen that a decision asks for. Mostly no rule names the last choice. */
+  const offeredTo = ({ rules }: Asked): readonly string[] =>
+    rules.flatMap(({ condition, by }) => {
+      const names = new Set(askedIn(condition).map(foldName));
+      return by.piece.acts.flatMap(({ step }) =>
+        (step?.asks ?? []).flatMap(({ name, offers }) => (names.has(foldName(name)) ? offers : [])),
+      );
+    });
   /** The texts that the rules of a decision ask for. */
   const textsOf = ({ rules }: Asked): readonly string[] => rules.flatMap(({ values }) => [...values.values()].flat());
 
@@ -893,6 +904,16 @@ function peopleOfStep({ approvers, label, name }: ApprovalFacts['steps'][number]
 /** The tests that all have to hold where a condition does. */
 const testsIn = (condition: Condition): Extract<Condition, { is: 'test' }>[] =>
   condition.is === 'test' ? [condition] : condition.is === 'all' ? condition.of.flatMap(testsIn) : [];
+
+/** The fields of screens that a condition asks for. */
+function askedIn(condition: Condition): string[] {
+  const names: string[] = [];
+  withSides(condition, (value) => {
+    if (value.asked !== undefined) names.push(value.asked);
+    return value;
+  });
+  return names;
+}
 
 /** A condition with other values on the sides of its tests. */
 function withSides(condition: Condition, side: (value: Value) => Value): Condition {
