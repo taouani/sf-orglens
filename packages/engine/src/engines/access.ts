@@ -9,8 +9,8 @@
  * Some user permissions and object permissions give access to an object or a field without a grant on it, by the
  * documentation of Salesforce: "View All Data" and "Modify All Data" to every object, and "View All Fields" of an
  * object to each of its fields. The answer names the profiles and the sets that hold one, and does not decide what it
- * gives: how they meet the grants of a field is not verified on an org. "Run Flows" lets a user run every active flow
- * whose file does not restrict who runs it (decision record 0247).
+ * gives: how they meet the grants of a field is not verified on an org. "Run Flows" and "Manage Flow" each let a user run
+ * every active flow whose file does not restrict who runs it (decision records 0247 and 0248).
  *
  * For an object or a field, the answer names each read and write of it in Apex, with the keyword of sharing of the
  * class of the member and the version of the API its file is saved at, and how the statement runs where the code says
@@ -50,13 +50,14 @@ export const APEX_TYPES = ['ApexClass', 'ApexTrigger'] as const;
 /**
  * What gives access to a component of a type without a grant on it, by the documentation of Salesforce: user
  * permissions, by their names in the Metadata API, and what a grant of the object of a field gives (decision records
- * 0131 and 0247). That of a flow is looked for only where it can let a user run it (`runFlowCounts`).
+ * 0131, 0247 and 0248). Those of a flow, "Run Flows" and "Manage Flow" in Setup, are looked for only where they can let a
+ * user run it (`permissionLetsRun`).
  */
 const WITHOUT_A_GRANT: ReadonlyMap<string, { readonly user: readonly string[]; readonly ofObject: readonly string[] }> =
   new Map([
     ['CustomObject', { user: ['ViewAllData', 'ModifyAllData'], ofObject: [] }],
     ['CustomField', { user: ['ViewAllData', 'ModifyAllData'], ofObject: ['view-all-fields'] }],
-    ['Flow', { user: ['RunFlow'], ofObject: [] }],
+    ['Flow', { user: ['RunFlow', 'ManageInteraction'], ofObject: [] }],
   ]);
 
 /** What the file of a flow says of who runs it. */
@@ -110,8 +111,11 @@ export function whoRuns(file: Uint8Array): FlowRun {
   };
 }
 
-/** Whether `RunFlow` can let a user run a flow: Salesforce does not start it, and it is not known to be restricted. */
-const runFlowCounts = (flow: FlowRun | null): boolean => flow?.restricted !== true && flow?.trigger === null;
+/**
+ * Whether a user permission can let a user run a flow without a grant: Salesforce does not start it, and it is not known to
+ * be restricted.
+ */
+const permissionLetsRun = (flow: FlowRun | null): boolean => flow?.restricted !== true && flow?.trigger === null;
 
 /** The order of the holders of an answer: profiles first. */
 const HOLDER_ORDER = ['Profile', 'PermissionSet', 'MutingPermissionSet'];
@@ -370,7 +374,7 @@ export function findAccess(graph: SnapshotGraph, component: GraphComponent, flow
     }))
     .sort(byHolder);
 
-  const lookedFor = (type === 'Flow' && !runFlowCounts(flow) ? undefined : WITHOUT_A_GRANT.get(type)) ?? {
+  const lookedFor = (type === 'Flow' && !permissionLetsRun(flow) ? undefined : WITHOUT_A_GRANT.get(type)) ?? {
     user: [],
     ofObject: [],
   };

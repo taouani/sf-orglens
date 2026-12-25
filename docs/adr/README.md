@@ -260,6 +260,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md) | The reference app of the process trial is deployed to a scratch org of its own                                           | Accepted                                                               |            |
 | [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md)             | Live org deploys the reference app of the process trial                                                                  | Accepted                                                               |            |
 | [0247](0247-run-flows-in-the-answer-about-access.md)                                | The answer about access to a flow names who holds Run Flows                                                              | Accepted                                                               |            |
+| [0248](0248-manage-flow-lets-a-user-run-a-flow-too.md)                              | Manage Flow lets a user run a flow too                                                                                   | Accepted                                                               |            |
 
 ## Writing a record
 

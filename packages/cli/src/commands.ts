@@ -2766,30 +2766,32 @@ function runsCell(code: AccessReport['code'][number]): string {
 }
 
 /**
- * Who may run a flow beside those a grant names, and how many profiles and permission sets hold the user permission for it
- * (decision record 0247).
+ * Who may run a flow beside those a grant names, and how many profiles and permission sets hold a user permission for it
+ * (decision records 0247 and 0248).
  */
 function flowRunLine({ restricted, status, trigger }: NonNullable<AccessReport['flow']>, holders: number): string {
-  const permission = 'the user permission RunFlow ("Run Flows" in Setup)';
+  const run = 'RunFlow ("Run Flows" in Setup)';
+  const manage = 'ManageInteraction ("Manage Flow")';
   if (trigger !== null) {
-    return `Salesforce starts the flow itself (${trigger}), and not a user, so the answer does not look for who holds ${permission}.`;
+    return `Salesforce starts the flow itself (${trigger}), and not a user, so the answer does not look for who holds the user permission ${run} or ${manage}.`;
   }
   const notActive =
     status === null || status === 'Active'
       ? ''
-      : `The flow is not active (${status}). By the documentation of Salesforce, a user who does not manage flows can run it only once it is active. `;
+      : `The flow is not active (${status}). By the documentation of Salesforce, only a user who holds the user permission ${manage} can run it before it is active. `;
   if (restricted === true) {
-    return `${notActive}The flow restricts who runs it to the profiles and the permission sets that grant it, so ${permission} does not let a user run it.`;
+    return `${notActive}The flow restricts who runs it to the profiles and the permission sets that grant it. By the documentation of Salesforce, neither the user permission ${run} nor ${manage} lets a user run it without such a grant.`;
   }
-  const lets =
+  const lets = `each of the user permissions ${run} and ${manage} lets a user run it without a grant`;
+  const why =
     restricted === null
-      ? `Whether the flow restricts who runs it is not known from the snapshot. If it does not, ${permission} lets a user run it without a grant`
-      : `The flow does not restrict who runs it, so ${permission} lets a user run it without a grant`;
+      ? 'Whether the flow restricts who runs it is not known from the snapshot. If it does not,'
+      : 'The flow does not restrict who runs it, so';
   const held =
     holders === 0
-      ? 'No profile and no permission set holds RunFlow.'
-      : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} RunFlow:`;
-  return `${notActive}${lets}. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ${held}`;
+      ? 'No profile and no permission set holds one of the two permissions.'
+      : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} one of the two permissions:`;
+  return `${notActive}${why} ${lets}. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ${held}`;
 }
 
 /** The lines of text of an answer about access (decision record 0131). Exported for the test of an analysis by an older version. */
@@ -2874,7 +2876,7 @@ export function accessLines(report: AccessReport): string[] {
   }
 
   // What can give access without a grant: the answer names it and does not decide what it gives of an object or a
-  // field. Of a flow it says what the user permission does (decision record 0247).
+  // field. Of a flow it says what the user permissions do (decision records 0247 and 0248).
   const { user, ofObject } = report.withoutGrantLookedFor;
   if (report.flow !== null) lines.push('', flowRunLine(report.flow, report.withoutGrant.length));
   if (objectOrField) {

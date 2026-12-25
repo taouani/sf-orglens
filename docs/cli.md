@@ -2613,10 +2613,12 @@ What the answer holds:
   sets that grant it let a user run it ("Override default behavior and restrict access to enabled profiles or permission
   sets" in Setup), `status`, the status of the version the snapshot holds, and `trigger`, what starts the flow where
   Salesforce does. Of a flow that a user starts and that is not restricted, the answer names the profiles and the
-  permission sets that hold the user permission `RunFlow`, "Run Flows" in Setup, which by the documentation of Salesforce
-  lets a user run every active flow that is not restricted. Where the snapshot does not tell whether the flow is
-  restricted (`null`), the answer names them too, and is not complete. For a restricted flow and for one that Salesforce
-  starts, it looks for no user permission. For a component of another type, `flow` is `null`.
+  permission sets that hold the user permission `RunFlow`, "Run Flows" in Setup, or `ManageInteraction`, "Manage Flow"
+  (decision record [0248](adr/0248-manage-flow-lets-a-user-run-a-flow-too.md)). By the documentation of Salesforce each
+  of them lets a user run every active flow that is not restricted, and "Manage Flow" also one that is not active. Where
+  the snapshot does not tell whether the flow is restricted (`null`), the answer names them too, and is not complete. For
+  a restricted flow and for one that Salesforce starts, it looks for no user permission. For a component of another type,
+  `flow` is `null`.
 - **The code.** For an object or a field, each `reads` and `writes` of it from a class or a trigger, by member: the
   keyword of sharing of the class of the member (`trigger` for a trigger), the version of the API the file of the class
   or the trigger is saved at, the confidence, the `via` and `op` of the reference, and how the statement runs where the
@@ -2641,12 +2643,11 @@ What is not done, and what a user should know:
   access of the org is not read. Neither is a permission set that a package gives its users.
 - The answer reads only what the files of the snapshot say. A snapshot of a repository holds the profiles and the sets
   the repository holds, which can be fewer than the org has, and grants the repository leaves out.
-- A user permission other than `ViewAllData`, `ModifyAllData` and, for a flow, `RunFlow` that may give access is not
-  looked for: `CustomizeApplication` or `ViewAllCustomSettings` for a custom setting or a custom metadata type, among
+- A user permission other than `ViewAllData`, `ModifyAllData` and, for a flow, `RunFlow` and `ManageInteraction` that may
+  give access is not looked for: `CustomizeApplication` or `ViewAllCustomSettings` for a custom setting or a custom metadata type, among
   others.
 - The checkbox "Flow User" on the record of a user gives the user what `RunFlow` gives. It is no metadata, and the
-  answer about a flow says that it is not read. The user permission to manage flows, with which a user can run a flow
-  that is not active, is not looked for.
+  answer about a flow says that it is not read.
 - A muting permission set takes away what its file names. The answer does not add what depends on it, such as the
   edit of a field whose read it takes away, and an answer about a field does not show a muting set that takes away the
   read of its object. Whether Salesforce writes such dependent entries into the file of a muting set was not measured.
