@@ -24,6 +24,7 @@ import {
   isOneUser,
   isSameId,
   keyOfSelects,
+  keysOnce,
   rowsReadByApex,
   type Variants,
 } from './read-rows.ts';
@@ -620,7 +621,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return all.filter((one, index) => foldName(one) !== foldName(all[index - 1] ?? ''));
   };
   const variantsAt = ({ by }: Asked, ways: Asked['ways']): Variants => {
-    const taken = new Set<string>();
+    const keyFor = keysOnce();
     return {
       variants: ways.map(({ name, of, values, on }) => {
         const selects = new Map(
@@ -629,11 +630,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           ),
         );
         // A branch that no one value selects, as one by a threshold, is known by its decision and its rule.
-        const own = `${of.act.key}>${foldName(name)}`;
-        const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
-        taken.add(key);
         return {
-          key,
+          key: keyFor(selects.size === 0 ? null : keyOfSelects(selects), `${of.act.key}>${foldName(name)}`),
           selects,
           path: peopleOn(on),
           from: `branches of ${by.act.step?.name ?? ''}`,
@@ -746,7 +744,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       (path) => isState(path) || writesOf(path).some(({ moves }) => moves),
     );
     if (ways.length === 0) return null;
-    const taken = new Set<string>();
+    const keyFor = keysOnce();
     return {
       variants: ways.map(({ process: { key: component, label, name, place }, steps, selects: values }) => {
         const selects = new Map(
@@ -756,10 +754,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
           }),
         );
         const own = `${component}>${steps.map((one) => foldName(one.name)).join('>')}`;
-        const key = selects.size === 0 || taken.has(keyOfSelects(selects)) ? own : keyOfSelects(selects);
-        taken.add(key);
         return {
-          key,
+          key: keyFor(selects.size === 0 ? null : keyOfSelects(selects), own),
           selects,
           path: steps.flatMap(peopleOfStep),
           from: `steps of ${label ?? name}`,

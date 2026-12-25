@@ -666,8 +666,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       if (field === null || object === undefined) {
         const main = workOf(piece);
         const own = main === null ? null : processOf(piece, 'schedule', walker.from([piece]), main);
-        if (own !== null) list.set(own.key, own);
-        else if (piece.acts.some(does)) cleans.push(piece);
+        if (own !== null) {
+          // A class that is open to a caller as well has a process of its own for each.
+          const key = list.has(own.key) ? `${own.key} schedule` : own.key;
+          list.set(key, { ...own, key });
+        } else if (piece.acts.some(does)) cleans.push(piece);
         else withoutRecord.set(piece.key, piece);
         continue;
       }
