@@ -234,6 +234,16 @@ The maintainer took the recommended answer to each of the seven questions of the
 | What orgs are sent | The fixture project, and at the gate two public codebases | Also the invented reference app of the trial, to a scratch org of its own (record [0245](../adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md)), with the pull request of its step. |
 | Effort | The gate is about 11.5 weeks | The trial takes the place of one of two streams of work for eight to ten days, and starts when the maintainer says so. The estimate of the gate is not changed. |
 
+### With the end of the trial of process discovery, 25 December 2026
+
+The trial ran on 25 December 2026 and does not pass its marks. The maintainer decided on the same day to stop it, without the stretch. The [results](../research/process-trial/README.md) have the numbers, and the [plan of the trial](process-trial.md) says how it ended.
+
+| What | Before | Now |
+| --- | --- | --- |
+| Whether code alone lists the business processes of a project | Not tried | Tried on six public projects and an invented app, against answer keys. The better of two finders finds 24 of 38 processes and 12 of 67 variants, where the mark is 80% of both together: 35% on the flow projects, 26% on the Apex projects and 50% on the app. |
+| Process discovery | In no phase of this plan. An engine for it is planned after the gate, with the numbers of the trial. | Still in none. The numbers are there, and the plan of its first stage is written after the gate and approved on its own. The results recommend to cut it around one process that a person picks and the tool grounds in the org, which is not decided. |
+| `trial/process` | Being built | Stays as it was measured, with the answer keys and the reference app. It is no part of the engine and is not shipped. |
+
 ## Goal statement
 
 Confirmed on 11 November 2026.

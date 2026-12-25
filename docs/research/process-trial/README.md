@@ -320,8 +320,8 @@ All of this section is `[my reading]`. The choice is the maintainer's.
   turned this result alone, and neither would the screens.
 
 **For the stretch.** The care cases of the app would add a third family. They cannot change a mark that was missed,
-and the two care processes of the app keep their variants in an assignment rule, which the finders do not read. I
-would not take the stretch.
+and the two care processes of the app keep their variants in an assignment rule, which the finders do not read. The
+runner advised against the stretch, and the maintainer decided on 25 December 2026 to stop the trial without it.
 
 ## Files
 
