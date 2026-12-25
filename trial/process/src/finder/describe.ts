@@ -20,7 +20,12 @@ type Step = ListedProcess['steps'][number];
 type Links = NonNullable<ListedProcess['links']>;
 
 /** The parts of a screen that ask for nothing. */
-const SHOWS_ONLY: ReadonlySet<string> = new Set(['DisplayText', 'Region', 'RegionContainer', 'Section']);
+export const SHOWS_ONLY: ReadonlySet<string> = new Set([
+  'ComponentDisplay',
+  'DisplayText',
+  'Region',
+  'RegionContainer',
+]);
 
 /** The places a process rests on, each once and numbered. */
 class Evidence {

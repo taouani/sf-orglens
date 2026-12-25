@@ -25,7 +25,7 @@ import { does, type Act, type Piece, type Pieces } from './acts.ts';
 /** The most links that a chain follows one after another. */
 const MOST_LINKS = 6;
 
-export type LinkKind = NonNullable<ListedProcess['links']>[number]['kind'];
+type LinkKind = NonNullable<ListedProcess['links']>[number]['kind'];
 
 /** An act that belongs to a chain. */
 export interface Taken {
@@ -43,14 +43,14 @@ export interface Taken {
 }
 
 /** A piece that a chain comes to, with the acts it can come to there. */
-export interface Visit {
+interface Visit {
   readonly piece: Piece;
   readonly depth: number;
   readonly acts: ReadonlyMap<string, Taken>;
 }
 
 /** What led from an act to a piece. */
-export interface ChainLink {
+interface ChainLink {
   readonly from: Act;
   readonly to: ComponentKey;
   readonly kind: LinkKind;

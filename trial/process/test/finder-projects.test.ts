@@ -50,11 +50,9 @@ function writeManifest(name: string, project: Project, withKey: boolean): string
 }
 
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    ['--conditions=@sf-orglens/source', join(TRIAL, 'src/run.ts'), ...args],
-    { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } },
-  );
+  const { status, stdout, stderr } = spawnSync(process.execPath, [join(TRIAL, 'src/run.ts'), ...args], {
+    encoding: 'utf8',
+  });
   return { status, stdout, stderr };
 };
 
@@ -192,7 +190,7 @@ describe('the command of a run', () => {
       return stderr.trimEnd().split('\n');
     });
     expect(refusals.every(({ length }) => length === 1)).toBe(true);
-    expect(refusals.map(([only]) => only?.replaceAll(root, '<root>'))).toEqual([
+    expect(refusals.map(([only]) => only?.replaceAll(root, '<root>').replaceAll('\\', '/'))).toEqual([
       'usage: run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]',
       'There is no finder "words". The one there is: flows.',
       'There is no manifest <root>/none.yaml.',

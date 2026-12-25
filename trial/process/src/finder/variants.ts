@@ -14,7 +14,7 @@ import type { Value } from '../facts/values.ts';
 import type { Act, Piece } from './acts.ts';
 import type { Process } from './entries.ts';
 
-export interface FoundVariant {
+interface FoundVariant {
   readonly key: string;
   /** The values that select it, by the names of their fields. An empty text is a row that holds for every value. */
   readonly selects: ReadonlyMap<string, string>;

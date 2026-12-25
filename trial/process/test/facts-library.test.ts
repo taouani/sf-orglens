@@ -18,6 +18,7 @@ import { Part } from '../src/facts/part.ts';
 import { literal } from '../src/facts/values.ts';
 import { readAction, readRule } from '../src/facts/workflows.ts';
 import { SENDS } from '../src/finder/acts.ts';
+import { SHOWS_ONLY } from '../src/finder/describe.ts';
 import type { StoredComponent } from '../src/snapshot.ts';
 import { xml, type Made } from './made.ts';
 
@@ -420,4 +421,10 @@ it('knows each action of a flow that tells somebody something, by the names of t
       "manualEmailCadenceAction",
     ]
   `);
+});
+
+it('knows the parts of a screen that ask for nothing, by the names of the library', () => {
+  const types = allowed('FlowScreenFieldType');
+  expect(types.length).toBeGreaterThan(10);
+  expect([...SHOWS_ONLY].filter((one) => !types.includes(one))).toEqual([]);
 });

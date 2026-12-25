@@ -4,13 +4,13 @@
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
-import { limitsOf, type Known } from '../facts/conditions.ts';
+import { limitsOf, testedPaths, type Known } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { canonical } from '../facts/links.ts';
 import { weakest, type Effect, type FieldWrite, type Place } from '../facts/model.ts';
 import { isRecordType } from '../facts/objects.ts';
 import { literal, type Value } from '../facts/values.ts';
-import { comesAfter, type Act } from './acts.ts';
+import { comesAfter, type Act, type Piece } from './acts.ts';
 import type { Taken, Walker } from './chain.ts';
 import type { Process } from './entries.ts';
 import { rowsOfLookup } from './variants.ts';
@@ -48,7 +48,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
     });
   });
 
-  function cellsOf(value: Value, act: Act, piece: Taken['piece']): Value[] | null {
+  function cellsOf(value: Value, act: Act, piece: Piece): Value[] | null {
     const lookup = value.is === 'field' && value.of === 'row' ? lookupOf(value, piece) : null;
     if (lookup === null || value.is !== 'field') return null;
     const rows = rowsOfLookup(lookup, facts);
@@ -58,7 +58,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
       ? null
       : [...new Set(cells)].map((cell) => literal(cell ?? ''));
   }
-  const lookupOf = (value: Extract<Value, { is: 'field' }>, piece: Taken['piece']): Act | null => {
+  const lookupOf = (value: Extract<Value, { is: 'field' }>, piece: Piece): Act | null => {
     const rows = value.of === 'row' ? (value.rows ?? '') : '';
     return piece.acts.find((one) => one.rows !== null && one.rows === (piece.lookups.get(rows) ?? rows)) ?? null;
   };
@@ -89,6 +89,8 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
       if (asks !== null) return asks.some((one) => one !== null && isSame(path, one, value));
       const known = beforeOf(next.act, name);
       if (known !== null) return known.some((one) => one !== null && isSame(path, one, value));
+      // An act that sets itself off again chooses as it did before, unless its flow asks for what it has set.
+      if (next.act === set.taken.act && !asksFor(next.piece, name)) return false;
       return behind.has(next);
     });
   };
@@ -128,6 +130,17 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
     return found;
   };
   const isDoing = ({ act }: Taken): boolean => act.kind !== 'decision' && act.kind !== 'lookup';
+  /** Whether anything in a piece asks for a field of the record that sets it off. */
+  const asksFor = ({ acts }: Piece, name: string): boolean =>
+    acts.some(
+      ({ when, rules, tests }) =>
+        [when, ...rules.map(({ condition }) => condition)].some((one) =>
+          testedPaths(one).map(canonical).includes(name),
+        ) ||
+        tests.some(({ values }) =>
+          values.some((one) => one.is === 'field' && one.of !== 'row' && canonical(one.path) === name),
+        ),
+    );
   /** What the field held before an act, as far as the conditions on the way to it say so. */
   const beforeOf = ({ effect, record, when }: Act, name: string): Known | null => {
     for (const [path, values] of effect?.before ?? []) if (canonical(path) === name) return values;

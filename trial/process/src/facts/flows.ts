@@ -47,7 +47,7 @@ interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line'> {
   readonly fills: readonly ComponentKey[];
 }
 
-export interface FlowRule {
+interface FlowRule {
   readonly name: string | null;
   readonly label: string | null;
   readonly condition: Condition;
@@ -64,7 +64,7 @@ export interface LookupTest {
 }
 
 /** How a step finds records. */
-export interface FlowLookup {
+interface FlowLookup {
   readonly object: ComponentKey | null;
   /** Its filters. The fields of the rows it looks for are the values of the kind `field` and `row`. */
   readonly filters: Condition;

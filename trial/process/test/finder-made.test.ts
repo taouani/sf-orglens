@@ -508,6 +508,37 @@ it('gives no value for an outcome that the chain goes on from through another fi
   expect(valuesOf(process)).toEqual(['Upheld']);
 });
 
+it('gives each value that a flow chooses between, though its own change sets the flow off again', async () => {
+  const chooses = (asked: string, value: string): string =>
+    flowOn(
+      'Waiver__c',
+      { connector: to('Which_Kind') },
+      {
+        decisions: decide('Which_Kind', [[asked, value, 'Take_It']], 'End_It'),
+        assignments: [
+          step('Take_It', 'Set_It', {
+            assignmentItems: { assignToReference: 'then', operator: 'Assign', value: valueOf('Upheld') },
+          }),
+          step('End_It', 'Set_It', {
+            assignmentItems: { assignToReference: 'then', operator: 'Assign', value: valueOf('Waived') },
+          }),
+        ],
+        recordUpdates: step('Set_It', null, {
+          inputReference: '$Record',
+          inputAssignments: setTo('Waiver_Stage__c', '@then'),
+        }),
+        variables: { name: 'then', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+      },
+    );
+  const outcomes = async (asked: string, value: string): Promise<unknown> => {
+    const report = await madeReport({ ...WAIVER, ...PATH, [flow('Waiver_Moves_On')]: chooses(asked, value) });
+    return valuesOf(startingAt(report, 'Waiver_Moves_On'));
+  };
+  expect(await outcomes('$Record.Waiver_Kind__c', 'Goodwill')).toEqual(['Upheld', 'Waived']);
+  // Where the choice is about the stage itself, one value leads to the other.
+  expect(await outcomes('$Record.Waiver_Stage__c', 'Waived')).toEqual([]);
+});
+
 describe('approval processes', () => {
   const desk = (submit?: string): Record<string, string> => ({
     'approvalProcesses/Waiver__c.Waiver_Desk.approvalProcess-meta.xml': approval(

@@ -17,7 +17,7 @@ import { notKnown, type Value } from '../facts/values.ts';
 import { effectsOfRule, knownWhere, type RuleFacts } from '../facts/workflows.ts';
 
 /** What an act is in a report, with two more: a decision gives branches, and a lookup can give variants. */
-export type ActKind =
+type ActKind =
   'screen' | 'create' | 'update' | 'delete' | 'submit' | 'approve' | 'send' | 'call' | 'decision' | 'lookup';
 
 export interface Act {

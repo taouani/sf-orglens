@@ -276,7 +276,7 @@ interface Group {
 }
 
 /** The acts that a chain brings about. */
-export const actsOf = (chain: Chain): Act[] =>
+const actsOf = (chain: Chain): Act[] =>
   chain.visits.flatMap(({ acts }) => [...acts.values()].flatMap(({ act, aside }) => (aside ? [] : [act])));
 
 /** The pieces that a chain brings about, but for its starts. */
@@ -288,7 +288,7 @@ const brings = (chain: Chain): ComponentKey[] =>
 /**
  * Those of some keys that none of the others leads to. Of several that lead to each other the first one stands for all.
  */
-export function firstOf(
+function firstOf(
   keys: readonly ComponentKey[],
   leads: (from: ComponentKey, to: ComponentKey) => boolean,
 ): ComponentKey[] {

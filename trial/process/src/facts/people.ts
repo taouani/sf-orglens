@@ -14,7 +14,7 @@ export interface Grants {
 }
 
 /** A role, a queue, a group, a permission set or a profile: what an approver can be named by. */
-export interface Approver {
+interface Approver {
   readonly key: ComponentKey;
   readonly name: string;
   readonly label: string | null;

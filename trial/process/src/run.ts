@@ -2,7 +2,7 @@
  * Runs a finder on the snapshot that a manifest names, scores the report where the manifest names a key, and writes the
  * folder of the run. What it prints holds numbers and names nothing of the project.
  *
- *   node --conditions=@sf-orglens/source trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
+ *   node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -6,10 +6,11 @@ a Salesforce project so that they match what its documentation says it does? The
 [0244](../../docs/adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md) says why it runs beside the
 correctness gate. The folder is not part of the engine and is not shipped.
 
-**What is built so far is the ground and the facts** (work packages 1 and 2): the invented project, the keys of the
-development data, the reader of a stored snapshot, the scorer with its sheets and numbers, and the facts that both
-finders rest on. There is no finder yet, and so no command that makes a report. The scorer has only been tried on reports
-made by hand.
+**What is built so far is the ground, the facts and the finder from flows without Apex** (work packages 1 to 3): the
+invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its sheets and
+numbers, the facts that both finders rest on, and a finder that follows flows, workflow rules and approval processes.
+No chain leads through Apex yet, and the finder from lifecycles is not built. The finder has only been tried on invented
+projects.
 
 ## What is here
 
@@ -25,6 +26,8 @@ made by hand.
 | `src/score.ts`             | Rules 1 to 6 of the match rule.                                                                      |
 | `src/sheets.ts`            | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
 | `src/facts/`               | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
+| `src/finder/`              | The finder from flows. The section "The finder from flows" says more.                                |
+| `src/run.ts`               | The command that runs a finder and writes the folder of the run.                                     |
 | `src/run-folder.ts`        | The folder of a run: what is written into it, and what is read from it.                              |
 | `src/tally.ts`             | The file of numbers.                                                                                 |
 | `src/checked.ts`, `csv.ts` | Checks of what a file gives, and CSV.                                                                |
@@ -37,6 +40,9 @@ made by hand.
 Node.js runs the TypeScript files as they are. From the root of the repository:
 
 ```sh
+# Find and score.
+node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> --no-apex
+
 # What is wrong with a key, with the line, and what may not be meant. For every key, before it is sealed.
 node trial/process/src/check-key.ts <key.yaml> [<key.yaml> ...]
 
@@ -51,8 +57,9 @@ node trial/process/src/numbers.ts <folder> --against <folder>
 node trial/process/src/numbers.ts --set <name> --out <folder> <folder> [<folder> ...]
 ```
 
-The first command of the plan, `src/run.ts`, comes with the first finder. It will read a manifest, open the snapshot,
-run the finder and call `writeRun`, which is there.
+`run.ts` opens the latest snapshot of the source that the manifest names, and it takes none itself. With `--no-apex`
+nothing of Apex takes part. Without it the run is the same today, and a line says so. It prints how many processes it
+found and no name of the project.
 
 ### The manifest
 
@@ -102,8 +109,9 @@ a `count` below the number of variants that are written out.
 
 ## The facts
 
-`readFacts(snapshot, configuration)` of `src/facts/facts.ts` gives everything a finder needs of a snapshot, and
-`linksFrom(facts, effect)` what an effect sets off. Both only read. The facts are:
+`readFacts(snapshot, configuration, { apex })` of `src/facts/facts.ts` gives everything a finder needs of a snapshot, and
+`linksFrom(facts, effect)` what an effect sets off. Both only read. With `apex: false` no effect, no listener and no
+unknown is of Apex. `apex` itself stays, for the coverage counts the triggers that no process holds. The facts are:
 
 | Part                   | What it holds                                                                                                                                                                                              |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -115,6 +123,7 @@ a `count` below the number of variants that are written out.
 | `exports`              | The rows of the configuration objects, by object and by id.                                                                                                                                                |
 | `effects`, `listeners` | The two forms below, of the automation that is active.                                                                                                                                                     |
 | `stateFields`          | The picklists with a path, or with two of the other three signs, and what gives each sign.                                                                                                                 |
+| `people`               | How many profiles and permission sets give access to a flow or an object, what an approver can be named by, and the flows that something else than a flow opens.                                           |
 | `unknowns`             | Everything that was not read, by the kinds of the plan, with its name and place.                                                                                                                           |
 
 **An effect** is a record that is created, changed, deleted or restored, with the fields that are set and every value
@@ -143,7 +152,8 @@ open. That is not counted as an unknown.
 - **What is set in a save that goes on links only where the listener tests it.** The save sets the listener off with or
   without it.
 - **A state field has to be a picklist.** A path shows that a field is one. A field with the signs whose type no file and
-  no description says is counted, and is none. A value Apex writes is not read yet, so it does not count as a sign.
+  no description says is counted, and is none. A value Apex writes is not read yet, so it does not count as a sign. A
+  value that a flow hands to a subflow, which writes it, does count.
 - **A flow without a status counts as active**, since a repository can leave that to the deployment.
 - **No workflow rule runs on an answer in an approval process**, unless a field update asks for the rules to be
   looked at again. Then the link is `probable`.
@@ -185,12 +195,108 @@ of `flow-file.ts` lists them.
   method sets on the object. What a trigger sets on its own records without a save is in `writes` of the member only.
 - The methods that a Visualforce page names in `action`, and whether it saves through its standard controller, are
   neither read nor counted.
-- `readFacts` has no switch for Apex. A run without Apex leaves out the effects whose `by` is `apex` and the triggers.
-- What a flow hands to a subflow is in `inputs` of the action of the step. Nothing binds it to the variables of the
-  subflow yet, so a value that comes in that way is not known there.
-- A flow can set itself off again. The link is there, as the condition says, and a chain has to stop at it.
 - Change data capture: a listener on such an event is counted, and no effect leads to it.
 - A name in a repository of a package does not carry the namespace of its own, and nothing here knows it.
+
+## The finder from flows
+
+`findFromFlows(facts)` of `src/finder/flows.ts` gives the report. The rules are those of the plan, under "The finder
+from flows".
+
+| File          | What it does                                                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `acts.ts`     | One form for a flow with the flows it calls, a workflow rule and an approval process: a **piece** with its **acts** in their order. |
+| `chain.ts`    | The walk from the acts of a start to what they set off, at most six links far. It keeps each link with both of its ends.            |
+| `entries.ts`  | Where processes start, their main records, the groups of what no person starts, and the schedules.                                  |
+| `outcomes.ts` | The values of state fields that nothing in the chain follows.                                                                       |
+| `variants.ts` | The variants, from the first source that has some.                                                                                  |
+| `describe.ts` | The report: steps, branches, names, labels, evidence, links, unknowns and coverage.                                                 |
+
+A flow that another one calls stands in its caller, once for each call, with what the caller hands over in place of its
+variables. So ten screen flows that call one subflow are ten processes, and each has the values it hands over itself.
+
+### What it finds on the projects for development
+
+| Project        | Processes of the key found | Variants of the key found | Listed | Named by the key as no process |
+| -------------- | -------------------------- | ------------------------- | ------ | ------------------------------ |
+| `waiver-sfdx`  | 2 of 2                     | 4 of 4                    | 2      | 0                              |
+| `billing-sfdx` | 3 of 4                     | 5 of 5                    | 3      | 0                              |
+
+The process that is missed, to pay an invoice, starts at two components of a page and runs in Apex. The finder was
+written with both projects in view, so this says that it does what was meant, and nothing of how good it is.
+
+### What was decided where the plan leaves room
+
+**Starts and main records**
+
+- **A start without a main record is counted and not listed.** It creates, updates or submits no record that the finder
+  can see. A flow that a record sets off is not listed either where it does nothing but look and call Apex.
+- **A step belongs to the depth it stands at.** The main record is decided by what the start itself writes, and only
+  where that is nothing by what one link behind it writes, and so on.
+- **A detail of a record that is updated beside it does not decide.** Neither do activities, notes, files, posts and
+  shares: a flow that sets a status and leaves a task behind is about the record with the status. The list of these
+  objects is in `entries.ts`, and holds standard objects of every org.
+- **A flow that an event starts has no record of its own**, so its main record is what it creates or updates.
+- **A screen flow that only other flows call belongs to them**, unless a quick action, an application or a page opens
+  it. Of screen flows that call each other in a circle the first by its key is the start.
+
+**The chain**
+
+- **What a chain only comes by is a step, and nothing is followed from it.** An update of a due date says nothing about a
+  flow that asks for the status. Such a step is `probable`, has no part in the outcomes, and its automation stays in
+  the group it belongs to.
+- **A step that is left to a user** is one into an approval process that the record can enter, and one to automation that
+  asks for a field the chain left empty, such as the answer of an approver, where it is about the state the chain left.
+  Where the chain submits the record itself, no user does.
+- **The chain knows what a record holds only in fields that no automation changes.** So a flow that asks for the kind of
+  a waiver is not followed for another kind, also three links later.
+- **The tier of a step is that of the conditions on the way to it**, and the tier of a process that of its weakest link.
+
+**Groups**
+
+- **Automation is left out of the groups only where every act of it that does something is reached by a start of a
+  person.** So one flow can stand in a process of a screen flow and in a group as well.
+- A group is of the state field its automation writes, or else asks for. Where neither is there, it is of the object
+  alone, and becomes a part of the other groups where they reach all of it.
+- **A schedule** joins the group of the state field it writes, or else the only process of a person that writes the
+  field. Where several do, or none, it is a process of its own.
+
+**Outcomes**
+
+- **A value is no outcome where anything in the chain can set another one after it**: later in the same flow, by what
+  the value sets off, also through another field, by an answer in an approval process, or by the next row of a
+  configuration object. What the final actions of an approval process set always is one. A flow that its own change sets
+  off again chooses the same value again, unless it asks for the field it has set.
+- A process without a state field has no outcomes. None is guessed.
+
+**Variants**
+
+- **Rows** count where the filters of the lookup compare a field of theirs with something that differs from record to
+  record. Lookups that stand behind each other, by an id or by a field the first row filled, are taken together. A filter
+  on the number of a step, or on the state of the record, tells where a record stands and selects no variant.
+- **The path** of a variant is the column that holds names of roles, queues, groups, permission sets or profiles, or else
+  the first column a flow uses, or else `Name`. A cell with the id or the mail address of a user is left out.
+- **A decision** counts where two of its branches lead somewhere and one asks whether a field of the main record equals a
+  value. A choice on a screen counts where the flow stores it in such a field. The branch that is left over selects a
+  value where only one is left.
+- **Record types** count where the start leaves at least two of them open.
+
+### What it does not do
+
+- Nothing of Apex takes part: an action that calls Apex is a step, and nothing is followed from it.
+- What a subflow gives back is not followed. A record that a subflow creates and its caller submits is known to be
+  created, and the approval process is reached as a step of the user, which is `probable`.
+- A loop is walked once. A flow is taken to do each of its acts for one record.
+- Two processes can hold the same step. No step is given to one of them alone.
+- A called flow is followed for at most 500 calls in one flow. A call beyond them is a step alone.
+
+### What the packages after it need to know
+
+- Apex joins as pieces: a trigger, or a method that something calls, with an act for each write. `Pieces` makes them, and
+  the walk, the outcomes and the report ask nothing of where a piece comes from. `Act.effect` is the form of the facts.
+- `Chain.links` has the act a link starts from and the piece it leads to, so a walk back from an outcome reads the same
+  chain.
+- `run.ts` always writes `apex: false`, until a chain leads through Apex.
 
 ## How the match rule is read
 
@@ -256,7 +362,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with three parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with four parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -265,7 +371,11 @@ stands there, and a test holds that.
 - `coverage`: how many active flows, triggers, and components and pages that call Apex belong to a listed process, for
   the measure "Coverage".
 
-A step can also be of the kind `delete` or `approve`, and names its approvers in `approvers`.
+- `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
+
+A step can also be of the kind `delete` or `approve`, and names its approvers in `approvers`. Two texts can be empty: a
+value in `selects`, for a row of a configuration object that holds for every value of the field, and a value that a step
+writes, for a field it empties.
 
 ## The projects for development
 
@@ -293,5 +403,4 @@ issue.
 ## Limits
 
 - The finders are written with these two projects in view, so no result of the trial comes from them.
-- The time, the memory, the coverage and the links have their place in the numbers. Nothing fills them yet.
 - No file of the trial is covered by the coverage gate of the repository, and none is checked by dependency-cruiser.
