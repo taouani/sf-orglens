@@ -1,0 +1,287 @@
+# Answer key: volunteers-for-salesforce (Volunteers for Salesforce)
+#
+# Notes of the key writer
+#
+# What was read
+# - documentation/automation.md is the only text in documentation/. It is for developers and names no work of the
+#   business. Readme.md is empty.
+# - The key rests on the product description in metadeploy/labels_en.json, on the labels, help texts, page texts and
+#   descriptions in src, on the texts of the workflow rules and email templates, and on the other files of src, read by
+#   hand. No address was opened.
+#
+# How the processes are cut
+# - The rule, the same as in the other keys: one process is one goal of a person, or one event that starts the work, on
+#   one kind of main record, which is the record that the work creates or carries. Several places to start with the same
+#   goal are several starts of one process. Kinds of the same goal are its variants. Automations that only keep a copy,
+#   a name, a count or a derived value in step are no process.
+# - The product description says that the application manages volunteers, jobs, shifts and hours, and that the public
+#   signs up on pages of a website. The list follows that: P1, P2 and P5 are work of the volunteer on the website, P3
+#   and P6 to P9 are work of the volunteer manager, and P4 is done by both.
+# - `source: documentation` means here that a label, a help text, a page text or a description that is written for users
+#   tells of the work and what it is for. All nine have such a text. Steps, starts and values were read in the files.
+# - No field keeps which variant was taken, so the variants are counted and not written out. A comment says what they
+#   are.
+# - Outcomes are the results that matter, not every value of a status.
+#
+# Pieces that belong to a listed process and are no process of their own
+# - The workflow rules "Volunteer Signup - Contact" and "Volunteer Signup - Lead" thank a new volunteer by email and
+#   tell the owner of the record. They are steps of P1.
+# - The workflow rule "Volunteer Job Signup" thanks a volunteer for a sign-up to a job and tells the volunteer manager.
+#   It is a step of P2.
+# - The class VOL_BATCH_Recurrence runs every night and creates the next shifts and hours for the schedules of P7 and
+#   P8. It is a step of both, and so it is not under not_processes.
+# - The trigger VOL_VRS_MaintainHours creates the hours when a schedule of P8 is saved. It is a step of P8.
+# - The page PersonalSiteJobListing holds the page VolunteersJobListingFS, PersonalSiteJobCalendar holds JobCalendar,
+#   and PersonalSiteReportHours holds VolunteersReportHours, each inside the frame of the website. They are listed as
+#   starts, because a person can open them on their own.
+#
+# What the texts do not say
+# - The project has no roles for the people in it. "Volunteer" and "Volunteer manager" are the words of its texts. The
+#   emails for the manager go to the owner of the record.
+# - Nothing moves a sign-up from Web Sign Up to Confirmed, and nothing marks hours as No-Show. A person does both by
+#   hand.
+#
+# What I was unsure of
+# - P2 and P3 could be one process, because both put a volunteer on a job or a shift. They are two, because the
+#   volunteer starts the one and the manager the other, on other pages and with another first status.
+# - P5 could be a part of P2, because the volunteer takes back a shift there. It is kept apart, because the page also
+#   serves to keep the own contact data. Canceled stands under both.
+# - P7 and P8 could be one process with the nightly job in common. They are two, because one repeats a shift and the
+#   other the work of a person, each on a record of its own.
+# - P6 joins campaign, jobs and shifts, because the wizard creates them together. A single job or shift can also be
+#   added on the standard page, which is not listed as a start.
+# - For P9 the main record could be the job, the shift or the campaign from which the email is sent. The hours decide
+#   who gets it, so they are named.
+# - The calendar is a start of P2, because a shift in it leads to the sign-up. Inside the org the same page only shows
+#   the shifts.
+# - Whether job and shift are variants of P3 and P9, or only two places of the same work, is open.
+# - `family` is `other` everywhere. The project has no approval and no work on cases.
+version: 1
+project: volunteers-for-salesforce
+processes:
+  - id: P1
+    family: other
+    name: Sign up as a volunteer on the website
+    source: documentation
+    starts:
+      - who: Volunteer
+        where: VolunteersSignupFS
+        kind: page
+      - who: Volunteer
+        where: VolunteersSignup # a second page for the same
+        kind: page
+    main_record: Contact
+    roles: [Volunteer, Volunteer manager]
+    outcomes:
+      - name: new volunteer on file
+        proof: { object: Contact, field: Volunteer_Status__c, value: New Sign Up }
+      - name: new volunteer on file as a lead
+        proof: { object: Lead, field: Volunteer_Status__c, value: New Sign Up }
+      - name: volunteer active # set when the first hours are confirmed or completed
+        proof: { object: Contact, field: Volunteer_Status__c, value: Active }
+    variants:
+      count: 3 # the person is already on file, a new person is kept as a contact, a new person is kept as a lead
+      written_out: []
+  - id: P2
+    family: other
+    name: Sign up for a volunteer job or a shift on the website
+    source: documentation
+    starts:
+      - who: Volunteer
+        where: VolunteersJobListingFS
+        kind: page
+      - who: Volunteer
+        where: VolunteersJobListing # a second page for the same
+        kind: page
+      - who: Volunteer
+        where: PersonalSiteJobListing
+        kind: page
+      - who: Volunteer
+        where: JobCalendar
+        kind: page
+      - who: Volunteer
+        where: PersonalSiteJobCalendar
+        kind: page
+    main_record: Volunteer_Hours__c
+    roles: [Volunteer, Volunteer manager]
+    outcomes:
+      - name: volunteer signed up
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Web Sign Up }
+      - name: sign-up confirmed
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Confirmed }
+      - name: sign-up canceled
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Canceled }
+    variants:
+      count: 3 # for a shift, for a job without shifts, for a job whose sign-up is on another website
+      written_out: []
+  - id: P3
+    family: other
+    name: Find volunteers and assign them to a job or a shift
+    source: documentation
+    starts:
+      - who: Volunteer manager
+        where: VolunteersFind # the tab Find Volunteers, and a button on the campaign, the job and the shift
+        kind: page
+    main_record: Volunteer_Hours__c
+    roles: [Volunteer manager]
+    outcomes:
+      - name: volunteer in view for the job
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Prospect }
+      - name: volunteer assigned
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Confirmed }
+    variants:
+      count: 2 # to a job, to a shift of a job
+      written_out: []
+  - id: P4
+    family: other
+    name: Record the hours that volunteers worked
+    source: documentation
+    starts:
+      - who: Volunteer
+        where: VolunteersReportHours
+        kind: page
+      - who: Volunteer
+        where: PersonalSiteReportHours
+        kind: page
+      - who: Volunteer manager
+        where: VolunteersBulkEnterHours # a button on the list of hours
+        kind: page
+    main_record: Volunteer_Hours__c
+    roles: [Volunteer, Volunteer manager]
+    outcomes:
+      - name: hours recorded
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Completed }
+      - name: volunteer did not come
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: No-Show }
+    variants:
+      count: 2 # for a shift, for a time frame without a shift
+      written_out: []
+  - id: P5
+    family: other
+    name: Look up and update your own information as a volunteer
+    source: documentation
+    starts:
+      - who: Volunteer
+        where: PersonalSiteContactLookup # asks for name and email and sends the link to the own page
+        kind: page
+      - who: Volunteer
+        where: PersonalSiteContactInfo
+        kind: page
+    main_record: Contact
+    roles: [Volunteer]
+    outcomes:
+      - name: link to the own page sent
+        proof: { words: "The volunteer has an email with the link to the page with their own information." }
+      - name: own information up to date
+        proof: { words: "The contact of the volunteer holds what the volunteer entered on the page." }
+      - name: shift canceled by the volunteer
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Canceled }
+    variants:
+      count: 0
+      written_out: []
+  - id: P6
+    family: other
+    name: Set up a volunteer campaign with its jobs and shifts
+    source: documentation
+    starts:
+      - who: Volunteer manager
+        where: VolunteersCampaignWizard # the tab Volunteers Wizard, and a button on the campaign
+        kind: page
+      - who: Volunteer manager
+        where: New campaign with the record type Volunteers_Campaign
+        kind: page
+    main_record: Campaign
+    roles: [Volunteer manager]
+    outcomes:
+      - name: campaign ready for sign-ups
+        proof: { words: "The campaign exists with its volunteer jobs and their shifts." }
+    variants:
+      count: 2 # with sample jobs and shifts, as a copy of an earlier campaign
+      written_out: []
+  - id: P7
+    family: other
+    name: Plan the repeating shifts of a job
+    source: documentation
+    starts:
+      - who: Volunteer manager
+        where: VOL_JRS_MaintainShifts # a job recurrence schedule is saved on the standard page
+        kind: record-change
+    main_record: Job_Recurrence_Schedule__c
+    roles: [Volunteer manager]
+    outcomes:
+      - name: shifts created
+        proof: { words: "The job has a shift for each date of the schedule, as far ahead as the settings say." }
+    variants:
+      count: 0
+      written_out: []
+  - id: P8
+    family: other
+    name: Plan the repeating work of a volunteer
+    source: documentation
+    starts:
+      - who: Volunteer manager
+        where: NewAndEditVRS # opens for New and Edit of a volunteer recurrence schedule
+        kind: page
+    main_record: Volunteer_Recurrence_Schedule__c
+    roles: [Volunteer manager]
+    outcomes:
+      - name: volunteer assigned to the repeating shifts
+        proof: { object: Volunteer_Hours__c, field: Status__c, value: Confirmed }
+    variants:
+      count: 0
+      written_out: []
+  - id: P9
+    family: other
+    name: Send an email to the volunteers of a campaign, a job or a shift
+    source: documentation
+    starts:
+      - who: Volunteer manager
+        where: SendBulkEmail # a button on the campaign, the job and the shift
+        kind: page
+    main_record: Volunteer_Hours__c
+    roles: [Volunteer manager]
+    outcomes:
+      - name: volunteers informed
+        proof: { words: "Each volunteer whose hours have the chosen status got the email." }
+    variants:
+      count: 3 # for a campaign, for a job, for a shift
+      written_out: []
+not_processes:
+  # Upkeep of records
+  - what: VOL_Campaign_CreateStatuses
+    why: housekeeping, gives a new volunteer campaign its list of member statuses
+  - what: VOL_VolunteerHours_AddToCampaign
+    why: housekeeping, keeps the volunteers of a campaign as its members and sets their contacts to Active
+  - what: VOL_VolunteerHours_ShiftRollups
+    why: housekeeping, counts the volunteers and hours of a shift again
+  - what: VOL_Contact_MaintainHours
+    why: housekeeping, corrects the counts when contacts are merged or deleted
+  - what: VOL_Job_Before
+    why: housekeeping, removes the schedules of a job that is deleted
+  - what: Volunteer Hours - Set End Date
+    why: housekeeping, a workflow rule that fills in a date
+  - what: Volunteer Hours - Set Planned Start Date & Time # the file writes %26 for the sign &
+    why: housekeeping, a workflow rule that fills in a date and a time
+  - what: VolunteersBatchJobsProgress
+    why: starts the nightly job of P7 and P8 by hand and shows how far it is
+  # Not in use
+  - what: Volunteer Hours Reminder Email
+    why: an inactive workflow rule that is a template to copy, no reminder is sent
+  # Pages that only show something
+  - what: OpenReport
+    why: opens a report, for the buttons that show a roster
+  - what: VolunteersAbout
+    why: the help page of the application
+  - what: PersonalSiteTemplate
+    why: the frame of the pages on the website
+  - what: PersonalSiteTemplateEspanol
+    why: the frame of the pages on the website, in Spanish
+  # Technical classes
+  - what: InstallScript
+    why: runs when the package is installed or upgraded, sets the settings and sends usage figures to its maker
+  - what: Telemetry
+    why: sends usage figures to the maker of the package
+  - what: TelemetryService
+    why: sends usage figures to the maker of the package
+  - what: UTIL_JobProgress_CTRL
+    why: technical, shows how far a job is
