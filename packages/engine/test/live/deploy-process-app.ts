@@ -494,7 +494,7 @@ export async function processAppStep(
     log.fail([`${inputs} Nothing was sent.`]);
     return;
   }
-  const own = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-process-'));
+  const own = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-process-runs-'));
   const workspace = join(own, 'workspace');
   mkdirSync(workspace);
   const remove = (): void => {

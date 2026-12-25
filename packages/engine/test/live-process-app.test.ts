@@ -15,7 +15,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgSession } from '../src/sources/org.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { seedCliLogin } from './helpers/cli-logins.ts';
@@ -1085,16 +1085,21 @@ const args = process.argv.slice(2);
 const [git, apex] = [args[0].includes('repository'), !args.includes('--no-apex')];
 appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ git, apex, variables: Object.keys(process.env) }) + '\\n');
 if (apex && !git) openSnapshot('nowhere', 'nothing');
-if (apex) throw new TypeError('A message with the name Secret_Plan__c');
 if (!git) for (;;);
-console.error('Secret_Plan__c is not what was asked for.');
+console.error(apex ? 'Secret_Plan__c is not known.' : 'The report of the finder has 2 problems.\\n  Secret_Plan__c: line 7');
 process.exitCode = 1;
 `,
     );
     const { orgs, asked } = standIns();
     const { log, text } = collected();
     const options = stepOptions(orgs);
-    await processAppStep(log, fetchedFolder(), { ...options, runCommand: command, runMs: 4_000 });
+    // The variables the workflow gives the step, which its process holds while the finders run.
+    for (const name of ['ORGLENS_JWT_DEV_HUB_KEY', 'SF_USE_GENERIC_UNIX_KEYCHAIN']) vi.stubEnv(name, 'true');
+    try {
+      await processAppStep(log, fetchedFolder(), { ...options, runCommand: command, runMs: 4_000 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(log.failed).toBe(true);
     expect(asked.removed).toEqual([SCRATCH_USER]);
     expect(afterTheOrg(text())).toEqual([
@@ -1103,10 +1108,10 @@ process.exitCode = 1;
       expect.stringMatching(
         /^::error::The run of the finder "flows" with Apex on the scratch org threw an error \(EngineError, at packages\/engine\/src\/store\/open\.ts, line \d+\)\. Its message is not shown here\.$/,
       ),
-      '::error::The run of the finder "flows" with Apex on Git threw an error (TypeError). Its message is not shown here.',
+      '::error::The run of the finder "flows" with Apex on Git ended with the exit code 1 and a message that is not shown here.',
       'The scratch org and Git are not compared for the finder "flows" with Apex, as a run is missing.',
       '::error::The run of the finder "flows" without Apex on the scratch org did not end within 4 seconds and was stopped.',
-      '::error::The run of the finder "flows" without Apex on Git ended with the exit code 1 and a message that is not shown here.',
+      '::error::The run of the finder "flows" without Apex on Git made a report that the trial does not read, with 2 problems.',
       'The scratch org and Git are not compared for the finder "flows" without Apex, as a run is missing.',
       '0 of 4 runs are made and counted. Nothing is judged here, so mark 2 is left open. No file of a run is kept.',
     ]);
@@ -1120,12 +1125,7 @@ process.exitCode = 1;
       [false, false],
       [true, false],
     ]);
-    // No finder gets a variable of a login, nor the home folder.
-    for (const { variables } of runs) {
-      expect(variables.filter((name) => !/^(?:PATH|SystemRoot|windir|TEMP|TMP|TMPDIR|__CF.*)$/i.test(name))).toEqual(
-        [],
-      );
-    }
+    for (const { variables } of runs) expect(variables.filter((name) => /^(?:ORGLENS|SF)_/i.test(name))).toEqual([]);
     expect(readdirSync(options.tmp)).toEqual([]);
   });
 

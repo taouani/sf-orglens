@@ -36,7 +36,14 @@
  *   Salesforce and those of the files and paths of the app. What has the
  *   form of an address, of the name of a user or of an id written in
  *   groups is masked whatever its words are (`maskedText` here,
- *   `deploy-process-app.ts`, decision record 0246).
+ *   `deploy-process-app.ts`, decision record 0246). Of the runs of the
+ *   finders on the app it prints numbers, the words of the fixed lists of
+ *   the trial, the ids of the processes of the answer key where they have
+ *   the form of `P1`, and the names of the components of the app at which
+ *   a process starts that the scratch org and Git show otherwise. Of a
+ *   component that is not of the app it prints only how many there are,
+ *   and of an error of a finder its name and the place in this repository
+ *   (`process-runs.ts`, decision record 0247).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
