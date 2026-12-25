@@ -2,7 +2,7 @@
  * The states of one lifecycle and what they say of it: where a record starts, which moves leave a state, in which order
  * a reader follows them, and where the lifecycle ends.
  */
-import { canonical, isByTheWay, linkOf } from '../facts/links.ts';
+import { canonical, linkOf } from '../facts/links.ts';
 import type { FieldFacts, Objects, PathFacts } from '../facts/objects.ts';
 import type { Walker } from '../finder/chain.ts';
 import { defaultsOf, NO_STATE, UNKNOWN, type Move } from './moves.ts';
@@ -21,6 +21,9 @@ export interface Ending {
   readonly moves: readonly Move[];
   readonly byUser: UserMove | null;
 }
+
+/** Whether a move can be of a record that is there already, for all that sets it off. */
+const isOnUpdate = ({ deed: { piece } }: Move): boolean => piece.listener?.events.includes('update') !== false;
 
 export class States {
   readonly #field: FieldFacts;
@@ -67,7 +70,7 @@ export class States {
     this.first = first;
     this.userMoves =
       path === null ? [] : shown.filter((one) => !entered.has(one) && !first.has(one)).map((to) => ({ to, path }));
-    const again = new Set(targets(({ deed, from, atBirth }) => !isBirth(deed) && !atBirth && from === null));
+    const again = new Set(targets((one) => !isBirth(one.deed) && one.from === null && isOnUpdate(one)));
     const begins = new Set([...first].filter((one) => !again.has(one)));
     this.#begins = begins.size > 0 ? begins : first;
     this.order = this.#inOrder([...new Set([...values, ...first, ...entered])], entered);
@@ -88,7 +91,7 @@ export class States {
     for (const state of open) {
       for (const { to } of this.leaving(state)) {
         if (to === UNKNOWN || to === NO_STATE || depths.has(to)) continue;
-        depths.set(to, (depths.get(to) ?? depths.get(state) ?? 0) + 1);
+        depths.set(to, (depths.get(state) ?? 0) + 1);
         open.add(to);
       }
     }
@@ -102,21 +105,24 @@ export class States {
    */
   isStep({ deed, to, from, atBirth }: Move): boolean {
     if (isBirth(deed) || to === NO_STATE) return false;
-    if (from !== null) return from.some((one) => one !== to);
     if (atBirth) return this.#isBorn && to !== UNKNOWN && !this.first.has(to);
+    if (from !== null) return from.some((one) => one !== to);
     return !(this.first.size === 1 && to !== UNKNOWN && this.first.has(to));
   }
 
   /**
    * Whether each save of a record works its value out anew: a save of the record sets off every move, none asks what the
-   * value was before, and one sets again what a new record has. Such a value says how a record is classed at the moment,
-   * as a priority does, and not how far it has come.
+   * value was before, and whatever a new record has can come back. Such a value says how a record is classed at the
+   * moment, as a priority does, and not how far it has come.
    */
   isWorkedOut(): boolean {
     const moves = this.#moves.filter(({ deed }) => !isBirth(deed));
-    const isOfSave = ({ deed: { act, piece }, from }: Move): boolean =>
-      from === null && act.record === 'record' && piece.listener?.events.includes('update') === true;
-    return this.#isBorn && moves.every(isOfSave) && moves.some(({ to }) => to !== null && this.first.has(to));
+    const isOfSave = (one: Move): boolean => {
+      const { act, piece } = one.deed;
+      return one.from === null && act.record === 'record' && piece.listener !== null && isOnUpdate(one);
+    };
+    const again = new Set(moves.map(({ to }) => to));
+    return this.#isBorn && moves.every(isOfSave) && [...this.first].every((one) => again.has(one));
   }
 
   /** The moves that leave a state for another one. */
@@ -148,7 +154,7 @@ export class States {
       if (to !== state || deed.piece === piece) return false;
       const effect = this.#walker.withValue(deed.act, deed.effect, canonical(this.#field.name), state);
       const link = linkOf(effect, { ...listener, condition: act.when }, this.#objects);
-      return link?.tier === 'confirmed' && !isByTheWay(effect, act.when, this.#objects);
+      return link?.tier === 'confirmed';
     });
   }
 
@@ -208,9 +214,15 @@ export class States {
     });
   }
 
-  /** The place of a move among the others for a reader: by the state it leads to. */
-  placeOf({ to }: Pick<Move, 'to'>): number {
-    const place = to === null ? -1 : this.order.indexOf(to);
-    return place === -1 ? this.order.length : place;
+  /**
+   * The place of a move among the others for a reader: by the state it leads to. One that leads back stands behind the
+   * moves into the state it leaves.
+   */
+  placeOf({ to, from }: Pick<Move, 'to' | 'from'>): number {
+    const placeIn = (state: string): number => this.order.indexOf(state);
+    const place = to === null ? -1 : placeIn(to);
+    if (place === -1) return this.order.length;
+    const left = (from ?? []).map(placeIn).filter((one) => one !== -1);
+    return left.length > 0 && left.every((one) => one > place) ? Math.min(...left) + 0.5 : place;
   }
 }

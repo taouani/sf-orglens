@@ -737,13 +737,13 @@ goes on along a path.
 At most one listed process in five may be one that nobody recognises (mark 2), so a state field is not listed only
 because it has the signs of one. The report names each that is left out in `leftApart`, with one of these reasons:
 
-| Reason                     | When                                                                                                                                                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-automation`            | No automation that was read sets it, and no path shows it. That people move it is likely, but nothing in the source says how.                                                                                                    |
-| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, and one sets again what a new record has. Such a value says what kind a record is, or how it is classed at the moment. |
-| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                 |
-| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                   |
-| `part-of-its-master`       | It is of a detail whose master has a state too, and no automation that a save of the detail sets off brings it on.                                                                                                               |
+| Reason                     | When                                                                                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-automation`            | No automation that was read sets it, and no path shows it. That people move it is likely, but nothing in the source says how.                                                                                                   |
+| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, and what a new record has can come back. Such a value says what kind a record is, or how it is classed at the moment. |
+| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                |
+| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                  |
+| `part-of-its-master`       | It is of a detail whose master has a state too, and no automation that a save of the detail sets off brings it on.                                                                                                              |
 
 A field with an active path is never left apart.
 

@@ -140,6 +140,8 @@ describe('the finder from lifecycles', () => {
       'screen-flow Flow:invoice_review_screen',
       'component LightningComponentBundle:invoicesummary',
     ]);
+    // One method pays for three of the starts, and is one way out of the state.
+    expect(status?.branches.map(({ when }) => when.split(':')[0]).sort()).toEqual(['Draft to Paid', 'Draft to Void']);
     // What pays an invoice saves it as well, and that is no start of the reminders.
     expect(sub?.starts.map(({ kind, component }) => `${kind} ${component}`)).toEqual([
       'record-change Flow:invoice_after_save',

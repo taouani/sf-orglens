@@ -169,11 +169,7 @@ function listedLifecycle(
     for (const { act } of acts.values())
       if (act.effect?.object === mainRecord && act.effect.save === 'own' && act.effect.events.includes('create'))
         turnOf(nameOfAct(act), 0, 0);
-    for (const move of moves) {
-      const { deed, to, atBirth } = move;
-      const isSetting = atBirth && to !== null && states.first.has(to);
-      turnOf(nameOfAct(deed.act), isBirth(deed) ? 0 : isSetting ? 1 : 2, states.placeOf(move));
-    }
+    for (const move of moves) turnOf(nameOfAct(move.deed.act), isBirth(move.deed) ? 0 : 1, states.placeOf(move));
     interface Placed {
       readonly step: Step;
       readonly turn: readonly [number, number];
@@ -187,7 +183,7 @@ function listedLifecycle(
     placed.push(
       ...states.userMoves.map((move): Placed => {
         const step = stepOfUser(move);
-        return { step, turn: [2, states.placeOf(move)], name: `${step.key} ${move.to}` };
+        return { step, turn: [1, states.placeOf({ to: move.to, from: null })], name: `${step.key} ${move.to}` };
       }),
     );
     placed.sort(

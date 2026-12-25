@@ -124,7 +124,7 @@ export function movesOf(key: ComponentKey, deeds: readonly Deed[], facts: Projec
     const isNew = isOfNew && !isPastBirth(deed, deeds, facts, field.object);
     const found = new Map<string, Move>();
     const add = (to: string | null, left: readonly string[] | null): void => {
-      const move = { deed, to, from: left, atBirth: isNew && left === null };
+      const move = { deed, to, from: left, atBirth: isNew && (left === null || left.includes(NO_STATE)) };
       found.set(JSON.stringify([to, left]), move);
     };
     for (const value of write.values.length === 0 ? [null] : write.values) {
