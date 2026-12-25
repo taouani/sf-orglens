@@ -266,9 +266,9 @@ Not run yet: the step of "Live org" that runs the finders on the snapshot of the
 
 - The manifests first named the projects otherwise than their keys do. The first runs were made again at the same
   commit after that was corrected. The manifest of the app was changed twice after it was written, both times before
-  the runs that are reported: to measure its approval family only, as the plan says, and for that name. Two of them,
-  of Program management, had been written already. They were deleted by a slip and made again with the same input, and
-  gave the same result.
+  the runs that are reported: to measure its approval family only, as the plan says, and for that name. Two of the
+  first runs, those of Program management, had been written with the right name already. They were deleted by a slip
+  and made again with the same input, and gave the same result.
 - The whole test suite of the repository did not run to its end in one go on the machine of the trial, for lack of
   time. It ran on GitHub.
 - The usage limit of the language model that writes the code stopped the work twice on 25 December, and the agents did
@@ -310,9 +310,9 @@ All of this section is `[my reading]`. The choice is the maintainer's.
   behind them, and what was not read. Approvals are the family to begin with, since they were found twice as often as
   the others.
 - **What speaks against it:** option B is an approval with a screen flow, configuration objects and record-triggered
-  flows, and P1 of the app is just that. The finder found the process and none of its six variants, because it joined
-  the approvers of all bands of discount into one path. So the reading of configuration rows is the first thing Stage
-  1 has to get right, and it is not proven here.
+  flows, and P1 of the app is just that. The finder found the process and none of its six variants, or one with the
+  match of the judge, because it joined the approvers of all bands of discount into one path. So the reading of
+  configuration rows is the first thing Stage 1 has to get right, and it is not proven here.
 - The second fallback, to take the processes from the texts of Jira and Xray that Agent-QA reads today, was not tried.
   Nothing here speaks for or against it.
 - Stage 2, the conditions of Apex, is worth its place on projects that keep their processes in code. It would not have
