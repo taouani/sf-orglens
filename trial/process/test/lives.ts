@@ -4,12 +4,16 @@ import { findFromLifecycles } from '../src/lifecycles/lifecycles.ts';
 import type { Manifest } from '../src/manifest.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
 import {
+  WAIVER,
   filter,
   flow,
   flowOn,
+  given,
   madeProject,
   nameOf,
+  objectFiles,
   onStage,
+  picklist,
   screenFlow,
   setTo,
   step,
@@ -115,3 +119,57 @@ export const waysOf = ({ branches }: ListedProcess): string[] => branches.map(({
 export const apartOf = ({ leftApart }: ProcessReport): string[] =>
   (leftApart ?? []).map((one) => `${nameOf(one)} ${one.why}`);
 export const STAGE = 'CustomField:waiver__c.waiver_stage__c';
+
+/** The waiver with a stage that a new one has by its default. */
+export const LODGED: Files = {
+  ...WAIVER,
+  ...objectFiles(
+    'Waiver__c',
+    {
+      Waiver_Stage__c: {
+        ...picklist(['Lodged', 'Under_Assessment', 'Upheld', 'Turned_Down', 'Waived', 'Withdrawn'], true),
+        trackHistory: true,
+      },
+    },
+    { enableHistory: true },
+  ),
+};
+/** A screen flow that a user opens on a record, and that writes these fields of it. `asked`: only where these hold. */
+export const pressing = (
+  fields: Parts | readonly Parts[],
+  asked: readonly Parts[] = [],
+  object = 'Waiver__c',
+): string =>
+  screenFlow('Take it on', 'Say_More', {
+    variables: given('recordId'),
+    screens: step('Say_More', 'Write_It'),
+    recordUpdates: step('Write_It', null, {
+      object,
+      filterLogic: 'and',
+      filters: [filter('Id', 'none'), ...asked].map((one, index) =>
+        index === 0 ? { ...one, value: { elementReference: 'recordId' } } : one,
+      ),
+      inputAssignments: fields,
+    }),
+  });
+const meta = (type: string, parts: Parts = {}): string => xml(type, { apiVersion: '65.0', ...parts });
+export const cls = (name: string, code: string): Files => ({
+  [`classes/${name}.cls`]: `${code}\n`,
+  [`classes/${name}.cls-meta.xml`]: meta('ApexClass', { status: 'Active' }),
+});
+export const trigger = (name: string, code: string): Files => ({
+  [`triggers/${name}.trigger`]: `${code}\n`,
+  [`triggers/${name}.trigger-meta.xml`]: meta('ApexTrigger', { status: 'Active' }),
+});
+/** A Lightning component that calls these methods of the class `WaiverMoves`. */
+export const board = (...methods: readonly string[]): Files => ({
+  'lwc/waiverBoard/waiverBoard.js': `import { LightningElement } from 'lwc';
+${methods.map((one) => `import ${one} from '@salesforce/apex/WaiverMoves.${one}';`).join('\n')}
+export default class WaiverBoard extends LightningElement {
+  go() {
+    ${methods.map((one) => `${one}();`).join('\n    ')}
+  }
+}
+`,
+  'lwc/waiverBoard/waiverBoard.js-meta.xml': meta('LightningComponentBundle', { isExposed: 'true' }),
+});
