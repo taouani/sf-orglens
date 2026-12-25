@@ -7,6 +7,8 @@
 #   the work, on one kind of main record, which is the record that the work creates or carries. Several places to start
 #   with the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only
 #   keep a copy, a name, a count or a derived value in step are no process.
+# - The path of a variant names the people or queues that the work goes to after its start, in their order. The person who
+#   starts it is not repeated there, and an empty path means that nobody else takes part.
 # - The documentation cuts by feature. The list follows it where a feature is work that somebody does: guided gift entry,
 #   refunds, batch gift entry, acknowledgement, stewardship, grants, major gifts, campaigns.
 # - Guided gift entry is cut in two, P1 and P2. The document on the entry scenarios names two primary records: the gift
@@ -76,23 +78,23 @@ processes:
         - id: P1-V1
           name: outright gift of money
           selects: { FQS_Gift_Transaction_Category__c: Outright Gift, FQS_In_Kind__c: false }
-          path: [Gift-entry user]
+          path: []
         - id: P1-V2
           name: gift in kind
           selects: { FQS_Gift_Transaction_Category__c: Outright Gift, FQS_In_Kind__c: true }
-          path: [Gift-entry user]
+          path: []
         - id: P1-V3
           name: payment on a pledge
           selects: { FQS_Gift_Transaction_Category__c: Pledge Payment }
-          path: [Gift-entry user]
+          path: []
         - id: P1-V4
           name: earned income, without a tax receipt
           selects: { FQS_Gift_Transaction_Category__c: Other, TaxReceiptStatus: Don't Send }
-          path: [Gift-entry user]
+          path: []
         - id: P1-V5
           name: event registration, with a tax receipt
           selects: { FQS_Gift_Transaction_Category__c: Other, TaxReceiptStatus: Send }
-          path: [Gift-entry user]
+          path: []
   - id: P2
     family: other
     name: Set up a pledge, a grant payout or a recurring gift and follow it to its end
@@ -122,15 +124,15 @@ processes:
         - id: P2-V1
           name: pledge
           selects: { FQS_Gift_Commitment_Category__c: Pledged Gift }
-          path: [Gift-entry user]
+          path: []
         - id: P2-V2
           name: grant payout
           selects: { FQS_Gift_Commitment_Category__c: Grant Payout }
-          path: [Gift-entry user]
+          path: []
         - id: P2-V3
           name: recurring gift
           selects: { FQS_Gift_Commitment_Category__c: Recurring Gift }
-          path: [Gift-entry user]
+          path: []
   - id: P3
     family: other
     name: Refund a gift
@@ -171,23 +173,23 @@ processes:
         - id: P4-V1
           name: individual outright gifts
           selects: { ScreenTemplateName: FQS_Individual_Outright_Gifts }
-          path: [Development staff]
+          path: []
         - id: P4-V2
           name: pledges paid at once
           selects: { ScreenTemplateName: FQS_Single_Payment_Pledges }
-          path: [Development staff]
+          path: []
         - id: P4-V3
           name: pledges paid in several payments
           selects: { ScreenTemplateName: FQS_Multiple_Payment_Pledges }
-          path: [Development staff]
+          path: []
         - id: P4-V4
           name: payments on pledges
           selects: { ScreenTemplateName: FQS_Pledge_Payments }
-          path: [Development staff]
+          path: []
         - id: P4-V5
           name: event registrations
           selects: { ScreenTemplateName: FQS_Event_Registrations }
-          path: [Development staff]
+          path: []
   - id: P5
     family: other
     name: Acknowledge a gift
