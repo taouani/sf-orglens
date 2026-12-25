@@ -145,6 +145,36 @@ describe('the main record of a start that writes through shared code', () => {
     expect(startingAt(report, 'WaiverRequest').mainRecord).toBe('Waiver__c');
   }, 120_000);
 
+  it('is not the one that a helper of many starts creates, where nothing else tells two apart', async () => {
+    const mainWith = async (more: Record<string, string>): Promise<unknown> => {
+      const report = await reportWith({
+        ...more,
+        ...objectFiles('Waiver_Look__c', {}),
+        ...objectFiles('Waiver_Line__c', {}),
+        ...cls(
+          'WaiverStore',
+          "public class WaiverStore { public static void keep() { insert new Waiver_Line__c(Name = 'kept'); } }",
+        ),
+        ...cls(
+          'WaiverRequest',
+          `global class WaiverRequest {
+    webservice static void lodge() {
+        insert new Waiver_Look__c(Name = 'asked');
+        WaiverStore.keep();
+    }
+}`,
+        ),
+      });
+      return startingAt(report, 'WaiverRequest').mainRecord;
+    };
+    expect(await mainWith({})).toBe('Waiver_Line__c');
+    const gate = cls(
+      'WaiverGate',
+      'global class WaiverGate { webservice static void lodge() { WaiverStore.keep(); } }',
+    );
+    expect(await mainWith(gate)).toBe('Waiver_Look__c');
+  }, 120_000);
+
   it('is the one that a method creates, though the flow that calls it updates another record', async () => {
     const report = await reportWith({
       ...LODGE,

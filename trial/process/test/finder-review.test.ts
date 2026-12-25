@@ -12,6 +12,7 @@ import {
   flow,
   flowOf,
   flowOn,
+  given,
   input,
   keysOf,
   madeReport,
@@ -138,6 +139,31 @@ describe('the main record of a start that creates several records', () => {
     expect(await mainOf(files, withId('@Go_On.newId', {}))).toBe('Waiver_Look__c');
     const fills = { outputAssignments: { assignToReference: 'lookId', name: 'newId' } };
     expect(await mainOf(files, withId('@lookId', fills))).toBe('Waiver_Look__c');
+  });
+
+  it('is the record whose id a subflow is handed for the detail it creates', async () => {
+    const lineIn = {
+      [flow('Lodge_The_Waiver')]: flowOf('Lodge the waiver', 'Make_It', {
+        recordCreates: step('Make_It', null, {
+          object: 'Waiver_Line__c',
+          inputAssignments: setTo('Waiver_Look__c', '@lookId'),
+        }),
+        variables: given('lookId'),
+      }),
+    };
+    const made = asking(
+      {
+        recordCreates: step('Create_First', 'Go_On', {
+          object: 'Waiver_Look__c',
+          inputAssignments: setTo('Name', 'A name'),
+          assignRecordIdToReference: 'firstId',
+        }),
+        subflows: step('Go_On', null, { flowName: 'Lodge_The_Waiver', inputAssignments: input('lookId', '@firstId') }),
+        variables: { name: 'firstId', dataType: 'String', isCollection: false, isInput: false, isOutput: false },
+      },
+      'Create_First',
+    );
+    expect(await mainOf({ ...look, ...line, ...lineIn }, made)).toBe('Waiver_Look__c');
   });
 });
 
