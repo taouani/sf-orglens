@@ -1,9 +1,10 @@
 /**
  * The ways a process can go for different records: rule 7 of the section "The finder from flows". They come from one
- * source, the first of these that says something: the rows of a configuration object that the chain reads, the steps of
- * the approval processes it submits to, the first decision that does something else for different records or for what a
- * user chooses, automation that asks for different values of one field, the record types of the main record, and a
- * decision on a field of another record. The README says which of them the plan names, and which were added.
+ * source. The rows of a configuration object that the manifest names come first. After them comes the first source that
+ * tells two to ten ways apart by values of a record (`isTelling`): records of custom metadata, the steps of the approval
+ * processes it submits to or the decisions on the main record, whichever tells more, what a user chooses, automation that
+ * asks for different values of one field, and the record types. Where none does, the first that says anything is taken.
+ * The README says which of them the plan names, and which were added.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ApprovalFacts } from '../facts/approvals.ts';
@@ -654,31 +655,35 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return kind !== 'update' || !effect.fields.some(({ field }) => isStateField(field));
   };
 
-  const asking = new Map<Act, Asked | null>();
+  /** What each decision asks of the main record. Several sources ask for it. */
+  const known = new Map<Act, Asked | null>();
+  const askedOfMain = (by: Held): Asked | null => {
+    let asked = known.get(by.act);
+    if (asked === undefined) known.set(by.act, (asked = askedAt(by, onMain)));
+    return asked;
+  };
   /** The decisions on a field of the main record, in the order of the chain. */
   function* decisionsOnMain(): Generator<Asked> {
-    for (const by of held) {
-      const asked = asking.has(by.act) ? asking.get(by.act) : askedAt(by, onMain);
-      asking.set(by.act, asked ?? null);
-      if (asked != null) yield asked;
-    }
+    for (const by of held) yield* [askedOfMain(by) ?? []].flat();
   }
+  const withOwn = ({ ways }: Asked): number => ways.filter(({ own }) => own.length > 0).length;
+  /** The variants of a decision: its ways that do something. */
+  const ofWays = (asked: Asked): Variants =>
+    variantsAt(
+      asked,
+      asked.ways.filter(({ acts }) => acts.length > 0),
+    );
   /**
    * Those that send records different ways: at least two do something that the others do not. A check that only lets a
    * user go on, or shows what is wrong, sends no record another way, and neither does one that fills in what is missing.
    */
   function* fromDecisions(): Generator<Variants> {
-    for (const asked of decisionsOnMain())
-      if (asked.ways.filter(({ own }) => own.length > 0).length > 1)
-        yield variantsAt(
-          asked,
-          asked.ways.filter(({ acts }) => acts.length > 0),
-        );
+    for (const asked of decisionsOnMain()) if (withOwn(asked) > 1) yield ofWays(asked);
   }
   /** Those whose ways get different things ready for what all of them do, such as who gets the record. */
   function* fromPreparations(): Generator<Variants> {
     for (const asked of decisionsOnMain()) {
-      if (asked.ways.filter(({ own }) => own.length > 0).length > 1) continue;
+      if (withOwn(asked) > 1) continue;
       const ways = asked.ways.filter(({ own, prepares }) => own.length > 0 || prepares);
       if (ways.length > 1 && ways.some(({ values }) => values.size > 0)) yield variantsAt(asked, ways);
     }
@@ -686,19 +691,14 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   /** Those that do something for some records and nothing for the others. */
   function* fromSingleWays(): Generator<Variants> {
     for (const asked of decisionsOnMain())
-      if (!asked.ways.some(({ onlyShows }) => onlyShows) && asked.ways.filter(({ own }) => own.length > 0).length === 1)
-        yield variantsAt(asked, asked.ways);
+      if (withOwn(asked) === 1 && !asked.ways.some(({ onlyShows }) => onlyShows)) yield variantsAt(asked, asked.ways);
   }
   /** The decisions on what a user chose and no field of the main record keeps, where two of the ways are work of their own. */
   function* fromChoices(): Generator<Variants> {
     for (const by of held) {
       const asked = askedAt(by, onChoice);
-      if (asked === null || askedAt(by, onMain) !== null || areOfTheCourse(textsOf(asked))) continue;
-      if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1)
-        yield variantsAt(
-          asked,
-          asked.ways.filter(({ acts }) => acts.length > 0),
-        );
+      if (asked === null || askedOfMain(by) !== null || areOfTheCourse(textsOf(asked))) continue;
+      if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1) yield ofWays(asked);
     }
   }
   /** The same of a decision on a field of another record, or else on a word from outside, which say less of the process. */
@@ -707,12 +707,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       for (const by of held) {
         const asked = askedAt(by, question);
         // A flow that asks for yes or no, for a number or for a value at all asks for a note it made for itself.
-        if (asked === null || !textsOf(asked).some(namesKind)) continue;
-        if (asked.ways.filter(({ own }) => own.length > 0).length > 1)
-          yield variantsAt(
-            asked,
-            asked.ways.filter(({ acts }) => acts.length > 0),
-          );
+        if (asked !== null && textsOf(asked).some(namesKind) && withOwn(asked) > 1) yield ofWays(asked);
       }
     }
   }
