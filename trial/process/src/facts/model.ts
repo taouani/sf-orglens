@@ -121,3 +121,19 @@ export function fieldOf(object: ComponentKey, path: string): ComponentKey | null
   const name = /^RecordType\./i.test(path) ? 'RecordTypeId' : path;
   return name.includes('.') ? null : keyOf('CustomField', `${nameIn(object)}.${foldName(name)}`);
 }
+
+/** Objects that say how an org is set up. Code reads them on its way to the records it is about. */
+const SETUP: ReadonlySet<string> = new Set([
+  'emailtemplate',
+  'group',
+  'groupmember',
+  'holiday',
+  'organization',
+  'orgwideemailaddress',
+  'permissionsetassignment',
+  'profile',
+  'recordtype',
+  'user',
+  'userrole',
+]);
+export const isSetup = (object: ComponentKey): boolean => SETUP.has(nameIn(object));
