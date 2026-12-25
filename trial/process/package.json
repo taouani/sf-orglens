@@ -1,0 +1,14 @@
+{
+  "name": "@sf-orglens/trial-process",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The process discovery trial: finders of business processes with no language model, scored against answer keys. Not shipped.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}
