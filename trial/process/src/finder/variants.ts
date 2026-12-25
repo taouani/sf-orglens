@@ -4,7 +4,7 @@
  * decision on a field of the main record, or its record types.
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
-import { all, limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
+import { all, decide, limitsOf, testedPaths, type Condition, type Known } from '../facts/conditions.ts';
 import type { ExportRow } from '../facts/exports.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import type { LookupTest } from '../facts/flows.ts';
@@ -61,26 +61,61 @@ const RECORD_TYPE = 'RecordType.DeveloperName';
 /** The name of a field in what selects a variant. */
 const nameOfPath = (path: string): string => (canonical(path) === canonical(RECORD_TYPE) ? RECORD_TYPE : path);
 
-/** The rows of the configuration object that a lookup asks for, by what its filters write out. `null`: no file has them. */
-export function rowsOfLookup({ step, tests }: Act, { exports, objects }: ProjectFacts): readonly ExportRow[] | null {
+/** A condition on the rows of a lookup as one on a record. What it compares them with is written out, or not known. */
+function ofRow(condition: Condition): Condition {
+  const side = (value: Value): Value =>
+    value.is !== 'field'
+      ? value
+      : value.of === 'row' && value.rows === undefined
+        ? { is: 'field', of: 'record', path: value.path }
+        : { is: 'not-known', text: value.path };
+  switch (condition.is) {
+    case 'all':
+    case 'any':
+      return { ...condition, of: condition.of.map(ofRow) };
+    case 'not':
+    case 'came':
+      return { ...condition, of: ofRow(condition.of) };
+    case 'test':
+      return { ...condition, left: side(condition.left), right: side(condition.right) };
+    default:
+      return condition;
+  }
+}
+
+/**
+ * The rows of the configuration object that a lookup can find, by what its filters write out and the logic between
+ * them: a row stays unless it is known that it does not meet them. `null`: no file has the rows.
+ */
+export function rowsOfLookup(
+  { step, filters, tests }: Act,
+  { exports, objects }: ProjectFacts,
+): readonly ExportRow[] | null {
   const lookup = step?.lookup;
   const object = lookup?.object;
   const read = object == null ? null : exports.of(object);
   if (object == null || lookup == null || read === null) return null;
-  if (!lookup.allOf) return read.rows;
-  return read.rows.filter((row) =>
-    tests.every(({ field, operator, values }) => {
-      const wanted = values.flatMap((one) => (one.is === 'literal' ? [one.text] : one.is === 'empty' ? [null] : []));
-      const cell = exports.value(row, field);
-      if (wanted.length < values.length || wanted.length === 0 || cell === undefined) return true;
-      if (operator === 'IsNull') return (cell === null) === (wanted[0]?.toLowerCase() === 'true');
-      if (operator !== 'EqualTo' && operator !== 'NotEqualTo') return true;
-      const equal = wanted.some((one) =>
-        one === null || cell === null ? one === cell : objects.same(object, field, one, cell) !== false,
-      );
-      return equal === (operator === 'EqualTo');
-    }),
-  );
+  const same = (path: string, one: string, other: string): boolean | null => objects.same(object, path, one, other);
+  const condition = ofRow(filters);
+  return read.rows.filter((row) => {
+    const now = (path: string): Known | null => {
+      const cell = exports.value(row, path);
+      return cell === undefined ? null : [cell];
+    };
+    const state = { created: null, now, before: () => null, changed: () => null, same };
+    if (decide(condition, state).holds === false) return false;
+    // A filter by one of several values, such as those that several callers hand over, is open in the condition.
+    return (
+      !lookup.allOf ||
+      tests.every(({ field, operator, values }) => {
+        const wanted = values.flatMap((one) => (one.is === 'literal' ? [one.text] : []));
+        const [cell] = now(field) ?? [];
+        if (operator !== 'EqualTo' || wanted.length === 0 || wanted.length < values.length || cell === undefined)
+          return true;
+        return cell !== null && wanted.some((one) => same(field, one, cell) !== false);
+      })
+    );
+  });
 }
 
 export function variantsOf(process: Process, facts: ProjectFacts): Variants {

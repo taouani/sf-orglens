@@ -43,7 +43,7 @@ export interface Act {
   readonly submit: Submit | null;
   /** The record it writes or submits: the one that set the piece off, a row of a lookup, or one the piece created. */
   readonly record: string | null;
-  /** The step of the flow. Its values are those of the flow itself, and `rules`, `tests` and `hands` those of the caller. */
+  /** The step of the flow. Its values are those of the flow itself, and those of `rules`, `tests` and the like of the caller. */
   readonly step: FlowStep | null;
   /** The names of the calls and the steps that lead to it, the last one its own. */
   readonly position: readonly string[];
@@ -54,6 +54,8 @@ export interface Act {
     readonly to: string | null;
   }[];
   readonly tests: readonly LookupTest[];
+  /** What a lookup asks of a row, with the logic between its filters. The fields of the row are of the kind `row`. */
+  readonly filters: Condition;
   /** The name that values of the kind `row` call the rows of a lookup by. */
   readonly rows: string | null;
   /** The values it hands to an action. */
@@ -182,6 +184,7 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
   position: [],
   rules: [],
   tests: [],
+  filters: ALWAYS,
   rows: null,
   hands: [],
   approvers: [],
@@ -829,6 +832,7 @@ export class Pieces {
           objects.set(`rows ${rows}`, step.lookup.object);
           add('lookup', {
             rows,
+            filters: handed.condition(step.lookup.filters),
             tests: step.lookup.tests.map((one) => ({
               ...one,
               values: one.values.flatMap((value) => handed.values(value)),
