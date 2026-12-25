@@ -338,6 +338,15 @@ describe('the reader of a report', () => {
     ).toEqual(['report has 1 problem.', expect.stringContaining('withoutRecord[0].line') as string]);
   });
 
+  it('knows why the finder from lifecycles leaves a state field apart', () => {
+    const field = { component: 'CustomField:waiver__c.waiver_kind__c', path: 'a.field-meta.xml', line: 1, why: 'kind' };
+    const more = JSON.parse(example()) as object;
+    expect(readReport('report', JSON.stringify({ ...more, leftApart: [field] })).leftApart).toEqual([field]);
+    expect(
+      problems(() => readReport('report', JSON.stringify({ ...more, leftApart: [{ ...field, why: 'size' }] }))),
+    ).toEqual(['report has 1 problem.', expect.stringContaining('leftApart[0].why') as string]);
+  });
+
   it('says what is wrong with one', () => {
     const wrong = example()
       .replace('"kind": "screen-flow"', '"kind": "flow"')

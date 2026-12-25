@@ -16,7 +16,7 @@ import type { Process, Processes } from './entries.ts';
 import { outcomesOf } from './outcomes.ts';
 import { variantsOf } from './variants.ts';
 
-type Step = ListedProcess['steps'][number];
+export type Step = ListedProcess['steps'][number];
 type Links = NonNullable<ListedProcess['links']>;
 
 /** The parts of a screen that ask for nothing. */
@@ -34,7 +34,7 @@ export const SHOWS_ONLY: ReadonlySet<string> = new Set([
 const MOST_STEPS = 100;
 
 /** The places a process rests on, each once and numbered. */
-class Evidence {
+export class Evidence {
   readonly places: Place[] = [];
   readonly #known = new Map<string, number>();
 
@@ -57,7 +57,7 @@ class Evidence {
 }
 
 /** The labels of what a report names, by the keys the engine writes. */
-class Labels {
+export class Labels {
   readonly #facts: ProjectFacts;
   readonly #found = new Map<string, string>();
 
@@ -119,6 +119,25 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     for (const part of parts) rested.add(part);
     return process;
   });
+  return {
+    schema: 'process-report/0-trial',
+    finder: 'flows',
+    apex: facts.usesApex,
+    processes,
+    housekeeping: found.housekeeping.map(({ place }) => place),
+    withoutRecord: found.withoutRecord.map(({ place }) => place),
+    notStarted: found.notStarted.map(({ place }) => place),
+    unknowns: unknownsOf(rested, facts, false),
+    labels: labels.all(),
+    coverage: coverageOf(facts, listed),
+  };
+}
+
+/** How much of the automation belongs to a listed process. `listed` has the components that do. */
+export function coverageOf(
+  facts: ProjectFacts,
+  listed: ReadonlySet<ComponentKey>,
+): NonNullable<ProcessReport['coverage']> {
   const active = [...facts.flows.values()].filter((one) => one.active !== false);
   const triggers = facts.apex.triggers.filter((one) => one.active);
   const callers = new Set(
@@ -132,20 +151,9 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     of: of.length,
   });
   return {
-    schema: 'process-report/0-trial',
-    finder: 'flows',
-    apex: facts.usesApex,
-    processes,
-    housekeeping: found.housekeeping.map(({ place }) => place),
-    withoutRecord: found.withoutRecord.map(({ place }) => place),
-    notStarted: found.notStarted.map(({ place }) => place),
-    unknowns: unknownsOf(rested, facts, false),
-    labels: labels.all(),
-    coverage: {
-      activeFlows: covered(active.map(({ key }) => key)),
-      triggers: covered(triggers.map(({ component }) => component)),
-      callersOfApex: covered([...callers]),
-    },
+    activeFlows: covered(active.map(({ key }) => key)),
+    triggers: covered(triggers.map(({ component }) => component)),
+    callersOfApex: covered([...callers]),
   };
 }
 
@@ -280,7 +288,7 @@ function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFact
   return `${object}: ${label ?? name}`;
 }
 
-function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
+export function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
   if (kind === 'schedule') return {};
   if (kind === 'page' || kind === 'component') return apex.screens.get(piece.key)?.who ?? {};
   if (kind === 'screen-flow' || piece.object === null) return whoCan(people, piece.key);
@@ -303,7 +311,12 @@ function writesOf(object: ComponentKey, fields: readonly FieldWrite[], facts: Pr
   });
 }
 
-function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evidence, labels: Labels): Step | null {
+export function stepOf(
+  { act, tier, aside }: Taken,
+  facts: ProjectFacts,
+  evidence: Evidence,
+  labels: Labels,
+): Step | null {
   const { kind, key, label, place, step, effect, approvers, users } = act;
   if (kind === 'decision' || kind === 'lookup') return null;
   for (const one of approvers) labels.approver(one);
@@ -335,7 +348,7 @@ function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evid
 }
 
 /** One step that stands in a chain twice, as that of a flow with two callers. `writes` is what both write. */
-function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
+export function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
   return {
     ...one,
     ...(writes.length === 0 ? {} : { writes }),
@@ -344,7 +357,7 @@ function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): 
 }
 
 /** The links of a process, counted by kind and tier: all of them, or only those that bring something about. */
-function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[], withAside = true): Links {
+export function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[], withAside = true): Links {
   const isMeant = ({ aside }: { readonly aside: boolean }): boolean => withAside || !aside;
   const all: { kind: Links[number]['kind']; tier: ConfidenceTier }[] = [
     ...chain.links.filter(isMeant),
@@ -368,7 +381,7 @@ function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[], withAside 
  * The components whose files a process rests on: every flow that runs with it, what its acts stand in, each flow that a
  * step names and that could not be followed, and each object whose rows it looks up.
  */
-function partsOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Set<string> {
+export function partsOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Set<string> {
   const whole = (key: string): string => key.split('#')[0] ?? '';
   return new Set<string>([
     ...chain.visits.flatMap(({ piece, acts }) => [
@@ -390,5 +403,5 @@ const countsOf = (unknowns: ProjectFacts['unknowns']): ListedProcess['unknowns']
   });
 
 /** What was not read of the files that some parts are in, or of all the others. */
-const unknownsOf = (parts: ReadonlySet<string>, { unknowns }: ProjectFacts, inside = true) =>
+export const unknownsOf = (parts: ReadonlySet<string>, { unknowns }: ProjectFacts, inside = true) =>
   countsOf(unknowns.filter(({ place }) => parts.has(place.component.split('#')[0] ?? '') === inside));

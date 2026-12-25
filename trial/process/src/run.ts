@@ -2,7 +2,7 @@
  * Runs a finder on the snapshot that a manifest names, scores the report where the manifest names a key, and writes the
  * folder of the run. What it prints holds numbers and names nothing of the project.
  *
- *   node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
+ *   node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,11 +12,16 @@ import { workspacePaths } from '../../../packages/engine/src/api/layout.ts';
 import { InputError } from './checked.ts';
 import { readFacts } from './facts/facts.ts';
 import { findFromFlows } from './finder/flows.ts';
+import { findFromLifecycles } from './lifecycles/lifecycles.ts';
 import { readManifest } from './manifest.ts';
 import { outputFolder, writeRun } from './run-folder.ts';
 import { openSnapshot } from './snapshot.ts';
 
-const USAGE = 'usage: run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]';
+const FINDERS = new Map([
+  ['flows', findFromFlows],
+  ['lifecycles', findFromLifecycles],
+]);
+const USAGE = 'usage: run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]';
 
 function main(): string {
   const began = performance.now();
@@ -28,8 +33,9 @@ function main(): string {
   if (path === undefined || more.length > 0 || values.finder === undefined || values.out === undefined) {
     throw new InputError(USAGE);
   }
-  if (values.finder !== 'flows')
-    throw new InputError(`There is no finder "${values.finder}". The one there is: flows.`);
+  const find = FINDERS.get(values.finder);
+  if (find === undefined)
+    throw new InputError(`There is no finder "${values.finder}". Those there are: ${[...FINDERS.keys()].join(', ')}.`);
   if (!existsSync(path)) throw new InputError(`There is no manifest ${path}.`);
   const manifest = readManifest(path, readFileSync(path, 'utf8'));
   // What is wrong with what was given is said before the work, and not after it, each in one sentence.
@@ -50,7 +56,7 @@ function main(): string {
   }
   const snapshot = openSnapshot(manifest.workspace, manifest.source);
   try {
-    const report = findFromFlows(readFacts(snapshot, manifest.configuration, { apex: values['no-apex'] !== true }));
+    const report = find(readFacts(snapshot, manifest.configuration, { apex: values['no-apex'] !== true }));
     writeRun(values.out, manifest, report, {
       seconds: Math.round(performance.now() - began) / 1000,
       // The system counts the memory of a process in KiB.

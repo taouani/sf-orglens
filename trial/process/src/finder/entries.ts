@@ -82,7 +82,7 @@ const GOES_WITH: ReadonlySet<string> = new Set([
   'note',
   'task',
 ]);
-const goesWith = (object: ComponentKey): boolean => {
+export const goesWith = (object: ComponentKey): boolean => {
   const name = nameIn(object);
   return GOES_WITH.has(name) || /__(share|feed|history)$/.test(name);
 };
