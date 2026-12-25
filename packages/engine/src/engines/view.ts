@@ -15,7 +15,9 @@ import {
   childrenOf,
   isNil,
   readXml,
+  XMLNS_NAMESPACE,
   XSI_NAMESPACE,
+  type XmlAttribute,
   type XmlDocument,
   type XmlElement,
 } from '../extraction/xml.ts';
@@ -42,7 +44,12 @@ export interface ShownSection {
   readonly items: readonly ShownItem[];
 }
 
-/** An element of a file of metadata as the file writes it. */
+/**
+ * An element of a file of metadata as the file writes it. An attribute of its tag, such as `targets` of a `targetConfig`
+ * of a Lightning web component, is an element in it, before the others, and the text of an element that has such
+ * attributes is one too, under the name `(text)`. What XML itself says in a tag, a namespace and `xsi:nil` or
+ * `xsi:type`, is no element.
+ */
 export interface ShownElement {
   readonly name: string;
   readonly line: number;
@@ -55,7 +62,8 @@ export interface ShownElement {
  * Why something of a component is not shown:
  *
  * - `not-held`: no file of the snapshot defines it. The snapshot knows its name from what refers to it or is in it.
- * - `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package.
+ * - `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package, or the content of the files
+ *   of a Lightning component or a Visualforce page of one.
  * - `code-missing`: the snapshot holds the metadata of a class or a trigger and no file with its code.
  * - `content-hidden`: its file holds nothing of what a flow does, as Salesforce hands out a flow of a managed package that
  *   does not show its content.
@@ -129,8 +137,10 @@ export interface SnapshotContents extends SnapshotFiles {
 /**
  * The elements whose text names what the value beside them is of, with the elements such a value stands in: a field of
  * a record, of a field update and of a quick action, a variable, a constant and an input of a flow, what an assignment
- * of a flow sets and what a condition of one compares, a parameter of a named credential, and a field, of an object or of
- * a screen, with its default value. A test holds those of flows and workflow rules against the Salesforce library.
+ * of a flow sets and what a condition of one compares, a parameter of a named credential, a field, of an object or of
+ * a screen, with its default value, and a property of the configuration of a Lightning component, whose name and
+ * default value are attributes of its tag. A test holds those of flows and workflow rules against the Salesforce
+ * library.
  */
 export const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
   ['assignToFieldReference', 'value'],
@@ -140,6 +150,7 @@ export const NAMED_BY: readonly (readonly [name: string, value: string])[] = [
   ['fieldReference', 'value'],
   ['fullName', 'defaultValue'],
   ['leftValueReference', 'rightValue'],
+  ['name', 'default'],
   ['name', 'defaultValue'],
   ['name', 'value'],
   ['objectFieldName', 'rightValue'],
@@ -153,7 +164,7 @@ const NAMES: ReadonlySet<string> = new Set(['elementReference']);
 const PLAIN_VALUE = /^(?:true|false|[-+]?\d+(?:\.\d+)?)$/i;
 
 /** A text of a file as an answer shows it: masked where its name says that it is a secret and it can be one. */
-const shownText = (value: string, secret: boolean): string =>
+export const shownText = (value: string, secret: boolean): string =>
   secret && value.trim() !== '' && !PLAIN_VALUE.test(value.trim()) ? REDACTED : value;
 
 /**
@@ -163,25 +174,34 @@ const shownText = (value: string, secret: boolean): string =>
 const secretsIn = (element: XmlElement, fullName = ''): ReadonlySet<string> =>
   new Set(
     NAMED_BY.filter(([named]) =>
-      namesSecret(textOf(childOf(element, named)) ?? (named === 'fullName' ? fullName : '')),
+      namesSecret(
+        textOf(childOf(element, named)) ??
+          element.attributes.find((attribute) => attribute.name === named)?.value.value ??
+          (named === 'fullName' ? fullName : ''),
+      ),
     ).map(([, value]) => value),
   );
+
+/** What a view can take of a file: an element, or an attribute of the tag of one. */
+type Taken = ReadonlySet<XmlElement | XmlAttribute>;
+
+/** The name of the text of an element whose tag has attributes. No element can have it. */
+export const TEXT = '(text)';
+
+/** The attributes of a tag that say something of its element: not a namespace, and not `xsi:nil` or `xsi:type`. */
+const saidInTag = (element: XmlElement): readonly XmlAttribute[] =>
+  element.attributes.filter(({ namespace }) => namespace !== XMLNS_NAMESPACE && namespace !== XSI_NAMESPACE);
 
 /**
  * An element of a file with everything in it but what was `taken`: `null` for a group of which nothing is left. A text
  * whose name says that it is a secret is masked, by the name of its element or by the name that stands beside it, as in
  * a record of a custom metadata type. A number, `true` and `false` are no secret.
  */
-function elementOf(
-  document: XmlDocument,
-  element: XmlElement,
-  taken: ReadonlySet<XmlElement>,
-  secret: boolean,
-): ShownElement | null {
+function elementOf(document: XmlDocument, element: XmlElement, taken: Taken, secret: boolean): ShownElement | null {
   if (taken.has(element)) return null;
   const { line } = document.place(element.start);
   const name = element.local;
-  if (element.children.length > 0) {
+  if (element.children.length > 0 || saidInTag(element).length > 0) {
     const elements = elementsOf(document, element, taken, secret);
     return elements.length === 0 ? null : { name, line, value: null, elements };
   }
@@ -191,19 +211,37 @@ function elementOf(
 }
 
 /**
- * The elements of an element, without those that were `taken`. `secret` says that the element is the value of something
- * whose name says that it is a secret, and `secrets` names the elements in it that are.
+ * What an element holds, without what was `taken`: the attributes of its tag, then its elements, or its text where it
+ * has attributes and no elements. `secret` says that the element is the value of something whose name says that it is a
+ * secret, and `secrets` names what in it is.
  */
 function elementsOf(
   document: XmlDocument,
   element: XmlElement,
-  taken: ReadonlySet<XmlElement>,
+  taken: Taken,
   secret: boolean,
   secrets = secretsIn(element),
 ): ShownElement[] {
-  return element.children
-    .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
-    .filter((child) => child !== null);
+  const masked = (name: string): boolean => namesSecret(name) || ((secret || secrets.has(name)) && !NAMES.has(name));
+  const inTag = saidInTag(element)
+    .filter((attribute) => !taken.has(attribute))
+    .map((attribute): ShownElement => {
+      const value = shownText(attribute.value.value, masked(attribute.name));
+      return { name: attribute.name, line: document.place(attribute.start).line, value, elements: [] };
+    });
+  if (element.children.length === 0) {
+    const text = element.text?.value ?? '';
+    // The text of an element without attributes in its tag is its value, which its own entry says.
+    if (text.trim() === '' || isNil(element) || saidInTag(element).length === 0) return inTag;
+    const { line } = document.place(element.start);
+    return [...inTag, { name: TEXT, line, value: shownText(text, masked(element.local)), elements: [] }];
+  }
+  return [
+    ...inTag,
+    ...element.children
+      .map((child) => elementOf(document, child, taken, secret || secrets.has(child.local)))
+      .filter((child) => child !== null),
+  ];
 }
 
 /** The text of an element as a value: `true` or `false` where its name is that of a flag, and the text otherwise. */
@@ -238,7 +276,7 @@ const WHOLE_NUMBER = /^\d{1,9}$/;
 export class Facts {
   readonly document: XmlDocument;
   readonly element: XmlElement;
-  private readonly taken: Set<XmlElement>;
+  private readonly taken: Set<XmlElement | XmlAttribute>;
   /** Whether the element is the value of something whose name says that it is a secret. */
   private readonly secret: boolean;
   /** The names of the elements in it that hold a secret. */
@@ -249,7 +287,7 @@ export class Facts {
     document: XmlDocument,
     element: XmlElement,
     fullName = '',
-    taken = new Set<XmlElement>(),
+    taken = new Set<XmlElement | XmlAttribute>(),
     secret = false,
   ) {
     this.document = document;
@@ -322,6 +360,7 @@ export class Facts {
     );
     const left = this.element.children.filter((one) => without.has(one.local));
     for (const child of this.element.children) if (!left.includes(child)) this.taken.add(child);
+    for (const attribute of saidInTag(this.element)) this.taken.add(attribute);
     if (left.length === 0) this.take();
     return others;
   }
@@ -345,6 +384,14 @@ export class Facts {
       type: type === '' ? null : type.slice(type.indexOf(':') + 1),
       value: isNil(one) ? null : shownText(one.text.value, namesSecret(of)),
     };
+  }
+
+  /** The text of an attribute that the tag of the element has, such as `targets` of a `targetConfig`. */
+  attribute(name: string): string | null {
+    const one = saidInTag(this.element).find((attribute) => attribute.name === name);
+    if (one === undefined) return null;
+    this.taken.add(one);
+    return shownText(one.value.value, this.masks(name));
   }
 
   /** The name of the component, which the answer has already: the element that says it is taken without a word. */

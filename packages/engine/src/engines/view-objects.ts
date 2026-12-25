@@ -69,7 +69,7 @@ interface Described {
 }
 
 /** The values of a picklist, from the elements that hold them. `ruled` are the entries that say when each can be chosen. */
-function picklistValues(values: readonly Facts[], ruled: readonly Facts[], here: boolean): ShownItem[] {
+export function picklistValues(values: readonly Facts[], ruled: readonly Facts[], here: boolean): ShownItem[] {
   const controlledBy = new Map<string, string[]>();
   for (const value of values) {
     const name = value.peek('fullName');

@@ -81,14 +81,39 @@ const pairs = (name: string, value: JsonValue): string[] => {
   return value === null ? [] : [`${name}=${String(value)}`];
 };
 
+/** The elements that name an entry of a section, in the files of the project. */
+const NAMES_AN_ENTRY: ReadonlySet<string> = new Set([
+  'actionName',
+  'apexClass',
+  'apexPage',
+  'application',
+  'field',
+  'flow',
+  'fullName',
+  'label',
+  'layout',
+  'masterLabel',
+  'name',
+  'object',
+  'page',
+  'parameterName',
+  'picklist',
+  'recordType',
+  'relatedList',
+  'relationship',
+  'tab',
+  'valueName',
+]);
+
 /**
  * What a file says in an element that an answer has under another name: the name of an entry, what controls the value of
- * a picklist, of a record type the values of a picklist with those that are chosen at first, and where an element of a
- * flow leads.
+ * a picklist, of a record type the values of a picklist with those that are chosen at first, where an element of a
+ * flow leads, and where a Lightning web component can be used.
  */
 const saidAs = (element: string, value: string): string[] => [
   `${element}=${value}`,
-  ...(['field', 'fullName', 'name', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
+  ...(NAMES_AN_ENTRY.has(element) ? [`an entry=${value}`] : []),
+  ...(element === 'target' ? [`targets=${value}`] : []),
   ...(element === 'controllingFieldValue' ? [`controlledBy=${value}`] : []),
   ...(element === 'targetReference' ? [`to=${value}`] : []),
   ...(element === 'defaultConnectorLabel' ? [`label=${value}`] : []),
@@ -156,6 +181,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         components.push(...rows.map((row) => String(row['key'])));
       });
       const isPart = (key: string): boolean => {
+        // A custom label stands in the file of the labels, whose key is not built from its own.
+        if (key.startsWith('CustomLabel:')) return true;
         const parent = parentKey(key as ComponentKey);
         return (
           parent !== undefined &&

@@ -17,6 +17,7 @@ import {
 import { longest, table } from './output.ts';
 import { also, ANY, LINE, NAME, of, oneLine, type Column } from './show-columns.ts';
 import { FLOW_COLUMNS, waysText, WORKFLOW_COLUMNS } from './show-flow.ts';
+import { OTHER_COLUMNS, OTHER_COLUMNS_OF, OTHERS_CALLED } from './show-others.ts';
 import { isObject, listOf, shownValue, withConditions } from './show-values.ts';
 
 /** What one thing and several things of a section are called. */
@@ -59,8 +60,10 @@ const CALLED: Readonly<Record<string, readonly [one: string, many: string]>> = {
   send: ['send action', 'send actions'],
 };
 
+const wordsFor = (section: string): readonly [one: string, many: string] | undefined =>
+  CALLED[section] ?? OTHERS_CALLED[section];
 const called = (section: string, number: number): string =>
-  CALLED[section]?.[number === 1 ? 0 : 1] ?? (number === 1 ? `entry of ${section}` : `entries of ${section}`);
+  wordsFor(section)?.[number === 1 ? 0 : 1] ?? (number === 1 ? `entry of ${section}` : `entries of ${section}`);
 
 /** Parameters as a declaration writes them: `Id accountId, Integer limit`. */
 const parametersOf = (list: JsonValue | undefined): string =>
@@ -214,7 +217,11 @@ const COLUMNS: Readonly<Record<string, readonly Column[]>> = {
   availableFields: IN_FIELD_SET,
 };
 /** The columns of the types whose sections have columns of their own, also where another type has a section of the name. */
-const COLUMNS_OF: Readonly<Record<string, typeof COLUMNS>> = { Flow: FLOW_COLUMNS, Workflow: WORKFLOW_COLUMNS };
+const COLUMNS_OF: Readonly<Record<string, typeof COLUMNS>> = {
+  Flow: FLOW_COLUMNS,
+  Workflow: WORKFLOW_COLUMNS,
+  ...OTHER_COLUMNS_OF,
+};
 
 /** Whether nothing but the name of a part of an object is known: no file defines it, or its file cannot be read. */
 function nameOnly({ key, attributes }: ShownItem): boolean {
@@ -263,7 +270,7 @@ function sectionLines(type: string, section: ShownSection): string[] {
   const { name } = section;
   const { said, left } = introductionOf(section);
   const items = left.length === 0 ? section.items : section.items.filter((item) => !left.includes(item));
-  const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? ANY).filter((column) =>
+  const columns = (COLUMNS_OF[type]?.[name] ?? COLUMNS[name] ?? OTHER_COLUMNS[name] ?? ANY).filter((column) =>
     items.some((item) => column.cell(item) !== '' && column.quiet?.(item) !== true),
   );
   const total = section.items.length;
@@ -380,7 +387,7 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
   if (only !== null) {
     return only === 'attributes' && Object.keys(attributes).length > 0
       ? []
-      : [`It has no ${CALLED[only]?.[1] ?? only}.${beside}`];
+      : [`It has no ${wordsFor(only)?.[1] ?? only}.${beside}`];
   }
   // A list of values says that the type can have some, and not that this one should.
   const missed = sections.filter((one) => one.name !== 'values');
