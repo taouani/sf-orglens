@@ -40,15 +40,18 @@ export const byTurn = <T>(all: readonly T[], turnOf: (one: T) => string): T[] =>
     .map(({ one }) => one);
 export const placeOf = ({ component, line }: { readonly component: ComponentKey; readonly line: number }): string =>
   `${component} ${String(line).padStart(9, '0')}`;
+const TURNS = new WeakMap<ApexWrite, string>();
 /** The place of a field that is set, then its name and its values. */
-export const turnOfWrite = ({ place, field, path, spot, values }: ApexWrite): string =>
-  [
-    place === undefined ? '' : placeOf(place),
-    String(spot?.order ?? 0).padStart(9, '0'),
-    field,
-    path,
-    JSON.stringify(values),
-  ].join(' ');
+export function turnOfWrite(write: ApexWrite): string {
+  let turn = TURNS.get(write);
+  if (turn === undefined) {
+    const { place, field, path, spot, values } = write;
+    const order = String(spot?.order ?? 0).padStart(9, '0');
+    turn = [place === undefined ? '' : placeOf(place), order, field, path, JSON.stringify(values)].join(' ');
+    TURNS.set(write, turn);
+  }
+  return turn;
+}
 
 const changes = (events: readonly RecordEvent[]): boolean => events.includes('create') || events.includes('update');
 /** The events of a save that a record can go through, by how the member came by it: a new one is not updated. */
@@ -105,24 +108,43 @@ export function dealOut(
   isRelated: (one: ComponentKey, other: ComponentKey) => boolean,
 ): ReadonlyMap<SaveIn, readonly ApexWrite[]> {
   const dealt = new Map<SaveIn, ApexWrite[]>(saves.map((one) => [one, []]));
-  const byObject = Map.groupBy(
-    saves.filter(({ effect }) => changes(effect.events)),
-    ({ effect, node }) => `${String(node.later)} ${String(effect.object)}`,
-  );
+  const changing = saves.filter(({ effect }) => changes(effect.events));
+  const partOf = ({ later }: Node, object: ComponentKey | null): string => `${String(later)} ${String(object)}`;
+  const byObject = Map.groupBy(changing, ({ effect, node }) => partOf(node, effect.object));
+  const byNode = Map.groupBy(changing, ({ node }) => node);
   const callers = new Map<Node, Set<Node>>();
   for (const node of nodes)
     for (const { to } of node.next) callers.set(to, (callers.get(to) ?? new Set<Node>()).add(node));
-  const reaches = new Map<Node, ReadonlySet<Node>>();
-  /** A node with everything it leads to. */
-  const below = (node: Node): ReadonlySet<Node> => {
-    let found = reaches.get(node);
-    if (found === undefined) {
-      const all = new Set([node]);
-      // A set goes on through what is added to it while it is read.
-      for (const one of all) for (const { to } of one.next) all.add(to);
-      reaches.set(node, (found = all));
+  const found = new Map<string, ReadonlyMap<Node, ReadonlySet<SaveIn>>>();
+  /**
+   * For each member the nearest saves of an object that it comes to, its own first, which a record that is handed to it
+   * can go through. They are worked out from the saves backwards, once for all writes that ask the same.
+   */
+  const nearestTo = (object: ComponentKey | null, write: ApexWrite): ReadonlyMap<Node, ReadonlySet<SaveIn>> => {
+    const name = `${String(object)} ${eventsFor(write, ['create', 'update']).join()}`;
+    const known = found.get(name);
+    if (known !== undefined) return known;
+    const nearest = new Map<Node, Set<SaveIn>>();
+    for (const save of changing) {
+      const { node, effect } = save;
+      if (effect.object !== object || !isOpen(save) || eventsFor(write, effect.events).length === 0) continue;
+      nearest.set(node, (nearest.get(node) ?? new Set<SaveIn>()).add(save));
     }
-    return found;
+    for (let level = new Map(nearest); level.size > 0;) {
+      const next = new Map<Node, Set<SaveIn>>();
+      for (const [node, some] of level) {
+        for (const caller of callers.get(node) ?? []) {
+          if (nearest.has(caller)) continue;
+          const all = next.get(caller) ?? new Set<SaveIn>();
+          for (const one of some) all.add(one);
+          next.set(caller, all);
+        }
+      }
+      for (const [node, some] of next) nearest.set(node, some);
+      level = next;
+    }
+    found.set(name, nearest);
+    return nearest;
   };
   const ofOneClass = (one: Node, other: Node): boolean => {
     const [of, to] = [parentKey(one.member), parentKey(other.member)];
@@ -131,12 +153,12 @@ export function dealOut(
 
   for (const { node, write, object, isStored } of writes) {
     const on = write.spot?.on ?? [];
-    const may = [object, null].flatMap((one) => byObject.get(`${String(node.later)} ${String(one)}`) ?? []);
+    const may = [object, null].flatMap((one) => byObject.get(partOf(node, one)) ?? []);
     if (may.length === 0) continue;
-    const take = (found: readonly SaveIn[], isSure: boolean): boolean => {
-      for (const save of found)
+    const take = (some: readonly SaveIn[], isSure: boolean): boolean => {
+      for (const save of some)
         dealt.get(save)?.push(isSure ? write : { ...write, tier: weakest(write.tier, 'possible') });
-      return found.length > 0;
+      return some.length > 0;
     };
 
     // In its own member, the next save of the record counts. Where the member does not say which record is saved, every
@@ -156,47 +178,60 @@ export function dealOut(
     const inClass = may.filter((one) => one.node !== node && shares(namesIn(one), held) && ofOneClass(one.node, node));
     if (take(fitting(write, inClass), true)) continue;
 
-    /** The names of the records that a member on the way out hands towards the one that sets the field. */
-    const names = new Map<Node, readonly string[]>([[node, on]]);
-    const isGiven = write.record === 'given' || write.record === 'open';
-    let isTaken = false;
-    for (let level = [node]; level.length > 0 && !isTaken;) {
-      const sure: SaveIn[] = [];
-      const maybe: SaveIn[] = [];
-      for (const at of level) {
-        const known = at === node || isGiven ? (names.get(at) ?? []) : [];
-        if (at !== node) {
-          for (const one of may) {
-            if (one.node !== at) continue;
-            if (shares(namesIn(one), known)) sure.push(one);
-            else if (namesIn(one).length === 0 || one.effect.records.includes('open')) maybe.push(one);
-          }
-        }
-        for (const { to, hands } of at.next) {
-          const into = hands !== null && shares(hands, known) ? sure : maybe;
-          const reached = below(to);
-          for (const one of may)
-            if (one.node !== node && one.node !== at && reached.has(one.node) && isOpen(one)) into.push(one);
-        }
-      }
-      isTaken = take(fitting(write, sure), true) || take(fitting(write, maybe), false);
-      const out = new Set(level.flatMap((at) => [...(callers.get(at) ?? [])]).filter((one) => !names.has(one)));
-      for (const caller of out) {
-        // It hands the record to the member itself, or to the constructor of the class that keeps it.
-        const hands = caller.next.flatMap(({ to, hands: handed }) =>
-          level.includes(to) || ofOneClass(to, node) ? (handed ?? []) : [],
-        );
-        names.set(caller, [...new Set(hands)]);
-      }
-      level = [...out];
-    }
+    const isElsewhere = may.some(({ node: at, effect }) => at !== node && eventsFor(write, effect.events).length > 0);
+    if (isElsewhere && takeOutside(node, write, object, take)) continue;
     // A value that is set after the last save of its record is none. Any other is kept, though nothing shows its save.
-    if (isTaken || isLeft || isStored) continue;
+    if (isLeft || isStored) continue;
     const ofObject = may.filter(({ effect }) => effect.object !== null);
     for (const some of [fitting(write, may.filter(isOpen)), fitting(write, may), ofObject, may])
       if (take(some, false)) break;
   }
   return dealt;
+
+  /**
+   * Looks for the save of a field in what its member calls, then in the members that lead to it and in what those call,
+   * the nearest first.
+   */
+  function takeOutside(
+    node: Node,
+    write: ApexWrite,
+    object: ComponentKey | null,
+    take: (some: readonly SaveIn[], isSure: boolean) => boolean,
+  ): boolean {
+    /** The names of the records that a member on the way out hands towards the one that sets the field. */
+    const names = new Map<Node, readonly string[]>([[node, write.spot?.on ?? []]]);
+    const isGiven = write.record === 'given' || write.record === 'open';
+    const below = [...new Set([object, null])].map((one) => nearestTo(one, write));
+    for (let level = [node]; level.length > 0;) {
+      const sure: SaveIn[] = [];
+      const maybe: SaveIn[] = [];
+      for (const at of level) {
+        const known = at === node || isGiven ? (names.get(at) ?? []) : [];
+        for (const one of at === node ? [] : (byNode.get(at) ?? [])) {
+          if (one.effect.object !== object && one.effect.object !== null) continue;
+          if (shares(namesIn(one), known)) sure.push(one);
+          else if (namesIn(one).length === 0 || one.effect.records.includes('open')) maybe.push(one);
+        }
+        for (const { to, hands } of at.next) {
+          const into = hands !== null && shares(hands, known) ? sure : maybe;
+          for (const nearest of below)
+            for (const one of nearest.get(to) ?? []) if (one.node !== node && one.node !== at) into.push(one);
+        }
+      }
+      if (take(fitting(write, sure), true) || take(fitting(write, maybe), false)) return true;
+      const inLevel = new Set(level);
+      const out = new Set(level.flatMap((at) => [...(callers.get(at) ?? [])]).filter((one) => !names.has(one)));
+      for (const caller of out) {
+        // It hands the record to the member itself, or to the constructor of the class that keeps it.
+        const hands = caller.next.flatMap(({ to, hands: handed }) =>
+          inLevel.has(to) || ofOneClass(to, node) ? (handed ?? []) : [],
+        );
+        names.set(caller, [...new Set(hands)]);
+      }
+      level = [...out];
+    }
+    return false;
+  }
 }
 
 const effectComesAfter = ({ effect }: SaveIn, order: number): boolean =>

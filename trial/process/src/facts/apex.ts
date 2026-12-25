@@ -389,7 +389,7 @@ export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
     const spotted = reference.location === undefined ? '' : placeIn(reference.location);
     if (kind === 'calls') member.calls.push({ call, at: spotted });
     else if (/^Apex\w+:.*[#/](var|property):/.test(to)) member.uses.add(to);
-    else if (kind === 'references' && attrs?.['via'] === 'text' && attrs['step'] === 'written' && isApex(to))
+    else if (kind === 'uses-type' && attrs?.['via'] === 'text' && attrs['step'] === 'written' && isApex(to))
       member.named.add(to);
     else if (toType === 'CustomField' && kind === 'reads') member.reads.add(to);
     else if (toType === 'CustomField' && kind === 'writes') {

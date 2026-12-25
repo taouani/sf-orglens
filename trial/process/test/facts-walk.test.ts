@@ -137,6 +137,7 @@ const OVERRIDES: Record<string, string> = {
 }`,
   ),
   ...start('WaiverAgain', '        WaiverTable.send(WaiverMove.class, recordId);'),
+  ...start('WaiverLater', "        ((IWaiverMove) Type.forName('WaiverMove').newInstance()).move(recordId);"),
   // Nothing says which class runs.
   ...start(
     'WaiverQuiet',
@@ -205,8 +206,8 @@ describe('the override that a call reaches', () => {
     expect(savesOf(goOf(made.facts, 'WaiverPairs'))).toEqual(['waiver__c update: Step_Answer__c=none']);
   });
 
-  it('is found where the instance stands in a variable of the class, in a map, or is made of a type', () => {
-    for (const name of ['WaiverStatic', 'WaiverHeld', 'WaiverMoveMap', 'WaiverTypeMap', 'WaiverAgain'])
+  it('is found where the instance stands in a variable of the class, in a map, or is made of a type or a name', () => {
+    for (const name of ['WaiverStatic', 'WaiverHeld', 'WaiverMoveMap', 'WaiverTypeMap', 'WaiverAgain', 'WaiverLater'])
       expect([name, savesOf(goOf(made.facts, name))]).toEqual([name, ['waiver__c update: Waiver_Stage__c=Upheld']]);
   });
 
