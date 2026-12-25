@@ -675,9 +675,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     });
 
     it('counts in the list of a type each component the org did not list, whatever it refers to', async () => {
-      // Two templates of two folders have one name, and a third refers only to a class the org does not list either:
-      // the warnings of the analysis name the first two once and the third never, and the snapshot holds none of them
-      // (decision record 0243).
+      // Two templates of two folders have one name, one of them refers to two components, and a third refers only to a
+      // class the org does not list either. The warnings of the analysis name each name once for each component of the
+      // snapshot it refers to, and the snapshot holds none of the three templates (decision record 0243).
       const receipt = dependencyRow(
         metadata,
         ['EmailTemplate', 'Receipt_Note'],
@@ -687,12 +687,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...rowsOf(metadata),
         receipt,
         { ...receipt, MetadataComponentId: '0Zzxx0000000001AAA' },
+        dependencyRow(metadata, ['EmailTemplate', 'Receipt_Note'], ['ApexClass', 'InvoiceBatch']),
         dependencyRow(metadata, ['EmailTemplate', 'Glow_Note'], ['ApexClass', 'Adrift']),
       ]);
       mock.dependencies = dependencies;
       const workspace = await openWorkspace({ root: workspaceDir(), env });
       const report = await workspace.snapshot('prod');
-      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(1);
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(2);
       expect(await workspace.list('prod', 'EmailTemplate')).toMatchObject({
         mayLack: { readErrors: 0, analysisErrors: 0, notListed: 3 },
         complete: false,

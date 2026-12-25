@@ -374,7 +374,7 @@ describe('orglens list', () => {
     ]);
   });
 
-  it('names in its last line a command that bash, zsh and PowerShell read alike', () => {
+  it('names in its last line a command written for bash, zsh and PowerShell at once', () => {
     const where = '--source prod --snapshot 7';
     const last = (...layouts: string[]): string =>
       listLines(
