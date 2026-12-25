@@ -4,9 +4,10 @@
  * as its scratch org handed it out and as its repository holds it, and how the two reports differ.
  *
  * What is read of the folder that a step before this one fetched is data: the app, the manifest `MANIFEST`, the key it
- * names, which can only be `KEY`, and the rows of its configuration objects. A path of the manifest that leads out of
- * the folder is refused, and so is any other key. The workspace and the source the manifest names stand for nothing:
- * the step gives each run its own (`processInputs`). All of it is checked before a scratch org is created.
+ * names, which can only be `KEY`, and the rows of its configuration objects, which lie below `ROWS`. Any other key and
+ * any other place of the rows are refused, and so are the app, the manifest and the key where a link leads to them. The
+ * workspace and the source the manifest names stand for nothing: the step gives each run its own (`processInputs`). All
+ * of it is checked before a scratch org is created.
  *
  * The runs start when the scratch org is deleted. Each is the command of the trial in a process of its own, which gets
  * no variable of a login, and is stopped after a time, so a finder that hangs or throws costs its own run and no other
@@ -37,10 +38,11 @@ import { failureLines } from './test-org.ts';
 
 /** The folder of the repository. */
 const ROOT = join(import.meta.dirname, '../../../..');
-/** What is read of the fetched folder, by its path in it. The rows are where the manifest says, within the folder. */
+/** What is read of the fetched folder, by its path in it. The rows are where the manifest says, below their folder. */
 const APP_FOLDER = 'reference-sfdx';
 const MANIFEST = 'manifests/reference-app.yaml';
 const KEY = 'keys/reference-app.yaml';
+const ROWS = 'manifests/rows';
 
 /** The finders of the trial, by the name its command knows each by. Each makes four runs. */
 const FINDERS: readonly string[] = ['flows'];
@@ -73,12 +75,23 @@ export interface ProcessInputs {
   readonly manifest: Manifest & { readonly key: string };
 }
 
-/** Whether a path leads to a file in the folder, also where a link stands on the way. */
-function fileIn(folder: string, path: string): 'inside' | 'outside' | 'missing' {
-  if (!path.startsWith(resolve(folder) + sep)) return 'outside';
+/**
+ * What stands at a path that the step reads in the fetched folder: a file or a folder, nothing, or something else where
+ * the path itself or a folder above it, up to the fetched one, is a link.
+ */
+function placeIn(folder: string, path: string): 'file' | 'folder' | 'missing' | 'link' {
+  const at = join(folder, path);
+  if (!existsSync(at)) return 'missing';
+  if (realpathSync(at) !== join(realpathSync(folder), path)) return 'link';
+  return statSync(at).isDirectory() ? 'folder' : 'file';
+}
+
+/** Whether a path that the manifest names leads to a file with rows, which is one below `ROWS`, links followed. */
+function rowsAt(folder: string, path: string): 'file' | 'missing' | 'elsewhere' {
+  if (!path.startsWith(join(folder, ROWS) + sep)) return 'elsewhere';
   if (!existsSync(path)) return 'missing';
-  if (!realpathSync(path).startsWith(realpathSync(folder) + sep)) return 'outside';
-  return statSync(path).isFile() ? 'inside' : 'missing';
+  if (!realpathSync(path).startsWith(join(realpathSync(folder), ROWS) + sep)) return 'elsewhere';
+  return statSync(path).isFile() ? 'file' : 'missing';
 }
 
 /** Which lines of a file a mistake in it is in, as the trial names them, and nothing else of its message. */
@@ -94,11 +107,15 @@ function linesOf(error: unknown): string {
 export function processInputs(fetched: string): ProcessInputs | string {
   const folder = resolve(fetched);
   const app = join(folder, APP_FOLDER);
-  if (!existsSync(app) || !statSync(app).isDirectory()) {
-    return `The folder the tool was given holds no folder ${APP_FOLDER}.`;
-  }
+  const linked = (what: string): string =>
+    `The fetched folder holds ${what} as a link, or in a folder that is one. Only files and folders are read.`;
+  const atApp = placeIn(folder, APP_FOLDER);
+  if (atApp === 'link') return linked(`the folder ${APP_FOLDER}`);
+  if (atApp !== 'folder') return `The folder the tool was given holds no folder ${APP_FOLDER}.`;
   const path = join(folder, MANIFEST);
-  if (fileIn(folder, path) !== 'inside') return `The folder the tool was given holds no manifest ${MANIFEST}.`;
+  const atManifest = placeIn(folder, MANIFEST);
+  if (atManifest === 'link') return linked(`the manifest ${MANIFEST}`);
+  if (atManifest !== 'file') return `The folder the tool was given holds no manifest ${MANIFEST}.`;
   let manifest: Manifest;
   try {
     manifest = readManifest(path, readFileSync(path, 'utf8'));
@@ -107,9 +124,11 @@ export function processInputs(fetched: string): ProcessInputs | string {
   }
   const { key, configuration } = manifest;
   if (key === null) return `The manifest ${MANIFEST} names no key.`;
-  if (fileIn(folder, key) === 'outside') return `The manifest ${MANIFEST} names a key outside the fetched folder.`;
+  if (!key.startsWith(folder + sep)) return `The manifest ${MANIFEST} names a key outside the fetched folder.`;
   if (key !== join(folder, KEY)) return `The manifest ${MANIFEST} names another key than ${KEY}.`;
-  if (fileIn(folder, key) === 'missing') return `The folder the tool was given holds no key ${KEY}.`;
+  const atKey = placeIn(folder, KEY);
+  if (atKey === 'link') return linked(`the key ${KEY}`);
+  if (atKey !== 'file') return `The folder the tool was given holds no key ${KEY}.`;
   try {
     if (readAnswerKey(KEY, readFileSync(key, 'utf8')).key.project !== manifest.project) {
       return `The key ${KEY} and the manifest ${MANIFEST} name different projects.`;
@@ -119,8 +138,8 @@ export function processInputs(fetched: string): ProcessInputs | string {
   }
   for (const [index, { export: rows }] of configuration.entries()) {
     const which = `the rows of the configuration object number ${String(index + 1)} of the manifest`;
-    const place = fileIn(folder, rows);
-    if (place === 'outside') return `The path of ${which} leads out of the fetched folder.`;
+    const place = rowsAt(folder, rows);
+    if (place === 'elsewhere') return `The path of ${which} leads to no place below ${ROWS} in the fetched folder.`;
     if (place === 'missing') return `The folder the tool was given does not hold ${which}.`;
     try {
       readCsv('The file', readFileSync(rows, 'utf8'));

@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgSession } from '../src/sources/org.ts';
@@ -962,6 +962,7 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
     cpSync(PROJECT, join(folder, 'reference-sfdx'), { recursive: true });
     rmSync(join(folder, 'reference-sfdx/exports'), { recursive: true });
     cpSync(join(PROJECT, 'exports'), join(folder, 'manifests/rows'), { recursive: true });
+    mkdirSync(join(folder, 'manifests/rows/a-folder'));
     writeFileSync(join(folder, 'manifests/reference-app.yaml'), manifest);
     mkdirSync(join(folder, 'keys'));
     cpSync(join(TRIAL, 'fixture/keys/waiver-sfdx.yaml'), join(folder, 'keys/reference-app.yaml'));
@@ -1171,10 +1172,14 @@ process.exitCode = 1;
     ['version: 1', 'version: 2', 'is not one the trial reads. See line 1 of it.'],
     ['project: waiver-sfdx', 'project: [', 'is not one the trial reads. '],
     ['waiver-sfdx', 'other-sfdx', 'name different projects.'],
-    ['rows/Waiver_Rule__c.csv', '../../rows.csv', 'number 2 of the manifest leads out of the fetched folder.'],
-    ['rows/Waiver_Step__c.csv', '/etc/hostname', 'number 1 of the manifest leads out of the fetched folder.'],
+    ['rows/Waiver_Rule__c.csv', '../../rows.csv', 'number 2 of the manifest leads to no place below manifests/rows'],
+    ['rows/Waiver_Step__c.csv', '/etc/hostname', 'number 1 of the manifest leads to no place below manifests/rows'],
+    // A file of the fetched folder that holds no rows: another key, and the manifest itself.
+    ['rows/Waiver_Step__c.csv', '../keys/another.yaml', 'number 1 of the manifest leads to no place below manifests/rows'],
+    ['rows/Waiver_Step__c.csv', 'rows/../reference-app.yaml', 'number 1 of the manifest leads to no place below manifests/rows'],
     ['rows/Waiver_Step__c.csv', 'rows/missing.csv', 'does not hold the rows of the configuration object number 1'],
-    ['rows/Waiver_Step__c.csv', 'rows', 'does not hold the rows of the configuration object number 1'],
+    ['rows/Waiver_Step__c.csv', 'rows', 'number 1 of the manifest leads to no place below manifests/rows'],
+    ['rows/Waiver_Step__c.csv', 'rows/a-folder', 'does not hold the rows of the configuration object number 1'],
   ])('refuses a manifest with "%s" as "%s" before anything is sent', async (from, to, said) => {
     expect(MANIFEST).toContain(from);
     const { orgs, asked } = standIns();
@@ -1211,16 +1216,36 @@ process.exitCode = 1;
   });
 
   // Windows lets only an administrator make a link.
-  it.skipIf(process.platform === 'win32')('refuses a path that a link leads out of the folder', () => {
-    const folder = fetchedFolder();
-    const outside = dirs.next();
-    mkdirSync(outside, { recursive: true });
-    cpSync(join(folder, 'manifests/rows'), outside, { recursive: true });
-    rmSync(join(folder, 'manifests/rows'), { recursive: true });
-    symlinkSync(outside, join(folder, 'manifests/rows'));
-    expect(processInputs(folder)).toBe(
-      'The path of the rows of the configuration object number 1 of the manifest leads out of the fetched folder.',
-    );
+  it.skipIf(process.platform === 'win32')('refuses the app, the manifest, the key and the rows behind a link', () => {
+    /** The answer where `path` of the fetched folder is moved to `to`, and a link stands in its place. */
+    const linked = (path: string, to?: string): ReturnType<typeof processInputs> => {
+      const folder = fetchedFolder();
+      const target = to === undefined ? join(dirs.next(), 'moved') : join(folder, to);
+      mkdirSync(dirname(target), { recursive: true });
+      cpSync(join(folder, path), target, { recursive: true });
+      rmSync(join(folder, path), { recursive: true });
+      symlinkSync(target, join(folder, path));
+      return processInputs(folder);
+    };
+    const said = (what: string): string =>
+      `The fetched folder holds ${what} as a link, or in a folder that is one. Only files and folders are read.`;
+    const rows =
+      'The path of the rows of the configuration object number 1 of the manifest leads to no place below manifests/rows in the fetched folder.';
+    // Out of the fetched folder, and to another place in it.
+    for (const to of [undefined, 'moved']) {
+      expect(linked('reference-sfdx', to)).toBe(said('the folder reference-sfdx'));
+      expect(linked('manifests/reference-app.yaml', to)).toBe(said('the manifest manifests/reference-app.yaml'));
+      expect(linked('manifests', to)).toBe(said('the manifest manifests/reference-app.yaml'));
+      expect(linked('keys/reference-app.yaml', to)).toBe(said('the key keys/reference-app.yaml'));
+      expect(linked('keys', to)).toBe(said('the key keys/reference-app.yaml'));
+      expect(linked('manifests/rows', to)).toBe(rows);
+      expect(linked('manifests/rows/Waiver_Step__c.csv', to)).toBe(rows);
+    }
+    // The fetched folder itself may lie behind a link, as the temporary folder of a system can.
+    const folder = join(dirs.next(), 'fetched');
+    mkdirSync(dirname(folder), { recursive: true });
+    symlinkSync(fetchedFolder(), folder);
+    expect(processInputs(folder)).toMatchObject({ app: join(folder, 'reference-sfdx') });
   });
 });
 
