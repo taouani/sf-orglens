@@ -88,6 +88,8 @@ export interface Piece {
   readonly acts: readonly Act[];
   /** Every flow and component that runs with it, itself among them. */
   readonly runs: ReadonlySet<ComponentKey>;
+  /** Every member of a class and every trigger whose code runs with it. */
+  readonly members: ReadonlySet<ComponentKey>;
   /** Each flow in it by the calls that lead to it (`position`). */
   readonly flows: ReadonlyMap<string, FlowFacts>;
   /** The lookup behind each name that values of the kind `row` give to rows, such as that of a loop over them. */
@@ -196,8 +198,9 @@ const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label'
 };
 
 /** What a piece has that calls no flow. */
-const alone = (key: ComponentKey): Pick<Piece, 'runs' | 'flows' | 'lookups' | 'calls'> => ({
+const alone = (key: ComponentKey): Pick<Piece, 'runs' | 'members' | 'flows' | 'lookups' | 'calls'> => ({
   runs: new Set([key]),
+  members: new Set(),
   flows: new Map(),
   lookups: new Map(),
   calls: [],
@@ -362,11 +365,13 @@ export class Pieces {
     const { apex } = this.#facts;
     const acts: Act[] = [];
     const runs = new Set([key]);
+    const members = new Set<ComponentKey>();
     for (const { member, of } of methods) {
       const base = { piece: key, name: '', when: open('Apex'), later: false, tier: 'probable' as const, position: [] };
       const called = this.#actsOfApex(member, base, false, of);
       acts.push(...called.acts);
       for (const one of called.classes) runs.add(one);
+      for (const one of called.members) members.add(one);
     }
     piece = {
       key,
@@ -376,6 +381,7 @@ export class Pieces {
       listener: null,
       acts,
       runs,
+      members,
       flows: new Map(),
       lookups: new Map(),
       calls: [],
@@ -392,7 +398,11 @@ export class Pieces {
     // The class behind a page keeps its variables from one click to the next, so a page is one walk. Each method that a
     // Lightning component runs is a call of its own.
     const members = kind === 'page' ? [key] : [...new Set(methods.map(({ method }) => method))].sort();
-    const { runs, acts } = this.ofMethods(
+    const {
+      runs,
+      members: reached,
+      acts,
+    } = this.ofMethods(
       key,
       kind,
       members.map((member) => ({ member, of: null })),
@@ -406,6 +416,7 @@ export class Pieces {
       listener: null,
       acts: [...saves, ...acts],
       runs: new Set([...this.#heldBy(key), ...runs]),
+      members: reached,
       flows: new Map(),
       lookups: new Map(),
       calls: [],
@@ -509,7 +520,7 @@ export class Pieces {
     base: Pick<Act, 'piece' | 'when' | 'later' | 'tier' | 'position'> & { readonly name: string },
     ofTrigger: boolean,
     of: ComponentKey | null = null,
-  ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[] } {
+  ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[]; readonly members: readonly ComponentKey[] } {
     const reach = reachFrom(this.#facts.apex, member, of);
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
     const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
@@ -580,7 +591,8 @@ export class Pieces {
         shared: sharedBy(place.component),
       });
     }
-    return { acts, classes: [...new Set(reach.members.map((one) => whole(one.member)))].sort() };
+    const members = reach.members.map((one) => one.member);
+    return { acts, members, classes: [...new Set(members.map(whole))].sort() };
   }
 
   /** A trigger, or a method that something outside Apex calls or Salesforce runs, with everything its calls reach. */
@@ -589,7 +601,7 @@ export class Pieces {
     const trigger = apex.triggers.find(({ component }) => component === member) ?? null;
     const when = trigger?.condition ?? open('Apex');
     const base = { piece: member, name: '', when, later: false, tier: 'probable' as const, position: [] };
-    const { acts, classes } = this.#actsOfApex(member, base, trigger !== null);
+    const { acts, classes, members } = this.#actsOfApex(member, base, trigger !== null);
     const of = (member.split('#')[0] ?? member) as ComponentKey;
     return {
       key: member,
@@ -599,6 +611,7 @@ export class Pieces {
       listener: trigger,
       acts,
       runs: new Set([member, of, ...classes]),
+      members: new Set(members),
       flows: new Map(),
       lookups: new Map(),
       // What a trigger does rests on its code, of which no condition is read.
@@ -646,6 +659,7 @@ export class Pieces {
     const place = listener?.place ?? flow.place;
     const acts: Act[] = [];
     const runs = new Set([key]);
+    const members = new Set<ComponentKey>();
     const calls: Piece['calls'][number][] = [];
     const lookups = new Map<string, string>();
     const entered = new Map<string, FlowFacts>();
@@ -724,6 +738,7 @@ export class Pieces {
           const called = this.#actsOfApex(to, named, false);
           acts.push(...called.acts);
           for (const one of called.classes) runs.add(one);
+          for (const one of called.members) members.add(one);
           calls.push({ from: base.key, to, tier: weakest(by, 'probable'), kind: 'flow-to-apex' });
         };
         // So does a component that a screen shows, with every method it runs.
@@ -829,7 +844,7 @@ export class Pieces {
       { prefix: '', position: [], flow, given: null, self: 'record', when: ALWAYS, later: false, tier: 'confirmed' },
       [key],
     );
-    return { key, label, place, object, listener, acts, runs, flows: entered, lookups, calls };
+    return { key, label, place, object, listener, acts, runs, members, flows: entered, lookups, calls };
   }
 
   #ofRule(rule: RuleFacts): Piece {

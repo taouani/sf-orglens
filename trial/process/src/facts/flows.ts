@@ -21,6 +21,7 @@ import {
   limitsOf,
   not,
   open,
+  test,
   withLogic,
   type Condition,
   type Known,
@@ -701,6 +702,8 @@ class Walk {
     sideOf?: (path: string) => Value,
   ): Condition {
     const written = `${left} ${operator ?? '?'} ${wordsOfWritten(right)}`;
+    const chosen = operator === 'WasSelected' && sideOf === undefined ? this.#wasSelected(left, right, held) : null;
+    if (chosen !== null) return chosen;
     // A test tells the empty text from no value, where a field that is stored does not.
     const isEmptyText = right.is === 'reference' && foldName(right.text) === '$globalconstant.emptystring';
     const rights = isEmptyText ? [EMPTY_TEXT] : this.resolve(right, held);
@@ -717,6 +720,23 @@ class Walk {
     const condition = flowTest(one, operator, other, written);
     if (condition === null) this.notRead.push({ what: `operator:${operator ?? ''}`, line });
     return condition ?? open(written);
+  }
+
+  /**
+   * Whether a user selected a choice, as a question for what the field of the screen holds. `null` where that field is
+   * not the only one with the choice, or takes several.
+   */
+  #wasSelected(choice: string, right: Written, held: Held): Condition | null {
+    const [field, more] = [...this.#screenFields.values()].filter(({ choices }) =>
+      choices.some((one) => foldName(one) === foldName(choice)),
+    );
+    const [value, others] = this.#fixed(choice, held);
+    const wanted = right.is === 'literal' ? right.text.toLowerCase() : null;
+    if (field === undefined || more !== undefined || /^MultiSelect/i.test(field.type ?? '')) return null;
+    if (value?.is !== 'literal' || others !== undefined || (wanted !== 'true' && wanted !== 'false')) return null;
+    const asked = { ...notKnown(field.name), asked: field.name };
+    const condition = test(asked, 'equals', value, `${choice} WasSelected true`);
+    return wanted === 'true' ? condition : not(condition);
   }
 
   /** The condition of an outcome of a decision. */

@@ -110,7 +110,7 @@ describe('the finder from flows', () => {
       // What a new invoice sets off neither writes nor asks for a state field. An invoice has one, so it is a process of
       // the object. Its variants are those of the first decision, by a threshold, and not the record types of the key.
       ['P1', 'CustomObject:invoice__c', { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 4, outcomes: 1 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 3, outcomes: 1 }],
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
       // It starts at a component of a page, and its steps are of Apex.
       ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
@@ -169,14 +169,14 @@ describe('the finder from flows', () => {
       // tells the ledger is still of the object, and its variants are the record types.
       ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
       // The batch class voids invoices, so it is a start of the process of the status, of the kind `schedule`.
-      ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 4, outcomes: 2 }],
+      ['P2', 'CustomField:invoice__c.status__c', { variants: 0, of: 0, beyond: 3, outcomes: 2 }],
       // The screen calls a method that marks the invoice as paid.
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 1 }],
       // Two components pay an invoice with the same method. Each is a start, so each is a process of its own.
       [
         'P4',
         'AuraDefinitionBundle:invoicepanel>CustomObject:invoice__c',
-        { variants: 0, of: 0, beyond: 4, outcomes: 1 },
+        { variants: 0, of: 0, beyond: 3, outcomes: 1 },
       ],
     ]);
     expect(report.processes).toHaveLength(6);

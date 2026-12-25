@@ -1,14 +1,17 @@
 /**
  * The rows of configuration objects, from the export files a manifest names. An org keeps in such rows what no file of
- * its metadata says: who approves which amount, in which order.
+ * its metadata says: who approves which amount, in which order. The records of a custom metadata type are such rows as
+ * well, and each has a file in the source.
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import { readCsv } from '../csv.ts';
 import type { Manifest } from '../manifest.ts';
+import type { StoredComponent } from '../snapshot.ts';
 import type { Files } from './files.ts';
-import { keyOf, type Place } from './model.ts';
+import { fieldOf, keyOf, type Place } from './model.ts';
+import type { Objects } from './objects.ts';
 import { withoutAddresses } from './values.ts';
 
 export interface ExportRow {
@@ -22,13 +25,23 @@ export interface ExportFacts {
   readonly rows: readonly ExportRow[];
   /** The fields that select a variant, by their folded names, where the manifest names them. */
   readonly selects: readonly string[];
+  /** Whether they are records of a custom metadata type, which the source holds and no manifest names. */
+  readonly isMetadata: boolean;
 }
+
+/** What stands for the id of a record of a custom metadata type, which has none in a file. */
+const idOf = (type: ComponentKey, developerName: string): string => `${type} ${foldName(developerName)}`;
 
 export class Exports {
   readonly #byObject = new Map<ComponentKey, ExportFacts>();
   readonly #byId = new Map<string, ExportRow>();
 
-  constructor(configuration: Manifest['configuration'], files: Files) {
+  constructor(
+    configuration: Manifest['configuration'],
+    files: Files,
+    components: ReadonlyMap<ComponentKey, StoredComponent>,
+    objects: Objects,
+  ) {
     for (const { object: name, export: path, selects } of configuration) {
       const object = keyOf('CustomObject', name);
       if (object === null) continue;
@@ -48,15 +61,60 @@ export class Exports {
             ]),
           ),
         }));
-        this.#byObject.set(object, { object, rows: read, selects: selects.map(foldName) });
-        for (const row of read) {
-          const id = row.values.get('id');
-          if (id != null) this.#byId.set(id, row);
-        }
+        this.#keep({ object, rows: read, selects: selects.map(foldName), isMetadata: false });
       } catch {
         files.count('element-not-read', 'export', object, file);
       }
     }
+    this.#readMetadata(components, files, objects);
+  }
+
+  #keep(facts: ExportFacts): void {
+    this.#byObject.set(facts.object, facts);
+    for (const row of facts.rows) {
+      const id = row.values.get('id');
+      if (id != null) this.#byId.set(id, row);
+    }
+  }
+
+  /** Reads the records of custom metadata types. The export of a type that a manifest names goes before them. */
+  #readMetadata(components: ReadonlyMap<ComponentKey, StoredComponent>, files: Files, objects: Objects): void {
+    const rows = new Map<ComponentKey, ExportRow[]>();
+    for (const component of components.values()) {
+      const { key, name } = component;
+      if (!key.startsWith('CustomMetadata:')) continue;
+      const dot = name.indexOf('.');
+      const object = dot === -1 ? null : keyOf('CustomObject', `${name.slice(0, dot)}__mdt`);
+      if (object === null || this.#byObject.has(object)) continue;
+      const row = files.readPart(component, (part, { path }): ExportRow => {
+        part.aside(['description', 'protected']);
+        const label = part.text('label');
+        const developerName = name.slice(dot + 1);
+        const values = new Map<string, string | null>([
+          ['id', idOf(object, developerName)],
+          ['developername', developerName],
+          ['masterlabel', label],
+          ['name', label ?? developerName],
+        ]);
+        for (const one of part.parts('values')) {
+          const field = one.text('field');
+          const value = one.text('value');
+          const key = field === null ? null : fieldOf(object, field);
+          if (field === null || key === null) continue;
+          // A record names another one by its name, and a row of an export by its id.
+          const [to] = objects.field(key).leadsTo.filter((lead) => lead.endsWith('__mdt'));
+          values.set(foldName(field), value === null || to === undefined ? value : idOf(to, value));
+        }
+        return { place: { component: key, path, line: part.line }, values };
+      });
+      if (row !== null) rows.set(object, [...(rows.get(object) ?? []), row]);
+    }
+    for (const [object, read] of rows) this.#keep({ object, rows: read, selects: [], isMetadata: true });
+  }
+
+  /** Every configuration object of which there are rows, by key. */
+  all(): readonly ExportFacts[] {
+    return [...this.#byObject.values()].sort((one, other) => (one.object < other.object ? -1 : 1));
   }
 
   of(object: ComponentKey): ExportFacts | null {

@@ -176,7 +176,7 @@ export function readFacts(
     usesApex,
     people,
     objects,
-    exports: new Exports(configuration, files),
+    exports: new Exports(configuration, files, components, objects),
     effects,
     listeners,
     stateFields: states.fields,

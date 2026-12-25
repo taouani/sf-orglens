@@ -17,6 +17,8 @@ export interface StateField {
   readonly field: FieldFacts;
   /** The values that automation writes, as the source writes them. The sign needs two. */
   readonly written: readonly string[];
+  /** Whether automation sets it in a record that is there already, and not only in a new one. */
+  readonly moves: boolean;
   /** The rules, the decisions and the starts of flows that test it. */
   readonly testedBy: readonly ComponentKey[];
   /** The paths that show it. */
@@ -84,6 +86,11 @@ export function stateFieldsOf(automation: Automation): {
 } {
   const { objects, effects, handedOn } = automation;
   const tested = tests(automation);
+  // What a flow is handed over is written by a flow that others call, which can do it to any record.
+  const moved = new Set(handedOn.map(({ field }) => field));
+  for (const { events, fields } of effects) {
+    if (!events.includes('create')) for (const { field } of fields) moved.add(field);
+  }
   const written = new Map<ComponentKey, Map<string, string>>();
   for (const { field, values } of [...effects.flatMap((one) => one.fields), ...handedOn]) {
     const known = written.get(field) ?? new Map<string, string>();
@@ -104,6 +111,7 @@ export function stateFieldsOf(automation: Automation): {
     const found: StateField = {
       field,
       written: [...(written.get(key)?.values() ?? [])],
+      moves: moved.has(key),
       testedBy: [...(tested.get(key) ?? [])],
       paths: paths.flatMap((one) => (one.field === key ? [one.key] : [])),
       tracked: field.tracked,
