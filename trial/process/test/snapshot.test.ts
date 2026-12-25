@@ -2,13 +2,28 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { engineVersion } from '../../../packages/engine/src/core/version.ts';
-import { openStore } from '../../../packages/engine/src/store/open.ts';
+import { openStore, type Store } from '../../../packages/engine/src/store/open.ts';
 import { readCsv } from '../src/csv.ts';
 import { labelKey, meansComponent } from '../src/names.ts';
+import type { StartKind } from '../src/report.ts';
 import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
 import { developmentWorkspace, keyOf, remove, temporaryFolder } from './helpers.ts';
+
+/** Every store that is opened, so that a test can try to write through the one the reader opened. */
+const opened = vi.hoisted((): { stores: Store[] } => ({ stores: [] }));
+vi.mock('../../../packages/engine/src/store/open.ts', async (importOriginal) => {
+  const actual = await importOriginal<{ openStore: typeof openStore }>();
+  return {
+    ...actual,
+    openStore: (...options: Parameters<typeof openStore>): Store => {
+      const store = actual.openStore(...options);
+      opened.stores.push(store);
+      return store;
+    },
+  };
+});
 
 let root = '';
 let errors: string[] = [];
@@ -90,6 +105,17 @@ describe('a stored snapshot', () => {
     expect(databaseHash()).toBe(before);
   });
 
+  it('is opened so that nothing can be written through it', () => {
+    opened.stores.length = 0;
+    withSnapshot('waiver-sfdx', () => {
+      expect(opened.stores).toHaveLength(1);
+      const [store] = opened.stores;
+      expect(() => store?.run('UPDATE snapshot_analysis SET engine_version = engine_version')).toThrow(
+        'The workspace database, or the folder it is in, cannot be written.',
+      );
+    });
+  });
+
   it('is refused where there is none, or where another version analysed it', () => {
     const empty = temporaryFolder();
     expect(() => openSnapshot(empty, 'waiver-sfdx')).toThrow('There is no workspace database here yet.');
@@ -115,11 +141,13 @@ describe('the keys of the development data', () => {
     const key = keyOf(project);
     withSnapshot(project, ({ components, files }) => {
       const held = [...components.keys()];
-      const named = [
-        ...key.processes.flatMap(({ starts }) => starts.map(({ where }) => where)),
-        ...key.notProcesses.map(({ what }) => what),
-      ];
-      expect(named.filter((name) => !held.some((one) => meansComponent(name, one, {})))).toEqual([]);
+      const lost = (name: string, kind?: StartKind): boolean =>
+        !held.some((one) => meansComponent(name, one, {}, kind));
+      // Each start is a component of a type that can stand behind its kind.
+      for (const { where, kind } of key.processes.flatMap(({ starts }) => starts)) {
+        expect([where, kind === 'outside' || lost(where, kind)]).toEqual([where, false]);
+      }
+      expect(key.notProcesses.map(({ what }) => what).filter((what) => lost(what))).toEqual([]);
       expect(
         key.processes.filter(({ mainRecord }) => !held.includes(labelKey('CustomObject', mainRecord) as never)),
       ).toEqual([]);

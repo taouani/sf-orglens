@@ -3,6 +3,7 @@
  * the scorer reads nothing else of a run. The section "The process report" of docs/plans/process-trial.md has the
  * format. Three parts are added to it here and may be left out, `labels`, `coverage` and `links`: the README says why.
  */
+import { foldName } from '../../../packages/engine/src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../../../packages/engine/src/core/references.ts';
 import { checkedJson, type Checked } from './checked.ts';
 
@@ -12,7 +13,7 @@ const FINDERS = ['flows', 'lifecycles'] as const;
 type Finder = (typeof FINDERS)[number];
 
 export const START_KINDS = ['screen-flow', 'component', 'page', 'api', 'record-change', 'button', 'schedule'] as const;
-type StartKind = (typeof START_KINDS)[number];
+export type StartKind = (typeof START_KINDS)[number];
 
 const STEP_KINDS = ['screen', 'create', 'update', 'delete', 'submit', 'approve', 'send', 'call'] as const;
 
@@ -80,6 +81,7 @@ export interface Outcome {
 
 export interface Variant {
   readonly key: string;
+  /** The selecting fields and their values. An empty value stands for a blank cell, which holds for every value. */
   readonly selects: Readonly<Record<string, string>>;
   readonly path: readonly string[];
   readonly from: string;
@@ -169,6 +171,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
     file.oneOf(value, [...place, 'tier'], CONFIDENCE_TIERS);
   const valueOrNull = (value: unknown, place: readonly (string | number)[]): string | null =>
     value === null ? null : file.text(value, place);
+  const variantKeys = new Set<string>();
   return {
     key: file.text(entry['key'], [...path, 'key']),
     name: file.text(entry['name'], [...path, 'name']),
@@ -259,9 +262,12 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
     }),
     variants: file.list(entry['variants'], [...path, 'variants'], (one, place): Variant => {
       const variant = file.fields(one, place, ['key', 'selects', 'path', 'from', 'at']);
+      const key = file.text(variant['key'], [...place, 'key']);
+      if (variantKeys.has(foldName(key))) file.problem([...place, 'key'], `The variant "${key}" is given twice.`);
+      variantKeys.add(foldName(key));
       return {
-        key: file.text(variant['key'], [...place, 'key']),
-        selects: Object.fromEntries(file.texts(variant['selects'] ?? {}, [...place, 'selects'])),
+        key,
+        selects: Object.fromEntries(file.selectingValues(variant['selects'] ?? {}, [...place, 'selects'])),
         path: file.list(variant['path'], [...place, 'path'], (role, where) => file.text(role, where)),
         from: file.text(variant['from'], [...place, 'from']),
         at: at(variant['at'], place),

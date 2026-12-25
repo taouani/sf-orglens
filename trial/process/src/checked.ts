@@ -2,7 +2,7 @@
  * Checks what a file gives before anything uses it, and says everything that is wrong with it at once: each problem
  * with its place in the file, and the line where the file is YAML.
  */
-import { LineCounter, parseDocument } from 'yaml';
+import { isScalar, LineCounter, parse, parseDocument } from 'yaml';
 
 /** Something is wrong with what a command was given. Its message is written for the person who runs the command. */
 export class InputError extends Error {}
@@ -20,12 +20,23 @@ export class Checked {
   readonly value: unknown;
   readonly #file: string;
   readonly #lineOf: (path: Path) => number | null;
+  /**
+   * What YAML makes of a value that stands in the file without quotes, where that would lose a part of its text: `1`
+   * for `1.0`, and `nothing` for `~`. `null` where nothing is lost.
+   */
+  readonly readAs: (path: Path) => string | null;
   readonly #problems: string[] = [];
 
-  constructor(file: string, value: unknown, lineOf: (path: Path) => number | null = () => null) {
+  constructor(
+    file: string,
+    value: unknown,
+    lineOf: (path: Path) => number | null = () => null,
+    readAs: (path: Path) => string | null = () => null,
+  ) {
     this.#file = file;
     this.value = value;
     this.#lineOf = lineOf;
+    this.readAs = readAs;
   }
 
   problem(path: Path, message: string): void {
@@ -58,11 +69,25 @@ export class Checked {
 
   /** A mapping of names to texts, in the order of the file. */
   texts(value: unknown, path: Path): [string, string][] {
+    return this.#texts(value, path, (one, place) => this.text(one, place));
+  }
+
+  /**
+   * The fields that select a variant, with their values. A value can be empty: a row of a configuration object that
+   * holds for every value leaves the cell blank.
+   */
+  selectingValues(value: unknown, path: Path): [string, string][] {
+    return this.#texts(value, path, (one, place) =>
+      typeof one === 'string' && one.trim() === '' ? '' : this.text(one, place),
+    );
+  }
+
+  #texts(value: unknown, path: Path, read: (one: unknown, path: Path) => string): [string, string][] {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       this.problem(path, 'Expected a mapping of names to values.');
       return [];
     }
-    return Object.entries(value).map(([name, one]) => [name, this.text(one, [...path, name])]);
+    return Object.entries(value).map(([name, one]) => [name, read(one, [...path, name])]);
   }
 
   /** The items of a list, each read by `read`. A value that is left out is a problem of the mapping, not of the list. */
@@ -118,11 +143,20 @@ export function checkedYaml(file: string, text: string): Checked {
   if (document.errors.length > 0) {
     throw new InputError([`${file} is not YAML.`, ...document.errors.map((error) => `  ${error.message}`)].join('\n'));
   }
-  return new Checked(file, document.toJS(), (path) => {
+  const lineOf = (path: Path): number | null => {
     const node: unknown = document.getIn(path, true);
     const range = (node as { range?: readonly number[] | null } | undefined)?.range;
     return range?.[0] === undefined ? null : lines.linePos(range[0]).line;
-  });
+  };
+  const readAs = (path: Path): string | null => {
+    const node: unknown = document.getIn(path, true);
+    if (!isScalar<string>(node) || node.type !== 'PLAIN') return null;
+    const value: unknown = parse(node.value);
+    if (value === null) return 'nothing';
+    // `True` is `true`, since a value is compared without regard to case.
+    return typeof value === 'number' && String(value) !== node.value ? String(value) : null;
+  };
+  return new Checked(file, document.toJS(), lineOf, readAs);
 }
 
 export function checkedJson(file: string, text: string): Checked {

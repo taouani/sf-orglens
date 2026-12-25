@@ -4,6 +4,7 @@
  */
 import { foldName } from '../../../packages/engine/src/core/keys.ts';
 import { checkedYaml, type Checked } from './checked.ts';
+import { canMeanTheSame, selecting } from './names.ts';
 import { START_KINDS } from './report.ts';
 
 export const FAMILIES = ['approval', 'care', 'other'] as const;
@@ -29,7 +30,7 @@ type Proof = { readonly object: string; readonly field: string; readonly value: 
 export interface KeyVariant {
   readonly id: string;
   readonly name: string;
-  /** Pairs of a field and its value. Empty where the key gives none. */
+  /** Pairs of a field and its value, which can be an empty text. No pairs where the key gives none. */
   readonly selects: readonly (readonly [field: string, value: string])[];
   readonly path: readonly string[];
 }
@@ -88,6 +89,16 @@ export function readAnswerKey(name: string, text: string): KeyReading {
     return found;
   };
 
+  /** A value without quotes is compared as the text it is, and its writer may have meant what YAML makes of it. */
+  const noteText = (owner: string, field: string, text: string, path: (string | number)[]): void => {
+    const read = file.readAs(path);
+    if (read === null) return;
+    notes.push(
+      `${owner} gives ${field} the value "${text}" without quotes, which YAML reads as ${read}. ` +
+        'It is compared as the text between these quotes.',
+    );
+  };
+
   const root = file.fields(file.value, [], ['version', 'project', 'processes'], ['not_processes']);
   if (root['version'] !== undefined && root['version'] !== '1') file.problem(['version'], 'Expected the version 1.');
 
@@ -101,6 +112,7 @@ export function readAnswerKey(name: string, text: string): KeyReading {
       ['roles'],
     );
     const processId = id(entry['id'], [...path, 'id']);
+    const mainRecord = file.text(entry['main_record'], [...path, 'main_record']);
     const variantsPath = [...path, 'variants'];
     const variants = file.fields(
       entry['variants'] ?? {},
@@ -114,9 +126,19 @@ export function readAnswerKey(name: string, text: string): KeyReading {
       const read = {
         id: id(variant['id'], [...place, 'id']),
         name: file.text(variant['name'], [...place, 'name']),
-        selects: variant['selects'] === undefined ? [] : file.texts(variant['selects'], [...place, 'selects']),
+        selects:
+          variant['selects'] === undefined ? [] : file.selectingValues(variant['selects'], [...place, 'selects']),
         path: file.list(variant['path'], [...place, 'path'], (role, where) => file.text(role, where)),
       };
+      const fields = new Set<string>();
+      for (const [name, text] of read.selects) {
+        const at = [...place, 'selects', name];
+        const { object, field } = selecting(mainRecord, name, text);
+        const one = foldName(`${object}.${field}`);
+        if (fields.has(one)) file.problem(at, `The variant names the field ${object}.${field} twice.`);
+        fields.add(one);
+        noteText(read.id, name, text, at);
+      }
       if (read.selects.length === 0 && read.path.length === 0) {
         notes.push(`${read.id} has neither "selects" nor "path". It counts by number, as one that is not written out.`);
       }
@@ -138,10 +160,11 @@ export function readAnswerKey(name: string, text: string): KeyReading {
     });
     const outcomes = file.list(entry['outcomes'], [...path, 'outcomes'], (one, place) => {
       const outcome = file.fields(one, place, ['name', 'proof']);
-      return {
-        name: file.text(outcome['name'], [...place, 'name']),
-        proof: outcome['proof'] === undefined ? { words: '' } : readProof(file, outcome['proof'], [...place, 'proof']),
-      };
+      const name = file.text(outcome['name'], [...place, 'name']);
+      if (outcome['proof'] === undefined) return { name, proof: { words: '' } };
+      const proof = readProof(file, outcome['proof'], [...place, 'proof']);
+      if (!('words' in proof)) noteText(processId, proof.field, proof.value, [...place, 'proof', 'value']);
+      return { name, proof };
     });
     if (starts.every(({ kind }) => kind === 'outside') && outcomes.every(({ proof }) => 'words' in proof)) {
       notes.push(
@@ -154,7 +177,7 @@ export function readAnswerKey(name: string, text: string): KeyReading {
       name: file.text(entry['name'], [...path, 'name']),
       source: file.oneOf(entry['source'], [...path, 'source'], KEY_SOURCES),
       starts,
-      mainRecord: file.text(entry['main_record'], [...path, 'main_record']),
+      mainRecord,
       roles: file.list(entry['roles'], [...path, 'roles'], (role, place) => file.text(role, place)),
       outcomes,
       variantCount,
@@ -166,12 +189,16 @@ export function readAnswerKey(name: string, text: string): KeyReading {
     const entry = file.fields(item, path, ['what', 'why']);
     return { what: file.text(entry['what'], [...path, 'what']), why: file.text(entry['why'], [...path, 'why']) };
   });
-  for (const { what } of notProcesses) {
-    const process = processes.find(({ starts }) => starts.some(({ where }) => foldName(where) === foldName(what)));
-    if (process === undefined) continue;
-    notes.push(
-      `${process.id} starts at ${what}, which "not_processes" names. A listed process that starts there is judged as not recognised.`,
-    );
+  // An entry has no kind, so it is held against every start by its name alone, as rule 7 does.
+  for (const { id: processId, starts } of processes) {
+    for (const where of new Set(starts.flatMap((start) => (start.kind === 'outside' ? [] : [start.where])))) {
+      const entry = notProcesses.find(({ what }) => canMeanTheSame(where, what));
+      if (entry === undefined) continue;
+      notes.push(
+        `${processId} starts at ${where}, and "not_processes" names ${entry.what}. ` +
+          'A listed process that starts at a component of that name is judged as not recognised.',
+      );
+    }
   }
 
   file.finish();

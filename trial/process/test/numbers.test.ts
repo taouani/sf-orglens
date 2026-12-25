@@ -278,7 +278,7 @@ describe('the numbers of a run', () => {
   });
 
   it('meet each mark at its limit', () => {
-    const variants = ['a', 'b', 'c'].map((name) => variant(name, { Waiver_Kind__c: name }));
+    const variants = ['b', 'c', 'd'].map((name) => variant(name, { Waiver_Kind__c: name }));
     const five = [WAIVER, SWEEP, ...['x', 'y', 'z'].map((key) => listed({ key, mainRecord: 'Waiver__c' }))];
     const dispute = listed({
       key: 'dispute',
