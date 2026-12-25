@@ -5,12 +5,14 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { shippedStandardModel } from '../../../packages/engine/src/api/standard-model.ts';
 import { buildKey } from '../../../packages/engine/src/core/keys.ts';
 import { readXml, type XmlDocument } from '../../../packages/engine/src/extraction/xml.ts';
 import { elementsOf, entryType } from '../../../packages/engine/test/helpers/library-types.ts';
 import { readApproval } from '../src/facts/approvals.ts';
 import { criterion, flowTest } from '../src/facts/conditions.ts';
 import { LEFT_ASIDE, readFlowFile, RESOURCES_READ, STEPS_READ } from '../src/facts/flow-file.ts';
+import { STANDARD_VALUE_SETS } from '../src/facts/objects.ts';
 import { Part } from '../src/facts/part.ts';
 import { literal } from '../src/facts/values.ts';
 import { readAction, readRule } from '../src/facts/workflows.ts';
@@ -334,5 +336,22 @@ describe('workflow rules and approval processes with every element of the librar
   it('has every element of an approval process read', () => {
     const process = component('ApprovalProcess', 'Waiver__c.Made');
     expect(left(whole('ApprovalProcess'), (part) => readApproval(part, process))).toEqual([]);
+  });
+});
+
+describe('the table of standard value sets', () => {
+  it('names sets the library knows, and picklists', () => {
+    const { fullnames } = createRequire(library)('./registry/stdValueSetRegistry.json') as { fullnames: string[] };
+    expect(Object.keys(STANDARD_VALUE_SETS).filter((name) => !fullnames.includes(name))).toEqual([]);
+    const types = new Map<string, string>(
+      shippedStandardModel().objects.flatMap(({ name, fields }) =>
+        fields.map((field) => [`${name}.${field.name}`, field.type] as const),
+      ),
+    );
+    const fields = Object.values(STANDARD_VALUE_SETS).flat();
+    // The org the model was taken from lacks some of the objects and fields.
+    const known = fields.filter((name) => types.has(name));
+    expect(known.length).toBeGreaterThan(30);
+    expect(known.filter((name) => types.get(name) !== 'picklist')).toEqual([]);
   });
 });

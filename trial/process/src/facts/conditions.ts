@@ -365,7 +365,7 @@ export function testedPaths(condition: Condition, rows?: string): string[] {
 }
 
 /** Whether a condition rests on nothing but fields of the record itself, so that no other change can make it hold. */
-export function restsOnRecord(condition: Condition): boolean {
+function restsOnRecord(condition: Condition): boolean {
   if (condition.is === 'all' || condition.is === 'any') return condition.of.every(restsOnRecord);
   if (condition.is === 'not' || condition.is === 'came') return restsOnRecord(condition.of);
   if (condition.is === 'open') return false;

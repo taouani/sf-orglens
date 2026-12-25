@@ -27,7 +27,7 @@ export interface Tests {
   /** The formula that stands in the place of the conditions, where the element has one. */
   readonly formula: string | null;
 }
-export interface FileTest {
+interface FileTest {
   /** The field that is compared, or the resource. */
   readonly left: string;
   readonly operator: string | null;
@@ -35,7 +35,7 @@ export interface FileTest {
 }
 
 /** A field or a resource that gets a value. */
-export interface Setting {
+interface Setting {
   readonly to: string;
   readonly operator: string;
   readonly value: Written;
@@ -129,7 +129,7 @@ export interface FileStep {
 }
 
 /** The start of a flow. A flow of Process Builder has none, and says the same in values of the builder. */
-export interface FileStart {
+interface FileStart {
   readonly trigger: string | null;
   readonly recordTrigger: string | null;
   readonly object: string | null;
@@ -146,7 +146,7 @@ export interface FileStart {
   readonly line: number;
 }
 
-export interface FileVariable {
+interface FileVariable {
   readonly name: string;
   readonly dataType: string | null;
   readonly input: boolean;

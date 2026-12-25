@@ -22,7 +22,7 @@ interface Approver {
   readonly name: string | null;
 }
 
-export interface ApprovalStep {
+interface ApprovalStep {
   readonly name: string;
   readonly label: string | null;
   readonly condition: Condition;
@@ -37,7 +37,7 @@ export interface ApprovalStep {
 }
 
 /** What happens when somebody submits, answers or takes back. */
-export interface ApprovalMoment {
+interface ApprovalMoment {
   readonly on: 'submit' | 'approve' | 'reject' | 'recall';
   /** The name of the step, for the answer to one step. `null` for the submit, and for what ends the process. */
   readonly step: string | null;

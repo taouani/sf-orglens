@@ -126,7 +126,7 @@ function anyWay(answers: readonly Answer[]): Answer {
 }
 
 /** Whether a record can meet a condition once an effect is done. */
-export function meets(effect: Effect, condition: Condition, events: readonly RecordEvent[], objects: Objects): Answer {
+function meets(effect: Effect, condition: Condition, events: readonly RecordEvent[], objects: Objects): Answer {
   const tested = new Set(testedPaths(condition).map(canonical));
   const all = ways(effect.fields.filter(({ path }) => tested.has(canonical(path))));
   return anyWay(

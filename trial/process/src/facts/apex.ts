@@ -23,7 +23,7 @@ import {
 } from './model.ts';
 
 /** Something that calls a method, starts a class or creates an instance of one. */
-export interface Call {
+interface Call {
   readonly from: ComponentKey;
   /** The method, or the class where the source names no more. */
   readonly to: ComponentKey;
@@ -34,7 +34,7 @@ export interface Call {
 }
 
 /** Something in Apex that runs: a method, a constructor, a trigger, or the start value of a variable. */
-export interface ApexMember {
+interface ApexMember {
   readonly key: ComponentKey;
   readonly calls: readonly Call[];
   /** The fields it reads, in the code and in queries. */
@@ -48,7 +48,7 @@ export interface ApexMember {
   readonly effects: readonly Effect[];
 }
 
-export interface TriggerFacts extends Listener {
+interface TriggerFacts extends Listener {
   readonly name: string;
   readonly active: boolean;
 }

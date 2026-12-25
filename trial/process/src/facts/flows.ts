@@ -47,7 +47,7 @@ interface ScreenField extends Omit<FileField, 'bound' | 'outputs' | 'line'> {
   readonly fills: readonly ComponentKey[];
 }
 
-export interface FlowRule {
+interface FlowRule {
   readonly name: string | null;
   readonly label: string | null;
   readonly condition: Condition;
@@ -64,7 +64,7 @@ interface FlowLookup {
   readonly firstOnly: boolean;
 }
 
-export interface FlowAction {
+interface FlowAction {
   /** The type of the action, such as `emailAlert`, `submit`, `apex` or `flow`. */
   readonly type: string | null;
   readonly name: string | null;
