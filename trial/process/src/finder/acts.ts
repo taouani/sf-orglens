@@ -8,7 +8,7 @@
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier } from '../../../../packages/engine/src/core/references.ts';
-import { reachFrom, startsOf, type ApexReach, type ApexStart } from '../facts/apex-graph.ts';
+import { reachFrom, startsOf, type ApexStart } from '../facts/apex-graph.ts';
 import { effectsOfApproval, type ApprovalFacts } from '../facts/approvals.ts';
 import { all, ALWAYS, open, type Condition } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
@@ -291,11 +291,13 @@ class Handed {
 export class Pieces {
   readonly #facts: ProjectFacts;
   readonly #known = new Map<ComponentKey, Piece | null>();
-  /** Where a walk through Apex can begin, by trigger and method. Empty in a run without Apex. */
-  #apexStarts: ReadonlyMap<ComponentKey, ApexStart> | null = null;
+  /**
+   * Where a walk through Apex can begin: by trigger, page, component and method, and by method and class where the method
+   * stands in a class above the one that runs. Empty in a run without Apex.
+   */
+  #apexStarts: ReadonlyMap<string, ApexStart> | null = null;
   /** The methods that an element of a flow calls. */
   #apexCalled: ReadonlyMap<ComponentKey, Act['runs']> | null = null;
-  readonly #reaches = new Map<ComponentKey, ApexReach>();
   #shared: ReadonlyMap<ComponentKey, number> | null = null;
   readonly #together = new Map<string, Piece>();
 
@@ -323,9 +325,11 @@ export class Pieces {
     return start === undefined ? null : this.#ofApex(start);
   }
 
-  #startsInApex(): ReadonlyMap<ComponentKey, ApexStart> {
+  #startsInApex(): ReadonlyMap<string, ApexStart> {
     const { apex, usesApex } = this.#facts;
-    this.#apexStarts ??= new Map((usesApex ? startsOf(apex) : []).map((one) => [one.member, one]));
+    this.#apexStarts ??= new Map(
+      (usesApex ? startsOf(apex) : []).map((one) => [one.of === null ? one.member : `${one.member} ${one.of}`, one]),
+    );
     return this.#apexStarts;
   }
 
@@ -334,23 +338,13 @@ export class Pieces {
     return [...this.#startsInApex().values()];
   }
 
-  /** How many of those starts reach each member over the stored calls. */
+  /** How many of those starts reach each member. */
   #sharing(): ReadonlyMap<ComponentKey, number> {
     if (this.#shared === null) {
-      const { members } = this.#facts.apex;
       const counts = new Map<ComponentKey, number>();
-      for (const start of this.#startsInApex().keys()) {
-        const seen = new Set([start]);
-        const open = [start];
-        for (let at = open.pop(); at !== undefined; at = open.pop()) {
-          counts.set(at, (counts.get(at) ?? 0) + 1);
-          for (const { to } of members.get(at)?.calls ?? []) {
-            if (seen.has(to)) continue;
-            seen.add(to);
-            open.push(to);
-          }
-        }
-      }
+      for (const { member: start, of } of this.#startsInApex().values())
+        for (const { member } of reachFrom(this.#facts.apex, start, of).members)
+          counts.set(member, (counts.get(member) ?? 0) + 1);
       this.#shared = counts;
     }
     return this.#shared;
@@ -361,29 +355,23 @@ export class Pieces {
    * those Salesforce runs of a scheduled or a batch class, or those a page or a component runs. `key` is the class or
    * the component, and `as` tells two pieces of one class apart.
    */
-  ofMethods(key: ComponentKey, as: string, methods: readonly ComponentKey[]): Piece {
+  ofMethods(key: ComponentKey, as: string, methods: readonly Pick<ApexStart, 'member' | 'of'>[]): Piece {
     const name = `${as} ${key}`;
     let piece = this.#together.get(name);
     if (piece !== undefined) return piece;
     const { apex } = this.#facts;
     const acts: Act[] = [];
     const runs = new Set([key]);
-    for (const member of methods) {
+    for (const { member, of } of methods) {
       const base = { piece: key, name: '', when: open('Apex'), later: false, tier: 'probable' as const, position: [] };
-      const called = this.#actsOfApex(member, base, false);
+      const called = this.#actsOfApex(member, base, false, of);
       acts.push(...called.acts);
       for (const one of called.classes) runs.add(one);
     }
-    // No fact gives the line of a class or a method, so it stands at the top of a file that holds code of it.
-    const inside = [...apex.members.values()].filter((one) => one.key.startsWith(`${key}#`));
-    const [path] = inside
-      .flatMap((one) => [...one.calls, ...one.writes, ...one.effects])
-      .flatMap((one) => one.place?.path ?? [])
-      .sort();
     piece = {
       key,
       label: apex.classes.get(key)?.name ?? null,
-      place: { component: key, path: path ?? acts[0]?.place.path ?? '', line: 1 },
+      place: apex.declared.get(key) ?? { component: key, path: acts[0]?.place.path ?? '', line: 1 },
       object: null,
       listener: null,
       acts,
@@ -400,20 +388,20 @@ export class Pieces {
    * A page or a component as one piece: every method that it and what it holds run, taken together, and what it saves
    * through a standard controller. Nothing says which button a user presses, or in which order.
    */
-  ofScreen({ key, kind, name, label, methods, direct }: ScreenFacts): Piece {
-    const { runs, acts } = this.ofMethods(key, kind, [...new Set(methods.map(({ method }) => method))].sort());
+  ofScreen({ key, kind, name, label, place, methods, direct }: ScreenFacts): Piece {
+    // The class behind a page keeps its variables from one click to the next, so a page is one walk. Each method that a
+    // Lightning component runs is a call of its own.
+    const members = kind === 'page' ? [key] : [...new Set(methods.map(({ method }) => method))].sort();
+    const { runs, acts } = this.ofMethods(
+      key,
+      kind,
+      members.map((member) => ({ member, of: null })),
+    );
     const saves = this.#savesOf(key, direct, '', ALWAYS);
-    // No fact gives the file of a page or a component, so it is that of what it runs itself, or else of what it holds.
-    const places = [...methods, ...direct].map(({ from, place }) => ({
-      component: from,
-      path: place.path,
-      name: `${from === key ? '' : from} ${place.path}`,
-    }));
-    const [own] = places.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
     return {
       key,
       label: label ?? name,
-      place: { component: own?.component ?? key, path: own?.path ?? '', line: 1 },
+      place,
       object: null,
       listener: null,
       acts: [...saves, ...acts],
@@ -512,91 +500,6 @@ export class Pieces {
   }
 
   /**
-   * The members that a walk from a trigger or a method comes to, where a call that can run the method of any class that
-   * overrides it is followed only into the classes the walk made an instance of. A handler calls `run` of its base class,
-   * which calls `this.after`: the stored calls lead from there to the method of every handler of the project, and only
-   * the one of the handler that was made runs. Where the code makes no instance that is seen, none is followed.
-   */
-  #onTheWay(start: ComponentKey): ReadonlySet<ComponentKey> {
-    const { members, classes, supertypes } = this.#facts.apex;
-    const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
-    const above = (key: ComponentKey, seen = new Set<ComponentKey>()): Set<ComponentKey> => {
-      for (const one of supertypes.get(key) ?? []) {
-        if (seen.has(one)) continue;
-        seen.add(one);
-        above(one, seen);
-      }
-      return seen;
-    };
-    const nameOfMethod = (key: ComponentKey): string => key.slice(key.indexOf('#') + 1).split('(')[0] ?? '';
-    const made = new Set<ComponentKey>();
-    for (;;) {
-      const before = made.size;
-      const found = new Set([start]);
-      const open = [start];
-      for (let at = open.pop(); at !== undefined; at = open.pop()) {
-        const said = members.get(at);
-        const go = (to: ComponentKey): void => {
-          if (found.has(to)) return;
-          found.add(to);
-          open.push(to);
-        };
-        for (const call of said?.calls ?? []) {
-          const of = whole(call.to);
-          if (call.via === 'new') {
-            const instance = call.to.replace(/[#/]ctor:[^/]*$/, '') as ComponentKey;
-            made.add(instance);
-            for (const one of classes.get(instance)?.initialisers ?? []) go(one);
-          }
-          // Another call at the same place to the method of that name of a class above it: this one overrides it.
-          const higher = above(of);
-          const overrides =
-            call.to.includes('#') &&
-            (said?.calls ?? []).some(
-              (other) =>
-                other !== call &&
-                other.place.line === call.place.line &&
-                higher.has(whole(other.to)) &&
-                nameOfMethod(other.to) === nameOfMethod(call.to),
-            );
-          if (!overrides || made.has(of)) go(call.to);
-        }
-        for (const { to } of said?.handsOn ?? []) {
-          if (to === null) continue;
-          made.add(to);
-          for (const { method, as } of classes.get(to)?.open ?? [])
-            if (as === 'queueable' || as === 'batch' || as === 'schedulable') go(method);
-        }
-      }
-      // An instance that is made later in the walk than the call can be the one the call runs.
-      if (made.size === before) return found;
-    }
-  }
-
-  /**
-   * Everything Apex reaches from a trigger or a method, by the walk of the facts over the members on the way. The others
-   * are taken from it before the walk, so that a save holds no field that only another handler sets, and so that a
-   * project where every handler has one base class is not walked as a whole from each of its triggers.
-   */
-  #reachOf(member: ComponentKey): ApexReach {
-    let reach = this.#reaches.get(member);
-    if (reach === undefined) {
-      const { apex } = this.#facts;
-      const way = this.#onTheWay(member);
-      const members = new Map(
-        [...way].flatMap((key) => {
-          const said = apex.members.get(key);
-          return said === undefined ? [] : [[key, said] as const];
-        }),
-      );
-      const all = reachFrom({ ...apex, members }, member);
-      reach = { ...all, members: all.members.filter((one) => way.has(one.member)) };
-      this.#reaches.set(member, reach);
-    }
-    return reach;
-  }
-
-  /**
    * What Apex does from a trigger or a method, as acts: one for each save of records, each submit and each flow it
    * starts, of everything the stored calls reach. No condition of the code is read, so every act is `probable` at most,
    * and they stand in the order in which the walk found them, which says nothing of the order in which they run.
@@ -605,8 +508,9 @@ export class Pieces {
     member: ComponentKey,
     base: Pick<Act, 'piece' | 'when' | 'later' | 'tier' | 'position'> & { readonly name: string },
     ofTrigger: boolean,
+    of: ComponentKey | null = null,
   ): { readonly acts: Act[]; readonly classes: readonly ComponentKey[] } {
-    const reach = this.#reachOf(member);
+    const reach = reachFrom(this.#facts.apex, member, of);
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
     const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
     const tier = weakest(base.tier, 'probable');
@@ -694,19 +598,17 @@ export class Pieces {
   }
 
   /** A trigger, or a method that something outside Apex calls or Salesforce runs, with everything its calls reach. */
-  #ofApex({ member }: ApexStart): Piece {
+  #ofApex({ member, place }: ApexStart): Piece {
     const { apex } = this.#facts;
     const trigger = apex.triggers.find(({ component }) => component === member) ?? null;
     const when = trigger?.condition ?? open('Apex');
     const base = { piece: member, name: '', when, later: false, tier: 'probable' as const, position: [] };
     const { acts, classes } = this.#actsOfApex(member, base, trigger !== null);
     const of = (member.split('#')[0] ?? member) as ComponentKey;
-    const [first] = acts;
     return {
       key: member,
       label: trigger?.name ?? apex.classes.get(of)?.name ?? null,
-      // No fact gives the line of a method, so a method stands where it first does something.
-      place: trigger?.place ?? first?.place ?? { component: of, path: '', line: 1 },
+      place: trigger?.place ?? place ?? { component: of, path: acts[0]?.place.path ?? '', line: 1 },
       object: trigger?.object ?? null,
       listener: trigger,
       acts,
@@ -745,8 +647,11 @@ export class Pieces {
 
   /** The flows that Apex starts by name. None in a run without Apex. */
   startedByApex(): ReadonlySet<ComponentKey> {
-    const starts = [...this.#startsInApex().keys()];
-    return new Set(starts.flatMap((member) => this.#reachOf(member).flows.flatMap(({ flow }) => flow ?? [])));
+    const { apex } = this.#facts;
+    const starts = [...this.#startsInApex().values()];
+    return new Set(
+      starts.flatMap(({ member, of }) => reachFrom(apex, member, of).flows.flatMap(({ flow }) => flow ?? [])),
+    );
   }
 
   #ofFlow(flow: FlowFacts): Piece {

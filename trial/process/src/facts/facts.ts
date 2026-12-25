@@ -10,6 +10,7 @@ import type { Reference } from '../../../../packages/engine/src/core/references.
 import type { StoredComponent, StoredSnapshot } from '../snapshot.ts';
 import { effectsOfApproval, readApproval, type ApprovalFacts } from './approvals.ts';
 import { readApex, type ApexFacts } from './apex.ts';
+import { reachFrom, startsOf } from './apex-graph.ts';
 import { writesOfCalled } from './calls.ts';
 import type { Manifest } from '../manifest.ts';
 import { Exports } from './exports.ts';
@@ -124,6 +125,11 @@ export function readFacts(
   const people = readPeople(snapshot, files);
   // What nobody follows is not counted as unknown either, so the account of a run without Apex is one of its own.
   const apex = readApex(snapshot, usesApex ? files : new Files(snapshot));
+  if (usesApex) {
+    const places = startsOf(apex).flatMap(({ member, of }) => reachFrom(apex, member, of).noOverride);
+    for (const [, { component, path, line }] of new Map(places.map((one) => [`${one.path} ${String(one.line)}`, one])))
+      files.count('element-not-read', 'Apex.call of no known override', component, path, line);
+  }
 
   // A file that does not say whether the flow is active is one of a project that leaves it to the deployment.
   const activeFlows = [...flows.values()].filter(({ active }) => active !== false);

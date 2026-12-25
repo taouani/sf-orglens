@@ -58,12 +58,17 @@ export interface ScreenFacts {
   /** The pages and components it holds, includes, extends or imports, itself. */
   readonly holds: readonly ComponentKey[];
   readonly heldBy: readonly ComponentKey[];
-  /** Whether no other page or component holds it. Of those that only hold each other, the first by key is. */
+  /**
+   * Whether no other page or component holds it, or something else opens it as well. Of those that only hold each other,
+   * the first by key is.
+   */
   readonly outermost: boolean;
   /** What else names it: a flow, a page layout, an object, an application, a quick action. */
   readonly openedBy: readonly ComponentKey[];
   /** The methods it runs and those of everything it holds, each once per component that names it. */
   readonly methods: readonly ScreenMethod[];
+  /** The constructors of the classes behind the page and what it holds, which run when it opens, with their classes. */
+  readonly opens: readonly { readonly member: ComponentKey; readonly of: ComponentKey }[];
   /** What it and everything it holds write with no Apex. */
   readonly direct: readonly DirectWrite[];
   /** The object of the standard controller of a page. */
@@ -134,6 +139,7 @@ function pageWithoutComments(text: string): string {
 
 interface Own {
   methods: ScreenMethod[];
+  opens: { member: ComponentKey; of: ComponentKey }[];
   direct: DirectWrite[];
   holds: Set<ComponentKey>;
   heldBy: Set<ComponentKey>;
@@ -178,16 +184,28 @@ export function readScreens(
   const own = new Map<ComponentKey, Own>();
   for (const { key } of components.values()) {
     if (isScreen(key))
-      own.set(key, { methods: [], direct: [], holds: new Set(), heldBy: new Set(), openedBy: new Set(), object: null });
+      own.set(key, {
+        methods: [],
+        opens: [],
+        direct: [],
+        holds: new Set(),
+        heldBy: new Set(),
+        openedBy: new Set(),
+        object: null,
+      });
   }
   if (own.size === 0) return new Map();
 
   /** The methods of each class that take no argument, by their folded names: only such a one can be an action. */
   const actions = new Map<ComponentKey, Map<string, ComponentKey>>();
+  const constructors = new Map<ComponentKey, { readonly key: ComponentKey; readonly params: string }[]>();
   /** The classes whose code the snapshot shows something of. One of a managed package shows nothing. */
   const shown = new Set<ComponentKey>();
   for (const { key, parent } of components.values()) {
     if (parent !== null) shown.add(parent);
+    const [, params] = /[#/]ctor:\(([^#]*)\)$/.exec(key) ?? [];
+    if (parent !== null && params !== undefined)
+      constructors.set(parent, [...(constructors.get(parent) ?? []), { key, params }]);
     const [, name] = /[#/]method:([^(/]+)\(\)$/.exec(key) ?? [];
     if (parent === null || name === undefined) continue;
     const known = actions.get(parent) ?? new Map<string, ComponentKey>();
@@ -276,6 +294,13 @@ export function readScreens(
     };
     const named = classes.get(key) ?? [];
     const behind = [...named.filter((one) => !isController(one)), ...named.filter(isController)].map(({ to }) => to);
+    // A controller is made with nothing, and an extension with the controller of the page.
+    for (const { to, ...at } of named) {
+      const isOwn = isController({ to, ...at } as { line: number; column: number });
+      for (const one of constructors.get(to) ?? [])
+        if (isOwn ? one.params === '' : one.params !== '' && !one.params.includes(','))
+          said.opens.push({ member: one.key, of: to });
+    }
     /** How many classes the page names. A reference leads only to one the snapshot holds. */
     const written = (first?.attributes ?? []).flatMap(({ name, value }) =>
       /^(controller|extensions)$/i.test(name) ? (value ?? '').split(',').filter((one) => one.trim() !== '') : [],
@@ -353,7 +378,10 @@ export function readScreens(
     for (const one of seen) for (const held of own.get(one)?.holds ?? []) seen.add(held);
     return [...seen];
   };
-  const roots = new Set([...own].flatMap(([key, { heldBy }]) => (heldBy.size === 0 ? [key] : [])));
+  // What something else than a page or a component opens is opened alone as well, whatever holds it.
+  const roots = new Set(
+    [...own].flatMap(([key, { heldBy, openedBy }]) => (heldBy.size === 0 || openedBy.size > 0 ? [key] : [])),
+  );
   const reached = new Set([...roots].flatMap(below));
   // Components that only hold each other have no outermost one, so the first by its key stands for them.
   for (const key of [...own.keys()].sort()) {
@@ -402,6 +430,7 @@ export function readScreens(
           outermost: roots.has(key),
           openedBy: [...said.openedBy].sort(),
           methods,
+          opens: all.flatMap((one) => one.opens),
           direct: all.flatMap((one) => one.direct),
           object: said.object,
           who: whoCan(opens),

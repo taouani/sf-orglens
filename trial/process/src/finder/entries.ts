@@ -6,6 +6,7 @@
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ClassRole } from '../facts/apex.ts';
+import type { ApexStart } from '../facts/apex-graph.ts';
 import { limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
 import { canonical } from '../facts/links.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
@@ -54,6 +55,9 @@ const RUNS_AT_ITS_TIME: ReadonlySet<ClassRole> = new Set(['schedulable', 'batch'
 
 const byKey = (one: { readonly key: string }, other: { readonly key: string }): number =>
   one.key < other.key ? -1 : one.key > other.key ? 1 : 0;
+
+const byMember = (one: ApexStart, other: ApexStart): number =>
+  one.member < other.member ? -1 : one.member > other.member ? 1 : 0;
 
 const isEvent = (object: ComponentKey): boolean => /(__e|changeevent)$/.test(nameIn(object));
 
@@ -491,18 +495,21 @@ interface StartInApex {
  * only a flow, a page or a component calls belongs to those, and a component that only flows show belongs to them.
  */
 function startsInApex(pieces: Pieces): StartInApex[] {
-  const found = new Map<string, { key: ComponentKey; kind: Start['kind']; methods: ComponentKey[] }>();
-  const add = (key: ComponentKey, kind: Start['kind'], method: ComponentKey): void => {
+  const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
+  const found = new Map<string, { key: ComponentKey; kind: Start['kind']; methods: ApexStart[] }>();
+  const add = (kind: Start['kind'], start: ApexStart): void => {
+    // The class that runs, where the method stands in a class above it.
+    const key = whole(start.of ?? start.member);
     const known = found.get(`${key} ${kind}`) ?? { key, kind, methods: [] };
     found.set(`${key} ${kind}`, known);
-    if (!known.methods.includes(method)) known.methods.push(method);
+    known.methods.push(start);
   };
-  const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
   const opened: StartInApex[] = [];
   const ofFlows = pieces.shownByFlows();
-  for (const { member, as, screen } of pieces.startsInApex()) {
-    if (as.some((one) => OPEN_TO_OUTSIDE.has(one))) add(whole(member), 'api', member);
-    if (as.some((one) => RUNS_AT_ITS_TIME.has(one))) add(whole(member), 'schedule', member);
+  for (const start of pieces.startsInApex()) {
+    const { member, as, screen } = start;
+    if (as.some((one) => OPEN_TO_OUTSIDE.has(one))) add('api', start);
+    if (as.some((one) => RUNS_AT_ITS_TIME.has(one))) add('schedule', start);
     if (screen === undefined) continue;
     const { openedBy, kind, direct } = screen;
     if (ofFlows.has(member) && openedBy.every((one) => one.startsWith('Flow:'))) continue;
@@ -510,7 +517,7 @@ function startsInApex(pieces: Pieces): StartInApex[] {
     opened.push({ piece: pieces.ofScreen(screen), kind, isUnseen });
   }
   const classes = [...found.values()].map(({ key, kind, methods }) => ({
-    piece: pieces.ofMethods(key, kind, [...methods].sort()),
+    piece: pieces.ofMethods(key, kind, methods.sort(byMember)),
     kind,
     isUnseen: false,
   }));

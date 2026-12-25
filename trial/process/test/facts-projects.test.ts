@@ -245,7 +245,7 @@ describe('the billing project', () => {
 
   it('has three state fields, two of them since Apex moves the status with values it writes out', () => {
     expect([...billing.stateFields.values()].map(({ field, written }) => [field.name, written])).toEqual([
-      ['Status__c', ['Void', 'Paid', 'Draft']],
+      ['Status__c', ['Void', 'Draft', 'Paid']],
       ['Sub_Status__c', ['Awaiting Approval', 'Reminder Sent']],
       ['Status__c', ['Billed', 'Open']],
     ]);
@@ -263,7 +263,7 @@ describe('the billing project', () => {
         ]),
       ),
       'apex-condition-not-read ApexTrigger': 3,
-      'apex-value-no-literal Apex.writes': 19,
+      'apex-value-no-literal Apex.writes': 18,
       'element-not-read Apex.Type.forName': 2,
     });
     for (const { place } of [...waiver.unknowns, ...billing.unknowns]) {

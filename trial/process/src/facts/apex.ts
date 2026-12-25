@@ -18,6 +18,7 @@ import {
   type HandedOn,
   type MemberCode,
   type RecordOrigin,
+  type Spot,
   type VariableCode,
 } from './apex-code.ts';
 import { APEX_READER } from './apex-reader.ts';
@@ -45,6 +46,13 @@ export interface Call {
   readonly via: string;
   readonly tier: ConfidenceTier;
   readonly place: Place;
+  /**
+   * Of a call that names a method another class overrides: the classes whose instances run this override. Left out where
+   * the call runs the method whatever the instance is.
+   */
+  readonly runsFor?: readonly ComponentKey[];
+  /** The records it is handed, by the names of `Spot.on`. Left out where the code was not read. */
+  readonly hands?: readonly string[];
 }
 
 /** A field that Apex sets, with what the code says of the record and of the value. */
@@ -54,11 +62,19 @@ export interface ApexWrite extends FieldWrite {
   /** Whether it stands in a `catch`, and so runs only when something failed. */
   readonly caught: boolean;
   readonly tier: ConfidenceTier;
+  /** Where it stands in the code of its member. `null` where the code does not show it. */
+  readonly spot: Spot | null;
 }
 
 /** A save of Apex. A platform event that is published is no record that somebody keeps: it only sets off what listens. */
 export interface ApexEffect extends Effect {
+  /** Empty until a walk gives each save its fields (`apex-graph.ts`). */
+  readonly fields: readonly ApexWrite[];
   readonly published: boolean;
+  /** Where it stands in the code of its member. `null` where the code does not show it. */
+  readonly spot: Spot | null;
+  /** Every way the member came by the records it saves. Empty where the code does not say it. */
+  readonly records: readonly RecordOrigin[];
 }
 
 /** Records that Apex submits for approval with a `ProcessSubmitRequest`. */
@@ -95,6 +111,14 @@ export interface ApexMember {
   /** The flows it starts, by `Flow.Interview`. `flow` is `null` where the snapshot holds no flow of the name. */
   readonly flows: readonly { readonly flow: ComponentKey | null; readonly name: string; readonly place: Place }[];
   readonly handsOn: readonly ApexHandOn[];
+  /** The classes it names as a type, `Some_Class.class`, which something can make an instance of. */
+  readonly named: readonly ComponentKey[];
+  /** Whether it makes an instance of a class by a name that it puts together. */
+  readonly byName: boolean;
+  /** The variables and properties of classes that it reads or sets. */
+  readonly uses: readonly ComponentKey[];
+  /** What it saves through the standard controller of the page it runs for: `save`, `quicksave` or `delete`. */
+  readonly savesOfPage: readonly { readonly action: string; readonly place: Place; readonly spot: Spot }[];
 }
 
 /** What a class is to a caller outside, and to Salesforce. */
@@ -121,6 +145,8 @@ interface ApexClassFacts {
   readonly key: ComponentKey;
   readonly name: string;
   readonly test: boolean;
+  /** Whether no instance of it can be made. */
+  readonly abstract: boolean;
   readonly roles: readonly ClassRole[];
   readonly open: readonly OpenMethod[];
   /** What runs when an instance is made beside the constructor: the start values of its variables, its initialisers. */
@@ -218,7 +244,27 @@ const unescaped = (raw: string): string => raw.replace(/\\(.)/g, (_, one: string
 const textsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((one) => typeof one === 'string') : [];
 
-export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
+/** The references that lead from or to Apex or a page, in an order of their own: nothing here rests on the stored one. */
+function inOrder(references: readonly Reference[]): Reference[] {
+  const name = ({ from, to, kind, attrs, location }: Reference): string =>
+    [
+      from,
+      String(location?.line ?? 0).padStart(9, '0'),
+      String(location?.column ?? 0).padStart(9, '0'),
+      kind,
+      // A class stands before the interfaces it implements, and the method that a call names before its overrides.
+      to ?? '',
+      JSON.stringify(attrs ?? null),
+    ].join(' ');
+  return references
+    .filter(({ from, to }) => /^(Apex|Lightning|Aura)/.test(from) || (to !== null && /^(Apex|Lightning|Aura)/.test(to)))
+    .map((one) => ({ one, name: name(one) }))
+    .sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0))
+    .map(({ one }) => one);
+}
+
+export function readApex(stored: StoredSnapshot, files: Files): ApexFacts {
+  const snapshot = { ...stored, references: inOrder(stored.references) };
   const { components } = snapshot;
   /** Whether a member stands in a test class, which no process runs. */
   const isTest = (key: ComponentKey): boolean => {
@@ -296,11 +342,32 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
   const supertypes = new Map<ComponentKey, ComponentKey[]>();
   const held = new Map<
     ComponentKey,
-    { calls: Call[]; reads: Set<ComponentKey>; writes: ApexWrite[]; records: Reference[] }
+    {
+      calls: { call: Call; at: string }[];
+      reads: Set<ComponentKey>;
+      uses: Set<ComponentKey>;
+      named: Set<ComponentKey>;
+      writes: ApexWrite[];
+      records: Reference[];
+    }
   >();
   for (const reference of snapshot.references) {
     const { from, to, toType, kind, attrs, confidence: tier } = reference;
-    if (to === null) continue;
+    if (to === null) {
+      // A call of a method that no class of the snapshot has: one of the class above gives it, which can be of a package.
+      if (isApex(from) && kind === 'calls' && !isTest(from)) {
+        const { path, line } = placeOf(reference);
+        const isAbove = attrs?.['outside'] === true;
+        files.count(
+          isAbove ? 'managed-package' : 'element-not-read',
+          'Apex.calls of no known method',
+          from,
+          path,
+          line,
+        );
+      }
+      continue;
+    }
     const call = { from, to, via: textOf(attrs?.['via']), tier, place: placeOf(reference) };
     // The code of a class of a managed package is in no snapshot.
     if (isApex(to) && kind === 'calls' && reference.resolution === 'external' && !isTest(from)) {
@@ -315,13 +382,20 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     if (isTest(from)) continue;
     if (kind === 'extends' || kind === 'implements') supertypes.set(from, [...(supertypes.get(from) ?? []), to]);
     let member = held.get(from);
-    if (member === undefined) held.set(from, (member = { calls: [], reads: new Set(), writes: [], records: [] }));
-    if (kind === 'calls') member.calls.push(call);
+    if (member === undefined) {
+      member = { calls: [], reads: new Set(), uses: new Set(), named: new Set(), writes: [], records: [] };
+      held.set(from, member);
+    }
+    const spotted = reference.location === undefined ? '' : placeIn(reference.location);
+    if (kind === 'calls') member.calls.push({ call, at: spotted });
+    else if (/^Apex\w+:.*[#/](var|property):/.test(to)) member.uses.add(to);
+    else if (kind === 'references' && attrs?.['via'] === 'text' && attrs['step'] === 'written' && isApex(to))
+      member.named.add(to);
     else if (toType === 'CustomField' && kind === 'reads') member.reads.add(to);
     else if (toType === 'CustomField' && kind === 'writes') {
       // A standard field has no component with a name, so its key has to do.
       const path = (components.get(to)?.name ?? nameIn(to)).split('.').slice(1).join('.');
-      const at = reference.location === undefined ? '' : placeIn(reference.location);
+      const at = spotted;
       const set = code.members.get(from)?.sets.get(at);
       const values = set === undefined ? [] : valuesOf(set.value, from);
       const caught = code.members.get(from)?.caught.has(at) ?? false;
@@ -334,9 +408,10 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
         record: set?.record ?? 'open',
         caught,
         tier,
+        spot: spotOf(set),
       });
-      // A value that is no literal, and a write the code does not show at that place, such as one of a text.
-      if (!values.some(({ is }) => is === 'literal' || is === 'empty'))
+      // A value that is no literal, also beside one that is, and a write the code does not show at that place.
+      if (values.length === 0 || values.some(({ is }) => is !== 'literal' && is !== 'empty'))
         files.count('apex-value-no-literal', 'Apex.writes', from, call.place.path, call.place.line);
     } else if (toType === 'CustomObject' && kind === 'writes') member.records.push(reference);
   }
@@ -347,6 +422,7 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     op: string,
     object: ComponentKey | null,
     tier: ConfidenceTier,
+    at: string,
   ): ApexEffect => ({
     from,
     place,
@@ -364,6 +440,8 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     later: false,
     reevaluates: false,
     tier: weakest(tier, 'probable'),
+    spot: spotOf(code.members.get(from)?.saves.get(at)),
+    records: code.members.get(from)?.saves.get(at)?.records ?? [],
   });
   const notKnown = new Map<ComponentKey, ApexEffect[]>();
   for (const { code, severity, componentKey, details } of snapshot.issues) {
@@ -381,7 +459,8 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     const op = textOf(details?.['op']);
     // The analysis says that records are written, and not of which object.
     if (op in OPERATIONS && details?.['endsAt'] === 'object') {
-      notKnown.set(from, [...(notKnown.get(from) ?? []), effectOf(from, place, op, null, 'probable')]);
+      const at = placeIn({ line: Number(details['line']), column: Number(details['column']) });
+      notKnown.set(from, [...(notKnown.get(from) ?? []), effectOf(from, place, op, null, 'probable', at)]);
     }
   }
   const classes = classesOf(snapshot, code, supertypes, isTest);
@@ -401,19 +480,33 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     ] as ComponentKey[];
     return candidates.find((one) => classes.has(one)) ?? null;
   };
+  const runsFor = overridesIn(code, supertypes);
   const inCode = [...code.members].filter(([key, one]) => {
-    const said =
-      one.submits.length + one.flows.length + one.flowsNotNamed.length + one.handsOn.length + one.byName.length;
-    return said > 0 && !isTest(key);
+    const { submits, flows, flowsNotNamed, handsOn, byName, answers, named, savesOfPage } = one;
+    const said = [submits, flows, flowsNotNamed, handsOn, byName, answers, named, savesOfPage];
+    return said.some(({ length }) => length > 0) && !isTest(key);
   });
   const members = new Map(
     [...new Set([...held.keys(), ...notKnown.keys(), ...inCode.map(([key]) => key)])].map(
       (key): [ComponentKey, ApexMember] => {
-        const { calls = [], reads = [], writes = [], records = [] } = held.get(key) ?? {};
+        const { calls = [], reads = [], uses = [], named = [], writes = [], records = [] } = held.get(key) ?? {};
         const effects = records.map((one) =>
-          effectOf(key, placeOf(one), textOf(one.attrs?.['op']), one.to, one.confidence),
+          effectOf(
+            key,
+            placeOf(one),
+            textOf(one.attrs?.['op']),
+            one.to,
+            one.confidence,
+            one.location === undefined ? '' : placeIn(one.location),
+          ),
         );
         const said = code.members.get(key);
+        const callsHere = calls.map(({ call, at }): Call => {
+          const hands = said?.handed.get(at);
+          const beside = calls.flatMap((other) => (other.at === at && other.call !== call ? [other.call.to] : []));
+          const only = runsFor(call.to, beside);
+          return { ...call, ...(hands === undefined ? {} : { hands }), ...(only === null ? {} : { runsFor: only }) };
+        });
         const path = codeOf(components.get(key.split('#')[0] as ComponentKey)?.path ?? '');
         const placeAt = (line: number): Place => ({ component: key, path, line });
         const ownObject = triggers.find(({ component }) => component === key)?.object ?? null;
@@ -438,17 +531,28 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
         // A flow that the code starts by a name it holds in a variable can be any flow.
         for (const at of said?.flowsNotNamed ?? [])
           files.count('element-not-read', 'Apex.flow of no written name', key, path, at.line);
+        // Which request it answers, and how, is not read.
+        for (const at of said?.answers ?? [])
+          files.count('element-not-read', 'Apex.ProcessWorkitemRequest', key, path, at.line);
         return [
           key,
           {
             key,
-            calls,
+            calls: callsHere,
             reads: [...reads].sort(),
             writes,
             effects: [...effects, ...(notKnown.get(key) ?? [])],
             submits,
             flows,
             handsOn,
+            named: [...new Set([...named, ...(said?.named ?? []).flatMap((one) => classOf(one, key) ?? [])])].sort(),
+            byName: (said?.byName ?? []).length > 0,
+            uses: [...uses].sort(),
+            savesOfPage: (said?.savesOfPage ?? []).map(({ action, at, on, order, branch }) => ({
+              action,
+              place: placeAt(at.line),
+              spot: { on, order, branch },
+            })),
           },
         ];
       },
@@ -465,6 +569,61 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
   return { triggers, members, supertypes, callers, classes, declared, screens };
 }
 
+const spotOf = (one: Spot | undefined): Spot | null =>
+  one === undefined ? null : { on: one.on, order: one.order, branch: one.branch };
+
+/**
+ * Says of a call to a method, made at one place with the calls to some others, for the instances of which classes it
+ * runs. `null` where it runs whatever the instance is: it is the method the code names, and no override of it.
+ */
+function overridesIn(
+  code: FileCode,
+  supertypes: ReadonlyMap<ComponentKey, readonly ComponentKey[]>,
+): (to: ComponentKey, beside: readonly ComponentKey[]) => readonly ComponentKey[] | null {
+  const subtypes = new Map<ComponentKey, ComponentKey[]>();
+  for (const [key, all] of supertypes) for (const one of all) subtypes.set(one, [...(subtypes.get(one) ?? []), key]);
+  const last = (key: ComponentKey): string => /method:[^#]*$/.exec(key)?.[0] ?? '';
+  const isInterface = (key: ComponentKey): boolean => code.classes.get(key)?.kind === 'interface';
+  /** The class whose method runs for an instance of a class. */
+  const holderOf = (key: ComponentKey, method: string): ComponentKey | null =>
+    linesOf(supertypes, key).find(
+      (one) => !isInterface(one) && code.lines.has(`${one}${one.includes('#') ? '/' : '#'}${method}` as ComponentKey),
+    ) ?? null;
+  const known = new Map<ComponentKey, readonly ComponentKey[]>();
+  return (to, beside) => {
+    const method = last(to);
+    const of = parentKey(to);
+    if (method === '' || of === undefined || beside.length === 0) return null;
+    const isAbove = (one: ComponentKey): boolean => {
+      const other = parentKey(one);
+      if (other === undefined || other === of || last(one) !== method) return false;
+      return linesOf(supertypes, of).includes(other) || (isInterface(other) && !isInterface(of));
+    };
+    if (!beside.some(isAbove)) return null;
+    let found = known.get(to);
+    if (found === undefined) {
+      const below = new Set([of]);
+      // A set goes on through what is added to it while it is read.
+      for (const one of below) for (const next of subtypes.get(one) ?? []) below.add(next);
+      known.set(to, (found = [...below].filter((one) => holderOf(one, method) === of).sort()));
+    }
+    return found;
+  };
+}
+
+/** A class with the classes and interfaces above it, the nearest first. It ends where classes extend each other. */
+export function linesOf(
+  supertypes: ReadonlyMap<ComponentKey, readonly ComponentKey[]>,
+  key: ComponentKey,
+): ComponentKey[] {
+  const line: ComponentKey[] = [];
+  for (let level = [key]; level.length > 0;) {
+    line.push(...level);
+    level = [...new Set(level.flatMap((one) => supertypes.get(one) ?? []))].filter((one) => !line.includes(one));
+  }
+  return line;
+}
+
 const placeIn = ({ line, column }: { readonly line?: number; readonly column?: number }): string =>
   `${String(line)}:${String(column)}`;
 
@@ -477,18 +636,9 @@ function classesOf(
 ): Map<ComponentKey, ApexClassFacts> {
   const membersIn = new Map<ComponentKey, [ComponentKey, MemberCode][]>();
   for (const entry of code.members) membersIn.set(entry[1].of, [...(membersIn.get(entry[1].of) ?? []), entry]);
-  /** The class with the classes it extends, the nearest first. It ends where classes extend each other. */
-  const lineOf = (key: ComponentKey): ComponentKey[] => {
-    const line: ComponentKey[] = [];
-    for (let level = [key]; level.length > 0;) {
-      line.push(...level);
-      level = level.flatMap((one) => supertypes.get(one) ?? []).filter((one) => !line.includes(one));
-    }
-    return line;
-  };
   return new Map(
     [...code.classes].map(([key, said]): [ComponentKey, ApexClassFacts] => {
-      const line = lineOf(key);
+      const line = linesOf(supertypes, key);
       const own = membersIn.get(key) ?? [];
       const open: OpenMethod[] = [];
       for (const [method, { annotations, modifiers, kind }] of own) {
@@ -521,7 +671,15 @@ function classesOf(
       const initialisers = own.flatMap(([member, { kind }]) => (kind === 'var' || kind === 'init' ? [member] : []));
       return [
         key,
-        { key, name: components.get(key)?.name ?? nameIn(key), test: isTest(key), roles, open, initialisers },
+        {
+          key,
+          name: components.get(key)?.name ?? nameIn(key),
+          test: isTest(key),
+          abstract: said.kind !== 'class' || said.modifiers.includes('abstract'),
+          roles,
+          open,
+          initialisers,
+        },
       ];
     }),
   );
