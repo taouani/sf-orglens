@@ -360,11 +360,20 @@ describe('the step "process app"', () => {
       singlePackage: 'true',
       testLevel: 'NoTestRun',
     });
-    // The Dependency API is not asked, and no record is written or read: the only queries are those of the engine for
-    // the versions of flows, if any.
-    const asks = scratch.requests.map((request) => decodeURIComponent(request.path));
-    expect(asks.filter((path) => path.includes('MetadataComponentDependency'))).toEqual([]);
-    expect(asks.filter((path) => path.includes('/composite') || path.includes('/jobs/'))).toEqual([]);
+    // The scratch org is asked for its API versions, for its metadata, and for the list and the descriptions of its
+    // objects. No query is sent, not for the Dependency API either, and no record is written or read.
+    const asks = new Set(
+      scratch.requests.map(
+        ({ method, path }) => `${method} ${path.replace(/\/v\d+\.\d/, '/vN').replace(/sobjects\/[^/]+/, 'sobjects/X')}`,
+      ),
+    );
+    expect([...asks].sort()).toEqual([
+      'GET /services/data',
+      'GET /services/data/vN/',
+      'GET /services/data/vN/sobjects',
+      'GET /services/data/vN/sobjects/X/describe',
+      'POST /services/Soap/m/66.0',
+    ]);
     expect(readdirSync(options.tmp)).toEqual([]);
   });
 

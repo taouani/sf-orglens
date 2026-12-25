@@ -2,8 +2,8 @@
 
 OrgLens is tested against one real Salesforce org: a free Developer Edition org that holds nothing but the fixture
 project. This page is the checklist for the maintainer who owns that org. It takes about 20 minutes and is done once.
-Section 6 sets up a second org, the Dev Hub that scratch orgs for two public codebases and for the model of the standard
-objects are created from.
+Section 6 sets up a second org, the Dev Hub that scratch orgs for two public codebases, for the model of the standard
+objects and for the reference app of the process trial are created from.
 
 At the end of sections 1 to 5, four secrets exist in a protected environment of the GitHub repository, and section 6
 adds four more. Only the workflow `live-org.yml`
@@ -169,7 +169,8 @@ turned off in an org once it is on; that was not verified. These steps are done 
 7. Start the workflow with the choice "dev hub login". The step **Log in to the Dev Hub** logs in with these secrets
    and says whether that worked, as the step **Log in** does for the test org. Its codes mean what the table of section
    5 says, with the secrets `ORGLENS_DEV_HUB_…` where the table names `ORGLENS_TEST_ORG_…`. Only that step, the two
-   steps of the choice "codebases" and the step of the choice "standard" get the secrets of the Dev Hub.
+   steps of the choice "codebases", the step of the choice "standard" and the step of the choice "process app" that
+   deploys get the secrets of the Dev Hub.
 
 An external client app is enough to log in to the Dev Hub. For the scratch orgs it creates, the Salesforce DX guide asks
 for a connected app instead, and the creation of connected apps is off by default since Spring '26
@@ -207,12 +208,14 @@ after it has logged in"). The weekly run always logs in only, to the test org an
 | deploy, read, access, dates and validate | All five, in this order, each only if the one before it did not fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | codebases                                | Fetches the public codebases apex-recipes and nebula-logger at the commits of `fixtures/corpora.toml` and logs in to the Dev Hub of section 6. For each codebase it creates a scratch org from the Dev Hub with the definition the codebase holds for one, deploys the codebase to it without running Apex tests, takes a snapshot of it with the engine, prints what the snapshot holds and how the rows of the Dependency API compare with the analysis, and deletes the scratch org, also after a failure (decision record [0182](adr/0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md)). It fails where the analysis missed a reference Salesforce reports. The second codebase is cross-checked also where the first failed. The test org plays no part. A run creates two scratch orgs, which count against how many the Dev Hub may create in a day and hold at once: as far as is known, 6 and 3 for a Developer Edition org, which was not checked. A scratch org that a cancelled run leaves behind ends after a day, or can be deleted in the Dev Hub on the list **Active Scratch Orgs**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | standard                                 | Logs in to the Dev Hub of section 6, creates a scratch org from it with the definition `fixtures/standard-model/scratch-def.json` (the edition Enterprise and five features), asks it for the list of its objects and for the description of each standard one, and deletes it, also after a failure (decision record [0186](adr/0186-the-standard-model-is-taken-from-a-scratch-org.md)). Nothing is deployed but the settings of the definition, which the creation of a scratch org sends, and no record is read. The model of the standard objects and fields leaves the run as the artifact **standard-model** on the page of the run, kept for 7 days, and the log prints its size, its SHA-256, how many objects and fields it holds, and whether each feature shows in it. The test org plays no part. A run creates one scratch org.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| process app                              | Fetches the reference app of the trial of process discovery as data from the branch `claude/process-trial-sealed`, in a step that gets no secret and prints the commit, and logs in to the Dev Hub of section 6. It creates a scratch org from the Dev Hub with the definition `trial/process/scratch-def.json` (the edition Developer, no sample data and no feature), deploys the app to it without running Apex tests and without a record, takes a snapshot of it with the engine, says whether that is complete, and deletes the scratch org, also after a failure (decision record [0246](adr/0246-live-org-deploys-the-reference-app-of-the-process-trial.md)). It fails where Salesforce refuses the app, and prints each problem. The test org plays no part. A run creates one scratch org. The section "The reference app of the process trial" says how to start it and what its answers mean.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The deploy of the fixture project is what changes the test org in this repository, with the steps "dates" and "refresh",
 which change 26 and 23 of its components and put them back. The step "codebases" deploys to scratch orgs of its own,
-which it deletes, and the step "standard" creates one, sends it nothing but the settings of its definition and deletes
-it. All three are tools of the tests (`packages/engine/test/live/deploy-fixture.ts`, `measure-dates.ts` and
-`refresh-org.ts`), not a part of OrgLens: OrgLens itself only reads. The step "validate" sends check-only deploys, which
+which it deletes, and so does the step "process app", to one. The step "standard" creates one, sends it nothing but the
+settings of its definition and deletes it. The three that change the test org are tools of the tests
+(`packages/engine/test/live/deploy-fixture.ts`, `measure-dates.ts` and `refresh-org.ts`), as the others are, not a part
+of OrgLens: OrgLens itself only reads. The step "validate" sends check-only deploys, which
 change nothing. The deploy adds the components of `fixtures/billing-sfdx`: custom objects with their fields and
 validation rules, a custom setting, a custom metadata type with its records, fields on the standard objects Account and
 User, a global value set, a custom label, a custom permission and Apex classes and a trigger; since Phase 2 flows, the
@@ -621,6 +624,41 @@ gives, because the org did not say which object the id belongs to, is marked "by
 
 The steps were tested against a mock org only before their first run. What the first runs showed is in
 [`docs/research/phase-0/real-org.md`](research/phase-0/real-org.md).
+
+## The reference app of the process trial
+
+The [trial of process discovery](plans/process-trial.md) has an invented reference app, which waits on the branch
+`claude/process-trial-sealed` until the trial has ended. The choice "process app" deploys it to a scratch org of its own
+(`packages/engine/test/live/deploy-process-app.ts`, decision records
+[0245](adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md) and
+[0246](adr/0246-live-org-deploys-the-reference-app-of-the-process-trial.md)). It needs the Dev Hub of section
+6 and nothing more to set up. Start it when the runner of the trial says that the app is ready:
+
+1. In the repository on GitHub, open **Actions** and select **Live org** in the list on the left.
+2. Click **Run workflow**. Leave **Use workflow from** at `main`: the secrets go to a run from `main` only, and the run
+   takes the app from its branch by itself.
+3. In the field "What the run does after it has logged in", choose `process app`, and click **Run workflow**.
+4. If you made yourself a required reviewer of the environment, open the run and approve it.
+5. When the run has ended, tell the runner of the trial. The step **Fetch the reference app of the process trial** names
+   the commit it took, and the step **Deploy the reference app of the process trial to a scratch org** says what became
+   of it.
+
+Whoever writes the finders of the trial must not open the log of this run before the last measured run, so do not copy
+it into an issue or a pull request.
+
+The last line of the second step says whether the run counts as a failed deploy. After four of them the app is read from
+Git only.
+
+| What the step says                                                | What it means                                                                                                                                                                                                                                      | Counts                |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| the scratch org was not created                                   | The Dev Hub made no org, for instance because it holds or created as many as it may. The line "Code of the signup" or the code beside the sentence says why. The app was not sent. Start the run again later.                                      | No                    |
+| The deploy could not be started, or did not end within 20 minutes | The scratch org was there, and the step saw no end of the deploy. Start the run again.                                                                                                                                                             | No                    |
+| Salesforce refused the reference app                              | The lines below it name each problem: the component, the file in the zip file, the line and the column, and what Salesforce says, with … for each word that may not be printed. The app is mended on its branch, and nothing is changed on `main`. | Yes                   |
+| The snapshot of the scratch org is not complete                   | A warning. The app is in the org, and the lines name the types that were not read. A component of the app that is missing is named in a warning of its own.                                                                                        | No                    |
+| The scratch org was not deleted                                   | The org ends after a day, or can be deleted in the Dev Hub on the list **Active Scratch Orgs**.                                                                                                                                                    | As the last line says |
+
+If the first step fails, it says whether the branch, its folder `trial/process/measured` or the app in it is missing.
+Nothing was sent then.
 
 ## Keeping the org alive
 

@@ -36,7 +36,8 @@
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
- * printed either, with one exception: a tool may list forms a message of
+ * printed either, but for the masked text of the step "process app" named
+ * above, and with one exception: a tool may list forms a message of
  * Salesforce is known to have, and print a message whose whole text has
  * one of them (`deploy-fixture.ts`, `read-org.ts`). Of a message in
  * another form, a tool may show the words of a short list of everyday

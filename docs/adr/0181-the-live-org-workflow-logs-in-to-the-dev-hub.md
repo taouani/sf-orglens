@@ -10,6 +10,7 @@
   [0033](0033-the-test-org.md), whose workflow logs in to a second org
 - Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which gives the secrets of the Dev Hub to the two steps that create scratch orgs too
 - Changed by: [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md), which gives the secrets of the Dev Hub to the step "standard" too
+- Changed by: [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), which gives the secrets of the Dev Hub to the step "process app" too
 
 ## Context
 
