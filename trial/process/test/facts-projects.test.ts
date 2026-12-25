@@ -115,7 +115,18 @@ describe('the waiver project', () => {
     expect(waiver.apex.callers.map(({ from, to }) => [from, to])).toEqual([
       ['ApexPage:lodge_a_dispute', 'ApexClass:lodgeadisputecontroller'],
     ]);
-    const answers = waiver.effects.filter(({ by }) => by === 'approval-process');
+    const all = waiver.effects.filter(({ by }) => by === 'approval-process');
+    // An answer also leaves a task, which is a record that is created, in a save of its own.
+    const tasks = all.filter(({ object }) => object === 'CustomObject:task');
+    expect(tasks.map(({ events, save, later, complete }) => [events, save, later, complete])).toEqual([
+      [['create'], 'own', true, false],
+      [['create'], 'own', true, false],
+    ]);
+    expect(tasks[0]?.fields.map(({ path, values }) => [path, ...values])).toEqual([
+      ['Status', { is: 'literal', text: 'Not Started' }],
+      ['Priority', { is: 'literal', text: 'Normal' }],
+    ]);
+    const answers = all.filter((one) => !tasks.includes(one));
     expect(
       answers.map(({ before, later, fields }) => [
         Object.fromEntries(before),

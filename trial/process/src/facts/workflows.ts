@@ -9,6 +9,7 @@ import type { StoredComponent } from '../snapshot.ts';
 import { came, criterion, limitsOf, open, withLogic, type Condition, type Known } from './conditions.ts';
 import { conditionOfFormula, FIELDS_OF_RECORD, valuesOfFormula } from './formulas.ts';
 import {
+  fieldOf,
   keyOf,
   nameIn,
   weakest,
@@ -38,6 +39,8 @@ export interface ActionFacts {
   readonly place: Place;
   /** What a field update sets. `null` for any other action. */
   readonly update: FieldUpdate | null;
+  /** What a task that is created holds, as far as its element writes it out. Left out for any other action. */
+  readonly task?: readonly FieldWrite[];
 }
 
 interface FieldUpdate {
@@ -161,14 +164,27 @@ const splitOnce = (name: string): string[] => {
 /** The element that a user reads as what an action is, by the type of the action. */
 const LABELS: Readonly<Record<string, string>> = { WorkflowAlert: 'description', WorkflowTask: 'subject' };
 
-/** Reads an action. Of any but a field update only its label is read, since it changes no record of a process. */
+const TASK = 'CustomObject:task' as ComponentKey;
+/** The elements of a task that say what a field of the new record holds, with the field. */
+const OF_A_TASK: Readonly<Record<string, string>> = { status: 'Status', priority: 'Priority' };
+
+/**
+ * Reads an action. Of a field update what it sets is read, of a task what the new record holds, and of any other only
+ * its label, since it changes no record of a process.
+ */
 export function readAction(part: Part, { key, path }: StoredComponent, references: readonly Reference[]): ActionFacts {
   const type = key.slice(0, key.indexOf(':'));
   const place = { component: key, path: path ?? '', line: part.line };
   if (type !== 'WorkflowFieldUpdate') {
     const label = part.text(LABELS[type] ?? 'name') ?? part.text('label');
+    // A task is a record like any other, with the status and the priority that its element gives it.
+    const task = Object.entries(OF_A_TASK).flatMap(([element, path]): FieldWrite[] => {
+      const value = type === 'WorkflowTask' ? part.text(element) : null;
+      const field = fieldOf(TASK, path);
+      return value === null || field === null ? [] : [{ field, path, values: [literal(value)], always: true, place }];
+    });
     part.aside(part.element.children.map(({ local }) => local));
-    return { key, label, place, update: null };
+    return { key, label, place, update: null, ...(type === 'WorkflowTask' ? { task } : {}) };
   }
   part.aside([...OF_THE_FILE, 'notifyAssignee']);
   const field = part.text('field') ?? '';
@@ -239,7 +255,28 @@ export function effectsOfActions(
     const save = action.update.onParent ? `parent ${action.update.object ?? ''}` : 'record';
     saves.set(save, [...(saves.get(save) ?? []), { ...action, update: action.update }]);
   }
-  return [...saves.values()].flatMap((together) => {
+  // Each task is a record that is created, in a save of its own.
+  const tasks = actions.flatMap(({ key }): Effect[] => {
+    const action = key === null ? null : actionOf(key);
+    if (action?.task === undefined) return [];
+    return [
+      {
+        ...of,
+        place: action.place,
+        object: TASK,
+        events: ['create'],
+        save: 'own',
+        fields: action.task,
+        // The subject, the date and the one it is assigned to are set as well, and are not read.
+        complete: false,
+        ofTrigger: false,
+        before: new Map(),
+        reevaluates: false,
+        tier: 'confirmed',
+      },
+    ];
+  });
+  const fieldUpdates = [...saves.values()].flatMap((together): Effect[] => {
     const [first, more] = together;
     if (first === undefined) return [];
     const updates = together.map(({ update }) => update);
@@ -268,6 +305,7 @@ export function effectsOfActions(
       },
     ];
   });
+  return [...fieldUpdates, ...tasks];
 }
 
 /** What is known of the fields of a record that meets a condition, by their folded names. */

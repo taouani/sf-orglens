@@ -183,9 +183,9 @@ function comesAfter(effect: Effect, listener: Listener, order: number | null): b
   // A flow that runs before the record is stored has run by then. Whether it runs again where the update is a save of
   // its own is not known here.
   if (!runs.includes('after')) return savesAnew(effect) ? null : false;
-  // Workflow rules are looked at again only where a field update asks for it, and after an answer in an approval
-  // process Salesforce says that they are not.
-  if (by === 'workflow-rule') return effect.reevaluates ? (effect.by === 'approval-process' ? null : true) : false;
+  // Workflow rules are looked at again only where a field update asks for it. A field update of an approval process
+  // sets off no workflow rule, as the help of Salesforce says in "Considerations for Field Update Actions".
+  if (by === 'workflow-rule') return effect.reevaluates && effect.by !== 'approval-process';
   return true;
 }
 

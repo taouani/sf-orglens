@@ -120,14 +120,15 @@ const rule = (fullName: string, criteria: Parts, triggerType = 'onAllChanges'): 
 const criterion = (field: string, value: string, operation = 'equals'): Parts => ({
   criteriaItems: { field: `${OBJECT}.${field}`, operation, value },
 });
-const approval = (label: string, entry: Parts, processOrder: number): string =>
+const approval = (label: string, entry: Parts, approved: string): string =>
   xml('ApprovalProcess', {
     active: true,
     allowedSubmitters: { type: 'owner' },
     approvalStep: { assignedApprover: { approver: { type: 'adhoc' } }, label: 'Desk Looks', name: 'Desk_Looks' },
     entryCriteria: entry,
+    finalApprovalActions: { action: { name: approved, type: 'FieldUpdate' } },
     label,
-    processOrder,
+    processOrder: 1,
   });
 
 const FILES: Record<string, string> = {
@@ -168,7 +169,7 @@ const FILES: Record<string, string> = {
   'approvalProcesses/Dispute__c.Desk_Of_Upheld.approvalProcess-meta.xml': approval(
     'Desk of upheld',
     criterion(STATUS, 'Upheld'),
-    1,
+    'Move_Back',
   ),
 
   // A flow on an object that the project holds no file of.
@@ -422,7 +423,19 @@ const FILES: Record<string, string> = {
     filters: { field: 'Dispute_Note__c', operator: 'NotEqualTo', value: named('$GlobalConstant.EmptyString') },
   }),
   'workflows/Dispute__c.workflow-meta.xml': xml('Workflow', {
+    // The field update of the approval process asks for the rules to be looked at again.
+    fieldUpdates: {
+      fullName: 'Move_Back',
+      field: KIND,
+      literalValue: 'Hardship',
+      name: 'Move back',
+      notifyAssignee: false,
+      operation: 'Literal',
+      protected: false,
+      reevaluateOnChange: true,
+    },
     rules: [
+      rule('Hears_Hardship', criterion(KIND, 'Hardship')),
       rule('Due_Rule', criterion('Dispute_Due__c', '1/31/2027')),
       rule('Due_Today', criterion('Dispute_Due__c', 'TODAY')),
       rule('Share_Rule', { formula: 'Dispute_Share__c = 0.1' }),
@@ -578,6 +591,18 @@ describe('what a flow reads of its own resources', () => {
   it('reads formulas that name each other once for each state', () => {
     // Each of the 16 names the one before it four times, which is a thousand million readings without a memory.
     expect(written('Kind_Rule', KIND)).toEqual(['Goodwill']);
+  });
+});
+
+describe('an answer in an approval process', () => {
+  it('sets off no workflow rule, also where its field update asks for the rules to be looked at again', () => {
+    const answers = made.facts.effects.filter(({ by }) => by === 'approval-process');
+    expect(answers.map(({ reevaluates }) => reevaluates)).toEqual([true]);
+    const heard = answers.flatMap((one) => linksFrom(made.facts, one).map(({ to }) => to.by));
+    expect(heard).not.toContain('workflow-rule');
+    expect(heard).toContain('flow');
+    // The same value from a flow sets the rule off.
+    expect(only(setsOff('Find_Then_Kind', 'Set_Kind'), ['hears_hardship'])).toEqual({ hears_hardship: 'confirmed' });
   });
 });
 
