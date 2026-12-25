@@ -234,22 +234,34 @@ variables. So ten screen flows that call one subflow are ten processes, and each
 | Project        | Processes of the key found | Variants of the key found | Listed | Named by the key as no process |
 | -------------- | -------------------------- | ------------------------- | ------ | ------------------------------ |
 | `waiver-sfdx`  | 2 of 2                     | 4 of 4                    | 2      | 0                              |
-| `billing-sfdx` | 3 of 4                     | 5 of 5                    | 3      | 0                              |
+| `billing-sfdx` | 2 of 4                     | 3 of 5                    | 2      | 0                              |
 
-The process that is missed, to pay an invoice, starts at two components of a page and runs in Apex. The finder was
-written with both projects in view, so this says that it does what was meant, and nothing of how good it is.
+Mark 1 is 6 of 6 on the waiver project and 5 of 9 on the billing project. One process that is missed, to pay an invoice,
+starts at two components of a page and runs in Apex. The other, to enter an invoice, was found until a review of the
+finder: its two flows and a workflow rule write and ask for no state field, so they are listed apart with the
+housekeeping, three on the billing project and one on the waiver project, and its two variants go with it. The process
+that sends an invoice lists four variants beyond its key, from the criteria of a process of Process Builder. The finder
+was written with both projects in view, so this says that it does what was meant, and nothing of how good it is.
 
 ### What was decided where the plan leaves room
 
 **Starts and main records**
 
 - **A start without a main record is counted and not listed.** It creates, updates or submits no record that the finder
-  can see. A flow that a record sets off is not listed either where it does nothing but look and call Apex.
+  can see: a screen flow that only sends a mail, or only deletes, is one. A flow that a record sets off is not listed
+  either where it does nothing but look and call Apex.
 - **A step belongs to the depth it stands at.** The main record is decided by what the start itself writes, and only
   where that is nothing by what one link behind it writes, and so on.
+- **A record that is given the id of another record the same start created is its detail**, whatever the type of the
+  field and whether a file defines it: an order and its lines, an account and its contact. So is a record with a
+  master-detail field to another. Of the objects a start creates, the one with a state field decides, then the one that
+  is no detail, then the one created last. The id is known where a field is set to the step that created the record, to
+  the record variable it saved or to its `Id`, also through a call of a flow. An id that a step only stores in a
+  variable of its own (`assignRecordIdToReference`) is not followed.
 - **A detail of a record that is updated beside it does not decide.** Neither do activities, notes, files, posts and
-  shares: a flow that sets a status and leaves a task behind is about the record with the status. The list of these
-  objects is in `entries.ts`, and holds standard objects of every org.
+  shares, wherever the start writes any other record: a flow that sets a status and leaves a task behind is about the
+  record with the status, and one that creates a case and a task is about the case. The list of these objects is in
+  `entries.ts`, and holds standard objects of every org.
 - **A flow that an event starts has no record of its own**, so its main record is what it creates or updates.
 - **A screen flow that only other flows call belongs to them**, unless a quick action, an application or a page opens
   it. Of screen flows that call each other in a circle the first by its key is the start.
@@ -270,10 +282,21 @@ written with both projects in view, so this says that it does what was meant, an
 
 - **Automation is left out of the groups only where every act of it that does something is reached by a start of a
   person.** So one flow can stand in a process of a screen flow and in a group as well.
-- A group is of the state field its automation writes, or else asks for. Where neither is there, it is of the object
-  alone, and becomes a part of the other groups where they reach all of it.
-- **A schedule** joins the group of the state field it writes, or else the only process of a person that writes the
-  field. Where several do, or none, it is a process of its own.
+- A group is of the state field its automation writes, or else asks for. **There is no group without a state field.**
+  Automation that neither writes nor asks for one only tidies: it is listed apart in `housekeeping`, is no listed
+  process and is counted in no mark, unless a listed process sets it off, and then it is a later step of that one. Two
+  things make it a process all the same: it creates a record of an object that has a state field, and is then of that
+  object and field, or it submits a record for approval, and is then of the object it submits.
+- **The entry points of a group** are its automation that no other automation of the group sets off by itself. What
+  another piece of the group sets off is a later step, with its steps in the report and no entry in `starts`. What waits
+  for a person to go on with the record is an entry point, and of automation that sets each other off in a circle the
+  first by its key is. This matters for rule 7 of the match rule: a listed process is not recognised as soon as one of
+  its starts is named in `not_processes`.
+- **A schedule** joins the group of the state field it writes, and is a start of it, of the kind `schedule`. Otherwise
+  it joins the only process of a person that writes the field, or of several the one that writes a value which the
+  filter of the schedule asks for. There it is a later step and no start, since the person started what it goes on
+  with, and its steps stand after all the others. Where no process of a person or several fit, it is a process of its
+  own.
 
 **Outcomes**
 
@@ -290,9 +313,12 @@ written with both projects in view, so this says that it does what was meant, an
   on the number of a step, or on the state of the record, tells where a record stands and selects no variant.
 - **The path** of a variant is the column that holds names of roles, queues, groups, permission sets or profiles, or else
   the first column a flow uses, or else `Name`. A cell with the id or the mail address of a user is left out.
-- **A decision** counts where two of its branches lead somewhere and one asks whether a field of the main record equals a
-  value. A choice on a screen counts where the flow stores it in such a field. The branch that is left over selects a
-  value where only one is left.
+- **A decision** counts where two of its branches lead somewhere and one asks for a field of the main record that is no
+  state and that the chain does not change: the first such decision, whatever its operators are. A branch that asks
+  whether the field equals a value selects that value. Any other, such as one by a threshold, selects none and has the
+  key of its decision and its rule. Where the default way leads at once to another decision on the same field, as each
+  criterion of a process of Process Builder does, the rules of both count, and so on. A choice on a screen counts where
+  the flow stores it in such a field. The branch that is left over selects a value where only one is left.
 - **Record types** count where the start leaves at least two of them open.
 
 ### What it does not do
@@ -303,6 +329,13 @@ written with both projects in view, so this says that it does what was meant, an
 - A loop is walked once. A flow is taken to do each of its acts for one record.
 - Two processes can hold the same step. No step is given to one of them alone.
 - A called flow is followed for at most 500 calls in one flow. A call beyond them is a step alone.
+- An outcome is a value of a state field, and the rule for state fields is that of the plan: two of four signs. A
+  picklist that only says what kind a record is, is a state field where automation writes two of its values and a rule
+  tests it, and its values are then outcomes. That is not corrected.
+- `who` of a start can hold the counts 0 and 0. For a flow that says nothing else: nobody is named for it, and it is
+  open to everyone who may run flows.
+- A step that the chain only comes by still stands in the report and makes its process `probable` (finding 8 of the
+  review of the finder is open), and a lookup with a filter logic of its own keeps every row (finding 6).
 
 ### What the packages after it need to know
 
@@ -409,7 +442,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with four parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with five parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -421,6 +454,16 @@ stands there, and a test holds that.
   the measure "Coverage".
 
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
+- `unknowns`, beside the processes: what was not read and belongs to no listed process, by kind and count, as each
+  process lists its own. The file of numbers adds both up. An unknown of a flow that several processes call counts for
+  each of them, also where the flow hides what it does, and so does one of an export file that could not be read, for
+  each process that looks up its object.
+
+`housekeeping` holds more than the plan says: beside the schedules that write no state field, the automation that a
+record sets off and that only tidies (see "Groups" above).
+
+`run.ts` checks what it is given before the work, and says each mistake in one sentence: a workspace that is missing or
+holds no database, a key or an export file that is not there, and `--out` that names a file.
 
 A step can also be of the kind `delete` or `approve`, and names its approvers in `approvers`. Two texts can be empty: a
 value in `selects`, for a row of a configuration object that holds for every value of the field, and a value that a step

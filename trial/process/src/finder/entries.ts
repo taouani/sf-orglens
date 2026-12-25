@@ -368,7 +368,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       const group = [...list.values()].find((one) => one.field === field);
       const joined = group ?? (more === undefined ? only : undefined);
       // In a process of a person the schedule is a later step. Among automation, and alone, it is where things start.
-      const isLater = joined !== undefined && joined.field === null;
+      const isLater = joined?.field === null;
       const starts = [...(joined?.starts ?? []), ...(isLater ? [] : [{ kind: 'schedule' as const, piece }])];
       const later = [...(joined?.later ?? []), ...(isLater ? [piece] : [])];
       const chain = walker.from([...starts.map((one) => one.piece), ...later]);
