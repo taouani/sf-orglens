@@ -690,9 +690,9 @@ asks another picklist for a value that a new record does not have.
 
 **Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
 where nothing else is known to create one. Where a user creates the record, the start is what gives it its first state,
-and where the field has a default, the first moves. If one of those runs because a user saves the record, then a page
-or a job that saves the same record for a reason of its own is no start. Every other entry point that moves the record
-is a part of the chain, and its moves are steps.
+and where the field has a default, the first moves. If one of those runs because a user saves the record, then a page or
+a job that saves the same record for a reason of its own is no start. What creates records of another record type is no
+start either. Every other entry point that moves the record is a part of the chain, and its moves are steps.
 
 **Ends** are the states that a move leads to and none leaves. A value of the picklist that nothing sets is neither a step
 nor an end. In a **circle** no state is an end, so the one is taken from which every move leads back to a state nearer to
@@ -759,7 +759,9 @@ A field with an active path is never left apart.
 - Two state fields that are moved by different automation are two lifecycles, also where a person sees one.
 - A value that several flows give without asking for the one before, and never give back, is taken for a state. A class
   such as a rating can look like that, and then it is listed.
-- Nothing was measured on a real project.
+- The chain of each entry point is walked on its own, and that takes most of the time. A made project of 600 flows on 25
+  objects, where a save sets off nearly all the others, took 36 seconds, and the finder from flows 5. Nothing was measured
+  on a real project.
 
 ## How the match rule is read
 

@@ -65,14 +65,47 @@ const writing = (fields: readonly Parts[], start: Parts = {}, object = 'Waiver__
 /** A flow that brings a waiver from one stage to another. `start` is what its file says beside that. */
 const moving = (from: string, stage: string, start: Parts = {}): string =>
   writing([setTo('Waiver_Stage__c', stage)], { filterLogic: 'and', filters: onStage(from), ...start });
+/** A flow that writes these fields of the waivers at a stage every night. */
+const nightly = (fields: Parts, asked: Parts = { filterLogic: 'and', filters: onStage('Under_Assessment') }): string =>
+  xml('Flow', {
+    label: 'Every night',
+    processType: 'AutoLaunchedFlow',
+    status: 'Active',
+    start: {
+      schedule: { frequency: 'Daily', startDate: '2026-01-01', startTime: '02:00:00.000Z' },
+      triggerType: 'Scheduled',
+      object: 'Waiver__c',
+      connector: to('Write_It'),
+      ...asked,
+    },
+    recordUpdates: step('Write_It', null, { inputReference: '$Record', inputAssignments: fields }),
+  });
 /** What only a new record sets off. */
 const ON_CREATE = { recordTriggerType: 'Create' };
 
-/** A screen flow that creates a record with these fields. */
-const creating = (fields: readonly Parts[], object = 'Waiver__c'): string =>
+/** A screen flow that creates a waiver with these fields, of a record type that it looks up by its name. */
+const creating = (fields: readonly Parts[], ofType: string | null = null): string =>
   screenFlow('Ask for a waiver', 'Say_More', {
-    screens: step('Say_More', 'Lodge_It'),
-    recordCreates: step('Lodge_It', null, { object, inputAssignments: [setTo('Name', 'A name'), ...fields] }),
+    screens: step('Say_More', ofType === null ? 'Lodge_It' : 'Find_The_Type'),
+    ...(ofType === null
+      ? {}
+      : {
+          recordLookups: step('Find_The_Type', 'Lodge_It', {
+            object: 'RecordType',
+            getFirstRecordOnly: true,
+            storeOutputAutomatically: true,
+            filterLogic: 'and',
+            filters: [filter('DeveloperName', ofType), filter('SobjectType', 'Waiver__c')],
+          }),
+        }),
+    recordCreates: step('Lodge_It', null, {
+      object: 'Waiver__c',
+      inputAssignments: [
+        setTo('Name', 'A name'),
+        ...fields,
+        ...(ofType === null ? [] : [setTo('RecordTypeId', '@Find_The_Type.Id')]),
+      ],
+    }),
   });
 const ASKED = { [flow('Ask_For_A_Waiver')]: creating([setTo('Waiver_Stage__c', 'Lodged')]) };
 const ASSESSED = { [flow('Waiver_Gets_Assessed')]: moving('Lodged', 'Under_Assessment') };
@@ -149,36 +182,31 @@ describe('where a lifecycle starts', () => {
       ...WAIVER,
       ...ASSESSED,
       [flow('Waiver_Gets_A_Stage')]: writing([setTo('Waiver_Stage__c', 'Lodged')], ON_CREATE),
+      // A job that moves it on from there is a step, and no start.
+      [flow('Waiver_Nightly_Look')]: nightly(setTo('Waiver_Stage__c', 'Withdrawn'), {
+        filterLogic: 'and',
+        filters: onStage('Lodged'),
+      }),
     });
     expect(startsOf(one)).toEqual(['record-change waiver_gets_a_stage']);
-    expect(movesOf(one)).toEqual(['Lodged', 'Under_Assessment']);
+    expect(movesOf(one)).toEqual(['Lodged', 'Under_Assessment', 'Withdrawn']);
   });
 
   it('is the first move, where the state has a default', async () => {
-    const one = await lifecycleOf({ ...lodged, ...ASSESSED, ...ANSWERED });
+    const one = await lifecycleOf({
+      ...lodged,
+      ...ASSESSED,
+      [flow('Waiver_Nightly_Look')]: nightly(setTo('Waiver_Stage__c', 'Upheld')),
+    });
+    // The job goes on where the first move ends.
     expect(startsOf(one)).toEqual(['record-change waiver_gets_assessed']);
     expect(endsOf(one)).toEqual(['Waiver_Stage__c=Upheld']);
   });
 
   it('is the user who saves the record, and not a job that saves it as well', async () => {
-    const nightly = xml('Flow', {
-      label: 'Nightly',
-      processType: 'AutoLaunchedFlow',
-      status: 'Active',
-      start: {
-        schedule: { frequency: 'Daily', startDate: '2026-01-01', startTime: '02:00:00.000Z' },
-        triggerType: 'Scheduled',
-        object: 'Waiver__c',
-        connector: to('Ask_Again'),
-      },
-      recordUpdates: step('Ask_Again', null, {
-        inputReference: '$Record',
-        inputAssignments: setTo('Step_Answer__c', 'For'),
-      }),
-    });
     const one = await lifecycleOf({
       ...lodged,
-      [flow('Waiver_Nightly_Look')]: nightly,
+      [flow('Waiver_Nightly_Look')]: nightly(setTo('Step_Answer__c', 'For'), {}),
       [flow('Waiver_Is_Answered')]: writing([setTo('Waiver_Stage__c', 'Upheld')], {
         filterLogic: 'and',
         filters: filter('Step_Answer__c', 'For'),
@@ -201,10 +229,11 @@ describe('where a lifecycle starts', () => {
         }),
       },
     );
-    const files = { ...WAIVER, ...ASSESSED, ...ANSWERED, [flow('Waiver_Follow_On')]: follows };
+    // A user assesses the waiver, so nothing leads from its creation to the flow that answers it.
+    const files = { ...WAIVER, ...ANSWERED, [flow('Waiver_Follow_On')]: follows };
     expect(startsOf(await lifecycleOf({ ...files, ...ASKED }))).toEqual(['screen-flow ask_for_a_waiver']);
     // Where nothing else creates one, it is the only start that is known.
-    expect(startsOf(await lifecycleOf(files))).toEqual(['record-change waiver_follow_on']);
+    expect(startsOf(await lifecycleOf(files))).toEqual(['record-change waiver_is_answered']);
   });
 
   it('is no state that a new record cannot have yet', async () => {
@@ -286,6 +315,22 @@ describe('record types', () => {
     expect(report.labels).toMatchObject({ 'RecordType:waiver__c.goodwill': 'Of goodwill' });
   });
 
+  it('have one each where they are created in ways of their own', async () => {
+    const report = await lifecyclesOf({
+      ...WAIVER,
+      ...ASSESSED,
+      ...TYPES,
+      [flow('Ask_For_A_Waiver')]: creating([setTo('Waiver_Stage__c', 'Lodged')], 'Goodwill'),
+      [flow('Ask_For_A_Courtesy')]: creating([setTo('Waiver_Stage__c', 'Lodged')], 'Courtesy'),
+    });
+    expect(report.processes.map((one) => [one.key.slice(STAGE.length), startsOf(one), movesOf(one)])).toEqual([
+      // A user creates one of hardship. The screens of the others are no start of it.
+      ['', ['record-change waiver_gets_assessed'], ['Under_Assessment']],
+      ['>RecordType:waiver__c.courtesy', ['screen-flow ask_for_a_courtesy'], ['Lodged', 'Under_Assessment']],
+      ['>RecordType:waiver__c.goodwill', ['screen-flow ask_for_a_waiver'], ['Lodged', 'Under_Assessment']],
+    ]);
+  });
+
   it('share one where what is made for them is the same', async () => {
     const both = moving('Under_Assessment', 'Upheld', {
       filterLogic: '1 AND (2 OR 3)',
@@ -320,6 +365,27 @@ describe('record types', () => {
     ]);
   });
 
+  it('go through no move from or to a stage that they do not allow', async () => {
+    const report = await lifecyclesOf({
+      ...files,
+      ...ANSWERED,
+      [flow('Hardship_Is_Looked_At')]: moving('Lodged', 'Waived'),
+      [flow('Courtesy_Is_Answered')]: moving('Waived', 'Upheld'),
+      ...type('Goodwill', ['Lodged', 'Under_Assessment', 'Upheld']),
+      ...type('Hardship', ['Lodged', 'Waived', 'Upheld']),
+    });
+    expect(report.processes.map((one) => movesOf(one))).toEqual([
+      ['Lodged', 'Under_Assessment', 'Upheld'],
+      ['Lodged', 'Waived', 'Upheld'],
+    ]);
+    // A stage that none of them allows is one that the files of the record types do not know yet.
+    const both = ['Lodged', 'Under_Assessment'];
+    const old = { ...type('Goodwill', both), ...type('Hardship', both) };
+    expect(named(await lifecyclesOf({ ...files, ...ANSWERED, ...old }))).toEqual([
+      ['', '', ['Waiver_Stage__c=Upheld']],
+    ]);
+  });
+
   it('are told apart by a path for one of them', async () => {
     const path = xml('PathAssistant', {
       active: true,
@@ -343,6 +409,26 @@ describe('record types', () => {
       ],
     ]);
   });
+});
+
+/** Files in which each save of a waiver gives it one of two kinds. A new one is a courtesy. */
+const classing = (otherwise: string): Files => ({
+  ...WAIVER,
+  ...objectFiles(
+    'Waiver__c',
+    { Waiver_Kind__c: { ...picklist(['Courtesy', 'Goodwill', 'Hardship'], true), trackHistory: true } },
+    { enableHistory: true },
+  ),
+  [flow('Waiver_Is_Looked_At')]: flowOn(
+    'Waiver__c',
+    { connector: to('Which_Kind') },
+    {
+      decisions: decide('Which_Kind', [['$Record.Step_Answer__c', 'For', 'Class_It']], 'Class_It_So'),
+      recordUpdates: [['Class_It', 'Hardship'] as const, ['Class_It_So', otherwise] as const].map(([name, kind]) =>
+        step(name, null, { inputReference: '$Record', inputAssignments: setTo('Waiver_Kind__c', kind) }),
+      ),
+    },
+  ),
 });
 
 describe('a state field that gives no lifecycle', () => {
@@ -386,33 +472,40 @@ describe('a state field that gives no lifecycle', () => {
   });
 
   it('is one that each save works out anew', async () => {
-    const kinds = { ...picklist(['Courtesy', 'Goodwill', 'Hardship'], true), trackHistory: true };
-    const classing = (otherwise: string, more: Files = {}): Files => ({
-      ...WAIVER,
-      ...objectFiles('Waiver__c', { Waiver_Kind__c: kinds }, { enableHistory: true }),
-      [flow('Waiver_Is_Looked_At')]: flowOn(
-        'Waiver__c',
-        { connector: to('Which_Kind') },
-        {
-          decisions: decide('Which_Kind', [['$Record.Step_Answer__c', 'For', 'Class_It']], 'Class_It_So'),
-          recordUpdates: [['Class_It', 'Hardship'] as const, ['Class_It_So', otherwise] as const].map(([name, kind]) =>
-            step(name, null, { inputReference: '$Record', inputAssignments: setTo('Waiver_Kind__c', kind) }),
-          ),
-        },
-      ),
-      ...more,
-    });
     // It can become again what a new one is, whatever it was: a class, like a priority.
     const report = await lifecyclesOf(classing('Courtesy'));
     expect([keysOf(report), apartOf(report)]).toEqual([[], ['waiver__c.waiver_kind__c kind']]);
-    // A value that is never set again, or a move that asks for the value before, makes it a life.
     const KIND = 'CustomField:waiver__c.waiver_kind__c';
-    expect(keysOf(await lifecyclesOf(classing('Goodwill')))).toEqual([KIND]);
+    // What a new one gets and no other save gives back makes it a life, and so does a move that asks for the value before.
+    const onCreate = { [flow('Waiver_Gets_A_Stage')]: writing([setTo('Waiver_Kind__c', 'Courtesy')], ON_CREATE) };
+    expect(keysOf(await lifecyclesOf({ ...classing('Goodwill'), ...onCreate }))).toEqual([KIND]);
     const asking = writing([setTo('Waiver_Kind__c', 'Goodwill')], {
       filterLogic: 'and',
       filters: filter('Waiver_Kind__c', 'Hardship'),
     });
-    expect(keysOf(await lifecyclesOf(classing('Courtesy', { [flow('Waiver_Goes_Back')]: asking })))).toEqual([KIND]);
+    expect(keysOf(await lifecyclesOf({ ...classing('Courtesy'), [flow('Waiver_Goes_Back')]: asking }))).toEqual([KIND]);
+    // A path says that it is one, whatever the flow does.
+    const path = xml('PathAssistant', {
+      active: true,
+      entityName: 'Waiver__c',
+      fieldName: 'Waiver_Kind__c',
+      masterLabel: 'Waiver path',
+      recordTypeName: '__MASTER__',
+    });
+    const shown = { ...classing('Courtesy'), 'pathAssistants/Waiver_Path.pathAssistant-meta.xml': path };
+    expect(keysOf(await lifecyclesOf(shown))).toEqual([KIND]);
+  });
+
+  it('is no state that a class goes along with', async () => {
+    // The class is written with more values and by all that moves the stage. The stage is the state all the same.
+    const report = await lifecyclesOf({
+      ...classing('Courtesy'),
+      [flow('Waiver_Gets_Assessed')]: writing(
+        [setTo('Waiver_Stage__c', 'Under_Assessment'), setTo('Waiver_Kind__c', 'Goodwill')],
+        { filterLogic: 'and', filters: onStage('Lodged') },
+      ),
+    });
+    expect([keysOf(report), apartOf(report)]).toEqual([[STAGE], ['waiver__c.waiver_kind__c kind']]);
   });
 
   it('is one of an object that only goes with other records', async () => {
@@ -491,10 +584,10 @@ describe('a state field that gives no lifecycle', () => {
       },
       { enableHistory: true },
     );
-    const ofLines = (stage: string, value: string): string =>
+    const ofLines = (asked: Parts, value: string): string =>
       flowOn(
         'Waiver__c',
-        { filterLogic: 'and', filters: onStage(stage), connector: to('Write_Lines') },
+        { filterLogic: 'and', filters: asked, connector: to('Write_Lines') },
         {
           recordUpdates: step('Write_Lines', null, {
             object: 'Waiver_Line__c',
@@ -510,8 +603,8 @@ describe('a state field that gives no lifecycle', () => {
       ...ASKED,
       ...ASSESSED,
       ...ANSWERED,
-      [flow('Waiver_Is_Looked_At')]: ofLines('Under_Assessment', 'Looked_At'),
-      [flow('Waiver_Goes_Back')]: ofLines('Upheld', 'Closed'),
+      [flow('Waiver_Is_Looked_At')]: ofLines(onStage('Under_Assessment'), 'Looked_At'),
+      [flow('Waiver_Goes_Back')]: ofLines(onStage('Upheld'), 'Closed'),
     };
     const report = await lifecyclesOf(files);
     expect([keysOf(report), apartOf(report)]).toEqual([[STAGE], ['waiver_line__c.line_stage__c part-of-its-master']]);
@@ -525,6 +618,14 @@ describe('a state field that gives no lifecycle', () => {
       ),
     });
     expect(keysOf(own)).toEqual([STAGE, 'CustomField:waiver_line__c.line_stage__c']);
+    // So has one whose master has no state to be a part of, but only a class.
+    const alone = await lifecyclesOf({
+      ...classing('Courtesy'),
+      ...line,
+      [flow('Waiver_Gets_Assessed')]: ofLines(filter('Step_Answer__c', 'For'), 'Looked_At'),
+      [flow('Waiver_Goes_Back')]: ofLines(filter('Step_Answer__c', 'Against'), 'Closed'),
+    });
+    expect(keysOf(alone)).toEqual(['CustomField:waiver_line__c.line_stage__c']);
   });
 });
 
@@ -723,21 +824,6 @@ describe('the rows of a configuration object', () => {
 
 describe('what is no part of a lifecycle', () => {
   it('is housekeeping where a schedule runs it, and a part of the life where it moves the state', async () => {
-    const nightly = (fields: Parts): string =>
-      xml('Flow', {
-        label: 'Every night',
-        processType: 'AutoLaunchedFlow',
-        status: 'Active',
-        start: {
-          schedule: { frequency: 'Daily', startDate: '2026-01-01', startTime: '02:00:00.000Z' },
-          triggerType: 'Scheduled',
-          object: 'Waiver__c',
-          filterLogic: 'and',
-          filters: onStage('Under_Assessment'),
-          connector: to('Write_It'),
-        },
-        recordUpdates: step('Write_It', null, { inputReference: '$Record', inputAssignments: fields }),
-      });
     const of = async (fields: Parts): Promise<ProcessReport> =>
       lifecyclesOf({ ...WAIVER, ...ASKED, ...ASSESSED, [flow('Waiver_Nightly_Look')]: nightly(fields) });
     const tidies = await of(setTo('Step_Answer__c', 'None'));

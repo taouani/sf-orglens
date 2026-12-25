@@ -87,13 +87,14 @@ export const isBirth = ({ effect }: Deed): boolean => effect.save === 'own' && e
 export function wayTo(chain: Chain, wanted: ReadonlySet<string>): Chain {
   const { starts, visits, links } = chain;
   const isBrought = links.filter(({ aside }) => !aside);
+  const into = Map.groupBy(isBrought, ({ to }) => to);
   const pieces = new Set<ComponentKey>(starts.map(({ key }) => key));
   const open = takenIn(chain)
     .filter(({ act }) => wanted.has(nameOfAct(act)))
     .map(({ piece }) => piece.key);
   const back = new Set(open);
   // A set goes on through what is added to it while it is read.
-  for (const key of back) for (const { from, to } of isBrought) if (to === key) back.add(from.piece);
+  for (const key of back) for (const { from } of into.get(key) ?? []) back.add(from.piece);
   for (const key of back) pieces.add(key);
   return {
     starts,

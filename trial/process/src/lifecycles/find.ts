@@ -86,8 +86,7 @@ export function findLifecycles(
       const moves = movesOf(key, ofObject, facts);
       const paths = objects.paths
         .filter(({ active, field }) => active && field === key)
-        // The path of every record type stands before those of one.
-        .sort((one, other) => byText(`${one.recordType ?? ''} ${one.key}`, `${other.recordType ?? ''} ${other.key}`));
+        .sort((one, other) => byText(one.key, other.key));
       const births = ofObject.filter(isBirth);
       const found = { state, key, object, moves, paths, births, states: statesOf({ key, paths }, moves, null) };
       const apart = (why: WhyLeftApart): Candidate[] => {
@@ -212,8 +211,22 @@ export function findLifecycles(
       // What holds for every record type is made for none of them.
       const isPlain =
         groups.size === 1 || [...first.signature].every((one) => ways.every((way) => way.signature.has(one)));
-      return [{ types: isPlain ? null : types, all: types, moves: first.own, births: first.made, path: first.path }];
+      const own = new Set(first.made.flatMap(({ origins: all }) => all.map(nameOfOrigin)));
+      const others = births.flatMap(({ origins: all }) => all.map(nameOfOrigin)).filter((one) => !own.has(one));
+      const moved = first.own.map((move) => ({ ...move, deed: withoutStarts(move.deed, new Set(others)) }));
+      return [{ types: isPlain ? null : types, all: types, moves: moved, births: first.made, path: first.path }];
     });
+  }
+
+  /**
+   * A deed without the starts that create records of other types. Where no other start is left, a user who saves a record
+   * sets it off, however that record came to be.
+   */
+  function withoutStarts(deed: Deed, others: ReadonlySet<string>): Deed {
+    const { piece } = deed;
+    const left = deed.origins.filter((one) => !others.has(nameOfOrigin(one)));
+    if (left.length > 0 || piece.listener === null) return left.length > 0 ? { ...deed, origins: left } : deed;
+    return { ...deed, origins: [{ kind: 'record-change', piece, chain: walker.from([piece]), isEntry: false }] };
   }
 
   function processOf({ key, object }: Candidate, { types, moves, births, path }: Group, states: States): Process {
