@@ -1,18 +1,20 @@
 /**
- * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision record 0246): the
- * reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
+ * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision records 0246 and 0247):
+ * the reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
  * deleted, also after a failure. What Salesforce says of a deploy it refuses is shown word for word but for the words
- * that may not be. And the script that fetches the app as data from its branch (`scripts/fetch-process-app.mjs`).
+ * that may not be. Then the finders and the scorer of the trial on that snapshot and on the app as Git holds it
+ * (`test/live/process-runs.ts`). And the script that fetches the app as data from its branch
+ * (`scripts/fetch-process-app.mjs`).
  *
  * The Dev Hub and the scratch org are two mock orgs on this machine, with stand-ins for the creation and the deletion of
- * a scratch org, as in the test of the step "codebases". The fixture project stands in for the app: nothing here says
- * what the app holds.
+ * a scratch org, as in the test of the step "codebases". The fixture project stands in for the app, and where the
+ * finders run, the invented project of the trial for development: nothing here says what the app holds.
  */
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { OrgSession } from '../src/sources/org.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -27,7 +29,9 @@ import {
   metadataWords,
   problemText,
   processAppOf,
+  processAppStep,
 } from './live/deploy-process-app.ts';
+import { processInputs } from './live/process-runs.ts';
 import { everydayWords, maskedText, publicLog, type PublicLog } from './live/public-log.ts';
 import type { ScratchOrgs } from './live/scratch-org.ts';
 
@@ -932,6 +936,291 @@ describe('the step "process app"', () => {
     expect(fourth.text()).toContain('The package folders of the app hold no component. Nothing was sent.');
     expect(asked.created).toEqual([]);
     expect(hub.requests).toEqual([]);
+  });
+});
+
+describe('the finders and the scorer of the trial, in the step "process app"', () => {
+  const TRIAL = fileURLToPath(new URL('../../../trial/process', import.meta.url));
+  const PROJECT = join(TRIAL, 'fixture/waiver-sfdx');
+  const FLOWS = 'force-app/main/default/flows';
+  const MANIFEST = [
+    'version: 1',
+    'project: waiver-sfdx',
+    'workspace: ../../nowhere',
+    'source: nothing',
+    'key: ../keys/reference-app.yaml',
+    'configuration:',
+    '  - object: Waiver_Step__c',
+    '    export: rows/Waiver_Step__c.csv',
+    '  - object: Waiver_Rule__c',
+    '    export: rows/Waiver_Rule__c.csv',
+  ].join('\n');
+
+  /** What the step before this one fetches, with the invented project of the trial in the place of the app. */
+  const fetchedFolder = (manifest = MANIFEST): string => {
+    const folder = dirs.next();
+    cpSync(PROJECT, join(folder, 'reference-sfdx'), { recursive: true });
+    rmSync(join(folder, 'reference-sfdx/exports'), { recursive: true });
+    cpSync(join(PROJECT, 'exports'), join(folder, 'manifests/rows'), { recursive: true });
+    writeFileSync(join(folder, 'manifests/reference-app.yaml'), manifest);
+    mkdirSync(join(folder, 'keys'));
+    cpSync(join(TRIAL, 'fixture/keys/waiver-sfdx.yaml'), join(folder, 'keys/reference-app.yaml'));
+    // A key of another project, which nothing reads: it is none.
+    writeFileSync(join(folder, 'keys/another.yaml'), 'not a key: [');
+    return folder;
+  };
+
+  /** What the scratch org hands out: the project, changed by `change`. */
+  const scratchHolds = async (change: (folder: string) => void = () => undefined): Promise<void> => {
+    const folder = dirs.next();
+    cpSync(PROJECT, folder, { recursive: true });
+    change(folder);
+    metadata = await metadataFromSource(join(folder, 'force-app'));
+    metadata.pollsBeforeDone = 0;
+    scratch.metadata = metadata;
+  };
+
+  /** The lines after the one that says the org is deleted. */
+  const afterTheOrg = (text: string): string[] => {
+    const lines = timeless(text).split('\n');
+    const deleted = lines.indexOf('After N s: the scratch org is deleted.');
+    expect(deleted, text).toBeGreaterThan(-1);
+    return lines.slice(deleted + 1);
+  };
+
+  it('runs on the scratch org and on Git, with Apex and without it, once the org is deleted, and compares the two', async () => {
+    await scratchHolds((folder) => {
+      const flow = readFileSync(join(folder, FLOWS, 'Ask_For_A_Waiver.flow-meta.xml'), 'utf8');
+      // A flow of the org that the app does not hold, and one the org holds otherwise.
+      writeFileSync(join(folder, FLOWS, 'Waiver_Ask_Twin.flow-meta.xml'), flow);
+      const moves = join(folder, FLOWS, 'Waiver_Moves_On.flow-meta.xml');
+      const text = readFileSync(moves, 'utf8');
+      expect(text).toContain('Turned_Down');
+      writeFileSync(moves, text.replaceAll('Turned_Down', 'Sent_Back'));
+    });
+    const fetched = fetchedFolder();
+    // Two processes that nothing in the app is, one of them with an id that says something.
+    const key = join(fetched, 'keys/reference-app.yaml');
+    const entry = (id: string): string =>
+      `  - { id: ${id}, family: other, name: none, source: read by hand, starts: [{ where: Waiver_Nowhere, kind: api }], main_record: Waiver__c, outcomes: [], variants: { count: 0 } }\n`;
+    writeFileSync(
+      key,
+      readFileSync(key, 'utf8').replace('not_processes:', `${entry('P3')}${entry('Waiver_Courtesy')}not_processes:`),
+    );
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    const options = stepOptions(orgs);
+    let before = '';
+    await processAppStep(log, fetched, {
+      ...options,
+      scratchOrgs: {
+        ...orgs,
+        remove: (session, username) => {
+          before = text();
+          return orgs.remove(session, username);
+        },
+      },
+    });
+    expect(log.failed, text()).toBe(false);
+    expect(before).toContain('the snapshot of the scratch org is complete.');
+    expect(before).not.toMatch(/finder|Git/);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+
+    // How much a finder finds in the project is for the tests of the trial, which hold it as it grows. Here a number of
+    // a run is one, whatever it is.
+    const run = (setting: string, source: string): unknown[] => [
+      expect.stringMatching(
+        new RegExp(
+          `^The run of the finder "flows" ${setting} on ${source}: \\d+ processes listed with \\d+ variants, and \\d+ components? as housekeeping\\. ` +
+            'It took [\\d.]+ s and \\d+ MiB, for \\d+ components of the snapshot\\.$',
+        ),
+      ),
+      '- Mark 1: 6 of 8 (75%), 2 of 4 processes and 4 of 4 variants of the key.',
+      '- Found of the key: P1 and P2. Not found: P3 and (an id that is not shown).',
+      expect.stringMatching(
+        /^- Outcomes of the key with a field and a value: [34] of 4 found\. In words, which nothing here can find: 0\.$/,
+      ),
+      expect.stringMatching(
+        /^- Listed processes by tier: \d (?:confirmed|probable|possible).*\. Links of those that match the key, by tier: \d+ (?:confirmed|probable|possible).*\.$/,
+      ),
+      expect.stringMatching(/^- Unknowns by kind: (?:none|\d+ [a-z-]+.*)\.$/),
+      expect.stringMatching(
+        /^- In a listed process: \d of \d active flows, \d of 1 triggers, and \d of 1 components and pages that call Apex\.$/,
+      ),
+    ];
+    const compared = (setting: string): unknown[] => [
+      `The scratch org against Git, the finder "flows" ${setting}: 2 of 3 processes of the scratch org are listed for Git too, and 2 of 2 of Git for the scratch org. 1 of them is the same.`,
+      expect.stringMatching(/^- What differs, by the number of processes: .*\boutcomes in 1\b.*\.$/),
+      expect.stringMatching(/^- Housekeeping: \d for both, \d only for the scratch org, \d only for Git\.$/),
+      expect.stringMatching(/^- Differs in .*\boutcomes\b.*: starts at Flow Ask_For_A_Waiver\.$/),
+      // What the org holds and the app does not is counted, and named nowhere.
+      '- Only for the scratch org: starts at 1 component that is not of the app.',
+    ];
+    expect(afterTheOrg(text())).toEqual([
+      'Salesforce took every file of the package folders of the app as it is.',
+      'The snapshot of the reference app as Git holds it is complete. It holds 38 files.',
+      ...['with Apex', 'without Apex'].flatMap((setting) => [
+        ...run(setting, 'the scratch org'),
+        ...run(setting, 'Git'),
+        ...compared(setting),
+      ]),
+      '4 of 4 runs are made and counted. Nothing is judged here, so mark 2 is left open. No file of a run is kept.',
+    ]);
+    expect(text()).not.toMatch(/twin|Waiver_Courtesy/i);
+    expectNoSecret(text());
+    expect(text()).not.toContain(options.tmp);
+    // Nothing of a run is kept.
+    expect(readdirSync(options.tmp)).toEqual([]);
+  });
+
+  it('says which run threw or did not end, after the org is deleted, and goes on with the others', async () => {
+    await scratchHolds();
+    const seen = join(dirs.next(), 'seen');
+    const command = join(dirs.next(), 'run.mjs');
+    writeFileSync(
+      command,
+      `import { appendFileSync } from 'node:fs';
+import { openSnapshot } from ${JSON.stringify(pathToFileURL(join(TRIAL, 'src/snapshot.ts')).href)};
+const args = process.argv.slice(2);
+const [git, apex] = [args[0].includes('repository'), !args.includes('--no-apex')];
+appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ git, apex, variables: Object.keys(process.env) }) + '\\n');
+if (apex && !git) openSnapshot('nowhere', 'nothing');
+if (apex) throw new TypeError('A message with the name Secret_Plan__c');
+if (!git) for (;;);
+console.error('Secret_Plan__c is not what was asked for.');
+process.exitCode = 1;
+`,
+    );
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    const options = stepOptions(orgs);
+    await processAppStep(log, fetchedFolder(), { ...options, runCommand: command, runMs: 4_000 });
+    expect(log.failed).toBe(true);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    expect(afterTheOrg(text())).toEqual([
+      'Salesforce took every file of the package folders of the app as it is.',
+      'The snapshot of the reference app as Git holds it is complete. It holds 38 files.',
+      expect.stringMatching(
+        /^::error::The run of the finder "flows" with Apex on the scratch org threw an error \(EngineError, at packages\/engine\/src\/store\/open\.ts, line \d+\)\. Its message is not shown here\.$/,
+      ),
+      '::error::The run of the finder "flows" with Apex on Git threw an error (TypeError). Its message is not shown here.',
+      'The scratch org and Git are not compared for the finder "flows" with Apex, as a run is missing.',
+      '::error::The run of the finder "flows" without Apex on the scratch org did not end within 4 seconds and was stopped.',
+      '::error::The run of the finder "flows" without Apex on Git ended with the exit code 1 and a message that is not shown here.',
+      'The scratch org and Git are not compared for the finder "flows" without Apex, as a run is missing.',
+      '0 of 4 runs are made and counted. Nothing is judged here, so mark 2 is left open. No file of a run is kept.',
+    ]);
+    const runs = readFileSync(seen, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { git: boolean; apex: boolean; variables: string[] });
+    expect(runs.map(({ git, apex }) => [git, apex])).toEqual([
+      [false, true],
+      [true, true],
+      [false, false],
+      [true, false],
+    ]);
+    // No finder gets a variable of a login, nor the home folder.
+    for (const { variables } of runs) {
+      expect(variables.filter((name) => !/^(?:PATH|SystemRoot|windir|TEMP|TMP|TMPDIR|__CF.*)$/i.test(name))).toEqual(
+        [],
+      );
+    }
+    expect(readdirSync(options.tmp)).toEqual([]);
+  });
+
+  it('runs no finder where the app is refused, and the last line says that the deploy counts', async () => {
+    await scratchHolds();
+    metadata.deployProblems.push({
+      type: 'Flow',
+      fullName: 'Waiver_Sweep',
+      fileName: 'flows/Waiver_Sweep.flow',
+      problem: 'A problem',
+    });
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await processAppStep(log, fetchedFolder(), stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).not.toMatch(/finder/);
+    expect(text().split('\n').at(-1)).toBe(
+      'This run counts as one failed deploy of the app (decision record 0245, point 5).',
+    );
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+  });
+
+  it('takes the key and the rows that the manifest names in the fetched folder, and not its workspace', () => {
+    const folder = fetchedFolder();
+    expect(processInputs(folder)).toMatchObject({
+      app: join(folder, 'reference-sfdx'),
+      manifest: {
+        key: join(folder, 'keys/reference-app.yaml'),
+        families: ['approval', 'care', 'other'],
+        configuration: [
+          { object: 'Waiver_Step__c', export: join(folder, 'manifests/rows/Waiver_Step__c.csv') },
+          { object: 'Waiver_Rule__c', export: join(folder, 'manifests/rows/Waiver_Rule__c.csv') },
+        ],
+      },
+    });
+  });
+
+  it.each([
+    ['../keys/reference-app.yaml', '../../reference-app.yaml', 'names a key outside the fetched folder.'],
+    ['../keys/reference-app.yaml', '/etc/hostname', 'names a key outside the fetched folder.'],
+    ['../keys/reference-app.yaml', '../keys/another.yaml', 'names another key than keys/reference-app.yaml.'],
+    ['key: ../keys/reference-app.yaml\n', '', 'names no key.'],
+    ['version: 1', 'version: 2', 'is not one the trial reads. See line 1 of it.'],
+    ['project: waiver-sfdx', 'project: [', 'is not one the trial reads. '],
+    ['waiver-sfdx', 'other-sfdx', 'name different projects.'],
+    ['rows/Waiver_Rule__c.csv', '../../rows.csv', 'number 2 of the manifest leads out of the fetched folder.'],
+    ['rows/Waiver_Step__c.csv', '/etc/hostname', 'number 1 of the manifest leads out of the fetched folder.'],
+    ['rows/Waiver_Step__c.csv', 'rows/missing.csv', 'does not hold the rows of the configuration object number 1'],
+    ['rows/Waiver_Step__c.csv', 'rows', 'does not hold the rows of the configuration object number 1'],
+  ])('refuses a manifest with "%s" as "%s" before anything is sent', async (from, to, said) => {
+    expect(MANIFEST).toContain(from);
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    const folder = fetchedFolder(MANIFEST.replace(from, to));
+    await processAppStep(log, folder, stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).toContain(said);
+    expect(text()).toMatch(/^::error::The [^\n]* Nothing was sent\.$/);
+    expect(text()).not.toContain(folder);
+    expect(asked.created).toEqual([]);
+    expect(hub.requests).toEqual([]);
+  });
+
+  it('refuses a folder without the app, the manifest or the key, and a key or rows the trial does not read', () => {
+    const without = (path: string): ReturnType<typeof processInputs> => {
+      const folder = fetchedFolder();
+      rmSync(join(folder, path), { recursive: true });
+      return processInputs(folder);
+    };
+    expect(without('reference-sfdx')).toBe('The folder the tool was given holds no folder reference-sfdx.');
+    expect(without('manifests')).toBe('The folder the tool was given holds no manifest manifests/reference-app.yaml.');
+    expect(without('keys')).toBe('The folder the tool was given holds no key keys/reference-app.yaml.');
+    const folder = fetchedFolder();
+    writeFileSync(join(folder, 'manifests/rows/Waiver_Rule__c.csv'), 'Id,Name\n1\n');
+    expect(processInputs(folder)).toBe(
+      'The file of the rows of the configuration object number 2 of the manifest is not one the trial reads. See line 2 of it.',
+    );
+    writeFileSync(
+      join(folder, 'keys/reference-app.yaml'),
+      'version: 1\nproject: waiver-sfdx\nprocesses:\n  - id: P1\n',
+    );
+    expect(processInputs(folder)).toBe('The key keys/reference-app.yaml is not one the trial reads. See line 4 of it.');
+  });
+
+  // Windows lets only an administrator make a link.
+  it.skipIf(process.platform === 'win32')('refuses a path that a link leads out of the folder', () => {
+    const folder = fetchedFolder();
+    const outside = dirs.next();
+    mkdirSync(outside, { recursive: true });
+    cpSync(join(folder, 'manifests/rows'), outside, { recursive: true });
+    rmSync(join(folder, 'manifests/rows'), { recursive: true });
+    symlinkSync(outside, join(folder, 'manifests/rows'));
+    expect(processInputs(folder)).toBe(
+      'The path of the rows of the configuration object number 1 of the manifest leads out of the fetched folder.',
+    );
   });
 });
 
