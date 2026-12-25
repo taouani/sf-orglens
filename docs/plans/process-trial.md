@@ -6,7 +6,7 @@ this plan into the repository led to corrections, which the section "What the re
 choices of mine that you can strike. Two decision records go with the plan:
 [0244](../adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md), for the trial beside the correctness gate,
 and [0245](../adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md), for the reference app on
-a scratch org. Nothing of the trial is built yet, and it starts when you say so.
+a scratch org. You started the trial on 25 December 2026.
 
 - Date: 2026-12-22, changed on 2026-12-23 when you chose stand-ins because no real org can be provided for the trial,
   and on 2026-12-24 when you chose that the trial reads Apex, because the orgs you work on keep many processes there
@@ -132,16 +132,16 @@ holds what no public project holds, a chain of approvers kept as rows of configu
 
 | Project                                                                                                         | Licence      | Set   | What it holds                                                                                                      | Its key comes from                                                                        |
 | --------------------------------------------------------------------------------------------------------------- | ------------ | ----- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| [PSA-Fundraising-Quick-Start](https://github.com/SFDC-Assets/PSA-Fundraising-Quick-Start)                       | Apache 2.0   | Flows | 37 flows, 15 of them screen flows, 4 queues, 4 paths and 10 classes                                                | Its feature inventory of 15 areas and its flow descriptions                               |
+| [PSA-Fundraising-Quick-Start](https://github.com/SFDC-Assets/PSA-Fundraising-Quick-Start)                       | Apache 2.0   | Flows | 36 flows, 14 of them screen flows, 4 queues, 4 paths and 3 classes                                                 | Its feature inventory of 15 areas and its flow descriptions                               |
 | [PSA-Stakeholder-Management-Quick-Start](https://github.com/SFDC-Assets/PSA-Stakeholder-Management-Quick-Start) | Apache 2.0   | Flows | 40 flows, 9 of them screen flows, and 1 class                                                                      | Its README and its flow descriptions                                                      |
 | [rc-employee-title-change](https://github.com/SFDC-Assets/rc-employee-title-change)                             | MIT          | Flows | 7 flows, an approval process and a workflow, all on Case, and 1 class                                              | A short README, so the key writer reads its files by hand                                 |
 | [gps-dod-omnistudio-travel-application](https://github.com/SFDC-Assets/gps-dod-omnistudio-travel-application)   | Apache 2.0   | Flows | 2 approval processes, 2 flows, a path and 2 workflows                                                              | Its README, and its files by hand where the README is silent                              |
-| [PMM](https://github.com/SalesforceFoundation/PMM)                                                              | BSD 3-Clause | Apex  | 54 classes, 2 triggers, 37 Lightning web components and 6 Aura components, with no flow in the folder that is read | Its user documentation where the key writer can reach it, and its files by hand otherwise |
+| [PMM](https://github.com/SalesforceFoundation/PMM)                                                              | BSD 3-Clause | Apex  | 54 classes, 2 triggers, 36 Lightning web components and 6 Aura components, with no flow in the folder that is read | Its user documentation where the key writer can reach it, and its files by hand otherwise |
 | [Volunteers-for-Salesforce](https://github.com/SalesforceFoundation/Volunteers-for-Salesforce)                  | BSD 3-Clause | Apex  | 38 classes, 7 triggers, 21 Visualforce pages and workflow rules on 3 objects, with no flow                         | Its file `documentation/automation.md`, and its files by hand where that is silent        |
 
-The four projects of the flow set hold 12 classes and no trigger between them, so they cannot show how the finders fare
+The four projects of the flow set hold 5 classes and no trigger between them, so they cannot show how the finders fare
 where processes live in Apex. The two projects of the Apex set can. OrgLens already reads both in its tests, and test
-classes are not counted above.
+classes are not counted above. The counts are those of the folder that is read.
 
 Each project is pinned by its commit: the Apex set in `fixtures/corpora.toml`, where it already stands, and the flow set
 in a file of the trial in the same form. All are fetched into the ignored folder `.corpora` by
@@ -710,7 +710,8 @@ processes taken from the Jira and Xray texts that Agent-QA reads today.
 ## Public projects surveyed
 
 About forty public Salesforce repositories were counted by file name on 23 December 2026, and four of the eight below
-are measured as the flow set. Nothing was deployed and no file was copied. The eight codebases that OrgLens is tested
+are measured as the flow set. The table counts the whole repository, so it says more of the first project than the
+folder that is read holds. Nothing was deployed and no file was copied. The eight codebases that OrgLens is tested
 against hold 23 flows in all, no approval process and no assignment or escalation rule, because their processes live in
 Apex. Two of them, PMM and Volunteers for Salesforce, are measured as the Apex set since your choice of 24
 December 2026. The two largest, NPSP with about 650 classes and EDA with about 315, are too big for a key written in the
@@ -798,6 +799,18 @@ These are choices of mine that you can strike, up to the day the trial starts: t
 approval processes, on pages and on the main record where a start creates several objects, how "Live org" gets the app
 (points 2 and 6 of record 0245), and the sentence in rule 6 of `CLAUDE.md`. The plan you approved named only the
 sentence in the deploy rule. Without the other one, rule 6 and record 0244 would contradict each other.
+
+### What the first day corrected
+
+The runner took a snapshot of each of the six projects on 25 December 2026, before any finder was written. The engine
+read all six without an error, the approval process whose file lacks the ending `-meta.xml` too, so no project is
+dropped. Three counts of this plan were wrong and are corrected above.
+
+- PSA-Fundraising-Quick-Start holds 36 flows, 14 of them screen flows, and 3 classes in the folder `force-app`. The plan
+  had counted the whole repository: one obsolete screen flow and 7 classes that are no tests stand outside that folder.
+- The flow set therefore holds 5 classes, not 12. One of them is left out of the snapshot by the file `.forceignore` of
+  its project, which the engine follows, so 4 are read.
+- PMM holds 36 Lightning web components, not 37.
 
 ## Sources
 
