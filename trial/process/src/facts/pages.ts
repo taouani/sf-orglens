@@ -13,6 +13,7 @@ import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
 import { keyOf, type Place } from './model.ts';
+import { Part } from './part.ts';
 import type { Grants } from './people.ts';
 
 /** A method of Apex that a page or a component runs. */
@@ -49,6 +50,8 @@ export interface ScreenFacts {
   /** `page`: a Visualforce page or component. `component`: a Lightning web component or an Aura component. */
   readonly kind: 'page' | 'component';
   readonly name: string;
+  /** The label its file gives it: `label` of a page, `masterLabel` of a Lightning web component. */
+  readonly label: string | null;
   /** The pages and components it holds, includes, extends or imports, itself. */
   readonly holds: readonly ComponentKey[];
   readonly heldBy: readonly ComponentKey[];
@@ -75,6 +78,12 @@ const isPage = (key: ComponentKey): boolean => /^Apex(Page|Component):/.test(key
 const typeOf = (key: ComponentKey): string => key.slice(0, key.indexOf(':'));
 
 /** How one page or component names another without holding it: a link, a selector of a style, a comment. */
+/** The element of the file of settings that holds the label, by type. An Aura component has none. */
+const LABEL_OF: Readonly<Record<string, string>> = {
+  ApexPage: 'label',
+  ApexComponent: 'label',
+  LightningComponentBundle: 'masterLabel',
+};
 const NO_HOLD: ReadonlySet<string> = new Set(['merge-field', 'selector', 'style', 'comment']);
 /** The actions every standard controller has that change a record. */
 const STANDARD_WRITES: ReadonlySet<string> = new Set(['save', 'quicksave', 'delete']);
@@ -323,6 +332,12 @@ export function readScreens(
       ...(has.permissionSets ? { permissionSets: count('PermissionSet') } : {}),
     };
   };
+  const labelOf = (key: ComponentKey): string | null => {
+    const component = components.get(key);
+    const element = LABEL_OF[typeOf(key)];
+    if (component === undefined || element === undefined || !component.path?.endsWith('.xml')) return null;
+    return files.read(component, (entry) => new Part(entry.document, entry.element).text(element)) ?? null;
+  };
   return new Map(
     [...own].map(([key, said]): [ComponentKey, ScreenFacts] => {
       const all = below(key).flatMap((one) => own.get(one) ?? []);
@@ -337,6 +352,7 @@ export function readScreens(
           key,
           kind: isPage(key) ? 'page' : 'component',
           name: components.get(key)?.name ?? '',
+          label: labelOf(key),
           holds: [...said.holds].sort(),
           heldBy: [...said.heldBy].sort(),
           outermost: roots.has(key),

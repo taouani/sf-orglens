@@ -57,6 +57,7 @@ describe('the projects for development', () => {
   it('starts at the page that lodges a dispute, with the method its button names and who can open it', () => {
     const [page, more] = opened(waiver);
     expect(more).toBeUndefined();
+    expect(page?.screen?.label).toBe('Lodge a dispute');
     expect([page?.member, page?.by, page?.screen?.who]).toEqual([
       'ApexPage:lodge_a_dispute',
       'page',
@@ -276,6 +277,35 @@ export default class WaiverTools extends LightningElement {
     html: `<template></template>
 `,
   }),
+  // An Aura component that stores its record through Lightning Data Service, in its script.
+  'aura/waiverCard/waiverCard.cmp': `<aura:component implements="force:hasRecordId">
+    <force:recordData aura:id="record" recordId="{!v.recordId}" targetFields="{!v.waiver}" mode="EDIT"/>
+</aura:component>
+`,
+  'aura/waiverCard/waiverCard.cmp-meta.xml': meta('AuraDefinitionBundle', { description: 'The card' }),
+  'aura/waiverCard/waiverCardController.js': `({
+    keep: function (component) {
+        component.find('record').saveRecord($A.getCallback(function () {}));
+    }
+})
+`,
+  // Two components that only hold each other, and one of a managed package, which comes without its code.
+  ...lwc('waiverLeft', {
+    js: `import { LightningElement } from 'lwc';
+import grant from '@salesforce/apex/WaiverPanelController.grant';
+export default class WaiverLeft extends LightningElement {}
+`,
+    html: `<template><c-waiver-right></c-waiver-right></template>
+`,
+  }),
+  ...lwc('waiverRight', {
+    js: `import { LightningElement } from 'lwc';
+export default class WaiverRight extends LightningElement {}
+`,
+    html: `<template><c-waiver-left></c-waiver-left></template>
+`,
+  }),
+  ...lwc('waiverSealed', { js: '(hidden)', html: '(hidden)' }),
   'triggers/WaiverNoticeTrigger.trigger': `trigger WaiverNoticeTrigger on Waiver_Notice__e (after insert) {
     insert new Waiver__c(Waiver_Stage__c = 'Lodged');
 }
@@ -301,8 +331,16 @@ describe('a project made for the test', () => {
     expect(starts.map(({ member, by }) => [short(member), by]).sort()).toEqual([
       ['dispute_home', 'page'],
       ['disputeform', 'component'],
+      ['waivercard', 'component'],
+      // Of two components that only hold each other, the first by its key stands for both.
+      ['waiverleft', 'component'],
       ['waivershell', 'component'],
       ['waivertools', 'component'],
+    ]);
+    const right = made.facts.apex.screens.get(key('LightningComponentBundle:waiverright'));
+    expect([right?.outermost, right?.methods.map(({ method }) => short(method))]).toEqual([
+      false,
+      ['waiverpanelcontroller#method:grant(id)'],
     ]);
     const shell = starts.find(({ member }) => member === 'AuraDefinitionBundle:waivershell');
     expect(shell?.screen?.methods.map(({ method, from }) => `${short(from)} ${short(method)}`).sort()).toEqual([
@@ -366,8 +404,13 @@ describe('a project made for the test', () => {
       'page-script-not-read JavaScript remoting': 1,
       'page-script-not-read record form': 1,
       'page-script-not-read script': 1,
-      'page-script-not-read user interface API': 1,
+      // The user interface API of a Lightning web component, and Lightning Data Service of an Aura component.
+      'page-script-not-read user interface API': 2,
+      'managed-package component': 1,
+      'element-not-read analysis:CODE_HIDDEN': 1,
     });
+    const card = made.facts.apex.screens.get(key('AuraDefinitionBundle:waivercard'));
+    expect(card?.direct.map(({ how, object, place }) => [how, object, place.line])).toEqual([['ui-api', null, 3]]);
     const form = made.facts.apex.screens.get(key('LightningComponentBundle:disputeform'));
     expect(form?.direct.map(({ how, object }) => [how, object])).toEqual([['record-form', 'CustomObject:dispute__c']]);
     expect(counted(made.facts, /^ApexClass:waiverpanelcontroller/)).toEqual({
