@@ -43,7 +43,7 @@ export function compared(one: string, other: string): number {
   return one < other ? -1 : one > other ? 1 : 0;
 }
 
-/** Whether a cell says who works on a row. One user is no role, and has no place in a report. */
+/** Whether a cell names one user, who is no role and has no place in a report. */
 export const isOneUser = (cell: string): boolean => /@|^005\w{12}(\w{3})?$/.test(cell);
 
 /** The objects whose records the chain reads in code, and those that its flows look up. */
@@ -58,11 +58,15 @@ function objectsRead({ chain }: Process, { apex, usesApex, objects }: ProjectFac
   );
 }
 
-/** The rows that a chain reads in code, by the fields that select them. `tellsApart` says which fields can. */
+/**
+ * The rows that a chain reads in code, by the fields that select them: those the manifest names, or the records of a
+ * custom metadata type. `tellsApart` says which fields can select one.
+ */
 export function rowsReadByApex(
   process: Process,
   facts: ProjectFacts,
   tellsApart: (path: string) => boolean,
+  ofMetadata: boolean,
 ): Variants | null {
   const { exports, objects, people } = facts;
   const { mainRecord } = process;
@@ -74,19 +78,35 @@ export function rowsReadByApex(
     const field = key === null ? null : objects.field(key);
     return field === null || field.place === null ? null : field.name;
   };
-  const selecting = ({ rows, selects, isMetadata }: ExportFacts): readonly string[] =>
-    isMetadata
+  /**
+   * Whether the cells of a column can say which kind of record a row is for. A checkbox says whether the row is in use, a
+   * column that counts 1, 2, 3 in which order the rows are read, and one that holds the same everywhere says nothing.
+   */
+  const saysKind = (rows: readonly ExportRow[], column: string): boolean => {
+    const key = fieldOf(mainRecord, column);
+    const cells = [...new Set(rows.map((row) => cell(row, column) ?? ''))];
+    const isCount = cells.map(Number).sort((one, other) => one - other);
+    return (
+      key !== null &&
+      objects.field(key).kind !== 'checkbox' &&
+      cells.length > 1 &&
+      !isCount.every((one, index) => one === index + 1)
+    );
+  };
+  const selecting = ({ rows, selects }: ExportFacts): readonly string[] =>
+    ofMetadata
       ? [...new Set(rows.flatMap(({ values }) => [...values.keys()]))]
           .sort()
-          .filter((one) => one.includes('__') && ofMain(one) !== null && tellsApart(one))
+          .filter((one) => one.includes('__') && ofMain(one) !== null && tellsApart(one) && saysKind(rows, one))
       : selects;
+  const cell = (row: ExportRow, column: string): string | null => exports.value(row, column) ?? null;
   const [best] = found
+    .filter(({ isMetadata }) => isMetadata === ofMetadata)
     .map((table) => ({ table, columns: selecting(table) }))
     .filter(({ table, columns }) => columns.length > 0 && table.rows.length > 0)
     .sort((one, other) => other.columns.length - one.columns.length);
   if (best === undefined) return null;
   const { table, columns } = best;
-  const cell = (row: ExportRow, column: string): string | null => exports.value(row, column) ?? null;
 
   const groups = new Map<string, { selects: ReadonlyMap<string, string>; rows: ExportRow[] }>();
   for (const row of table.rows) {
@@ -151,7 +171,7 @@ const spelled = (objects: ProjectFacts['objects'], object: ComponentKey, column:
 };
 
 /** The column with the names of roles, queues and the like. */
-function columnOfPeople(
+export function columnOfPeople(
   rows: readonly ExportRow[],
   columns: ReadonlySet<string>,
   people: ReadonlyMap<string, unknown>,

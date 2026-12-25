@@ -14,10 +14,29 @@ import type { LookupTest } from '../facts/flows.ts';
 import { canonical } from '../facts/links.ts';
 import { fieldOf, keyOf, type Place } from '../facts/model.ts';
 import type { Value } from '../facts/values.ts';
-import { actsOnWay, does, type Act, type Piece } from './acts.ts';
+import { does, wayFrom, type Act, type Piece } from './acts.ts';
 import { approvalWays } from './approval-ways.ts';
-import type { Process } from './entries.ts';
-import { compared, isSameId, keyOfSelects, rowsReadByApex, type Variants } from './read-rows.ts';
+import { goesWith, type Process } from './entries.ts';
+import {
+  columnOfPeople,
+  compared,
+  isOneUser,
+  isSameId,
+  keyOfSelects,
+  rowsReadByApex,
+  type Variants,
+} from './read-rows.ts';
+import {
+  areOfTheCourse,
+  fieldsComeTo,
+  isTelling,
+  MOST_WAYS,
+  nameKinds,
+  namesKind,
+  namesState,
+  toldApart,
+} from './telling.ts';
+import { isLog } from './words.ts';
 
 /** An act with the piece it is in. */
 interface Held {
@@ -26,7 +45,7 @@ interface Held {
 }
 
 /** Where a value comes from. */
-type Source =
+type Origin =
   | { readonly is: 'main'; readonly path: string }
   | { readonly is: 'row'; readonly of: Held; readonly path: string }
   | { readonly is: 'other'; readonly name: string };
@@ -49,6 +68,8 @@ interface Table {
 const RECORD_TYPE = 'RecordType.DeveloperName';
 /** What the name of a field of a screen starts with where it stands in a condition as a field of the record would. */
 const CHOICE = 'choice:';
+/** The steps of a flow that do nothing with what they are about. */
+const SHOWS_OR_ASKS: ReadonlySet<string> = new Set(['screen', 'decision', 'loop']);
 /** The name of a field in what selects a variant. */
 const nameOfPath = (path: string): string => (canonical(path) === canonical(RECORD_TYPE) ? RECORD_TYPE : path);
 
@@ -111,16 +132,34 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         : by.act.effect.fields
             .filter((one) => canonical(one.path) === canonical(path))
             .flatMap(({ values }) =>
-              values.map((value) => ({ value, by, moves: by.act.effect?.events.includes('create') === false })),
+              values.map((value) => ({ value, by, moves: movesTo(value, path, by.act.effect) })),
             ),
     );
+  /**
+   * Whether a write changes what a record is, and does not only fill it in. What may be a new record is only filled in
+   * where the field was empty, or where the value is not the automation's own: the one a user gives it.
+   */
+  const movesTo = (value: Value, path: string, effect: Act['effect']): boolean => {
+    if (effect === null || effect.events.every((one) => one === 'create')) return false;
+    if (!effect.events.includes('create')) return true;
+    const [before, more] = effect.before.get(foldName(path)) ?? [];
+    return value.is === 'literal' && (before !== null || more !== undefined);
+  };
+  /** The fields of which some automation asks whether a stored record has come to hold a value: people change them. */
+  const comeTo = fieldsComeTo(facts.listeners);
   /** Whether a field tells how far a record has come, and not which kind it is. */
+  const isStateField = (field: ComponentKey): boolean => {
+    if (field === process.field) return true;
+    const state = stateFields.get(field);
+    // A field that automation only fills in new records, and with one of several values, says what a record is.
+    if (state !== undefined && (state.paths.length > 0 || state.moves || state.written.length < 2)) return true;
+    // One sign makes no state field. So of a field that only people change, its name and what waits for it have to say it.
+    const { kind, name } = objects.field(field);
+    return kind === 'picklist' && (namesState(name) || comeTo.has(field));
+  };
   const isState = (path: string): boolean => {
     const field = fieldOf(mainRecord, path);
-    const state = field === null ? undefined : stateFields.get(field);
-    if (state === undefined) return false;
-    // A field that automation only fills in new records, and with one of several values, says what a record is.
-    return state.paths.length > 0 || (state.written.length > 0 && (state.moves || state.written.length === 1));
+    return field !== null && isStateField(field);
   };
 
   const lookupIn = ({ acts, lookups }: Piece, rows: string): Act | null =>
@@ -141,7 +180,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   };
 
   /** Where a value of an act comes from. `null` where nothing says it. */
-  const sourceOf = (value: Value, { act, piece }: Held): Source | null => {
+  const sourceOf = (value: Value, { act, piece }: Held): Origin | null => {
     if (value.asked !== undefined) {
       const main = filledBy(value.asked, { act, piece }).find((field) => objects.field(field).object === mainRecord);
       if (main !== undefined) return { is: 'main', path: objects.field(main).name };
@@ -170,7 +209,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
    * The field of the main record that the flow of an act writes a value to as well: a kind that a caller hands over, and
    * that both selects the row and stands in the new record. The rows are then selected by that field.
    */
-  const writtenAs = (value: Value, { piece }: Held): Source | null => {
+  const writtenAs = (value: Value, { piece }: Held): Origin | null => {
     const name = JSON.stringify(value);
     for (const { effect } of piece.acts) {
       if (effect?.object !== mainRecord) continue;
@@ -255,7 +294,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return { object, choices: inOrder(choices, step.lookup.sort), joins, columns };
   };
   /** The lookup whose row gave a field of the main record its value, where one did. */
-  const rowBehind = (path: string): Extract<Source, { is: 'row' }> | null => {
+  const rowBehind = (path: string): Extract<Origin, { is: 'row' }> | null => {
     for (const { value, by } of writesOf(path)) {
       const source = value.is === 'field' && value.of === 'row' ? sourceOf(value, by) : null;
       if (source?.is === 'row') return source;
@@ -263,7 +302,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return null;
   };
   /** Whether a filter says where a record stands among the rows: by its state, or by what an earlier row gave it. */
-  const isPosition = ({ values }: LookupTest, source: Source | null, object: ComponentKey): boolean => {
+  const isPosition = ({ values }: LookupTest, source: Origin | null, object: ComponentKey): boolean => {
     if (source?.is !== 'main') return false;
     if (isState(source.path) && writesOf(source.path).length > 0) return true;
     const behind = rowBehind(source.path);
@@ -279,14 +318,11 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     });
 
   /** The column that says who works on a row: the one with names of roles, queues and the like, or else one in use. */
-  const columnOfPath = ({ choices, columns }: Table, { act, piece }: Held): string => {
+  const columnOfPath = (table: Table, { act, piece }: Held): string => {
+    const { choices, columns } = table;
     const names = [...new Set(choices.flatMap(({ row }) => [...row.values.keys()]))].sort();
-    const [who] = names.flatMap((name) => {
-      const cells = choices.flatMap(({ row }) => row.values.get(name) ?? []);
-      const areNames = cells.length > 0 && cells.every((one) => people.approvers.has(foldName(one)));
-      return columns.has(name) || !areNames ? [] : [name];
-    });
-    if (who !== undefined) return who;
+    const who = columnOfPeople(choicesRows(table), columns, people.approvers);
+    if (who !== null) return who;
     const used = piece.acts.flatMap(({ effect, hands }) => [
       ...(effect?.fields ?? []).flatMap(({ values }) => values),
       ...hands,
@@ -299,15 +335,19 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return 'name';
   };
 
-  const fromRows = (): Variants | null => {
+  const choicesRows = ({ choices }: Table): readonly ExportRow[] => choices.map(({ row }) => row);
+  /** The rows that a flow looks up: those the manifest names, or the records of a custom metadata type. */
+  const fromRows = (ofMetadata: boolean): Variants | null => {
     const tables = held.flatMap((one) => {
-      const table = one.act.kind === 'lookup' ? tableOf(one) : null;
+      const object = one.act.step?.lookup?.object;
+      if (one.act.kind !== 'lookup' || object == null || exports.of(object)?.isMetadata !== ofMetadata) return [];
+      const table = tableOf(one);
       const selectors = Math.max(0, ...(table?.choices ?? []).map(({ selects }) => selects.size));
       return table === null || selectors === 0 ? [] : [{ table, selectors, lookup: one }];
     });
     // The rows that say the most: those behind the most other rows, and those with the most values that select them.
     const [best] = tables.sort((one, other) => other.table.joins - one.table.joins || other.selectors - one.selectors);
-    if (best === undefined) return null;
+    if (best === undefined || best.table.choices.length === 0) return null;
     const { object } = best.table;
     const column = columnOfPath(best.table, best.lookup);
     const groups = new Map<string, Choice[]>();
@@ -322,13 +362,44 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         path: choices.flatMap(({ row }) => {
           const cell = exports.value(row, column);
           // One user is no role, and has no place in a report.
-          return cell == null || cell.trim() === '' || /@|^005\w{12}(\w{3})?$/.test(cell) ? [] : [cell.trim()];
+          return cell == null || cell.trim() === '' || isOneUser(cell) ? [] : [cell.trim()];
         }),
         from: `rows of ${objects.nameOf(object)}`,
         places: choices.flatMap(({ places }) => places),
       })),
       rowsOf: [...new Set([object, ...best.table.choices.flatMap(({ places }) => places.map((one) => one.component))])],
     };
+  };
+
+  /**
+   * The records of custom metadata types that say the ways of a process. Nobody named them, and most of them are settings
+   * of the code. So their values have to be those of a picklist or a record type of the main record, or they have to say
+   * who works on it, and what they select has to be something that a record can hold.
+   */
+  function* fromRowsOfMetadata(): Generator<Variants> {
+    for (const found of [fromRows(true), rowsReadByApex(process, facts, tellsApart, true)]) {
+      if (found === null) continue;
+      const isHeld = ([name, value]: readonly [string, string]): boolean => {
+        const values = hasKinds(name) ? valuesOfField(name) : [];
+        return (
+          value === '' ||
+          values.length === 0 ||
+          values.some((one) => objects.same(mainRecord, name, one, value) !== false)
+        );
+      };
+      const variants = found.variants.filter(({ selects }) => [...selects].every(isHeld));
+      const namesKinds = [...new Set(variants.flatMap(({ selects }) => [...selects.keys()]))].some(
+        (name) => hasKinds(name) && new Set(variants.map(({ selects }) => selects.get(name) ?? '')).size > 1,
+      );
+      const namesPeople = variants.some(({ path }) => path.some((one) => people.approvers.has(foldName(one))));
+      if (namesKinds || namesPeople) yield { ...found, variants };
+    }
+  }
+  /** Whether a field of the main record says by its values which kind of record it is: a picklist or the record type. */
+  const hasKinds = (name: string): boolean => {
+    if (canonical(name) === canonical(RECORD_TYPE)) return true;
+    const field = fieldOf(mainRecord, name);
+    return field !== null && objects.field(field).kind === 'picklist';
   };
 
   /** A condition in which everything that means a field of the main record is written as one. */
@@ -396,25 +467,30 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const fields = filledBy(value.asked ?? '', by).map((field) => objects.field(field));
     if (fields.some(({ object }) => object === mainRecord)) return null;
     const [kept] = fields;
-    return kept === undefined
-      ? `${CHOICE}${foldName(value.asked ?? '')}`
-      : `${objects.nameOf(kept.object)}.${kept.name}`;
+    if (kept === undefined) return `${CHOICE}${foldName(value.asked ?? '')}`;
+    return isStateField(kept.key) ? null : `${objects.nameOf(kept.object)}.${kept.name}`;
   };
   const otherField = (value: Value, by: Held): string | null => {
     const source = sourceOf(value, by);
     if (source === null || source.is === 'row') return null;
+    /** The name of a field with its object. How far another record has come is no kind of case, and neither is an id. */
+    const named = (object: ComponentKey | null, name: string): string | null => {
+      const field = object === null ? null : fieldOf(object, name);
+      if (object === null || field === null || foldName(name) === 'id' || isStateField(field)) return null;
+      return `${objects.nameOf(object)}.${name}`;
+    };
     if (source.is === 'other') {
-      const [object = '', ...path] = source.name.split('.');
-      return path.length === 1 && foldName(path[0] ?? '') !== 'id' ? `${object}.${path[0] ?? ''}` : null;
+      const [object = '', name = '', more] = source.name.split('.');
+      return name === '' || more !== undefined ? null : named(keyOf('CustomObject', object), name);
     }
     // `Waiver_Site__r.Site_Kind__c` is the field `Site_Kind__c` of the object that the lookup field leads to.
     const [relation = '', name = '', more] = source.path.split('.');
     if (name === '' || more !== undefined || canonical(source.path) === canonical(RECORD_TYPE)) return null;
-    const lookup = fieldOf(mainRecord, relation.replace(/__r$/i, '__c'));
+    // The field behind a custom relationship ends with `__c`, and that behind a standard one, such as `Account`, with `Id`.
+    const isCustom = /__r$/i.test(relation);
+    const lookup = fieldOf(mainRecord, isCustom ? relation.replace(/__r$/i, '__c') : `${relation}Id`);
     const [object, others] = lookup === null ? [] : objects.field(lookup).leadsTo;
-    return object === undefined || others !== undefined || foldName(name) === 'id'
-      ? null
-      : `${objects.nameOf(object)}.${name}`;
+    return object === undefined || others !== undefined ? null : named(object, name);
   };
 
   /** The rules of a decision that can be taken, each with what it asks for. */
@@ -446,21 +522,25 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       !piece.flows.has(act.position.join('>')) &&
       !piece.acts.some((one) => one !== act && does(one) && one.position.join('>') === act.position.join('>')));
 
+  /** A way out of a decision. */
+  interface AskedWay {
+    readonly name: string;
+    readonly of: Held;
+    readonly values: ReadonlyMap<string, readonly string[]>;
+    /** What the flow comes to on this way, of that what does something, and of that what is done on no other one. */
+    readonly on: readonly Act[];
+    readonly acts: readonly Act[];
+    readonly own: readonly Act[];
+    /** Whether it gets something ready that no other way does: it looks a record up or fills a variable. */
+    readonly prepares: boolean;
+    /** Whether it only shows a screen, such as one that says what is wrong. */
+    readonly onlyShows: boolean;
+  }
   /** A decision with the ways that lead out of it. */
   interface Asked {
     readonly by: Held;
     readonly rules: ReturnType<typeof rulesOf>;
-    readonly ways: readonly {
-      readonly name: string;
-      readonly of: Held;
-      readonly values: ReadonlyMap<string, readonly string[]>;
-      /** What the flow comes to on this way, of that what does something, and of that what is done on no other one. */
-      readonly on: readonly Act[];
-      readonly acts: readonly Act[];
-      readonly own: readonly Act[];
-      /** Whether it only shows a screen, such as one that says what is wrong. */
-      readonly onlyShows: boolean;
-    }[];
+    readonly ways: readonly AskedWay[];
   }
   /** What a decision asks, where it asks for something that counts. */
   const askedAt = (by: Held, question: Question): Asked | null => {
@@ -486,28 +566,31 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     }
     const leads = new Set([...rules.map(({ to }) => to), otherwise].filter((one) => one !== null));
     if (leads.size < 2) return null;
-    const ways = [
+    const all = [
       ...rules.map(({ name, to, values, by: of }) => ({ name: name ?? '', of, to, values })),
       { name: 'otherwise', of: last, to: otherwise, values: whatIsLeft(rules, question) },
-    ].map((one) => ({ ...one, on: actsOnWay(one.of.piece, one.of.act, one.to, passed) }));
-    return {
-      by,
-      rules,
-      ways: ways.map(({ name, of, values, on, to }) => {
-        const acts = on.filter((act) => isDone({ act, piece: of.piece }));
-        const others = new Set(ways.filter((one) => one.to !== to).flatMap((one) => one.on));
-        const own = acts.filter((act) => !others.has(act));
-        return {
+    ].map((one) => ({ ...one, way: wayFrom(one.of.piece, one.of.act, one.to, passed) }));
+    const ways = all.flatMap(({ name, of, values, to, way: { acts: on, steps, ends } }): AskedWay[] => {
+      // "Add another line?" leads back to the question. That is the course of the work and no kind of case.
+      if (!ends) return [];
+      const others = all.filter((one) => one.to !== to).map(({ way }) => way);
+      const acts = on.filter((act) => isDone({ act, piece: of.piece }));
+      return [
+        {
           name,
           of,
           values,
           on,
           acts,
-          own,
+          own: acts.filter((act) => !others.some((one) => one.acts.includes(act))),
+          prepares: steps.some(
+            (step) => !SHOWS_OR_ASKS.has(step.kind) && !others.some((one) => one.steps.includes(step)),
+          ),
           onlyShows: acts.length === 0 && on.some(({ kind }) => kind === 'screen'),
-        };
-      }),
-    };
+        },
+      ];
+    });
+    return ways.length < 2 ? null : { by, rules, ways };
   };
   /**
    * Who works on what some acts of a flow do, in their order: those who answer in it, the steps of the approval process
@@ -560,84 +643,109 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
   };
 
   /**
-   * Whether all that the ways do is to put the main record into one state or another, and to tell somebody. That is the
-   * answer a user gives at the end of one way, and no other kind of case.
+   * Whether an act is more than the answer at the end of some work. An answer puts the main record into a state, submits
+   * it, tells somebody or leaves a task behind, and no kind of case is needed for that.
    */
-  const isAnswer = (ways: Asked['ways']): boolean =>
-    ways.every(({ own }) =>
-      own.every(
-        ({ kind, effect }) =>
-          kind === 'send' ||
-          (kind === 'update' &&
-            effect?.object === mainRecord &&
-            effect.fields.some(({ field }) => stateFields.has(field))),
-      ),
-    );
-
-  /**
-   * The first decision that sends records different ways: one that asks for a field of the main record, where at least
-   * two of its ways do something, or one that asks for what a user chose, where at least two do something of their own.
-   * A check that only lets a user go on, or shows what is wrong, sends no record another way.
-   */
-  const fromDecision = (): Variants | null => {
-    for (const by of held) {
-      const main = askedAt(by, onMain);
-      const doing = main?.ways.filter(({ acts }) => acts.length > 0) ?? [];
-      if (main !== null && doing.length > 1) return variantsAt(main, doing);
-      const choice = main === null ? askedAt(by, onChoice) : null;
-      const chosen = choice?.ways.filter(({ own }) => own.length > 0) ?? [];
-      if (choice !== null && chosen.length > 1 && !isAnswer(chosen)) return variantsAt(choice, chosen);
-    }
-    // Where no decision has two such ways, one that does something for some records and nothing for the others counts.
-    for (const by of held) {
-      const main = askedAt(by, onMain);
-      if (main === null || main.ways.some(({ onlyShows }) => onlyShows)) continue;
-      if (main.ways.some(({ acts }) => acts.length > 0)) return variantsAt(main, main.ways);
-    }
-    return null;
+  const isMoreThanAnswer = ({ kind, effect, submit }: Act): boolean => {
+    if (kind === 'send') return false;
+    if (kind === 'submit') return submit?.process != null;
+    if (effect?.object == null) return true;
+    if (effect.object !== mainRecord) return !goesWith(effect.object) && !isLog(objects.nameOf(effect.object));
+    return kind !== 'update' || !effect.fields.some(({ field }) => isStateField(field));
   };
+
+  const asking = new Map<Act, Asked | null>();
+  /** The decisions on a field of the main record, in the order of the chain. */
+  function* decisionsOnMain(): Generator<Asked> {
+    for (const by of held) {
+      const asked = asking.has(by.act) ? asking.get(by.act) : askedAt(by, onMain);
+      asking.set(by.act, asked ?? null);
+      if (asked != null) yield asked;
+    }
+  }
+  /**
+   * Those that send records different ways: at least two do something that the others do not. A check that only lets a
+   * user go on, or shows what is wrong, sends no record another way, and neither does one that fills in what is missing.
+   */
+  function* fromDecisions(): Generator<Variants> {
+    for (const asked of decisionsOnMain())
+      if (asked.ways.filter(({ own }) => own.length > 0).length > 1)
+        yield variantsAt(
+          asked,
+          asked.ways.filter(({ acts }) => acts.length > 0),
+        );
+  }
+  /** Those whose ways get different things ready for what all of them do, such as who gets the record. */
+  function* fromPreparations(): Generator<Variants> {
+    for (const asked of decisionsOnMain()) {
+      if (asked.ways.filter(({ own }) => own.length > 0).length > 1) continue;
+      const ways = asked.ways.filter(({ own, prepares }) => own.length > 0 || prepares);
+      if (ways.length > 1 && ways.some(({ values }) => values.size > 0)) yield variantsAt(asked, ways);
+    }
+  }
+  /** Those that do something for some records and nothing for the others. */
+  function* fromSingleWays(): Generator<Variants> {
+    for (const asked of decisionsOnMain())
+      if (!asked.ways.some(({ onlyShows }) => onlyShows) && asked.ways.filter(({ own }) => own.length > 0).length === 1)
+        yield variantsAt(asked, asked.ways);
+  }
+  /** The decisions on what a user chose and no field of the main record keeps, where two of the ways are work of their own. */
+  function* fromChoices(): Generator<Variants> {
+    for (const by of held) {
+      const asked = askedAt(by, onChoice);
+      if (asked === null || askedAt(by, onMain) !== null || areOfTheCourse(textsOf(asked))) continue;
+      if (asked.ways.filter(({ own }) => own.some(isMoreThanAnswer)).length > 1)
+        yield variantsAt(
+          asked,
+          asked.ways.filter(({ acts }) => acts.length > 0),
+        );
+    }
+  }
   /** The same of a decision on a field of another record, or else on a word from outside, which say less of the process. */
-  const fromOthers = (): Variants | null => {
+  function* fromOthers(): Generator<Variants> {
     for (const question of [onOther, onWord]) {
       for (const by of held) {
         const asked = askedAt(by, question);
-        const doing = asked?.ways.filter(({ own }) => own.length > 0) ?? [];
-        if (asked === null || doing.length < 2) continue;
-        // A flow that asks for yes or no, or for a value at all, asks for a note it made for itself.
-        const words = asked.rules.flatMap(({ values }) => [...values.values()].flat());
-        if (question === onOther || words.some((one) => !/^(true|false)$/i.test(one))) return variantsAt(asked, doing);
+        // A flow that asks for yes or no, for a number or for a value at all asks for a note it made for itself.
+        if (asked === null || !textsOf(asked).some(namesKind)) continue;
+        if (asked.ways.filter(({ own }) => own.length > 0).length > 1)
+          yield variantsAt(
+            asked,
+            asked.ways.filter(({ acts }) => acts.length > 0),
+          );
       }
     }
-    return null;
-  };
+  }
+  /** The texts that the rules of a decision ask for. */
+  const textsOf = ({ rules }: Asked): readonly string[] => rules.flatMap(({ values }) => [...values.values()].flat());
 
   /** Automation that asks for different values of one field, each for something of its own: one way for each value. */
-  const fromConditions = (): Variants | null => {
-    const asking = new Map<string, Map<string, { readonly value: string; readonly places: Place[] }>>();
+  function* fromConditions(): Generator<Variants> {
+    const asked = new Map<string, Map<string, { readonly value: string; readonly places: Place[] }>>();
     for (const by of held) {
       if (!does(by.act)) continue;
       for (const [path, [only, more]] of valuesIn(aboutMain(by.act.when, by))) {
         if (only === undefined || more !== undefined) continue;
-        const values = asking.get(path) ?? new Map<string, { value: string; places: Place[] }>();
+        const values = asked.get(path) ?? new Map<string, { value: string; places: Place[] }>();
         const known = values.get(foldName(only)) ?? { value: only, places: [] };
         known.places.push(by.act.place);
-        asking.set(path, values.set(foldName(only), known));
+        asked.set(path, values.set(foldName(only), known));
       }
     }
-    // The field that tells the most ways apart says the most.
-    const [best] = [...asking]
-      .filter(([, values]) => values.size > 1)
+    // The field that tells the most ways apart says the most, up to as many as a person would tell apart.
+    const [best] = [...asked]
+      .filter(([, { size }]) => size > 1 && size <= MOST_WAYS)
       .sort(([one, some], [other, others]) => others.size - some.size || (one < other ? -1 : 1));
-    if (best === undefined) return null;
+    if (best === undefined) return;
     const [path, values] = best;
-    return {
+    yield {
       variants: [...values.values()].map(({ value, places }) => {
         const selects = new Map([[spelled(path), value]]);
         return { key: keyOfSelects(selects), selects, path: [], from: `conditions on ${spelled(path)}`, places };
       }),
       rowsOf: [],
     };
-  };
+  }
 
   /** The chains of steps that different records go through in the approval processes of the main record. */
   const fromApprovals = (): Variants | null => {
@@ -715,7 +823,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     return (values ?? []).filter(({ active }) => active).map(({ name }) => name);
   };
 
-  const fromRecordTypes = (): Variants => {
+  function* fromRecordTypes(): Generator<Variants> {
     const types = objects.typesOf(mainRecord).sort((one, other) => (one.key < other.key ? -1 : 1));
     /** The record types that a start allows. `null`: any. */
     const allowedBy = ({ kind, piece }: Process['starts'][number]): readonly string[] | null => {
@@ -740,32 +848,54 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         (names) => names === null || names.some((one) => objects.same(mainRecord, RECORD_TYPE, one, name) !== false),
       ),
     );
-    return {
-      variants:
-        left.length < 2
-          ? []
-          : left.map(({ name, place }) => {
-              const selects = new Map([[RECORD_TYPE, name]]);
-              const from = `record types of ${objects.nameOf(mainRecord)}`;
-              return { key: keyOfSelects(selects), selects, path: [], from, places: [place] };
-            }),
+    if (left.length < 2) return;
+    yield {
+      variants: left.map(({ name, place }) => {
+        const selects = new Map([[RECORD_TYPE, name]]);
+        const from = `record types of ${objects.nameOf(mainRecord)}`;
+        return { key: keyOfSelects(selects), selects, path: [], from, places: [place] };
+      }),
       rowsOf: [],
     };
-  };
+  }
 
-  const types = (): Variants | null => {
-    const found = fromRecordTypes();
-    return found.variants.length === 0 ? null : found;
-  };
-  const found =
-    fromRows() ??
-    rowsReadByApex(process, facts, tellsApart) ??
-    fromApprovals() ??
-    fromDecision() ??
-    fromConditions() ??
-    types() ??
-    fromOthers();
-  return found ?? { variants: [], rowsOf: [] };
+  // What the manifest names comes first, whatever it says: rule 7 of the plan.
+  const named = fromRows(false) ?? rowsReadByApex(process, facts, tellsApart, false);
+  if (named !== null) return named;
+
+  const steps = fromApprovals();
+  // The first decision counts, but where it names no kind and a later one does.
+  const decision = first([fromDecisions], (one) => isTelling(one) && nameKinds(one)) ?? first([fromDecisions]);
+  // The steps and a decision both ask what a record holds, so what names more of it says more. Only the steps say who
+  // works on it.
+  const isDecisionFirst = decision !== null && (steps === null || toldApart(decision) > toldApart(steps));
+  const byRecord = (isDecisionFirst ? [decision, steps] : [steps, decision]).flatMap((one) => one ?? []);
+  return (
+    first(
+      [
+        fromRowsOfMetadata,
+        () => byRecord,
+        fromPreparations,
+        fromSingleWays,
+        fromChoices,
+        fromConditions,
+        fromRecordTypes,
+      ],
+      isTelling,
+    ) ??
+    first([() => byRecord, fromChoices, fromSingleWays, fromConditions, fromRecordTypes, fromOthers]) ?? {
+      variants: [],
+      rowsOf: [],
+    }
+  );
+}
+
+/** What gives variants: the ways of one decision after another, or one group of ways alone. */
+type Source = () => Iterable<Variants>;
+/** The first that some sources give, one source after the other, of those that hold a test. */
+function first(sources: readonly Source[], holds: (one: Variants) => boolean = () => true): Variants | null {
+  for (const source of sources) for (const one of source()) if (holds(one)) return one;
+  return null;
 }
 
 /** Who answers a step of an approval process: the queues, the roles and the fields it names, or else its own label. */
