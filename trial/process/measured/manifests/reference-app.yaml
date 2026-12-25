@@ -10,6 +10,8 @@ project: reference-app
 workspace: workspace
 source: reference-app
 key: ../keys/reference-app.yaml
+# The plan measures the app on its approval family in days 1 to 8. The care cases join on the stretch only.
+families: [approval]
 configuration:
   - object: Price_Path__c
     export: rows/Price_Path__c.csv
