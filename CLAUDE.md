@@ -158,8 +158,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   built: an invented project, the keys of the development data, the reader of a snapshot and the scorer. So are the
   facts it reads from the files of a snapshot, also of Apex, pages and components (`src/facts`), the finder from flows
   (`src/finder`) and the finder from lifecycles (`src/lifecycles`). What they were measured on is in
-  `trial/process/measured`: the answer keys, the specification and the reference app, sealed and never changed. The trial
-  does not pass: no finder reached the first mark on any of the three sets (`docs/research/process-trial/`).
+  `trial/process/measured`: the answer keys, the specification and the reference app, sealed before the first measured
+  run and not changed since. The trial does not pass: no finder reached the first mark on any of the three sets
+  (`docs/research/process-trial/`).
 - `packages/engine/src/index.ts` re-exports `api/` and nothing else. Clients never reach into the engine.
 - Only `sources/` may import `@salesforce/*` and `@jsforce/*`. This is about the code of the engine. A test may
   import them.
