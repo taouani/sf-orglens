@@ -31,10 +31,10 @@
  * converted or would be left out, when the scratch org is not created, when the deploy or the snapshot does not end well
  * or in time, when the Dev Hub does not delete the org, when a finder throws or takes too long, and when the snapshot of
  * the app from Git is not taken. After four deploys that Salesforce refused the app is read from Git only (decision
- * record 0245).
- * Only a deploy that ended with at least one problem of a component counts as one, and the last line about the deploy
- * says whether it does: a run whose org was not created does not, nor does a deploy that was cancelled or that Salesforce ended
- * with an error of its own. A snapshot that is not complete, and a component of the app that it lacks, are warnings.
+ * record 0245). Only a deploy that ended with at least one problem of a component counts as one, and the last line about
+ * the deploy says whether it does: a run whose org was not created does not, nor does a deploy that was cancelled or that
+ * Salesforce ended with an error of its own. A snapshot that is not complete, and a component of the app that it lacks,
+ * are warnings.
  *
  *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <fetched folder>
  */
@@ -483,8 +483,8 @@ export async function deployProcessApp(log: PublicLog, folder: string, options: 
 
 /**
  * The whole step, on the folder that the step before it fetched: checks the key and the manifest of the runs, deploys
- * the app, and runs the finders once the scratch org is deleted, or could not be. The workspace is in a folder of the step's own, which
- * goes when the step ends. A run without a snapshot of the scratch org runs no finder.
+ * the app, and runs the finders once the scratch org is deleted, or could not be. The workspace is in a folder of the
+ * step's own, which goes when the step ends. A run without a snapshot of the scratch org runs no finder.
  */
 export async function processAppStep(
   log: PublicLog,

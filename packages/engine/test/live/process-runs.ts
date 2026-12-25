@@ -240,7 +240,8 @@ interface Command {
 
 /**
  * Runs a command in a process of its own, in the folder of the step. It gets the variables of `PASSED_ON` alone, also
- * where this process still holds others, and its home folder is one of the step that holds no login. The command has ended when its process has: a process that it started and left behind can hold its streams open.
+ * where this process still holds others, and its home folder is one of the step that holds no login. The command has
+ * ended when its process has: a process that it started and left behind can hold its streams open.
  */
 export function commandOf(own: string, { args, ms, read = false }: Command): Promise<Ended> {
   return new Promise((done) => {

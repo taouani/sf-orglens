@@ -1122,6 +1122,7 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
         '- Mark 1 by family: approval 5 of 5 (100%), care 1 of 3 (33.3%) and other none in the key.',
       ],
       outcomes: { org: '3 of 4', git: '4 of 4', all: '5, and 1 in words' },
+      others: 'The rest',
       share: '6 of 8 (75%)',
       processes: [
         /^- Differs in .*\boutcomes\b.*: starts at Flow Ask_For_A_Waiver\.$/,
@@ -1138,7 +1139,9 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
         '- Mark 1 over the family approval: 5 of 5 (100%), 1 of 1 processes and 4 of 4 variants of the key.',
         '- Found of the key: P1. Not found: none. Of a family the run does not measure: 3.',
       ],
-      outcomes: { org: '1 of 2', git: '2 of 2', all: '2, and 0 in words' },
+      // Another flow gives the state the value that the flow of the org no longer sets, so nothing is less than on Git.
+      outcomes: { org: '2 of 2', git: '2 of 2', all: '2, and 0 in words' },
+      others: 'All else',
       share: '5 of 5 (100%)',
       processes: [
         /^- Differs in starts, .*\boutcomes\b.*: starts at Flow Ask_For_A_Waiver and 1 component that is not of the app for the scratch org, and at Flow Ask_For_A_Waiver and Flow Waiver_Ask_Spare for Git\.$/,
@@ -1146,7 +1149,7 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
     },
   ])(
     'runs the finder "$finder" on the scratch org and then on Git, with Apex and without it, once the org is deleted, and compares the two',
-    async ({ finder, manifest, ids, marks, outcomes, share: mark, processes }) => {
+    async ({ finder, manifest, ids, marks, outcomes, others: rest, share: mark, processes }) => {
       await scratchHolds(otherwise);
       const fetched = fetchedFolder(manifest);
       // A flow of the app that the org did not hand out.
@@ -1201,7 +1204,7 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
         const lines = linesOfRun(`${said} on Git`, folderOf(`repository-${name}`), ids);
         const others = lines.filter((line) => onOrg[index]?.includes(line) !== true);
         expect(others.length).toBeLessThan(lines.length);
-        return [...others, '- The rest is as on the scratch org.'];
+        return [...others, `- ${rest} is as on the scratch org.`];
       });
       const compared = settings.map(({ said, name }) => linesOfComparison(said, folderOf(`scratch-org-${name}`)));
       expect(afterTheOrg(text())).toEqual([
@@ -1221,13 +1224,11 @@ describe('the finders and the scorer of the trial, in the step "process app"', (
         '4 of 4 runs are made and counted, and 2 of 2 comparisons. The marks of the trial count the runs with Apex, and none of these runs is judged, so mark 2 is left open. No file of a run is kept.',
       ]);
       for (const lines of onOrg) for (const line of marks) expect(lines).toContain(line);
-      for (const [index, lines] of [onOrg, onGit].entries()) {
-        for (const one of lines) {
-          expect(one).toContain(
-            `- Outcomes of the key with a field and a value: ${index === 0 ? outcomes.org : outcomes.git} found for the processes that were found. For all processes the key has ${outcomes.all}, which nothing here can find.`,
-          );
-        }
-      }
+      const found = (count: string): string =>
+        `- Outcomes of the key with a field and a value: ${count} found for the processes that were found. For all processes the key has ${outcomes.all}, which nothing here can find.`;
+      for (const lines of onOrg) expect(lines).toContain(found(outcomes.org));
+      // Of a run on Git only what is not as on the scratch org is said.
+      for (const lines of onGit) expect(lines.includes(found(outcomes.git))).toBe(outcomes.git !== outcomes.org);
       // Each side holds something the other lacks.
       const against = folderOf(`scratch-org-${finder}-apex`).numbers.orgAgainstGit;
       if (finder === 'flows') expect(against).toMatchObject({ inBoth: 2, onlyHere: 1, onlyThere: 1, same: 1 });
@@ -1281,7 +1282,11 @@ const ends = {
   'lifecycles apex org': () => { throw new WaiverCourtesyError('Secret_Plan__c'); },
   'lifecycles no-apex org': () => { process.kill(process.pid, 'SIGUSR2'); return new Promise((done) => setTimeout(done, 9_000)); },
   'flows apex Git': () => { console.error('Secret_Plan__c is not known.'); process.exitCode = 1; },
-  'flows no-apex Git': () => { console.error('The report of the finder has 2 problems.\\n  Secret_Plan__c: line 7'); process.exitCode = 1; },
+  // A report that the trial refuses, in the words of the trial.
+  'flows no-apex Git': async () => {
+    const { writeRun } = await import(${JSON.stringify(pathToFileURL(join(TRIAL, 'src/run-folder.ts')).href)});
+    try { writeRun(args[4], {}, { Secret_Plan__c: 'line 7' }, {}); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  },
   // It ends well, and leaves nothing.
   'lifecycles apex Git': () => {},
   'lifecycles no-apex Git': () => { null.secretPlan; },
@@ -1323,7 +1328,9 @@ await ends[which]();
         'The snapshot of the reference app as Git holds it is complete. It holds 38 files.',
         '::error::The run of the finder "flows" with Apex on Git ended with the exit code 1 and a message that is not shown here.',
         missing('flows', 'with'),
-        '::error::The run of the finder "flows" without Apex on Git made a report that the trial does not read, with 2 problems.',
+        expect.stringMatching(
+          /^::error::The run of the finder "flows" without Apex on Git made a report that the trial does not read, with \d+ problems\.$/,
+        ),
         missing('flows', 'without'),
         '::error::The run of the finder "lifecycles" with Apex on Git was not counted: the command for its numbers ended with the exit code 1 and a message that is not shown here.',
         missing('lifecycles', 'with'),
