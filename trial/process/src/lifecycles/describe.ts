@@ -23,7 +23,7 @@ import type { Processes } from '../finder/entries.ts';
 import { variantsOf } from '../finder/variants.ts';
 import type { ListedProcess, Outcome, ProcessReport } from '../report.ts';
 import type { LeftApart, Lifecycle } from './find.ts';
-import { isBirth, nameOfAct, takenIn } from './origins.ts';
+import { nameOfAct, takenIn } from './origins.ts';
 import { NO_STATE } from './moves.ts';
 import type { Ending, UserMove } from './states.ts';
 
@@ -167,7 +167,7 @@ function listedLifecycle(
         turns.set(name, [turn, place]);
     };
     for (const { act } of births) turnOf(nameOfAct(act), 0, 0);
-    for (const move of moves) turnOf(nameOfAct(move.deed.act), isBirth(move.deed) ? 0 : 1, states.placeOf(move));
+    for (const move of moves) turnOf(nameOfAct(move.deed.act), 1, states.placeOf(move));
     interface Placed {
       readonly step: Step;
       readonly turn: readonly [number, number];

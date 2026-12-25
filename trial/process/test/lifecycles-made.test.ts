@@ -406,6 +406,15 @@ describe('record types', () => {
       ['>RecordType:waiver__c.courtesy', ['screen-flow ask_for_a_courtesy'], ['Lodged', 'Under_Assessment']],
       ['>RecordType:waiver__c.goodwill', ['screen-flow ask_for_a_waiver'], ['Lodged', 'Under_Assessment']],
     ]);
+    // That one of two has a screen and the other has none tells them apart as well, also where it sets no stage.
+    const two = await lifecyclesOf({
+      ...WAIVER,
+      ...ASSESSED,
+      ...type('Goodwill'),
+      ...type('Hardship'),
+      [flow('Ask_For_A_Waiver')]: creating([], 'Goodwill'),
+    });
+    expect(keysOf(two)).toEqual([STAGE, `${STAGE}>RecordType:waiver__c.goodwill`]);
   });
 
   it('have one each where one screen creates either of them, with the step that is theirs', async () => {
