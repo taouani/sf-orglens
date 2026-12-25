@@ -6,6 +6,7 @@ import {
   PATH,
   WAIVER,
   approval,
+  decide,
   fieldUpdate,
   flow,
   flowOn,
@@ -86,14 +87,14 @@ describe('the main record of a start that creates several records', () => {
     const made = asking(
       {
         recordCreates: [
-          step('Create_Gift', 'Create_Parts', { inputReference: 'gift' }),
+          step('Create_First', 'Create_Parts', { inputReference: 'first_made' }),
           step('Create_Parts', null, {
             object: 'Waiver_Line__c',
-            inputAssignments: setTo('Waiver_Look__c', '@gift.Id'),
+            inputAssignments: setTo('Waiver_Look__c', '@first_made.Id'),
           }),
         ],
         variables: {
-          name: 'gift',
+          name: 'first_made',
           dataType: 'SObject',
           objectType: 'Waiver_Look__c',
           isCollection: false,
@@ -101,7 +102,7 @@ describe('the main record of a start that creates several records', () => {
           isOutput: false,
         },
       },
-      'Create_Gift',
+      'Create_First',
     );
     expect(await mainOf({ ...look, ...line }, made)).toBe('Waiver_Look__c');
   });
@@ -424,5 +425,83 @@ describe('a schedule beside several processes of people', () => {
     ]);
     const [alone] = report.processes;
     expect(alone?.starts).toMatchObject([{ kind: 'schedule', component: 'Flow:waiver_sweep', who: {} }]);
+  });
+});
+
+describe('variants from decisions', () => {
+  const upholds = step('Uphold_It', null, {
+    inputReference: '$Record',
+    inputAssignments: setTo('Waiver_Stage__c', 'Upheld'),
+  });
+  const turnsDown = step('Turn_It_Down', null, {
+    inputReference: '$Record',
+    inputAssignments: setTo('Waiver_Stage__c', 'Turned_Down'),
+  });
+  const waives = step('Waive_It', null, {
+    inputReference: '$Record',
+    inputAssignments: setTo('Waiver_Stage__c', 'Waived'),
+  });
+  const onCreate = (parts: Parts, first: string): string =>
+    flowOn('Waiver__c', { recordTriggerType: 'Create', connector: to(first) }, parts);
+
+  it('are the rules of every decision of an "if, else if" on one field, and then what is left', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Waiver_Moves_On')]: onCreate(
+        {
+          // As Process Builder writes its criteria: each a decision of its own, with the next on the default way.
+          decisions: [
+            decide('Is_Goodwill', [['$Record.Waiver_Kind__c', 'Goodwill', 'Uphold_It']], 'Is_Hardship'),
+            decide('Is_Hardship', [['$Record.Waiver_Kind__c', 'Hardship', 'Turn_It_Down']], 'Waive_It'),
+          ],
+          recordUpdates: [upholds, turnsDown, waives],
+        },
+        'Is_Goodwill',
+      ),
+    });
+    expect(report.processes[0]?.variants.map(({ key, selects }) => [key, selects])).toEqual([
+      ['waiver_kind__c=goodwill', { Waiver_Kind__c: 'Goodwill' }],
+      ['waiver_kind__c=hardship', { Waiver_Kind__c: 'Hardship' }],
+      ['waiver_kind__c=courtesy', { Waiver_Kind__c: 'Courtesy' }],
+    ]);
+  });
+
+  it('are the branches of the first decision on the main record, also where it asks for no one value', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      ...objectFiles('Waiver__c', {
+        Sum_Asked__c: { type: 'Number', precision: 10, scale: 2 },
+        Urgent__c: { type: 'Checkbox', defaultValue: false },
+      }),
+      [flow('Waiver_Moves_On')]: onCreate(
+        {
+          decisions: [
+            {
+              ...decide('How_Much', [['$Record.Sum_Asked__c', '100', 'Is_Urgent']], 'Uphold_It'),
+              rules: {
+                name: 'Is_Large',
+                label: 'Large',
+                conditionLogic: 'and',
+                conditions: {
+                  leftValueReference: '$Record.Sum_Asked__c',
+                  operator: 'GreaterThan',
+                  rightValue: { numberValue: 100 },
+                },
+                connector: to('Is_Urgent'),
+              },
+            },
+            decide('Is_Urgent', [['$Record.Urgent__c', 'true', 'Waive_It']], 'Turn_It_Down'),
+          ],
+          recordUpdates: [upholds, turnsDown, waives],
+        },
+        'How_Much',
+      ),
+    });
+    expect(report.processes[0]?.variants.map(({ key, selects, from }) => [key, selects, from])).toEqual([
+      ['Flow:waiver_moves_on#element:how_much>is_large', {}, 'branches of How_Much'],
+      ['Flow:waiver_moves_on#element:how_much>otherwise', {}, 'branches of How_Much'],
+    ]);
   });
 });

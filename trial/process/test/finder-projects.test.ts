@@ -104,7 +104,7 @@ describe('the finder from flows', () => {
     expect(matched(runOf('billing-sfdx'))).toEqual([
       // What a new invoice sets off neither writes nor asks for a state field, so it is listed apart and is no process.
       ['P1', null, { variants: 0, of: 2, beyond: 0, outcomes: 0 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 2, outcomes: 1 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 4, outcomes: 1 }],
       ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
       // It starts at a component of a page, and its steps are of Apex.
       ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
