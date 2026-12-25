@@ -569,12 +569,13 @@ projects in view, so this says that it does what was meant, and nothing of how g
 ### Extensions after the first measured run
 
 The first measured run gave the author of the finder numbers for each source, by the kind of start and the cause of a
-miss, and nothing of what a source or its key says. Most of what was missed was variants. The rules below were added for
-the forms in which Salesforce projects in general keep such things. Each form was first built on invented data, where
-the finder missed it (`finder-forms-variants.test.ts` and `finder-forms-starts.test.ts`). A review of the rules then
-found forms in which they hid true variants and processes or listed false ones. What was changed for it is held by
+miss, and nothing of what a source or its key says. Most of what was missed was variants. The rules below were added
+for the forms in which Salesforce projects in general keep such things. Each form was first built on invented data,
+where the finder missed it (`finder-forms-variants.test.ts` and `finder-forms-starts.test.ts`). A review of the rules
+then found forms in which they hid true variants and processes or listed false ones. What was changed for it is held by
 `finder-variants-review.test.ts` and `finder-starts-review.test.ts`, and what a last review found by
-`last-review.test.ts`. The rules of the plan stand as they were, and each line says what it could list wrongly. How often it does that is not known: nothing here was tried on a real project.
+`last-review.test.ts`. The rules of the plan stand as they were, and each line says what it could list wrongly. How
+often it does that is not known: nothing here was tried on a real project.
 
 **Variants** (rule 7 of the finder from flows). The plan names three sources: rows, a decision and record types. The
 rows of an object that the manifest names come first, whatever they say. Of the others the first counts that tells two
@@ -589,10 +590,11 @@ counts only where nothing names a kind. Both times they are asked in this order:
 5. automation that asks for values of one field;
 6. record types.
 
-Where none of them does, the first that says anything counts, such as a decision by a threshold or a choice that no field
-keeps. The last is a decision on something else than the main record. Two ways of one decision can ask for the same, and a rule
-can be called "Otherwise" as the way that is left over is here, so a key that is taken gets a number behind it. Before the review the first source that said anything counted, so that a
-threshold or an amount in an approval process hid the kinds that a later source names.
+Where none of them does, the first that says anything counts, such as a decision by a threshold or a choice that no
+field keeps. The last is a decision on something else than the main record. Two ways of one decision can ask for the
+same, and a rule can be called "Otherwise" as the way that is left over is here, so a key that is taken gets a number
+behind it. Before the review the first source that said anything counted, so that a threshold or an amount in an
+approval process hid the kinds that a later source names.
 
 | Extension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Why                                                                                                                                                                             | What it adds                                                                                              | What it could list wrongly                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -847,14 +849,15 @@ moves, and beside what surely creates the record only where it sets a first stat
 
 **Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
 where nothing else is known to create one. Where a user creates the record, the start is what gives it its first state,
-and where the field has a default, the first moves. If one of those is a flow, a rule or a trigger of the object itself,
-the start is that a user saves the record (`record-change`). A screen, a page or a button that is seen to set it off is
-a start beside that, unless another saved record of the object sets it off too: then what saves the same record for a
-reason of its own is no start, and a job never is one there. What only brings the record back to a first state, as a
-screen that opens it again does, is no start. What creates records of another record type is no start either: where nothing else is left, a user
-saves the record or, for an approval process, submits it with the button. Where only
-a path speaks for the field, the start is what a new record sets off, but for automation that asks for a state or a kind
-that no new record has. Every other entry point that moves the record is a part of the chain, and its moves are steps.
+and where the field has a default, the first moves. If one of those is a flow, a rule or a trigger of the object
+itself, the start is that a user saves the record (`record-change`). A screen, a page or a button that is seen to set
+it off is a start beside that, unless another saved record of the object sets it off too: then what saves the same
+record for a reason of its own is no start, and a job never is one there. What only brings the record back to a first
+state, as a screen that opens it again does, is no start. What creates records of another record type is no start
+either: where nothing else is left, a user saves the record or, for an approval process, submits it with the button.
+Where only a path speaks for the field, the start is what a new record sets off, but for automation that asks for a
+state or a kind that no new record has. Every other entry point that moves the record is a part of the chain, and its
+moves are steps.
 
 **Ends** are the states that a move leads to and none leaves. In a **circle** no state is an end, so the one is taken from
 which every move leads back to a state nearer to the start. A move whose value the source does not write out (a formula, a
