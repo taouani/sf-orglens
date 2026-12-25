@@ -164,15 +164,20 @@ describe('a screen flow whose ways write records of different objects', () => {
   });
 
   it('is one process where one way only leaves a task, or only keeps a log of what went wrong', async () => {
-    const task = await madeWith({
-      ...chooses('Met', 'Not_At_Home'),
-      decisions: decide('Which_Way', [['Work_Asked', 'Met', 'Create_One']], 'Create_Two'),
-      recordCreates: [
-        creates('Create_One', null, 'Waiver_Visit__c'),
-        creates('Create_Two', null, 'Task', setTo('Subject', 'Call again')),
-      ],
-    });
-    expect(task.processes.map((one) => [one.mainRecord, stepsOf(one).slice(1)])).toEqual([['Waiver_Visit__c', both]]);
+    for (const object of ['Task', 'Waiver_Log__c']) {
+      const report = await madeReport({
+        ...FILES,
+        ...objectFiles('Waiver_Log__c', {}),
+        [flow('Lodge_More')]: screenFlow('Lodge more', 'Say_More', {
+          ...chooses('Met', 'Not_At_Home'),
+          decisions: decide('Which_Way', [['Work_Asked', 'Met', 'Create_One']], 'Create_Two'),
+          recordCreates: [creates('Create_One', null, 'Waiver_Visit__c'), creates('Create_Two', null, object)],
+        }),
+      });
+      expect(report.processes.map((one) => [one.mainRecord, stepsOf(one).slice(1)])).toEqual([
+        ['Waiver_Visit__c', both],
+      ]);
+    }
     // The screen stands on the way of the fault, and "Retry" leads back to what the flow began with.
     for (const object of ['Waiver_Log__c', 'Waiver_Errand__c']) {
       const fault = await madeReport({
@@ -207,8 +212,8 @@ describe('a screen flow whose ways write records of different objects', () => {
     expect(report.processes.flatMap(stepsOf)).toContain('create lodge_more.create_two');
   });
 
-  it('is about what it creates where every way creates it, or where the ways say the same of the other record', async () => {
-    const answers = (second: string, stage: string): Parts => ({
+  it('is about what it creates where more than one way does, or where the ways say the same of the other record', async () => {
+    const answers = (second: string, stage: string, more: readonly Parts[] = []): Parts => ({
       ...chooses('Uphold', 'Turn_Down'),
       variables: given('recordId'),
       decisions: decide('Which_Way', [['Work_Asked', 'Uphold', 'Uphold_It']], 'Turn_It_Down'),
@@ -216,10 +221,13 @@ describe('a screen flow whose ways write records of different objects', () => {
         updatesGiven('Uphold_It', 'Create_One', 'Waiver__c', setTo('Waiver_Stage__c', 'Upheld')),
         updatesGiven('Turn_It_Down', 'Create_Two', 'Waiver__c', setTo('Waiver_Stage__c', stage)),
       ],
-      recordCreates: [creates('Create_One', null, 'Waiver_Errand__c'), creates('Create_Two', null, second)],
+      recordCreates: [creates('Create_One', null, 'Waiver_Errand__c'), creates('Create_Two', null, second), ...more],
     });
     expect(mainsOf(await madeWith(answers('Waiver_Errand__c', 'Turned_Down')))).toEqual(['Waiver_Errand__c']);
     expect(mainsOf(await madeWith(answers('Task', 'Upheld')))).toEqual(['Waiver_Errand__c']);
+    const before = creates('Create_First', 'Say_More', 'Waiver_Errand__c');
+    const report = await madeWith(answers('Task', 'Turned_Down', [before]), 'Lodge more', 'Create_First');
+    expect(mainsOf(report)).toEqual(['Waiver_Errand__c']);
   });
 
   it('is one process where one way writes the parts of what the other one writes', async () => {
@@ -592,6 +600,7 @@ describe('automation that keeps fields in step', () => {
 
   const COPY = objectFiles('Waiver_Snapshot__c', {
     Waiver_Holder__c: lookupTo('Contact'),
+    Waiver_Owner__c: { ...lookupTo('Contact'), relationshipName: 'Led_By' },
     Waiver_Title__c: { type: 'Text', length: 80 },
     Waiver_Kind__c: picklist(['Goodwill', 'Hardship']),
   });
@@ -627,7 +636,10 @@ describe('automation that keeps fields in step', () => {
   });
 
   it.each<[string, readonly Parts[]]>([
-    ['only links and the name are copied', [setTo('Name', '@$Record.Name')]],
+    [
+      'only links and the name are copied',
+      [setTo('Name', '@$Record.Name'), setTo('Waiver_Owner__c', '@$Record.ReportsToId')],
+    ],
     ['it gets an owner', [setTo('Waiver_Title__c', '@$Record.Title'), setTo('OwnerId', '@$User.Id')]],
     ['it gets a kind', [setTo('Waiver_Title__c', '@$Record.Title'), setTo('Waiver_Kind__c', 'Goodwill')]],
   ])('leaves work where %s', async (_, sets) => {
@@ -650,6 +662,46 @@ describe('automation that keeps fields in step', () => {
     expect(keysOf(report)).toEqual(['CustomObject:contact']);
   });
 
+  it.each(['Task', 'Case'])('leaves work where the new record is one of Salesforce for work: %s', async (object) => {
+    const report = await madeReport({
+      ...COPY,
+      [flow('Keep_A_Copy')]: flowOn(
+        'Waiver_Snapshot__c',
+        { connector: to('Copy_It') },
+        { recordCreates: creates('Copy_It', null, object, setTo('Description', '@$Record.Waiver_Title__c')) },
+      ),
+    });
+    expect(keysOf(report)).toEqual(['CustomObject:waiver_snapshot__c']);
+  });
+
+  it('leaves work where the new record has a state or kinds, whatever is copied', async () => {
+    const copies = creates(
+      'Copy_It',
+      null,
+      'Waiver_Snapshot__c',
+      setTo('Waiver_Holder__c', '@$Record.Id'),
+      setTo('Waiver_Title__c', '@$Record.Title'),
+    );
+    const nights = async (more: FilesMade): Promise<string[]> =>
+      keysOf(
+        await madeReport({
+          ...COPY,
+          ...more,
+          [flow('Waiver_Nightly')]: nightly('Contact', 'Copy_It', { recordCreates: copies }),
+        }),
+      );
+    const kinds = {
+      'objects/Waiver_Snapshot__c/recordTypes/Goodwill.recordType-meta.xml': xml('RecordType', {
+        fullName: 'Goodwill',
+        active: true,
+        label: 'Goodwill',
+      }),
+    };
+    expect(await nights({})).toEqual([]);
+    for (const more of [pathOf('Waiver_Snapshot__c', 'Waiver_Kind__c'), kinds])
+      expect(await nights(more)).toEqual(['Flow:waiver_nightly>CustomObject:waiver_snapshot__c']);
+  });
+
   it('leaves no work of its own where several starts share the code that does', async () => {
     const helper = cls(
       'WaiverVisitPlanner',
@@ -670,8 +722,8 @@ describe('automation that keeps fields in step', () => {
 });
 
 describe('a component that writes with no Apex', () => {
-  const form = (tag: string, more: string): string =>
-    `<template><${tag} object-api-name="Waiver__c" record-id={recordId}${more}></${tag}></template>`;
+  const form = (tag: string, more: string, object = 'Waiver__c'): string =>
+    `<template><${tag} object-api-name="${object}" record-id={recordId}${more}></${tag}></template>`;
 
   it('is no start where its form only shows a record', async () => {
     const report = await apexReport({
@@ -712,9 +764,10 @@ describe('a component that writes with no Apex', () => {
       ...WAIVER,
       ...Object.fromEntries(SETUP.flatMap((one) => Object.entries(lwc(`waiver${one}`, script(one))))),
       ...lwc('waiverLook', script('User', 'Waiver__c')),
+      ...lwc('waiverForm', 'export default class WaiverForm {}\n', form('lightning-record-form', '', 'User')),
     });
     expect(keysOf(report)).toEqual(['LightningComponentBundle:waiverlook>CustomObject:waiver__c']);
-    expect(report.withoutRecord).toHaveLength(SETUP.length);
+    expect(report.withoutRecord).toHaveLength(SETUP.length + 1);
   });
 });
 
@@ -835,9 +888,10 @@ it('the fields of a project are gone through once, however many starts and objec
     ...SITE,
     ...VISIT,
     ...ERRAND,
+    ...objectFiles('Waiver_Line__c', {}),
     ...Object.fromEntries(
-      names.map((object) => [
-        flow(`Lodge_${object.replace('__c', '')}`),
+      names.map((object, index) => [
+        flow(`Lodge_More_${String(index)}`),
         screenFlow('Lodge more', 'Say_More', {
           screens: step('Say_More', 'Create_One'),
           recordCreates: [creates('Create_One', 'Create_Two', object), creates('Create_Two', null, 'Waiver_Line__c')],

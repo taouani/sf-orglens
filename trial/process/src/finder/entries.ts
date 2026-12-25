@@ -378,10 +378,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   /**
    * Whether a new record only keeps what another one holds, such as a snapshot of it: a field is copied that is no link
    * and no name, and nothing says that somebody works on the new one. It gets no owner and no value of a picklist, has
-   * no state and no kinds.
+   * no state and no kinds, and is of an object of the project: a task or a case is there to be worked on.
    */
   const isCopy = ({ object, fields }: Effect): boolean =>
     object !== null &&
+    nameIn(object).endsWith('__c') &&
     statesOf(object).length === 0 &&
     !handled.has(object) &&
     fields.some(
