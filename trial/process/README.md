@@ -7,10 +7,10 @@ a Salesforce project so that they match what its documentation says it does? The
 correctness gate. The folder is not part of the engine and is not shipped.
 
 **What is built so far is the ground, the facts and the finder from flows, with Apex in its chain** (work packages 1
-to 4, and of 5 the classes as starts and the values): the invented project, the keys of the development data, the reader
-of a stored snapshot, the scorer with its sheets and numbers, the facts that both finders rest on, and a finder that
-follows flows, workflow rules, approval processes and Apex. A start in a Lightning component or a Visualforce page and
-the finder from lifecycles are not built. The finder has only been tried on invented projects.
+to 5): the invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its
+sheets and numbers, the facts that both finders rest on, and a finder that follows flows, workflow rules, approval
+processes and Apex, also from a Lightning component or a Visualforce page. The finder from lifecycles is not built. The
+finder has only been tried on invented projects.
 
 ## What is here
 
@@ -373,17 +373,18 @@ variables. So ten screen flows that call one subflow are ten processes, and each
 | `waiver-sfdx`  | off  | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
 | `waiver-sfdx`  | on   | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
 | `billing-sfdx` | off  | 3 of 4                     | 3 of 5                    | 6 of 9 | 3      | 0                                 | 0                              |
-| `billing-sfdx` | on   | 3 of 4                     | 5 of 5                    | 8 of 9 | 4      | 1, a split                        | 0                              |
+| `billing-sfdx` | on   | 4 of 4                     | 5 of 5                    | 9 of 9 | 6      | 2, both splits                    | 0                              |
 
 Mark 2 is a judgement of the key writer and is not made here: the column before the last says what the match rule
-proposes for it. The process that is missed in every run, to pay an invoice, starts at two components of a page, and
-components are no starts yet. The process that a new invoice starts is found again (see "Groups" below). Without Apex
+proposes for it. The process that is missed without Apex, to pay an invoice, starts at two components of a page. With
+Apex both are starts, and since they are two components they are two processes that share the one of the key: a split.
+The process that a new invoice starts is found again (see "Groups" below). Without Apex
 its variants are the two ways of a decision by a threshold, which are not the record types of its key. With Apex the
 flow with that decision belongs to the status, which Apex makes a state field, and the record types are left. With Apex
 the screen that reviews an invoice has the outcome that its method writes, the batch class that voids invoices is a
 start of the process of the status, and the class that reminds, which writes no state field, is housekeeping, though the
 key names it as a start. The process of the other state field of an invoice is then listed beside the one of the status
-and shares with the same process of the key: a split. The process that sends an invoice lists four variants beyond its
+and shares with the same process of the key: the other split. The process that sends an invoice lists four variants beyond its
 key, from the criteria of a process of Process Builder. The finder was written with both projects in view, so this says
 that it does what was meant, and nothing of how good it is.
 
@@ -409,18 +410,30 @@ that it does what was meant, and nothing of how good it is.
 - **A flow that an event starts has no record of its own**, so its main record is what it creates or updates.
 - **A screen flow that only other flows call belongs to them**, unless a quick action, an application or a page opens
   it. Of screen flows that call each other in a circle the first by its key is the start.
+- **An orchestration that nothing starts by itself is the start of the screen flows that its steps show**, as one process
+  of the kind `screen-flow`, since the plan has no kind for it and a person meets it on those screens. A screen flow
+  that a page opens as well is a start of its own too.
+- **A flow that nothing in the snapshot starts is listed apart** in `notStarted`: one without a record, a schedule or a
+  screen, which no other flow calls and no Apex starts by name, and the flows that only such a flow calls. A button, an
+  agent or a caller outside the org can start one of them, which nothing here follows. Without Apex the flows that
+  only Apex starts are among them.
 
 **The chain**
 
 - **What a chain only comes by is a step, and nothing is followed from it.** An update of a due date says nothing about a
   flow that asks for the status. Such a step is `probable`, has no part in the outcomes, and its automation stays in
-  the group it belongs to.
+  the group it belongs to. It does not make the process less sure, though `links` counts the link to it.
+- **What the chain rules out itself is no step.** Where a chain comes to automation only by the way, and that automation
+  asks for a value of a field that the chain has just set to something else, on the same record, it is dropped: a flow
+  that cancels a record and then writes a note on it does not send the mail for booked ones. A field that several ways
+  leave with more than 4 values rules nothing out, and neither does what one of two ways of a flow has set.
 - **A step that is left to a user** is one into an approval process that the record can enter, and one to automation that
   asks for a field the chain left empty, such as the answer of an approver, where it is about the state the chain left.
   Where the chain submits the record itself, no user does.
 - **The chain knows what a record holds only in fields that no automation changes.** So a flow that asks for the kind of
   a waiver is not followed for another kind, also three links later.
-- **The tier of a step is that of the conditions on the way to it**, and the tier of a process that of its weakest link.
+- **The tier of a step is that of the conditions on the way to it**, and the tier of a process that of its weakest link
+  that brings something about.
 
 **Groups**
 
@@ -464,6 +477,13 @@ that it does what was meant, and nothing of how good it is.
 - **Rows** count where the filters of the lookup compare a field of theirs with something that differs from record to
   record. Lookups that stand behind each other, by an id or by a field the first row filled, are taken together. A filter
   on the number of a step, or on the state of the record, tells where a record stands and selects no variant.
+- **A row stays only where it can meet the filters**, by the logic between them. Of `1 AND (2 OR 3)` the first filter
+  counts for every row, and a row that neither of the others allows is left out. A filter whose other side is no
+  written value leaves every row.
+- **The field that selects a row** is named by the field of the main record where the filter compares with one, or with
+  a value that the same flow also writes to one, such as a kind that a caller hands over. Otherwise it is named by the
+  column of the row. Two variables of one name, in a flow and in a flow it calls, are not told apart there.
+- **An id with 15 characters is the one with 18 that starts with it**, where the rows of two exports are put together.
 - **The path** of a variant is the column that holds names of roles, queues, groups, permission sets or profiles, or else
   the first column a flow uses, or else `Name`. A cell with the id or the mail address of a user is left out.
 - **A decision** counts where two of its branches lead somewhere and one asks for a field of the main record that is no
@@ -513,10 +533,6 @@ nothing is followed from.
 - **What is counted and not read** is what the facts count in the files of the classes that a process rests on: each
   trigger once as `apex-condition-not-read`, each value that is no literal, and what the walk could not follow. The
   count is by file, so a process holds what is not read anywhere in a class that its chain passes.
-- **A start in a Lightning component or a Visualforce page is not built.** `KIND_OF_CALLER` of `entries.ts` is empty.
-  Once `startsOf` gives the methods a component or a page calls with their callers, a line there per type of caller
-  makes each a start with the methods it calls taken together, by the code that makes a class one.
-
 - **A call into an override is followed only into a class of which the walk made an instance** (`#onTheWay` of
   `acts.ts`). A handler calls `run` of its base class, which calls a method that every handler of the project
   overrides, and the stored calls lead from there to each of them. So the walk of the facts gives for one trigger what
@@ -526,14 +542,48 @@ nothing is followed from.
   counts that. `Act.shared` still counts every handler as reached by every trigger. This belongs in the walk of the
   facts, which the finder may not change in this package.
 
-**The time of a run** was measured on the billing project, 414 components, where the finder takes under a second with
-Apex, and on a project made for the measurement and not kept: objects with a state field, each with a trigger, a
-handler of one base class, a service that updates two other objects, a class open to callers outside and a flow, so that
-every chain reaches every trigger within six links. With 30 such objects the finder takes 3 seconds, and with 100 of
-them 2 minutes, 1.2 GB of memory and a report of 7 MB, in which each of 100 processes holds the 200 steps of all the
-others. So the time grows with about the third power of the number of triggers that reach each other, and a project
-with several hundred of them would take too long. Most of it is spent in the walk of `chain.ts`, which goes through the
-same pieces again from every start. That is open. Nothing was measured on a real project.
+**Pages and components as starts**
+
+- **A Visualforce page, a Lightning web component or an Aura component is a start where what it runs writes a record**:
+  the methods that it and what it holds call, taken together, and the saves of a standard controller. It is a process
+  with its label for a name and with the profiles and permission sets that the facts give for `who`. One that only
+  reads is none and is in no list. One that deletes, or that writes where nothing reads what, in a script, a form of
+  Salesforce or `ui-api`, is in `withoutRecord`, and `page-script-not-read` counts it.
+- **One page is one process, by rule 4 of the plan**, whatever its buttons do, with one main record by rule 2. This
+  has a cost. A page with a button that updates a dispute and another one that creates a record of some other object is
+  about that other object, since what is created decides before what is updated, and the outcomes of the dispute are in
+  no process of the page. The report shows the writes as steps, and nothing says which button each belongs to.
+- **Two components that call one method are two processes.** The rule is read as it stands, though they can be two ways
+  into one.
+- **A component that a screen flow shows belongs to the flow**, with everything its methods write, where nothing but
+  flows opens it. Where a page of Lightning shows it as well, which the stored references may not say, it is missed as a
+  start.
+- **A page or a component that only opens another start is none**: it writes nothing itself, and what it opens is a
+  start of its own.
+- **What a standard controller saves** is a create and an update of its object, since nothing says which. The fields of
+  the page are not taken for fields it sets, and the link is counted as `apex-to-record`.
+- The place of such a start is the file of the first thing it runs, since the facts give no place of the page itself.
+  Its process is `probable` at most.
+
+**The time of a run** was measured on projects made for the measurement and not kept, on a machine that other work
+shared, so each number is a rough one. In the first, 10 objects have 27 flows each, and a save of any of them reaches
+most of the others. In the second, 100 objects have a state field, a trigger, a handler of one base class, a service
+that updates two other objects, a class open to callers outside and a flow, so that every chain reaches every trigger.
+
+| Project                            | Before                | Now                 |
+| ---------------------------------- | --------------------- | ------------------- |
+| 270 flows that reach each other    | 2.5 to 3.1 s, 299 MiB | 3 to 4 s, 303 MiB   |
+| 100 objects with triggers and Apex | 40 to 48 s, 437 MiB   | 2 to 4 s, 371 MiB   |
+| The report of the 100 objects      | 13 MB, 40,800 steps   | 3.3 MB, 9,978 steps |
+
+Three things changed. The walk of the facts through Apex gets only the members on the way of a trigger, where it went
+through all of them. A chain is walked once for the same starts. And **a process lists at most about 100 steps**: what
+it starts from as a whole, and then the nearest automation of its chain, up to the first that would make more.
+`stepsLeftOut` counts the others. The main record, the outcomes, the variants, the tier, the links and what is not read
+still rest on the whole chain. The cut costs the far steps and branches of a process whose chain passes a whole org, and
+a step that a key names there is missed. The walk is still made from each start, so the time grows with the number of
+starts times the length of a chain: 300 of those objects take 12 seconds and 622 MiB, and 810 flows that reach each
+other 8 seconds and more. Nothing was measured on a real project.
 
 ### What it does not do
 
@@ -547,14 +597,18 @@ same pieces again from every start. That is open. Nothing was measured on a real
   tests it, and its values are then outcomes. That is not corrected.
 - `who` of a start can hold the counts 0 and 0. For a flow that says nothing else: nobody is named for it, and it is
   open to everyone who may run flows.
-- A step that the chain only comes by still stands in the report and makes its process `probable` (finding 8 of the
-  review of the finder is open), and a lookup with a filter logic of its own keeps every row (finding 6).
+- What a script of a page or a form of Salesforce writes is counted and not read, and gives no step.
+- A row that is found by an id through a relationship (`Waiver_Rule__r.Name`) needs the same form of the id in both
+  exports. Only the step from one lookup to the next takes the two forms for one.
 
 ### What the packages after it need to know
 
 - Apex is in the pieces: a trigger, the methods of a class taken together (`Pieces.ofMethods`), and the acts of a
   method inside the flow that calls it. The walk, the outcomes and the report ask nothing of where a piece comes from.
   `Act.effect` is the form of the facts, and `Act.shared` is above 0 for an act of Apex.
+- A page and a component are pieces too (`Pieces.ofScreen`), and `Pieces.shownByFlows` has those that a flow shows.
+- `Taken.aside` and `ChainLink.aside` mark what a chain only comes by. Nothing is followed from it, and an outcome, a
+  tier or a group never rests on it.
 - `Chain.links` has the act a link starts from and the piece it leads to, so a walk back from an outcome reads the same
   chain.
 - The facts give no line for a class or a method, so a class that is a start stands at line 1 of its file, and they
@@ -658,7 +712,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with five parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with seven parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -668,8 +722,10 @@ stands there, and a test holds that.
 - `links`, on a process: its links by kind and tier, for the measure "Evidence that carried the finds".
 - `coverage`: how many active flows, triggers, and components and pages that call Apex belong to a listed process, for
   the measure "Coverage".
-
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
+- `notStarted`: the active flows that nothing in the snapshot starts, each with its place, so that a reader can see and
+  count them. They are no processes, and are counted in no mark.
+- `stepsLeftOut`, on a process: how many steps of a very long chain are not in `steps` (see "The time of a run").
 - `unknowns`, beside the processes: what was not read and belongs to no listed process, by kind and count, as each
   process lists its own. The file of numbers adds both up. An unknown of a flow that several processes call counts for
   each of them, also where the flow hides what it does, and so does one of an export file that could not be read, for
@@ -680,6 +736,8 @@ record sets off and that only tidies (see "Groups" above).
 
 `run.ts` checks what it is given before the work, and says each mistake in one sentence: a workspace that is missing or
 holds no database, a key or an export file that is not there, and `--out` that names a file.
+
+The place of a class of which nothing that was read has a place has an empty path.
 
 A step can also be of the kind `delete` or `approve`, and names its approvers in `approvers`. Two texts can be empty: a
 value in `selects`, for a row of a configuration object that holds for every value of the field, and a value that a step
