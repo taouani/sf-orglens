@@ -40,8 +40,8 @@ const LINK_KINDS = [
 
 /**
  * Why a picklist with the signs of a state field is no process of its own for the finder from lifecycles: nothing that
- * is read moves it, its values say what kind a record is, its object only goes with other records, or its moves belong
- * to another state field or to the record it is a detail of.
+ * is read moves it, its values say what kind a record is, its object only goes with other records, its moves belong to
+ * another state field or to the record it is a detail of, or only programs keep the record, as a log.
  */
 const WHY_LEFT_APART = [
   'no-automation',
@@ -49,6 +49,7 @@ const WHY_LEFT_APART = [
   'goes-with-a-record',
   'moves-with-another-field',
   'part-of-its-master',
+  'kept-by-programs',
 ] as const;
 export type WhyLeftApart = (typeof WHY_LEFT_APART)[number];
 
@@ -120,6 +121,11 @@ export interface ListedProcess {
   readonly stepsLeftOut?: number;
   readonly branches: readonly Branch[];
   readonly outcomes: readonly Outcome[];
+  /**
+   * How many of the outcomes something may lead on from, since a move does not say which state it leaves. Only the finder
+   * from lifecycles writes it.
+   */
+  readonly outcomesInDoubt?: number;
   readonly variants: readonly Variant[];
   readonly tier: ConfidenceTier;
   readonly evidence: readonly Place[];
@@ -184,7 +190,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       'evidence',
       'unknowns',
     ],
-    ['links', 'stepsLeftOut'],
+    ['links', 'stepsLeftOut', 'outcomesInDoubt'],
   );
   const evidence = file.list(entry['evidence'], [...path, 'evidence'], (one, place) => readPlace(file, one, place));
   const at = (value: unknown, place: readonly (string | number)[]): number[] =>
@@ -290,6 +296,9 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
         at: at(outcome['at'], place),
       };
     }),
+    ...(entry['outcomesInDoubt'] === undefined
+      ? {}
+      : { outcomesInDoubt: file.count(entry['outcomesInDoubt'], [...path, 'outcomesInDoubt']) }),
     variants: file.list(entry['variants'], [...path, 'variants'], (one, place): Variant => {
       const variant = file.fields(one, place, ['key', 'selects', 'path', 'from', 'at']);
       const key = file.text(variant['key'], [...place, 'key']);

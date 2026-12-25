@@ -77,8 +77,12 @@ export function deedsOf(origins: readonly Origin[]): ReadonlyMap<ComponentKey, r
   return Map.groupBy(found.values(), ({ object }) => object);
 }
 
-/** Whether a deed puts a new record there. */
-export const isBirth = ({ effect }: Deed): boolean => effect.save === 'own' && effect.events.includes('create');
+/** Whether a deed can put a new record there. */
+export const canCreate = ({ effect }: Deed): boolean => effect.save === 'own' && effect.events.includes('create');
+/** Whether it does so each time. An upsert, and a page with a standard controller, save a record that is there as well. */
+export const isBirth = (deed: Deed): boolean => canCreate(deed) && !deed.effect.events.includes('update');
+/** Whether somebody sets it off by hand, and not a saved record or the clock. */
+export const isOfPerson = ({ kind }: Origin): boolean => kind !== 'record-change' && kind !== 'schedule';
 
 /**
  * The part of a chain that leads to some acts: the pieces they are in, and every piece and link on the way back from there

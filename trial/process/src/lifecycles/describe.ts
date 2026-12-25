@@ -2,10 +2,11 @@
  * Writes the lifecycles as a report, of the same shape as that of the finder from flows and with the same parts where a
  * part means the same. The steps are the moves, and a branch stands where a state has several moves out.
  */
-import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import { conditionText } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { weakest, type Place } from '../facts/model.ts';
+import { isRecordType } from '../facts/objects.ts';
 import type { Taken } from '../finder/chain.ts';
 import {
   coverageOf,
@@ -20,12 +21,13 @@ import {
   type Step,
 } from '../finder/describe.ts';
 import type { Processes } from '../finder/entries.ts';
+import type { FoundVariant } from '../finder/read-rows.ts';
 import { variantsOf } from '../finder/variants.ts';
 import type { ListedProcess, Outcome, ProcessReport } from '../report.ts';
 import type { LeftApart, Lifecycle } from './find.ts';
 import { nameOfAct, takenIn } from './origins.ts';
 import { NO_STATE } from './moves.ts';
-import type { Ending, UserMove } from './states.ts';
+import { placeOnPath, type Ending, type UserMove } from './states.ts';
 
 export function reportOf(
   facts: ProjectFacts,
@@ -112,14 +114,15 @@ function listedLifecycle(
       const byState = Map.groupBy(into, ({ to }) => to);
       return outcomesOf(
         field,
-        [...byState].map(([state, all]) => ({ state, moves: all, byUser: null })),
+        [...byState].map(([state, all]) => ({ state, moves: all, named: null, isSure: true })),
       );
     }),
   ];
-  const found = variantsOf(process, facts);
-  // The plan gives a lifecycle the variants of configuration rows, and no other ones.
-  const isOfRows = found.rowsOf.length > 0;
-  const rowsOf = isOfRows ? found.rowsOf : [];
+  const inDoubt = endings.filter(({ isSure }) => !isSure).length;
+  // What a chain only passes on its way to the record has decisions about something else.
+  const own = new Set([...births, ...moves.map(({ deed }) => deed)].map(({ piece }) => piece.key));
+  const ofLife = { ...chain, visits: chain.visits.filter(({ piece }) => own.has(piece.key)) };
+  const { variants, rowsOf } = variantsOf({ ...process, chain: ofLife }, facts);
   const links = linksOf(process, rowsOf, false);
   const startsInApex = process.starts.some(
     ({ kind, piece }) => kind === 'page' || kind === 'component' || piece.acts.some(({ shared }) => shared > 0),
@@ -134,14 +137,18 @@ function listedLifecycle(
       steps,
       branches: [...branches.values()],
       outcomes,
-      variants: (isOfRows ? found.variants : []).map(({ key: name, selects, path, from, places }) => {
+      ...(inDoubt === 0 ? {} : { outcomesInDoubt: inDoubt }),
+      variants: ofTypes(variants).map(({ key: name, selects, path, from, places }) => {
         for (const [selected, value] of selects) labels.selecting(mainRecord, selected, value);
         for (const one of path) labels.approver(one);
         return { key: name, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
       }),
       tier: weakest(
         ...links.map(({ tier }) => tier),
-        startsInApex || states.userMoves.length > 0 ? 'probable' : 'confirmed',
+        // Where no move was read, people take the record through the states, and only what waits for one says so.
+        startsInApex || states.userMoves.length > 0 || !moves.some((one) => states.isStep(one))
+          ? 'probable'
+          : 'confirmed',
       ),
       evidence: evidence.places,
       links,
@@ -149,6 +156,18 @@ function listedLifecycle(
     },
     parts,
   };
+
+  /**
+   * The variants without those of other record types than the lifecycle is of. Where that leaves one, it is the lifecycle
+   * itself and no way beside others.
+   */
+  function ofTypes(all: readonly FoundVariant[]): readonly FoundVariant[] {
+    const own = all.filter(({ selects }) => {
+      const type = [...selects].find(([field]) => isRecordType(field))?.[1];
+      return type === undefined || types === null || types.some(({ name }) => foldName(name) === foldName(type));
+    });
+    return own.length === all.length || own.length > 1 ? own : [];
+  }
 
   function nameOf(): string {
     const object = objects.objects.get(mainRecord)?.label ?? objects.nameOf(mainRecord);
@@ -215,27 +234,25 @@ function listedLifecycle(
   }
 
   function outcomesOf(field: ComponentKey, ends: readonly Ending[]): Outcome[] {
-    return ends.map(({ state, moves: into, byUser }): Outcome => {
+    return ends.map(({ state, moves: into, named, isSure }): Outcome => {
       labels.field(field, state);
-      const tiers = into.flatMap(({ deed }) => taken.get(nameOfAct(deed.act))?.tier ?? []);
+      const tiers = into.flatMap(({ deed, tier }) => {
+        const one = taken.get(nameOfAct(deed.act));
+        return one === undefined ? [] : [weakest(one.tier, tier)];
+      });
       // The surest of the ways to it counts.
       const surest = tiers.find((one) => tiers.every((other) => weakest(one, other) === other)) ?? 'probable';
-      const places = byUser === null ? into.map(({ deed }) => deed.act.place) : [placeOnPath(byUser)];
+      const places = named ?? into.map(({ deed }) => deed.act.place);
+      const isOfPeople = named !== null || states.userMoves.length > 0;
       return {
         object: objects.nameOf(mainRecord),
         field: objects.field(field).name,
         value: state,
         checkable: state !== null,
         // Where a user goes on along a path, one can take the record out of any state.
-        tier: byUser === null ? weakest(surest, states.userMoves.length > 0 ? 'probable' : 'confirmed') : 'probable',
+        tier: weakest(surest, isOfPeople || !isSure ? 'probable' : 'confirmed'),
         at: evidence.at(places),
       };
     });
   }
 }
-
-/** Where a path shows a state. It names only the states that it has something to say of. */
-const placeOnPath = ({ to, path }: UserMove): Place => ({
-  ...path.place,
-  line: path.steps.find(({ value }) => value === to)?.line ?? path.place.line,
-});
