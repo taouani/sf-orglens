@@ -117,6 +117,8 @@ export class Walker {
   /** The paths of the state fields of an object. */
   readonly #states = new Map<ComponentKey, string[]>();
   readonly #ways = new Map<Act, Map<string, readonly Way[]>>();
+  readonly #setsOff = new WeakMap<Effect, Map<Act, boolean>>();
+  readonly #orders = new Map<ComponentKey, number | null>();
 
   constructor(facts: ProjectFacts, pieces: Pieces) {
     this.#facts = facts;
@@ -245,12 +247,19 @@ export class Walker {
     };
   }
 
-  /** Whether an effect sets off an act of a piece by itself. */
+  /** Whether an effect sets off an act of a piece by itself. The answer for an effect of the facts is kept. */
   setsOffAtOnce(effect: Effect, act: Act, { listener }: Piece): boolean {
     if (listener === null) return false;
-    const { objects } = this.#facts;
-    const link = linkOf(effect, { ...listener, condition: act.when }, objects, this.#orderOf(effect));
-    return link !== null && !isByTheWay(effect, act.when, objects);
+    let known = this.#setsOff.get(effect);
+    if (known === undefined) this.#setsOff.set(effect, (known = new Map<Act, boolean>()));
+    let answer = known.get(act);
+    if (answer === undefined) {
+      const { objects } = this.#facts;
+      const link = linkOf(effect, { ...listener, condition: act.when }, objects, this.#orderOf(effect));
+      answer = link !== null && !isByTheWay(effect, act.when, objects);
+      known.set(act, answer);
+    }
+    return answer;
   }
 
   /** The same, or once a user has gone on with the record. */
@@ -262,8 +271,13 @@ export class Walker {
     return linkByHand(listener.object, leftBy(effect, testedPaths(act.when), objects), act.when, objects) !== null;
   }
 
-  #orderOf(effect: Effect): number | null {
-    return this.#facts.flows.get(effect.from.split('#')[0] as ComponentKey)?.listener?.order ?? null;
+  #orderOf({ from }: Effect): number | null {
+    let order = this.#orders.get(from);
+    if (order === undefined) {
+      order = this.#facts.flows.get(from.split('#')[0] as ComponentKey)?.listener?.order ?? null;
+      this.#orders.set(from, order);
+    }
+    return order;
   }
 
   #waysFrom(act: Act, carried: Carried): readonly Way[] {

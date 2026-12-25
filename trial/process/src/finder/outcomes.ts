@@ -78,7 +78,11 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
         canonical(one.path) === name ? { ...one, values: [literal(value)], always: true } : one,
       ),
     };
-    const behind = followersOf(set.taken, withValue);
+    // The walk behind a value is long in a chain through many triggers, so it is made only where something asks for it.
+    let followers: ReadonlySet<Taken> | null = null;
+    const behind = {
+      has: (one: Taken): boolean => (followers ??= followersOf(set.taken, withValue)).has(one),
+    };
     return sets.some((other) => {
       if (canonical(other.write.path) !== name) return false;
       // No condition of Apex is read, so nothing says that its code sets a value after this one and not instead of it.

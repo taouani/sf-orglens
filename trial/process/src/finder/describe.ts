@@ -166,13 +166,21 @@ function listedProcess(
   });
 
   const steps = new Map<string, Step>();
+  /** What each step writes, each field and value once, in the order they were found. */
+  const written = new Map<string, Map<string, NonNullable<Step['writes']>[number]>>();
   for (const one of taken) {
     const step = stepOf(one, facts, evidence, labels);
     if (step === null) continue;
-    // A flow that is called twice has its steps once.
+    // A flow that is called twice has its steps once, and so has a method that many triggers reach.
     const key = `${step.key} ${step.kind}`;
     const before = steps.get(key);
-    steps.set(key, before === undefined ? step : together(before, step));
+    const writes = written.get(key) ?? new Map<string, NonNullable<Step['writes']>[number]>();
+    written.set(key, writes);
+    for (const each of step.writes ?? []) {
+      const name = JSON.stringify(each);
+      if (!writes.has(name)) writes.set(name, each);
+    }
+    steps.set(key, before === undefined ? step : together(before, step, [...writes.values()]));
   }
   const branches = new Map(
     taken.flatMap(({ act, aside }) =>
@@ -287,12 +295,11 @@ function stepOf({ act, tier, aside }: Taken, facts: ProjectFacts, evidence: Evid
   };
 }
 
-/** One step that stands in a chain twice, as that of a flow with two callers. */
-function together(one: Step, other: Step): Step {
-  const writes = new Map([...(one.writes ?? []), ...(other.writes ?? [])].map((each) => [JSON.stringify(each), each]));
+/** One step that stands in a chain twice, as that of a flow with two callers. `writes` is what both write. */
+function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
   return {
     ...one,
-    ...(writes.size === 0 ? {} : { writes: [...writes.values()] }),
+    ...(writes.length === 0 ? {} : { writes }),
     tier: weakest(one.tier, other.tier) === one.tier ? other.tier : one.tier,
   };
 }
