@@ -154,7 +154,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const state = stateFields.get(field);
     // A field that automation only fills in new records, and with one of several values, says what a record is.
     if (state !== undefined && (state.paths.length > 0 || state.moves || state.written.length < 2)) return true;
-    // One sign makes no state field. So of a field that only people change, its name and what waits for it have to say it.
+    // No automation that was read changes the field, so either nobody does or only people do. That people do is said by
+    // its name and by what waits for it, whether the field has one sign of a state or two values in new records.
     const { kind, name } = objects.field(field);
     return kind === 'picklist' && (namesState(name) || comeTo.has(field));
   };

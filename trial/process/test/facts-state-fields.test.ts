@@ -213,7 +213,7 @@ describe('a project made for one rule', () => {
   });
 
   it('is one that a flow takes from one value to another, also where the flow runs for new records too', async () => {
-    const found = async (recordTriggerType: string): Promise<boolean[]> => {
+    const found = async (recordTriggerType: string, more: Record<string, string>): Promise<boolean[]> => {
       const { facts, close } = await madeProject({
         ...objectFiles('Dispute__c', { Dispute_Kind__c: picklist(['Goodwill', 'Hardship']) }),
         'flows/Dispute_Goes_On.flow-meta.xml': flowOn(
@@ -233,12 +233,20 @@ describe('a project made for one rule', () => {
             },
           },
         ),
+        ...more,
       });
       close();
       return [...facts.stateFields.values()].map(({ moves }) => moves);
     };
-    expect(await found('Update')).toEqual([true]);
-    expect(await found('CreateAndUpdate')).toEqual([true]);
+    // The rule asks for the field, which is one sign. That the flow takes it from here to there is the second one.
+    const asked = rule('Rule_On_Lodged', true, 'ISPICKVAL(Dispute_Kind__c, "Goodwill")');
+    for (const events of ['Update', 'CreateAndUpdate']) {
+      expect(await found(events, asked)).toEqual([true]);
+      // Without the rule the flow may only correct a value, whichever records it runs for.
+      expect(await found(events, {})).toEqual([]);
+    }
+    // A flow for new records only takes nothing from anywhere.
+    expect(await found('Create', asked)).toEqual([]);
   });
 
   it('is read where it adds fields to standard objects and has no file of an object', async () => {

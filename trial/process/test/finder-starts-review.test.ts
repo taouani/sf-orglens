@@ -842,16 +842,17 @@ describe('a decision that tells no kinds of a record apart', () => {
   });
 
   it('asks for a state that automation gives new records, with one value of it', async () => {
-    const files = (...stages: readonly string[]): FilesMade => ({
+    const files = (field: string, values: readonly string[]): FilesMade => ({
       ...WAIVER,
+      ...objectFiles('Waiver__c', { [field]: { ...picklist(['Lodged', 'Upheld', 'Withdrawn']), trackHistory: true } }),
       ...SITE,
       ...ERRAND,
       ...Object.fromEntries(
-        stages.map((stage) => [
-          flow(`Lodge_${stage}`),
+        values.map((value) => [
+          flow(`Lodge_${value}`),
           screenFlow('Lodge more', 'Say_More', {
             screens: step('Say_More', 'Create_One'),
-            recordCreates: creates('Create_One', null, 'Waiver__c', setTo('Waiver_Stage__c', stage)),
+            recordCreates: creates('Create_One', null, 'Waiver__c', setTo(field, value)),
           }),
         ]),
       ),
@@ -862,8 +863,8 @@ describe('a decision that tells no kinds of a record apart', () => {
           decisions: decide(
             'Which_Way',
             [
-              ['$Record.Waiver_Stage__c', 'Lodged', 'Create_One'],
-              ['$Record.Waiver_Stage__c', 'Upheld', 'Create_Two'],
+              [`$Record.${field}`, 'Lodged', 'Create_One'],
+              [`$Record.${field}`, 'Upheld', 'Create_Two'],
             ],
             null,
           ),
@@ -874,11 +875,29 @@ describe('a decision that tells no kinds of a record apart', () => {
         },
       ),
     });
-    const variants = async (...stages: readonly string[]): Promise<number> =>
-      startingAt(await madeReport(files(...stages)), 'lodge_lodged').variants.length;
-    expect(await variants('Lodged')).toBe(0);
+    const variants = async (field: string, values: readonly string[], more: FilesMade = {}): Promise<number> =>
+      startingAt(await madeReport({ ...files(field, values), ...more }), 'lodge_lodged').variants.length;
+    // The finder knows nothing of this name.
+    const field = 'Waiver_Progress__c';
+    expect(await variants(field, ['Lodged'])).toBe(0);
     // Two values that new records get and that nothing changes say what a record is.
-    expect(await variants('Lodged', 'Upheld')).toBe(2);
+    expect(await variants(field, ['Lodged', 'Upheld'])).toBe(2);
+    // Something changes them where a flow waits for one of them, and where the name says how far a record has come.
+    const waits = {
+      [flow('Waiver_Is_Withdrawn')]: flowOn(
+        'Waiver__c',
+        {
+          recordTriggerType: 'Update',
+          doesRequireRecordChangedToMeetCriteria: true,
+          filterLogic: 'and',
+          filters: filter(field, 'Withdrawn'),
+          connector: to('Create_One'),
+        },
+        { recordCreates: creates('Create_One', null, 'Waiver_Site__c') },
+      ),
+    };
+    expect(await variants(field, ['Lodged', 'Upheld'], waits)).toBe(0);
+    expect(await variants('Waiver_Stage__c', ['Lodged', 'Upheld'])).toBe(0);
   });
 });
 
