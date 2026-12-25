@@ -6,6 +6,7 @@
 - Changed by: [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), which changes the rule on credentials in the pull request that first uses the credentials of the Dev Hub, before the step that creates scratch orgs
 - Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which builds the step and changes the other three data rules, and adds to the records the Dev Hub is asked for those it reads and those the Salesforce library writes and reads on the way
 - Changed by: [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md), which creates one more scratch org from the Dev Hub, for the model of the standard objects, with a definition of this repository
+- Changed by: [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md), which lets one invented project, the reference app of the trial of process discovery, be deployed to a scratch org of its own, by a step that a later pull request builds
 
 ## Context
 

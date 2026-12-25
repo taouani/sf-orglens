@@ -256,6 +256,8 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0241](0241-a-session-that-is-bound-to-a-key.md)                                    | A session that is bound to a key is sent with a proof                                                                    | Accepted                                                               |            |
 | [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md)       | Null leaves a list its other items and a text its other parts                                                            | Accepted                                                               |
 | [0243](0243-what-is-inside-a-component-is-shown-from-its-files.md)                  | What is inside a component is shown from its files                                                                       | Accepted                                                               |
+| [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md)                 | The trial of process discovery runs beside the correctness gate                                                          | Accepted                                                               |            |
+| [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md) | The reference app of the process trial is deployed to a scratch org of its own                                           | Accepted                                                               |            |
 
 ## Writing a record
 
@@ -281,6 +283,9 @@ with the pull requests that build them and are not listed.
   [plan of the gate](../plans/correctness-gate.md) that build them: 0146 by work package 6, 0147 by work package 3,
   0148 by work package 4, 0149 by work package 7, and 0150 by work package 1. The request for the list of the objects
   of an org, which the maintainer approved with the plan, has its records, 0168 and 0169.
+- **The approval of the plan of the trial of process discovery.** Record 0245 is built by the pull request that adds the
+  step of the reference app to "Live org", as the [plan of the trial](../plans/process-trial.md) says. Record 0244
+  waits for nothing but the word of the maintainer that starts the trial.
 
 ## Earlier prototypes
 
