@@ -264,15 +264,6 @@ keeps and by which order, the field an upsert finds its record by, and a step of
 neither for a user nor for a flow in the background. The filters, the sort and the picklist of a choice set are one count
 each.
 
-### What the review of the facts left open
-
-A review of the facts named 24 things. These are not done:
-
-- The tests hold the tiers and the dropped links of the cases the review named, in `facts-review.test.ts`. They do not
-  yet hold every line of `links.ts`, `approvals.ts` and `objects.ts` that the review changed without a test failing:
-  `MOST_WAYS`, copied field values, the open parts of earlier approval processes, `goesBack`, `enableHistory`, an
-  ambiguous record type and a default that is a formula.
-
 ### What is left to the packages after this one
 
 - Pages and components are read, and a platform event that Apex publishes is told apart: the section "Pages and

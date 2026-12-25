@@ -258,7 +258,8 @@ export function linksOfSubmit(
   for (const to of inOrder) {
     const { holds, open } = decide(process !== null && skipsCriteria ? ALWAYS : to.entry, state);
     if (holds === false) continue;
-    const parts = [...open, ...links.flatMap((one) => one.open)];
+    // Each process says once what is open of those before it.
+    const parts = [...new Set([...open, ...links.flatMap((one) => one.open)])];
     links.push({ to, tier: parts.length === 0 ? 'confirmed' : 'probable', open: parts });
     // No later process gets a record that this one takes.
     if (process === null && holds === true) break;
