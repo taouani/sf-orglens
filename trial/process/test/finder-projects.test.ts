@@ -1,0 +1,205 @@
+/**
+ * The finder from flows and its command on the two projects for development, held against their keys. The numbers are
+ * those of a run without Apex: what only Apex starts is missed, and the test says so.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFacts } from '../src/facts/facts.ts';
+import { findFromFlows } from '../src/finder/flows.ts';
+import { readManifest } from '../src/manifest.ts';
+import { meansComponent } from '../src/names.ts';
+import { readReport, type ProcessReport } from '../src/report.ts';
+import { readRun, type Run } from '../src/run-folder.ts';
+import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
+import { developmentWorkspace, keyOf, keyPath, remove } from './helpers.ts';
+
+const TRIAL = join(import.meta.dirname, '..');
+const REPOSITORY = join(TRIAL, '../..');
+const PROJECTS = ['waiver-sfdx', 'billing-sfdx'] as const;
+type Project = (typeof PROJECTS)[number];
+
+let root = '';
+const path = (name: string): string => join(root, name);
+
+/** Writes the manifest of a project, with its key and its export files where it has some. */
+function writeManifest(name: string, project: Project, withKey: boolean): string {
+  const rows =
+    project === 'waiver-sfdx'
+      ? ['configuration:'].concat(
+          ['Waiver_Rule__c', 'Waiver_Step__c'].map(
+            (object) =>
+              `  - { object: ${object}, export: ${JSON.stringify(join(TRIAL, `fixture/waiver-sfdx/exports/${object}.csv`))} }`,
+          ),
+        )
+      : [];
+  writeFileSync(
+    path(name),
+    [
+      'version: 1',
+      `project: ${project}`,
+      'workspace: .',
+      `source: ${project}`,
+      ...(withKey ? [`key: ${JSON.stringify(keyPath(project))}`] : []),
+      ...rows,
+      '',
+    ].join('\n'),
+  );
+  return path(name);
+}
+
+const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ['--conditions=@sf-orglens/source', join(TRIAL, 'src/run.ts'), ...args],
+    { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } },
+  );
+  return { status, stdout, stderr };
+};
+
+const runs = new Map<Project, Run>();
+const runOf = (project: Project): Run => {
+  const found = runs.get(project);
+  if (found === undefined) throw new Error(`There is no run of ${project}.`);
+  return found;
+};
+beforeAll(async () => {
+  ({ root } = await developmentWorkspace());
+  for (const project of PROJECTS) {
+    const manifest = writeManifest(`${project}.yaml`, project, true);
+    const { status, stderr } = run(manifest, '--finder', 'flows', '--out', path(`run-${project}`), '--no-apex');
+    if (status !== 0) throw new Error(stderr);
+    runs.set(project, readRun(path(`run-${project}`)));
+  }
+}, 120_000);
+afterAll(() => {
+  remove(root);
+});
+
+/** What became of each process of the key: the listed one that matches it, and how much of its variants and outcomes. */
+const matched = ({ scored }: Run): unknown[] =>
+  (scored?.score.processes ?? []).map(({ process, listed, foundWrittenOut, foundByNumber, beyond, outcomesHeld }) => [
+    process.id,
+    listed?.key ?? null,
+    { variants: foundWrittenOut.size + foundByNumber, of: process.variantCount, beyond, outcomes: outcomesHeld },
+  ]);
+
+describe('the finder from flows', () => {
+  it('finds both processes of the project for waivers, with every variant, and nothing else', () => {
+    const { report, scored } = runOf('waiver-sfdx');
+    expect(matched(runOf('waiver-sfdx'))).toEqual([
+      ['P1', 'Flow:ask_for_a_waiver>CustomObject:waiver__c', { variants: 4, of: 4, beyond: 0, outcomes: 2 }],
+      [
+        'P2',
+        'ApprovalProcess:dispute__c.dispute_desk>CustomObject:dispute__c',
+        { variants: 0, of: 0, beyond: 0, outcomes: 2 },
+      ],
+    ]);
+    expect(report.processes).toHaveLength(2);
+    expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
+    expect(report.housekeeping.map(({ component }) => component)).toEqual(['Flow:waiver_sweep']);
+  });
+
+  it('finds the processes of the billing project that need no Apex', () => {
+    const { report, scored } = runOf('billing-sfdx');
+    expect(matched(runOf('billing-sfdx'))).toEqual([
+      ['P1', 'CustomObject:invoice__c', { variants: 2, of: 2, beyond: 0, outcomes: 0 }],
+      ['P2', 'CustomField:invoice__c.sub_status__c', { variants: 0, of: 0, beyond: 2, outcomes: 1 }],
+      ['P3', 'Flow:invoice_review_screen>CustomObject:invoice__c', { variants: 3, of: 3, beyond: 0, outcomes: 0 }],
+      // It starts at a component of a page, and its steps are of Apex.
+      ['P4', null, { variants: 0, of: 0, beyond: 0, outcomes: 0 }],
+    ]);
+    expect(report.processes).toHaveLength(3);
+    expect([scored?.score.splits, scored?.score.merges]).toEqual([[], []]);
+  });
+
+  it.each(PROJECTS)('lists nothing of %s that its key calls no process', (project) => {
+    const { report } = runOf(project);
+    const starts = report.processes.flatMap((one) => one.starts.map(({ component }) => component));
+    const named = keyOf(project).notProcesses.filter(({ what }) =>
+      starts.some((component) => meansComponent(what, component, report.labels ?? {})),
+    );
+    expect(named).toEqual([]);
+  });
+
+  it.each(PROJECTS)('leaves Apex out of %s and says how much of it no process holds', (project) => {
+    const { report } = runOf(project);
+    expect(report.apex).toBe(false);
+    const { coverage, ...rest } = report;
+    expect(JSON.stringify(rest)).not.toMatch(/Apex(Class|Trigger):/);
+    expect(coverage?.triggers.listed).toBe(0);
+    expect(coverage?.callersOfApex.listed).toBe(0);
+  });
+
+  it.each(PROJECTS)('gives the same report of %s whatever the order of its components and references', (project) => {
+    const manifest = readManifest(path(`${project}.yaml`), readFileSync(path(`${project}.yaml`), 'utf8'));
+    const held = openSnapshot(root, project);
+    const reportOf = (snapshot: StoredSnapshot): ProcessReport =>
+      findFromFlows(readFacts(snapshot, manifest.configuration, { apex: false }));
+    try {
+      const turned: StoredSnapshot = {
+        ...held,
+        components: new Map([...held.components].reverse()),
+        references: [...held.references].reverse(),
+      };
+      const text = JSON.stringify(reportOf(held));
+      expect(JSON.stringify(reportOf(turned))).toBe(text);
+      expect(readReport(project, text)).toEqual(JSON.parse(text));
+      // Another process read the same snapshot for the folder of the run.
+      expect(`${JSON.stringify(JSON.parse(text), null, 2)}\n`).toBe(
+        readFileSync(path(`run-${project}/process-report.json`), 'utf8'),
+      );
+    } finally {
+      held.close();
+    }
+  });
+});
+
+describe('the command of a run', () => {
+  it('writes what it measured, and prints no name of the project', () => {
+    const { record } = runOf('waiver-sfdx');
+    expect(record).toMatchObject({ project: 'waiver-sfdx', variantHints: 0 });
+    expect(record.seconds).toBeGreaterThan(0);
+    expect(record.peakMiB).toBeGreaterThan(0);
+    expect(record.components).toBeGreaterThan(0);
+  });
+
+  it('runs without a key, and says what a run without the switch leaves out', () => {
+    const manifest = writeManifest('no-key.yaml', 'waiver-sfdx', false);
+    const { status, stdout, stderr } = run(manifest, '--finder', 'flows', '--out', path('run-no-key'));
+    expect(status).toBe(0);
+    expect(stdout).toMatch(/\(2 processes\)\n$/);
+    expect(stderr).toContain('No chain leads through Apex yet');
+    expect(existsSync(path('run-no-key/misses.csv'))).toBe(false);
+    const { scored, report } = readRun(path('run-no-key'));
+    expect(scored).toBeNull();
+    expect(report).toEqual(runOf('waiver-sfdx').report);
+  });
+
+  it('says in one sentence what is wrong with what it was given', () => {
+    const manifest = path('waiver-sfdx.yaml');
+    const refusals = [
+      [manifest, '--finder', 'flows'],
+      [manifest, '--finder', 'words', '--out', path('new')],
+      [path('none.yaml'), '--finder', 'flows', '--out', path('new')],
+      [manifest, '--finder', 'flows', '--out', path('run-waiver-sfdx')],
+      [manifest, '--finder', 'flows', '--out', join(REPOSITORY, 'trial/process/out')],
+      [manifest, '--finder', 'flows', '--colour'],
+    ].map((args) => {
+      const { status, stdout, stderr } = run(...args);
+      expect([status, stdout]).toEqual([1, '']);
+      return stderr.trimEnd().split('\n');
+    });
+    expect(refusals.every(({ length }) => length === 1)).toBe(true);
+    expect(refusals.map(([only]) => only?.replaceAll(root, '<root>'))).toEqual([
+      'usage: run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]',
+      'There is no finder "words". The one there is: flows.',
+      'There is no manifest <root>/none.yaml.',
+      '<root>/run-waiver-sfdx already holds a run. Give this one a folder of its own.',
+      expect.stringContaining('is inside the repository') as string,
+      expect.stringContaining("Unknown option '--colour'") as string,
+    ]);
+    expect(existsSync(path('new'))).toBe(false);
+  });
+});

@@ -412,29 +412,6 @@ export class Objects {
     return name === '' ? (this.#described.get(folded)?.name ?? folded) : name;
   }
 
-  /**
-   * The field at the end of a path from an object, such as `Account__r.Tier__c`, and the object it is of. The record type
-   * is a field of the object itself. `null` where nothing says where the path leads.
-   */
-  at(object: ComponentKey, path: string): { readonly object: ComponentKey; readonly field: ComponentKey } | null {
-    const dot = path.indexOf('.');
-    if (dot === -1 || isRecordType(path)) {
-      const field = fieldOf(object, path);
-      return field === null ? null : { object, field };
-    }
-    const relationship = path.slice(0, dot);
-    const lookup = /__r$/i.test(relationship)
-      ? relationship.replace(/__r$/i, '__c')
-      : this.#described
-          .get(nameIn(object))
-          ?.fields.find(
-            (one) => one.relationshipName !== null && foldName(one.relationshipName) === foldName(relationship),
-          )?.name;
-    const key = lookup === undefined ? null : fieldOf(object, lookup);
-    const [parent, more] = key === null ? [] : this.field(key).leadsTo;
-    return parent === undefined || more !== undefined ? null : this.at(parent, path.slice(dot + 1));
-  }
-
   /** Whether two texts are the same value of a field. `null`: not known. */
   same(object: ComponentKey, path: string, one: string, other: string): boolean | null {
     if (isRecordType(path)) return this.#sameType(object, one, other);

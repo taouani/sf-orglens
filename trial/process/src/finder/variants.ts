@@ -145,8 +145,9 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     for (const test of act.tests) {
       const { field } = test;
       const sources = test.values.map((value) => sourceOf(value, lookup));
-      // What the flow writes out is the same for every record. What a user chooses is not.
-      if (test.values.every(({ is, asked }) => (is === 'literal' || is === 'empty') && asked === undefined)) continue;
+      // One value that the flow writes out is the same for every record. What a user chooses is not.
+      const [only, more] = test.values;
+      if (only?.asked === undefined && more === undefined && (only?.is === 'literal' || only?.is === 'empty')) continue;
       columns.add(foldName(field));
       const [first] = sources.flatMap((one) => one ?? []);
       const behind = first?.is === 'row' ? first : first?.is === 'main' ? rowBehind(first.path) : null;
@@ -286,7 +287,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
       [...limitsOf(condition)].flatMap(([name, values]) => {
         const path = name.slice(name.indexOf(':') + 1);
         const texts = values.flatMap((one) => one ?? []);
-        if (!name.startsWith('record:') || path.includes('.') !== (canonical(path) === canonical(RECORD_TYPE))) return [];
+        if (!name.startsWith('record:') || path.includes('.') !== (canonical(path) === canonical(RECORD_TYPE)))
+          return [];
         if (texts.length === 0 || texts.length < values.length || isState(path)) return [];
         return writesOf(path).some(({ moves }) => moves) ? [] : [[path, texts] as const];
       }),
@@ -342,11 +344,20 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const areTests = rules.every(({ condition, values }) => values.size === 1 && isPlain(condition));
     if (path === undefined || more !== undefined || !areTests) return new Map();
     const named = rules.flatMap(({ values }) => values.get(path) ?? []);
-    const left = valuesOfField(path).filter((one) =>
+    const left = valuesInChain(path).filter((one) =>
       named.every((other) => objects.same(mainRecord, path, one, other) === false),
     );
     return left.length === 1 ? new Map([[path, left]]) : new Map();
   };
+  /** The values that a record of the process can have there: those its start gives it, or else those the field allows. */
+  const valuesInChain = (path: string): string[] => {
+    const given = writesOf(path).flatMap(({ value }) => (value.is === 'literal' ? [value.text] : [null]));
+    const isNew = process.starts.every(({ piece }) => piece.acts.some((one) => createsMain(one)));
+    return given.length === 0 || !isNew || given.includes(null)
+      ? valuesOfField(path)
+      : [...new Set(given.flatMap((one) => one ?? []))];
+  };
+  const createsMain = ({ effect }: Act): boolean => effect?.object === mainRecord && effect.events.includes('create');
   const valuesOfField = (path: string): string[] => {
     if (canonical(path) === canonical(RECORD_TYPE)) return objects.typesOf(mainRecord).map(({ name }) => name);
     const field = fieldOf(mainRecord, path);

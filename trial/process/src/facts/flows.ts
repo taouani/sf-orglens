@@ -262,6 +262,14 @@ const ADDS_RECORD: ReadonlySet<string> = new Set(['Add', 'AddAtStart', 'AddItem'
 
 const wordsOfWritten = (value: Written): string => (value.is === 'empty' ? 'nothing' : value.text);
 
+/** The choices of one field of a screen are one value for a condition, which asks for what the user chose there. */
+function whatWasChosen(values: readonly Value[]): readonly Value[] {
+  const [first] = values;
+  const name = first?.asked;
+  if (name === undefined || values.length === 1 || values.some(({ asked }) => asked !== name)) return values;
+  return [{ ...notKnown(name), asked: name }];
+}
+
 /** Goes through one flow. */
 class Walk {
   readonly #file: FlowFile;
@@ -486,7 +494,7 @@ class Walk {
       const meant = wanted === 'true' || wanted === 'false' ? this.#conditionNamed(left, held) : null;
       if (meant !== null) return (wanted === 'true') === (operator === 'EqualTo') ? meant : not(meant);
     }
-    const lefts = sideOf === undefined ? this.valuesOf(left, held) : [sideOf(left)];
+    const lefts = sideOf === undefined ? whatWasChosen(this.valuesOf(left, held)) : [sideOf(left)];
     const [one] = lefts;
     if (one === undefined || other === undefined || lefts.length > 1 || rights.length > 1) return open(written);
     const condition = flowTest(one, operator, other, written);
