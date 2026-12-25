@@ -419,3 +419,79 @@ describe('a project with Apex in the forms that projects use', () => {
     expect(off.withoutRecord?.map(nameOf)).toEqual(['waiver_intake']);
   });
 });
+
+describe('two handlers with one base class', () => {
+  const handler = (name: string, object: string, field: string, value: string): Record<string, string> =>
+    cls(
+      name,
+      `public class ${name} extends WaiverBase {
+    protected override void after(List<SObject> records) {
+        List<${object}> found = [SELECT Id FROM ${object} WHERE Id IN :records];
+        for (${object} one : found) {
+            one.${field} = '${value}';
+        }
+        update found;
+    }
+}
+`,
+    );
+  const path = (object: string, field: string): string =>
+    xml('PathAssistant', {
+      active: true,
+      entityName: object,
+      fieldName: field,
+      masterLabel: `${object} path`,
+      recordTypeName: '__MASTER__',
+    });
+
+  it('follows the call of the base class into the handler that the trigger made, and into no other', async () => {
+    const made = await madeProject(
+      {
+        ...WAIVER,
+        ...objectFiles('Dispute__c', { Dispute_Status__c: picklist(['Lodged', 'Settled', 'Dismissed']) }),
+        'pathAssistants/Waiver_Path.pathAssistant-meta.xml': path('Waiver__c', 'Waiver_Stage__c'),
+        'pathAssistants/Dispute_Path.pathAssistant-meta.xml': path('Dispute__c', 'Dispute_Status__c'),
+        ...trigger(
+          'WaiverTrigger',
+          'trigger WaiverTrigger on Waiver__c (after insert) {\n    new WaiverHandler().run();\n}\n',
+        ),
+        ...trigger(
+          'DisputeTrigger',
+          'trigger DisputeTrigger on Dispute__c (after insert) {\n    new DisputeHandler().run();\n}\n',
+        ),
+        ...cls(
+          'WaiverBase',
+          `public virtual class WaiverBase {
+    public void run() {
+        this.after(Trigger.new);
+    }
+    protected virtual void after(List<SObject> records) {}
+}
+`,
+        ),
+        ...handler('WaiverHandler', 'Waiver__c', 'Waiver_Stage__c', 'Under_Assessment'),
+        ...handler('DisputeHandler', 'Dispute__c', 'Dispute_Status__c', 'Settled'),
+      },
+      [],
+      { apex: true },
+    );
+    try {
+      const report = reportOf(made);
+      // The stored calls lead from the base class to the method of both handlers. Each trigger made one of them.
+      expect(report.processes.map((one) => [one.key, stepsOf(one), valuesOf(one)])).toEqual([
+        [
+          'CustomField:dispute__c.dispute_status__c',
+          ['update disputehandler#method:after(list<sobject>) probable'],
+          ['Settled'],
+        ],
+        [
+          'CustomField:waiver__c.waiver_stage__c',
+          ['update waiverhandler#method:after(list<sobject>) probable'],
+          ['Under_Assessment'],
+        ],
+      ]);
+    } finally {
+      made.close();
+    }
+  }, 120_000);
+});

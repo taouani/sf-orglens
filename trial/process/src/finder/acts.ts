@@ -294,6 +294,7 @@ export class Pieces {
   readonly #reaches = new Map<ComponentKey, ApexReach>();
   #shared: ReadonlyMap<ComponentKey, number> | null = null;
   readonly #together = new Map<string, Piece>();
+  readonly #ways = new Map<ComponentKey, ReadonlySet<ComponentKey>>();
 
   constructor(facts: ProjectFacts) {
     this.#facts = facts;
@@ -410,6 +411,68 @@ export class Pieces {
   }
 
   /**
+   * The members that a walk from a trigger or a method comes to, where a call that can run the method of any class that
+   * overrides it is followed only into the classes the walk made an instance of. A handler calls `run` of its base class,
+   * which calls `this.after`: the stored calls lead from there to the method of every handler of the project, and only
+   * the one of the handler that was made runs. Where the code makes no instance that is seen, none is followed.
+   */
+  #onTheWay(start: ComponentKey): ReadonlySet<ComponentKey> {
+    const { members, classes, supertypes } = this.#facts.apex;
+    const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
+    const above = (key: ComponentKey, seen = new Set<ComponentKey>()): Set<ComponentKey> => {
+      for (const one of supertypes.get(key) ?? []) {
+        if (seen.has(one)) continue;
+        seen.add(one);
+        above(one, seen);
+      }
+      return seen;
+    };
+    const nameOfMethod = (key: ComponentKey): string => key.slice(key.indexOf('#') + 1).split('(')[0] ?? '';
+    const made = new Set<ComponentKey>();
+    for (;;) {
+      const before = made.size;
+      const found = new Set([start]);
+      const open = [start];
+      for (let at = open.pop(); at !== undefined; at = open.pop()) {
+        const said = members.get(at);
+        const go = (to: ComponentKey): void => {
+          if (found.has(to)) return;
+          found.add(to);
+          open.push(to);
+        };
+        for (const call of said?.calls ?? []) {
+          const of = whole(call.to);
+          if (call.via === 'new') {
+            const instance = call.to.replace(/[#/]ctor:[^/]*$/, '') as ComponentKey;
+            made.add(instance);
+            for (const one of classes.get(instance)?.initialisers ?? []) go(one);
+          }
+          // Another call at the same place to the method of that name of a class above it: this one overrides it.
+          const higher = above(of);
+          const overrides =
+            call.to.includes('#') &&
+            (said?.calls ?? []).some(
+              (other) =>
+                other !== call &&
+                other.place.line === call.place.line &&
+                higher.has(whole(other.to)) &&
+                nameOfMethod(other.to) === nameOfMethod(call.to),
+            );
+          if (!overrides || made.has(of)) go(call.to);
+        }
+        for (const { to } of said?.handsOn ?? []) {
+          if (to === null) continue;
+          made.add(to);
+          for (const { method, as } of classes.get(to)?.open ?? [])
+            if (as === 'queueable' || as === 'batch' || as === 'schedulable') go(method);
+        }
+      }
+      // An instance that is made later in the walk than the call can be the one the call runs.
+      if (made.size === before) return found;
+    }
+  }
+
+  /**
    * What Apex does from a trigger or a method, as acts: one for each save of records, each submit and each flow it
    * starts, of everything the stored calls reach. No condition of the code is read, so every act is `probable` at most,
    * and they stand in the order in which the walk found them, which says nothing of the order in which they run.
@@ -423,6 +486,15 @@ export class Pieces {
     if (reach === undefined) this.#reaches.set(member, (reach = reachFrom(this.#facts.apex, member)));
     const whole = (key: ComponentKey): ComponentKey => (key.split('#')[0] ?? key) as ComponentKey;
     const sharedBy = (key: ComponentKey): number => this.#sharing().get(key) ?? 1;
+    let way = this.#ways.get(member);
+    if (way === undefined) this.#ways.set(member, (way = this.#onTheWay(member)));
+    reach = {
+      ...reach,
+      members: reach.members.filter((one) => way.has(one.member)),
+      effects: reach.effects.filter(({ from }) => way.has(from)),
+      submits: reach.submits.filter(({ place }) => way.has(place.component)),
+      flows: reach.flows.filter(({ place }) => way.has(place.component)),
+    };
     const tier = weakest(base.tier, 'probable');
     const common = { ...NOTHING, piece: base.piece, label: null, when: base.when, position: base.position };
     const acts: Act[] = [];
