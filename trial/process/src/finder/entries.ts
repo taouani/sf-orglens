@@ -269,6 +269,35 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return strongest(writtenBy(piece.acts).filter(ofObject)) ?? strongest(tested.filter(ofObject));
   };
 
+  /**
+   * The record that a user answers in a screen flow: two ways of a choice give one state field of a stored record
+   * different values, such as "Approve" and "Reject". What only one of the ways creates, such as the order after an
+   * approval, does not decide there. `null` where the flow is no such answer.
+   */
+  const answeredIn = (piece: Piece, main: ComponentKey): ComponentKey | null => {
+    const offered = choicesIn(piece);
+    for (const decision of piece.acts) {
+      if (decision.kind !== 'decision') continue;
+      if (!decision.rules.some(({ condition }) => choicesAskedFor(condition, offered).length > 0)) continue;
+      const ways = ownActsOfWays(piece, decision);
+      const others = piece.acts.filter((act) => !ways.some((acts) => acts.includes(act)));
+      if (objectsOf(others).has(main) || ways.filter((acts) => objectsOf(acts).has(main)).length !== 1) continue;
+      /** The values of each state field, with the way that gives each. */
+      const given = new Map<ComponentKey, Map<string, number>>();
+      for (const [way, { effect }] of ways.flatMap((acts, index) => acts.map((act) => [index, act] as const))) {
+        if (effect === null || effect.events.includes('create')) continue;
+        for (const { field, values } of effect.fields.filter((one) => stateFields.has(one.field))) {
+          const known = given.get(field) ?? new Map<string, number>();
+          for (const one of values) if (one.is === 'literal') known.set(foldName(one.text), way);
+          given.set(field, known);
+        }
+      }
+      const answer = strongest([...given].flatMap(([field, by]) => (new Set(by.values()).size > 1 ? [field] : [])));
+      if (answer !== null) return objects.field(answer).object;
+    }
+    return null;
+  };
+
   const { starts: opened, notStarted } = flowsOfPeople(facts, pieces);
   const screens = opened.flatMap((whole) => {
     const found = new Map<ComponentKey, { piece: Piece; chain: Chain; main: ComponentKey }>();
@@ -282,7 +311,8 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       isDetailOf(one, other) || isDetailOf(other, one);
     for (const one of byChoice(whole, about, isPart)) {
       const chain = walker.from([one]);
-      const main = mainOfChain(chain, one);
+      const written = mainOfChain(chain, one);
+      const main = written === null ? null : (answeredIn(one, written) ?? written);
       const known = main === null ? undefined : found.get(main);
       // Two choices about one record are two ways of one process.
       const ids = new Set([...(known?.piece.acts ?? []), ...one.acts].map(({ id }) => id));
@@ -753,25 +783,37 @@ function firstOf(
 /** What answers a question, and is no kind of work that a user picks from a menu. */
 const YES_OR_NO: ReadonlySet<string> = new Set(['false', 'no', 'true', 'yes']);
 
-/**
- * Whether a condition asks which one of some choices a user took: a field of a screen that offers choices (`offered`, by
- * the names of the fields) is held against a value that is written out. What a user types or ticks is no such choice.
- */
-function asksForChoice(condition: Condition, offered: ReadonlySet<string>): boolean {
-  if (condition.is === 'all' || condition.is === 'any') return condition.of.some((one) => asksForChoice(one, offered));
-  if (condition.is === 'not' || condition.is === 'came') return asksForChoice(condition.of, offered);
-  if (condition.is !== 'test') return false;
-  const { left, right } = condition;
-  return [
-    [left, right],
-    [right, left],
-  ].some(
-    ([one, value]) =>
-      one?.asked !== undefined &&
-      offered.has(foldName(one.asked)) &&
-      value?.is === 'literal' &&
-      !YES_OR_NO.has(foldName(value.text)),
+/** The fields of the screens of a piece that offer a user some choices, by their folded names. */
+const choicesIn = ({ acts }: Piece): ReadonlySet<string> =>
+  new Set(
+    acts.flatMap(({ step }) =>
+      (step?.asks ?? []).flatMap(({ name, choices }) => (choices.length === 0 ? [] : [foldName(name)])),
+    ),
   );
+
+/**
+ * The choices of a user that a condition asks for: a field of a screen that offers some (`offered`) is held against a
+ * value that is written out. What a user types or ticks is no such choice.
+ */
+function choicesAskedFor(condition: Condition, offered: ReadonlySet<string>): string[] {
+  if (condition.is === 'all' || condition.is === 'any')
+    return condition.of.flatMap((one) => choicesAskedFor(one, offered));
+  if (condition.is === 'not' || condition.is === 'came') return choicesAskedFor(condition.of, offered);
+  if (condition.is !== 'test') return [];
+  const { left, right } = condition;
+  const held = (one: Value, value: Value): string[] =>
+    one.asked !== undefined && offered.has(foldName(one.asked)) && value.is === 'literal' ? [foldName(value.text)] : [];
+  return [...held(left, right), ...held(right, left)];
+}
+
+/** What a piece does on each way of a decision and on no other one. */
+function ownActsOfWays(piece: Piece, decision: Act): readonly (readonly Act[])[] {
+  const leads = new Set([
+    ...decision.rules.map(({ to }) => to),
+    ...(decision.step?.ways ?? []).flatMap(({ way, to }) => (way === 'otherwise' ? [to] : [])),
+  ]);
+  const ways = [...leads].map((to) => new Set(actsOnWay(piece, decision, to)));
+  return ways.map((acts, at) => [...acts].filter((act) => !ways.some((one, other) => other !== at && one.has(act))));
 }
 
 /** The objects that some acts write or submit a record of, without what only goes with another record. */
@@ -796,23 +838,12 @@ function byChoice(
   about: (acts: readonly Act[]) => ComponentKey | null,
   isPart: (one: ComponentKey, other: ComponentKey) => boolean,
 ): Piece[] {
-  const offered = new Set(
-    piece.acts.flatMap(({ step }) =>
-      (step?.asks ?? []).flatMap(({ name, choices }) => (choices.length === 0 ? [] : [foldName(name)])),
-    ),
-  );
+  const offered = choicesIn(piece);
   for (const [index, decision] of piece.acts.entries()) {
     if (decision.kind !== 'decision') continue;
-    if (!decision.rules.some(({ condition }) => asksForChoice(condition, offered))) continue;
-    const leads = new Set([
-      ...decision.rules.map(({ to }) => to),
-      ...(decision.step?.ways ?? []).flatMap(({ way, to }) => (way === 'otherwise' ? [to] : [])),
-    ]);
-    const all = [...leads].map((to) => new Set(actsOnWay(piece, decision, to)));
-    const ways = all.map((acts, at) => {
-      const own = [...acts].filter((act) => !all.some((one, other) => other !== at && one.has(act)));
-      return { own, main: about(own), writes: objectsOf(own) };
-    });
+    const asked = decision.rules.flatMap(({ condition }) => choicesAskedFor(condition, offered));
+    if (!asked.some((one) => !YES_OR_NO.has(one))) continue;
+    const ways = ownActsOfWays(piece, decision).map((own) => ({ own, main: about(own), writes: objectsOf(own) }));
     const objects = new Set(ways.flatMap(({ main }) => main ?? []));
     const chosen = new Set(ways.flatMap(({ own }) => own));
     // What the flow does before it comes to the choice stands beside it, also where a choice leads back there.
