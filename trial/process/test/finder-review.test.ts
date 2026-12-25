@@ -505,3 +505,40 @@ describe('variants from decisions', () => {
     ]);
   });
 });
+
+describe('a field that is set while a record is created', () => {
+  it('is an update, by a workflow rule on create and by a flow before the record is saved', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      'workflows/Waiver__c.workflow-meta.xml': xml('Workflow', {
+        fieldUpdates: fieldUpdate('Look_At_It', 'Waiver_Stage__c', 'Under_Assessment'),
+        rules: {
+          fullName: 'Waiver_Is_New',
+          active: true,
+          actions: { name: 'Look_At_It', type: 'FieldUpdate' },
+          criteriaItems: { field: 'Waiver__c.Waiver_Kind__c', operation: 'equals', value: 'Hardship' },
+          triggerType: 'onCreateOnly',
+        },
+      }),
+      [flow('Waiver_Before_Save')]: flowOn(
+        'Waiver__c',
+        { triggerType: 'RecordBeforeSave', recordTriggerType: 'Create', connector: to('Lodge_It') },
+        {
+          assignments: step('Lodge_It', null, {
+            assignmentItems: {
+              assignToReference: '$Record.Waiver_Stage__c',
+              operator: 'Assign',
+              value: { stringValue: 'Lodged' },
+            },
+          }),
+        },
+      ),
+    });
+    const kinds = report.processes.flatMap(({ steps }) => steps.map(({ kind, key }) => [kind, key]));
+    expect(kinds).toEqual([
+      ['update', 'Flow:waiver_before_save#element:lodge_it'],
+      ['update', 'WorkflowFieldUpdate:waiver__c.look_at_it'],
+    ]);
+  });
+});

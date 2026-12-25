@@ -147,8 +147,16 @@ const MOST_CALLS = 500;
 export const does = ({ kind }: Act): boolean =>
   kind !== 'screen' && kind !== 'call' && kind !== 'decision' && kind !== 'lookup';
 
+/**
+ * A field that is set in a record while it is created, by a field update or by a flow before the record is saved, is an
+ * update of that record: the record is created by whatever set the automation off. Only what deletes is a delete.
+ */
 const kindOfEffect = ({ events, save }: Effect): ActKind =>
-  events.includes('create') && save === 'own' ? 'create' : events.includes('update') ? 'update' : 'delete';
+  events.includes('create') && save === 'own'
+    ? 'create'
+    : events.length > 0 && events.every((event) => event === 'delete')
+      ? 'delete'
+      : 'update';
 
 const NOTHING: Omit<Act, 'id' | 'piece' | 'component' | 'key' | 'kind' | 'label' | 'place' | 'when'> = {
   later: false,
