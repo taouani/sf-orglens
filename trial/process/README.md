@@ -279,10 +279,12 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **The walk.** `startsOf(apex)` of `apex-graph.ts` gives every active trigger, every method that a flow or a component
   calls, and every method a class offers: per verb of a REST resource, `webservice`, the handler of inbound mail,
   `@InvocableMethod`, `@AuraEnabled`, `@RemoteAction`, and what Salesforce runs of a schedulable, a batch and a
-  queueable. `reachFrom(apex, start)` walks the stored calls from one, each member once, so it ends where methods call
-  each other. Making an instance also runs the start values of the variables of its class. Where the code hands an
-  instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or `System.scheduleBatch`, the walk goes
-  on to the methods Salesforce runs of its class, marked `later`. Every member is `probable` at most.
+  queueable. Each has the `place` at which it is declared, the line with its name, below its annotations. `declared` has
+  that of every class, method, constructor and trigger. `reachFrom(apex, start)` walks the stored calls from one, each
+  member once, so it ends where methods call each other. Making an instance also runs the start values of the variables
+  of its class. Where the code hands an instance to `System.enqueueJob`, `Database.executeBatch`, `System.schedule` or
+  `System.scheduleBatch`, the walk goes on to the methods Salesforce runs of its class, marked `later`. Every member is
+  `probable` at most.
 - **Which fields a save holds.** An effect of a walk takes the fields that the members on the way set on its object. A
   member that sets fields of a record it made or read itself stores that record and nothing others set. A save that only
   creates takes no field of a record with an id, and one that does not create none of a new record. A trigger that runs
@@ -333,14 +335,14 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
   Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
   page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
-- **A remote action.** Where a page names one as an expression, `$RemoteAction.Class.method`, with a namespace or
-  without, the page runs each method of that class and name that has `@RemoteAction`, with the `via` `remoting`.
-- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page that
-  names its method in another way, or names one the snapshot does not show, once per page, a form of Salesforce in the markup of a component (`lightning-record-form`,
-  `lightning-record-edit-form` and their Aura forms, with the object where `object-api-name` is written out), and in a
-  script `createRecord`, `updateRecord` or `deleteRecord` of `lightning/uiRecordApi`, `saveRecord` of Lightning Data
-  Service, and the events `e.force:createRecord` and `e.force:editRecord`. Each is in `direct` with `how`. The scripts
-  are searched as text, so a comment that holds such a word counts too.
+- **Written with no Apex that is read, and counted** as `page-script-not-read`: JavaScript remoting of a page, once per
+  page, also where the page writes the method out as `$RemoteAction.Class.method`, since the plan leaves unread what a
+  script calls. A method with `@RemoteAction` stays what its class offers. And a form of Salesforce in the markup of a
+  component (`lightning-record-form`, `lightning-record-edit-form` and their Aura forms, with the object where
+  `object-api-name` is written out), and in a script `createRecord`, `updateRecord` or `deleteRecord` of
+  `lightning/uiRecordApi`, `saveRecord` of Lightning Data Service, and the events `e.force:createRecord` and
+  `e.force:editRecord`. Each is in `direct` with `how`. The scripts are searched as text without their comments, and a
+  page without what a comment of its markup holds.
 - **Counted as `element-not-read`:** an action of a page in another form than `{!name}`, such as a formula, and one
   that names no method the snapshot shows. Such an action is `managed-package` where a class behind the page shows no
   code or is not in the snapshot, and so is a component whose files are `(hidden)`.
@@ -349,8 +351,7 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   `reach.published` names each event with its triggers.
 - **Decided where the plan leaves room:** a Visualforce component is read as a page and belongs to the page that holds
   it. An import of a module of the project counts as holding it. The action of a page that runs when it opens is a
-  method like any other. A remote action is read where an expression of the page names it, though the plan leaves
-  what a script calls unread: the name stands in the page as written.
+  method like any other.
 - **Not done:** `apex:actionFunction` and the like are read by their attribute `action` only, an expression such as
   `{!IF(...)}` is not read, a getter or a setter that writes is not a method of the page, and a flow or a Lightning
   page that shows a component is in `openedBy` and gives the component no other start. The test of time holds 2,000

@@ -9,6 +9,7 @@
  */
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import type { ConfidenceTier, Reference } from '../../../../packages/engine/src/core/references.ts';
+import { readStrings } from '../../../../packages/engine/src/extraction/javascript.ts';
 import { readMarkup, type MarkupElement } from '../../../../packages/engine/src/extraction/markup.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 import type { Files } from './files.ts';
@@ -50,6 +51,8 @@ export interface ScreenFacts {
   /** `page`: a Visualforce page or component. `component`: a Lightning web component or an Aura component. */
   readonly kind: 'page' | 'component';
   readonly name: string;
+  /** The top of its markup, or of the file of settings of a Lightning component. */
+  readonly place: Place;
   /** The label its file gives it: `label` of a page, `masterLabel` of a Lightning web component. */
   readonly label: string | null;
   /** The pages and components it holds, includes, extends or imports, itself. */
@@ -77,13 +80,13 @@ const isScreen = (key: ComponentKey): boolean => SCREEN.test(key);
 const isPage = (key: ComponentKey): boolean => /^Apex(Page|Component):/.test(key);
 const typeOf = (key: ComponentKey): string => key.slice(0, key.indexOf(':'));
 
-/** How one page or component names another without holding it: a link, a selector of a style, a comment. */
 /** The element of the file of settings that holds the label, by type. An Aura component has none. */
 const LABEL_OF: Readonly<Record<string, string>> = {
   ApexPage: 'label',
   ApexComponent: 'label',
   LightningComponentBundle: 'masterLabel',
 };
+/** How one page or component names another without holding it: a link, a selector of a style, a comment. */
 const NO_HOLD: ReadonlySet<string> = new Set(['merge-field', 'selector', 'style', 'comment']);
 /** The actions every standard controller has that change a record. */
 const STANDARD_WRITES: ReadonlySet<string> = new Set(['save', 'quicksave', 'delete']);
@@ -101,9 +104,33 @@ const UI_API = /import\s*\{([^}]*)\}\s*from\s*['"]lightning\/uiRecordApi['"]/g;
 const UI_API_WRITES = /\b(createRecord|updateRecord|deleteRecord)\b/;
 /** Lightning Data Service of an Aura component, and the events that open the form of Salesforce. */
 const AURA_WRITES = /\.(saveRecord|deleteRecord)\s*\(|\be\.force:(createRecord|editRecord)\b/;
-/** A remote action as an expression of a page names it: `$RemoteAction.Class.method`, with a namespace or without. */
-const REMOTE_ACTION = /\$RemoteAction\s*\.\s*((?:\w+\s*\.\s*)+)(\w+)/gi;
-const REMOTING = /\.remoting\s*\.\s*Manager\s*\.\s*invokeAction/i;
+/** A call of a remote action in a script, and the name of one as an expression: `$RemoteAction.Class.method`. */
+const REMOTING = /\.remoting\s*\.\s*Manager\s*\.\s*invokeAction|\$RemoteAction\b/i;
+/** A comment of the markup, or a script with what it holds. Whichever starts first holds the other. */
+const COMMENT_OR_SCRIPT = /<!--[\s\S]*?-->|(<script\b[^>]*>)([\s\S]*?)<\/script\s*>/gi;
+
+const blank = (text: string): string => text.replace(/[^\n]/g, ' ');
+
+/** The text of a script with spaces in the place of its comments, so that every place in it stays. */
+function scriptWithoutComments(text: string): string {
+  let [read, from] = ['', 0];
+  for (const { start, end } of readStrings(text).comments) {
+    read += text.slice(from, start) + blank(text.slice(start, end));
+    from = end;
+  }
+  return read + text.slice(from);
+}
+
+/** The same of a page, without the comments of its markup and those of its scripts. */
+function pageWithoutComments(text: string): string {
+  let [read, from] = ['', 0];
+  for (const { 0: all, 1: tag, 2: script = '', index } of text.matchAll(COMMENT_OR_SCRIPT)) {
+    const start = index + (tag?.length ?? 0);
+    read += text.slice(from, start) + (tag === undefined ? blank(all) : scriptWithoutComments(script));
+    from = start + (tag === undefined ? all : script).length;
+  }
+  return read + text.slice(from);
+}
 
 interface Own {
   methods: ScreenMethod[];
@@ -141,14 +168,12 @@ function indexOf(text: string, line: number, column: number): number {
 
 /**
  * Reads every page and component of the snapshot. `supertypes` are the classes that a class extends, as `readApex`
- * found them: an action of a page can be a method of a class that its controller extends. `remoteActions` are the
- * methods with `@RemoteAction`, which a script of a page calls.
+ * found them: an action of a page can be a method of a class that its controller extends.
  */
 export function readScreens(
   { components, references, files: tree }: StoredSnapshot,
   files: Files,
   supertypes: ReadonlyMap<ComponentKey, readonly ComponentKey[]>,
-  remoteActions: readonly ComponentKey[],
 ): Map<ComponentKey, ScreenFacts> {
   const own = new Map<ComponentKey, Own>();
   for (const { key } of components.values()) {
@@ -281,23 +306,11 @@ export function readScreens(
         }
       }
     }
-    // A script calls a remote action by a name that the page writes as an expression, which is read. Any other call
-    // of a script is not: it is told once for the page, and counted.
-    let notRead = -1;
-    for (const found of text.matchAll(REMOTE_ACTION)) {
-      const names = (found[1] ?? '').split('.').flatMap((one) => (one.trim() === '' ? [] : [foldName(one.trim())]));
-      const wanted = `method:${foldName(found[2] ?? '')}(`;
-      const of = [`ApexClass:${names.join('__')}#`, `ApexClass:${names.at(-1) ?? ''}#`];
-      const methods = remoteActions.filter((one) => of.some((start) => one.startsWith(start)) && one.includes(wanted));
-      const place = placeAt(found.index);
-      for (const method of methods)
-        said.methods.push({ method, from: key, via: 'remoting', tier: 'probable', place, onLoad: false });
-      if (methods.length === 0 && notRead === -1) notRead = found.index;
-    }
-    const called = REMOTING.exec(text);
-    if (notRead === -1 && called !== null && !text.includes('$RemoteAction')) notRead = called.index;
-    if (notRead !== -1) {
-      const place = placeAt(notRead);
+    // Which method a script calls is not read, also where the page writes its name as an expression. That it calls one
+    // is told once for the page, and counted.
+    const called = REMOTING.exec(pageWithoutComments(text));
+    if (called !== null) {
+      const place = placeAt(called.index);
       said.direct.push({ how: 'remoting', object: null, from: key, place });
       files.count('page-script-not-read', 'JavaScript remoting', key, path, place.line);
     }
@@ -316,10 +329,11 @@ export function readScreens(
       const text = files.text(path);
       if (text.trim() === '(hidden)') hidden = true;
       else if (ending === 'js') {
-        for (const found of text.matchAll(UI_API)) {
+        const script = scriptWithoutComments(text);
+        for (const found of script.matchAll(UI_API)) {
           if (UI_API_WRITES.test(found[1] ?? '')) write('ui-api', null, path, lineAt(text, found.index));
         }
-        const aura = key.startsWith('Aura') ? AURA_WRITES.exec(text) : null;
+        const aura = key.startsWith('Aura') ? AURA_WRITES.exec(script) : null;
         if (aura !== null)
           write(aura[2] === undefined ? 'ui-api' : 'record-form', null, path, lineAt(text, aura.index));
       } else {
@@ -371,6 +385,7 @@ export function readScreens(
       const all = below(key).flatMap((one) => own.get(one) ?? []);
       const methods = all.flatMap((one) => one.methods);
       // A class gives access to its methods, so the class of a method is its key before the first part.
+      const path = components.get(key)?.path ?? '';
       const opens = isPage(key)
         ? [key]
         : [...new Set(methods.map(({ method }) => method.split('#')[0] as ComponentKey))];
@@ -380,6 +395,7 @@ export function readScreens(
           key,
           kind: isPage(key) ? 'page' : 'component',
           name: components.get(key)?.name ?? '',
+          place: { component: key, path: isPage(key) ? path.replace(/-meta\.xml$/, '') : path, line: 1 },
           label: labelOf(key),
           holds: [...said.holds].sort(),
           heldBy: [...said.heldBy].sort(),

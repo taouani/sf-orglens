@@ -98,6 +98,8 @@ export interface FileCode {
   readonly members: ReadonlyMap<ComponentKey, MemberCode>;
   readonly classes: ReadonlyMap<ComponentKey, ClassCode>;
   readonly variables: ReadonlyMap<ComponentKey, VariableCode>;
+  /** The line with the name of each class, method, constructor and trigger, where it is declared. */
+  readonly lines: ReadonlyMap<ComponentKey, number>;
   /** The object and the events of a trigger, as its first line writes them. */
   readonly trigger: { readonly object: string; readonly events: readonly string[] } | null;
   /** Whether the parser read the file as a whole. */
@@ -448,6 +450,7 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
   const members = new Map<ComponentKey, MemberCode>();
   const classes = new Map<ComponentKey, ClassCode>();
   const variables = new Map<ComponentKey, VariableCode>();
+  const lines = new Map<ComponentKey, number>();
   /** The variables of each class in the file, by its place in it. */
   const known = new Map<string, Map<string, TypeRef>>();
   for (const { subs, syntax } of readApexUnit(unit, name).parts) {
@@ -490,6 +493,7 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
     };
     switch (syntax.kind) {
       case 'type':
+        lines.set(key, syntax.decl.name.at.line);
         known.set(path, variablesOf(syntax.decl.members));
         classes.set(key, {
           kind: syntax.decl.kind,
@@ -500,10 +504,12 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
         });
         break;
       case 'trigger':
+        lines.set(key, syntax.trigger.name.at.line);
         known.set(path, variablesOf(syntax.trigger.members));
         add('trigger', [...syntax.trigger.body]);
         break;
       case 'method':
+        lines.set(key, syntax.member.name.at.line);
         add(
           syntax.member.ctor ? 'ctor' : 'method',
           syntax.member.body === undefined ? [] : [syntax.member.body],
@@ -526,5 +532,5 @@ export function readCode(reader: ApexReader, text: string, type: 'ApexClass' | '
     }
   }
   const trigger = unit.trigger === undefined ? null : { object: unit.trigger.object.text, events: unit.trigger.events };
-  return { members, classes, variables, trigger, whole: unit.problems.length === 0 };
+  return { members, classes, variables, lines, trigger, whole: unit.problems.length === 0 };
 }

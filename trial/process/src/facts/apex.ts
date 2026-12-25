@@ -142,6 +142,8 @@ export interface ApexFacts {
   readonly callers: readonly Call[];
   /** Every class and inner class whose code was read, test classes too. */
   readonly classes: ReadonlyMap<ComponentKey, ApexClassFacts>;
+  /** Where each class, inner class, method, constructor and trigger is declared: the line that holds its name. */
+  readonly declared: ReadonlyMap<ComponentKey, Place>;
   /** Every Visualforce page and component, Lightning web component and Aura component, with the methods it runs. */
   readonly screens: ReadonlyMap<ComponentKey, ScreenFacts>;
 }
@@ -187,6 +189,7 @@ function readAllCode({ components }: StoredSnapshot, files: Files): FileCode {
   const members = new Map<ComponentKey, MemberCode>();
   const classes = new Map<ComponentKey, ClassCode>();
   const variables = new Map<ComponentKey, VariableCode>();
+  const lines = new Map<ComponentKey, number>();
   for (const { key, name, path } of components.values()) {
     const [, type] = /^(ApexClass|ApexTrigger):[^#]*$/.exec(key) ?? [];
     if (path === null || (type !== 'ApexClass' && type !== 'ApexTrigger')) continue;
@@ -198,6 +201,7 @@ function readAllCode({ components }: StoredSnapshot, files: Files): FileCode {
       for (const [at, one] of code.members) members.set(at, one);
       for (const [at, one] of code.classes) classes.set(at, one);
       for (const [at, one] of code.variables) variables.set(at, one);
+      for (const [at, one] of code.lines) lines.set(at, one);
       if (code.trigger !== null) triggersInCode.set(key, code.trigger);
       if (!code.whole) files.count('element-not-read', 'code that does not parse', key, codeOf(path));
     } catch {
@@ -205,7 +209,7 @@ function readAllCode({ components }: StoredSnapshot, files: Files): FileCode {
       continue;
     }
   }
-  return { members, classes, variables, trigger: null, whole: true };
+  return { members, classes, variables, lines, trigger: null, whole: true };
 }
 /** What the first line of each trigger says, by the key of the trigger. Filled anew by each reading. */
 const triggersInCode = new Map<ComponentKey, NonNullable<FileCode['trigger']>>();
@@ -451,11 +455,14 @@ export function readApex(snapshot: StoredSnapshot, files: Files): ApexFacts {
     ),
   );
   countHidden(snapshot, files);
-  const remoteActions = [...classes.values()].flatMap(({ test, open: offered }) =>
-    test ? [] : offered.flatMap(({ method, as }) => (as === 'remote-action' ? [method] : [])),
+  const screens = readScreens(snapshot, files, supertypes);
+  const declared = new Map(
+    [...code.lines].map(([key, line]): [ComponentKey, Place] => {
+      const path = codeOf(components.get(key.split('#')[0] as ComponentKey)?.path ?? '');
+      return [key, { component: key, path, line }];
+    }),
   );
-  const screens = readScreens(snapshot, files, supertypes, remoteActions);
-  return { triggers, members, supertypes, callers, classes, screens };
+  return { triggers, members, supertypes, callers, classes, declared, screens };
 }
 
 const placeIn = ({ line, column }: { readonly line?: number; readonly column?: number }): string =>

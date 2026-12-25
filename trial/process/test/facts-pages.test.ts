@@ -155,6 +155,7 @@ const FILES: Record<string, string> = {
         <apex:commandButton action="{!gone}" value="Gone"/>
     </apex:form>
     <script>
+        // The page knows it by an expression.
         Visualforce.remoting.Manager.invokeAction('{!$RemoteAction.DisputePage.tell}', function () {});
     </script>
 </apex:page>
@@ -165,7 +166,7 @@ const FILES: Record<string, string> = {
     `<apex:page controller="LodgeADisputeController">
     <apex:form><apex:commandButton action="{!lodge}" value="Lodge it"/></apex:form>
     <script>
-        Visualforce.remoting.Manager.invokeAction('LodgeADisputeController.lodge', function () {});
+        var address = 'https://example.com'; Visualforce.remoting.Manager.invokeAction('LodgeADisputeController.lodge');
     </script>
 </apex:page>
 `,
@@ -178,7 +179,13 @@ const FILES: Record<string, string> = {
 </apex:page>
 `,
   ),
+  // It called remote actions once, and only comments say so now.
   'components/Dispute_Strip.component': `<apex:component controller="DisputePageBase">
+    <!-- <script>Visualforce.remoting.Manager.invokeAction('DisputePage.tell');</script> -->
+    <script>
+        /* Visualforce.remoting.Manager.invokeAction('DisputePage.tell'); */
+        // Visualforce.remoting.Manager.invokeAction('{!$RemoteAction.DisputePage.tell}');
+    </script>
     <apex:form><apex:actionFunction name="settleNow" action="{!settle}"/></apex:form>
 </apex:component>
 `,
@@ -255,6 +262,7 @@ export default class WaiverPanel extends LightningElement {
   }),
   ...lwc('waiverRows', {
     js: `import { LightningElement, wire } from 'lwc';
+// import { updateRecord } from 'lightning/uiRecordApi';
 import rows from '@salesforce/apex/WaiverPanelController.rows';
 export default class WaiverRows extends LightningElement {
     @wire(rows) rows;
@@ -297,7 +305,7 @@ export default class WaiverTools extends LightningElement {
 `,
   'aura/waiverCard/waiverCard.cmp-meta.xml': meta('AuraDefinitionBundle', { description: 'The card' }),
   'aura/waiverCard/waiverCardController.js': `({
-    keep: function (component) {
+    keep: function (component) { // Not component.find('record').deleteRecord().
         component.find('record').saveRecord($A.getCallback(function () {}));
     }
 })
@@ -372,14 +380,33 @@ describe('a project made for the test', () => {
     expect(reachFrom(made.facts.apex, key('LightningComponentBundle:waiverrows')).effects).toEqual([]);
   });
 
+  it('gives each start the line at which it is declared, below its annotations', () => {
+    const { declared } = made.facts.apex;
+    const at = (name: string): unknown => {
+      const place = declared.get(key(name));
+      return [place?.path.split('/').at(-1), place?.line];
+    };
+    expect(at('ApexClass:waiverpanelcontroller')).toEqual(['WaiverPanelController.cls', 1]);
+    expect(at('ApexClass:disputepage#method:tell(id)')).toEqual(['DisputePage.cls', 11]);
+    expect(at('ApexClass:disputepage#ctor:(apexpages.standardcontroller)')).toEqual(['DisputePage.cls', 2]);
+    const places = startsOf(made.facts.apex).map(({ member, place }) => [
+      short(member),
+      place?.path.split('/').at(-1),
+      place?.line,
+    ]);
+    expect(places).toContainEqual(['waivernoticetrigger', 'WaiverNoticeTrigger.trigger', 1]);
+    expect(places).toContainEqual(['waiverpanelcontroller#method:grant(id)', 'WaiverPanelController.cls', 7]);
+    expect(places).toContainEqual(['dispute_home', 'Dispute_Home.page', 1]);
+    expect(places).toContainEqual(['waivershell', 'waiverShell.app-meta.xml', 1]);
+    expect(places.filter(([, path]) => path === undefined)).toEqual([]);
+  });
+
   it('resolves each action of a page against its extension, the class that extends and the standard controller', () => {
     const home = made.facts.apex.screens.get(key('ApexPage:dispute_home'));
     expect(home?.methods.map(({ method, from, onLoad }) => [short(from), short(method), onLoad])).toEqual([
       ['dispute_home', 'disputepage#method:arrive()', true],
       ['dispute_home', 'disputepagebase#method:settle()', false],
       ['dispute_home', 'disputepage#method:withdraw()', false],
-      // The script calls a remote action by a name that the page writes as an expression.
-      ['dispute_home', 'disputepage#method:tell(id)', false],
       ['dispute_frame', 'lodgeadisputecontroller#method:lodge()', false],
       ['dispute_strip', 'disputepagebase#method:settle()', false],
     ]);
@@ -388,14 +415,16 @@ describe('a project made for the test', () => {
     expect(home?.direct.map(({ how, object, action }) => [how, object, action])).toEqual([
       ['standard-controller', 'CustomObject:dispute__c', 'save'],
       ['standard-controller', 'CustomObject:dispute__c', 'quicksave'],
-      // The page it includes calls one by a text of its script, which nobody reads.
+      // The scripts of the page and of the one it includes call remote actions, and which ones is not read.
+      ['remoting', null, undefined],
       ['remoting', null, undefined],
     ]);
-    expect(home?.direct.at(-1)?.from).toBe('ApexPage:dispute_frame');
+    expect(home?.direct.slice(-2).map(({ from, place }) => [from, place.line])).toEqual([
+      ['ApexPage:dispute_home', 16],
+      ['ApexPage:dispute_frame', 4],
+    ]);
     expect(effectsOf(reachFrom(made.facts.apex, key('ApexPage:dispute_home')))).toEqual([
       'dispute__c create: Dispute_Status__c=Lodged',
-      // Once by the button, and once by the remote action of the script.
-      'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Settled',
       'dispute__c update: Dispute_Status__c=Withdrawn',
     ]);
@@ -421,7 +450,7 @@ describe('a project made for the test', () => {
       'element-not-read ApexPage.action of another form': 1,
       'element-not-read ApexPage.action of no known method': 1,
       'managed-package ApexPage.action of no known method': 1,
-      'page-script-not-read JavaScript remoting': 1,
+      'page-script-not-read JavaScript remoting': 2,
       'page-script-not-read record form': 1,
       'page-script-not-read script': 2,
       // The user interface API of a Lightning web component, and Lightning Data Service of an Aura component.
