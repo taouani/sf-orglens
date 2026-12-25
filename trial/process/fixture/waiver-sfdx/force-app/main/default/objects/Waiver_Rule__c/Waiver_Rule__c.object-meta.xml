@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Configuration. Which chain of approvers a waiver takes, by its kind and its amount band.</description>
+    <enableActivities>false</enableActivities>
+    <enableHistory>false</enableHistory>
+    <label>Waiver Rule</label>
+    <nameField>
+        <label>Waiver Rule Name</label>
+        <type>Text</type>
+    </nameField>
+    <pluralLabel>Waiver Rules</pluralLabel>
+    <sharingModel>ReadWrite</sharingModel>
+</CustomObject>
