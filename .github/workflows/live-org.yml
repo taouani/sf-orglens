@@ -116,7 +116,7 @@ name: Live org
 #           finders and the scorer of the trial, as this commit holds them,
 #           on that snapshot and then on the app as Git holds it, with Apex
 #           and without it, and prints the numbers of each run and how the
-#           two reports differ (decision record 0247). No code of that branch
+#           two reports differ (decision record 0248). No code of that branch
 #           runs. The test org plays no part.
 #
 # The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
@@ -148,7 +148,7 @@ name: Live org
 # address or of the name of a user (decision record 0246). Of the runs of
 # the finders it prints numbers, words of the lists of the trial, the ids
 # of the processes of the key and the names of components of the app, and
-# counts what is not of the app (decision record 0247). Only a deploy
+# counts what is not of the app (decision record 0248). Only a deploy
 # that Salesforce refused with a problem of a component counts as a failed
 # deploy of the app. The tools
 # do their work in a process without output, which can only send such lines
@@ -440,7 +440,7 @@ jobs:
       # a failure (decision records 0245 and 0246). The tool waits for the org, the deploy and the snapshot as long as
       # that of the codebases, 70 minutes at most. Then it runs the two finders of the trial, whose processes get no
       # variable of a login, for 35 minutes at most: 3 for each of the four runs of a finder, 30 seconds for each count,
-      # and 5 for the snapshot of the app as Git holds it (decision record 0247). Of what the step above fetched it reads
+      # and 5 for the snapshot of the app as Git holds it (decision record 0248). Of what the step above fetched it reads
       # the app, its key and its manifest with the rows. The step needs that folder and the Dev Hub, not the test org.
       - name: Deploy the reference app of the process trial to a scratch org
         if: >-

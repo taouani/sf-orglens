@@ -12,10 +12,13 @@ import {
   CODE_TYPES,
   findAccess,
   GRANTED_TYPES,
+  NOT_TOLD,
+  whoRuns,
   type AccessCode,
   type AccessGrant,
   type AccessMuted,
   type AccessWithoutGrant,
+  type FlowRun,
 } from '../engines/access.ts';
 import {
   coversEverything,
@@ -30,8 +33,15 @@ import { sqlGraph } from '../store/graph.ts';
 import { countInventory } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
 import { readPackages } from '../store/packages.ts';
-import { countAnalysisErrorsOf, countIssues, readAnalysisWarnings, readCoverage } from '../store/snapshots.ts';
+import {
+  countAnalysisErrorsOf,
+  countIssues,
+  readAnalysisWarnings,
+  readCoverage,
+  readIssuesOf,
+} from '../store/snapshots.ts';
 import { analysedSnapshot, flowsWithoutAccess, type ImpactReport, type ImpactReportComponent } from './impact.ts';
+import { filesOfSnapshot } from './show.ts';
 
 export interface AccessQuery {
   /** The snapshot to ask. Default: the latest finished snapshot of the source. */
@@ -54,20 +64,33 @@ export interface AccessReport {
    * the name fits an object and more: the answer is about the object (decision record 0064).
    */
   readonly sameName: readonly ComponentKey[];
+  /**
+   * For a flow: what its file says of who runs it. Where the flow is active, does not restrict who runs it and is not
+   * started by Salesforce, the user permission `RunFlow` lets a user run it without a grant (decision record 0247).
+   * `null` for a component of another type.
+   */
+  readonly flow: FlowRun | null;
   /** The profiles and the permission sets that grant it, profiles first, each with the groups that hold a set. */
   readonly grants: readonly (AccessGrant & OfPackage)[];
   /** The muting permission sets that take something of it away from the permission sets of their groups. */
   readonly muted: readonly (AccessMuted & OfPackage)[];
   /**
-   * For an object or a field: the user permissions and what a grant of the object of a field gives that can give
-   * access without a grant on it, which the answer looked for. Empty lists for a component of another type.
+   * For an object, a field, and a flow that a user can run without a grant: the user permissions and what a grant of
+   * the object of a field gives that can give access without a grant on it, which the answer looked for. Empty lists for
+   * any other.
    */
   readonly withoutGrantLookedFor: { readonly user: readonly string[]; readonly ofObject: readonly string[] };
-  /** The profiles and the permission sets that hold one of them. The answer does not decide what they give. */
+  /**
+   * The profiles and the permission sets that hold one of them. Of an object or a field, the answer does not decide what
+   * they give.
+   */
   readonly withoutGrant: readonly (AccessWithoutGrant & OfPackage)[];
   /** For an object or a field: each read and write of it in Apex, by member and place. Empty for any other. */
   readonly code: readonly AccessCode[];
-  /** True if nothing is known that the answer could miss. */
+  /**
+   * True if nothing is known that the answer could miss: `notCovered` holds nothing, and of a flow that a user can run
+   * the snapshot tells whether it is restricted.
+   */
   readonly complete: boolean;
   /**
    * What the answer does not cover, of the types it reads: the four types that give access, and for an object or a
@@ -95,7 +118,8 @@ export function accessOf(store: Store, source: string, component: string, query:
   if (!(GRANTED_TYPES as readonly string[]).includes(asked.type) || found.key.includes('#')) {
     throw notGranted(asked.key, asked.type);
   }
-  const access = findAccess(graph, found);
+  const flow = asked.type === 'Flow' ? runOfFlow(store, snapshot.id, found.key, found.version?.path ?? null) : null;
+  const access = findAccess(graph, found, flow);
   const packages = readPackages(store, snapshot.id);
   const withPackage = <T extends { readonly key: ComponentKey }>(one: T): T & OfPackage => ({
     ...one,
@@ -151,15 +175,25 @@ export function accessOf(store: Store, source: string, component: string, query:
     },
     component: { ...asked, package: packages.of(asked.key) },
     sameName,
+    flow,
     grants: access.grants.map(withPackage),
     muted: access.muted.map(withPackage),
     withoutGrantLookedFor: access.withoutGrantLookedFor,
     withoutGrant: access.withoutGrant.map(withPackage),
     code: access.code,
-    complete: coversEverything(notCovered),
+    complete: coversEverything(notCovered) && (flow?.restricted !== null || flow.trigger !== null),
     notCovered,
     mayMiss: mayMissSomething(notCovered),
   };
+}
+
+/**
+ * What the file of a flow says of who runs it. Of a flow of which the snapshot holds a version that may not be the
+ * active one (`FLOW_VERSION_UNKNOWN`, decision record 0062), the file tells nothing of the version a user runs.
+ */
+function runOfFlow(store: Store, snapshotId: number, key: ComponentKey, file: string | null): FlowRun {
+  const notActive = readIssuesOf(store, snapshotId, 'FLOW_VERSION_UNKNOWN').some((one) => one.componentKey === key);
+  return file === null || notActive ? NOT_TOLD : whoRuns(filesOfSnapshot(store, snapshotId).read(file));
 }
 
 const typeOfKey = (key: string): string => key.slice(0, key.indexOf(':'));

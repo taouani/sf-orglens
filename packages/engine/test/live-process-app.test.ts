@@ -1,5 +1,5 @@
 /**
- * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision records 0246 and 0247):
+ * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision records 0246 and 0248):
  * the reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
  * deleted, also after a failure. What Salesforce says of a deploy it refuses is shown word for word but for the words
  * that may not be. Then the finders and the scorer of the trial on that snapshot and on the app as Git holds it

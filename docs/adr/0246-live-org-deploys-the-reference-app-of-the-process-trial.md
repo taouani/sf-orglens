@@ -8,7 +8,7 @@
   settled here; [0033](0033-the-test-org.md), whose workflow gets one more step, which prints the text of a problem with
   words masked, and of which every step now makes each line safe for the runner before it prints it; and
   [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), whose secrets of the Dev Hub go to one more step
-- Changed by: [0247](0247-live-org-runs-the-finders-of-the-process-trial.md), which builds the second part of the step: in points 1 and 2, what is taken and read of the fetched folder, in point 4, what is printed, and in point 6, which line says whether a run counts
+- Changed by: [0248](0248-live-org-runs-the-finders-of-the-process-trial.md), which builds the second part of the step: in points 1 and 2, what is taken and read of the fetched folder, in point 4, what is printed, and in point 6, which line says whether a run counts
 
 ## Context
 

@@ -9,7 +9,7 @@
   one invented project joins the two public codebases; and [0033](0033-the-test-org.md), whose workflow gets one more
   step
 - Changed by: [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), which builds the part of the step that deploys the app and settles what point 6 leaves open: the definition of the scratch org, what the step prints and the requests it makes
-- Changed by: [0247](0247-live-org-runs-the-finders-of-the-process-trial.md), which builds the part that runs the finders and the scorer, in point 2: they run once the scratch org is deleted, and not before
+- Changed by: [0248](0248-live-org-runs-the-finders-of-the-process-trial.md), which builds the part that runs the finders and the scorer, in point 2: they run once the scratch org is deleted, and not before
 
 ## Context
 

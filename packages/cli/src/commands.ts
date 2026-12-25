@@ -2765,23 +2765,51 @@ function runsCell(code: AccessReport['code'][number]): string {
   return `${code.runs} (${code.how ?? 'unknown'} at ${at})`;
 }
 
-/** The text of an answer about access (decision record 0131). */
-/** The lines of text of an answer about access. Exported for the test of an analysis by an older version. */
+/**
+ * Who may run a flow beside those a grant names, and how many profiles and permission sets hold the user permission for it
+ * (decision record 0247).
+ */
+function flowRunLine({ restricted, status, trigger }: NonNullable<AccessReport['flow']>, holders: number): string {
+  const permission = 'the user permission RunFlow ("Run Flows" in Setup)';
+  if (trigger !== null) {
+    return `Salesforce starts the flow itself (${trigger}), and not a user, so the answer does not look for who holds ${permission}.`;
+  }
+  const notActive =
+    status === null || status === 'Active'
+      ? ''
+      : `The flow is not active (${status}). By the documentation of Salesforce, a user who does not manage flows can run it only once it is active. `;
+  if (restricted === true) {
+    return `${notActive}The flow restricts who runs it to the profiles and the permission sets that grant it, so ${permission} does not let a user run it.`;
+  }
+  const lets =
+    restricted === null
+      ? `Whether the flow restricts who runs it is not known from the snapshot. If it does not, ${permission} lets a user run it without a grant`
+      : `The flow does not restrict who runs it, so ${permission} lets a user run it without a grant`;
+  const held =
+    holders === 0
+      ? 'No profile and no permission set holds RunFlow.'
+      : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} RunFlow:`;
+  return `${notActive}${lets}. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ${held}`;
+}
+
+/** The lines of text of an answer about access (decision record 0131). Exported for the test of an analysis by an older version. */
 export function accessLines(report: AccessReport): string[] {
   const { component, snapshot, notCovered } = report;
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
-  const objectOrField =
-    report.withoutGrantLookedFor.user.length > 0 || report.withoutGrantLookedFor.ofObject.length > 0;
+  const objectOrField = component.type === 'CustomObject' || component.type === 'CustomField';
   const lines = [`Who is given access to ${named}, in snapshot #${String(snapshot.id)} of "${snapshot.source}".`];
   if (component.package !== null) {
     lines.push(`It is of the managed package ${component.package}, which is installed in the org.`);
   }
   if (report.sameName.length > 0) {
     lines.push(
-      `The name also fits ${report.sameName.join(', ')}. The answer is about the object. To ask about ${report.sameName.length === 1 ? 'the other' : 'another'}, name it by its key.`,
+      `The name also fits ${report.sameName.join(', ')}. The answer is about ${component.type === 'Flow' ? 'the flow' : 'the object'}. To ask about ${report.sameName.length === 1 ? 'the other' : 'another'}, name it by its key.`,
     );
   }
   const reasons = gapReasons(notCovered);
+  if (report.flow?.restricted === null && report.flow.trigger === null) {
+    reasons.push('the snapshot does not tell whether the flow restricts who runs it');
+  }
   lines.push(
     reasons.length === 0
       ? `The answer is complete: the profiles, the permission sets, their groups and the muting permission sets${objectOrField ? ', and the classes and the triggers,' : ''} were analysed, without an error or a warning that bears on it.`
@@ -2795,7 +2823,10 @@ export function accessLines(report: AccessReport): string[] {
   const { grants } = report;
   lines.push('');
   if (grants.length === 0) {
-    lines.push('No profile and no permission set grants it.');
+    // Of a flow, what follows can give access all the same.
+    lines.push(
+      `No profile and no permission set grants it${component.type === 'Flow' ? ' by an entry of its own' : ''}.`,
+    );
   } else {
     const profiles = grants.filter((grant) => grant.type === 'Profile').length;
     const sets = grants.length - profiles;
@@ -2842,9 +2873,11 @@ export function accessLines(report: AccessReport): string[] {
     );
   }
 
-  // What can give access without a grant: the answer names it and does not decide what it gives.
+  // What can give access without a grant: the answer names it and does not decide what it gives of an object or a
+  // field. Of a flow it says what the user permission does (decision record 0247).
+  const { user, ofObject } = report.withoutGrantLookedFor;
+  if (report.flow !== null) lines.push('', flowRunLine(report.flow, report.withoutGrant.length));
   if (objectOrField) {
-    const { user, ofObject } = report.withoutGrantLookedFor;
     const looked = [
       user.length > 0 ? `the user permission${user.length === 1 ? '' : 's'} ${user.join(' and ')}` : null,
       ofObject.length > 0 ? `${ofObject.join(' and ')} in a grant of its object` : null,
@@ -2860,22 +2893,22 @@ export function accessLines(report: AccessReport): string[] {
           : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} one of them, and the answer does not decide what ${holders === 1 ? 'it gives' : 'they give'}:`
       }`,
     );
-    if (holders > 0) {
-      lines.push(
-        ...table(
-          ['TYPE', 'NAME', 'HOLDS'],
-          report.withoutGrant.map((one) => [
-            one.type,
-            holderName(one),
-            [...one.userPermissions, ...one.ofObject.map((what) => `${what} of the object`)].join(', '),
-          ]),
-        ),
-        ...groupLines(
-          report.withoutGrant.filter((one) => one.type === 'PermissionSet'),
-          'A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:',
-        ),
-      );
-    }
+  }
+  if (report.withoutGrant.length > 0) {
+    lines.push(
+      ...table(
+        ['TYPE', 'NAME', 'HOLDS'],
+        report.withoutGrant.map((one) => [
+          one.type,
+          holderName(one),
+          [...one.userPermissions, ...one.ofObject.map((what) => `${what} of the object`)].join(', '),
+        ]),
+      ),
+      ...groupLines(
+        report.withoutGrant.filter((one) => one.type === 'PermissionSet'),
+        'A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:',
+      ),
+    );
   }
 
   // The code that reads and writes it, with the sharing of its class and how each statement runs (decision record
