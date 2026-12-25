@@ -566,24 +566,29 @@ nothing is followed from.
   Its process is `probable` at most.
 
 **The time of a run** was measured on projects made for the measurement and not kept, on a machine that other work
-shared, so each number is a rough one. In the first, 10 objects have 27 flows each, and a save of any of them reaches
-most of the others. In the second, 100 objects have a state field, a trigger, a handler of one base class, a service
-that updates two other objects, a class open to callers outside and a flow, so that every chain reaches every trigger.
+shared, so each number is a rough one. It is the time of the finder alone, without the reading of the facts. The projects
+of flows have 270 flows each. In the first, 180 of them are screen flows that each start a chain through the other 90.
+In the second, 10 objects have one screen flow each, and most chains reach every flow. In the project of Apex, 100
+objects have a state field, a trigger, a handler of one base class, a service that updates two other objects, a class
+open to callers outside and a flow, so that every chain reaches every trigger.
 
-| Project                            | Before                | Now                 |
-| ---------------------------------- | --------------------- | ------------------- |
-| 270 flows that reach each other    | 2.5 to 3.1 s, 299 MiB | 3 to 4 s, 303 MiB   |
-| 100 objects with triggers and Apex | 40 to 48 s, 437 MiB   | 2 to 4 s, 371 MiB   |
-| The report of the 100 objects      | 13 MB, 40,800 steps   | 3.3 MB, 9,978 steps |
+| Project                  | Before                                  | Now                                    |
+| ------------------------ | --------------------------------------- | -------------------------------------- |
+| 270 flows, 182 processes | 19.9 s, 490 MiB, 33,120 steps in 9.5 MB | 8.5 s, 364 MiB, 18,200 steps in 5.3 MB |
+| 270 flows, 10 processes  | 2.3 s, 308 MiB, 5,220 steps in 1.5 MB   | 2.1 s, 293 MiB, 1,000 steps in 0.3 MB  |
+| 100 objects with Apex    | 36 s, 398 MiB, 40,800 steps in 13 MB    | 1.2 s, 369 MiB, 9,978 steps in 3.3 MB  |
 
-Three things changed. The walk of the facts through Apex gets only the members on the way of a trigger, where it went
-through all of them. A chain is walked once for the same starts. And **a process lists at most about 100 steps**: what
-it starts from as a whole, and then the nearest automation of its chain, up to the first that would make more.
-`stepsLeftOut` counts the others. The main record, the outcomes, the variants, the tier, the links and what is not read
-still rest on the whole chain. The cut costs the far steps and branches of a process whose chain passes a whole org, and
-a step that a key names there is missed. The walk is still made from each start, so the time grows with the number of
-starts times the length of a chain: 300 of those objects take 12 seconds and 622 MiB, and 810 flows that reach each
-other 8 seconds and more. Nothing was measured on a real project.
+Four things changed. The walk of the facts through Apex gets only the members on the way of a trigger, where it went
+through all of them. A chain is walked once for the same starts. What a value of a field sets off is worked out once for
+all processes. And **a process lists at most about 100 steps**: what it starts from as a whole, and then the nearest
+automation of its chain, up to the first that would make more. `stepsLeftOut` counts the others. The main record, the
+outcomes, the variants, the tier, the links and what is not read still rest on the whole chain. The cut costs the far
+steps and branches of a process whose chain passes a whole org, and a step that a key names there is missed.
+
+The walk is still made from each start, so the time grows with the number of starts times the length of their chains:
+540 flows of the first form take 23 seconds and 536 MiB, 810 of the second 5 seconds, and 300 of the objects with Apex 7
+seconds and 567 MiB. An org with several thousand flows whose chains all reach each other would probably still take many
+minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measured on a real project.
 
 ### What it does not do
 
