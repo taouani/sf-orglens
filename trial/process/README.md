@@ -6,11 +6,11 @@ a Salesforce project so that they match what its documentation says it does? The
 [0244](../../docs/adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md) says why it runs beside the
 correctness gate. The folder is not part of the engine and is not shipped.
 
-**What is built so far is the ground, the facts and the finder from flows, with Apex in its chain** (work packages 1
-to 5): the invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its
-sheets and numbers, the facts that both finders rest on, and a finder that follows flows, workflow rules, approval
-processes and Apex, also from a Lightning component or a Visualforce page. The finder from lifecycles is not built. The
-finder has only been tried on invented projects.
+**What is built so far is the ground, the facts and both finders, with Apex in their chains** (work packages 1 to 5
+and 7): the invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its
+sheets and numbers, the facts that both finders rest on, a finder that follows flows, workflow rules, approval
+processes and Apex, also from a Lightning component or a Visualforce page, and a finder that follows the state of a
+record. The finder from lifecycles has only been tried on invented projects.
 
 ## What is here
 
@@ -27,6 +27,7 @@ finder has only been tried on invented projects.
 | `src/sheets.ts`            | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
 | `src/facts/`               | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
 | `src/finder/`              | The finder from flows. The section "The finder from flows" says more.                                |
+| `src/lifecycles/`          | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
 | `src/run.ts`               | The command that runs a finder and writes the folder of the run.                                     |
 | `src/run-folder.ts`        | The folder of a run: what is written into it, and what is read from it.                              |
 | `src/tally.ts`             | The file of numbers.                                                                                 |
@@ -41,7 +42,7 @@ Node.js runs the TypeScript files as they are. From the root of the repository:
 
 ```sh
 # Find and score.
-node trial/process/src/run.ts <manifest.yaml> --finder flows --out <folder> [--no-apex]
+node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]
 
 # What is wrong with a key, with the line, and what may not be meant. For every key, before it is sealed.
 node trial/process/src/check-key.ts <key.yaml> [<key.yaml> ...]
@@ -628,6 +629,138 @@ minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measur
   give the fields of a save and the place of what a trigger sets before the save in the order of the stored calls. The
   finder puts both in an order of its own (`settled` of `acts.ts`), so that a report does not depend on that order.
 
+## The finder from lifecycles
+
+`findFromLifecycles(facts)` of `src/lifecycles/lifecycles.ts` gives the report, and `run.ts --finder lifecycles` runs
+it. The rules are those of the plan, under "The finder from lifecycles". It asks which states a record goes through, where
+the finder from flows asks what a start sets off. Both rest on the same facts, and this one takes from the other the
+pieces, the walk along a chain, the entry points, the variants of configuration rows and the parts of the report.
+
+| File            | What it does                                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `origins.ts`    | Every entry point with the chain behind it, and what each chain does to the records of an object: its **deeds**. |
+| `moves.ts`      | The **moves** of a state field: a deed that sets one value, with the states it can leave.                        |
+| `states.ts`     | The states of one lifecycle: the first ones, their order, the ways out of each, and the ends.                    |
+| `find.ts`       | Which lifecycles there are, with their record types and starts, and which state fields are left apart.           |
+| `describe.ts`   | The report.                                                                                                      |
+| `lifecycles.ts` | Puts them together.                                                                                              |
+
+### What it finds on the two projects
+
+| Project        | Apex | Processes of the key found | Variants of the key found | Mark 1 | Listed | Listed that match none of the key | Named by the key as no process |
+| -------------- | ---- | -------------------------- | ------------------------- | ------ | ------ | --------------------------------- | ------------------------------ |
+| `waiver-sfdx`  | off  | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
+| `waiver-sfdx`  | on   | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
+| `billing-sfdx` | off  | 1 of 4                     | 0 of 5                    | 1 of 9 | 1      | 0                                 | 0                              |
+| `billing-sfdx` | on   | 2 of 4                     | 0 of 5                    | 2 of 9 | 2      | 0, one merge                      | 0                              |
+
+Both processes of the project for waivers are the life of one record, so both finders find them. In the billing project
+only one of four is: an invoice that is sent is chased, and its second state field says how far that is. What it misses
+there, and why:
+
+- **To enter an invoice** (P1). A new invoice gets its state from the default of the field, and what its save sets off
+  fills in fields, tells the ledger or refuses it. Nothing moves a state, so there is no lifecycle to see.
+- **To review an invoice** (P3). The screen writes one state, Paid, which is also what the payment writes. The lifecycle
+  of the status has the screen as one of its starts, and the match rule gives it to the process it fits best, the
+  payment. The other two endings of the review are words in the key and no states.
+- **To pay an invoice** (P4), without Apex. Only Apex writes the status, so without Apex the field has no sign but its
+  tests. With Apex it is found once, with both components as its starts, where the finder from flows lists it twice.
+- **The variants.** Those of the key are record types and the ways of a decision. The plan gives a lifecycle the variants
+  of configuration rows, and the project has none.
+- **Two of the four endings of P2.** Void is a state of the other field, and Billed is one of the lines.
+
+It finds no process of the two keys that the finder from flows misses with Apex. What it does better is the shape: with
+Apex it lists two processes in the billing project and not six, none of them a split, and none with variants beyond the
+key. This finder too was written with both projects in view, so the table says nothing of how good it is.
+
+### What was decided where the plan leaves room
+
+**A deed and its entry points.** What the automation does to a record is taken from the chains of all entry points that
+the finder from flows knows, housekeeping too, since a job that writes no state can still create the record that has one.
+A lifecycle keeps only that part of a chain that leads to a move or to the creation of the record.
+
+**The state a move leaves** is what a condition on the way asks of the field, now or before the change. Where the value
+comes from a row of a configuration object that was looked up by the state, the row says both. Where nothing says it,
+the move leaves the states a record starts in, as it has to be somewhere before. A state is left as well where the act
+that sets it sets, by another field it writes, the next move off for certain.
+
+**The first states** are the default of the field and what creates the record. Without either, they are the values that a
+save of a new record brings about, and on a path the first value it shows. A value is no first one where what writes it
+asks another picklist for a value that a new record does not have.
+
+**Starts.** What creates the record is the start. A record of the same object that creates the next one is a start only
+where nothing else is known to create one. Where a user creates the record, the start is what gives it its first state,
+and where the field has a default, the first moves. If one of those runs because a user saves the record, then a page
+or a job that saves the same record for a reason of its own is no start. Every other entry point that moves the record
+is a part of the chain, and its moves are steps.
+
+**Ends** are the states that a move leads to and none leaves. A value of the picklist that nothing sets is neither a step
+nor an end. In a **circle** no state is an end, so the one is taken from which every move leads back to a state nearer to
+the start. A move whose value the source does not write out (a formula, a field, a value Apex works out) gives an outcome
+without a value, which the match rule cannot hold against a key.
+
+**Steps and branches.** The steps are the moves, first what creates the record, then what gives it its first state, then
+the others by how many moves lead to the state they set, and at one distance as the picklist has the states. Where a
+state has moves to several states, each is a branch, "Lodged to Upheld:" with its condition. A condition of Apex is not
+read, and the branch says so. Screens, emails and submissions are no moves and are not listed.
+
+**Record types.** Each set of record types whose records are created and moved in the same ways has a lifecycle, with the
+record types in its key and its name. A way is told apart by a condition on the record type, a path for one of them, or
+the values that a record type allows. Three cases have no record type in the key:
+
+- all of them, where nothing tells one from another, or where the object has fewer than two;
+- those that nothing is made for beside others that something is made for;
+- one that only allows fewer of the values than another. It goes through the same life and does not come to its end, so it
+  is not listed beside it.
+
+**Moves only a user makes.** A path says that people take records through the states, so a field with an active path always
+gives a lifecycle. The states that no automation sets are steps of the user, with the key of the path, `probable` as the
+whole lifecycle then is. Its ends are those that the picklist calls closed, or else the last state of the picklist where
+only a user sets it. The path takes no end away from automation: a state that a flow sets stays an end though the path
+shows others after it, since a path puts "turned down" beside "upheld" and does not say which state is left. Where nothing
+but the path speaks for the field, the lifecycle can have no start, because the source has none.
+
+**Variants** come from configuration rows alone, as the plan says. What a decision or a record type tells apart is a
+branch or a lifecycle of its own here.
+
+**Key and name.** The key is that of the state field, with `>` and the keys of the record types where it is for some of
+them. The name is the label of the object and the one of the field, "Waiver: Waiver Stage", with the labels of the record
+types in brackets.
+
+**Tier.** As in the other finder: the weakest link on the way, and `probable` at most where it starts in Apex or a user
+goes on along a path.
+
+**Housekeeping** is what the other finder calls so, and every schedule that is a part of no listed lifecycle.
+
+### What it leaves apart
+
+At most one listed process in five may be one that nobody recognises (mark 2), so a state field is not listed only
+because it has the signs of one. The report names each that is left out in `leftApart`, with one of these reasons:
+
+| Reason                     | When                                                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-automation`            | No automation that was read sets it, and no path shows it. That people move it is likely, but nothing in the source says how.                                                                                                    |
+| `kind`                     | Automation only gives it to new records, or each save works it out anew: no move asks what the value was, and one sets again what a new record has. Such a value says what kind a record is, or how it is classed at the moment. |
+| `goes-with-a-record`       | Its object only goes with others: a task, an event, an email, a note and the like, the list of the other finder.                                                                                                                 |
+| `moves-with-another-field` | Whatever moves it also moves another state field of the object that says more: one with a path, else with more values written. Its last values are outcomes of that lifecycle.                                                   |
+| `part-of-its-master`       | It is of a detail whose master has a state too, and no automation that a save of the detail sets off brings it on.                                                                                                               |
+
+A field with an active path is never left apart.
+
+### What it does not do
+
+- A process that moves no state is not seen. That is the finder and not a fault of it.
+- One lifecycle holds everything that moves a field, so two processes that a document tells apart by who does them, such
+  as a review and a payment, are one here, and the match rule calls it a merge.
+- A record type is told apart by a condition that names it. One that is ruled out (`is not`) takes part in every way.
+- The creation of a record by a user is not seen, so a lifecycle whose record one odd job creates starts at that job.
+- The state of a parent that a child moves is a move of the parent. The state of the child is not brought together with it,
+  but for a detail, which is left apart.
+- Two state fields that are moved by different automation are two lifecycles, also where a person sees one.
+- A value that several flows give without asking for the one before, and never give back, is taken for a state. A class
+  such as a rating can look like that, and then it is listed.
+- Nothing was measured on a real project.
+
 ## How the match rule is read
 
 The rule is in the plan, under "When a listed process counts as one of the key". Where its text leaves a choice, the
@@ -725,7 +858,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with seven parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with eight parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -738,6 +871,8 @@ stands there, and a test holds that.
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
 - `notStarted`: the active flows that nothing in the snapshot starts, each with its place, so that a reader can see and
   count them. They are no processes, and are counted in no mark.
+- `leftApart`: the state fields that gave no lifecycle, each with its place and one of five reasons (see "What it leaves
+  apart"). Only the finder from lifecycles writes it. They are no processes, and are counted in no mark.
 - `stepsLeftOut`, on a process: how many steps of a very long chain are not in `steps` (see "The time of a run").
 - `unknowns`, beside the processes: what was not read and belongs to no listed process, by kind and count, as each
   process lists its own. The file of numbers adds both up. An unknown of a flow that several processes call counts for
