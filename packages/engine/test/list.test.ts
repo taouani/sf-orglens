@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ListReport } from '../src/api/list.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import { engineVersion } from '../src/core/version.ts';
 import { addInventory } from '../src/store/journal.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { addCoverage, readCoverage, type TypeCoverage } from '../src/store/snapshots.ts';
@@ -237,6 +238,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       // The key is not asked: the type and the folded name are no part of the name.
       expect(names(await workspace.list('fixture', 'ApexClass', { match: 'ApexClass:' }))).toEqual([]);
+      expect(names(await workspace.list('fixture', 'ApexClass', { match: 'pex' }))).toEqual([]);
       expect(await failure(() => workspace.list('fixture', 'ApexClass', { match: '' }))).toMatchObject({
         code: 'INTERNAL',
       });
@@ -321,6 +323,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...whole,
         coverage: { listed: 2, retrieved: 3, listing: 'ok' },
       });
+      // What counts is how many of those the source lists came back, not how many the snapshot holds: one it holds that
+      // the source did not list, as an object that is there only through its fields, makes up for none that is missing.
+      cover('ApexTrigger', { listed: 3, retrieved: 2, listing: 'ok' });
+      expect(await workspace.list('fixture', 'ApexTrigger')).toEqual({
+        ...whole,
+        coverage: { listed: 3, retrieved: 2, listing: 'ok' },
+        complete: false,
+      });
       // A type the source has components of, none of which came back.
       cover('StaticResource', { listed: 4 });
       expect(await workspace.list('fixture', 'StaticResource')).toMatchObject({
@@ -330,6 +340,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         complete: false,
         components: [],
       });
+    });
+
+    it('says which version of the engine analysed the snapshot, not which one answers', async () => {
+      const workspace = await setUp();
+      expect((await workspace.list('fixture', 'ApexTrigger')).snapshot.analysedBy).toBe(engineVersion());
+      inStore((store) => store.run("UPDATE snapshot_analysis SET engine_version = '0.0.0-older'"));
+      expect((await workspace.list('fixture', 'ApexTrigger')).snapshot.analysedBy).toBe('0.0.0-older');
     });
 
     it('says which components are of a managed package', async () => {

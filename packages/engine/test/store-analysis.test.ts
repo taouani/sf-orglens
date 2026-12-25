@@ -919,6 +919,8 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
         ...project(),
         component(CLASS, 'InvoiceService', 'classes/InvoiceService.cls'),
         component(`${CLASS}#method:run()` as ComponentKey, 'InvoiceService.run', 'classes/InvoiceService.cls'),
+        // A name may hold a colon: the type ends at the first one of the key.
+        component(key('Layout', 'Invoice__c-Late: Soon'), 'Invoice__c-Late: Soon', 'f.layout-meta.xml'),
         // Types whose names start with the name of another, and one with a digit, which sorts before the colon.
         component(key('PermissionSet', 'Invoice_Manager'), 'Invoice_Manager', 'a.permissionset-meta.xml'),
         component(key('PermissionSetGroup', 'Billing_Team'), 'Billing_Team', 'b.permissionsetgroup-meta.xml'),
@@ -941,6 +943,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       'ApexClass',
       'CustomField',
       'CustomObject',
+      'Layout',
       'PermissionSet',
       'PermissionSetGroup',
       'Territory2',
