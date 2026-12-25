@@ -151,7 +151,14 @@ function listedProcess(
   const { chain, mainRecord, field } = process;
   const { objects } = facts;
   const evidence = new Evidence();
-  const taken = chain.visits.flatMap(({ acts }) => [...acts.values()]);
+  // The chain goes from every piece of a process at once. In a report the entry points stand first, then what they set
+  // off, and what a schedule does comes after all that a person started.
+  const later = new Set(process.later.map(({ key }) => key));
+  const waits = new Set([...later].filter((key) => facts.flows.get(key)?.schedule != null));
+  const turnOf = ({ piece, depth }: (typeof chain.visits)[number]): number =>
+    waits.has(piece.key) ? 3 : later.has(piece.key) ? 1 : depth === 0 ? 0 : 2;
+  const visits = [0, 1, 2, 3].flatMap((turn) => chain.visits.filter((one) => turnOf(one) === turn));
+  const taken = visits.flatMap(({ acts }) => [...acts.values()]);
   const starts = process.starts.map(({ kind, piece }): Start => {
     labels.component(piece.key);
     return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };

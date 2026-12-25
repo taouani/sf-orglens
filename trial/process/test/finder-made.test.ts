@@ -299,12 +299,14 @@ describe('automation that no person starts', () => {
     expect(keysOf(report)).toEqual(['CustomField:waiver__c.waiver_stage__c']);
     const [process] = report.processes;
     expect(process?.name).toBe('Waiver__c: Waiver_Stage__c');
-    expect(process?.starts.map(nameOf)).toEqual(['waiver_closes', 'waiver_follows', 'waiver_opens']);
-    // The first two hand the record to each other for ever, so neither of their values is the last one.
+    // Of two that set each other off the first by its key is where the process starts, and the other a later step.
+    expect(process?.starts.map(nameOf)).toEqual(['waiver_closes', 'waiver_follows']);
+    expect(process && stepsOf(process)).toContain('update waiver_opens.go_on');
+    // The two hand the record to each other for ever, so neither of their values is the last one.
     expect(process && valuesOf(process)).toEqual(['Waived']);
   });
 
-  it('is a process of the object alone where there is no state, with no outcome', async () => {
+  it('is listed apart, and is no process, where it neither writes nor asks for a state', async () => {
     const report = await madeReport({
       ...WAIVER,
       ...DISPUTE,
@@ -320,10 +322,8 @@ describe('automation that no person starts', () => {
         },
       ),
     });
-    const process = startingAt(report, 'Waiver_Notice');
-    expect(process.key).toBe('CustomObject:waiver__c');
-    expect(process.outcomes).toEqual([]);
-    expect(stepsOf(process)).toEqual(['send waiver_notice.tell_them']);
+    expect(report.processes).toEqual([]);
+    expect(report.housekeeping.map(nameOf)).toEqual(['waiver_notice']);
   });
 
   it('has its own object for its main record, whatever else it changes', async () => {
@@ -351,6 +351,7 @@ describe('automation that no person starts', () => {
   it('is about what it writes where an event sets it off', async () => {
     const report = await madeReport({
       ...WAIVER,
+      ...PATH,
       ...objectFiles('Waiver_Arrives__e', { Asked_By__c: { type: 'Text', length: 80 } }, { eventType: 'HighVolume' }),
       [flow('Waiver_Comes_In')]: flowOn(
         'Waiver_Arrives__e',
@@ -797,7 +798,13 @@ describe('scheduled flows', () => {
     });
     expect(keysOf(report)).toEqual(['Flow:ask_for_a_waiver>CustomObject:waiver__c']);
     const [process] = report.processes;
-    expect(process?.starts.map(({ kind }) => kind)).toEqual(['screen-flow', 'schedule']);
+    // The schedule goes on with what a person started: it is a later step of that process, after the others.
+    expect(process?.starts.map(({ kind }) => kind)).toEqual(['screen-flow']);
+    expect(process && stepsOf(process)).toEqual([
+      'screen ask_for_a_waiver.say_more',
+      'create ask_for_a_waiver.lodge_it',
+      'update waiver_sweep.sweep_it',
+    ]);
     expect(process?.name).toBe('Ask for a waiver');
     expect(process && valuesOf(process)).toEqual(['Withdrawn']);
   });

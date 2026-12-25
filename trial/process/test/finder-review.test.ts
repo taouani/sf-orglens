@@ -3,17 +3,22 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  PATH,
   WAIVER,
   approval,
   fieldUpdate,
   flow,
+  flowOn,
   input,
+  keysOf,
   madeReport,
   nameOf,
   objectFiles,
   screenFlow,
   setTo,
   step,
+  stepsOf,
+  to,
   valuesOf,
   xml,
   type Made,
@@ -225,5 +230,199 @@ describe('what was not read', () => {
     );
     expect(report.processes.map(({ unknowns }) => unknowns)).toEqual([[{ kind: 'element-not-read', count: 1 }]]);
     expect(report.unknowns).toEqual([]);
+  });
+});
+
+describe('automation that only tidies', () => {
+  /** A flow that corrects a field of the record that sets it off. */
+  const corrects = (object: string): string =>
+    flowOn(
+      object,
+      { connector: to('Correct_It') },
+      {
+        recordUpdates: step('Correct_It', null, {
+          inputReference: '$Record',
+          inputAssignments: setTo('Name', 'A name'),
+        }),
+      },
+    );
+  const look = objectFiles('Waiver_Look__c', {});
+  const line = objectFiles('Waiver_Line__c', {});
+
+  it('is no process named after its object, however many objects have some', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...look,
+      ...line,
+      [flow('Waiver_Tidy')]: corrects('Waiver__c'),
+      [flow('Look_Tidy')]: corrects('Waiver_Look__c'),
+      [flow('Line_Tidy')]: corrects('Waiver_Line__c'),
+    });
+    expect(report.processes).toEqual([]);
+    expect(report.housekeeping.map(nameOf)).toEqual(['line_tidy', 'look_tidy', 'waiver_tidy']);
+  });
+
+  it('is a process where it creates a record of an object with a state field', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      ...look,
+      [flow('Look_Opens_A_Waiver')]: flowOn(
+        'Waiver_Look__c',
+        { recordTriggerType: 'Create', connector: to('Lodge_It') },
+        {
+          recordCreates: step('Lodge_It', null, {
+            object: 'Waiver__c',
+            inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+          }),
+        },
+      ),
+    });
+    expect(report.processes.map(({ key, mainRecord }) => [key, mainRecord])).toEqual([
+      ['CustomField:waiver__c.waiver_stage__c', 'Waiver__c'],
+    ]);
+    expect(report.housekeeping).toEqual([]);
+  });
+
+  it('is a process where it submits its record for approval', async () => {
+    const report = await madeReport({
+      ...look,
+      'approvalProcesses/Waiver_Look__c.Waiver_Desk.approvalProcess-meta.xml': approval('Waiver desk', null, {}),
+      [flow('Look_Is_Sent')]: flowOn(
+        'Waiver_Look__c',
+        { recordTriggerType: 'Create', connector: to('Submit_It') },
+        {
+          actionCalls: step('Submit_It', null, {
+            actionName: 'submit',
+            actionType: 'submit',
+            inputParameters: input('objectId', '@$Record.Id'),
+          }),
+        },
+      ),
+    });
+    expect(keysOf(report)).toEqual(['CustomObject:waiver_look__c']);
+    expect(report.processes[0]?.starts.map(nameOf)).toEqual(['look_is_sent']);
+    expect(report.housekeeping).toEqual([]);
+  });
+
+  it('is a later step where a listed process sets it off', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Ask_For_A_Waiver')]: asking(
+        {
+          recordCreates: step('Lodge_It', null, {
+            object: 'Waiver__c',
+            inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+          }),
+        },
+        'Lodge_It',
+      ),
+      [flow('Waiver_Tidy')]: flowOn(
+        'Waiver__c',
+        { recordTriggerType: 'Create', connector: to('Correct_It') },
+        {
+          recordUpdates: step('Correct_It', null, {
+            inputReference: '$Record',
+            inputAssignments: setTo('Name', 'A name'),
+          }),
+        },
+      ),
+    });
+    expect(keysOf(report)).toEqual(['Flow:ask_for_a_waiver>CustomObject:waiver__c']);
+    expect(report.processes[0] && stepsOf(report.processes[0])).toContain('update waiver_tidy.correct_it');
+    expect(report.housekeeping).toEqual([]);
+  });
+});
+
+describe('the entry points of automation that no person starts', () => {
+  const moves = (when: string, then: string): string =>
+    flowOn(
+      'Waiver__c',
+      {
+        filters: { field: 'Waiver_Stage__c', operator: 'EqualTo', value: { stringValue: when } },
+        connector: to('Go_On'),
+      },
+      {
+        recordUpdates: step('Go_On', null, {
+          inputReference: '$Record',
+          inputAssignments: setTo('Waiver_Stage__c', then),
+        }),
+      },
+    );
+
+  it('are those that no other automation of the group sets off', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      [flow('Waiver_Opens')]: moves('Lodged', 'Under_Assessment'),
+      [flow('Waiver_Follows')]: moves('Under_Assessment', 'Upheld'),
+    });
+    const [process] = report.processes;
+    expect(process?.starts.map(nameOf)).toEqual(['waiver_opens']);
+    expect(process && stepsOf(process)).toEqual(['update waiver_opens.go_on', 'update waiver_follows.go_on']);
+    expect(process && valuesOf(process)).toEqual(['Upheld']);
+  });
+});
+
+describe('a schedule beside several processes of people', () => {
+  /** A flow that runs each night for the waivers that are lodged, and withdraws them. */
+  const nightly = xml('Flow', {
+    label: 'Waiver sweep',
+    processType: 'AutoLaunchedFlow',
+    status: 'Active',
+    start: {
+      connector: to('Sweep_It'),
+      object: 'Waiver__c',
+      filters: { field: 'Waiver_Stage__c', operator: 'EqualTo', value: { stringValue: 'Lodged' } },
+      schedule: { frequency: 'Daily', startDate: '2026-01-01', startTime: '02:00:00.000Z' },
+      triggerType: 'Scheduled',
+    },
+    recordUpdates: step('Sweep_It', null, {
+      inputReference: '$Record',
+      inputAssignments: setTo('Waiver_Stage__c', 'Withdrawn'),
+    }),
+  });
+  const lodging = (label: string, stage: string): string =>
+    screenFlow(label, 'Say_More', {
+      screens: step('Say_More', 'Lodge_It'),
+      recordCreates: step('Lodge_It', null, { object: 'Waiver__c', inputAssignments: setTo('Waiver_Stage__c', stage) }),
+    });
+  const withSweep = (process: { steps: readonly { key: string }[] }): boolean =>
+    process.steps.some(({ key }) => key.startsWith('Flow:waiver_sweep'));
+
+  it('joins the one that leaves the value its filter asks for', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Waiver_Sweep')]: nightly,
+      [flow('Ask_For_A_Waiver')]: lodging('Ask for a waiver', 'Lodged'),
+      [flow('Ask_Again')]: lodging('Ask again', 'Under_Assessment'),
+    });
+    expect(report.processes.map((one) => [one.key, withSweep(one)])).toEqual([
+      ['Flow:ask_again>CustomObject:waiver__c', false],
+      ['Flow:ask_for_a_waiver>CustomObject:waiver__c', true],
+    ]);
+    // A schedule has nobody who starts it, and in a process of a person it is no start at all.
+    expect(report.processes.flatMap(({ starts }) => starts.map(({ kind }) => kind))).toEqual([
+      'screen-flow',
+      'screen-flow',
+    ]);
+  });
+
+  it('is a process of its own where several leave that value, and joins none of them', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Waiver_Sweep')]: nightly,
+      [flow('Ask_For_A_Waiver')]: lodging('Ask for a waiver', 'Lodged'),
+      [flow('Ask_Again')]: lodging('Ask again', 'Lodged'),
+    });
+    expect(report.processes.map((one) => [one.key, withSweep(one)])).toEqual([
+      ['CustomField:waiver__c.waiver_stage__c', true],
+      ['Flow:ask_again>CustomObject:waiver__c', false],
+      ['Flow:ask_for_a_waiver>CustomObject:waiver__c', false],
+    ]);
+    const [alone] = report.processes;
+    expect(alone?.starts).toMatchObject([{ kind: 'schedule', component: 'Flow:waiver_sweep', who: {} }]);
   });
 });

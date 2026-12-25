@@ -5,7 +5,8 @@
  * put together by object and state field, so that a list of processes does not become a list of automation.
  */
 import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
-import { testedPaths } from '../facts/conditions.ts';
+import { limitsOf, testedPaths, type Condition } from '../facts/conditions.ts';
+import { canonical } from '../facts/links.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { fieldOf, nameIn } from '../facts/model.ts';
 import type { StateField } from '../facts/state-fields.ts';
@@ -18,6 +19,11 @@ export interface Process {
   readonly key: string;
   readonly chain: Chain;
   readonly starts: readonly { readonly kind: Start['kind']; readonly piece: Piece }[];
+  /**
+   * What the chain goes from as well and is no entry point: automation of a group that other automation of the group
+   * sets off, and a schedule that goes on with the records of a process that a person starts.
+   */
+  readonly later: readonly Piece[];
   readonly mainRecord: ComponentKey;
   /** The state field that a process without a start of a person is about. */
   readonly field: ComponentKey | null;
@@ -25,7 +31,10 @@ export interface Process {
 
 export interface Processes {
   readonly processes: readonly Process[];
-  /** Scheduled automation that writes no state field. */
+  /**
+   * Automation that is listed apart: a schedule that writes no state field, and what a record sets off that neither
+   * writes nor asks for one, begins no record with a state and submits none.
+   */
   readonly housekeeping: readonly Piece[];
   /**
    * Starts that are no process: nothing that is read of them creates, updates or submits a record. A screen flow that
@@ -197,13 +206,42 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return [{ piece, object: (isEvent(object) ? mainOf(piece.acts) : null) ?? object }];
   });
 
-  /** The groups of the automation that no start of a person reaches, by object and state field. */
-  const groupsOf = (humans: readonly Chain[]): Map<string, Group> => {
+  /**
+   * What automation without a state field of its own begins: a record of an object with a state field that it creates,
+   * or a record that it submits for approval. `null` where it only tidies.
+   */
+  const begins = (piece: Piece, own: ComponentKey): Pick<Group, 'object' | 'field'> | null => {
+    const fieldsOf = (object: ComponentKey): ComponentKey[] => statesOf(object).map(({ field }) => field.key);
+    for (const { effect } of piece.acts) {
+      const object = effect?.object ?? null;
+      if (object === null || effect?.save !== 'own' || !effect.events.includes('create')) continue;
+      if (fieldsOf(object).length === 0) continue;
+      const written = writtenBy(piece.acts).filter((field) => fieldsOf(object).includes(field));
+      return { object, field: strongest(written) ?? strongest(fieldsOf(object)) };
+    }
+    const submitted = piece.acts.find(({ submit }) => submit !== null)?.submit;
+    if (submitted == null) return null;
+    const object = submitted.object ?? own;
+    return { object, field: strongest(fieldsOf(object)) };
+  };
+
+  /**
+   * The groups of the automation that no start of a person reaches, by object and state field, and the automation among
+   * it that is about no state and begins nothing. There is no group without a state field, but for a record submitted.
+   */
+  const groupsOf = (humans: readonly Chain[]): { groups: Map<string, Group>; tidying: readonly Piece[] } => {
     const reached = new Set(humans.flatMap(broughtAbout));
     const groups = new Map<string, Group>();
-    for (const { piece, object } of automation) {
+    const tidy: Piece[] = [];
+    for (const { piece, object: own } of automation) {
       if (isCovered(piece, reached)) continue;
-      const field = homeOf(piece, object);
+      const home = homeOf(piece, own);
+      const about = home === null ? begins(piece, own) : { object: own, field: home };
+      if (about === null) {
+        tidy.push(piece);
+        continue;
+      }
+      const { object, field } = about;
       const key = field ?? object;
       const group = groups.get(key) ?? { key, object, field, pieces: [], chain: null };
       groups.set(key, { ...group, pieces: [...group.pieces, piece] });
@@ -215,7 +253,27 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       const others = new Set([...walked].flatMap(([other, { chain }]) => (other === key ? [] : broughtAbout(chain))));
       if (own.every((piece) => isCovered(piece, others))) walked.delete(key);
     }
-    return walked;
+    const inGroups = new Set([...walked.values()].flatMap(({ chain }) => broughtAbout(chain)));
+    return { groups: walked, tidying: tidy.filter((piece) => !isCovered(piece, inGroups)) };
+  };
+
+  /**
+   * The entry points of a group: its automation that no other automation of it sets off. What waits for a person to go
+   * on with the record is one, and of automation that sets each other off the first by its key stands for all.
+   */
+  const entriesOf = (all: readonly Piece[], chain: Chain): Piece[] => {
+    const leads = new Set(
+      chain.links.flatMap(({ from, to, kind, aside }) =>
+        aside || kind === 'step-left-to-a-user' ? [] : [`${from.piece} ${to}`],
+      ),
+    );
+    const first = new Set(
+      firstOf(
+        all.map(({ key }) => key),
+        (from, to) => leads.has(`${from} ${to}`),
+      ),
+    );
+    return all.filter(({ key }) => first.has(key));
   };
 
   // An approval process that no chain reaches starts with the button. Its own chain then takes automation from the
@@ -223,9 +281,10 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   const approvals = [...facts.approvals.keys()].sort().flatMap((key) => pieces.of(key) ?? []);
   const buttons = new Map<ComponentKey, { readonly piece: Piece; readonly chain: Chain }>();
   let groups: Map<string, Group>;
+  let tidying: readonly Piece[];
   for (;;) {
     const humans = [...screens, ...buttons.values()].map(({ chain }) => chain);
-    groups = groupsOf(humans);
+    ({ groups, tidying } = groupsOf(humans));
     const all = [...humans, ...[...groups.values()].flatMap(({ chain }) => chain ?? [])];
     const reached = new Set(all.flatMap((chain) => brings(chain)));
     const left = approvals.filter(({ key }) => !reached.has(key) && !buttons.has(key));
@@ -249,24 +308,29 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     ...[...buttons.values()].map(({ piece, chain }) =>
       processOf(piece, 'button', chain, piece.object ?? mainOfChain(chain)),
     ),
-    ...[...groups.values()].map(({ key, object, field, pieces: starts, chain }): Process => ({
-      key,
-      chain: chain ?? walker.from(starts),
-      starts: starts.map((piece) => ({ kind: 'record-change', piece })),
-      mainRecord: object,
-      field,
-    })),
+    ...[...groups.values()].map(({ key, object, field, pieces: all, chain: walked }): Process => {
+      const chain = walked ?? walker.from(all);
+      const entries = entriesOf(all, chain);
+      return {
+        key,
+        chain,
+        starts: entries.map((piece) => ({ kind: 'record-change', piece })),
+        later: all.filter((piece) => !entries.includes(piece)),
+        mainRecord: object,
+        field,
+      };
+    }),
   ].flatMap((one) => one ?? []);
   const { processes, housekeeping } = withSchedules(found);
   return {
     processes: [...processes].sort(byKey),
-    housekeeping,
+    housekeeping: [...housekeeping, ...tidying].sort(byKey),
     withoutRecord: [...withoutRecord.values()].sort(byKey),
   };
 
   function processOf(piece: Piece, kind: Start['kind'], chain: Chain, main: ComponentKey | null): Process | null {
     if (main === null) return null;
-    return { key: `${piece.key}>${main}`, chain, starts: [{ kind, piece }], mainRecord: main, field: null };
+    return { key: `${piece.key}>${main}`, chain, starts: [{ kind, piece }], later: [], mainRecord: main, field: null };
   }
 
   /** Puts each scheduled flow to the process whose state field it writes. */
@@ -286,17 +350,33 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
         if (!piece.acts.some(does)) withoutRecord.set(piece.key, piece);
         continue;
       }
-      // Of several starts of a person that lead to the field, nothing says which of them the schedule goes on with.
+      // Of several starts of a person that lead to the field, the schedule goes on with the one that leaves a value its
+      // filter asks for. Where none or several do, nothing says which, and it is a process of its own.
       const humans = [...list.values()].filter(
         (one) => one.field === null && one.mainRecord === object && writtenBy(actsOf(one.chain)).includes(field),
       );
-      const joined =
-        [...list.values()].find((one) => one.field === field) ?? (humans.length === 1 ? humans[0] : undefined);
-      const starts = [...(joined?.starts ?? []), { kind: 'schedule' as const, piece }];
-      const chain = walker.from(starts.map((one) => one.piece));
+      const path = objects.field(field).name;
+      const filter = facts.flows.get(piece.key)?.schedule?.condition;
+      const asked = [...(filter === undefined ? [] : [filter]), ...piece.acts.map(({ when }) => when)].flatMap((one) =>
+        valuesAskedFor(one, path),
+      );
+      const leaving = humans.filter((one) => {
+        const left = valuesLeft(one.chain, field);
+        return asked.some((value) => left.some((other) => objects.same(object, path, value, other) !== false));
+      });
+      const [only, more] = humans.length > 1 ? leaving : humans;
+      const group = [...list.values()].find((one) => one.field === field);
+      const joined = group ?? (more === undefined ? only : undefined);
+      // In a process of a person the schedule is a later step. Among automation, and alone, it is where things start.
+      const isLater = joined !== undefined && joined.field === null;
+      const starts = [...(joined?.starts ?? []), ...(isLater ? [] : [{ kind: 'schedule' as const, piece }])];
+      const later = [...(joined?.later ?? []), ...(isLater ? [piece] : [])];
+      const chain = walker.from([...starts.map((one) => one.piece), ...later]);
       list.set(
         joined?.key ?? field,
-        joined === undefined ? { key: field, chain, starts, mainRecord: object, field } : { ...joined, chain, starts },
+        joined === undefined
+          ? { key: field, chain, starts, later, mainRecord: object, field }
+          : { ...joined, chain, starts, later },
       );
     }
     return { processes: [...list.values()], housekeeping: cleans };
@@ -310,6 +390,23 @@ interface Group {
   readonly pieces: readonly Piece[];
   readonly chain: Chain | null;
 }
+
+/** The values that a condition asks for in a field of the record, given by its name. */
+function valuesAskedFor(condition: Condition, path: string): string[] {
+  return [...limitsOf(condition)].flatMap(([name, values]) =>
+    name.startsWith('record:') && canonical(name.slice('record:'.length)) === canonical(path)
+      ? values.flatMap((one) => one ?? [])
+      : [],
+  );
+}
+
+/** The values that a chain writes out for a field. */
+const valuesLeft = (chain: Chain, field: ComponentKey): string[] =>
+  actsOf(chain).flatMap(({ effect }) =>
+    (effect?.fields ?? [])
+      .filter((one) => one.field === field)
+      .flatMap(({ values }) => values.flatMap((value) => (value.is === 'literal' ? [value.text] : []))),
+  );
 
 /** The acts that a chain brings about. */
 const actsOf = (chain: Chain): Act[] =>
