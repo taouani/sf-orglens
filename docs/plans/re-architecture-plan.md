@@ -223,6 +223,17 @@ The maintainer took the recommended answer to each of the seven questions of the
 | Effort to the gate | About 36 to 43 weeks | Phases 0 to 4 are built. The gate is about 11.5 weeks. |
 | Open questions | 26 questions | One is answered, how the 100,000 components of the targets are counted, and one in part, which real org the gate is run on: the permission of its owner is still open. |
 
+### With the approval of the plan of the trial of process discovery, 24 December 2026
+
+The maintainer took the recommended answer to each of the seven questions of the [plan of the trial](process-trial.md) and approved it. The trial asks whether code alone, with no language model, can list the business processes that a Salesforce project supports. It is throwaway code beside the correctness gate, and nothing of it is built yet. The plan holds the answers and what the review of its pull request corrected.
+
+| What | Before | Now |
+| --- | --- | --- |
+| What starts before the gate has passed | No rider, no language-model feature and no feature of a later phase | The same, but for one trial, of process discovery, in `trial/process`. It changes nothing in the engine and ships nothing (record [0244](../adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md)). |
+| Process discovery | In no phase of this plan | Still in none. An engine for it is planned after the gate, with the numbers of the trial. |
+| What orgs are sent | The fixture project, and at the gate two public codebases | Also the invented reference app of the trial, to a scratch org of its own (record [0245](../adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md)), with the pull request of its step. |
+| Effort | The gate is about 11.5 weeks | The trial takes the place of one of two streams of work for eight to ten days, and starts when the maintainer says so. The estimate of the gate is not changed. |
+
 ## Goal statement
 
 Confirmed on 11 November 2026.

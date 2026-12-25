@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: F1, F4, M3
+- Changed by: [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md), which lets one trial, of process discovery, run beside the gate: throwaway code that changes nothing in the engine and ships nothing
 
 ## Context
 
