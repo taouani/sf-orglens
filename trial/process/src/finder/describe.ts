@@ -236,7 +236,8 @@ function listedProcess(
       return { key, selects: Object.fromEntries(selects), path, from, at: evidence.at(places) };
     }),
     // What starts in Apex rests on code of which no condition is read, whatever links follow.
-    tier: weakest(...links.map(({ tier }) => tier), startsInApex ? 'probable' : 'confirmed'),
+    // What the chain only comes by does not make it less sure.
+    tier: weakest(...linksOf(process, rowsOf, false).map(({ tier }) => tier), startsInApex ? 'probable' : 'confirmed'),
     evidence: evidence.places,
     links,
     unknowns: unknownsOf(parts, facts),
@@ -337,11 +338,15 @@ function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): 
   };
 }
 
-function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[]): Links {
+/** The links of a process, counted by kind and tier: all of them, or only those that bring something about. */
+function linksOf({ chain }: Process, rowsOf: readonly ComponentKey[], withAside = true): Links {
+  const isMeant = ({ aside }: { readonly aside: boolean }): boolean => withAside || !aside;
   const all: { kind: Links[number]['kind']; tier: ConfidenceTier }[] = [
-    ...chain.links,
-    ...chain.visits.flatMap(({ piece }) =>
-      piece.calls.map(({ tier, kind }) => ({ kind: kind ?? ('flow-to-flow' as const), tier })),
+    ...chain.links.filter(isMeant),
+    ...chain.visits.flatMap(({ piece, acts }) =>
+      withAside || [...acts.values()].some(isMeant)
+        ? piece.calls.map(({ tier, kind }) => ({ kind: kind ?? ('flow-to-flow' as const), tier }))
+        : [],
     ),
     ...rowsOf.map(() => ({ kind: 'configuration-rows' as const, tier: 'confirmed' as const })),
   ];

@@ -8,6 +8,7 @@ import {
   approval,
   decide,
   fieldUpdate,
+  filter,
   flow,
   flowOn,
   input,
@@ -17,6 +18,7 @@ import {
   objectFiles,
   screenFlow,
   setTo,
+  startingAt,
   step,
   stepsOf,
   to,
@@ -540,5 +542,89 @@ describe('a field that is set while a record is created', () => {
       ['update', 'Flow:waiver_before_save#element:lodge_it'],
       ['update', 'WorkflowFieldUpdate:waiver__c.look_at_it'],
     ]);
+  });
+});
+
+describe('what a chain comes to by the way', () => {
+  /** A flow that sends a mail about a waiver with this value in a field. */
+  const tells = (field: string, value: string): string =>
+    flowOn(
+      'Waiver__c',
+      { filters: filter(field, value), connector: to('Tell_It') },
+      {
+        actionCalls: step('Tell_It', null, {
+          actionName: 'emailSimple',
+          actionType: 'emailSimple',
+          inputParameters: input('emailBody', 'Hello'),
+        }),
+      },
+    );
+  const names = step('Name_It', null, {
+    inputReference: '$Record',
+    inputAssignments: setTo('Name', 'A name'),
+  });
+  /** A screen flow that sets the stage of a waiver, and a flow that writes on every waiver which is changed. */
+  const withdraws = (first: Parts): Record<string, string> => ({
+    ...WAIVER,
+    [flow('Waiver_Drop')]: asking(first, 'Drop_It'),
+    [flow('Waiver_Tidy')]: flowOn('Waiver__c', { connector: to('Name_It') }, { recordUpdates: names }),
+    [flow('Tell_Lodged')]: tells('Waiver_Stage__c', 'Lodged'),
+    [flow('Tell_Goodwill')]: tells('Waiver_Kind__c', 'Goodwill'),
+  });
+  const setsStage = (next: string | null, value = 'Withdrawn') =>
+    step('Drop_It', next, {
+      object: 'Waiver__c',
+      filters: filter('Id', 'an id'),
+      inputAssignments: setTo('Waiver_Stage__c', value),
+    });
+
+  const BOTH = ['send tell_goodwill.tell_it', 'send tell_lodged.tell_it'];
+  const NAMED = {
+    object: 'Waiver__c',
+    filters: filter('Id', 'an id'),
+    inputAssignments: setTo('Name', 'Another name'),
+  };
+
+  it('is a step that does not make the process less sure', async () => {
+    const report = await madeReport(withdraws({ recordUpdates: setsStage(null) }));
+    const process = startingAt(report, 'waiver_drop');
+    expect(stepsOf(process)).toEqual([
+      'screen waiver_drop.say_more',
+      'update waiver_drop.drop_it',
+      'send tell_goodwill.tell_it',
+      'update waiver_tidy.name_it',
+    ]);
+    expect(process.steps.map(({ tier }) => tier)).toEqual(['confirmed', 'confirmed', 'probable', 'confirmed']);
+    expect(process.tier).toBe('confirmed');
+  });
+
+  it('is none where the chain has just set the field it asks for to something else', async () => {
+    const told = async (first: Parts): Promise<string[]> =>
+      stepsOf(startingAt(await madeReport(withdraws(first)), 'waiver_drop')).filter((one) => one.startsWith('send'));
+    // Set two links before the change that says nothing of the stage.
+    expect(await told({ recordUpdates: setsStage(null) })).toEqual(['send tell_goodwill.tell_it']);
+    // Nothing says what the stage is where the first link does not set it.
+    expect(await told({ recordUpdates: step('Drop_It', null, NAMED) })).toEqual(BOTH);
+
+    // The same where one flow writes to one record twice, but not where only one of two ways sets the stage.
+    const found = step('Find_It', 'Look_At_It', {
+      object: 'Waiver__c',
+      filters: filter('Name', 'A name'),
+      getFirstRecordOnly: true,
+      storeOutputAutomatically: true,
+    });
+    const change = (name: string, next: string | null, field: string, value: string) =>
+      step(name, next, { inputReference: 'Find_It', inputAssignments: setTo(field, value) });
+    const twice = (otherwise: string): Parts => ({
+      actionCalls: step('Drop_It', 'Find_It', { actionName: 'refresh', actionType: 'refresh' }),
+      recordLookups: found,
+      decisions: decide('Look_At_It', [['Say_More', 'Yes', 'Withdraw_It']], otherwise),
+      recordUpdates: [
+        change('Withdraw_It', 'Note_It', 'Waiver_Stage__c', 'Withdrawn'),
+        change('Note_It', null, 'Step_Answer__c', 'A note'),
+      ],
+    });
+    expect(await told(twice('Withdraw_It'))).toEqual(['send tell_goodwill.tell_it']);
+    expect(await told(twice('Note_It'))).toEqual(BOTH);
   });
 });
