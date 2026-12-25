@@ -292,28 +292,40 @@ metadata it read, byte for byte, and the readers of the analysis are there.
       - An error of the reading names the type or no type (`mayLack.readErrors`), by the rule that `compare` reads
         such an error with (`typesAReadingErrorCosts`): a file that could not be read as metadata says nothing of what
         it held. What the listing tells, a component that was listed and did not come back, is in the counts already.
-      - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): one that names no
-        component, which is a file that could not be read or placed or an element without a name, and counts for every
-        type, a name that no key can hold, which counts for the type the error names, and two names of one key, which
-        count for the type of the key. An error that names a component the snapshot holds costs no component, so a
-        class that does not parse leaves the list of the classes whole. Counting an error about a file for every type is
-        more than is true, as a list of classes lacks nothing where a file of workflow rules is cut off. Nothing in the
-        snapshot says which types a file could hold, and `impact` reads such an error the same way.
+      - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a name that no key
+        can hold, for the type the error names, two names of one key, for the type of the key, and a file that was not
+        read or an element without a name. The component a file belongs to is in the snapshot whatever its file says, so
+        a class that does not parse leaves the list of the classes whole. But the parts that the file of an object, of
+        workflow rules or of labels defines are lost with it. So an error about a file counts for the types of the
+        parts it can hold (`PARTS`), whether the error names the component, as one whose root element is not that of
+        its type does, or only the path, whose component the resolution of the analysis gives. An error about a file
+        that belongs to no component, or to one of a type of which nothing says what its file can hold, counts for
+        every type. The first form of the rule counted every error without a component for every type and no error with
+        one, and a second review found both wrong: a list of the fields was called whole though a field was lost with a
+        file whose root element is another, and one stray file in the folder of an object made every list incomplete.
+        The lists of the types an object can hold are still called incomplete by a stray file, since the analysis
+        reads it as metadata and does not tell it from a file that lost its content.
       - Salesforce reports references of components of the type that the org did not list (`mayLack.notListed`,
-        decision record 0226), which `impact` names and no list can hold.
+        decision record 0226), which `impact` names and no list can hold. The number is the one the cross-check keeps
+        for the type (`notListed`). The warnings of the analysis name only those that refer to a component of the
+        snapshot, and one for two of the same name. The cross-check compares only the types whose references OrgLens
+        reads, so of any other type nothing is said.
     - **What of this is measured.** On the eight public codebases every one of the 258 lists is still whole, and so is
       every list of the fixture project read from the mock org of the tests. Whether `held` is less than `retrieved`
       for a type of a real org without a fault of this kind is not measured: the steps of work package 10 ask for it.
       What neither the source nor an issue shows is in no list and makes none incomplete, as the second label of a name
       that the file of labels holds twice (issue 334).
-    - **The command of the last line is one that bash, zsh and PowerShell read alike** (`inEveryShell`). The review ran
+    - **The command of the last line is written for bash, zsh and PowerShell at once** (`inEveryShell`). The review ran
       the line for a template in the folder `unfiled$public`, and bash asked for another component. A name is written
       as it is where it holds only letters, digits and `_ . : / -`, in double quotes where it holds nothing a shell
-      replaces there, and in single quotes where it holds a `$`, a backtick, a `"`, a backslash or a `!`, between which
-      all three keep every character. No one form is read alike for a name that holds a `'` beside one of those, and a
-      command takes the blanks off the ends of a name, so the line names the first component of the list that has a
-      form, and writes `"<type>:<name>"` where none has. The hints of `show` use the same rule (`argument`), and fall
-      back to the form of bash where a name has no form.
+      replaces there, and in single quotes where it holds a `$`, a backtick, a backslash or a `!`. Some names have no
+      one form: one that holds a `'` beside one of those, one that starts or ends with a blank, which a command takes
+      off a name, and one that PowerShell does not hand on. It reads the typographic quotes as the plain ones, and
+      before version 7.3 it takes a `"` off an argument of a program and lets a backslash at the end of one keep the
+      quote after it. The line names the first component of the list that has a form, and writes `"<type>:<name>"` where
+      none has. The hints of `show` use the same rule (`argument`), and fall back to the form of bash where a name has no
+      form. The forms were run in bash, and not in zsh or PowerShell: the steps of work package 10 ask for a run in
+      PowerShell.
     - **A name of the list is one the other commands take after its type and a colon.** On the eight public codebases,
       each of the 258 lists of a type held the keys the database holds of it, in their order, and each of their 22,160
       names, after its type and a colon, was shown by `show` as the component of its key. Two types of one codebase are
@@ -345,8 +357,8 @@ metadata it read, byte for byte, and the readers of the analysis are there.
 - The correctness gate is not touched: the command reads no reference and changes none.
 - `list` names what a snapshot holds, not what an org has. Where the counts or an issue of the snapshot show that the
   two can differ, the answer says so and ends with `5`, and a component that the org lists and does not hand out is in
-  no list. An error of the analysis about a file makes the list of every type incomplete, also of a type the file
-  could hold nothing of.
+  no list. An error of the analysis about a file makes a list incomplete also where the file held nothing of the type:
+  the answer knows what a file of its kind can hold, and not what it did.
 
 ## Alternatives considered
 

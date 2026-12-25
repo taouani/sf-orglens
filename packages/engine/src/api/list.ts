@@ -8,18 +8,23 @@
  * is not listed: `show` lists the parts of a component.
  */
 import { EngineError } from '../core/errors.ts';
-import { foldName } from '../core/keys.ts';
+import { foldName, parseKey } from '../core/keys.ts';
+import { engineVersion } from '../core/version.ts';
+import { PARTS } from '../engines/defaults.ts';
 import { impactComponent } from '../engines/impact.ts';
+import type { AnalysisRecord } from '../store/analysis.ts';
 import { sqlGraph, typesOfKeys, type SnapshotGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
 import { readPackages } from '../store/packages.ts';
+import { readResolution } from '../store/resolution.ts';
 import {
-  countAnalysisErrorsThatCost,
+  readAnalysisErrors,
   readCoverage,
-  readIssuesOf,
   readReadingIssues,
+  type StoredIssue,
   type TypeCoverage,
 } from '../store/snapshots.ts';
+import { storedComparison } from './analysis.ts';
 import { typesAReadingErrorCosts } from './compare.ts';
 import { analysedSnapshot, type ImpactReport, type ImpactReportComponent } from './impact.ts';
 
@@ -59,14 +64,16 @@ export interface ListReport {
      */
     readonly readErrors: number;
     /**
-     * The errors of the analysis that can have cost a component of the type: a file that could not be read or placed,
-     * a name of the type that could not be given a key, and two components of the type whose names give one key, of
-     * which one is kept.
+     * The errors of the analysis that can have cost a component of the type: a file that could not be read and can hold
+     * components of the type, or of which nothing says what it can hold, a component of the type without a name or with
+     * one that could not be given a key, and two components of the type whose names give one key, of which one is kept.
      */
     readonly analysisErrors: number;
     /**
      * How many components of the type Salesforce reports references of that the org did not list, so that the snapshot
-     * does not hold them (decision record 0226). Always 0 for a snapshot of a repository.
+     * does not hold them, as the cross-check of the snapshot counts them (decision record 0226). Always 0 for a type
+     * the analysis does not read, whose rows it does not compare, and for a snapshot without a cross-check, as one of a
+     * repository is.
      */
     readonly notListed: number;
   };
@@ -117,25 +124,56 @@ function typeNamed(
   });
 }
 
-/** What the issues of a snapshot say it may lack of a type. */
-function lacksOf(store: Store, snapshotId: number, type: string): ListReport['mayLack'] {
-  const readErrors = readReadingIssues(store, snapshotId).filter((issue) => {
-    const types = typesAReadingErrorCosts(issue);
-    return types !== null && (types.length === 0 || types.includes(type));
-  }).length;
-  // A warning names one such component with one component it refers to, so a component has as many as it has
-  // references. Where the reading does not show that it read every row, one more says how many the org did not list.
-  const names = new Set<string>();
-  let counted = 0;
-  for (const { details } of readIssuesOf(store, snapshotId, 'NOT_LISTED')) {
-    if (details?.['type'] !== type) continue;
-    if (typeof details['name'] === 'string') names.add(details['name']);
-    if (typeof details['components'] === 'number') counted = Math.max(counted, details['components']);
-  }
+/** True if the file of a component of the type `owner` can hold components of the type. */
+const canHold = (owner: string, type: string): boolean => Object.values(PARTS[owner] ?? {}).includes(type);
+
+/**
+ * How many errors of the analysis can mean that the snapshot holds fewer components of a type than its files define.
+ *
+ * Most errors about a component cost only what is known of it, since the component itself is in the snapshot. But
+ * where the file of an object, of workflow rules or of labels was not read, the components it defines beside its own
+ * are not. An error about a file that belongs to no component, or to one of which nothing says what its file can hold,
+ * counts for every type.
+ */
+function countErrorsThatCost(store: Store, snapshotId: number, analysis: AnalysisRecord, type: string): number {
+  let owners: Map<string, string[]> | undefined;
+  /** The types of the components a file belongs to. None where another version of OrgLens resolved the files. */
+  const ownersOf = (path: string): readonly string[] => {
+    if (owners === undefined) {
+      owners = new Map();
+      for (const one of readResolution(store, snapshotId, engineVersion())?.components ?? []) {
+        for (const file of one.files) owners.set(file, [...(owners.get(file) ?? []), one.type]);
+      }
+    }
+    return owners.get(path) ?? [];
+  };
+  const canCost = ({ code, componentKey, details }: StoredIssue): boolean => {
+    if (code === 'KEY_INVALID' && typeof details?.['type'] === 'string') {
+      return details['type'] === type && details['part'] === undefined;
+    }
+    if (componentKey !== null) {
+      const key = parseKey(componentKey);
+      if (key.subs.length > 0) return false;
+      return code === 'KEY_COLLISION' ? key.type === type : canHold(key.type, type);
+    }
+    const path = details?.['path'];
+    const types = typeof path === 'string' ? ownersOf(path) : [];
+    const known = types.every((one) => one in PARTS || (analysis.types ?? []).includes(one));
+    return types.length === 0 || !known || types.some((one) => canHold(one, type));
+  };
+  // A reference that Salesforce reports and the analysis missed is an error of a component that is in the snapshot.
+  return readAnalysisErrors(store, snapshotId, ['REFERENCE_MISSED']).filter(canCost).length;
+}
+
+/** What the snapshot itself says it may lack of a type. */
+function lacksOf(store: Store, snapshotId: number, analysis: AnalysisRecord, type: string): ListReport['mayLack'] {
+  const notListed = storedComparison(analysis.crossCheck)?.notListed ?? [];
   return {
-    readErrors,
-    analysisErrors: countAnalysisErrorsThatCost(store, snapshotId, type),
-    notListed: Math.max(names.size, counted),
+    readErrors: readReadingIssues(store, snapshotId)
+      .map(typesAReadingErrorCosts)
+      .filter((types) => types !== null && (types.length === 0 || types.includes(type))).length,
+    analysisErrors: countErrorsThatCost(store, snapshotId, analysis, type),
+    notListed: notListed.find((one) => one.type === type)?.components ?? 0,
   };
 }
 
@@ -151,7 +189,7 @@ export function listOf(store: Store, source: string, type: string, query: ListQu
   const held = graph.ofType(named);
   const packages = readPackages(store, snapshot.id);
   const wanted = match === undefined ? null : foldName(match);
-  const mayLack = lacksOf(store, snapshot.id, named);
+  const mayLack = lacksOf(store, snapshot.id, analysis, named);
   // More can have come back than the snapshot holds as components: the analysis keeps one of two whose names give one
   // key, and none of a name that no key can hold.
   const counts =

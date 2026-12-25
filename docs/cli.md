@@ -1766,11 +1766,11 @@ What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_
   of which the snapshot holds only parts, as a repository holds the custom fields of `Account` and no file of the
   object. A column `TEST` says which components are tests where one of them is, and a column `PACKAGE` names the
   managed package of a component where one of them is of a package.
-- The command of the last line can be run as it is printed in bash, zsh and PowerShell. It names the first component of
-  the list whose name all three read alike: as it is, in double quotes, or in single quotes where the name holds a
-  `$`, a backtick, a `"`, a backslash or a `!`. Where no component of the list has such a name, as one that holds both
-  a `'` and a `$`, or that ends with a blank, the line writes `"<type>:<name>"`, to say where a name goes. `cmd.exe`
-  reads no single quotes.
+- The command of the last line is written to be run as it is printed in bash, zsh and PowerShell. It names the first
+  component of the list whose name has one form for all three: as it is, in double quotes, or in single quotes where the
+  name holds a `$`, a backtick, a backslash or a `!`. Where no component of the list has such a name, as one that holds
+  a `"`, a typographic quote, or both a `'` and a `$`, or that ends with a blank, the line writes `"<type>:<name>"`, to
+  say where a name goes. The forms were run in bash, and not yet in zsh and PowerShell. `cmd.exe` reads no single quotes.
 - A name that is no type the snapshot knows is the error `TYPE_UNKNOWN`, with the exit code `2`, and no empty list.
   The hint names the types whose names hold the text, or `coverage`, and `details.types` of the error lists every type
   that can be asked for. The text of `coverage` leaves some of them out: it sums up the types the source has no
@@ -1792,13 +1792,18 @@ What is inside one of them is shown by: orglens show CustomField:Invoice__c.Tax_
     it is about a type outside the logic tier, and it counts all the same.
   - An error of the analysis can have cost a component of the type (`mayLack.analysisErrors`): a file that could not
     be read or placed, an element without a name, a name of the type that no key can hold, or two names of the type
-    that give one key. An error about a file names no type, since nothing says which components the file held, so it
-    counts for every type. An error about a component the snapshot holds, such as a class that does not parse, does not
-    count: the class is in the list.
+    that give one key. An error about the file of a component does not cost the component, which is in the list all the
+    same, as a class that does not parse. But where the file is of an object, of workflow rules or of labels, what else
+    it defines is missing, so the error counts for the types of the parts such a file can hold: for `CustomField` and
+    `ValidationRule` among others, and not for `ApexClass`. A file in the folder of an object that is no metadata, such
+    as a `.gitkeep`, is such an error too, although nothing is missing. An error about a file that belongs to no
+    component counts for every type.
   - Salesforce reports references of components of the type that the org did not list, so that the snapshot does not
     hold them (`mayLack.notListed`, decision record
     [0226](adr/0226-a-component-the-org-did-not-list-is-named.md)), as an email template in the private
-    folder of a user. `impact` names such a component, and no list can.
+    folder of a user. `impact` names such a component where it refers to one of the answer, and no list can. Only the
+    cross-check of a snapshot of an org tells it, and only of the types whose references OrgLens reads: of any other
+    type the list does not say it.
 - What a list cannot know is not said: a component that the source itself does not show, such as a second label of
   one name in the file of labels, of which the Salesforce library hands on one.
 
@@ -1814,8 +1819,9 @@ With `--json`, `data` has:
 - `coverage`: `listed`, `retrieved` and `listing` of the line of the type in the coverage of the snapshot, as `coverage`
   gives them. `null` where the coverage has no line of the type: its components stand in the files of other components,
   and nothing counted them.
-- `mayLack`: what the issues of the snapshot say it may lack of the type, as three numbers that are `0` where they say
-  nothing: `readErrors`, `analysisErrors` and `notListed`, as the reasons above explain them.
+- `mayLack`: what the issues and the cross-check of the snapshot say it may lack of the type, as three numbers that are
+  `0` where they say nothing: `readErrors`, `analysisErrors` and `notListed`, as the reasons above explain them. The
+  first two count errors, and `notListed` counts components.
 - `complete`: `false` where the command ends with `5`: by the counts of `coverage`, where `held` is less than
   `retrieved`, or where a number of `mayLack` is not `0`.
 - `components`: the components that are listed, in the order of the text, each with `key`, `type`, `name`, `file`,

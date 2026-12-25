@@ -54,7 +54,7 @@ function missing(report: ListReport): string[] {
       : []),
     ...(analysisErrors > 0
       ? [
-          `${count(analysisErrors, 'error', 'errors')} of the analysis may have cost a component of the type: a file that was not read or placed, or a name that was not kept.`,
+          `${count(analysisErrors, 'error', 'errors')} of the analysis may have cost a component of the type: a file that was not read or placed, or a name that is missing or was not kept.`,
         ]
       : []),
     ...(notListed > 0
@@ -90,7 +90,7 @@ export function listLines(report: ListReport): string[] {
   // The package of a component is shown where one of them is of a package, and whether it is a test where one is.
   const tests = components.some((one) => one.test);
   const ofPackages = components.some((one) => one.package !== null);
-  // The command of the last line names the first component whose name bash, zsh and PowerShell all read alike, so that
+  // The command of the last line names the first component whose name has a form for bash, zsh and PowerShell, so that
   // the line can be run as it is printed. Where none has such a name, the line says where a name goes.
   const named = components
     .map((one) => inEveryShell(one.name === null ? one.key : `${type}:${one.name}`))

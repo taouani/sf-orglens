@@ -1415,7 +1415,7 @@
           ]
         },
         "mayLack": {
-          "description": "What the issues of the snapshot say it may lack of the type. Every number is 0 where they say nothing.",
+          "description": "What the issues and the cross-check of the snapshot say it may lack of the type. Every number is 0 where they say nothing.",
           "type": "object",
           "required": ["readErrors", "analysisErrors", "notListed"],
           "additionalProperties": false,
@@ -1426,12 +1426,12 @@
               "minimum": 0
             },
             "analysisErrors": {
-              "description": "How many errors of the analysis can have cost a component of the type: an error that names no component, such as a file that could not be read or placed, which counts for every type, a name of the type that no key can hold, and two names of the type that give one key, of which one is kept. An error about a component the snapshot holds is not counted.",
+              "description": "How many errors of the analysis can have cost a component of the type: a file that could not be read or placed, an element without a name, a name of the type that no key can hold, and two names of the type that give one key, of which one is kept. An error about the file of a component counts for the types of the parts such a file can hold, which only the file of an object, of workflow rules or of labels has, and not for the type of the component, which the snapshot holds. An error about a file that belongs to no component counts for every type.",
               "type": "integer",
               "minimum": 0
             },
             "notListed": {
-              "description": "How many components of the type Salesforce reports references of that the org did not list, so that the snapshot does not hold them (decision record 0226). 0 for a snapshot of a repository.",
+              "description": "How many components of the type Salesforce reports references of that the org did not list, so that the snapshot does not hold them (decision record 0226), as the cross-check of the snapshot counts them. Always 0 for a type whose references the analysis does not read, and for a snapshot without a cross-check, as one of a repository is.",
               "type": "integer",
               "minimum": 0
             }

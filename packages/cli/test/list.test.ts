@@ -328,7 +328,7 @@ describe('orglens list', () => {
     // What the issues of the snapshot say, one and several.
     const reading = 'the type or no type, so components of the type may be missing.';
     const analysis =
-      'may have cost a component of the type: a file that was not read or placed, or a name that was not kept.';
+      'may have cost a component of the type: a file that was not read or placed, or a name that is missing or was not kept.';
     const said = (mayLack: Partial<ListReport['mayLack']>): string[] =>
       lines({ mayLack: { readErrors: 0, analysisErrors: 0, notListed: 0, ...mayLack } }, []).slice(1);
     expect(said({ readErrors: 1 })).toEqual([`1 error of the reading names ${reading}`, coverage]);
@@ -389,6 +389,10 @@ describe('orglens list', () => {
     expect(last('Crate__c-Crate_Layout')).toBe(shown('Layout:Crate__c-Crate_Layout'));
     expect(last('Billing/Late.Notice-2')).toBe(shown('Layout:Billing/Late.Notice-2'));
     // In double quotes where a shell would split it or read a character of it, and nothing in it is replaced there.
+    for (const character of " #~*?&;|<>()[]{}=+,%@^'\u00e9") {
+      const name = `Layout:Crate__c-A${character}B`;
+      expect(inEveryShell(name), name).toBe(`"${name}"`);
+    }
     for (const name of [
       'Crate__c-Crate Layout',
       "Crate__c-Keeper's (new) #2 & more; 50% <a|b> *?",
@@ -402,15 +406,23 @@ describe('orglens list', () => {
       'unfiled$public/Hello',
       'Crate__c-A `tick` Layout',
       'Crate__c-Now! Layout',
-      'Crate__c-A "quoted" Layout',
       'Crate__c-back\\slash Layout',
     ]) {
       expect(last(name), name).toBe(shown(`'Layout:${name}'`));
       expect(inEveryShell(`Layout:${name}`), name).toBe(`'Layout:${name}'`);
     }
-    // No one form is read alike where a single quote stands beside such a character, or a blank at an end, which a
-    // command takes off a name. The line then says where a name goes.
-    const formless = ["Crate__c-Keeper's $ Layout", 'Crate__c-Ends with a blank ', 'Crate__c-Ends with a tab\t'];
+    // No one form is read alike where a single quote stands beside such a character, where a blank stands at an end,
+    // which a command takes off a name, and where PowerShell reads a typographic quote as a plain one or takes off a
+    // double quote or lets a backslash at the end keep the quote after it. The line then says where a name goes.
+    const formless = [
+      "Crate__c-Keeper's $ Layout",
+      'Crate__c-Ends with a blank ',
+      'Crate__c-Ends with a tab\t',
+      'Crate__c-A "quoted" Layout',
+      'Crate__c-A plain " Layout',
+      ...['\u2018', '\u2019', '\u201a', '\u201b', '\u201c', '\u201d', '\u201e'].map((one) => `Crate__c-A${one} Layout`),
+      'Crate__c-Ends with a backslash\\',
+    ];
     for (const name of formless) {
       expect(inEveryShell(name), name).toBeNull();
       expect(last(name), name).toBe(shown('"Layout:<name>"'));

@@ -674,6 +674,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(again.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(3);
     });
 
+    it('counts in the list of a type each component the org did not list, whatever it refers to', async () => {
+      // Two templates of two folders have one name, and a third refers only to a class the org does not list either:
+      // the warnings of the analysis name the first two once and the third never, and the snapshot holds none of them
+      // (decision record 0243).
+      const receipt = dependencyRow(
+        metadata,
+        ['EmailTemplate', 'Receipt_Note'],
+        ['CustomField', 'Invoice__c.Amount__c'],
+      );
+      dependencies = mockDependencies([
+        ...rowsOf(metadata),
+        receipt,
+        { ...receipt, MetadataComponentId: '0Zzxx0000000001AAA' },
+        dependencyRow(metadata, ['EmailTemplate', 'Glow_Note'], ['ApexClass', 'Adrift']),
+      ]);
+      mock.dependencies = dependencies;
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      const report = await workspace.snapshot('prod');
+      expect(report.issues.filter((issue) => issue.code === 'NOT_LISTED')).toHaveLength(1);
+      expect(await workspace.list('prod', 'EmailTemplate')).toMatchObject({
+        mayLack: { readErrors: 0, analysisErrors: 0, notListed: 3 },
+        complete: false,
+      });
+    });
+
     it('says of no reference that it leads further for a template the answer names all the same', async () => {
       // One template the org did not list refers to the field and to the class the answer finds last. With the depth
       // of that class, the answer names the template for the field, as it finds a component of the snapshot that
@@ -726,6 +751,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(partial.crossCheck?.comparison?.notListed).toEqual([
         { type: 'EmailTemplate', components: 3, rows: 3, whole: false },
       ]);
+      expect((await workspace.list('prod', 'EmailTemplate')).mayLack.notListed).toBe(3);
       expect(ofTypes(partial.issues)).toEqual([
         {
           stage: 'analysis',
@@ -780,6 +806,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...report.crossCheck,
         comparison: { ...comparison, notListed: [], fromNotListed: [] },
       });
+      expect((await workspace.list('prod', 'EmailTemplate')).mayLack.notListed).toBe(0);
       // A list that is not one is not shown, of either.
       for (const field of ['notListed', 'fromNotListed']) {
         const broken = openStore({ path: databaseOf(dir), driver });

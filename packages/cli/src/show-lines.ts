@@ -440,18 +440,25 @@ function emptyLines({ key, attributes, sections, elements }: ShownComponent, onl
 /** The types whose tables leave something to the answer about a part alone, and what a part of each is called. */
 const SUMMARISED: Readonly<Record<string, string>> = { Flow: 'element', Workflow: 'rule or action' };
 
-/** What bash, zsh or PowerShell replaces or ends a text at inside double quotes. */
-const NOT_KEPT_IN_DOUBLE_QUOTES = /["$`\\!]/;
+/** What bash, zsh or PowerShell replaces inside double quotes. */
+const NOT_KEPT_IN_DOUBLE_QUOTES = /[$`\\!]/;
+/**
+ * What no form of a text carries through every shell: a double quote, which a PowerShell before 7.3 takes off an
+ * argument of a program in whatever way it is written, the typographic quotes, which PowerShell reads as the plain ones,
+ * and a backslash at the end, which there keeps the quote after it from ending the argument.
+ */
+const NOT_KEPT_ANYWHERE = /["\u2018-\u201e]|\\$/;
 
 /**
- * An argument of a command line as bash, zsh and PowerShell all read it: bare where it holds only letters, digits and
- * `_ . : / -`, in double quotes where it holds nothing they replace there, and otherwise in single quotes, between
- * which all three keep every character. `null` where no one form does: the text holds a single quote beside a character
- * that double quotes do not keep, or it starts or ends with white space, which a command takes off a name.
+ * An argument of a command line written so that bash, zsh and PowerShell read the same text: bare where it holds only
+ * letters, digits and `_ . : / -`, in double quotes where it holds nothing they replace there, and otherwise in single
+ * quotes, between which they keep what is left. `null` where no one form does: the text holds a quote or an end that
+ * PowerShell does not keep, or a single quote beside a character that double quotes do not keep, or it starts or ends
+ * with white space, which a command takes off a name. The forms were run in bash, and not in zsh or PowerShell.
  */
 export function inEveryShell(text: string): string | null {
   if (/^[\w.:/-]+$/.test(text)) return text;
-  if (text !== text.trim()) return null;
+  if (text !== text.trim() || NOT_KEPT_ANYWHERE.test(text)) return null;
   if (!NOT_KEPT_IN_DOUBLE_QUOTES.test(text)) return `"${text}"`;
   return text.includes("'") ? null : `'${text}'`;
 }
