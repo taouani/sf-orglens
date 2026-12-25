@@ -466,9 +466,23 @@ nothing is followed from.
   Once `startsOf` gives the methods a component or a page calls with their callers, a line there per type of caller
   makes each a start with the methods it calls taken together, by the code that makes a class one.
 
-Not verified: the time of a run on a project of some thousand components. The billing project, 414 components, takes
-under a second with Apex. Each trigger and each called method is walked once, but the walk of the facts is made again
-for every trigger and method that becomes a piece.
+- **A call into an override is followed only into a class of which the walk made an instance** (`#onTheWay` of
+  `acts.ts`). A handler calls `run` of its base class, which calls a method that every handler of the project
+  overrides, and the stored calls lead from there to each of them. So the walk of the facts gives for one trigger what
+  every handler writes. The finder leaves out what is reached only through the method of a class that overrides the
+  one called at the same place, unless the walk made an instance of that class with `new` or handed one to Salesforce.
+  Where the code makes the instance from a name in a text or in custom metadata, no handler is followed, and nothing
+  counts that. `Act.shared` still counts every handler as reached by every trigger. This belongs in the walk of the
+  facts, which the finder may not change in this package.
+
+**The time of a run** was measured on the billing project, 414 components, where the finder takes under a second with
+Apex, and on a project made for the measurement and not kept: objects with a state field, each with a trigger, a
+handler of one base class, a service that updates two other objects, a class open to callers outside and a flow, so that
+every chain reaches every trigger within six links. With 30 such objects the finder takes 3 seconds, and with 100 of
+them 2 minutes, 1.2 GB of memory and a report of 7 MB, in which each of 100 processes holds the 200 steps of all the
+others. So the time grows with about the third power of the number of triggers that reach each other, and a project
+with several hundred of them would take too long. Most of it is spent in the walk of `chain.ts`, which goes through the
+same pieces again from every start. That is open. Nothing was measured on a real project.
 
 ### What it does not do
 
