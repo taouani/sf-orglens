@@ -6,7 +6,7 @@
 # and a lookup holds the `Id` of its row (`rows/`). The app names a parent by its external id, since its rows were never
 # in an org. The `Id` of a row is its external id, or the external id of its parent and its number. Nothing else differs.
 version: '1'
-project: reference-app
+project: reference-sfdx
 workspace: workspace
 source: reference-app
 key: ../keys/reference-app.yaml
