@@ -3,6 +3,6 @@
     <description>Visits workshops that want to be partners.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Workshop Auditor</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Service_Director</parentRole>
 </Role>

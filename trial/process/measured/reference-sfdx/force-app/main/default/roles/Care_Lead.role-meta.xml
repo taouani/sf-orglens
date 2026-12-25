@@ -3,6 +3,6 @@
     <description>Leads customer care.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Care Lead</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Service_Director</parentRole>
 </Role>

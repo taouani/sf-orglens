@@ -3,6 +3,6 @@
     <description>Answers for margins and unpaid orders.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Finance Director</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Managing_Director</parentRole>
 </Role>

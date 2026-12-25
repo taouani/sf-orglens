@@ -3,6 +3,6 @@
     <description>Watches payments and sets credit limits.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Credit Controller</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Finance_Director</parentRole>
 </Role>

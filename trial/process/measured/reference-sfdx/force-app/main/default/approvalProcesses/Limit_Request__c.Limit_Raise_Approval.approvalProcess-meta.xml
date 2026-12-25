@@ -58,7 +58,6 @@
                 <value>True</value>
             </criteriaItems>
         </entryCriteria>
-        <ifCriteriaNotMet>ApproveRecord</ifCriteriaNotMet>
         <label>Finance Signs Off</label>
         <name>Finance_Signs_Off</name>
         <rejectBehavior>

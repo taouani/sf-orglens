@@ -3,6 +3,6 @@
     <description>Plans the weeks of the plant.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Plant Planner</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Managing_Director</parentRole>
 </Role>

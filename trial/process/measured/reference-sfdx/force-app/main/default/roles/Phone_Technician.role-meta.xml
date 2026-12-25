@@ -3,6 +3,6 @@
     <description>Answers the service line.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Phone Technician</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Service_Director</parentRole>
 </Role>

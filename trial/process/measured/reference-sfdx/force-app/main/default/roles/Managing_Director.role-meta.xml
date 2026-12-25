@@ -3,5 +3,5 @@
     <description>Leads the company.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Managing Director</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
 </Role>

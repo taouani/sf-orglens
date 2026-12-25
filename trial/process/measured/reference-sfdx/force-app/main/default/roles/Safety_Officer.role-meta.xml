@@ -3,6 +3,6 @@
     <description>Handles faults that could hurt somebody.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Safety Officer</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Service_Director</parentRole>
 </Role>

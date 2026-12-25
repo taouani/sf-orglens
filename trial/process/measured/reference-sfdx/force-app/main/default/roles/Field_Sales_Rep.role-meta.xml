@@ -3,6 +3,6 @@
     <description>Sells to customers and to dealers in an area.</description>
     <mayForecastManagerShare>false</mayForecastManagerShare>
     <name>Field Sales Rep</name>
-    <opportunityAccessLevel>None</opportunityAccessLevel>
+    <opportunityAccessLevel>Edit</opportunityAccessLevel>
     <parentRole>Regional_Sales_Lead</parentRole>
 </Role>
