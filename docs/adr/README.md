@@ -287,9 +287,6 @@ with the pull requests that build them and are not listed.
   [plan of the gate](../plans/correctness-gate.md) that build them: 0146 by work package 6, 0147 by work package 3,
   0148 by work package 4, 0149 by work package 7, and 0150 by work package 1. The request for the list of the objects
   of an org, which the maintainer approved with the plan, has its records, 0168 and 0169.
-- **The approval of the plan of the trial of process discovery.** Records 0246 and 0249 build the two parts of the step
-  of record 0245: the one that deploys the reference app, and the one that runs the finders and the scorer. Record 0244
-  waits for nothing but the word of the maintainer that starts the trial.
 
 ## Earlier prototypes
 
