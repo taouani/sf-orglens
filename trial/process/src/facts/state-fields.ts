@@ -10,7 +10,7 @@ import type { StoredComponent } from '../snapshot.ts';
 import type { ApprovalFacts } from './approvals.ts';
 import { testedPaths } from './conditions.ts';
 import type { FlowFacts } from './flows.ts';
-import { fieldOf, type Effect } from './model.ts';
+import { fieldOf, type Effect, type FieldWrite } from './model.ts';
 import type { FieldFacts, Objects } from './objects.ts';
 
 export interface StateField {
@@ -29,6 +29,8 @@ export interface Automation {
   readonly flows: readonly FlowFacts[];
   readonly approvals: readonly ApprovalFacts[];
   readonly effects: readonly Effect[];
+  /** The writes of flows that get the value from a caller, with what callers give them. */
+  readonly handedOn: readonly FieldWrite[];
   readonly objects: Objects;
   readonly components: ReadonlyMap<ComponentKey, StoredComponent>;
   readonly references: readonly Reference[];
@@ -80,10 +82,10 @@ export function stateFieldsOf(automation: Automation): {
   readonly fields: ReadonlyMap<ComponentKey, StateField>;
   readonly notKnown: readonly StateField[];
 } {
-  const { objects, effects } = automation;
+  const { objects, effects, handedOn } = automation;
   const tested = tests(automation);
   const written = new Map<ComponentKey, Map<string, string>>();
-  for (const { field, values } of effects.flatMap((one) => one.fields)) {
+  for (const { field, values } of [...effects.flatMap((one) => one.fields), ...handedOn]) {
     const known = written.get(field) ?? new Map<string, string>();
     for (const one of values) if (one.is === 'literal') known.set(foldName(one.text), one.text);
     written.set(field, known);

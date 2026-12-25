@@ -10,6 +10,7 @@ import type { Reference } from '../../../../packages/engine/src/core/references.
 import type { StoredComponent, StoredSnapshot } from '../snapshot.ts';
 import { effectsOfApproval, readApproval, type ApprovalFacts } from './approvals.ts';
 import { readApex, type ApexFacts } from './apex.ts';
+import { writesOfCalled } from './calls.ts';
 import type { Manifest } from '../manifest.ts';
 import { Exports } from './exports.ts';
 import { Files, type Unknown } from './files.ts';
@@ -150,6 +151,7 @@ export function readFacts(
     flows: activeFlows,
     approvals: activeApprovals,
     effects,
+    handedOn: writesOfCalled(activeFlows),
     objects,
     components,
     references,
