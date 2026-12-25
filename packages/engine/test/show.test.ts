@@ -45,6 +45,7 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['a trigger with a class in it', 'InvoiceLineTrigger', 'trigger'],
   ['every overload of a method', 'InvoicePricing.round', 'overloads'],
   ['an inner class', 'ApexClass:InvoiceBatch#inner:Result', 'inner-class'],
+  ['a flow', 'Invoice_Recalculate', 'flow'],
   ['an element of a flow', 'Invoice_After_Save.Update_Account', 'flow-element'],
   ['the start of a flow', 'Flow:Invoice_After_Save#element:flow-start', 'flow-start'],
   ['a label, which stands in the file of all labels', 'CustomLabel:Overdue_Notice', 'label'],
@@ -58,6 +59,7 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['a record type', 'RecordType:Invoice__c.Credit_Note', 'record-type'],
   ['a validation rule', 'Invoice__c.Tax_Rate_Matches_Code', 'validation-rule'],
   ['a field set', 'Invoice__c.Invoice_Summary', 'field-set'],
+  ['the workflow rules of an object', 'Workflow:Invoice__c', 'workflow'],
   ['a rule in the file of the workflow rules of its object', 'Invoice__c.Remind_When_Sent', 'workflow-rule'],
   ['a Lightning web component', 'invoiceBadge', 'lightning'],
 ];
@@ -81,14 +83,20 @@ const pairs = (name: string, value: JsonValue): string[] => {
 
 /**
  * What a file says in an element that an answer has under another name: the name of an entry, what controls the value of
- * a picklist, and of a record type the values of a picklist with those that are chosen at first.
+ * a picklist, of a record type the values of a picklist with those that are chosen at first, and where an element of a
+ * flow leads.
  */
 const saidAs = (element: string, value: string): string[] => [
   `${element}=${value}`,
-  ...(['field', 'fullName', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
+  ...(['field', 'fullName', 'name', 'picklist', 'valueName'].includes(element) ? [`an entry=${value}`] : []),
   ...(element === 'controllingFieldValue' ? [`controlledBy=${value}`] : []),
+  ...(element === 'targetReference' ? [`to=${value}`] : []),
+  ...(element === 'defaultConnectorLabel' ? [`label=${value}`] : []),
   ...(element === 'fullName' ? [`values=${value}`, `the component=${value}`] : []),
 ];
+
+/** What the builder of flows keeps in an element of a flow, which stands at the second level of its file. */
+const OF_THE_BUILDER = /^ {8}<(processMetadataValues|location[XY])>[\s\S]*?<\/\1>$/gm;
 
 /** The leaves among elements. */
 const leaves = (elements: readonly ShownElement[]): ShownElement[] =>
@@ -147,8 +155,22 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         );
         components.push(...rows.map((row) => String(row['key'])));
       });
-      const shown = new Map<string, string[]>();
+      const isPart = (key: string): boolean => {
+        const parent = parentKey(key as ComponentKey);
+        return (
+          parent !== undefined &&
+          /^(?:Apex(?:Class|Trigger)|CustomObject|Flow|Workflow):/.test(parent) &&
+          components.includes(parent)
+        );
+      };
+      /** A type whose parts stand in the file of what holds them. */
+      const inFlowOrWorkflow = (key: string): boolean => /^(?:Flow|Workflow)/.test(key);
+      // What the answers about each file say: those about what it defines, and those about the parts in that.
+      const inWhole = new Map<string, string[]>();
+      const inParts = new Map<string, string[]>();
       const entries: string[] = [];
+      const alone = new Map<string, unknown>();
+      const inside = new Map<string, unknown>();
       for (const key of components) {
         const [one] = (await workspace.show('fixture', key)).shown;
         if (one === undefined) throw new Error(`${key} is not shown`);
@@ -157,39 +179,61 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ...pairs('', one.attributes),
           `the component=${(one.name ?? '').replace(/^\w+\./, '')}`,
         ];
+        alone.set(key, one.attributes);
         for (const { items } of one.sections) {
           given.push(...items.flatMap((item) => [`an entry=${item.name}`, ...pairs('', item.attributes)]));
           // A field that something refers to has a key, also where no file defines it.
           const defined = items.filter(({ attributes: { from } }) => !Array.isArray(from) || from[0] === 'file');
           entries.push(...defined.flatMap((item) => (item.key === null ? [] : [item.key])));
+          for (const item of items) if (item.key !== null) inside.set(item.key, item.attributes);
+          // The answer lists the values of a record type, and those among them that it chooses at first.
+          if (key.startsWith('RecordType:')) {
+            for (const { attributes } of items) {
+              const [all = 0, chosen = 0] = [attributes['values'], attributes['default']].map((list) =>
+                Array.isArray(list) ? list.length : 0,
+              );
+              given.push(...Array<string>(chosen).fill('default=true'));
+              given.push(...Array<string>(all - chosen).fill('default=false'));
+            }
+          }
         }
-        // The answer lists the values that a record type chooses at first, and not those it does not.
-        if (key.startsWith('RecordType:')) given.push('default=true', 'default=false');
         const file = one.files.find((path) => path.endsWith('-meta.xml'));
-        if (file !== undefined && !key.includes('#')) shown.set(file, [...(shown.get(file) ?? []), ...given]);
+        const to = inFlowOrWorkflow(key) && isPart(key) ? inParts : inWhole;
+        if (file !== undefined) to.set(file, [...(to.get(file) ?? []), ...given]);
       }
       // Every member and every part the analysis found is an entry of what holds it.
-      const parts = components.filter((key) => {
-        const parent = parentKey(key as ComponentKey);
-        return (
-          parent !== undefined && /^(?:Apex(?:Class|Trigger)|CustomObject):/.test(parent) && components.includes(parent)
-        );
-      });
+      const parts = components.filter(isPart);
       expect(entries.sort()).toEqual(parts.sort());
+      // A part of a flow or of a file of workflow rules says the same in what holds it as alone.
+      const same = parts.filter(inFlowOrWorkflow);
+      expect(same.map((key) => [key, inside.get(key)])).toEqual(same.map((key) => [key, alone.get(key)]));
       const files = readdirSync(project, { recursive: true, encoding: 'utf8' })
         .map((path) => path.split(sep).join('/'))
         .filter((path) => path.endsWith('-meta.xml'));
-      expect([...shown.keys()].sort()).toEqual(files.sort());
-      // A second reading of each file, by its text alone.
-      for (const file of files) {
-        const text = readFileSync(join(project, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-        const given = new Set(shown.get(file));
+      expect([...inWhole.keys()].sort()).toEqual(files.sort());
+      // A second reading of each file, by its text alone. What a file says several times is in the answers as often.
+      const missed: string[] = [];
+      const hold = (file: string, text: string, answers: readonly string[] = []): void => {
+        const given = new Map<string, number>();
+        for (const one of answers) given.set(one, (given.get(one) ?? 0) + 1);
+        const asked = new Map<string, number>();
         for (const [, element = '', value = ''] of text.matchAll(/<(\w+)(?:\s[^>]*)?>([^<]*)<\/\1>/g)) {
           const plain = value.replace(/&(?:lt|gt|quot|apos|amp);/g, (entity) => ENTITIES[entity] ?? entity);
-          const said = saidAs(element, plain);
-          expect(said.some((one) => given.has(one)) ? said : [...given], `${file}: ${element}`).toEqual(said);
+          const said = `${element}=${plain}`;
+          const count = (asked.get(said) ?? 0) + 1;
+          asked.set(said, count);
+          const held = saidAs(element, plain).reduce((sum, one) => sum + (given.get(one) ?? 0), 0);
+          if (held < count) missed.push(`${file}: ${said}, ${String(count)} times, and ${String(held)} in the answers`);
         }
+      };
+      for (const file of files) {
+        const text = readFileSync(join(project, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+        // What the builder of flows keeps in an element is in the answer about the element alone.
+        const ofBuilder = file.endsWith('.flow-meta.xml') ? OF_THE_BUILDER : /$^/g;
+        hold(file, text.replace(ofBuilder, ''), inWhole.get(file));
+        hold(file, (text.match(ofBuilder) ?? []).join('\n'), inParts.get(file));
       }
+      expect(missed).toEqual([]);
     });
 
     it('shows one section, the attributes or the elements alone', async () => {

@@ -1,0 +1,52 @@
+Flow:invoice_after_save (Invoice_After_Save), in snapshot #1 of "fixture".
+File: force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:2
+
+label              Invoice After Save
+description        Runs after an invoice is saved as sent, and three days after its due date.
+processType        AutoLaunchedFlow
+status             Active
+apiVersion         65.0
+triggerType        RecordAfterSave
+object             Invoice__c
+recordTriggerType  Update
+
+11 elements, in the order they run:
+LINE  KIND        NAME                NEXT                                       DETAILS
+212   start       flow-start          -> Amount_Changed                          RecordAfterSave, Invoice__c, Update
+                                      path After Due Date -> Send_Overdue_Alert  where Status__c = "Sent"
+                                                                                 only when a change made it so
+                                                                                 After Due Date runs 3 Days after Due_Date__c
+62    decision    Amount_Changed      Changed For Gold -> Get_Open_Lines         if $Record.Amount__c != $Record__Prior.Amount__c and $Record.Account__r.Tier__c = "Gold"
+                                      otherwise (Same Amount) -> Recalculate
+153   lookup      Get_Open_Lines      -> Each_Line                               Invoice_Line__c
+                                                                                 where Invoice__c = $Record.Id and Status__c = "Open"
+                                                                                 sorted by Quantity__c Desc
+120   loop        Each_Line           for each -> Mark_Line                      over Get_Open_Lines
+                                      after the last -> Save_Lines
+19    assignment  Mark_Line           -> Each_Line                               sets Each_Line.Status__c = "Billed"; Billed_Total += Each_Line.Line_Amount__c; Lines_To_Update += Each_Line
+186   update      Save_Lines          -> Update_Account                          record Lines_To_Update
+196   update      Update_Account      -> Recalculate                             record $Record.Account__r
+                                                                                 with Risk_Score__c = Billed_Total
+243   subflow     Recalculate         -> Check_Result                            flow Invoice_Recalculate
+                                                                                 with invoice = $Record
+94    decision    Check_Result        Differs -> Note_Count                      if Recalculate.invoice.Amount__c != $Record.Amount__c
+                                      otherwise (Same) (ends)
+49    assignment  Note_Count          (ends)                                     sets Billed_Total = Recalculate.lineCount
+3     action      Send_Overdue_Alert  (ends)                                     emailAlert Invoice__c.Invoice_Overdue_Alert
+                                                                                 with SObjectRowId = $Record.Id
+
+2 variables:
+LINE  TYPE               NAME             VALUE
+260   Number             Billed_Total     0.0
+271   Invoice_Line__c[]  Lines_To_Update  -
+
+Its file of metadata also says:
+environments           Default
+interviewLabel         Invoice After Save {!$Flow.CurrentDateTime}
+processMetadataValues  BuilderType = "LightningFlowBuilder"
+processMetadataValues  CanvasMode = "AUTO_LAYOUT_CANVAS"
+processMetadataValues  OriginBuilderType = "LightningFlowBuilder"
+
+The tables name the main facts. Everything of one element is shown by: orglens show Flow:Invoice_After_Save.Amount_Changed --source fixture --snapshot 1
+What refers to it is shown by: orglens impact Flow:Invoice_After_Save --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access Flow:Invoice_After_Save --source fixture --snapshot 1

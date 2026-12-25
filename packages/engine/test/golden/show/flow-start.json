@@ -28,7 +28,50 @@
         "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml"
       ],
       "notShown": null,
-      "attributes": {},
+      "attributes": {
+        "kind": "start",
+        "label": null,
+        "description": null,
+        "next": [
+          {
+            "way": "next",
+            "name": null,
+            "label": null,
+            "to": "Amount_Changed"
+          },
+          {
+            "way": "path",
+            "name": "After_Due_Date",
+            "label": "After Due Date",
+            "to": "Send_Overdue_Alert"
+          }
+        ],
+        "reached": true,
+        "doesRequireRecordChangedToMeetCriteria": true,
+        "filterLogic": "and",
+        "filters": [
+          {
+            "field": "Status__c",
+            "operator": "EqualTo",
+            "value": {
+              "stringValue": "Sent"
+            }
+          }
+        ],
+        "object": "Invoice__c",
+        "recordTriggerType": "Update",
+        "scheduledPaths": [
+          {
+            "name": "After_Due_Date",
+            "label": "After Due Date",
+            "offsetNumber": "3",
+            "offsetUnit": "Days",
+            "recordField": "Due_Date__c",
+            "timeSource": "RecordField"
+          }
+        ],
+        "triggerType": "RecordAfterSave"
+      },
       "sections": [],
       "elements": [
         {
@@ -41,137 +84,6 @@
           "name": "locationY",
           "line": 214,
           "value": "0",
-          "elements": []
-        },
-        {
-          "name": "connector",
-          "line": 215,
-          "value": null,
-          "elements": [
-            {
-              "name": "targetReference",
-              "line": 216,
-              "value": "Amount_Changed",
-              "elements": []
-            }
-          ]
-        },
-        {
-          "name": "doesRequireRecordChangedToMeetCriteria",
-          "line": 218,
-          "value": "true",
-          "elements": []
-        },
-        {
-          "name": "filterLogic",
-          "line": 219,
-          "value": "and",
-          "elements": []
-        },
-        {
-          "name": "filters",
-          "line": 220,
-          "value": null,
-          "elements": [
-            {
-              "name": "field",
-              "line": 221,
-              "value": "Status__c",
-              "elements": []
-            },
-            {
-              "name": "operator",
-              "line": 222,
-              "value": "EqualTo",
-              "elements": []
-            },
-            {
-              "name": "value",
-              "line": 223,
-              "value": null,
-              "elements": [
-                {
-                  "name": "stringValue",
-                  "line": 224,
-                  "value": "Sent",
-                  "elements": []
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "object",
-          "line": 227,
-          "value": "Invoice__c",
-          "elements": []
-        },
-        {
-          "name": "recordTriggerType",
-          "line": 228,
-          "value": "Update",
-          "elements": []
-        },
-        {
-          "name": "scheduledPaths",
-          "line": 229,
-          "value": null,
-          "elements": [
-            {
-              "name": "name",
-              "line": 230,
-              "value": "After_Due_Date",
-              "elements": []
-            },
-            {
-              "name": "connector",
-              "line": 231,
-              "value": null,
-              "elements": [
-                {
-                  "name": "targetReference",
-                  "line": 232,
-                  "value": "Send_Overdue_Alert",
-                  "elements": []
-                }
-              ]
-            },
-            {
-              "name": "label",
-              "line": 234,
-              "value": "After Due Date",
-              "elements": []
-            },
-            {
-              "name": "offsetNumber",
-              "line": 235,
-              "value": "3",
-              "elements": []
-            },
-            {
-              "name": "offsetUnit",
-              "line": 236,
-              "value": "Days",
-              "elements": []
-            },
-            {
-              "name": "recordField",
-              "line": 237,
-              "value": "Due_Date__c",
-              "elements": []
-            },
-            {
-              "name": "timeSource",
-              "line": 238,
-              "value": "RecordField",
-              "elements": []
-            }
-          ]
-        },
-        {
-          "name": "triggerType",
-          "line": 240,
-          "value": "RecordAfterSave",
           "elements": []
         }
       ],

@@ -58,13 +58,44 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    more means the object (record [0064](0064-a-name-alone-that-fits-an-object-means-the-object.md)), also one that is
    found so.
 
-6. The views of flows and workflow rules, and of the other analysed types follow, each in a pull request that adds it to
-   this record and to `docs/cli.md`. Until then such a component is shown by its elements.
+6. **The third one is that of flows and workflow rules** (`engines/view-flows.ts`, `engines/view-workflows.ts`). An
+   element of a flow has a kind, the ways out of it (`next`), whether the flow comes to it (`reached`), and everything
+   else its file says as attributes with the names and the structure of the Metadata API: a lookup has the `filters` of
+   the file, and not a form that OrgLens made of them. What can stand more than once is always a list, so that a script
+   finds one form. The elements are in the order they run, since that is how a person reads a flow. Their places on the
+   canvas and what the builder keeps with them are not in the answer about the flow, and are in the answer about the
+   element alone. The text says conditions and assignments as phrases, and shortens what is long. A file of workflow
+   rules has a section for its rules and one for each kind of action, read from files of their own where a project
+   keeps them so.
+
+   Four things follow from reading a file by the names of its elements, each found by the review of this view:
+
+   - A file names a way out of an element only where it leads somewhere. So the way that is taken where no other is,
+     `next`, `otherwise` of a decision and a wait and `after-last` of a loop, is in `next` also where the file is
+     silent, with `to` null: the flow ends there, and an answer that left it out would say that the element has only
+     its way for a fault.
+   - An element of a kind the view does not know is shown by the name of its element, with the `kind` `unknown`: a step
+     where the flow goes through it, a resource otherwise. A kind that a later version of Salesforce adds must not cut a
+     flow in two, with everything behind it said to be reached by nothing.
+   - A file writes `true` for a flag and for a text that is this word, such as the name of an outcome. A value is a flag
+     only where its name is one of `FLAGS` (`engines/flags.ts`), the names that the Salesforce library declares as flags
+     for the types read this way, none of which it declares as a text elsewhere in them.
+   - A flow whose file holds no element and no status is one of a managed package that does not show its content
+     (record [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md)). It is not shown as a flow without elements:
+     `notShown` has the reason `content-hidden`.
+
+   Tests hold what the views know of the files against the types of the Salesforce library: the lists, the ways and the
+   branches of a flow, the actions a start can hold, the flags, the elements that name a value, the operators and the
+   elements that say how conditions go together.
+
+   The views of the other analysed types follow in a pull request that adds them to this record and to `docs/cli.md`.
+   Until then such a component is shown by its elements.
 
 7. **What cannot be shown is said, with the exit code `5`.** `notShown` gives a reason and a sentence: no file of the
    snapshot defines the component (`not-held`), Salesforce hides the code of a managed package (`code-hidden`), the
-   snapshot holds no code (`code-missing`), the file cannot be read (`not-read`), the file that should hold a part does
-   not (`not-found`), or the values of a picklist are not known (`values-not-known`). Where the org listed a component
+   snapshot holds no code (`code-missing`), the file of a flow holds none of its content (`content-hidden`), the file
+   cannot be read (`not-read`), the file that should hold a part does not (`not-found`), or the values of a picklist are
+   not known (`values-not-known`). Where the org listed a component
    and Salesforce did not hand it out, the answer says so, also in the error `COMPONENT_NOT_FOUND`. A component of a
    repository that two folders define is shown from the definition that is read (record
    [0214](0214-a-component-in-two-folders-is-read-from-one.md)), and `otherDefinitions` names the files of the others,
@@ -73,11 +104,12 @@ metadata it read, byte for byte, and the readers of the analysis are there.
    which a snapshot that was analysed before this record does not have.
 
 8. **A value whose name says that it is a secret is masked** as `[REDACTED]`: by the name of its element, or by the name
-   that stands beside it, as in a record of a custom metadata type, in a field update, in the input of an action or for
-   the default value of a field. The rule is that of the log (`core/redact.ts`), without the suffix of a custom name and
-   a number at its end. A number, `true`, `false` and the name of a resource of a flow are not masked, and neither are
-   formulas, text templates and custom labels, which are mostly messages. It is a help and no protection: a secret under
-   a harmless name is shown, and the files of a snapshot hold every value as Salesforce handed it out.
+   that stands beside it, as in a record of a custom metadata type, in a field update, in the input of an action, in an
+   assignment, a condition or a filter of a flow, or for the default value of a field (`NAMED_BY` of `engines/view.ts`).
+   The rule is that of the log (`core/redact.ts`), without the suffix of a custom name and a number at its end. A
+   number, `true`, `false` and the name of a resource of a flow are not masked, and neither are formulas, text templates
+   and custom labels, which are mostly messages. It is a help and no protection: a secret under a harmless name is
+   shown, and the files of a snapshot hold every value as Salesforce handed it out.
 
 9. **`--only` shows one section, the attributes or the elements alone**, in any case of letters. A name the component
    has no section of is the new error `SECTION_UNKNOWN` with the exit code `2`, which names those it has: a list that is

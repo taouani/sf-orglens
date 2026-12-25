@@ -10,8 +10,10 @@ import { parseKey } from '../core/keys.ts';
 import type { ApexReader } from '../extraction/apex-syntax.ts';
 import type { XmlDocument } from '../extraction/xml.ts';
 import { viewOfApex } from './view-apex.ts';
+import { viewOfFlow } from './view-flows.ts';
+import { viewOfWorkflow, WORKFLOW_TYPES } from './view-workflows.ts';
 import { elementInFlow, entriesOf, filesOf, type FindEntry } from './view-files.ts';
-import { OBJECT_TYPES, viewOfObjectType, type OpenComponent } from './view-objects.ts';
+import { OBJECT_TYPES, viewOfObjectType } from './view-objects.ts';
 import {
   documentOf,
   Facts,
@@ -19,6 +21,7 @@ import {
   type ComponentToShow,
   type ComponentView,
   type NotShown,
+  type OpenComponent,
   type SnapshotContents,
 } from './view.ts';
 
@@ -76,5 +79,7 @@ export function showComponent(
   }
   if ('notShown' in said) return nothingOf(path, files, said.notShown);
   const { facts } = said;
+  if (type === 'Flow') return viewOfFlow(component, files, facts, snapshot);
+  if (WORKFLOW_TYPES.has(type)) return viewOfWorkflow(component, files, facts, snapshot, open);
   return { file: path, line: facts.line, files, notShown: null, attributes: {}, sections: [], elements: facts.rest() };
 }

@@ -1,0 +1,27 @@
+Flow:invoice_review_screen (Invoice_Review_Screen), in snapshot #1 of "fixture".
+File: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:2
+
+9 elements, in the order they run:
+LINE  KIND      NAME               NEXT                                    DETAILS
+302   start     flow-start         -> Get_Invoice                          -
+173   lookup    Get_Invoice        -> Review                               Invoice__c
+                                                                           where Id = recordId
+                                                                           into varInvoice
+256   screen    Review             -> Is_Paid_Now                          shows Intro, varInvoice.Tax_Code_Name__c, New_Due_Date, Tax_Code
+23    decision  Is_Paid_Now        Nothing To Pay -> Mark_Paid             if varInvoice.Amount__c <= 0.0
+                                   Is Credit Note -> Remove_Unbillable     if varInvoice.RecordType.DeveloperName = "Credit_Note"
+                                   otherwise (Still Open) -> Save_Invoice
+3     action    Mark_Paid          -> Done                                 apex InvoicePaidAction
+                                                                           with invoiceIds = varInvoice.Id
+148   delete    Remove_Unbillable  -> Done                                 Invoice_Line__c
+                                                                           where Invoice__c = varInvoice.Id and Is_Billable__c = false
+198   update    Save_Invoice       -> Add_Fee_Line                         Invoice__c
+                                                                           where Id = varInvoice.Id
+                                                                           with Amount__c = varInvoice.Amount__c; Due_Date__c = New_Due_Date; Tax_Code_Name__c = Tax_Code; Tax_Rate__c = varRate
+113   create    Add_Fee_Line       -> Done                                 Invoice_Line__c
+                                                                           with Invoice__c = varInvoice.Id; Is_Billable__c = true; Quantity__c = 1.0; Unit_Price__c = Fee
+240   screen    Done               (ends)                                  shows Done_Text
+
+The tables name the main facts. Everything of one element is shown by: orglens show Flow:Invoice_Review_Screen.Get_Invoice --source fixture --snapshot 1
+What refers to it is shown by: orglens impact Flow:Invoice_Review_Screen --source fixture --snapshot 1
+Who is given access to it is shown by: orglens access Flow:Invoice_Review_Screen --source fixture --snapshot 1

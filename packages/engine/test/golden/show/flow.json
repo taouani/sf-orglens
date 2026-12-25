@@ -1,0 +1,614 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "Flow:invoice_recalculate",
+    "type": "Flow",
+    "name": "Invoice_Recalculate",
+    "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "inSnapshot": true,
+  "only": null,
+  "shown": [
+    {
+      "key": "Flow:invoice_recalculate",
+      "name": "Invoice_Recalculate",
+      "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+      "line": 2,
+      "files": [
+        "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml"
+      ],
+      "notShown": null,
+      "attributes": {
+        "label": "Invoice Recalculate",
+        "description": "Adds up Line_Amount__c of the billable lines of an invoice and writes the sum to the invoice. Another flow starts it.",
+        "processType": "AutoLaunchedFlow",
+        "status": "Active",
+        "apiVersion": "65.0",
+        "runInMode": null,
+        "triggerType": null,
+        "object": null,
+        "recordTriggerType": null,
+        "triggerOrder": null,
+        "startElementReference": null
+      },
+      "sections": [
+        {
+          "name": "flowElements",
+          "items": [
+            {
+              "key": "Flow:invoice_recalculate#element:flow-start",
+              "name": "flow-start",
+              "line": 274,
+              "attributes": {
+                "kind": "start",
+                "label": null,
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Get_Lines"
+                  }
+                ],
+                "reached": true
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:get_lines",
+              "name": "Get_Lines",
+              "line": 239,
+              "attributes": {
+                "kind": "lookup",
+                "label": "Get Lines",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Each_Line"
+                  }
+                ],
+                "reached": true,
+                "assignNullValuesIfNoRecordsFound": false,
+                "filterLogic": "and",
+                "filters": [
+                  {
+                    "field": "Invoice__c",
+                    "operator": "EqualTo",
+                    "value": {
+                      "elementReference": "invoice.Id"
+                    }
+                  },
+                  {
+                    "field": "Is_Billable__c",
+                    "operator": "EqualTo",
+                    "value": {
+                      "booleanValue": true
+                    }
+                  }
+                ],
+                "getFirstRecordOnly": false,
+                "object": "Invoice_Line__c",
+                "storeOutputAutomatically": true
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:each_line",
+              "name": "Each_Line",
+              "line": 206,
+              "attributes": {
+                "kind": "loop",
+                "label": "Each Line",
+                "description": null,
+                "next": [
+                  {
+                    "way": "each",
+                    "name": null,
+                    "label": null,
+                    "to": "Add_Line"
+                  },
+                  {
+                    "way": "after-last",
+                    "name": null,
+                    "label": null,
+                    "to": "Compare_Totals"
+                  }
+                ],
+                "reached": true,
+                "collectionReference": "Get_Lines",
+                "iterationOrder": "Asc"
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:add_line",
+              "name": "Add_Line",
+              "line": 4,
+              "attributes": {
+                "kind": "assignment",
+                "label": "Add Line",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Each_Line"
+                  }
+                ],
+                "reached": true,
+                "assignmentItems": [
+                  {
+                    "assignToReference": "runningTotal",
+                    "operator": "Add",
+                    "value": {
+                      "elementReference": "Line_Value"
+                    }
+                  },
+                  {
+                    "assignToReference": "lineCount",
+                    "operator": "Add",
+                    "value": {
+                      "numberValue": "1.0"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:compare_totals",
+              "name": "Compare_Totals",
+              "line": 82,
+              "attributes": {
+                "kind": "decision",
+                "label": "Compare Totals",
+                "description": null,
+                "next": [
+                  {
+                    "way": "outcome",
+                    "name": "Matches",
+                    "label": "Matches",
+                    "to": null
+                  },
+                  {
+                    "way": "outcome",
+                    "name": "Above_Credit_Limit",
+                    "label": "Above Credit Limit",
+                    "to": "Flag_For_Approval"
+                  },
+                  {
+                    "way": "outcome",
+                    "name": "Late",
+                    "label": "Late",
+                    "to": "Flag_Late"
+                  },
+                  {
+                    "way": "otherwise",
+                    "name": null,
+                    "label": "Differs",
+                    "to": "Set_Amount"
+                  }
+                ],
+                "reached": true,
+                "rules": [
+                  {
+                    "name": "Matches",
+                    "conditionLogic": "and",
+                    "conditions": [
+                      {
+                        "leftValueReference": "runningTotal",
+                        "operator": "EqualTo",
+                        "rightValue": {
+                          "elementReference": "invoice.Lines_Total__c"
+                        }
+                      }
+                    ],
+                    "label": "Matches"
+                  },
+                  {
+                    "name": "Above_Credit_Limit",
+                    "conditionLogic": "and",
+                    "conditions": [
+                      {
+                        "leftValueReference": "runningTotal",
+                        "operator": "GreaterThan",
+                        "rightValue": {
+                          "elementReference": "invoice.Account__r.Credit_Limit__c"
+                        }
+                      },
+                      {
+                        "leftValueReference": "$Profile.Name",
+                        "operator": "NotEqualTo",
+                        "rightValue": {
+                          "stringValue": "System Administrator"
+                        }
+                      },
+                      {
+                        "leftValueReference": "$Setup.Billing_Settings__c.Grace_Days__c",
+                        "operator": "GreaterThan",
+                        "rightValue": {
+                          "numberValue": "0.0"
+                        }
+                      }
+                    ],
+                    "label": "Above Credit Limit"
+                  },
+                  {
+                    "name": "Late",
+                    "conditionLogic": "1 AND (2 OR 3) AND 4 AND 5 AND 6",
+                    "conditions": [
+                      {
+                        "leftValueReference": "Is_Late",
+                        "operator": "EqualTo",
+                        "rightValue": {
+                          "booleanValue": true
+                        }
+                      },
+                      {
+                        "leftValueReference": "invoice.Due_Date__c",
+                        "operator": "LessThan",
+                        "rightValue": {
+                          "elementReference": "$Flow.CurrentDate"
+                        }
+                      },
+                      {
+                        "leftValueReference": "$Organization.Country",
+                        "operator": "EqualTo",
+                        "rightValue": {
+                          "stringValue": "Due_Date__c"
+                        }
+                      },
+                      {
+                        "leftValueReference": "$User.Email",
+                        "operator": "IsNull",
+                        "rightValue": {
+                          "booleanValue": false
+                        }
+                      },
+                      {
+                        "leftValueReference": "invoice.Sub_Status__c",
+                        "operator": "NotEqualTo",
+                        "rightValue": {
+                          "elementReference": "$Label.Overdue_Notice"
+                        }
+                      },
+                      {
+                        "leftValueReference": "$Api.Session_ID",
+                        "operator": "IsNull",
+                        "rightValue": {
+                          "booleanValue": false
+                        }
+                      }
+                    ],
+                    "label": "Late"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:flag_for_approval",
+              "name": "Flag_For_Approval",
+              "line": 27,
+              "attributes": {
+                "kind": "assignment",
+                "label": "Flag For Approval",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Set_Amount"
+                  }
+                ],
+                "reached": true,
+                "assignmentItems": [
+                  {
+                    "assignToReference": "invoice.Sub_Status__c",
+                    "operator": "Assign",
+                    "value": {
+                      "stringValue": "Awaiting Approval"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:flag_late",
+              "name": "Flag_Late",
+              "line": 43,
+              "attributes": {
+                "kind": "assignment",
+                "label": "Flag Late",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Set_Amount"
+                  }
+                ],
+                "reached": true,
+                "assignmentItems": [
+                  {
+                    "assignToReference": "invoice.Sub_Status__c",
+                    "operator": "Assign",
+                    "value": {
+                      "stringValue": "Reminder Sent"
+                    }
+                  },
+                  {
+                    "assignToReference": "invoice.Tax_Rate__c",
+                    "operator": "Add",
+                    "value": {
+                      "numberValue": "1.0"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:set_amount",
+              "name": "Set_Amount",
+              "line": 66,
+              "attributes": {
+                "kind": "assignment",
+                "label": "Set Amount__c From The Lines",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": "Save_Invoice"
+                  }
+                ],
+                "reached": true,
+                "assignmentItems": [
+                  {
+                    "assignToReference": "invoice.Amount__c",
+                    "operator": "Assign",
+                    "value": {
+                      "elementReference": "runningTotal"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:save_invoice",
+              "name": "Save_Invoice",
+              "line": 267,
+              "attributes": {
+                "kind": "update",
+                "label": "Save Invoice",
+                "description": null,
+                "next": [
+                  {
+                    "way": "next",
+                    "name": null,
+                    "label": null,
+                    "to": null
+                  }
+                ],
+                "reached": true,
+                "inputReference": "invoice"
+              }
+            }
+          ]
+        },
+        {
+          "name": "variables",
+          "items": [
+            {
+              "key": "Flow:invoice_recalculate#element:invoice",
+              "name": "invoice",
+              "line": 282,
+              "attributes": {
+                "kind": "variable",
+                "description": null,
+                "dataType": "SObject",
+                "objectType": "Invoice__c",
+                "apexClass": null,
+                "isCollection": false,
+                "isInput": true,
+                "isOutput": true,
+                "scale": null,
+                "value": null
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:linecount",
+              "name": "lineCount",
+              "line": 290,
+              "attributes": {
+                "kind": "variable",
+                "description": null,
+                "dataType": "Number",
+                "objectType": null,
+                "apexClass": null,
+                "isCollection": false,
+                "isInput": false,
+                "isOutput": true,
+                "scale": 0,
+                "value": {
+                  "numberValue": "0.0"
+                }
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:runningtotal",
+              "name": "runningTotal",
+              "line": 301,
+              "attributes": {
+                "kind": "variable",
+                "description": null,
+                "dataType": "Currency",
+                "objectType": null,
+                "apexClass": null,
+                "isCollection": false,
+                "isInput": false,
+                "isOutput": false,
+                "scale": 2,
+                "value": {
+                  "numberValue": "0.0"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "formulas",
+          "items": [
+            {
+              "key": "Flow:invoice_recalculate#element:is_late",
+              "name": "Is_Late",
+              "line": 185,
+              "attributes": {
+                "kind": "formula",
+                "description": null,
+                "dataType": "Boolean",
+                "scale": null,
+                "expression": "AND(\n  {!invoice.Due_Date__c} + {!$Setup.Billing_Settings__c.Grace_Days__c} < {!$Flow.CurrentDate},\n  NOT({!$Permission.Approve_Large_Invoices}),\n  {!$Profile.Name} <> \"System Administrator\",\n  NOT(ISBLANK({!$User.Email})),\n  {!$Organization.Country} <> \"Paid_Date__c\",\n  {!$Label.Overdue_Notice} <> \"\",\n  LEN({!$Api.Session_ID}) > 0\n)"
+              }
+            },
+            {
+              "key": "Flow:invoice_recalculate#element:line_value",
+              "name": "Line_Value",
+              "line": 198,
+              "attributes": {
+                "kind": "formula",
+                "description": null,
+                "dataType": "Currency",
+                "scale": 2,
+                "expression": "{!Each_Line.Quantity__c} * {!Each_Line.Unit_Price__c}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "constants",
+          "items": []
+        },
+        {
+          "name": "choices",
+          "items": []
+        },
+        {
+          "name": "textTemplates",
+          "items": []
+        },
+        {
+          "name": "otherResources",
+          "items": []
+        }
+      ],
+      "elements": [
+        {
+          "name": "environments",
+          "line": 184,
+          "value": "Default",
+          "elements": []
+        },
+        {
+          "name": "interviewLabel",
+          "line": 204,
+          "value": "Invoice Recalculate {!$Flow.CurrentDateTime}",
+          "elements": []
+        },
+        {
+          "name": "processMetadataValues",
+          "line": 220,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 221,
+              "value": "BuilderType",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 222,
+              "value": null,
+              "elements": [
+                {
+                  "name": "stringValue",
+                  "line": 223,
+                  "value": "LightningFlowBuilder",
+                  "elements": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "processMetadataValues",
+          "line": 226,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 227,
+              "value": "CanvasMode",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 228,
+              "value": null,
+              "elements": [
+                {
+                  "name": "stringValue",
+                  "line": 229,
+                  "value": "AUTO_LAYOUT_CANVAS",
+                  "elements": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "processMetadataValues",
+          "line": 232,
+          "value": null,
+          "elements": [
+            {
+              "name": "name",
+              "line": 233,
+              "value": "OriginBuilderType",
+              "elements": []
+            },
+            {
+              "name": "value",
+              "line": 234,
+              "value": null,
+              "elements": [
+                {
+                  "name": "stringValue",
+                  "line": 235,
+                  "value": "LightningFlowBuilder",
+                  "elements": []
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "otherDefinitions": []
+    }
+  ],
+  "complete": true
+}

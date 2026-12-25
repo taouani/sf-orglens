@@ -1449,8 +1449,16 @@
               "additionalProperties": false,
               "properties": {
                 "reason": {
-                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `not-read`: its file cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
-                  "enum": ["not-held", "code-hidden", "code-missing", "not-read", "not-found", "values-not-known"]
+                  "description": "`not-held`: no file of the snapshot defines it. `code-hidden`: Salesforce hides the code of a class or a trigger of a managed package. `code-missing`: the snapshot holds no file with the code. `content-hidden`: the file of a flow holds no element and no status, as Salesforce hands out a flow of a managed package that does not show its content. `not-read`: its file, or the file of a part of it, cannot be read, and the message says where the reader stopped. `not-found`: the file that holds it does not hold it under its name. `values-not-known`: the values of the picklist are in a global value set that the snapshot does not hold or that cannot be read, or the file does not say where they are.",
+                  "enum": [
+                    "not-held",
+                    "code-hidden",
+                    "code-missing",
+                    "content-hidden",
+                    "not-read",
+                    "not-found",
+                    "values-not-known"
+                  ]
                 },
                 "message": { "description": "The same for a person. The wording can change.", "type": "string" }
               }
@@ -1471,7 +1479,7 @@
             "properties": {
               "name": { "type": "string" },
               "items": {
-                "description": "What it holds, in the order of the file. The parts of an object, which can have files of their own, by name.",
+                "description": "What it holds, in the order of the file. The parts of an object, which can have files of their own, by name. The elements of a flow in the order they run, with those that no way from the start leads to last.",
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -1483,11 +1491,11 @@
                       "type": ["string", "null"]
                     },
                     "name": {
-                      "description": "Its name inside the component, as the file writes it. `static {}` and `{}` for the initialisers of a class.",
+                      "description": "Its name inside the component, as the file writes it. `static {}` and `{}` for the initialisers of a class, `flow-start` for the start of a flow, and an empty text for an entry the file gives no name.",
                       "type": "string"
                     },
                     "line": {
-                      "description": "The line of `file` where its name stands.",
+                      "description": "The line of `file` where its name stands, or where it starts for an entry of a file of metadata. Null where it is read from a file of its own, and where no file defines it.",
                       "type": ["integer", "null"],
                       "minimum": 1
                     },
@@ -1502,7 +1510,7 @@
           }
         },
         "elements": {
-          "description": "The elements of its file of metadata that neither `attributes` nor `sections` says, in the order of the file, as the file writes them. For a type without a view of its own: all of them.",
+          "description": "The elements of its file of metadata that neither `attributes` nor `sections` says, in the order of the file, as the file writes them. For a type without a view of its own: all of them. Of a flow, without the place on the canvas and the values of the builder of each of its elements, which the answer about the element alone has.",
           "type": "array",
           "items": { "$ref": "#/$defs/shownElement" }
         },
