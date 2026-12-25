@@ -1,0 +1,757 @@
+/**
+ * What the file of a flow says, element by element, in the order the elements run.
+ *
+ * Which elements there are, where each leads and in which order they run is worked out by the engine for its view of a
+ * flow (`engines/view-flows.ts`), and taken from there. This file adds what each element says: what it compares, what
+ * it writes, what it asks a user. `flows.ts` works out what that means.
+ */
+import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
+import { viewOfFlow } from '../../../../packages/engine/src/engines/view-flows.ts';
+import { Facts, type SnapshotContents } from '../../../../packages/engine/src/engines/view.ts';
+import { FLOW_START, KINDS, holdsNoContent } from '../../../../packages/engine/src/extraction/flows.ts';
+import { textOf } from '../../../../packages/engine/src/extraction/values.ts';
+import { childOf, type XmlDocument, type XmlElement } from '../../../../packages/engine/src/extraction/xml.ts';
+import { Part, type NotRead } from './part.ts';
+
+/** A value as the file writes it. */
+export type Written =
+  | { readonly is: 'literal' | 'formula' | 'other'; readonly text: string }
+  | { readonly is: 'empty' }
+  /** The name of a resource of the flow, with a path of fields where it has one. */
+  | { readonly is: 'reference'; readonly text: string };
+
+/** Conditions with the logic between them. A condition can itself be such a group. */
+export interface Tests {
+  readonly logic: string | null;
+  readonly of: readonly (FileTest | Tests)[];
+  /** The formula that stands in the place of the conditions, where the element has one. */
+  readonly formula: string | null;
+}
+export interface FileTest {
+  /** The field that is compared, or the resource. */
+  readonly left: string;
+  readonly operator: string | null;
+  readonly right: Written;
+}
+
+/** A field or a resource that gets a value. */
+export interface Setting {
+  readonly to: string;
+  readonly operator: string;
+  readonly value: Written;
+}
+
+export interface Way {
+  /** What the way is for, in the words of the engine: `next`, `outcome`, `otherwise`, `fault`, `path`, `each` and others. */
+  readonly way: string;
+  readonly name: string | null;
+  readonly label: string | null;
+  /** The folded name of the element it leads to. `null` where the flow ends. */
+  readonly to: string | null;
+}
+
+/** A field of a screen. */
+export interface FileField {
+  readonly name: string;
+  readonly label: string | null;
+  readonly type: string | null;
+  readonly required: boolean;
+  /** The field of a record it is bound to, with the variable that holds the record: `varInvoice.Due_Date__c`. */
+  readonly bound: string | null;
+  /** The component of the screen, such as `c:invoiceSummary`. */
+  readonly component: string | null;
+  readonly choices: readonly string[];
+  /** The variables that get what the component gives back. */
+  readonly outputs: readonly string[];
+  readonly line: number;
+}
+
+/** An outcome of a decision, or an event of a wait. */
+export interface FileRule {
+  readonly name: string | null;
+  readonly label: string | null;
+  readonly tests: Tests;
+  /** Whether it holds only for a record that came to meet it with this change. */
+  readonly changedOnly: boolean;
+  /** Of a wait: what it waits for, such as `AlarmEvent`. */
+  readonly event: string | null;
+  readonly line: number;
+}
+
+export interface FileAction {
+  readonly type: string | null;
+  readonly name: string | null;
+  readonly inputs: readonly { readonly name: string; readonly value: Written }[];
+}
+
+/** A step of a stage of an orchestration. */
+interface StageStep {
+  readonly name: string | null;
+  readonly label: string | null;
+  readonly action: FileAction;
+  readonly entry: Tests;
+  readonly assignees: readonly { readonly type: string | null; readonly value: Written }[];
+  readonly line: number;
+}
+
+/** An element of a flow. What its kind does not have is `null` or empty. */
+export interface FileStep {
+  readonly name: string;
+  readonly label: string | null;
+  /** The name of the element in the file, such as `recordUpdates`. */
+  readonly group: string;
+  /** The kind the engine gives it, such as `update`. `unknown` for one it does not know. */
+  readonly kind: string;
+  readonly line: number;
+  readonly ways: readonly Way[];
+  /** Whether the flow comes to it. */
+  readonly reached: boolean;
+  /** The object it names, and the variable with the record it writes. */
+  readonly object: string | null;
+  readonly record: string | null;
+  readonly filters: Tests;
+  /** The fields it sets. */
+  readonly fields: readonly Setting[];
+  /** The resources it sets, in the order of the file. */
+  readonly settings: readonly Setting[];
+  /** The resources that get something the step gives back, with the field it comes from where the file names one. */
+  readonly outputs: readonly { readonly to: string; readonly from: string | null }[];
+  readonly upserts: boolean;
+  readonly rules: readonly FileRule[];
+  /** The list a loop goes over, or a step that filters or sorts one. */
+  readonly list: string | null;
+  readonly firstOnly: boolean;
+  readonly sort: readonly { readonly field: string; readonly descending: boolean }[];
+  readonly action: FileAction | null;
+  readonly flow: string | null;
+  readonly asks: readonly FileField[];
+  readonly stageSteps: readonly StageStep[];
+}
+
+/** The start of a flow. A flow of Process Builder has none, and says the same in values of the builder. */
+export interface FileStart {
+  readonly trigger: string | null;
+  readonly recordTrigger: string | null;
+  readonly object: string | null;
+  readonly tests: Tests;
+  readonly changedOnly: boolean;
+  readonly schedule: string | null;
+  /** The paths that run later, each with when it does. */
+  readonly paths: readonly {
+    readonly name: string | null;
+    readonly label: string | null;
+    readonly when: string;
+    readonly line: number;
+  }[];
+  readonly line: number;
+}
+
+export interface FileVariable {
+  readonly name: string;
+  readonly dataType: string | null;
+  readonly input: boolean;
+  readonly collection: boolean;
+  readonly value: Written | null;
+}
+
+export interface FlowFile {
+  readonly label: string | null;
+  readonly status: string | null;
+  readonly processType: string | null;
+  readonly order: number | null;
+  readonly start: FileStart | null;
+  /** The folded name of the first element of a flow without a start, as an older file names it. */
+  readonly first: string | null;
+  readonly steps: readonly FileStep[];
+  readonly variables: readonly FileVariable[];
+  /** The constants and the choices, by their folded names. A choice with no value has the text `null`. */
+  readonly constants: ReadonlyMap<string, Written>;
+  readonly choices: ReadonlyMap<string, Written>;
+  /** The sets of choices whose choices are read at run time, by their folded names. */
+  readonly choiceSets: ReadonlySet<string>;
+  readonly formulas: ReadonlyMap<string, string>;
+  /** What Process Builder says of the process, by name: `TriggerType`, `ObjectVariable`. */
+  readonly builder: ReadonlyMap<string, string>;
+  /** Whether the file shows nothing of what the flow does, as that of a flow of a managed package. */
+  readonly hidden: boolean;
+  readonly notRead: readonly NotRead[];
+}
+
+/** What an element says of the builder and of its own looks. */
+const OF_THE_BUILDER = [
+  'name',
+  'description',
+  'locationX',
+  'locationY',
+  'processMetadataValues',
+  'elementSubtype',
+  'group',
+];
+/** What a flow says of itself that is no part of what it does. */
+const OF_THE_FLOW = [
+  'accessType',
+  'apiVersion',
+  'areMetricsLoggedToDataCloud',
+  'customProperties',
+  'dataSpace',
+  'description',
+  'environments',
+  'fullName',
+  'interviewLabel',
+  'isAdditionalPermissionRequiredToRun',
+  'isOverridable',
+  'isTemplate',
+  'migratedFromWorkflowRuleName',
+  'overriddenFlow',
+  'runInMode',
+  'sourceTemplate',
+  'timeZoneSidKey',
+];
+/** Where an element leads, which the engine has read. */
+const WAYS_OUT = [
+  'connector',
+  'connectors',
+  'defaultConnector',
+  'defaultConnectorLabel',
+  'faultConnector',
+  'nextValueConnector',
+  'noMoreValuesConnector',
+  'timeoutConnector',
+];
+/** How a screen looks, and what moves through it. */
+const OF_THE_SCREEN = [
+  'allowBack',
+  'allowFinish',
+  'allowPause',
+  'backButtonLabel',
+  'helpText',
+  'isAsyncLoadingScreen',
+  'loadingMessage',
+  'nextOrFinishButtonLabel',
+  'pauseButtonLabel',
+  'pausedText',
+  'showFooter',
+  'showHeader',
+  'stageReference',
+  'styleSettings',
+];
+const OF_THE_SCREEN_FIELD = [
+  'dataType',
+  'dataTypeMappings',
+  'defaultSelectedChoiceReference',
+  'defaultValue',
+  'description',
+  'helpText',
+  'inputParameters',
+  'inputsOnNextNavToAssocScrn',
+  'isDisabled',
+  'isReadOnly',
+  'isVisible',
+  'processMetadataValues',
+  'regionContainerType',
+  'scale',
+  'sourceTemplateApiName',
+  'sourceTemplateProviderType',
+  'storeOutputAutomatically',
+  'styleProperties',
+];
+/** When a wait ends. That it waits, and for which event, is what is read of it. */
+const OF_THE_WAIT = [
+  'associatedElement',
+  'connector',
+  'description',
+  'inputParameters',
+  'maxBatchSize',
+  'offset',
+  'offsetUnit',
+  'outputParameters',
+  'processMetadataValues',
+  'resumeDate',
+  'resumeDateReference',
+  'resumeTime',
+];
+
+/** The elements of a file of a flow that say how it looks, or what has no part in a process. They are not counted. */
+export const LEFT_ASIDE: Readonly<Record<string, readonly string[]>> = {
+  Flow: OF_THE_FLOW,
+  element: OF_THE_BUILDER,
+  screens: OF_THE_SCREEN,
+  fields: OF_THE_SCREEN_FIELD,
+  waitEvents: OF_THE_WAIT,
+};
+
+const NO_TESTS: Tests = { logic: null, of: [], formula: null };
+const EMPTY: Written = { is: 'empty' };
+
+/** Values a file writes out, by the name of the element. */
+const LITERALS = [
+  'stringValue',
+  'numberValue',
+  'booleanValue',
+  'dateValue',
+  'dateTimeValue',
+  'timeValue',
+  'sobjectValue',
+];
+
+/** A value. Where the file gives none, the field or the variable is emptied. */
+function writtenIn(part: Part | null): Written {
+  if (part === null) return EMPTY;
+  const reference = part.text('elementReference');
+  if (reference !== null) return { is: 'reference', text: reference };
+  const formula = part.text('formulaExpression');
+  part.aside(['formulaDataType', 'processMetadataValues']);
+  if (formula !== null) return { is: 'formula', text: formula };
+  for (const name of LITERALS) {
+    const text = part.text(name);
+    if (text === null) continue;
+    // A text that is one merge field and nothing else is the value of that resource.
+    const alone = /^\{!([^{}]+)\}$/.exec(text)?.[1]?.trim();
+    if (alone !== undefined) return { is: 'reference', text: alone };
+    return { is: text.includes('{!') ? 'other' : 'literal', text };
+  }
+  const other = part.rest()[0];
+  return other === undefined ? EMPTY : { is: 'other', text: other.what };
+}
+
+/** A condition of a decision, or a group of them. */
+function conditionIn(part: Part): FileTest | Tests {
+  const inner = part.parts('conditions');
+  part.aside(['processMetadataValues']);
+  const left = part.text('leftValueReference');
+  if (inner.length > 0) return { logic: part.text('conditionLogic'), of: inner.map(conditionIn), formula: null };
+  return { left: left ?? '', operator: part.text('operator'), right: writtenIn(part.part('rightValue')) };
+}
+
+/** The conditions of an element, under the names the element gives them: `conditions` and `conditionLogic`. */
+function testsIn(part: Part, conditions = 'conditions', logic = 'conditionLogic'): Tests {
+  return { logic: part.text(logic), of: part.parts(conditions).map(conditionIn), formula: null };
+}
+
+/** The filters of an element that reads or writes records, or the formula in their place. */
+function filtersIn(part: Part, formula: string | null = null): Tests {
+  return {
+    logic: part.text('filterLogic'),
+    of: part.parts('filters').map((filter) => {
+      filter.aside(['processMetadataValues']);
+      return {
+        left: filter.text('field') ?? '',
+        operator: filter.text('operator'),
+        right: writtenIn(filter.part('value')),
+      };
+    }),
+    formula,
+  };
+}
+
+/** The settings of a list of assignments. `to` is the name of the element that says what is set. */
+function settingsIn(part: Part, group: string, to: string): Setting[] {
+  return part.parts(group).map((one) => {
+    one.aside(['processMetadataValues']);
+    return { to: one.text(to) ?? '', operator: one.text('operator') ?? 'Assign', value: writtenIn(one.part('value')) };
+  });
+}
+
+function fieldsIn(screen: Part): FileField[] {
+  return screen.parts('fields').flatMap((field) => {
+    field.aside(OF_THE_SCREEN_FIELD);
+    const name = field.text('name');
+    const one = {
+      name: name ?? '',
+      label: plain(field.written('fieldText')),
+      type: field.text('fieldType'),
+      required: field.flag('isRequired') === true,
+      bound: field.text('objectFieldReference'),
+      component: field.text('extensionName'),
+      choices: field.texts('choiceReferences'),
+      outputs: outputsIn(field).map(({ to }) => to),
+      line: field.line,
+    };
+    // Sections and columns hold fields and are none themselves.
+    return [...(name === null || one.type?.startsWith('Region') === true ? [] : [one]), ...fieldsIn(field)];
+  });
+}
+
+/** A text without the marks of rich text, for a label. */
+function plain(text: string | null): string | null {
+  const read = (text ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return read === '' ? null : read;
+}
+
+/** An action with its inputs. `prefix` stands in front of the names of its elements in a step of a stage. */
+function actionIn(part: Part, prefix = 'action', inputs = 'inputParameters'): FileAction {
+  return {
+    type: part.text(`${prefix}Type`),
+    name: part.text(`${prefix}Name`),
+    inputs: part.parts(inputs).map((one) => {
+      one.aside(['processMetadataValues']);
+      return { name: one.text('name') ?? '', value: writtenIn(one.part('value')) };
+    }),
+  };
+}
+
+/** The variables that get what an element gives back. */
+function outputsIn(part: Part): { to: string; from: string | null }[] {
+  const single = ['outputReference', 'assignRecordIdToReference', 'assignNextValueToReference'].flatMap((name) => {
+    const to = part.text(name);
+    return to === null ? [] : [{ to, from: null }];
+  });
+  const listed = [...part.parts('outputAssignments'), ...part.parts('outputParameters')].flatMap((one) => {
+    one.aside(['processMetadataValues', 'name']);
+    const to = one.text('assignToReference');
+    return to === null ? [] : [{ to, from: one.text('field') }];
+  });
+  return [...single, ...listed];
+}
+
+/** Reads one element by its kind. Of an element that is read as a whole nowhere, everything it says is left to be counted. */
+function readStep(part: Part): Partial<FileStep> {
+  part.aside([...OF_THE_BUILDER, ...WAYS_OUT]);
+  part.text('label');
+  switch (part.element.local) {
+    case 'screens': {
+      part.aside(OF_THE_SCREEN);
+      return { asks: fieldsIn(part) };
+    }
+    case 'assignments':
+      return { settings: settingsIn(part, 'assignmentItems', 'assignToReference') };
+    case 'decisions':
+      return {
+        rules: part.parts('rules').map((rule) => {
+          rule.aside(['connector', 'description', 'isGroupedConditions', 'processMetadataValues']);
+          return {
+            name: rule.text('name'),
+            label: rule.text('label'),
+            tests: testsIn(rule),
+            changedOnly: rule.flag('doesRequireRecordChangedToMeetCriteria') === true,
+            event: null,
+            line: rule.line,
+          };
+        }),
+      };
+    case 'waits':
+      part.aside(['timeZoneId']);
+      return {
+        rules: part.parts('waitEvents').map((event) => {
+          event.aside(OF_THE_WAIT);
+          return {
+            name: event.text('name'),
+            label: event.text('label'),
+            tests: testsIn(event),
+            changedOnly: false,
+            event: event.text('eventType'),
+            line: event.line,
+          };
+        }),
+      };
+    case 'loops':
+      part.aside(['iterationOrder']);
+      return { list: part.text('collectionReference'), outputs: outputsIn(part) };
+    case 'collectionProcessors':
+      part.aside(['collectionProcessorType', 'sortOptions', 'limit']);
+      return { list: part.text('collectionReference'), outputs: outputsIn(part) };
+    case 'recordCreates':
+    case 'recordUpdates':
+    case 'recordDeletes':
+      part.aside(['storeOutputAutomatically', 'doesUpsertAllOrNone', 'upsertExternalIdField', 'upsertStandardIdField']);
+      return {
+        object: part.text('object'),
+        record: part.text('inputReference'),
+        filters: filtersIn(part),
+        fields: settingsIn(part, 'inputAssignments', 'field'),
+        upserts: part.flag('doesUpsert') === true,
+        outputs: outputsIn(part),
+      };
+    case 'recordLookups': {
+      part.aside(['assignNullValuesIfNoRecordsFound', 'queriedFields', 'storeOutputAutomatically', 'limit']);
+      const field = part.text('sortField');
+      const descending = part.text('sortOrder') === 'Desc';
+      return {
+        object: part.text('object'),
+        filters: filtersIn(part),
+        firstOnly: part.flag('getFirstRecordOnly') === true,
+        sort: field === null ? [] : [{ field, descending }],
+        outputs: outputsIn(part),
+      };
+    }
+    case 'actionCalls':
+      part.aside([
+        'actionCallPaths',
+        'dataTypeMappings',
+        'flowTransactionModel',
+        'isWaitUntilCompleted',
+        'nameSegment',
+        'offset',
+        'offsetUnit',
+        'storeOutputAutomatically',
+        'timeoutPathUsage',
+        'versionString',
+      ]);
+      return { action: actionIn(part), outputs: outputsIn(part) };
+    case 'apexPluginCalls':
+      return { action: { type: 'apex-plugin', name: part.text('apexClass'), inputs: [] }, outputs: outputsIn(part) };
+    case 'subflows':
+      part.aside(['storeOutputAutomatically']);
+      return {
+        flow: part.text('flowName'),
+        action: {
+          type: 'flow',
+          name: part.text('flowName'),
+          inputs: settingsIn(part, 'inputAssignments', 'name').map(({ to, value }) => ({ name: to, value })),
+        },
+        outputs: outputsIn(part),
+      };
+    case 'orchestratedStages':
+      return {
+        stageSteps: part.parts('stageSteps').map((step) => {
+          step.aside([
+            'canAssigneeEdit',
+            'debugSimulateStep',
+            'description',
+            'outputParameters',
+            'processMetadataValues',
+            'requiresAsyncProcessing',
+            'runAsUser',
+            'shouldLock',
+            'sldsIcon',
+            'stepSubtype',
+          ]);
+          return {
+            name: step.text('name'),
+            label: step.text('label'),
+            action: actionIn(step),
+            entry: testsIn(step, 'entryConditions', 'entryConditionLogic'),
+            assignees: step.parts('assignees').map((one) => {
+              one.aside(['processMetadataValues']);
+              return { type: one.text('assigneeType'), value: writtenIn(one.part('assignee')) };
+            }),
+            line: step.line,
+          };
+        }),
+      };
+    case 'customErrors':
+      // It stops the save with a message, and that is what its kind says.
+      part.aside(['customErrorMessages']);
+      return {};
+    case 'groups':
+      part.aside(['groupType', 'sourceBranchApiName', 'sourceReference']);
+      return {};
+    default:
+      return {};
+  }
+}
+
+/**
+ * The groups of the file that `readStep` reads. A step of any other kind stands in the flow with its ways, and is
+ * counted, since nobody knows what it does.
+ */
+export const STEPS_READ: ReadonlySet<string> = new Set([
+  'actionCalls',
+  'apexPluginCalls',
+  'assignments',
+  'collectionProcessors',
+  'customErrors',
+  'decisions',
+  'ends',
+  'groups',
+  'loops',
+  'orchestratedStages',
+  'recordCreates',
+  'recordDeletes',
+  'recordLookups',
+  'recordRollbacks',
+  'recordUpdates',
+  'screens',
+  'subflows',
+  'waits',
+]);
+/** The resources that are read. */
+export const RESOURCES_READ: ReadonlySet<string> = new Set([
+  'choices',
+  'constants',
+  'dynamicChoiceSets',
+  'formulas',
+  'textTemplates',
+  'variables',
+]);
+
+/** The kinds of trigger of a start that are read. A flow with any other is counted. */
+const TRIGGERS: ReadonlySet<string> = new Set([
+  'None',
+  'PlatformEvent',
+  'RecordAfterSave',
+  'RecordBeforeDelete',
+  'RecordBeforeSave',
+  'Scheduled',
+]);
+
+function readStart(part: Part): FileStart {
+  part.aside([...OF_THE_BUILDER, 'connector', 'label', 'maxBatchSize', 'flowRunAsUser']);
+  const trigger = part.text('triggerType');
+  if (trigger !== null && !TRIGGERS.has(trigger)) part.notRead(`triggerType:${trigger}`);
+  const schedule = part.part('schedule');
+  schedule?.aside(schedule.element.children.map((one) => one.local).filter((name) => name !== 'frequency'));
+  return {
+    trigger,
+    recordTrigger: part.text('recordTriggerType'),
+    object: part.text('object'),
+    tests: filtersIn(part, part.text('filterFormula')),
+    changedOnly: part.flag('doesRequireRecordChangedToMeetCriteria') === true,
+    schedule: schedule === null ? null : (schedule.text('frequency') ?? 'Once'),
+    paths: part.parts('scheduledPaths').map((path) => {
+      path.aside(['connector', 'description', 'maxBatchSize', 'processMetadataValues']);
+      const type = path.text('pathType');
+      const offset = [
+        path.text('offsetNumber'),
+        path.text('offsetUnit'),
+        path.text('timeSource'),
+        path.text('recordField'),
+      ];
+      return {
+        name: path.text('name'),
+        label: path.text('label'),
+        when: type ?? offset.filter((one) => one !== null).join(' '),
+        line: path.line,
+      };
+    }),
+    line: part.line,
+  };
+}
+
+/** The view of a flow asks a snapshot for the keys of its elements, which are built here another way. */
+const NO_SNAPSHOT: SnapshotContents = {
+  below: () => [],
+  read: () => new Uint8Array(),
+  component: () => null,
+  partsOf: () => [],
+  described: () => null,
+};
+
+const NOTHING_SAID: Omit<FileStep, 'name' | 'label' | 'group' | 'kind' | 'line' | 'ways' | 'reached'> = {
+  object: null,
+  record: null,
+  filters: NO_TESTS,
+  fields: [],
+  settings: [],
+  outputs: [],
+  upserts: false,
+  rules: [],
+  list: null,
+  firstOnly: false,
+  sort: [],
+  action: null,
+  flow: null,
+  asks: [],
+  stageSteps: [],
+};
+
+/** Reads the file of a flow, whose root element is `Flow`. */
+export function readFlowFile(document: XmlDocument, key: ComponentKey, name: string): FlowFile {
+  const { root } = document;
+  const flow = new Part(document, root, 'Flow');
+  flow.aside(OF_THE_FLOW);
+
+  const view = viewOfFlow({ key, name, path: '' }, [], new Facts(document, root), NO_SNAPSHOT);
+  const shown = view.sections.find((section) => section.name === 'flowElements')?.items ?? [];
+  // The view gives an element by its name and its line, and the element of the file is found by both.
+  const elements = new Map<string, XmlElement[]>();
+  const at = (called: string, line: number | null): string => `${String(line)}:${foldName(called)}`;
+  const nameOf = (element: XmlElement): string =>
+    element.local === 'start' ? FLOW_START : (textOf(childOf(element, 'name')) ?? '');
+  for (const element of root.children) {
+    const place = at(nameOf(element), flow.lineOf(element));
+    elements.set(place, [...(elements.get(place) ?? []), element]);
+  }
+  const steps = shown.flatMap((item): FileStep[] => {
+    const element = elements.get(at(item.name, item.line))?.shift();
+    if (element === undefined) return [];
+    const group = element.local;
+    // The start is read below, and a kind that is not read stays with the flow, which counts it.
+    const read = STEPS_READ.has(group) ? readStep(flow.child(element, group)) : {};
+    const ways = item.attributes['next'] as unknown as readonly Way[];
+    return [
+      {
+        ...NOTHING_SAID,
+        ...read,
+        name: item.name,
+        label: textOf(childOf(element, 'label')),
+        group,
+        kind: KINDS.get(group) ?? 'unknown',
+        line: item.line ?? flow.lineOf(element),
+        ways: ways.map(({ way, name: called, label, to }) => ({
+          way,
+          name: called,
+          label,
+          to: to === null ? null : foldName(to),
+        })),
+        reached: item.attributes['reached'] === true,
+      },
+    ];
+  });
+
+  const start = flow.part('start');
+  const first = flow.text('startElementReference');
+  const written = (group: string, value: string): Map<string, Written> =>
+    new Map(
+      flow.parts(group).map((one) => {
+        one.aside(['dataType', 'description', 'processMetadataValues', 'choiceText', 'choiceIcon', 'userInput']);
+        const held =
+          childOf(one.element, value) === null
+            ? { is: 'other' as const, text: one.text('name') ?? '' }
+            : writtenIn(one.part(value));
+        // What a user types beside a choice stands in the place of its value.
+        const typed = childOf(one.element, 'userInput') !== null;
+        return [foldName(one.text('name') ?? ''), typed ? { is: 'other', text: one.text('name') ?? '' } : held];
+      }),
+    );
+  const file = {
+    label: flow.text('label'),
+    status: flow.text('status'),
+    processType: flow.text('processType'),
+    order: flow.number('triggerOrder'),
+    start: start === null ? null : readStart(start),
+    first: first === null ? null : foldName(first),
+    steps,
+    variables: flow.parts('variables').map((one) => {
+      one.aside(['apexClass', 'description', 'isOutput', 'objectType', 'processMetadataValues', 'scale']);
+      const value = one.part('value');
+      return {
+        name: one.text('name') ?? '',
+        dataType: one.text('dataType'),
+        input: one.flag('isInput') === true,
+        collection: one.flag('isCollection') === true,
+        value: value === null ? null : writtenIn(value),
+      };
+    }),
+    constants: written('constants', 'value'),
+    choices: written('choices', 'value'),
+    choiceSets: new Set(
+      flow.parts('dynamicChoiceSets').map((one) => {
+        one.aside(one.element.children.map(({ local }) => local));
+        return foldName(one.text('name') ?? '');
+      }),
+    ),
+    formulas: new Map(
+      flow.parts('formulas').map((one) => {
+        one.aside(['dataType', 'description', 'processMetadataValues', 'scale']);
+        return [foldName(one.text('name') ?? ''), one.text('expression') ?? ''];
+      }),
+    ),
+    builder: new Map(
+      flow.parts('processMetadataValues').map((one) => {
+        const value = one.part('value');
+        const held = value === null ? EMPTY : writtenIn(value);
+        return [one.text('name') ?? '', held.is === 'empty' ? '' : held.text];
+      }),
+    ),
+    hidden: holdsNoContent(document),
+  };
+  // A text template is a text with merge fields, and is only ever sent or shown.
+  flow.aside(['textTemplates']);
+  return { ...file, notRead: flow.rest() };
+}

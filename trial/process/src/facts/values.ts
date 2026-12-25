@@ -1,0 +1,51 @@
+/**
+ * What is known of a value: of what a flow, a field update or Apex writes to a field, and of the two sides of a
+ * condition.
+ */
+
+/** How a value came about, where a user gave it. */
+interface Asked {
+  /** The field of a screen in which a user typed or chose the value. */
+  readonly asked?: string;
+}
+
+export type Value = Asked &
+  (
+    | /** A value the file writes out: `Lodged`, `5.0`, `true`. */
+      { readonly is: 'literal'; readonly text: string }
+      /** No value, which is also what the empty text is once it is stored in a field. */
+    | { readonly is: 'empty' }
+    /**
+     * A field of the record the automation is about, as it is (`record`) or as it was before the change (`before`), or
+     * a field of the rows that a lookup or an update chooses (`row`). The path can lead through relationships. `rows`
+     * is the folded name of the step of a flow that found the rows, and is left out in the filters of that step itself.
+     */
+    | { readonly is: 'field'; readonly of: 'record' | 'before'; readonly path: string }
+    | { readonly is: 'field'; readonly of: 'row'; readonly path: string; readonly rows?: string }
+    /** Anything else: what the file writes there, such as the name of a variable. */
+    | { readonly is: 'not-known'; readonly text: string }
+  );
+
+export const EMPTY: Value = { is: 'empty' };
+export const literal = (text: string): Value => (text === '' ? EMPTY : { is: 'literal', text });
+export const notKnown = (text: string): Value => ({ is: 'not-known', text });
+
+const FIELD_OF = { record: '$Record', before: '$Record__Prior' } as const;
+
+/** A value in words, for a condition that a person reads. */
+export function wordsOf(value: Value): string {
+  if (value.is === 'literal' || value.is === 'not-known') return value.text;
+  if (value.is === 'empty') return 'nothing';
+  if (value.of !== 'row') return `${FIELD_OF[value.of]}.${value.path}`;
+  return value.rows === undefined ? value.path : `${value.rows}.${value.path}`;
+}
+
+/** The values without those that are given twice. */
+export function distinct(values: readonly Value[]): Value[] {
+  const seen = new Map<string, Value>();
+  for (const one of values) {
+    const key = JSON.stringify(one);
+    if (!seen.has(key)) seen.set(key, one);
+  }
+  return [...seen.values()];
+}
