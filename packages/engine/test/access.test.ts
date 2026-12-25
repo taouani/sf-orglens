@@ -301,10 +301,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.access('fixture', 'InvoiceController')).withoutGrant).toEqual([]);
     });
 
+    const userPermission = (name: string, enabled = true): string =>
+      `    <userPermissions>\n        <enabled>${String(enabled)}</enabled>\n        <name>${name}</name>\n    </userPermissions>\n`;
     /** Two holders of the user permission RunFlow: a profile, and a permission set of the group Billing_Team. */
     const withRunFlow = (root: string): void => {
-      const runFlow =
-        '    <userPermissions>\n        <enabled>true</enabled>\n        <name>RunFlow</name>\n    </userPermissions>\n';
+      const runFlow = userPermission('RunFlow');
       insert(root, 'profiles/Billing_Clerk.profile-meta.xml', '</Profile>', runFlow);
       insert(root, 'permissionsets/Invoice_Viewer.permissionset-meta.xml', '</PermissionSet>', runFlow);
       insert(
@@ -322,7 +323,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.flow).toEqual({ restricted: false, status: 'Active', trigger: null });
       expect(report.complete).toBe(true);
       expect(report.grants.map((one) => one.key)).toEqual(['PermissionSet:invoice_manager']);
-      expect(report.withoutGrantLookedFor).toEqual({ user: ['RunFlow'], ofObject: [] });
+      expect(report.withoutGrantLookedFor).toEqual({ user: ['RunFlow', 'ManageInteraction'], ofObject: [] });
       expect(report.withoutGrant.map((one) => [one.key, one.userPermissions, one.groups])).toEqual([
         ['Profile:billing_clerk', ['RunFlow'], []],
         [
@@ -342,6 +343,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The permission is of flows alone.
       expect(await workspace.access('fixture', 'InvoiceController')).toMatchObject({ flow: null, withoutGrant: [] });
       expect(await workspace.access('fixture', 'Invoice__c')).toMatchObject({ flow: null, withoutGrant: [] });
+    });
+
+    it('names who holds the user permission ManageInteraction for such a flow, with what is left of the two in a group', async () => {
+      const workspace = await setUp((root) => {
+        withRunFlow(root);
+        const manage = userPermission('ManageInteraction');
+        // The set holds both, and its group mutes RunFlow alone. The profile turns the second off.
+        insert(root, 'permissionsets/Invoice_Viewer.permissionset-meta.xml', '</PermissionSet>', manage);
+        insert(root, 'permissionsets/Invoice_Manager.permissionset-meta.xml', '</PermissionSet>', manage);
+        const off = userPermission('ManageInteraction', false);
+        insert(root, 'profiles/Billing_Clerk.profile-meta.xml', '</Profile>', off);
+      });
+      const report = await workspace.access('fixture', 'Invoice_Review_Screen');
+      expect(
+        report.withoutGrant.map((one) => [
+          one.key,
+          one.userPermissions,
+          one.groups.map((group) => [group.takesAway, group.nothingLeft]),
+        ]),
+      ).toEqual([
+        ['Profile:billing_clerk', ['RunFlow'], []],
+        ['PermissionSet:invoice_manager', ['ManageInteraction'], [[[], false]]],
+        ['PermissionSet:invoice_viewer', ['RunFlow', 'ManageInteraction'], [[['RunFlow'], false]]],
+      ]);
     });
 
     /** Changes the project so that the flow of the review says `value` of whether it restricts who runs it. */
@@ -449,7 +474,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       const report = await workspace.access('fixture', 'Flow:Untold');
       expect(report.flow).toEqual({ restricted, status: null, trigger: null });
-      expect(report.withoutGrantLookedFor.user).toEqual(restricted === true ? [] : ['RunFlow']);
+      expect(report.withoutGrantLookedFor.user).toEqual(restricted === true ? [] : ['RunFlow', 'ManageInteraction']);
       expect(report.withoutGrant).toHaveLength(restricted === true ? 0 : 2);
       if (restricted === null) expect(report.complete).toBe(false);
     });

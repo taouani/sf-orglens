@@ -15,16 +15,17 @@ user (WITH USER_MODE, AccessLevel.USER_MODE, as user, stripInaccessible), after
 a check of it in the same member, or in system mode. Nothing is judged. For a
 flow that a user runs, it says whether the flow restricts who runs it, and where
 it does not, it names the profiles and the permission sets that hold the user
-permission RunFlow ("Run Flows"). The component is an object, a field, a record
-type, a class, a page, a custom permission, a flow, a tab or an application,
-named by its name, by its type and name or by its key. A question reads only.
-The exit code is 5 if something of the source was not read that the answer
-claims to cover: the snapshot holds fewer profiles, permission sets, groups or
-muting permission sets than the source has, or for an object or a field fewer
-classes or triggers, or the reading or the analysis had an error. It is 2 if no
-component has the name, several have and none of them is an object, or the
-component is of a type that no profile or permission set grants, or is a part of
-one, such as a method of a class.
+permission RunFlow ("Run Flows") or ManageInteraction ("Manage Flow"). The
+component is an object, a field, a record type, a class, a page, a custom
+permission, a flow, a tab or an application, named by its name, by its type and
+name or by its key. A question reads only. The exit code is 5 if something of
+the source was not read that the answer claims to cover: the snapshot holds
+fewer profiles, permission sets, groups or muting permission sets than the
+source has, or for an object or a field fewer classes or triggers, or the
+reading or the analysis had an error. It is 2 if no component has the name,
+several have and none of them is an object, or the component is of a type that
+no profile or permission set grants, or is a part of one, such as a method of a
+class.
 
 Arguments:
   component             the name or the key of the component

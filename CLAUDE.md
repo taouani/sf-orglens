@@ -505,7 +505,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
   analysis keeps from its file of metadata, and how the statement runs. For a flow it says what its file says
   of who runs it (`flow`: `restricted`, `status` and `trigger`, read when the question is asked), and where a user starts
-  it and it is not known to be restricted, it names the profiles and the sets that hold `RunFlow` (decision record 0247).
+  it and it is not known to be restricted, it names the profiles and the sets that hold `RunFlow` or `ManageInteraction`,
+  "Manage Flow" in Setup (decision records 0247 and 0248).
   It is not complete where the snapshot does not tell whether such a flow is restricted. No user is named. What it does not cover is told
   as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
   `orglens compare --access`, and always the changes of `impact --base --head`, hold the access of two snapshots against

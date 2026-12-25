@@ -117,14 +117,18 @@ describe('orglens access', () => {
     expect(rows.filter((line) => !/ (yes|no) +unknown +65\.0 /.test(line))).toEqual([]);
   });
 
-  it('says for a flow what the user permission RunFlow gives, and lists who holds it', async () => {
+  it('says for a flow what the user permissions RunFlow and ManageInteraction give, and lists who holds one', async () => {
     const dir = await fixtureWorkspace((project) => {
       const profile = join(project, 'force-app/main/default/profiles/Billing_Clerk.profile-meta.xml');
       writeFileSync(
         profile,
         readFileSync(profile, 'utf8').replace(
           '</Profile>',
-          '    <userPermissions>\n        <enabled>true</enabled>\n        <name>RunFlow</name>\n    </userPermissions>\n</Profile>',
+          ['ManageInteraction', 'RunFlow']
+            .map((name) => `    <userPermissions>\n        <enabled>true</enabled>\n        <name>${name}</name>\n`)
+            .map((entry) => `${entry}    </userPermissions>\n`)
+            .concat('</Profile>')
+            .join(''),
         ),
       );
     });
@@ -134,9 +138,9 @@ describe('orglens access', () => {
     expect(stdout.split('\n').slice(4)).toEqual([
       'No profile and no permission set grants it by an entry of its own.',
       '',
-      'The flow does not restrict who runs it, so the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds RunFlow:',
+      'The flow does not restrict who runs it, so each of the user permissions RunFlow ("Run Flows" in Setup) and ManageInteraction ("Manage Flow") lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds at least one of the two permissions:',
       'TYPE     NAME           HOLDS',
-      'Profile  Billing_Clerk  RunFlow',
+      'Profile  Billing_Clerk  RunFlow, ManageInteraction',
       '',
     ]);
 
@@ -149,23 +153,30 @@ describe('orglens access', () => {
       'The answer is not complete: the snapshot does not tell whether the flow restricts who runs it. The details are below the answer.',
     );
     expect(unknown[6]).toBe(
-      'Whether the flow restricts who runs it is not known from the snapshot. If it does not, the user permission RunFlow ("Run Flows" in Setup) lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds RunFlow:',
+      'Whether the flow restricts who runs it is not known from the snapshot. If it does not, each of the user permissions RunFlow ("Run Flows" in Setup) and ManageInteraction ("Manage Flow") lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. 1 profile or permission set holds at least one of the two permissions:',
     );
     expect(of({ restricted: true, status: 'Active', trigger: null }, nobody).at(-1)).toBe(
-      'The flow restricts who runs it to the profiles and the permission sets that grant it, so the user permission RunFlow ("Run Flows" in Setup) does not let a user run it.',
+      'The flow restricts who runs it to the profiles and the permission sets that grant it. By the documentation of Salesforce, neither the user permission RunFlow ("Run Flows" in Setup) nor ManageInteraction ("Manage Flow") lets a user run it without such a grant.',
     );
     const triggered = of({ restricted: null, status: 'Active', trigger: 'RecordAfterSave' }, nobody);
     expect(triggered[1]).toMatch(/^The answer is complete: /);
     expect(triggered.at(-1)).toBe(
-      'Salesforce starts the flow itself (RecordAfterSave), and not a user, so the answer does not look for who holds the user permission RunFlow ("Run Flows" in Setup).',
+      'Salesforce starts the flow itself (RecordAfterSave), and not a user, so the answer does not look for who holds the user permission RunFlow ("Run Flows" in Setup) or ManageInteraction ("Manage Flow").',
     );
-    const draft =
-      'The flow is not active (Draft). By the documentation of Salesforce, a user who does not manage flows can run it only once it is active. The flow ';
-    expect(of({ restricted: false, status: 'Draft', trigger: null })[6]).toMatch(
-      new RegExp(`^${draft.replace(/[().]/g, '\\$&')}does not restrict who runs it`),
+    // A flow that is not active: the two permissions differ, and the text does not say of the first that it is enough.
+    const notActive = (status: string): string =>
+      `The flow is not active (${status}). By the documentation of Salesforce, only a user who holds the user permission ManageInteraction ("Manage Flow") can run it while it is not active. `;
+    const once =
+      'once it is active, each of the user permissions RunFlow ("Run Flows" in Setup) and ManageInteraction ("Manage Flow") lets a user run it without a grant. So does the checkbox "Flow User" of a user, which is kept in the record of the user and not read. ';
+    const oneHolds = '1 profile or permission set holds at least one of the two permissions:';
+    expect(of({ restricted: false, status: 'Draft', trigger: null })[6]).toBe(
+      `${notActive('Draft')}The flow does not restrict who runs it, so ${once}${oneHolds}`,
     );
-    expect(of({ restricted: true, status: 'Draft', trigger: null }, nobody).at(-1)).toMatch(
-      new RegExp(`^${draft.replace(/[().]/g, '\\$&')}restricts who runs it`),
+    expect(of({ restricted: null, status: 'Obsolete', trigger: null }, nobody).at(-1)).toBe(
+      `${notActive('Obsolete')}Whether the flow restricts who runs it is not known from the snapshot. If it does not, ${once}No profile and no permission set holds either of the two permissions.`,
+    );
+    expect(of({ restricted: true, status: 'Draft', trigger: null }, nobody).at(-1)).toBe(
+      `${notActive('Draft')}The flow restricts who runs it to the profiles and the permission sets that grant it. By the documentation of Salesforce, neither the user permission RunFlow ("Run Flows" in Setup) nor ManageInteraction ("Manage Flow") lets a user run it without such a grant.`,
     );
   });
 
