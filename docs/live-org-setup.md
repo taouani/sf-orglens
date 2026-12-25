@@ -688,9 +688,9 @@ What the lines about the finders mean:
   that is not the same in both. Differences are no failure: the runner looks at them.
 - **Mark 1 of every run** is the list to look at first. The last line of a run that made it to the finders says how many
   of the runs and of the comparisons are made. Mark 2 is left open there, since nothing is judged in the step.
-- **The run of the finder … threw an error**, **did not end within 180 seconds** or **was not counted** is a fault of the
-  trial and not of the app or the org. The step has failed, and the deploy does not count as a failed one. The other runs
-  are made all the same. Tell the runner.
+- **The run of the finder … threw an error**, **did not end within 180 seconds**, **was not counted** or any other reason
+  in the place of its numbers is a fault of the trial and not of the app or the org. The step has failed, and the deploy
+  does not count as a failed one. The other runs are made all the same. Tell the runner.
 - **The snapshot of the reference app as Git holds it was not taken** says that nothing is compared. The step has failed,
   and the lines above it say what the runs on the scratch org gave. Start the run again, and tell the runner if it says so
   twice.

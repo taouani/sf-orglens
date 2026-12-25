@@ -4,9 +4,11 @@
 - Date: 2026-12-25
 - Decisions: none (builds the second part of the step that record 0245 decides, with the choices the author made in
   building it, which the maintainer can strike)
-- Changes: [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), in points 1 and 2, what the step
-  takes of the folder that was fetched and reads of it; in point 4, what it prints; and in point 6, which line says
-  whether a run counts as a failed deploy
+- Changes: [0245](0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md), in point 2: the scratch
+  org is deleted before the finders and the scorer run, and not after them; and
+  [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md), in points 1 and 2, what the step takes of the
+  folder that was fetched and reads of it; in point 4, what it prints; and in point 6, which line says whether a run
+  counts as a failed deploy
 
 ## Context
 
@@ -70,8 +72,8 @@ Git.
    many each part differs, and for each process that differs or that only one side lists the components it starts at,
    those of both sides where they differ. A component is named only where the snapshot of Git holds a file that defines
    it, so where it is one of the app. Any other is counted, since the org holds automation of Salesforce of its own. A
-   name that holds a word of a login or the id of an org is not shown. Where the processes that differ without Apex are those that differ with it,
-   in the same parts, a line says so in their place.
+   name that holds a word of a login or the id of an org is not shown. Where the processes that differ without Apex are
+   those that differ with it, in the same parts, a line says so in their place.
 10. **Of a command that failed** the step prints the name of the error or of the signal where it is one of a fixed list,
     and `unknown` otherwise, and the first place in its stack that is a file of this repository, such as
     `TypeError, at trial/process/src/run.ts, line 60`. Of a report that the trial cannot read again it prints the number
