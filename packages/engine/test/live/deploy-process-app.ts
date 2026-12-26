@@ -5,9 +5,9 @@
  * 0249).
  * This file deploys the app, and `process-runs.ts` makes the runs.
  *
- * The app is an invented project that waits on a branch of its own until the trial has ended. A step before this one
- * fetches it as data (`scripts/fetch-process-app.mjs`) with the key and the manifest of its runs, and this tool, as
- * `main` holds it, takes the folder. A key or a manifest that does not fit is said before anything is sent. It reads of
+ * The app is an invented project that waited on a branch of its own during the trial. The branch is kept, and a step
+ * before this one fetches the app from it as data (`scripts/fetch-process-app.mjs`), with the key and the manifest of its
+ * runs. This tool, as `main` holds it, takes the folder. A key or a manifest that does not fit is said before anything is sent. It reads of
  * the project file the package folders and the API version, and refuses a project file that would have files changed
  * on the way, a folder that holds a link, and a `.forceignore` in the folder or above it. It holds the files on the disk
  * against those the Salesforce library takes, and sends nothing where a file of a package folder would be left out, or

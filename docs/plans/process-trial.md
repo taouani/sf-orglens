@@ -821,8 +821,8 @@ dropped. Three counts of this plan were wrong and are corrected above.
 The eight days of work were done on 25 December 2026, by agents, and the last run in an org on the day after. Your part
 was the start of the trial, three samples and the starts of "Live org".
 
-- **Your samples.** You accepted the specification of the reference app and the keys of the six projects as they stood,
-  before any finder ran on a measured project. After the last runs you agreed with all 18 verdicts of the sample.
+- **Your samples.** You read a sample of the specification of the reference app and a sample of the keys of the six projects, and
+  accepted both as they stood, before any finder ran on a measured project. After the last runs you agreed with all 18 verdicts of the sample.
 - **The marks.** Neither finder meets both marks on any set. The better one, from flows, finds 35% of the entries on the
   flow projects, 26% on the Apex projects and 50% on the reference app, and the plan asks for 80% on each. On mark 2 it
   is within the limit on the Apex projects and on the reference app, and not on the flow projects. No run used a
@@ -832,7 +832,8 @@ was the start of the trial, three samples and the starts of "Live org".
 - **Your decision.** You were shown both marks and the misses, and you chose to stop. The care cases of the reference app
   were not measured. The numbers go into the plan of Stage 1 of the process roadmap, which is a decision of its own.
 - **What was done otherwise than planned.** The work came in five pull requests and not in eight: the facts, both
-  finders, Apex and the general fixes are one of them.
+  finders, Apex and the general fixes are one of them. The finders ran in an org once, after you had chosen to stop, and
+  not on days 6 and 8.
 
 ## Sources
 

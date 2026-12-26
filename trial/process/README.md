@@ -576,7 +576,8 @@ where the finder missed it (`finder-forms-variants.test.ts` and `finder-forms-st
 then found forms in which they hid true variants and processes or listed false ones. What was changed for it is held by
 `finder-variants-review.test.ts` and `finder-starts-review.test.ts`, and what a last review found by
 `last-review.test.ts`. The rules of the plan stand as they were, and each line says what it could list wrongly. How
-often it does that is not known: nothing here was tried on a real project.
+often each of them does that was not counted: the [results](../../docs/research/process-trial/README.md) have the
+verdicts on what the finders list, and not on each rule.
 
 **Variants** (rule 7 of the finder from flows). The plan names three sources: rows, a decision and record types. The
 rows of an object that the manifest names come first, whatever they say. Of the others the first counts that tells two

@@ -4,9 +4,9 @@
  *
  *   node scripts/fetch-process-app.mjs <folder> [<repository>]
  *
- * The app waits on a branch of its own until the trial has ended, and the workflow runs from `main`. This script writes
- * the folder `trial/process/measured/` of that branch into <folder>, which must not exist yet, and prints the full
- * commit it took it from. <repository> stands in for the repository on GitHub in a test.
+ * The app waited on a branch of its own during the trial. The branch is kept, and the workflow runs from `main`. This
+ * script writes the folder `trial/process/measured/` of that branch into <folder>, which must not exist yet, and prints
+ * the full commit it took it from. <repository> stands in for the repository on GitHub in a test.
  *
  * No code of the branch runs. Nothing of it is checked out: each file is read from the commit and written as its bytes
  * are, without the attributes and the filters of Git, and never as a program. A link, or anything else that is no plain

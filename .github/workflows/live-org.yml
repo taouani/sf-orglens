@@ -105,7 +105,7 @@ name: Live org
 #           SHA-256 and its counts. The test org plays no part.
 #   process app
 #           fetches the reference app of the trial of process discovery as
-#           data from the branch it waits on, prints the commit, and logs in
+#           data from the branch it waited on, prints the commit, and logs in
 #           to the Dev Hub. It creates a scratch org from the Dev Hub with
 #           the definition trial/process/scratch-def.json, deploys the app
 #           to it without running an Apex test and without a record, takes a
@@ -233,7 +233,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases')
         timeout-minutes: 10
         run: node scripts/fetch-corpora.mjs apex-recipes nebula-logger
-      # The reference app of the step "process app", from the branch it waits on until its trial has ended. It is written
+      # The reference app of the step "process app", from the branch it waited on during its trial. It is written
       # as data into the temporary folder of the runner, outside the checkout, and no code of that branch runs: the tool
       # that reads it is the one of this commit. The step gets no secret and prints the commit it took.
       - name: Fetch the reference app of the process trial

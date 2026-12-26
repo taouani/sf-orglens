@@ -29,7 +29,8 @@ the keys, the app and the finders, knew the keys, and decided on no rule of a fi
   of all keys in place of 36.
 - **Two of the entries found on the app rest on a hint.** The manifest of the app names one field that selects a
   variant. Without that line mark 1 of the app is 39% (7 of 18) and not 50%.
-- **A scratch org changes no mark.** With the app deployed to one, both finders list the same processes as from Git.
+- **A scratch org does not change mark 1.** With the app deployed to one, both finders list the same processes as from
+  Git. Mark 2 was not judged there.
 - The longest measured run took 10 seconds, and the highest peak of memory was 507 MiB.
 
 ## What was measured
@@ -257,14 +258,14 @@ and Salesforce took all 240 components again. The step took a snapshot of the sc
 both finders on that snapshot and on the app as Git holds it. The finders are those of the last measured runs: nothing
 in `trial/process` changed between `7fc85e63` and the commit of `main` that ran, `1c348fc8`.
 
-**The org changes no mark.** It holds 4,615 components, and the app in Git 441.
+**The org does not change mark 1.** It holds 4,615 components, and the app in Git 441.
 
-| Finder          | Apex    | Mark 1 on the scratch org | Mark 1 on Git | Processes listed, on each | The same processes |
-| --------------- | ------- | ------------------------- | ------------- | ------------------------- | ------------------ |
-| From flows      | with    | 50% (9 of 18)             | 50% (9 of 18) | 16                        | 16 of 16           |
-| From flows      | without | 28% (5 of 18)             | 28% (5 of 18) | 12                        | 12 of 12           |
-| From lifecycles | with    | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5             |
-| From lifecycles | without | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5             |
+| Finder          | Apex    | Mark 1 on the scratch org | Mark 1 on Git | Processes listed, on each | Listed for both |
+| --------------- | ------- | ------------------------- | ------------- | ------------------------- | --------------- |
+| From flows      | with    | 50% (9 of 18)             | 50% (9 of 18) | 16                        | 16 of 16        |
+| From flows      | without | 28% (5 of 18)             | 28% (5 of 18) | 12                        | 12 of 12        |
+| From lifecycles | with    | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5          |
+| From lifecycles | without | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5          |
 
 The same processes are found and missed, with the same outcomes of the key, and nothing of the org's own is listed.
 None of these runs was judged, so they have no mark 2.
@@ -272,19 +273,23 @@ None of these runs was judged, so they have no mark 2.
 **What differs inside the processes.** The log counts it by part and does not say more. The runner looked for the
 causes with copies of the app in Git that were changed in one thing each:
 
-| Part                  | Processes that differ with Apex            | Cause                                                                                                                                                                                                                                                                                                        |
-| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Starts                | All, 16 and 5                              | The report counts the profiles that let someone start a process. The org hands out profiles and the app holds none. A copy with one empty profile differs in all of them as well                                                                                                                             |
-| Steps                 | 6 from flows, 1 from lifecycles            | They are those with a step that sets the owner or the record type of a record. The app has no file for these fields, so the report writes them in small letters, and the org has one. In a copy with a file for the owner of two objects the four processes that set it differ `[my reading for the others]` |
-| Branches and outcomes | 1 from lifecycles, on the status of a case | The snapshot of the org does not hold the values of the status of a case, see below. A copy without that file differs in the same two parts                                                                                                                                                                  |
-| Order of the steps    | The same one                               | Not known                                                                                                                                                                                                                                                                                                    |
+| Part                  | Processes that differ with Apex            | Cause                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starts                | All, 16 and 5                              | The report counts the profiles that let someone start a process. The org hands out profiles and the app holds none. A copy with one empty profile differs in all of them as well                                                                                                                                                                                                                                            |
+| Steps                 | 6 from flows, 1 from lifecycles            | They are those with a step that sets the owner of a custom object or the record type of a case. The app has no file for these fields and the engine ships no description of them, so the report writes their names in small letters. The org describes its objects, which gives each name as Salesforce writes it `[my reading]`. In a copy with a file for the owner of two objects, the four processes that set it differ |
+| Branches and outcomes | 1 from lifecycles, on the status of a case | The snapshot of the org does not hold the values of the status of a case, see below. A copy without that file differs in the same two parts                                                                                                                                                                                                                                                                                 |
+| Order of the steps    | The same one                               | Not known                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-**The values of the standard fields are missing in an org.** `CaseStatus`, the values of the status of a case, is the
-one component of the app that did not come back. Salesforce does not list the type `StandardValueSet`, and OrgLens
-does not ask for it, which `docs/cli.md` says. Without it the finder from lifecycles no longer knows in which status a
-case starts, loses all four branches of that process, and takes "Escalated" for an end. The process is one of customer
-care, which mark 1 does not measure. On a real org the same holds for the stage of an opportunity and the status of a
-lead or an order.
+**The standard value sets are missing in an org.** `CaseStatus`, the values of the status of a case, is the one
+component of the app that did not come back. Salesforce does not list the type `StandardValueSet`, and OrgLens does
+not ask for it, which `docs/cli.md` says. Without it the finder from lifecycles no longer knows in which status a case
+starts, loses all four branches of that process, and takes "Escalated" for an end. The process is one of customer
+care, which mark 1 does not measure. The finder from flows loses nothing by it. The value sets of the stage of an
+opportunity and of the status of a lead or an order are of the same type, so a snapshot of an org lacks them too. What
+that costs a finder was not measured.
+
+**More is counted as not read.** On the scratch org the finder from flows counts 59 elements that it did not read, and
+11 on Git, and the finder from lifecycles 61 and 13. The cause is not known.
 
 **Time and memory.** The finders took 0.7 seconds and at most 537 MiB on the snapshot of the org, and 0.2 seconds and
 369 MiB on Git, on a machine of GitHub. The snapshot of the org is not complete: two errors say that the org listed
@@ -336,8 +341,10 @@ All of this section is `[my reading]`. The choice is the maintainer's.
    starts and what ends in no state, was held against the judging. It takes 13 rows away, and 7 of them are recognised
    in part, two of them processes of a key. A person who strikes a row is the safer way.
 5. **The values of the standard fields have to be asked for.** Salesforce does not list the type `StandardValueSet`,
-   so a snapshot of an org holds no value of the status of a case or of the stage of an opportunity. Processes on
-   these objects lose their states, as run 87 showed. The engine would have to ask for each value set by its name.
+   so a snapshot of an org does not hold the value set of the status of a case or of the stage of an opportunity:
+   which value is the default, which ones close the record, and their labels. Business processes name some of the
+   values. In run 87 the finder from lifecycles no longer knew the first status of the one process on complaints and lost
+   its branches. The engine would have to ask for each value set by its name.
 
 **For the order of the stages and the cut of Stage 1**
 
