@@ -10,7 +10,8 @@ correctness gate. The folder is not part of the engine and is not shipped.
 and 7): the invented project, the keys of the development data, the reader of a stored snapshot, the scorer with its
 sheets and numbers, the facts that both finders rest on, a finder that follows flows, workflow rules, approval
 processes and Apex, also from a Lightning component or a Visualforce page, and a finder that follows the state of a
-record. The finder from lifecycles has only been tried on invented projects.
+record. What both finders gave on six public projects and on an invented app is in
+[`docs/research/process-trial`](../../docs/research/process-trial/README.md): the trial does not pass.
 
 ## What is here
 
@@ -575,7 +576,8 @@ where the finder missed it (`finder-forms-variants.test.ts` and `finder-forms-st
 then found forms in which they hid true variants and processes or listed false ones. What was changed for it is held by
 `finder-variants-review.test.ts` and `finder-starts-review.test.ts`, and what a last review found by
 `last-review.test.ts`. The rules of the plan stand as they were, and each line says what it could list wrongly. How
-often it does that is not known: nothing here was tried on a real project.
+often each of them does that was not counted: the [results](../../docs/research/process-trial/README.md) have the
+verdicts on what the finders list, and not on each rule.
 
 **Variants** (rule 7 of the finder from flows). The plan names three sources: rows, a decision and record types. The
 rows of an object that the manifest names come first, whatever they say. Of the others the first counts that tells two
@@ -740,9 +742,9 @@ steps and branches of a process whose chain passes a whole org, and a step that 
 The walk is still made from each start, so the time grows with the number of starts times the length of their chains:
 540 flows of the first form take 23 seconds and 536 MiB, 810 of the second 5 seconds, and 300 of the objects with Apex 7
 seconds and 567 MiB. An org with several thousand flows whose chains all reach each other would probably still take many
-minutes. 1,800 flows whose chains are short take 1.5 seconds. Nothing was measured on a real project. These numbers are
-from before each name was folded once and what a condition says was kept: 200 flows that a record starts, with 20 updates
-each, and 60 screens took 132 seconds before it and 48 after it, with the same report.
+minutes. 1,800 flows whose chains are short take 1.5 seconds. These numbers are from before each name was folded once and
+what a condition says was kept: 200 flows that a record starts, with 20 updates each, and 60 screens took 132 seconds
+before it and 48 after it, with the same report.
 
 ### What it does not do
 
@@ -962,8 +964,7 @@ for a state.
 - A value that several flows give without asking for the one before, and never give back, is taken for a state. A class
   such as a rating can look like that, and then it is listed.
 - The chain of each entry point is walked on its own, and that takes most of the time. A made project of 600 flows on 25
-  objects, where a save sets off nearly all the others, took 36 seconds, and the finder from flows 5. Nothing was measured
-  on a real project.
+  objects, where a save sets off nearly all the others, took 36 seconds, and the finder from flows 5.
 
 ## How the match rule is read
 

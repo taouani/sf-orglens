@@ -1,0 +1,54 @@
+<template>
+    <lightning-card title="Lend a machine" icon-name="standard:product_item">
+        <div class="slds-var-p-horizontal_medium">
+            <lightning-radio-group
+                name="purpose"
+                label="What is it for?"
+                options={purposes}
+                value={purpose}
+                onchange={handlePurpose}
+                required
+            ></lightning-radio-group>
+            <lightning-input type="date" name="firstDay" label="First day" value={firstDay} onchange={handleDay} required></lightning-input>
+            <lightning-input type="date" name="lastDay" label="Last day" value={lastDay} onchange={handleDay} required></lightning-input>
+            <lightning-button
+                class="slds-var-m-top_small"
+                label="Show free machines"
+                onclick={handleSearch}
+                disabled={cannotSearch}
+            ></lightning-button>
+
+            <template lwc:if={hasSearched}>
+                <template lwc:if={hasMachines}>
+                    <lightning-combobox
+                        name="machine"
+                        label="Machine"
+                        options={machines}
+                        value={machineId}
+                        onchange={handleMachine}
+                        required
+                    ></lightning-combobox>
+                    <template lwc:if={isStandIn}>
+                        <lightning-combobox
+                            name="fault"
+                            label="The fault it stands in for"
+                            options={faults}
+                            value={faultCaseId}
+                            onchange={handleFault}
+                        ></lightning-combobox>
+                    </template>
+                    <lightning-button
+                        class="slds-var-m-top_small"
+                        variant="brand"
+                        label="Ask for the loan"
+                        onclick={handleAsk}
+                        disabled={cannotAsk}
+                    ></lightning-button>
+                </template>
+                <template lwc:else>
+                    <p class="slds-var-m-top_small">No machine of the fleet is free on these days.</p>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>

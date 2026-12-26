@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Loan_Fleet__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>It is one of the machines the company lends out.</description>
+    <label>Loan Fleet</label>
+    <type>Checkbox</type>
+</CustomField>

@@ -1,0 +1,207 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "lifecycles",
+  "apex": true,
+  "processes": [
+    {
+      "key": "CustomField:programengagement__c.stage__c",
+      "name": "Program Engagement: Stage",
+      "mainRecord": "ProgramEngagement__c",
+      "starts": [],
+      "steps": [
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Application Denied"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Waitlisted"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Enrolled"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Active"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Completed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        },
+        {
+          "key": "PathAssistant:program_engagement_status",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "ProgramEngagement__c.Stage__c",
+              "value": "Withdrawn"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        }
+      ],
+      "branches": [],
+      "outcomes": [
+        {
+          "object": "ProgramEngagement__c",
+          "field": "Stage__c",
+          "value": "Withdrawn",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            0
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "PathAssistant:program_engagement_status",
+          "path": "force-app/main/default/pathAssistants/Program_Engagement_Status.pathAssistant-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    }
+  ],
+  "housekeeping": [
+    {
+      "component": "ApexClass:contactrollupsschedulable",
+      "path": "force-app/main/default/classes/ContactRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:programengagementrollupsschedulable",
+      "path": "force-app/main/default/classes/ProgramEngagementRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:servicerollupsschedulable",
+      "path": "force-app/main/default/classes/ServiceRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:serviceschedulerollupsschedulable",
+      "path": "force-app/main/default/classes/ServiceScheduleRollupsSchedulable.cls",
+      "line": 9
+    },
+    {
+      "component": "ApexClass:sessionrollupsschedulable",
+      "path": "force-app/main/default/classes/SessionRollupsSchedulable.cls",
+      "line": 10
+    }
+  ],
+  "withoutRecord": [
+    {
+      "component": "AuraDefinitionBundle:deletefuturesessions",
+      "path": "force-app/main/default/aura/deleteFutureSessions/deleteFutureSessions.cmp-meta.xml",
+      "line": 1
+    },
+    {
+      "component": "AuraDefinitionBundle:deleteservicedeliveries",
+      "path": "force-app/main/default/aura/deleteServiceDeliveries/deleteServiceDeliveries.cmp-meta.xml",
+      "line": 1
+    }
+  ],
+  "notStarted": [],
+  "leftApart": [],
+  "unknowns": [
+    {
+      "kind": "apex-condition-not-read",
+      "count": 2
+    },
+    {
+      "kind": "apex-value-no-literal",
+      "count": 22
+    },
+    {
+      "kind": "page-script-not-read",
+      "count": 8
+    },
+    {
+      "kind": "element-not-read",
+      "count": 64
+    }
+  ],
+  "labels": {
+    "CustomField:programengagement__c.stage__c": "Stage",
+    "CustomField:programengagement__c.stage__c#value:active": "Active",
+    "CustomField:programengagement__c.stage__c#value:application denied": "Application Denied",
+    "CustomField:programengagement__c.stage__c#value:completed": "Completed",
+    "CustomField:programengagement__c.stage__c#value:enrolled": "Enrolled",
+    "CustomField:programengagement__c.stage__c#value:waitlisted": "Waitlisted",
+    "CustomField:programengagement__c.stage__c#value:withdrawn": "Withdrawn",
+    "CustomObject:programengagement__c": "Program Engagement",
+    "PathAssistant:program_engagement_status": "Program Engagement Status"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 0,
+      "of": 0
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 2
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 13
+    }
+  }
+}

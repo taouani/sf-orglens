@@ -1,0 +1,253 @@
+# The answer key of the reference app, written from trial/process/measured/spec/reference-app.md and from nothing else.
+#
+# Notes of the key writer
+#
+# - How the processes are cut: by the goal of the person or the event that starts them, as the specification does, from
+#   that start to a result that matters to the company or its customer. Later screens of the same process, such as the one
+#   in which an approver decides, are no processes of their own.
+# - How the variants are cut: a variant is a way through the process that passes other people, or the same people in
+#   another order, because of what the record holds. A loop on the same path (P3, sent back for a question) and a delay
+#   that can happen on every path (P7, a late answer) are no variants. A row of configuration that is not in use (path
+#   PP-07 of P1) is none either.
+# - Every variant is written out, because the specification names them all. So no variant of this key is left to be
+#   covered by number alone.
+# - A path names each approver or desk as the specification names it at that step: a role in P1, whose configuration rows
+#   hold roles, and a queue in P2 and in P4 to P7. The specification says which role is behind each queue. The path of P3,
+#   which has no variants, is Design_Office and then Plant_Planning.
+# - P2-V1 and P2-V2 have no `selects`, because an amount selects them and not a value of a field: Wanted_Limit__c up to
+#   50,000 and above 50,000, both with no order on hold. Their paths tell them apart.
+# - In P2 and P6, one field goes first. An order on hold selects P2-V3 whatever the amount, and a safety risk selects P6-V1
+#   whatever the service cover. The other variants apply where that box is not ticked.
+# - P5 and P6 each have a second start outside the org, and P7 has its only start there. A person then types the record in
+#   with the standard button "New".
+version: 1
+project: reference-sfdx
+processes:
+  - id: P1
+    family: approval
+    name: Special price
+    source: documentation
+    starts:
+      - who: Field_Sales_Rep
+        where: Ask_Special_Price
+        kind: screen-flow
+    main_record: Price_Request__c
+    roles: [Field_Sales_Rep, Regional_Sales_Lead, Sales_Director, Finance_Director, Dealer_Manager, Product_Manager]
+    outcomes:
+      - name: agreed
+        proof: { object: Price_Request__c, field: Price_State__c, value: Price_Agreed }
+      - name: refused
+        proof: { object: Price_Request__c, field: Price_State__c, value: Price_Refused }
+      - name: taken back
+        proof: { object: Price_Request__c, field: Price_State__c, value: Taken_Back }
+    variants:
+      count: 6
+      written_out:
+        - id: P1-V1
+          name: own sale, up to 10 percent
+          selects: { Sale_Kind__c: Own_Sale, Discount_Band__c: Up_To_10 }
+          path: [Regional_Sales_Lead]
+        - id: P1-V2
+          name: own sale, up to 25 percent
+          selects: { Sale_Kind__c: Own_Sale, Discount_Band__c: Up_To_25 }
+          path: [Regional_Sales_Lead, Sales_Director]
+        - id: P1-V3
+          name: own sale, above 25 percent
+          selects: { Sale_Kind__c: Own_Sale, Discount_Band__c: Above_25 }
+          path: [Regional_Sales_Lead, Sales_Director, Finance_Director]
+        - id: P1-V4
+          name: dealer sale, up to 10 percent
+          selects: { Sale_Kind__c: Dealer_Sale, Discount_Band__c: Up_To_10 }
+          path: [Dealer_Manager]
+        - id: P1-V5
+          name: dealer sale, up to 25 percent, past the sales director
+          selects: { Sale_Kind__c: Dealer_Sale, Discount_Band__c: Up_To_25 }
+          path: [Dealer_Manager, Finance_Director]
+        - id: P1-V6
+          name: clearance, any discount
+          selects: { Sale_Kind__c: Clearance }
+          path: [Product_Manager]
+  - id: P2
+    family: approval
+    name: Raise of a credit limit
+    source: documentation
+    starts:
+      - who: Field_Sales_Rep
+        where: Limit_Request__c.Limit_Raise_Approval
+        kind: button
+    main_record: Limit_Request__c
+    roles: [Field_Sales_Rep, Credit_Controller, Finance_Director]
+    outcomes:
+      - name: raised
+        proof: { object: Limit_Request__c, field: Limit_State__c, value: Limit_Raised }
+      - name: kept
+        proof: { object: Limit_Request__c, field: Limit_State__c, value: Limit_Kept }
+      - name: withdrawn
+        proof: { object: Limit_Request__c, field: Limit_State__c, value: Withdrawn }
+    variants:
+      count: 3
+      written_out:
+        - id: P2-V1
+          name: small raise, up to 50,000
+          path: [Credit_Desk]
+        - id: P2-V2
+          name: large raise, above 50,000
+          path: [Credit_Desk, Finance_Sign_Off]
+        - id: P2-V3
+          name: order on hold, any amount, past the credit controllers
+          selects: { Order_On_Hold__c: true }
+          path: [Finance_Sign_Off]
+  - id: P3
+    family: approval
+    name: Release of a special build
+    source: documentation
+    starts:
+      - who: Field_Sales_Rep
+        where: Won_Special_Build
+        kind: record-change
+    main_record: Bld_Release__c
+    roles: [Field_Sales_Rep, Design_Engineer, Plant_Planner]
+    outcomes:
+      - name: released
+        proof: { object: Bld_Release__c, field: Bld_State__c, value: Released }
+      - name: not buildable
+        proof: { object: Bld_Release__c, field: Bld_State__c, value: Not_Buildable }
+    variants:
+      count: 0
+      written_out: []
+  - id: P4
+    family: approval
+    name: Loan of a machine
+    source: documentation
+    starts:
+      - who: Field_Sales_Rep # for a trial at a customer
+        where: loanMachinePicker
+        kind: component
+      - who: Phone_Technician # for a stand-in
+        where: loanMachinePicker
+        kind: component
+    main_record: Machine_Loan__c
+    roles: [Field_Sales_Rep, Phone_Technician, Regional_Sales_Lead, Service_Planner]
+    outcomes:
+      - name: brought back
+        proof: { object: Machine_Loan__c, field: Loan_State__c, value: Brought_Back }
+      - name: sold
+        proof: { object: Machine_Loan__c, field: Loan_State__c, value: Sold_On }
+      - name: not lent
+        proof: { object: Machine_Loan__c, field: Loan_State__c, value: Not_Lent }
+      - name: called off
+        proof: { object: Machine_Loan__c, field: Loan_State__c, value: Called_Off }
+    variants:
+      count: 2
+      written_out:
+        - id: P4-V1
+          name: trial at a customer
+          selects: { Loan_Purpose__c: Customer_Trial }
+          path: [Regional_Sales_Desk, Loan_Fleet_Desk]
+        - id: P4-V2
+          name: stand-in while a machine is being repaired
+          selects: { Loan_Purpose__c: Stand_In }
+          path: [Loan_Fleet_Desk]
+  - id: P5
+    family: approval
+    name: Admission of a dealer
+    source: documentation
+    starts:
+      - who: Website_Link # the firm that applies, through the company website
+        where: DealerApplicationApi
+        kind: api
+      - who: Dealer_Manager
+        where: a firm hands a form on paper to the dealer manager, for example at a fair
+        kind: outside
+    main_record: Dealer_Application__c
+    roles: [Dealer_Manager, Credit_Controller, Workshop_Auditor, Sales_Director, Service_Director]
+    outcomes:
+      - name: admitted
+        proof: { object: Dealer_Application__c, field: Application_State__c, value: Admitted }
+      - name: turned away
+        proof: { object: Dealer_Application__c, field: Application_State__c, value: Turned_Away }
+      - name: pulled out
+        proof: { object: Dealer_Application__c, field: Application_State__c, value: Pulled_Out }
+    variants:
+      count: 2
+      written_out:
+        - id: P5-V1
+          name: sales partner
+          selects: { Dealer_Kind__c: Sales_Partner }
+          path: [Dealer_Desk, Credit_Desk, Sales_Director_Desk]
+        - id: P5-V2
+          name: partner workshop
+          selects: { Dealer_Kind__c: Workshop_Partner }
+          path: [Dealer_Desk, Workshop_Audit_Team, Service_Director_Desk]
+  - id: P6
+    family: care
+    name: Handling of a fault
+    source: documentation
+    starts:
+      - who: Phone_Technician
+        where: Take_Fault_Call
+        kind: screen-flow
+      - who: Care_Agent
+        where: a customer writes an email to the shared mailbox about a machine that is out of order
+        kind: outside
+    main_record: Case
+    roles: [Phone_Technician, Care_Agent, Safety_Officer, Service_Planner]
+    outcomes:
+      - name: fixed by phone
+        proof: { object: Case, field: Fault_Result__c, value: Fixed_By_Phone }
+      - name: fixed on site
+        proof: { object: Case, field: Fault_Result__c, value: Fixed_On_Site }
+      - name: not fixed
+        proof: { object: Case, field: Fault_Result__c, value: Not_Fixed }
+    variants:
+      count: 3
+      written_out:
+        - id: P6-V1
+          name: safety risk, whatever the cover
+          selects: { Safety_Risk__c: true }
+          path: [Safety_Desk, Visit_Planning]
+        - id: P6-V2
+          name: machine in full service
+          selects: { Service_Cover__c: Full_Service }
+          path: [Visit_Planning]
+        - id: P6-V3
+          name: machine paid per visit
+          selects: { Service_Cover__c: Pay_Per_Visit }
+          path: [Phone_Desk, Visit_Planning]
+  - id: P7
+    family: care
+    name: Handling of a complaint
+    source: documentation
+    starts:
+      - who: Care_Agent
+        where: a customer complains by letter, email or phone
+        kind: outside
+    main_record: Case
+    roles: [Care_Agent, Delivery_Clerk, Care_Lead]
+    outcomes:
+      - name: made good
+        proof: { object: Case, field: Complaint_Result__c, value: Made_Good }
+      - name: not accepted
+        proof: { object: Case, field: Complaint_Result__c, value: Not_Accepted }
+    variants:
+      count: 3
+      written_out:
+        - id: P7-V1
+          name: trouble with a delivery
+          selects: { Complaint_About__c: Delivery_Issue }
+          path: [Delivery_Care]
+        - id: P7-V2
+          name: trouble with a machine
+          selects: { Complaint_About__c: Machine_Issue }
+          path: [Customer_Care]
+        - id: P7-V3
+          name: conduct of staff, past the care agents
+          selects: { Complaint_About__c: Staff_Conduct }
+          path: [Care_Lead_Desk]
+not_processes:
+  - what: DealerTurnoverJob
+    why: a recalculation of turnover and grade that runs every night, which nobody asks for and nobody decides on
+  - what: Machine_Registry_Check
+    why: a weekly integrity check of the records of machines, with a state field but no business result
+  - what: Set_Up_Price_Path
+    why: a helper for the administrator that adds rows of configuration

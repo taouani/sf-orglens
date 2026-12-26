@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Customer_Complaint</fullName>
+    <active>true</active>
+    <businessProcess>Complaint_Handling</businessProcess>
+    <description>A customer is unhappy with the company.</description>
+    <label>Customer Complaint</label>
+    <picklistValues>
+        <picklist>Complaint_About__c</picklist>
+        <values>
+            <fullName>Delivery_Issue</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Machine_Issue</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Staff_Conduct</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Complaint_Result__c</picklist>
+        <values>
+            <fullName>Made_Good</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Not_Accepted</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>

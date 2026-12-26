@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Discount_Band__c</fullName>
+    <description>Worked out from the percent by the flow that starts the request.</description>
+    <label>Discount Band</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Up_To_10</fullName>
+                <default>false</default>
+                <label>Up To 10</label>
+            </value>
+            <value>
+                <fullName>Up_To_25</fullName>
+                <default>false</default>
+                <label>Up To 25</label>
+            </value>
+            <value>
+                <fullName>Above_25</fullName>
+                <default>false</default>
+                <label>Above 25</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

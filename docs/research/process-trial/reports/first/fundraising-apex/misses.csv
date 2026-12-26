@@ -1,0 +1,25 @@
+what,id,name,family,source,start kind,by rule,cause
+process,P1,Record a gift from a donor,other,documentation,screen-flow,,merged
+variant,P1-V1,outright gift of money,other,documentation,screen-flow,,merged
+variant,P1-V2,gift in kind,other,documentation,screen-flow,,merged
+variant,P1-V3,payment on a pledge,other,documentation,screen-flow,,merged
+variant,P1-V4,"earned income, without a tax receipt",other,documentation,screen-flow,,merged
+variant,P1-V5,"event registration, with a tax receipt",other,documentation,screen-flow,,merged
+variant,P2-V1,pledge,other,documentation,screen-flow,,other
+variant,P2-V2,grant payout,other,documentation,screen-flow,,other
+variant,P2-V3,recurring gift,other,documentation,screen-flow,,other
+variant,P4-V1,individual outright gifts,other,documentation,screen-flow,,other
+variant,P4-V2,pledges paid at once,other,documentation,screen-flow,,other
+variant,P4-V3,pledges paid in several payments,other,documentation,screen-flow,,other
+variant,P4-V4,payments on pledges,other,documentation,screen-flow,,other
+variant,P4-V5,event registrations,other,documentation,screen-flow,,other
+process,P5,Acknowledge a gift,other,documentation,schedule,,listed-as-housekeeping
+variant,P5-V2,donor without an email address or who wants no email,other,documentation,schedule,,listed-as-housekeeping
+variant,P5 by number 1,a variant the key does not write out,other,documentation,schedule,,listed-as-housekeeping
+process,P6,Stewardship follow-up after a gift,other,documentation,schedule,,listed-as-housekeeping
+variant,P6-V1,"gift of the entry tier, always by email",other,documentation,schedule,,listed-as-housekeeping
+variant,P6-V2,"gift of the middle tier, by email unless the donor is a major donor over their lifetime",other,documentation,schedule,,listed-as-housekeeping
+variant,P6-V3,"gift of the major tier, always by a person",other,documentation,schedule,,listed-as-housekeeping
+process,P7,Grant request,other,documentation,page,,no-automation
+process,P8,Major gift cultivation,other,documentation,page,,no-automation
+process,P9,Stewardship plan for a donor,other,documentation,page,,no-automation

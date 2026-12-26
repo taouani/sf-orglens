@@ -1,0 +1,13 @@
+what,id,name,family,source,start kind,by rule,cause
+process,P1,Plan and run a program with its services and cohorts,other,documentation,page,,no-automation
+process,P2,Enroll a client in a program and follow them to the end,other,documentation,button component page,,start-not-taken
+variant,P2-V1,a client who receives services,other,documentation,button component page,,start-not-taken
+variant,P2-V2,a volunteer of the program,other,documentation,button component page,,start-not-taken
+variant,P2-V3,a service provider of the program,other,documentation,button component page,,start-not-taken
+variant,P3-V1,a single session,other,documentation,component,,variants-kept-elsewhere
+variant,P3-V2,a daily series,other,documentation,component,,variants-kept-elsewhere
+variant,P3-V3,"a weekly series, on chosen days of the week",other,documentation,component,,variants-kept-elsewhere
+variant,P3-V4,a monthly series,other,documentation,component,,variants-kept-elsewhere
+process,P5,Hold a session and track attendance,other,documentation,component,,other
+variant,P6 by number 1,a variant the key does not write out,other,documentation,button component page,,other
+variant,P6 by number 2,a variant the key does not write out,other,documentation,button component page,,other

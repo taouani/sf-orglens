@@ -1,0 +1,8 @@
+Path_Code__c,Sale_Kind__c,Discount_Band__c,Path_In_Use__c,Path_Note__c
+PP-01,Own_Sale,Up_To_10,true,
+PP-02,Own_Sale,Up_To_25,true,
+PP-03,Own_Sale,Above_25,true,
+PP-04,Dealer_Sale,Up_To_10,true,
+PP-05,Dealer_Sale,Up_To_25,true,Finance decides on dealer margins
+PP-06,Clearance,,true,Any discount
+PP-07,Dealer_Sale,Above_25,false,No longer offered to dealers. Kept for the record

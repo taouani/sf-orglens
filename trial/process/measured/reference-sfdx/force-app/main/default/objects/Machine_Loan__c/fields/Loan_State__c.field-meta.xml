@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Loan_State__c</fullName>
+    <description>The state of the loan.</description>
+    <label>Loan State</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>With_Sales</fullName>
+                <default>false</default>
+                <label>With Sales</label>
+            </value>
+            <value>
+                <fullName>With_Fleet</fullName>
+                <default>false</default>
+                <label>With Fleet</label>
+            </value>
+            <value>
+                <fullName>Set_Aside</fullName>
+                <default>false</default>
+                <label>Set Aside</label>
+            </value>
+            <value>
+                <fullName>Handed_Over</fullName>
+                <default>false</default>
+                <label>Handed Over</label>
+            </value>
+            <value>
+                <fullName>Brought_Back</fullName>
+                <default>false</default>
+                <label>Brought Back</label>
+            </value>
+            <value>
+                <fullName>Sold_On</fullName>
+                <default>false</default>
+                <label>Sold On</label>
+            </value>
+            <value>
+                <fullName>Not_Lent</fullName>
+                <default>false</default>
+                <label>Not Lent</label>
+            </value>
+            <value>
+                <fullName>Called_Off</fullName>
+                <default>false</default>
+                <label>Called Off</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

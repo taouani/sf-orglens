@@ -1,0 +1,82 @@
+# Answer key: employee-title-change
+#
+# Notes of the key writer
+#
+# How the process is cut
+# - The rule, the same in the four keys of the flow set: one process is one goal of a person, or one event that starts
+#   the work, on one kind of main record, which is the record that the work creates or carries. Several places to start
+#   with the same goal are several starts of one process. Kinds of the same goal are its variants. Automations that only
+#   keep a copy, a name, a count or a derived value in step are no process.
+# - The path of a variant names the people or queues that the work goes to after its start, in their order. The person who
+#   starts it is not repeated there, and an empty path means that nobody else takes part.
+# - The README has one sentence: the project shows how several automation features together implement an employee title
+#   change process. So there is one process, and everything active in the project belongs to it.
+#
+# How the process runs, read from the files by hand
+# - A case with the reason "Employee Title Change" is created. The flow Case_Created_Title_Change then puts the guided
+#   screen Agent_Case_Flow_Title_Change on the action list of the case. The page of the case shows the same screen.
+# - An agent of the employee service runs that screen. It finds the employee's manager and looks at the hire date.
+# - More than 60 days since the hire date: the case counts as approved, and the title is changed at once.
+# - 60 days or less: the case goes to the employee's manager with the approval process Employee_Title_Change_Approval.
+#   The manager approves, and the case becomes Approved, or rejects, and it becomes Denied.
+# - An approved case is carried on without a person: Case_Updated_Title_Change sends the event Case_Event__e, and
+#   Case_Event_Title_Change runs Employee_Title_Change. That flow changes the title in the HR system, on the employee
+#   account and on the user, and closes the case.
+#
+# Pieces that belong to the process and are no process of their own
+# - Case_Updated_Title_Change, Case_Event_Title_Change and Employee_Title_Change are steps of P1. They are not under
+#   not_processes, because each of them carries the case to its end. A listed process that starts at one of them is a
+#   part of P1 and not a second process.
+#
+# What the documentation does not say, and where the files are odd
+# - The README tells nothing about steps, people, results or variants. The entry is marked `documentation`, because the
+#   README tells that the process exists and what it is for. All the rest was read by hand.
+# - No role is named. "Service agent" is a plain word for the person who works on the case in the app rcEmployee_Service.
+#   The approver is the user in the field Employee_Manager_User__c of the case.
+# - Where the HR system refuses the change, a flow sets the status of the case to "Follow-up Needed". The list of case
+#   statuses in the project does not have this value.
+#
+# What I was unsure of
+# - Who creates the case. The files allow the origins web, email and phone, so it can be the employee, the manager or an
+#   agent. The key says "Employee or service agent".
+# - The hire date decides between the two variants, with a computed number of days. No value of a field selects them, so
+#   they have a path and no `selects`. The field is Account.Hire_Date__pc.
+version: 1
+project: employee-title-change
+processes:
+  - id: P1
+    family: approval
+    name: Employee title change
+    source: documentation
+    starts:
+      - who: Employee or service agent
+        where: Case_Created_Title_Change # a case with the reason Employee Title Change is created
+        kind: record-change
+      - who: Service agent
+        where: Agent_Case_Flow_Title_Change # on the action list and on the page of the case
+        kind: screen-flow
+    main_record: Case
+    roles: [Service agent, Employee_Manager_User__c]
+    outcomes:
+      - name: title changed and case closed
+        proof: { object: Case, field: Status, value: Closed }
+      - name: title change denied by the manager
+        proof: { object: Case, field: Status, value: Denied }
+      - name: title change refused by the HR system, somebody has to follow up
+        proof: { object: Case, field: Status, value: Follow-up Needed }
+    variants:
+      count: 2
+      written_out:
+        - id: P1-V1
+          name: hired more than 60 days ago, no approval
+          path: []
+        - id: P1-V2
+          name: hired 60 days ago or less, the manager approves
+          path: [Employee_Manager_User__c]
+not_processes:
+  - what: Case_Approval_Init
+    why: a part of P1, looks up the employee and the manager and writes the manager on the case
+  - what: Workday_Employee_Title_Change
+    why: a part of P1, the technical call to the HR system
+  - what: rcSetup_EmployeeTitleChange
+    why: a set-up class that creates data for a demonstration

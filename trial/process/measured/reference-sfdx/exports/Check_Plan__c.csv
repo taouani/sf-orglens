@@ -1,0 +1,7 @@
+Plan_Code__c,Dealer_Kind__c,Check_No__c,Check_Kind__c,Check_Queue__c
+CP-01,Sales_Partner,1,Trade_References,Dealer_Desk
+CP-02,Sales_Partner,2,Solvency,Credit_Desk
+CP-03,Sales_Partner,3,Final_Word,Sales_Director_Desk
+CP-04,Workshop_Partner,1,Trade_References,Dealer_Desk
+CP-05,Workshop_Partner,2,Workshop_Audit,Workshop_Audit_Team
+CP-06,Workshop_Partner,3,Final_Word,Service_Director_Desk

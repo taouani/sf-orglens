@@ -1,0 +1,342 @@
+{
+  "schema": "process-numbers/0-trial",
+  "project": "employee-title-change",
+  "finder": "flows",
+  "apex": true,
+  "families": [
+    "approval",
+    "care",
+    "other"
+  ],
+  "key": {
+    "mark1": {
+      "count": 1,
+      "of": 3,
+      "share": 0.3333,
+      "met": false
+    },
+    "processesFound": {
+      "count": 1,
+      "of": 1,
+      "share": 1
+    },
+    "variantsFound": {
+      "count": 0,
+      "of": 2,
+      "share": 0
+    },
+    "variantsFoundBy": {
+      "valuesOrPath": 0,
+      "number": 0
+    },
+    "splits": 2,
+    "merges": 0,
+    "matchesNotFirstChoice": 0,
+    "variantsBeyondTheKey": 0,
+    "outcomes": {
+      "heldByFoundProcesses": {
+        "count": 3,
+        "of": 3,
+        "share": 1
+      },
+      "inFields": 3,
+      "inWords": 0
+    },
+    "byFamily": {
+      "approval": {
+        "mark1": {
+          "count": 1,
+          "of": 3,
+          "share": 0.3333,
+          "met": false
+        },
+        "processesFound": {
+          "count": 1,
+          "of": 1,
+          "share": 1
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 2,
+          "share": 0
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 2,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 3,
+            "of": 3,
+            "share": 1
+          },
+          "inFields": 3,
+          "inWords": 0
+        }
+      },
+      "care": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      },
+      "other": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      }
+    },
+    "bySource": {
+      "documentation": {
+        "mark1": {
+          "count": 1,
+          "of": 3,
+          "share": 0.3333,
+          "met": false
+        },
+        "processesFound": {
+          "count": 1,
+          "of": 1,
+          "share": 1
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 2,
+          "share": 0
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 2,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 3,
+            "of": 3,
+            "share": 1
+          },
+          "inFields": 3,
+          "inWords": 0
+        }
+      },
+      "read by hand": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      }
+    },
+    "afterTheJudging": {
+      "matchesChanged": 0,
+      "mark1": {
+        "count": 1,
+        "of": 3,
+        "share": 0.3333,
+        "met": false
+      },
+      "processesFound": {
+        "count": 1,
+        "of": 1,
+        "share": 1
+      },
+      "variantsFound": {
+        "count": 0,
+        "of": 2,
+        "share": 0
+      }
+    },
+    "misses": [
+      {
+        "what": "variant",
+        "startKind": "record-change screen-flow",
+        "cause": "other",
+        "count": 2
+      }
+    ]
+  },
+  "judging": {
+    "mark2": {
+      "count": 0,
+      "of": 3,
+      "share": 0,
+      "met": true
+    },
+    "mark2WithoutOtherFamilies": {
+      "count": 0,
+      "of": 3,
+      "share": 0,
+      "met": true
+    },
+    "recognised": {
+      "count": 1,
+      "of": 3,
+      "share": 0.3333
+    },
+    "partlyRecognised": {
+      "count": 2,
+      "of": 3,
+      "share": 0.6667
+    },
+    "notRecognisedByRule7": 0,
+    "notRecognisedByRule7AndMatched": 0
+  },
+  "sample": null,
+  "listed": {
+    "processes": 3,
+    "housekeeping": 0,
+    "variants": 0
+  },
+  "startsByKind": {
+    "screen-flow": 1,
+    "component": 0,
+    "page": 0,
+    "api": 0,
+    "record-change": 2,
+    "button": 0,
+    "schedule": 0
+  },
+  "evidence": [
+    {
+      "kind": "flow-to-approval-process",
+      "tier": "confirmed",
+      "count": 1
+    },
+    {
+      "kind": "flow-to-flow",
+      "tier": "confirmed",
+      "count": 4
+    },
+    {
+      "kind": "flow-to-flow",
+      "tier": "probable",
+      "count": 4
+    },
+    {
+      "kind": "other",
+      "tier": "probable",
+      "count": 2
+    }
+  ],
+  "unknowns": {
+    "apex-value-no-literal": 9
+  },
+  "coverage": {
+    "activeFlows": {
+      "count": 7,
+      "of": 7,
+      "share": 1
+    },
+    "triggers": {
+      "count": 0,
+      "of": 0,
+      "share": null
+    },
+    "callersOfApex": {
+      "count": 0,
+      "of": 0,
+      "share": null
+    }
+  },
+  "variantHints": 0,
+  "run": {
+    "seconds": 0.382,
+    "peakMiB": 212,
+    "components": 287
+  },
+  "orgAgainstGit": null
+}

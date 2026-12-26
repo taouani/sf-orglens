@@ -1,0 +1,331 @@
+{
+  "schema": "process-numbers/0-trial",
+  "project": "volunteers-for-salesforce",
+  "finder": "flows",
+  "apex": false,
+  "families": [
+    "approval",
+    "care",
+    "other"
+  ],
+  "key": {
+    "mark1": {
+      "count": 0,
+      "of": 24,
+      "share": 0,
+      "met": false
+    },
+    "processesFound": {
+      "count": 0,
+      "of": 9,
+      "share": 0
+    },
+    "variantsFound": {
+      "count": 0,
+      "of": 15,
+      "share": 0
+    },
+    "variantsFoundBy": {
+      "valuesOrPath": 0,
+      "number": 0
+    },
+    "splits": 0,
+    "merges": 0,
+    "matchesNotFirstChoice": 0,
+    "variantsBeyondTheKey": 0,
+    "outcomes": {
+      "heldByFoundProcesses": {
+        "count": 0,
+        "of": 0,
+        "share": null
+      },
+      "inFields": 12,
+      "inWords": 5
+    },
+    "byFamily": {
+      "approval": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      },
+      "care": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      },
+      "other": {
+        "mark1": {
+          "count": 0,
+          "of": 24,
+          "share": 0,
+          "met": false
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 9,
+          "share": 0
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 15,
+          "share": 0
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 12,
+          "inWords": 5
+        }
+      }
+    },
+    "bySource": {
+      "documentation": {
+        "mark1": {
+          "count": 0,
+          "of": 24,
+          "share": 0,
+          "met": false
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 9,
+          "share": 0
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 15,
+          "share": 0
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 12,
+          "inWords": 5
+        }
+      },
+      "read by hand": {
+        "mark1": {
+          "count": 0,
+          "of": 0,
+          "share": null,
+          "met": null
+        },
+        "processesFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFound": {
+          "count": 0,
+          "of": 0,
+          "share": null
+        },
+        "variantsFoundBy": {
+          "valuesOrPath": 0,
+          "number": 0
+        },
+        "splits": 0,
+        "merges": 0,
+        "matchesNotFirstChoice": 0,
+        "variantsBeyondTheKey": 0,
+        "outcomes": {
+          "heldByFoundProcesses": {
+            "count": 0,
+            "of": 0,
+            "share": null
+          },
+          "inFields": 0,
+          "inWords": 0
+        }
+      }
+    },
+    "afterTheJudging": {
+      "matchesChanged": 0,
+      "mark1": {
+        "count": 0,
+        "of": 24,
+        "share": 0,
+        "met": false
+      },
+      "processesFound": {
+        "count": 0,
+        "of": 9,
+        "share": 0
+      },
+      "variantsFound": {
+        "count": 0,
+        "of": 15,
+        "share": 0
+      }
+    },
+    "misses": [
+      {
+        "what": "process",
+        "startKind": "page",
+        "cause": "start-not-taken",
+        "count": 8
+      },
+      {
+        "what": "process",
+        "startKind": "record-change",
+        "cause": "no-start-found",
+        "count": 1
+      },
+      {
+        "what": "variant",
+        "startKind": "page",
+        "cause": "start-not-taken",
+        "count": 15
+      }
+    ]
+  },
+  "judging": {
+    "mark2": {
+      "count": 0,
+      "of": 0,
+      "share": null,
+      "met": null
+    },
+    "mark2WithoutOtherFamilies": {
+      "count": 0,
+      "of": 0,
+      "share": null,
+      "met": null
+    },
+    "recognised": {
+      "count": 0,
+      "of": 0,
+      "share": null
+    },
+    "partlyRecognised": {
+      "count": 0,
+      "of": 0,
+      "share": null
+    },
+    "notRecognisedByRule7": 0,
+    "notRecognisedByRule7AndMatched": 0
+  },
+  "sample": null,
+  "listed": {
+    "processes": 0,
+    "housekeeping": 5,
+    "variants": 0
+  },
+  "startsByKind": {
+    "screen-flow": 0,
+    "component": 0,
+    "page": 0,
+    "api": 0,
+    "record-change": 0,
+    "button": 0,
+    "schedule": 0
+  },
+  "evidence": [],
+  "unknowns": {},
+  "coverage": {
+    "activeFlows": {
+      "count": 0,
+      "of": 0,
+      "share": null
+    },
+    "triggers": {
+      "count": 0,
+      "of": 7,
+      "share": 0
+    },
+    "callersOfApex": {
+      "count": 0,
+      "of": 20,
+      "share": 0
+    }
+  },
+  "variantHints": 0,
+  "run": {
+    "seconds": 1.468,
+    "peakMiB": 372,
+    "components": 1534
+  },
+  "orgAgainstGit": null
+}

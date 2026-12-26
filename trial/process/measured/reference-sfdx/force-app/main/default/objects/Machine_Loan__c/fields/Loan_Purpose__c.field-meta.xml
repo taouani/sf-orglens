@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Loan_Purpose__c</fullName>
+    <description>Why the machine is lent.</description>
+    <label>Loan Purpose</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Customer_Trial</fullName>
+                <default>false</default>
+                <label>Customer Trial</label>
+            </value>
+            <value>
+                <fullName>Stand_In</fullName>
+                <default>false</default>
+                <label>Stand In</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

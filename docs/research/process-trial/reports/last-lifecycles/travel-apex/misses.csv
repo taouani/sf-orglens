@@ -1,0 +1,4 @@
+what,id,name,family,source,start kind,by rule,cause
+process,P2,Travel approval,approval,documentation,button,,other
+variant,P2-V1,trip inside the state,approval,documentation,button,,other
+variant,P2-V2,trip out of the state,approval,documentation,button,,other

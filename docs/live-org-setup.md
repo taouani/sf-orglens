@@ -627,26 +627,25 @@ The steps were tested against a mock org only before their first run. What the f
 
 ## The reference app of the process trial
 
-The [trial of process discovery](plans/process-trial.md) has an invented reference app, which waits on the branch
-`claude/process-trial-sealed` until the trial has ended. The choice "process app" deploys it to a scratch org of its own,
-takes a snapshot, deletes the org, and then runs the finders of the trial on that snapshot and on the app as Git holds it
-(`packages/engine/test/live/deploy-process-app.ts` and `process-runs.ts`, decision records
+The [trial of process discovery](plans/process-trial.md) had an invented reference app, which is in
+`trial/process/measured` since the trial ended on 25 December 2026. The step takes it from the branch
+`claude/process-trial-sealed`, where it waited during the trial. The branch is kept and holds the same app. The choice
+"process app" deploys it to a scratch org of its own, takes a snapshot, deletes the org, and then runs the finders of the
+trial on that snapshot and on the app as Git holds it (`packages/engine/test/live/deploy-process-app.ts` and
+`process-runs.ts`, decision records
 [0245](adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md),
 [0246](adr/0246-live-org-deploys-the-reference-app-of-the-process-trial.md) and
 [0249](adr/0249-live-org-runs-the-finders-of-the-process-trial.md)). It needs the Dev Hub of section
-6 and nothing more to set up. Start it when the runner of the trial says that the app is ready:
+6 and nothing more to set up. The trial needs no further run. To start one all the same:
 
 1. In the repository on GitHub, open **Actions** and select **Live org** in the list on the left.
 2. Click **Run workflow**. Leave **Use workflow from** at `main`: the secrets go to a run from `main` only, and the run
    takes the app from its branch by itself.
 3. In the field "What the run does after it has logged in", choose `process app`, and click **Run workflow**.
 4. If you made yourself a required reviewer of the environment, open the run and approve it.
-5. When the run has ended, tell the runner of the trial. The step **Fetch the reference app of the process trial** names
-   the commit it took, and the step **Deploy the reference app of the process trial to a scratch org** says what became
-   of it and what the finders found in it.
-
-Whoever writes the finders of the trial must not open the log of this run before the last measured run, so do not copy
-it into an issue or a pull request.
+5. Read the log when the run has ended. The step **Fetch the reference app of the process trial** names the commit it
+   took, and the step **Deploy the reference app of the process trial to a scratch org** says what became of it and what
+   the finders found in it.
 
 Where the deploy failed, the last line of the second step says whether the run counts as a failed deploy. Only a deploy
 that Salesforce refused with at least one problem of a component counts. After four of them the app is read from Git only.

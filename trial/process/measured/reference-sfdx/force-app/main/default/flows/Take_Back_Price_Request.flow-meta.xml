@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <decisions>
+        <name>Is_It_In_Review</name>
+        <label>Is It In Review</label>
+        <locationX>304</locationX>
+        <locationY>242</locationY>
+        <defaultConnector>
+            <targetReference>Too_Late</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Already Decided</defaultConnectorLabel>
+        <rules>
+            <name>Still_In_Review</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Request.Price_State__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>In_Review</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Confirm_Take_Back</targetReference>
+            </connector>
+            <label>Still In Review</label>
+        </rules>
+    </decisions>
+    <description>The rep takes a price request back while it is in review.</description>
+    <environments>Default</environments>
+    <interviewLabel>Take Back Price Request {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Take Back Price Request</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>Flow</processType>
+    <recordLookups>
+        <name>Get_Request</name>
+        <label>Get Request</label>
+        <locationX>304</locationX>
+        <locationY>134</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Is_It_In_Review</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>recordId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Price_Request__c</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordUpdates>
+        <name>Set_Taken_Back</name>
+        <label>Set Taken Back</label>
+        <locationX>176</locationX>
+        <locationY>458</locationY>
+        <connector>
+            <targetReference>Request_Taken_Back</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Take_Back_Failed</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>recordId</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>Price_State__c</field>
+            <value>
+                <stringValue>Taken_Back</stringValue>
+            </value>
+        </inputAssignments>
+        <object>Price_Request__c</object>
+    </recordUpdates>
+    <screens>
+        <name>Confirm_Take_Back</name>
+        <label>Confirm Take Back</label>
+        <locationX>176</locationX>
+        <locationY>350</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Set_Taken_Back</targetReference>
+        </connector>
+        <fields>
+            <name>Confirm_Take_Back_Text</name>
+            <fieldText>&lt;p&gt;You take back request {!Get_Request.Name} for a discount of {!Get_Request.Discount_Percent__c} percent. Choose Next to go on.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <name>Request_Taken_Back</name>
+        <label>Request Taken Back</label>
+        <locationX>176</locationX>
+        <locationY>566</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Request_Taken_Back_Text</name>
+            <fieldText>&lt;p&gt;The request is taken back.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <name>Take_Back_Failed</name>
+        <label>Take Back Failed</label>
+        <locationX>440</locationX>
+        <locationY>566</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Take_Back_Failed_Text</name>
+            <fieldText>&lt;p&gt;This did not work, and nothing was saved. Tell the administrator what stands here:&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <name>Too_Late</name>
+        <label>Too Late</label>
+        <locationX>704</locationX>
+        <locationY>350</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Too_Late_Text</name>
+            <fieldText>&lt;p&gt;This request is no longer in review, so it cannot be taken back.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <start>
+        <locationX>178</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Get_Request</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+    <variables>
+        <name>recordId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

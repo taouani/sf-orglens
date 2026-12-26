@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Sale_Kind__c</fullName>
+    <description>The kind of sale the path serves.</description>
+    <label>Sale Kind</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Own_Sale</fullName>
+                <default>false</default>
+                <label>Own Sale</label>
+            </value>
+            <value>
+                <fullName>Dealer_Sale</fullName>
+                <default>false</default>
+                <label>Dealer Sale</label>
+            </value>
+            <value>
+                <fullName>Clearance</fullName>
+                <default>false</default>
+                <label>Clearance</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

@@ -1,0 +1,1085 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "flows",
+  "apex": true,
+  "processes": [
+    {
+      "key": "CustomField:case.reason",
+      "name": "Case: Reason",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:case_created_title_change",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:case_created_title_change#element:myrule_1_a1",
+          "kind": "create",
+          "label": "Title Change Flow",
+          "writes": [
+            {
+              "field": "RecordAction.ActionDefinition",
+              "value": "Agent_Case_Flow_Title_Change"
+            },
+            {
+              "field": "RecordAction.ActionType",
+              "value": "Flow"
+            },
+            {
+              "field": "RecordAction.Order",
+              "value": "1.0"
+            },
+            {
+              "field": "RecordAction.RecordId",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:case_created_title_change#element:mydecision",
+          "when": "myVariable_current.Reason EqualTo Employee Title Change",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "outcomes": [],
+      "variants": [],
+      "tier": "confirmed",
+      "evidence": [
+        {
+          "component": "Flow:case_created_title_change",
+          "path": "force-app/main/default/flows/Case_Created_Title_Change.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:case_created_title_change#element:myrule_1_a1",
+          "path": "force-app/main/default/flows/Case_Created_Title_Change.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "component": "Flow:case_created_title_change#element:mydecision",
+          "path": "force-app/main/default/flows/Case_Created_Title_Change.flow-meta.xml",
+          "line": 4
+        }
+      ],
+      "links": [],
+      "unknowns": []
+    },
+    {
+      "key": "CustomField:case.status",
+      "name": "Case: Status",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:case_event_title_change",
+          "who": {
+            "permissionSets": 1
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:case_event_title_change#element:eventcontexterroremail",
+          "kind": "send",
+          "label": "Context Error Email",
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:case_event_title_change#element:eventcontextmoreemail",
+          "kind": "send",
+          "label": "Context Error Email",
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:case_event_title_change#element:myrule_1_a1",
+          "kind": "call",
+          "label": "Employee Title Change",
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:case_approval_init",
+          "kind": "call",
+          "label": "Case Approval Init",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:case_approval_init#element:update_case_employee_manager_user_0",
+          "kind": "update",
+          "label": "Update Case Employee Manager User",
+          "writes": [
+            {
+              "field": "Case.Employee_Manager_User__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:workday_employee_title_change",
+          "kind": "call",
+          "label": "Workday Employee Title Change",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:api_workday_title_change",
+          "kind": "call",
+          "label": "API: Workday Title Change",
+          "tier": "confirmed",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:post_to_chatter",
+          "kind": "send",
+          "label": "Post to Chatter",
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_employee_account_0",
+          "kind": "update",
+          "label": "Update Employee Account",
+          "writes": [
+            {
+              "field": "Account.PersonTitle",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_employee_user_0",
+          "kind": "update",
+          "label": "Update Employee User",
+          "writes": [
+            {
+              "field": "User.Title",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:close_case",
+          "kind": "update",
+          "label": "Close Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Employee Title Changed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_case",
+          "kind": "update",
+          "label": "Update Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Follow-up Needed"
+            },
+            {
+              "field": "Case.System_Error__c",
+              "value": null
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Workday Employee Title Change Error"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            12
+          ]
+        },
+        {
+          "key": "Flow:case_event_title_change#element:myrule_1_a2",
+          "kind": "send",
+          "label": "Post to Chatter",
+          "tier": "confirmed",
+          "at": [
+            13
+          ]
+        },
+        {
+          "key": "Flow:case_updated_title_change#element:myrule_1_a1",
+          "kind": "send",
+          "label": "Post to Chatter",
+          "tier": "probable",
+          "at": [
+            14
+          ]
+        },
+        {
+          "key": "Flow:case_updated_title_change#element:myrule_1_a2",
+          "kind": "create",
+          "label": "Case Approved Event",
+          "writes": [
+            {
+              "field": "Case_Event__e.Case_ID__c",
+              "value": null
+            },
+            {
+              "field": "Case_Event__e.Case_Status__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            15
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:case_event_title_change#element:eventcontextcheckdecision",
+          "when": "myVariable_event_record_count EqualTo 0.0",
+          "at": [
+            16
+          ]
+        },
+        {
+          "key": "Flow:case_event_title_change#element:eventcontextcheckdecision",
+          "when": "myVariable_event_record_count GreaterThan 1.0",
+          "at": [
+            16
+          ]
+        },
+        {
+          "key": "Flow:case_event_title_change#element:mydecision",
+          "when": "myVariable_event_context.Reason EqualTo Employee Title Change AND myVariable_myEvent.Case_Status__c EqualTo Approved",
+          "at": [
+            17
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:initialized",
+          "when": "case.Employee_New_Title__c WasSet true AND case.New_Title_Effective_Date__c WasSet true AND employeeAccount.Employee_ID__c WasSet true",
+          "at": [
+            18
+          ]
+        },
+        {
+          "key": "Flow:case_approval_init#element:manager_user_on_case",
+          "when": "case.Employee_Manager_User__c IsNull false",
+          "at": [
+            19
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:workday_updated",
+          "when": "successResponse IsNull false",
+          "at": [
+            20
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:workday_updated",
+          "when": "validationErrorResponse IsNull false",
+          "at": [
+            20
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:workday_updated",
+          "when": "successMessage IsNull false",
+          "at": [
+            21
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            11
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Follow-up Needed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            12
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:case_event_title_change",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:case_event_title_change#element:eventcontexterroremail",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:case_event_title_change#element:eventcontextmoreemail",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 29
+        },
+        {
+          "component": "Flow:case_event_title_change#element:myrule_1_a1",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 55
+        },
+        {
+          "component": "Flow:employee_title_change#element:case_approval_init",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 252
+        },
+        {
+          "component": "Flow:case_approval_init#element:update_case_employee_manager_user_0",
+          "path": "force-app/main/default/flows/Case_Approval_Init.flow-meta.xml",
+          "line": 167
+        },
+        {
+          "component": "Flow:employee_title_change#element:workday_employee_title_change",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 276
+        },
+        {
+          "component": "Flow:workday_employee_title_change#element:api_workday_title_change",
+          "path": "force-app/main/default/flows/Workday_Employee_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:employee_title_change#element:post_to_chatter",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_employee_account_0",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 196
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_employee_user_0",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 220
+        },
+        {
+          "component": "Flow:employee_title_change#element:close_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 136
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 163
+        },
+        {
+          "component": "Flow:case_event_title_change#element:myrule_1_a2",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 120
+        },
+        {
+          "component": "Flow:case_updated_title_change#element:myrule_1_a1",
+          "path": "force-app/main/default/flows/Case_Updated_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:case_updated_title_change#element:myrule_1_a2",
+          "path": "force-app/main/default/flows/Case_Updated_Title_Change.flow-meta.xml",
+          "line": 146
+        },
+        {
+          "component": "Flow:case_event_title_change#element:eventcontextcheckdecision",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 173
+        },
+        {
+          "component": "Flow:case_event_title_change#element:mydecision",
+          "path": "force-app/main/default/flows/Case_Event_Title_Change.flow-meta.xml",
+          "line": 213
+        },
+        {
+          "component": "Flow:employee_title_change#element:initialized",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 51
+        },
+        {
+          "component": "Flow:case_approval_init#element:manager_user_on_case",
+          "path": "force-app/main/default/flows/Case_Approval_Init.flow-meta.xml",
+          "line": 4
+        },
+        {
+          "component": "Flow:workday_employee_title_change#element:workday_updated",
+          "path": "force-app/main/default/flows/Workday_Employee_Title_Change.flow-meta.xml",
+          "line": 130
+        },
+        {
+          "component": "Flow:employee_title_change#element:workday_updated",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 90
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 3
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "probable",
+          "count": 3
+        }
+      ],
+      "unknowns": []
+    },
+    {
+      "key": "Flow:agent_case_flow_title_change>CustomObject:case",
+      "name": "Agent Case Flow - Title Change",
+      "mainRecord": "Case",
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:agent_case_flow_title_change",
+          "who": {
+            "permissionSets": 0
+          },
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "Flow:agent_case_flow_title_change#element:case_approval_init",
+          "kind": "call",
+          "label": "Case Approval Init",
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "Flow:case_approval_init#element:update_case_employee_manager_user_0",
+          "kind": "update",
+          "label": "Update Case Employee Manager User",
+          "writes": [
+            {
+              "field": "Case.Employee_Manager_User__c",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:review_case_2",
+          "kind": "screen",
+          "label": "Review Case",
+          "tier": "confirmed",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:employee_title_change",
+          "kind": "call",
+          "label": "Employee Title Change",
+          "tier": "confirmed",
+          "at": [
+            4
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:case_approval_init",
+          "kind": "call",
+          "label": "Case Approval Init",
+          "tier": "confirmed",
+          "at": [
+            5
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:workday_employee_title_change",
+          "kind": "call",
+          "label": "Workday Employee Title Change",
+          "tier": "confirmed",
+          "at": [
+            6
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:api_workday_title_change",
+          "kind": "call",
+          "label": "API: Workday Title Change",
+          "tier": "confirmed",
+          "at": [
+            7
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:post_to_chatter",
+          "kind": "send",
+          "label": "Post to Chatter",
+          "tier": "confirmed",
+          "at": [
+            8
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_employee_account_0",
+          "kind": "update",
+          "label": "Update Employee Account",
+          "writes": [
+            {
+              "field": "Account.PersonTitle",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            9
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_employee_user_0",
+          "kind": "update",
+          "label": "Update Employee User",
+          "writes": [
+            {
+              "field": "User.Title",
+              "value": null
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            10
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:close_case",
+          "kind": "update",
+          "label": "Close Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Closed"
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Employee Title Changed"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            11
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:update_case",
+          "kind": "update",
+          "label": "Update Case",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Follow-up Needed"
+            },
+            {
+              "field": "Case.System_Error__c",
+              "value": null
+            },
+            {
+              "field": "Case.System_Status__c",
+              "value": "Workday Employee Title Change Error"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            12
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:case_closed_0",
+          "kind": "screen",
+          "label": "Case Closed",
+          "tier": "confirmed",
+          "at": [
+            13
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:case_closed_0_0",
+          "kind": "screen",
+          "label": "Case Closed",
+          "tier": "confirmed",
+          "at": [
+            14
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:review_case_1",
+          "kind": "screen",
+          "label": "Review Case",
+          "tier": "confirmed",
+          "at": [
+            15
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:title_change_approval",
+          "kind": "submit",
+          "label": "Title Change Approval",
+          "tier": "confirmed",
+          "at": [
+            16
+          ]
+        },
+        {
+          "key": "ApprovalProcess:case.employee_title_change_approval#element:employee_manager_approval",
+          "kind": "approve",
+          "label": "Employee Manager Approval",
+          "approvers": [
+            "Employee_Manager_User__c"
+          ],
+          "tier": "confirmed",
+          "at": [
+            17
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:case.status_approved",
+          "kind": "update",
+          "label": "Status_Approved",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Approved"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            18
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:case.status_rejected",
+          "kind": "update",
+          "label": "Status_Rejected",
+          "writes": [
+            {
+              "field": "Case.Status",
+              "value": "Denied"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            19
+          ]
+        },
+        {
+          "key": "Flow:case_updated_title_change#element:myrule_1_a1",
+          "kind": "send",
+          "label": "Post to Chatter",
+          "tier": "probable",
+          "at": [
+            20
+          ]
+        },
+        {
+          "key": "Flow:case_updated_title_change#element:myrule_1_a2",
+          "kind": "create",
+          "label": "Case Approved Event",
+          "writes": [
+            {
+              "field": "Case_Event__e.Case_ID__c",
+              "value": null
+            },
+            {
+              "field": "Case_Event__e.Case_Status__c",
+              "value": null
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            21
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "Flow:case_approval_init#element:manager_user_on_case",
+          "when": "case.Employee_Manager_User__c IsNull false",
+          "at": [
+            22
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:hire_date",
+          "when": "days_since_hire GreaterThan 60.0",
+          "at": [
+            23
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:hire_date",
+          "when": "days_since_hire LessThanOrEqualTo 60.0",
+          "at": [
+            23
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:initialized",
+          "when": "case.Employee_New_Title__c WasSet true AND case.New_Title_Effective_Date__c WasSet true AND employeeAccount.Employee_ID__c WasSet true",
+          "at": [
+            24
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:workday_updated",
+          "when": "successResponse IsNull false",
+          "at": [
+            25
+          ]
+        },
+        {
+          "key": "Flow:workday_employee_title_change#element:workday_updated",
+          "when": "validationErrorResponse IsNull false",
+          "at": [
+            25
+          ]
+        },
+        {
+          "key": "Flow:employee_title_change#element:workday_updated",
+          "when": "successMessage IsNull false",
+          "at": [
+            26
+          ]
+        },
+        {
+          "key": "Flow:agent_case_flow_title_change#element:case_closed_in_subflow",
+          "when": "error IsNull true",
+          "at": [
+            27
+          ]
+        },
+        {
+          "key": "Flow:case_updated_title_change#element:mydecision",
+          "when": "myVariable_current.Reason EqualTo Employee Title Change AND myVariable_current.Status EqualTo Approved",
+          "at": [
+            28
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            11
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Follow-up Needed",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            12
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Approved",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            18
+          ]
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Denied",
+          "checkable": true,
+          "tier": "confirmed",
+          "at": [
+            19
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:agent_case_flow_title_change",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 1
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:case_approval_init",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 198
+        },
+        {
+          "component": "Flow:case_approval_init#element:update_case_employee_manager_user_0",
+          "path": "force-app/main/default/flows/Case_Approval_Init.flow-meta.xml",
+          "line": 167
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:review_case_2",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 171
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:employee_title_change",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 230
+        },
+        {
+          "component": "Flow:employee_title_change#element:case_approval_init",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 252
+        },
+        {
+          "component": "Flow:employee_title_change#element:workday_employee_title_change",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 276
+        },
+        {
+          "component": "Flow:workday_employee_title_change#element:api_workday_title_change",
+          "path": "force-app/main/default/flows/Workday_Employee_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:employee_title_change#element:post_to_chatter",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_employee_account_0",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 196
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_employee_user_0",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 220
+        },
+        {
+          "component": "Flow:employee_title_change#element:close_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 136
+        },
+        {
+          "component": "Flow:employee_title_change#element:update_case",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 163
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:case_closed_0",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 120
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:case_closed_0_0",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 136
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:review_case_1",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 152
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:title_change_approval",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "ApprovalProcess:case.employee_title_change_approval",
+          "path": "force-app/main/default/approvalProcesses/Case.Employee_Title_Change_Approval.approvalProcess",
+          "line": 14
+        },
+        {
+          "component": "WorkflowFieldUpdate:case.status_approved",
+          "path": "force-app/main/default/workflows/Case.workflow-meta.xml",
+          "line": 13
+        },
+        {
+          "component": "WorkflowFieldUpdate:case.status_rejected",
+          "path": "force-app/main/default/workflows/Case.workflow-meta.xml",
+          "line": 23
+        },
+        {
+          "component": "Flow:case_updated_title_change#element:myrule_1_a1",
+          "path": "force-app/main/default/flows/Case_Updated_Title_Change.flow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "Flow:case_updated_title_change#element:myrule_1_a2",
+          "path": "force-app/main/default/flows/Case_Updated_Title_Change.flow-meta.xml",
+          "line": 146
+        },
+        {
+          "component": "Flow:case_approval_init#element:manager_user_on_case",
+          "path": "force-app/main/default/flows/Case_Approval_Init.flow-meta.xml",
+          "line": 4
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:hire_date",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 51
+        },
+        {
+          "component": "Flow:employee_title_change#element:initialized",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 51
+        },
+        {
+          "component": "Flow:workday_employee_title_change#element:workday_updated",
+          "path": "force-app/main/default/flows/Workday_Employee_Title_Change.flow-meta.xml",
+          "line": 130
+        },
+        {
+          "component": "Flow:employee_title_change#element:workday_updated",
+          "path": "force-app/main/default/flows/Employee_Title_Change.flow-meta.xml",
+          "line": 90
+        },
+        {
+          "component": "Flow:agent_case_flow_title_change#element:case_closed_in_subflow",
+          "path": "force-app/main/default/flows/Agent_Case_Flow_Title_Change.flow-meta.xml",
+          "line": 26
+        },
+        {
+          "component": "Flow:case_updated_title_change#element:mydecision",
+          "path": "force-app/main/default/flows/Case_Updated_Title_Change.flow-meta.xml",
+          "line": 36
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-approval-process",
+          "tier": "confirmed",
+          "count": 1
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "confirmed",
+          "count": 4
+        },
+        {
+          "kind": "flow-to-flow",
+          "tier": "probable",
+          "count": 4
+        },
+        {
+          "kind": "other",
+          "tier": "probable",
+          "count": 2
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "housekeeping": [],
+  "withoutRecord": [],
+  "notStarted": [],
+  "unknowns": [
+    {
+      "kind": "apex-value-no-literal",
+      "count": 9
+    }
+  ],
+  "labels": {
+    "CustomField:case.status#value:approved": "Approved",
+    "CustomField:case.status#value:closed": "Closed",
+    "CustomField:case.status#value:denied": "Denied",
+    "CustomField:case.system_status__c": "System Status",
+    "Flow:agent_case_flow_title_change": "Agent Case Flow - Title Change",
+    "Flow:case_created_title_change": "Case Created (Title Change)",
+    "Flow:case_event_title_change": "Case Event (Title Change)",
+    "WorkflowFieldUpdate:case.status_approved": "Status_Approved",
+    "WorkflowFieldUpdate:case.status_rejected": "Status_Rejected"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 7,
+      "of": 7
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Service_Cover__c</fullName>
+    <description>Whether repairs are paid by a contract or one by one.</description>
+    <label>Service Cover</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Full_Service</fullName>
+                <default>false</default>
+                <label>Full Service</label>
+            </value>
+            <value>
+                <fullName>Pay_Per_Visit</fullName>
+                <default>false</default>
+                <label>Pay Per Visit</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

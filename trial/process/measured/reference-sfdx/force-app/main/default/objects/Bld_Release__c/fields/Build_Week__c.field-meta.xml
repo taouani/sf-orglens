@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Build_Week__c</fullName>
+    <description>The Monday of the week in which the plant builds the machine.</description>
+    <label>Build Week</label>
+    <required>false</required>
+    <type>Date</type>
+</CustomField>

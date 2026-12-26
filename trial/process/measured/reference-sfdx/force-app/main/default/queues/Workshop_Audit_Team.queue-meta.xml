@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Queue xmlns="http://soap.sforce.com/2006/04/metadata">
+    <doesSendEmailToMembers>false</doesSendEmailToMembers>
+    <name>Workshop Audit Team</name>
+    <queueMembers>
+        <roles>
+            <role>Workshop_Auditor</role>
+        </roles>
+    </queueMembers>
+    <queueSobject>
+        <sobjectType>Dealer_Check__c</sobjectType>
+    </queueSobject>
+</Queue>

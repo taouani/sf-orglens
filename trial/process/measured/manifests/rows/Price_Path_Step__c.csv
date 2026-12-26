@@ -1,0 +1,14 @@
+Id,Price_Path__c,Price_Path__r.Path_Code__c,Step_No__c,Approver_Role__c
+PP-01-1,PP-01,PP-01,1,Regional_Sales_Lead
+PP-02-1,PP-02,PP-02,1,Regional_Sales_Lead
+PP-02-2,PP-02,PP-02,2,Sales_Director
+PP-03-1,PP-03,PP-03,1,Regional_Sales_Lead
+PP-03-2,PP-03,PP-03,2,Sales_Director
+PP-03-3,PP-03,PP-03,3,Finance_Director
+PP-04-1,PP-04,PP-04,1,Dealer_Manager
+PP-05-1,PP-05,PP-05,1,Dealer_Manager
+PP-05-2,PP-05,PP-05,2,Finance_Director
+PP-06-1,PP-06,PP-06,1,Product_Manager
+PP-07-1,PP-07,PP-07,1,Dealer_Manager
+PP-07-2,PP-07,PP-07,2,Sales_Director
+PP-07-3,PP-07,PP-07,3,Finance_Director

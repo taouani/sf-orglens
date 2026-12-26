@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Price_Path__c</fullName>
+    <description>The chain the step belongs to.</description>
+    <label>Price Path</label>
+    <referenceTo>Price_Path__c</referenceTo>
+    <relationshipLabel>Price Path Steps</relationshipLabel>
+    <relationshipName>Price_Path_Steps</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>false</reparentableMasterDetail>
+    <type>MasterDetail</type>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>

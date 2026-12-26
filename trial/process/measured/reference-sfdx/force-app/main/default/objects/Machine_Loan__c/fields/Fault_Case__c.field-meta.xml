@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Fault_Case__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>For a stand-in: the fault that keeps the machine of the customer idle.</description>
+    <label>Fault Case</label>
+    <referenceTo>Case</referenceTo>
+    <relationshipLabel>Machine Loans</relationshipLabel>
+    <relationshipName>Machine_Loans</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

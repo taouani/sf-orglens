@@ -1,0 +1,2 @@
+process,name,start,main record,outcomes,proposed match,by rule,verdict,changed match,remark
+CustomField:travel_request__c.status__c,Travel Request: Status,record-change Flow:mission_approval,Travel_Request__c,Travel_Request__c.Status__c = Fully Approved; Travel_Request__c.Status__c = Cancelled; Travel_Request__c.Status__c = Questionnaire Complete,P1,,recognised,,

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Step_State__c</fullName>
+    <description>The state of the step. Up Next waits for its turn.</description>
+    <label>Step State</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Up_Next</fullName>
+                <default>true</default>
+                <label>Up Next</label>
+            </value>
+            <value>
+                <fullName>At_Approver</fullName>
+                <default>false</default>
+                <label>At Approver</label>
+            </value>
+            <value>
+                <fullName>Said_Yes</fullName>
+                <default>false</default>
+                <label>Said Yes</label>
+            </value>
+            <value>
+                <fullName>Said_No</fullName>
+                <default>false</default>
+                <label>Said No</label>
+            </value>
+            <value>
+                <fullName>Never_Asked</fullName>
+                <default>false</default>
+                <label>Never Asked</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

@@ -1,0 +1,3 @@
+what,id,name,family,source,start kind,by rule,cause
+variant,P1-V2,"hired 60 days ago or less, the manager approves",approval,documentation,record-change screen-flow,,other
+variant,P1 by number 1,a variant the key does not write out,approval,documentation,record-change screen-flow,,other

@@ -8,6 +8,10 @@ choices of mine that you can strike. Two decision records go with the plan:
 and [0245](../adr/0245-the-reference-app-of-the-process-trial-is-deployed-to-a-scratch-org.md), for the reference app on
 a scratch org. You started the trial on 25 December 2026.
 
+The trial **has ended, and it does not pass**. You decided on 25 December 2026 to stop it after its eight days of work,
+without the stretch. The section "How the trial ended" says what came of it, and the
+[results](../research/process-trial/README.md) have the numbers.
+
 - Date: 2026-12-22, changed on 2026-12-23 when you chose stand-ins because no real org can be provided for the trial,
   and on 2026-12-24 when you chose that the trial reads Apex, because the orgs you work on keep many processes there
 - Work order: [issue 297](https://github.com/taouani/sf-orglens/issues/297). What its first consumer needs of a report:
@@ -811,6 +815,25 @@ dropped. Three counts of this plan were wrong and are corrected above.
 - The flow set therefore holds 5 classes, not 12. One of them is left out of the snapshot by the file `.forceignore` of
   its project, which the engine follows, so 4 are read.
 - PMM holds 36 Lightning web components, not 37.
+
+### How the trial ended
+
+The eight days of work were done on 25 December 2026, by agents, and the last run in an org on the day after. Your part
+was the start of the trial, three samples and the starts of "Live org".
+
+- **Your samples.** You read a sample of the specification of the reference app and a sample of the keys of the six projects, and
+  accepted both as they stood, before any finder ran on a measured project. After the last runs you agreed with all 18 verdicts of the sample.
+- **The marks.** Neither finder meets both marks on any set. The better one, from flows, finds 35% of the entries on the
+  flow projects, 26% on the Apex projects and 50% on the reference app, and the plan asks for 80% on each. On mark 2 it
+  is within the limit on the Apex projects and on the reference app, and not on the flow projects. No run used a
+  language model.
+- **The reference app in an org.** You started "Live org" for it. In a scratch org both finders list the same processes
+  as from Git, with the same mark 1 (run 87, 26 December 2026).
+- **Your decision.** You were shown both marks and the misses, and you chose to stop. The care cases of the reference app
+  were not measured. The numbers go into the plan of Stage 1 of the process roadmap, which is a decision of its own.
+- **What was done otherwise than planned.** The work came in five pull requests and not in eight: the facts, both
+  finders, Apex and the general fixes are one of them. The finders ran in an org once, after you had chosen to stop, and
+  not on days 6 and 8.
 
 ## Sources
 

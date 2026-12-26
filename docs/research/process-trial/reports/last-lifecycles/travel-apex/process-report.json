@@ -1,0 +1,253 @@
+{
+  "schema": "process-report/0-trial",
+  "finder": "lifecycles",
+  "apex": true,
+  "processes": [
+    {
+      "key": "CustomField:travel_request__c.status__c",
+      "name": "Travel Request: Status",
+      "mainRecord": "Travel_Request__c",
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:mission_approval",
+          "who": {},
+          "at": [
+            0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "New"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Awaiting Mission Approval"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Mission Approved"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "SSO Approval"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Completed"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "PathAssistant:tr_path",
+          "kind": "update",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Questionnaire Complete"
+            }
+          ],
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_approved",
+          "kind": "update",
+          "label": "Mission Approved",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Fully Approved"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_not_approved",
+          "kind": "update",
+          "label": "Mission Not Approved",
+          "writes": [
+            {
+              "field": "Travel_Request__c.Status__c",
+              "value": "Cancelled"
+            }
+          ],
+          "tier": "confirmed",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_approved",
+          "when": "Awaiting Mission Approval to Fully Approved: $Record.Status__c equals Awaiting Mission Approval",
+          "at": [
+            1
+          ]
+        },
+        {
+          "key": "WorkflowFieldUpdate:travel_request__c.mission_not_approved",
+          "when": "Awaiting Mission Approval to Cancelled: $Record.Status__c equals Awaiting Mission Approval",
+          "at": [
+            2
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "object": "Travel_Request__c",
+          "field": "Status__c",
+          "value": "Fully Approved",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            1
+          ]
+        },
+        {
+          "object": "Travel_Request__c",
+          "field": "Status__c",
+          "value": "Cancelled",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            2
+          ]
+        },
+        {
+          "object": "Travel_Request__c",
+          "field": "Status__c",
+          "value": "Questionnaire Complete",
+          "checkable": true,
+          "tier": "probable",
+          "at": [
+            3
+          ]
+        }
+      ],
+      "variants": [],
+      "tier": "probable",
+      "evidence": [
+        {
+          "component": "Flow:mission_approval",
+          "path": "force-app/main/default/flows/Mission_Approval.flow-meta.xml",
+          "line": 48
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_request__c.mission_approved",
+          "path": "force-app/main/default/workflows/Travel_Request__c.workflow-meta.xml",
+          "line": 3
+        },
+        {
+          "component": "WorkflowFieldUpdate:travel_request__c.mission_not_approved",
+          "path": "force-app/main/default/workflows/Travel_Request__c.workflow-meta.xml",
+          "line": 13
+        },
+        {
+          "component": "PathAssistant:tr_path",
+          "path": "force-app/main/default/pathAssistants/TR_Path.pathAssistant-meta.xml",
+          "line": 2
+        }
+      ],
+      "links": [
+        {
+          "kind": "flow-to-approval-process",
+          "tier": "confirmed",
+          "count": 1
+        }
+      ],
+      "unknowns": []
+    }
+  ],
+  "housekeeping": [],
+  "withoutRecord": [],
+  "notStarted": [],
+  "leftApart": [],
+  "unknowns": [],
+  "labels": {
+    "CustomField:travel_request__c.status__c": "Status",
+    "CustomField:travel_request__c.status__c#value:awaiting mission approval": "Awaiting Mission Approval",
+    "CustomField:travel_request__c.status__c#value:cancelled": "Cancelled",
+    "CustomField:travel_request__c.status__c#value:completed": "Completed",
+    "CustomField:travel_request__c.status__c#value:fully approved": "Fully Approved",
+    "CustomField:travel_request__c.status__c#value:mission approved": "Mission Approved",
+    "CustomField:travel_request__c.status__c#value:new": "New",
+    "CustomField:travel_request__c.status__c#value:questionnaire complete": "Questionnaire Complete",
+    "CustomField:travel_request__c.status__c#value:sso approval": "SSO Approval",
+    "CustomObject:travel_request__c": "Travel Request",
+    "Flow:mission_approval": "Mission Approval",
+    "PathAssistant:tr_path": "TR Path",
+    "WorkflowFieldUpdate:travel_request__c.mission_approved": "Mission Approved",
+    "WorkflowFieldUpdate:travel_request__c.mission_not_approved": "Mission Not Approved"
+  },
+  "coverage": {
+    "activeFlows": {
+      "listed": 1,
+      "of": 1
+    },
+    "triggers": {
+      "listed": 0,
+      "of": 0
+    },
+    "callersOfApex": {
+      "listed": 0,
+      "of": 0
+    }
+  }
+}
