@@ -1,11 +1,14 @@
 /**
  * A step of the live-org workflow: deploys the reference app of the trial of process discovery to a scratch org of its
- * own, takes a snapshot of that org with the engine, says whether it is complete, and deletes the org (decision records
- * 0245 and 0246). It is the first part of the step. The finders and the scorer of the trial come with the second.
+ * own, takes a snapshot of that org with the engine, says whether it is complete, deletes the org, and then runs the
+ * finders and the scorer of the trial on that snapshot and on the app as Git holds it (decision records 0245, 0246 and
+ * 0249).
+ * This file deploys the app, and `process-runs.ts` makes the runs.
  *
  * The app is an invented project that waits on a branch of its own until the trial has ended. A step before this one
- * fetches it as data (`scripts/fetch-process-app.mjs`), and this tool, as `main` holds it, takes the folder. It reads
- * of the project file the package folders and the API version, and refuses a project file that would have files changed
+ * fetches it as data (`scripts/fetch-process-app.mjs`) with the key and the manifest of its runs, and this tool, as
+ * `main` holds it, takes the folder. A key or a manifest that does not fit is said before anything is sent. It reads of
+ * the project file the package folders and the API version, and refuses a project file that would have files changed
  * on the way, a folder that holds a link, and a `.forceignore` in the folder or above it. It holds the files on the disk
  * against those the Salesforce library takes, and sends nothing where a file of a package folder would be left out, or
  * where two files define one component, of which the library sends one (`leftOut`). The files outside the package
@@ -25,16 +28,19 @@
  * whatever its words are). The app is invented and public, and the org holds nothing else. A message that is not of the
  * deploy is never printed: of one of the Salesforce library about a file it cannot convert, only which file it names.
  *
- * The step fails when the folder does not hold the app, when a file of it cannot be converted or would be left out, when
- * the scratch org is not created, when the deploy or the snapshot does not end well or in time, and when the Dev Hub does
- * not delete the org. After four deploys that Salesforce refused the app is read from Git only (decision record 0245).
- * Only a deploy that ended with at least one problem of a component counts as one, and the last line of a run says
- * whether it does: a run whose org was not created does not, nor does a deploy that was cancelled or that Salesforce ended
- * with an error of its own. A snapshot that is not complete, and a component of the app that it lacks, are warnings.
+ * The step fails when the folder does not hold the app, its key and its manifest, when a file of the app cannot be
+ * converted or would be left out, when the scratch org is not created, when the deploy or the snapshot does not end well
+ * or in time, when the Dev Hub does not delete the org, when a finder throws or takes too long, and when the snapshot of
+ * the app from Git is not taken. After four deploys that Salesforce refused the app is read from Git only (decision
+ * record 0245). Only a deploy that ended with at least one problem of a component counts as one, and the last line about
+ * the deploy says whether it does: a run whose org was not created does not, nor does a deploy that was cancelled or that
+ * Salesforce ended with an error of its own. A snapshot that is not complete, and a component of the app that it lacks,
+ * are warnings.
  *
- *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <folder of the app>
+ *   node --no-warnings packages/engine/test/live/deploy-process-app.ts <fetched folder>
  */
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { workspacePaths } from '../../src/api/layout.ts';
 import type { CoverageReport } from '../../src/api/snapshot.ts';
@@ -44,6 +50,7 @@ import { declaredNames } from '../helpers/library-types.ts';
 import { deploy, failureLinesOf, placesOf, PLATFORM_WORDS, type Known } from './deploy-fixture.ts';
 import { DEPLOY_WORDS } from './deploy-words.ts';
 import { asStep } from './own-output.ts';
+import { processInputs, runFinders, type RunOptions } from './process-runs.ts';
 import { maskedText, type PublicLog } from './public-log.ts';
 import { isObject, onScratchOrg, plural, type Json, type OnScratchOrg, type ScratchOrgOptions } from './scratch-org.ts';
 import {
@@ -319,14 +326,17 @@ function readErrorLines(log: PublicLog, report: CoverageReport): string[] {
   );
 }
 
-/** Takes the snapshot of the scratch org and says whether it is complete and holds the app. */
+/**
+ * Takes the snapshot of the scratch org into the folder `work` of `org`, and says whether it is complete and holds the
+ * app. Gives false where the snapshot did not end, which is said as a failure of the step.
+ */
 async function snapshotLines(
   log: PublicLog,
-  org: OnScratchOrg,
+  org: Pick<OnScratchOrg, 'work' | 'env' | 'username' | 'after'>,
   components: readonly ProjectComponent[],
-): Promise<void> {
+): Promise<boolean> {
   const report = await scratchSnapshot(log, org, { crossCheck: false });
-  if (report === undefined) return;
+  if (report === undefined) return false;
   const { snapshot } = report;
   const complete = snapshot.status === 'complete';
   log.say(
@@ -343,30 +353,33 @@ async function snapshotLines(
   if (!complete) {
     log.say('::warning::The snapshot of the scratch org is not complete. The lines above say what was not read.');
   }
+  return true;
+}
+
+/** What a test changes of the deploy, and where the snapshot goes. */
+interface DeployOptions extends ScratchOrgOptions {
+  readonly pollMs?: number;
+  readonly deployMs?: number;
+  /** How long the snapshot is waited for. Default: 30 minutes. */
+  readonly snapshotMs?: number;
+  /** The text of the definition. Default: the file of this repository. */
+  readonly definition?: string;
+  /** The folder of the workspace the snapshot is written to. Default: one that goes with the scratch org. */
+  readonly workspace?: string;
 }
 
 /**
  * Deploys the app in the folder to a scratch org of its own, takes a snapshot of it and deletes it. `definition` and
- * the options of the scratch org stand in for the file of this repository and for the Dev Hub in a test.
+ * the options of the scratch org stand in for the file of this repository and for the Dev Hub in a test. Gives true
+ * where the snapshot ended, complete or not.
  */
-export async function deployProcessApp(
-  log: PublicLog,
-  folder: string,
-  options: ScratchOrgOptions & {
-    readonly pollMs?: number;
-    readonly deployMs?: number;
-    /** How long the snapshot is waited for. Default: 30 minutes. */
-    readonly snapshotMs?: number;
-    /** The text of the definition. Default: the file of this repository. */
-    readonly definition?: string;
-  } = {},
-): Promise<void> {
+export async function deployProcessApp(log: PublicLog, folder: string, options: DeployOptions = {}): Promise<boolean> {
   // Everything that can be worked out without an org comes first, so that an app that does not fit fails before
   // anything is sent.
   const app = processAppOf(resolve(folder));
   if (typeof app === 'string') {
     log.fail([`${app} Nothing was sent.`]);
-    return;
+    return false;
   }
   let definition: Json;
   try {
@@ -375,7 +388,7 @@ export async function deployProcessApp(
     definition = parsed;
   } catch {
     log.fail([`The definition ${DEFINITION_FILE} could not be read. Nothing was sent.`]);
-    return;
+    return false;
   }
   let sent: ProjectZip;
   try {
@@ -385,7 +398,7 @@ export async function deployProcessApp(
       ...failureLines(log, 'The reference app was not sent, because its files could not be converted', error),
       namedInMessage(log, app, error),
     ]);
-    return;
+    return false;
   }
   const lost = leftOut(log, app, sent.sources);
   if (lost.length > 0) {
@@ -393,11 +406,11 @@ export async function deployProcessApp(
       'The reference app was not sent, because the Salesforce library would leave files of its package folders out.',
       ...firstOf(lost, 'of them').map((line) => `- ${line}`),
     ]);
-    return;
+    return false;
   }
   if (sent.components.length === 0) {
     log.fail(['The package folders of the app hold no component. Nothing was sent.']);
-    return;
+    return false;
   }
   const words = projectWords(app);
   for (const word of await metadataWords()) words.add(word);
@@ -428,6 +441,7 @@ export async function deployProcessApp(
    * cancelled or that ended badly without a problem of a component, refused, or deployed.
    */
   const came: { to: 'no org' | 'no end' | 'cancelled' | 'no problem' | 'refused' | 'deployed' } = { to: 'no org' };
+  let snapshotEnded = false;
   await onScratchOrg(log, 'The reference app was not deployed', definition, app.apiVersion, options, async (org) => {
     came.to = 'no end';
     const outcome = await deploy(log, org.scratch.connection.metadata, sent.zip, APP, known, options);
@@ -449,9 +463,12 @@ export async function deployProcessApp(
     came.to = 'deployed';
     for (const line of outcome.lines) log.say(line);
     log.say(`${org.after()}: ${APP} is in the scratch org. No Apex test was run, and no record was loaded.`);
-    await withinSnapshotTime(log, org.abandon, options.snapshotMs, (listened) =>
-      snapshotLines(listened, org, sent.components),
-    );
+    const taken = { snapshot: false };
+    await withinSnapshotTime(log, org.abandon, options.snapshotMs, async (listened) => {
+      taken.snapshot = await snapshotLines(listened, { ...org, work: options.workspace ?? org.work }, sent.components);
+    });
+    // Read here, since a snapshot that is not waited for can still end while the org is deleted.
+    snapshotEnded = taken.snapshot;
   });
   const counts: Record<typeof came.to, string> = {
     'no org': `Nothing of the app was sent to an org, so this run does not count as a failed deploy of it (${COUNTED}).`,
@@ -462,6 +479,43 @@ export async function deployProcessApp(
     deployed: 'Salesforce took every file of the package folders of the app as it is.',
   };
   log.say(counts[came.to]);
+  return snapshotEnded;
+}
+
+/**
+ * The whole step, on the folder that the step before it fetched: checks the key and the manifest of the runs, deploys
+ * the app, and runs the finders once the scratch org is deleted, or could not be. The workspace is in a folder of the
+ * step's own, which goes when the step ends. A run without a snapshot of the scratch org runs no finder.
+ */
+export async function processAppStep(
+  log: PublicLog,
+  fetched: string,
+  options: DeployOptions & RunOptions = {},
+): Promise<void> {
+  const inputs = processInputs(fetched);
+  if (typeof inputs === 'string') {
+    log.fail([`${inputs} Nothing was sent.`]);
+    return;
+  }
+  const own = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-process-runs-'));
+  const workspace = join(own, 'workspace');
+  mkdirSync(workspace);
+  const remove = (): void => {
+    try {
+      rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {
+      // What is left is in the temporary folder of the system.
+    }
+  };
+  process.once('exit', remove);
+  try {
+    if (await deployProcessApp(log, inputs.app, { ...options, workspace })) {
+      await runFinders(log, inputs, { own, workspace }, (report) => readErrorLines(log, report), options);
+    }
+  } finally {
+    process.off('exit', remove);
+    remove();
+  }
 }
 
 if (import.meta.main) {
@@ -469,9 +523,9 @@ if (import.meta.main) {
   await asStep(import.meta.filename, async (log) => {
     const [folder] = given;
     if (given.length !== 1 || folder === undefined || folder === '') {
-      log.fail(['The tool takes the folder of the reference app. Nothing was sent.']);
+      log.fail(['The tool takes the folder that was fetched. Nothing was sent.']);
       return;
     }
-    await deployProcessApp(log, folder);
+    await processAppStep(log, folder);
   });
 }

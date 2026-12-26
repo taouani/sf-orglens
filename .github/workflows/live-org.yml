@@ -112,7 +112,11 @@ name: Live org
 #           snapshot of it with the engine, in a folder that is deleted when
 #           the step ends, says whether that is complete, and deletes the
 #           scratch org (decision records 0245 and 0246). Where Salesforce
-#           refuses the app, it prints each problem. No code of that branch
+#           refuses the app, it prints each problem. Then it runs the two
+#           finders and the scorer of the trial, as this commit holds them,
+#           on that snapshot and then on the app as Git holds it, with Apex
+#           and without it, and prints the numbers of each run and how the
+#           two reports differ (decision record 0249). No code of that branch
 #           runs. The test org plays no part.
 #
 # The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
@@ -141,7 +145,10 @@ name: Live org
 # and public, and of what Salesforce says of its deploy it masks each word
 # that is neither of that list nor of a list of its own nor of the metadata
 # of Salesforce nor of the files of the app, and whatever has the form of an
-# address or of the name of a user (decision record 0246). Only a deploy
+# address or of the name of a user (decision record 0246). Of the runs of
+# the finders it prints numbers, words of the lists of the trial, the ids
+# of the processes of the key and the names of components of the app, and
+# counts what is not of the app (decision record 0249). Only a deploy
 # that Salesforce refused with a problem of a component counts as a failed
 # deploy of the app. The tools
 # do their work in a process without output, which can only send such lines
@@ -429,19 +436,21 @@ jobs:
           path: ${{ runner.temp }}/standard-model/model.json
           retention-days: 7
           if-no-files-found: error
-      # The reference app goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
-      # (decision records 0245 and 0246). The tool waits as long as that of the codebases and has the same limit. It
-      # reads the folder of the app in what the step above fetched, and nothing else of it. The step needs that folder
-      # and the Dev Hub, not the test org.
+      # The reference app goes to a scratch org of its own, which the tool deletes when its snapshot is taken, also after
+      # a failure (decision records 0245 and 0246). The tool waits for the org, the deploy and the snapshot as long as
+      # that of the codebases, 70 minutes at most. Then it runs the two finders of the trial, whose processes get no
+      # variable of a login, for 35 minutes at most: 3 for each of the four runs of a finder, 30 seconds for each count,
+      # and 5 for the snapshot of the app as Git holds it (decision record 0249). Of what the step above fetched it reads
+      # the app, its key and its manifest with the rows. The step needs that folder and the Dev Hub, not the test org.
       - name: Deploy the reference app of the process trial to a scratch org
         if: >-
           ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app') &&
           steps.process-app.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
-        timeout-minutes: 90
+        timeout-minutes: 120
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
           ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
           ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
           ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
-        run: node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app/reference-sfdx"
+        run: node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app"

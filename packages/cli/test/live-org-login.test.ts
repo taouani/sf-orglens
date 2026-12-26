@@ -452,7 +452,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes',
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger',
       'node --no-warnings packages/engine/test/live/describe-standard.ts "$RUNNER_TEMP/standard-model/model.json"',
-      'node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app/reference-sfdx"',
+      'node --no-warnings packages/engine/test/live/deploy-process-app.ts "$RUNNER_TEMP/process-app"',
     ]);
     // The steps of the codebases run where the codebases were fetched and the Dev Hub logged in to, also after a
     // failure of the test org or of the first codebase, and not after a cancel.
@@ -530,7 +530,8 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       "${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'process app') && " +
         "steps.process-app.outcome == 'success' && steps.dev-hub.outcome == 'success' }}",
     );
-    expect(steps[deploy]).toContain('\n        timeout-minutes: 90\n');
+    // 70 minutes at most for the org, its deploy and its snapshot, and then the runs of the finders.
+    expect(steps[deploy]).toContain('\n        timeout-minutes: 120\n');
 
     // The choice stands on its own: no other choice starts a step of it, and it starts none of another choice.
     const options = [...(/\n {8}options:\n((?: {10}- .+\n)+)/.exec(workflow)?.[1] ?? '').matchAll(/ - (.+)/g)].map(

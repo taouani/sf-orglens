@@ -1,18 +1,20 @@
 /**
- * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision record 0246): the
- * reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
+ * The step "process app" of the live-org workflow (`test/live/deploy-process-app.ts`, decision records 0246 and 0249):
+ * the reference app of the process trial deployed to a scratch org of its own, the snapshot of that org, and the org
  * deleted, also after a failure. What Salesforce says of a deploy it refuses is shown word for word but for the words
- * that may not be. And the script that fetches the app as data from its branch (`scripts/fetch-process-app.mjs`).
+ * that may not be. Then the finders and the scorer of the trial on that snapshot and on the app as Git holds it
+ * (`test/live/process-runs.ts`). And the script that fetches the app as data from its branch
+ * (`scripts/fetch-process-app.mjs`).
  *
  * The Dev Hub and the scratch org are two mock orgs on this machine, with stand-ins for the creation and the deletion of
- * a scratch org, as in the test of the step "codebases". The fixture project stands in for the app: nothing here says
- * what the app holds.
+ * a scratch org, as in the test of the step "codebases". The fixture project stands in for the app, and where the
+ * finders run, the invented project of the trial for development: nothing here says what the app holds.
  */
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { OrgSession } from '../src/sources/org.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -27,7 +29,9 @@ import {
   metadataWords,
   problemText,
   processAppOf,
+  processAppStep,
 } from './live/deploy-process-app.ts';
+import { commandOf, longestMs, processInputs, startsAt } from './live/process-runs.ts';
 import { everydayWords, maskedText, publicLog, type PublicLog } from './live/public-log.ts';
 import type { ScratchOrgs } from './live/scratch-org.ts';
 
@@ -65,7 +69,13 @@ beforeEach(async () => {
   metadata.pollsBeforeDone = 0;
   scratch.metadata = metadata;
 });
+/** The variables of this process, which the step takes away before the finders run. */
+const variables = { ...process.env };
 afterEach(() => {
+  for (const name of Object.keys(process.env)) {
+    if (variables[name] === undefined) Reflect.deleteProperty(process.env, name);
+  }
+  Object.assign(process.env, variables);
   for (const org of [hub, scratch]) {
     org.requests.length = 0;
     org.sessions.clear();
@@ -932,6 +942,723 @@ describe('the step "process app"', () => {
     expect(fourth.text()).toContain('The package folders of the app hold no component. Nothing was sent.');
     expect(asked.created).toEqual([]);
     expect(hub.requests).toEqual([]);
+  });
+});
+
+describe('the finders and the scorer of the trial, in the step "process app"', () => {
+  const TRIAL = fileURLToPath(new URL('../../../trial/process', import.meta.url));
+  const PROJECT = join(TRIAL, 'fixture/waiver-sfdx');
+  const FLOWS = 'force-app/main/default/flows';
+  const ASKS = 'Ask_For_A_Waiver';
+  /** The limit of a test that makes the runs of a finder: about 15 processes of Node.js, one after the other. */
+  const MANY_PROCESSES_MS = process.platform === 'win32' ? 180_000 : 90_000;
+  const MANIFEST = [
+    'version: 1',
+    'project: waiver-sfdx',
+    'workspace: ../../nowhere',
+    'source: nothing',
+    'key: ../keys/reference-app.yaml',
+    'configuration:',
+    '  - object: Waiver_Step__c',
+    '    export: rows/Waiver_Step__c.csv',
+    '  - object: Waiver_Rule__c',
+    '    export: rows/Waiver_Rule__c.csv',
+  ].join('\n');
+
+  /** What the step before this one fetches, with the invented project of the trial in the place of the app. */
+  const fetchedFolder = (manifest = MANIFEST): string => {
+    const folder = dirs.next();
+    cpSync(PROJECT, join(folder, 'reference-sfdx'), { recursive: true });
+    rmSync(join(folder, 'reference-sfdx/exports'), { recursive: true });
+    cpSync(join(PROJECT, 'exports'), join(folder, 'manifests/rows'), { recursive: true });
+    mkdirSync(join(folder, 'manifests/rows/a-folder'));
+    writeFileSync(join(folder, 'manifests/reference-app.yaml'), manifest);
+    mkdirSync(join(folder, 'keys'));
+    cpSync(join(TRIAL, 'fixture/keys/waiver-sfdx.yaml'), join(folder, 'keys/reference-app.yaml'));
+    // A key of another project, which nothing reads: it is none.
+    writeFileSync(join(folder, 'keys/another.yaml'), 'not a key: [');
+    return folder;
+  };
+
+  /** What the scratch org hands out: the project, changed by `change`. */
+  const scratchHolds = async (change: (folder: string) => void = () => undefined): Promise<void> => {
+    const folder = dirs.next();
+    cpSync(PROJECT, folder, { recursive: true });
+    change(folder);
+    metadata = await metadataFromSource(join(folder, 'force-app'));
+    metadata.pollsBeforeDone = 0;
+    scratch.metadata = metadata;
+  };
+
+  /** The lines after the one that says the org is deleted. */
+  const afterTheOrg = (text: string): string[] => {
+    const lines = timeless(text).split('\n');
+    const deleted = lines.indexOf('After N s: the scratch org is deleted.');
+    expect(deleted, text).toBeGreaterThan(-1);
+    return lines.slice(deleted + 1);
+  };
+
+  /** What a run left in its folder, read while the step still works. */
+  interface RunFolder {
+    readonly report: { readonly processes: readonly { readonly tier: string }[] };
+    readonly numbers: NumbersFile;
+  }
+  type Count = Readonly<Record<'count' | 'of', number>>;
+  interface NumbersFile {
+    readonly families: readonly string[];
+    readonly listed: Readonly<Record<'processes' | 'variants' | 'housekeeping', number>>;
+    readonly run: Readonly<Record<'seconds' | 'peakMiB' | 'components', number>>;
+    readonly key: Readonly<Record<'mark1' | 'processesFound' | 'variantsFound', Count>> & {
+      readonly byFamily: Readonly<Record<string, { readonly mark1: Count }>>;
+      readonly outcomes: { readonly heldByFoundProcesses: Count; readonly inFields: number; readonly inWords: number };
+    };
+    readonly evidence: readonly { readonly tier: string; readonly count: number }[];
+    readonly unknowns: Readonly<Record<string, number>>;
+    readonly coverage: Readonly<Record<'activeFlows' | 'triggers' | 'callersOfApex', Count>>;
+    readonly orgAgainstGit:
+      | (Readonly<Record<'inBoth' | 'onlyHere' | 'onlyThere' | 'same', number>> & {
+          readonly differingIn: Readonly<Record<string, number>>;
+          readonly housekeeping: Readonly<Record<'inBoth' | 'onlyHere' | 'onlyThere', number>>;
+        })
+      | null;
+  }
+
+  /** The folders of the runs below the temporary folder of a step, by name: `scratch-org-flows-apex`. */
+  const runFolders = (tmp: string): Map<string, RunFolder> => {
+    const own = readdirSync(tmp).filter((name) => name.startsWith('orglens-process-runs-'));
+    expect(own).toHaveLength(1);
+    const folder = join(tmp, own[0] ?? '');
+    return new Map(
+      readdirSync(folder)
+        .filter((name) => existsSync(join(folder, name, 'numbers.json')))
+        .map((name) => {
+          const json = (file: string): unknown => JSON.parse(readFileSync(join(folder, name, file), 'utf8'));
+          return [name, { report: json('process-report.json'), numbers: json('numbers.json') } as RunFolder];
+        }),
+    );
+  };
+
+  /** A log that hands over the folders of the runs with its last line, before the step deletes them. */
+  const collectedWithRuns = (tmp: string) => {
+    let folders = new Map<string, RunFolder>();
+    const log = publicLog((line) => {
+      if (/^\d+ of \d+ runs are made/.test(line)) folders = runFolders(tmp);
+    });
+    return { log, text: () => log.lines.join('\n'), folders: () => folders };
+  };
+
+  /** The lines of a run as its folder has them. `ids` are the ids of the key that are found, those that are not, and others. */
+  const linesOfRun = (
+    which: string,
+    { report, numbers }: RunFolder,
+    [found, notFound, others]: readonly [string, string, number],
+  ): string[] => {
+    const { listed, run, key, families, evidence, unknowns, coverage } = numbers;
+    const only = families.length === 1;
+    const { heldByFoundProcesses, inFields, inWords } = key.outcomes;
+    return [
+      `The run of ${which}: ${some(listed.processes, 'process', 'processes')} listed with ${some(listed.variants, 'variant', 'variants')}, and ${some(listed.housekeeping, 'component', 'components')} as housekeeping. ` +
+        `It took ${String(run.seconds)} s and ${String(run.peakMiB)} MiB, for ${String(run.components)} components of the snapshot.`,
+      `- Mark 1 over the ${only ? 'family' : 'families'} ${list(families)}: ${share(key.mark1)}, ${countOf(key.processesFound)} processes and ${countOf(key.variantsFound)} variants of the key.`,
+      ...(only
+        ? []
+        : [
+            `- Mark 1 by family: ${list(
+              families.map((family) => {
+                const one = key.byFamily[family]?.mark1 ?? { count: -1, of: -1 };
+                return `${family} ${one.of === 0 ? 'none in the key' : share(one)}`;
+              }),
+            )}.`,
+          ]),
+      `- Found of the key: ${found}. Not found: ${notFound}.${others === 0 ? '' : ` Of a family the run does not measure: ${String(others)}.`}`,
+      `- Outcomes of the key with a field and a value: ${countOf(heldByFoundProcesses)} found for the processes that were found. For all processes the key has ${String(inFields)}, and ${String(inWords)} in words, which nothing here can find.`,
+      `- Listed processes by tier: ${tally(report.processes.map(({ tier }) => [tier, 1]))}. Links of those that match the key, by tier: ${tally(evidence.map(({ tier, count }) => [tier, count]))}.`,
+      `- Unknowns by kind: ${tally(Object.entries(unknowns))}.`,
+      `- In a listed process: ${countOf(coverage.activeFlows)} active flows, ${countOf(coverage.triggers)} triggers, and ${countOf(coverage.callersOfApex)} components and pages that call Apex.`,
+    ];
+  };
+  const countOf = ({ count, of }: Count): string => `${String(count)} of ${String(of)}`;
+  const share = (one: Count): string => `${countOf(one)} (${String(Math.round((one.count / one.of) * 1_000) / 10)}%)`;
+  const some = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
+  const list = (texts: readonly string[]): string =>
+    texts.length === 0 ? 'none' : texts.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const tally = (words: readonly (readonly [string, number])[]): string => {
+    const sums = new Map<string, number>();
+    for (const [word, count] of words) sums.set(word, (sums.get(word) ?? 0) + count);
+    const sorted = [...sums].sort(([one, first], [other, second]) => second - first || (one < other ? -1 : 1));
+    return list(sorted.map(([word, count]) => `${String(count)} ${word}`));
+  };
+  /** The counts of a comparison as the folder of the run in the scratch org has them. */
+  const linesOfComparison = (said: string, { numbers }: RunFolder): string[] => {
+    const all = numbers.orgAgainstGit;
+    if (all === null) return ['nothing is compared'];
+    const words: Readonly<Record<string, string>> = { mainRecord: 'main record', orderOfSteps: 'order of the steps' };
+    const parts = Object.entries(all.differingIn).filter(([, count]) => count > 0);
+    const { inBoth, onlyHere, onlyThere, same, housekeeping } = all;
+    return [
+      `The scratch org against Git, ${said}: ${String(inBoth)} of ${String(inBoth + onlyHere)} processes of the scratch org are listed for Git too, and ${String(inBoth)} of ${String(inBoth + onlyThere)} of Git for the scratch org. ${some(same, 'of them is', 'of them are')} the same.`,
+      `- What differs, by the number of processes: ${list(parts.map(([part, count]) => `${words[part] ?? part} in ${String(count)}`))}.`,
+      `- Housekeeping: ${String(housekeeping.inBoth)} for both, ${String(housekeeping.onlyHere)} only for the scratch org, ${String(housekeeping.onlyThere)} only for Git.`,
+    ];
+  };
+
+  /** What the org holds otherwise than the app: a flow more, and one that sets another value. */
+  const otherwise = (folder: string): void => {
+    cpSync(join(folder, FLOWS, `${ASKS}.flow-meta.xml`), join(folder, FLOWS, 'Waiver_Ask_Twin.flow-meta.xml'));
+    const moves = join(folder, FLOWS, 'Waiver_Moves_On.flow-meta.xml');
+    const text = readFileSync(moves, 'utf8');
+    expect(text).toContain('Turned_Down');
+    writeFileSync(moves, text.replaceAll('Turned_Down', 'Sent_Back'));
+  };
+
+  it.each([
+    {
+      finder: 'flows',
+      manifest: MANIFEST,
+      ids: ['P1 and P2', 'P3 and (an id that is not shown)', 0] as const,
+      // The numbers that the folder of a run has are held as they are, and these against the key, read by hand.
+      marks: [
+        '- Mark 1 over the families approval, care and other: 6 of 8 (75%), 2 of 4 processes and 4 of 4 variants of the key.',
+        '- Mark 1 by family: approval 5 of 5 (100%), care 1 of 3 (33.3%) and other none in the key.',
+      ],
+      outcomes: { org: '3 of 4', git: '4 of 4', all: '5, and 1 in words' },
+      others: 'The rest',
+      share: '6 of 8 (75%)',
+      processes: [
+        /^- Differs in .*\boutcomes\b.*: starts at Flow Ask_For_A_Waiver\.$/,
+        // What the org holds and the app does not is counted, and named nowhere.
+        /^- Only for the scratch org: starts at 1 component that is not of the app\.$/,
+        /^- Only for Git: starts at Flow Waiver_Ask_Spare\.$/,
+      ],
+    },
+    {
+      finder: 'lifecycles',
+      manifest: `${MANIFEST}\nfamilies: [approval]`,
+      ids: ['P1', 'none', 3] as const,
+      marks: [
+        '- Mark 1 over the family approval: 5 of 5 (100%), 1 of 1 processes and 4 of 4 variants of the key.',
+        '- Found of the key: P1. Not found: none. Of a family the run does not measure: 3.',
+      ],
+      // Another flow gives the state the value that the flow of the org no longer sets, so nothing is less than on Git.
+      outcomes: { org: '2 of 2', git: '2 of 2', all: '2, and 0 in words' },
+      others: 'All else',
+      share: '5 of 5 (100%)',
+      processes: [
+        /^- Differs in starts, .*\boutcomes\b.*: starts at Flow Ask_For_A_Waiver and 1 component that is not of the app for the scratch org, and at Flow Ask_For_A_Waiver and Flow Waiver_Ask_Spare for Git\.$/,
+      ],
+    },
+  ])(
+    'runs the finder "$finder" on the scratch org and then on Git, with Apex and without it, once the org is deleted, and compares the two',
+    async ({ finder, manifest, ids, marks, outcomes, others: rest, share: mark, processes }) => {
+      await scratchHolds(otherwise);
+      const fetched = fetchedFolder(manifest);
+      // A flow of the app that the org did not hand out.
+      const flows = join(fetched, 'reference-sfdx', FLOWS);
+      cpSync(join(flows, `${ASKS}.flow-meta.xml`), join(flows, 'Waiver_Ask_Spare.flow-meta.xml'));
+      // Two processes that nothing in the app is, one of them with outcomes and one with an id that says something.
+      const key = join(fetched, 'keys/reference-app.yaml');
+      const entry = (id: string, ends: string): string =>
+        `  - { id: ${id}, family: care, name: none, source: read by hand, starts: [{ where: Waiver_Nowhere, kind: api }], main_record: Waiver__c, outcomes: [${ends}], variants: { count: 0 } }\n`;
+      const ends =
+        '{ name: held, proof: { object: Waiver__c, field: Waiver_Stage__c, value: Held } }, { name: told, proof: { words: a letter } }';
+      writeFileSync(
+        key,
+        readFileSync(key, 'utf8').replace(
+          'not_processes:',
+          `${entry('P3', ends)}${entry('Waiver_Courtesy', '')}not_processes:`,
+        ),
+      );
+      const { orgs, asked } = standIns();
+      const options = stepOptions(orgs);
+      const { log, text, folders } = collectedWithRuns(options.tmp);
+      let before = '';
+      await processAppStep(log, fetched, {
+        ...options,
+        finders: [finder],
+        scratchOrgs: {
+          ...orgs,
+          remove: (session, username) => {
+            before = text();
+            return orgs.remove(session, username);
+          },
+        },
+      });
+      expect(log.failed, text()).toBe(false);
+      expect(before).toContain('the snapshot of the scratch org is complete.');
+      expect(before).not.toMatch(/finder|Git/);
+      expect(asked.removed).toEqual([SCRATCH_USER]);
+
+      const folderOf = (name: string): RunFolder => {
+        const found = folders().get(name);
+        if (found === undefined) throw new Error(`There is no run ${name}.`);
+        return found;
+      };
+      const settings = [
+        { said: `the finder "${finder}" with Apex`, name: `${finder}-apex` },
+        { said: `the finder "${finder}" without Apex`, name: `${finder}-no-apex` },
+      ];
+      const onOrg = settings.map(({ said, name }) =>
+        linesOfRun(`${said} on the scratch org`, folderOf(`scratch-org-${name}`), ids),
+      );
+      const onGit = settings.map(({ said, name }, index) => {
+        const lines = linesOfRun(`${said} on Git`, folderOf(`repository-${name}`), ids);
+        const others = lines.filter((line) => onOrg[index]?.includes(line) !== true);
+        expect(others.length).toBeLessThan(lines.length);
+        return [...others, `- ${rest} is as on the scratch org.`];
+      });
+      const compared = settings.map(({ said, name }) => linesOfComparison(said, folderOf(`scratch-org-${name}`)));
+      expect(afterTheOrg(text())).toEqual([
+        'Salesforce took every file of the package folders of the app as it is.',
+        '4 runs of the finders follow: first those on the snapshot of the scratch org, then those on the app as Git holds it, each with what differs between the two. ' +
+          'The marks of the trial count the runs with Apex, and those without it stand beside them. No run of this step is judged.',
+        ...onOrg.flat(),
+        'The snapshot of the reference app as Git holds it is complete. It holds 39 files.',
+        ...(onGit[0] ?? []),
+        ...(compared[0] ?? []),
+        ...processes.map((form) => expect.stringMatching(form) as unknown),
+        ...(onGit[1] ?? []),
+        ...(compared[1] ?? []),
+        '- The processes that differ, and in what, are those of the comparison with Apex.',
+        'Mark 1 of every run:',
+        ...settings.map(({ said }) => `- ${said}: ${mark} on the scratch org, ${mark} on Git.`),
+        '4 of 4 runs are made and counted, and 2 of 2 comparisons. The marks of the trial count the runs with Apex, and none of these runs is judged, so mark 2 is left open. No file of a run is kept.',
+      ]);
+      for (const lines of onOrg) for (const line of marks) expect(lines).toContain(line);
+      const found = (count: string): string =>
+        `- Outcomes of the key with a field and a value: ${count} found for the processes that were found. For all processes the key has ${outcomes.all}, which nothing here can find.`;
+      for (const lines of onOrg) expect(lines).toContain(found(outcomes.org));
+      // Of a run on Git only what is not as on the scratch org is said.
+      for (const lines of onGit) expect(lines.includes(found(outcomes.git))).toBe(outcomes.git !== outcomes.org);
+      // Each side holds something the other lacks.
+      const against = folderOf(`scratch-org-${finder}-apex`).numbers.orgAgainstGit;
+      if (finder === 'flows') expect(against).toMatchObject({ inBoth: 2, onlyHere: 1, onlyThere: 1, same: 1 });
+      else expect(against).toMatchObject({ inBoth: 2, onlyHere: 0, onlyThere: 0, same: 1 });
+      expect(text()).not.toMatch(/twin|Waiver_Courtesy/i);
+      expectNoSecret(text());
+      expect(text()).not.toContain(options.tmp);
+      // Nothing of a run is kept.
+      expect(readdirSync(options.tmp)).toEqual([]);
+    },
+    MANY_PROCESSES_MS,
+  );
+
+  /** A file that stands in for a command of the step. */
+  const standInCommand = (text: string): string => {
+    const command = join(dirs.next(), 'command.mjs');
+    writeFileSync(command, text);
+    return command;
+  };
+  /**
+   * What hears no signal it could handle, as an endless loop, far longer than the step waits for it. It ends all the
+   * same, so that a test that is broken off leaves no process that works for ever.
+   */
+  const BUSY = 'for (const end = Date.now() + 60_000; Date.now() < end; );';
+  /** A command of which no run comes, in a moment. */
+  const noRun = (): string => standInCommand('process.exitCode = 3;\n');
+
+  it(
+    'says which run threw or did not end, in words of a list, goes on with the others, and gives none a login',
+    async () => {
+      await scratchHolds();
+      const seen = join(dirs.next(), 'seen');
+      const command = standInCommand(`import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const args = process.argv.slice(2);
+/** A process that this one leaves behind, with the stream of its errors open. */
+const leftBehind = () => {
+  const stdio = ['ignore', 'ignore', 'inherit'];
+  const wait = ['-e', 'setTimeout(() => {}, 60_000)'];
+  const child = spawn(process.execPath, wait, { stdio, cwd: tmpdir(), detached: true, windowsHide: true });
+  child.unref();
+  return child.pid;
+};
+const which = [args[2], args.includes('--no-apex') ? 'no-apex' : 'apex', args[0].includes('repository') ? 'Git' : 'org'].join(' ');
+const left = ['flows no-apex org', 'lifecycles no-apex Git'].includes(which) ? leftBehind() : null;
+appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ which, args, left, variables: { ...process.env } }) + '\\n');
+class WaiverCourtesyError extends Error {}
+WaiverCourtesyError.prototype.name = 'WaiverCourtesyError';
+const ends = {
+  'flows apex org': async () => {
+    const { openSnapshot } = await import(${JSON.stringify(pathToFileURL(join(TRIAL, 'src/snapshot.ts')).href)});
+    openSnapshot('nowhere', 'nothing');
+  },
+  'flows no-apex org': () => { ${BUSY} },
+  'lifecycles apex org': () => { throw new WaiverCourtesyError('Secret_Plan__c'); },
+  'lifecycles no-apex org': () => { process.kill(process.pid, 'SIGUSR2'); return new Promise((done) => setTimeout(done, 9_000)); },
+  'flows apex Git': () => { console.error('Secret_Plan__c is not known.'); process.exitCode = 1; },
+  // A report that the trial refuses, in the words of the trial.
+  'flows no-apex Git': async () => {
+    const { writeRun } = await import(${JSON.stringify(pathToFileURL(join(TRIAL, 'src/run-folder.ts')).href)});
+    try { writeRun(args[4], {}, { Secret_Plan__c: 'line 7' }, {}); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  },
+  // It ends well, and leaves nothing.
+  'lifecycles apex Git': () => {},
+  'lifecycles no-apex Git': () => { null.secretPlan; },
+};
+await ends[which]();
+`);
+      const { orgs, asked } = standIns();
+      /** The variables of the process of the step when the runs begin. */
+      let own: string[] = [];
+      const log = publicLog((line) => {
+        if (/^\d+ runs of the finders follow/.test(line)) own = Object.keys(process.env);
+      });
+      const text = (): string => log.lines.join('\n');
+      const options = stepOptions(orgs);
+      // What the workflow and the runner give the step, which its process holds while the org is there.
+      const secrets = {
+        ...options.env,
+        SF_USE_GENERIC_UNIX_KEYCHAIN: 'true',
+        ACTIONS_RUNTIME_TOKEN: 'a-token-of-the-runner',
+        KEY_PATH: 'not-a-path-of-programs',
+      };
+      Object.assign(process.env, secrets);
+      await processAppStep(log, fetchedFolder(), { ...options, env: undefined, runCommand: command, runMs: 5_000 });
+      expect(log.failed).toBe(true);
+      expect(asked.removed).toEqual([SCRATCH_USER]);
+      const missing = (finder: string, apex: string): string =>
+        `The scratch org and Git are not compared for the finder "${finder}" ${apex} Apex, as a run is missing.`;
+      expect(afterTheOrg(text())).toEqual([
+        'Salesforce took every file of the package folders of the app as it is.',
+        expect.stringMatching(/^8 runs of the finders follow: /),
+        expect.stringMatching(
+          /^::error::The run of the finder "flows" with Apex on the scratch org threw an error \(EngineError, at packages\/engine\/src\/store\/open\.ts, line \d+\)\. Its message is not shown here\.$/,
+        ),
+        '::error::The run of the finder "flows" without Apex on the scratch org did not end within 5 seconds and was stopped.',
+        '::error::The run of the finder "lifecycles" with Apex on the scratch org threw an error (unknown). Its message is not shown here.',
+        process.platform === 'win32'
+          ? expect.stringMatching(/^::error::The run of the finder "lifecycles" without Apex on the scratch org /)
+          : '::error::The run of the finder "lifecycles" without Apex on the scratch org was stopped by a signal (unknown).',
+        'The snapshot of the reference app as Git holds it is complete. It holds 38 files.',
+        '::error::The run of the finder "flows" with Apex on Git ended with the exit code 1 and a message that is not shown here.',
+        missing('flows', 'with'),
+        expect.stringMatching(
+          /^::error::The run of the finder "flows" without Apex on Git made a report that the trial does not read, with \d+ problems\.$/,
+        ),
+        missing('flows', 'without'),
+        '::error::The run of the finder "lifecycles" with Apex on Git was not counted: the command for its numbers ended with the exit code 1 and a message that is not shown here.',
+        missing('lifecycles', 'with'),
+        '::error::The run of the finder "lifecycles" without Apex on Git threw an error (TypeError). Its message is not shown here.',
+        missing('lifecycles', 'without'),
+        'Mark 1 of every run:',
+        '- the finder "flows" with Apex: no run on the scratch org, no run on Git.',
+        '- the finder "flows" without Apex: no run on the scratch org, no run on Git.',
+        '- the finder "lifecycles" with Apex: no run on the scratch org, no run on Git.',
+        '- the finder "lifecycles" without Apex: no run on the scratch org, no run on Git.',
+        expect.stringMatching(/^0 of 8 runs are made and counted, and 0 of 4 comparisons\. /),
+      ]);
+      expect(text()).not.toMatch(/secret|courtesy/i);
+
+      const runs = readFileSync(seen, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { which: string; left: number | null; variables: Record<string, string> });
+      expect(runs.map(({ which }) => which)).toEqual([
+        ...['flows apex org', 'flows no-apex org', 'lifecycles apex org', 'lifecycles no-apex org'],
+        ...['flows apex Git', 'flows no-apex Git', 'lifecycles apex Git', 'lifecycles no-apex Git'],
+      ]);
+      // The two processes that were left behind hold a stream of their run open still: the step did not wait for them.
+      const left = runs.flatMap((run) => (run.left === null ? [] : [run.left]));
+      expect(left).toHaveLength(2);
+      for (const pid of left) expect(() => process.kill(pid)).not.toThrow();
+
+      // Every variable that a run or the step itself may still have, and those the system gives a process by itself.
+      const passed = ['PATH', 'SystemRoot', 'windir', 'TEMP', 'TMP', 'TMPDIR'];
+      const ofTheSystem: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+        darwin: ['__CF_USER_TEXT_ENCODING'],
+        win32: ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'SYSTEMDRIVE', 'USERDOMAIN', 'USERNAME'],
+      };
+      const not = (allowed: readonly string[], names: readonly string[]): string[] => {
+        const known = new Set(allowed.map((name) => name.toUpperCase()));
+        return names.filter((name) => !known.has(name.toUpperCase()));
+      };
+      expect(own).toContain(Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH'));
+      expect(not(passed, own)).toEqual([]);
+      for (const { variables: given } of runs) {
+        const allowed = [...passed, 'HOME', 'USERPROFILE', ...(ofTheSystem[process.platform] ?? [])];
+        expect(not(allowed, Object.keys(given))).toEqual([]);
+        // Its home folder is one of the step, not the one the Salesforce library of a login writes to.
+        expect(given['HOME']?.startsWith(options.tmp)).toBe(true);
+        expect(given['USERPROFILE']).toBe(given['HOME']);
+      }
+      expect(readdirSync(options.tmp)).toEqual([]);
+    },
+    MANY_PROCESSES_MS,
+  );
+
+  it(
+    'says what the runs on the scratch org gave, also where the snapshot of the app from Git does not end',
+    async () => {
+      await scratchHolds();
+      const { orgs } = standIns();
+      const { log, text } = collected();
+      const orglensCommand = standInCommand(`${BUSY}\n`);
+      const options = { ...stepOptions(orgs), finders: ['flows'], orglensCommand, gitSnapshotMs: 1_000 };
+      await processAppStep(log, fetchedFolder(), options);
+      expect(log.failed).toBe(true);
+      const lines = afterTheOrg(text());
+      const failed = lines.findIndex((line) => line.startsWith('::error::'));
+      expect(lines.slice(0, failed).filter((line) => line.startsWith('- Mark 1 over'))).toEqual(
+        Array(2).fill(
+          '- Mark 1 over the families approval, care and other: 6 of 6 (100%), 2 of 2 processes and 4 of 4 variants of the key.',
+        ),
+      );
+      expect(lines.slice(failed)).toEqual([
+        '::error::The snapshot of the reference app as Git holds it was not taken: the command did not end within 1 second and was stopped.',
+        'No finder runs on the app as Git holds it, and nothing is compared.',
+        'Mark 1 of every run:',
+        '- the finder "flows" with Apex: 6 of 6 (100%) on the scratch org, no run on Git.',
+        '- the finder "flows" without Apex: 6 of 6 (100%) on the scratch org, no run on Git.',
+        expect.stringMatching(/^2 of 4 runs are made and counted, and 0 of 2 comparisons\. /),
+      ]);
+    },
+    MANY_PROCESSES_MS,
+  );
+
+  it('gives a command no variable of a login, also where the process that starts it still has one', async () => {
+    const own = dirs.next();
+    mkdirSync(own, { recursive: true });
+    Object.assign(process.env, { ORGLENS_JWT_DEV_HUB_KEY: 'a key', KEY_PATH: 'a path', HOME: 'the home folder' });
+    const command = standInCommand('console.log(JSON.stringify(process.env));');
+    const { why, wrote } = await commandOf(own, { args: [command], ms: 15_000, read: true });
+    expect(why).toBeNull();
+    const given = JSON.parse(wrote) as Record<string, string>;
+    expect(Object.keys(given).filter((name) => /orglens|key/i.test(name))).toEqual([]);
+    expect(given['HOME']).toBe(join(own, 'home'));
+  });
+
+  it.each([
+    [
+      'names a code of OrgLens',
+      `console.log(JSON.stringify({ ok: false, data: null, error: { code: 'SOURCE_NOT_FOUND', message: 'Secret_Plan__c' } })); process.exitCode = 4;`,
+      'SOURCE_NOT_FOUND.',
+    ],
+    [
+      'names something that is no code',
+      `console.log(JSON.stringify({ ok: false, data: null, error: { code: 'Secret_Plan__c' } })); process.exitCode = 4;`,
+      'the command ended with the exit code 4 and a message that is not shown here.',
+    ],
+    ['writes something else', `console.log('Secret_Plan__c');`, 'the command gave no answer that the step reads.'],
+  ])('compares nothing where the command for the snapshot of the app from Git %s', async (_, command, said) => {
+    await scratchHolds();
+    const { orgs } = standIns();
+    const { log, text } = collected();
+    const [orglensCommand, runCommand] = [standInCommand(command), noRun()];
+    await processAppStep(log, fetchedFolder(), { ...stepOptions(orgs), orglensCommand, runCommand });
+    expect(log.failed).toBe(true);
+    const lines = afterTheOrg(text());
+    const at = lines.indexOf(`::error::The snapshot of the reference app as Git holds it was not taken: ${said}`);
+    expect(lines.slice(at - 1, at + 2)).toEqual([
+      '::error::The run of the finder "lifecycles" without Apex on the scratch org ended with the exit code 3 and a message that is not shown here.',
+      lines[at],
+      'No finder runs on the app as Git holds it, and nothing is compared.',
+    ]);
+    expect(lines.at(-1)).toMatch(/^0 of 8 runs are made and counted, and 0 of 4 comparisons\. /);
+    expect(text()).not.toMatch(/secret/i);
+  });
+
+  it('runs the finders also where the scratch org could not be deleted, and has failed', async () => {
+    await scratchHolds();
+    const { orgs, asked } = standIns({ failRemove: true });
+    const { log, text } = collected();
+    const commands = { runCommand: noRun(), orglensCommand: noRun() };
+    await processAppStep(log, fetchedFolder(), { ...stepOptions(orgs), finders: ['flows'], ...commands });
+    expect(log.failed).toBe(true);
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+    const lines = text().split('\n');
+    const kept = lines.findIndex((line) => line.startsWith('::error::The scratch org was not deleted: '));
+    expect(kept, text()).toBeGreaterThan(-1);
+    expect(lines.slice(0, kept).join('\n')).not.toContain('finder');
+    expect(lines.slice(kept + 1, kept + 4)).toEqual([
+      expect.stringMatching(/^It ends after 1 day\./),
+      'Salesforce took every file of the package folders of the app as it is.',
+      expect.stringMatching(/^4 runs of the finders follow: /),
+    ]);
+    expect(lines.at(-1)).toMatch(/^0 of 4 runs are made and counted/);
+  });
+
+  it('runs no finder where the snapshot of the scratch org comes too late or does not come', async () => {
+    await scratchHolds();
+    // Without a snapshot in time: it ends while the org is deleted, and counts for nothing.
+    const late = collected();
+    const { orgs } = standIns();
+    const [command, seen] = [noRun(), join(dirs.next(), 'seen')];
+    writeFileSync(command, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(seen)}, '');\n`);
+    const options = { ...stepOptions(orgs), runCommand: command };
+    await processAppStep(late.log, fetchedFolder(), { ...options, snapshotMs: 1 });
+    expect(late.log.failed).toBe(true);
+    expect(late.text()).toContain('::error::The snapshot of the scratch org did not end within');
+    // The org refuses the first question of the snapshot.
+    const none = collected();
+    scratch.intercept = (request) =>
+      request.body.includes('describeMetadata') ? soapFault('INSUFFICIENT_ACCESS', 'not for this user') : undefined;
+    await processAppStep(none.log, fetchedFolder(), options);
+    expect(none.log.failed).toBe(true);
+    expect(none.text()).toContain('::error::The snapshot of the scratch org did not end: ');
+    for (const { text } of [late, none]) {
+      expect(text()).not.toMatch(/finder/);
+      expect(text().split('\n').at(-1)).toBe('Salesforce took every file of the package folders of the app as it is.');
+    }
+    expect(existsSync(seen)).toBe(false);
+  });
+
+  it('names where a process starts by components of the app alone, and by no name with a word of a login or an id', () => {
+    const { log } = collected();
+    log.forbid(HUB_USER, CLIENT_ID);
+    const app = new Map([
+      ['Flow:waiver_ask_spare', 'Waiver_Ask_Spare'],
+      ['ApexClass:waivermoves', 'WaiverMoves'],
+      ['Flow:waiver_00dxx0000000009', 'Waiver_00Dxx0000000009'],
+      [`Flow:${CLIENT_ID.toLowerCase()}`, CLIENT_ID],
+    ]);
+    const at = (...components: string[]): string =>
+      startsAt(log, app, { starts: components.map((component) => ({ component })) } as never);
+    expect(at('Flow:waiver_ask_spare')).toBe('Flow Waiver_Ask_Spare');
+    // A part is named by the component that holds it, once.
+    expect(at('ApexClass:waivermoves#method:start()', 'ApexClass:waivermoves', 'Flow:waiver_ask_spare')).toBe(
+      'ApexClass WaiverMoves and Flow Waiver_Ask_Spare',
+    );
+    expect(at('Flow:waiver_ask_twin')).toBe('1 component that is not of the app');
+    expect(at('Flow:waiver_ask_twin', 'Flow:waiver_ask_spare', 'Flow:another')).toBe(
+      'Flow Waiver_Ask_Spare and 2 components that are not of the app',
+    );
+    expect(at('Flow:waiver_00dxx0000000009')).toBe('Flow (a name that is not shown)');
+    expect(at(`Flow:${CLIENT_ID.toLowerCase()}`)).toBe('Flow (a name that is not shown)');
+  });
+
+  it('has time for every run within the limit that the workflow gives the step', () => {
+    const workflow = readFileSync(join(FIXTURES_DIR, '../.github/workflows/live-org.yml'), 'utf8');
+    const [, minutes] =
+      /- name: Deploy the reference app of the process trial.*?\n {8}timeout-minutes: (\d+)\n/s.exec(workflow) ?? [];
+    // The scratch org may take 20 minutes, the deploy 20 and the snapshot 30. The rest is for the logins and the delete.
+    expect(70 + longestMs() / 60_000 + 5).toBeLessThanOrEqual(Number(minutes));
+  });
+
+  it('runs no finder where the app is refused, and the last line says that the deploy counts', async () => {
+    await scratchHolds();
+    metadata.deployProblems.push({
+      type: 'Flow',
+      fullName: 'Waiver_Sweep',
+      fileName: 'flows/Waiver_Sweep.flow',
+      problem: 'A problem',
+    });
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    await processAppStep(log, fetchedFolder(), stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).not.toMatch(/finder/);
+    expect(text().split('\n').at(-1)).toBe(
+      'This run counts as one failed deploy of the app (decision record 0245, point 5).',
+    );
+    expect(asked.removed).toEqual([SCRATCH_USER]);
+  });
+
+  it('takes the key and the rows that the manifest names in the fetched folder, and not its workspace', () => {
+    const folder = fetchedFolder();
+    expect(processInputs(folder)).toMatchObject({
+      app: join(folder, 'reference-sfdx'),
+      manifest: {
+        key: join(folder, 'keys/reference-app.yaml'),
+        families: ['approval', 'care', 'other'],
+        configuration: [
+          { object: 'Waiver_Step__c', export: join(folder, 'manifests/rows/Waiver_Step__c.csv') },
+          { object: 'Waiver_Rule__c', export: join(folder, 'manifests/rows/Waiver_Rule__c.csv') },
+        ],
+      },
+    });
+  });
+
+  it.each([
+    ['../keys/reference-app.yaml', '../../reference-app.yaml', 'names a key outside the fetched folder.'],
+    ['../keys/reference-app.yaml', '/etc/hostname', 'names a key outside the fetched folder.'],
+    ['../keys/reference-app.yaml', '../keys/another.yaml', 'names another key than keys/reference-app.yaml.'],
+    ['key: ../keys/reference-app.yaml\n', '', 'names no key.'],
+    ['version: 1', 'version: 2', 'is not one the trial reads. See line 1 of it.'],
+    ['project: waiver-sfdx', 'project: [', 'is not one the trial reads. '],
+    ['waiver-sfdx', 'other-sfdx', 'name different projects.'],
+    ['rows/Waiver_Rule__c.csv', '../../rows.csv', 'number 2 of the manifest leads to no place below manifests/rows'],
+    ['rows/Waiver_Step__c.csv', '/etc/hostname', 'number 1 of the manifest leads to no place below manifests/rows'],
+    // A file of the fetched folder that holds no rows: another key, and the manifest itself.
+    [
+      'rows/Waiver_Step__c.csv',
+      '../keys/another.yaml',
+      'number 1 of the manifest leads to no place below manifests/rows',
+    ],
+    [
+      'rows/Waiver_Step__c.csv',
+      'rows/../reference-app.yaml',
+      'number 1 of the manifest leads to no place below manifests/rows',
+    ],
+    ['rows/Waiver_Step__c.csv', 'rows/missing.csv', 'does not hold the rows of the configuration object number 1'],
+    ['rows/Waiver_Step__c.csv', 'rows', 'number 1 of the manifest leads to no place below manifests/rows'],
+    ['rows/Waiver_Step__c.csv', 'rows/a-folder', 'does not hold the rows of the configuration object number 1'],
+  ])('refuses a manifest with "%s" as "%s" before anything is sent', async (from, to, said) => {
+    expect(MANIFEST).toContain(from);
+    const { orgs, asked } = standIns();
+    const { log, text } = collected();
+    const folder = fetchedFolder(MANIFEST.replace(from, to));
+    await processAppStep(log, folder, stepOptions(orgs));
+    expect(log.failed).toBe(true);
+    expect(text()).toContain(said);
+    expect(text()).toMatch(/^::error::The [^\n]* Nothing was sent\.$/);
+    expect(text()).not.toContain(folder);
+    expect(asked.created).toEqual([]);
+    expect(hub.requests).toEqual([]);
+  });
+
+  it('refuses a folder without the app, the manifest or the key, and a key or rows the trial does not read', () => {
+    const without = (path: string): ReturnType<typeof processInputs> => {
+      const folder = fetchedFolder();
+      rmSync(join(folder, path), { recursive: true });
+      return processInputs(folder);
+    };
+    expect(without('reference-sfdx')).toBe('The folder the tool was given holds no folder reference-sfdx.');
+    expect(without('manifests')).toBe('The folder the tool was given holds no manifest manifests/reference-app.yaml.');
+    expect(without('keys')).toBe('The folder the tool was given holds no key keys/reference-app.yaml.');
+    const folder = fetchedFolder();
+    writeFileSync(join(folder, 'manifests/rows/Waiver_Rule__c.csv'), 'Id,Name\n1\n');
+    expect(processInputs(folder)).toBe(
+      'The file of the rows of the configuration object number 2 of the manifest is not one the trial reads. See line 2 of it.',
+    );
+    writeFileSync(
+      join(folder, 'keys/reference-app.yaml'),
+      'version: 1\nproject: waiver-sfdx\nprocesses:\n  - id: P1\n',
+    );
+    expect(processInputs(folder)).toBe('The key keys/reference-app.yaml is not one the trial reads. See line 4 of it.');
+  });
+
+  // Windows lets only an administrator make a link.
+  it.skipIf(process.platform === 'win32')('refuses the app, the manifest, the key and the rows behind a link', () => {
+    /** The answer where `path` of the fetched folder is moved to `to`, and a link stands in its place. */
+    const linked = (path: string, to?: string): ReturnType<typeof processInputs> => {
+      const folder = fetchedFolder();
+      const target = to === undefined ? join(dirs.next(), 'moved') : join(folder, to);
+      mkdirSync(dirname(target), { recursive: true });
+      cpSync(join(folder, path), target, { recursive: true });
+      rmSync(join(folder, path), { recursive: true });
+      symlinkSync(target, join(folder, path));
+      return processInputs(folder);
+    };
+    const said = (what: string): string =>
+      `The fetched folder holds ${what} as a link, or in a folder that is one. Only files and folders are read.`;
+    const rows =
+      'The path of the rows of the configuration object number 1 of the manifest leads to no place below manifests/rows in the fetched folder.';
+    // Out of the fetched folder, and to another place in it.
+    for (const to of [undefined, 'moved']) {
+      expect(linked('reference-sfdx', to)).toBe(said('the folder reference-sfdx'));
+      expect(linked('manifests/reference-app.yaml', to)).toBe(said('the manifest manifests/reference-app.yaml'));
+      expect(linked('manifests', to)).toBe(said('the manifest manifests/reference-app.yaml'));
+      expect(linked('keys/reference-app.yaml', to)).toBe(said('the key keys/reference-app.yaml'));
+      expect(linked('keys', to)).toBe(said('the key keys/reference-app.yaml'));
+      expect(linked('manifests/rows', to)).toBe(rows);
+      expect(linked('manifests/rows/Waiver_Step__c.csv', to)).toBe(rows);
+    }
+    // The fetched folder itself may lie behind a link, as the temporary folder of a system can.
+    const folder = join(dirs.next(), 'fetched');
+    mkdirSync(dirname(folder), { recursive: true });
+    symlinkSync(fetchedFolder(), folder);
+    expect(processInputs(folder)).toMatchObject({ app: join(folder, 'reference-sfdx') });
   });
 });
 

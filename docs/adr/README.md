@@ -261,6 +261,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0246](0246-live-org-deploys-the-reference-app-of-the-process-trial.md)             | Live org deploys the reference app of the process trial                                                                  | Accepted                                                               |            |
 | [0247](0247-run-flows-in-the-answer-about-access.md)                                | The answer about access to a flow names who holds Run Flows                                                              | Accepted                                                               |            |
 | [0248](0248-manage-flow-lets-a-user-run-a-flow-too.md)                              | Manage Flow lets a user run a flow too                                                                                   | Accepted                                                               |            |
+| [0249](0249-live-org-runs-the-finders-of-the-process-trial.md)                      | Live org runs the finders of the process trial on the reference app                                                      | Accepted                                                               |            |
 
 ## Writing a record
 
@@ -286,10 +287,9 @@ with the pull requests that build them and are not listed.
   [plan of the gate](../plans/correctness-gate.md) that build them: 0146 by work package 6, 0147 by work package 3,
   0148 by work package 4, 0149 by work package 7, and 0150 by work package 1. The request for the list of the objects
   of an org, which the maintainer approved with the plan, has its records, 0168 and 0169.
-- **The approval of the plan of the trial of process discovery.** Record 0246 builds the part of the step of record 0245
-  that deploys the reference app. The part that runs the finders and the scorer comes with the pull request that brings
-  them, as the [plan of the trial](../plans/process-trial.md) says. Record 0244 waits for nothing but the word of the
-  maintainer that starts the trial.
+- **The approval of the plan of the trial of process discovery.** Records 0246 and 0249 build the two parts of the step
+  of record 0245: the one that deploys the reference app, and the one that runs the finders and the scorer. Record 0244
+  waits for nothing but the word of the maintainer that starts the trial.
 
 ## Earlier prototypes
 

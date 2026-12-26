@@ -55,8 +55,12 @@ These rules come from the maintainer and apply to every phase.
   Whatever holds an `@` or `://`, the name of a host with one of ten endings, an address of numbers and an id written in
   groups are masked by their form, whatever words they are made of. An id of 15 or 18 characters and the name of a host
   with another ending are masked by their words only, so such a name is shown where every word of it is of a list
-  (decision record 0246). A step makes each line safe for the runner before it prints it, so that no name in it begins a
-  command of the runner (`safeLine`). They hold no name of another component of the org, only how such a name is built.
+  (decision record 0246). Of the runs of the finders on the app it prints numbers, words of the fixed lists of the
+  trial, the ids of the processes of the answer key, and the components of the app at which a process starts that the
+  scratch org and Git show otherwise. A component that is not of the app is counted and never named, and of an error of
+  a finder only its name, where it is of a short list, and its place in this repository are shown (decision record
+  0249). A step makes each line safe for the runner before it prints it, so that no name in it begins a command of the
+  runner (`safeLine`). They hold no name of another component of the org, only how such a name is built.
   They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step
   lists. Of a message in another form, but for what Salesforce says of the deploy of that app, only the words of a short
   list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the
@@ -98,7 +102,12 @@ These rules come from the maintainer and apply to every phase.
   as data from the commit of its branch that the log names, and creates the org with the definition of this repository
   `trial/process/scratch-def.json`. It sends nothing where a file of a package folder of the app would be left out, and
   only a deploy that Salesforce refused with a problem of a component counts as a failed one
-  (`packages/engine/test/live/deploy-process-app.ts`, decision record 0246).
+  (`packages/engine/test/live/deploy-process-app.ts`, decision record 0246). Once the org is deleted, or
+  could not be, the step takes the variables of the login out of its own process and runs the two finders and the scorer
+  of the trial, as this repository holds them, on that snapshot and then on the app as Git holds it, each in a process
+  that gets no variable of a login. Of what was fetched it reads the app, its manifest, its key and its rows of
+  configuration, as data, nothing behind a link that leads elsewhere and no key of another project
+  (`packages/engine/test/live/process-runs.ts`, decision record 0249).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
