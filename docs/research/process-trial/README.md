@@ -343,8 +343,8 @@ All of this section is `[my reading]`. The choice is the maintainer's.
 5. **The values of the standard fields have to be asked for.** Salesforce does not list the type `StandardValueSet`,
    so a snapshot of an org does not hold the value set of the status of a case or of the stage of an opportunity:
    which value is the default, which ones close the record, and their labels. Business processes name some of the
-   values. In run 87 the finder from lifecycles no longer knew the first status of the one process on complaints and lost
-   its branches. The engine would have to ask for each value set by its name.
+   values. In run 87 the finder from lifecycles no longer knew the first status of the one process on complaints and
+   lost its branches. The engine would have to ask for each value set by its name.
 
 **For the order of the stages and the cut of Stage 1**
 
