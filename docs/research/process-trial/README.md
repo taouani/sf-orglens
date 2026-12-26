@@ -1,6 +1,6 @@
 # The trial of process discovery: results
 
-Written on 25 December 2026 by the runner of the trial. This is the report of work package 8 of the
+Written on 25 and 26 December 2026 by the runner of the trial. This is the report of work package 8 of the
 [plan of the trial](../../plans/process-trial.md) (record
 [0244](../../adr/0244-the-trial-of-process-discovery-runs-beside-the-gate.md)). The code is in
 [`trial/process`](../../../trial/process/README.md), and the keys, the specification and the reference app are in
@@ -29,7 +29,8 @@ the keys, the app and the finders, knew the keys, and decided on no rule of a fi
   of all keys in place of 36.
 - **Two of the entries found on the app rest on a hint.** The manifest of the app names one field that selects a
   variant. Without that line mark 1 of the app is 39% (7 of 18) and not 50%.
-- The longest run took 10 seconds, and the highest peak of memory was 507 MiB.
+- **A scratch org changes no mark.** With the app deployed to one, both finders list the same processes as from Git.
+- The longest measured run took 10 seconds, and the highest peak of memory was 507 MiB.
 
 ## What was measured
 
@@ -248,7 +249,46 @@ higher of the two finders. Taking the snapshot is not in them.
 
 ## The reference app from its scratch org
 
-Not run yet: the step of "Live org" that runs the finders on the snapshot of the scratch org is not merged.
+The step "process app" of "Live org", which the maintainer starts, deploys the app to a scratch org made for it. In
+run 85 Salesforce refused 22 of the 240 components, and in run 86, once the app was mended, it took all of them. Run
+87 of 26 December 2026 also ran the finders (record
+[0249](../../adr/0249-live-org-runs-the-finders-of-the-process-trial.md)). It took the app from the commit `8885daee`,
+and Salesforce took all 240 components again. The step took a snapshot of the scratch org, deleted the org, and ran
+both finders on that snapshot and on the app as Git holds it. The finders are those of the last measured runs: nothing
+in `trial/process` changed between `7fc85e63` and the commit of `main` that ran, `1c348fc8`.
+
+**The org changes no mark.** It holds 4,615 components, and the app in Git 441.
+
+| Finder          | Apex    | Mark 1 on the scratch org | Mark 1 on Git | Processes listed, on each | The same processes |
+| --------------- | ------- | ------------------------- | ------------- | ------------------------- | ------------------ |
+| From flows      | with    | 50% (9 of 18)             | 50% (9 of 18) | 16                        | 16 of 16           |
+| From flows      | without | 28% (5 of 18)             | 28% (5 of 18) | 12                        | 12 of 12           |
+| From lifecycles | with    | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5             |
+| From lifecycles | without | 33% (6 of 18)             | 33% (6 of 18) | 5                         | 5 of 5             |
+
+The same processes are found and missed, with the same outcomes of the key, and nothing of the org's own is listed.
+None of these runs was judged, so they have no mark 2.
+
+**What differs inside the processes.** The log counts it by part and does not say more. The runner looked for the
+causes with copies of the app in Git that were changed in one thing each:
+
+| Part                  | Processes that differ with Apex            | Cause                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Starts                | All, 16 and 5                              | The report counts the profiles that let someone start a process. The org hands out profiles and the app holds none. A copy with one empty profile differs in all of them as well                                                                                                                             |
+| Steps                 | 6 from flows, 1 from lifecycles            | They are those with a step that sets the owner or the record type of a record. The app has no file for these fields, so the report writes them in small letters, and the org has one. In a copy with a file for the owner of two objects the four processes that set it differ `[my reading for the others]` |
+| Branches and outcomes | 1 from lifecycles, on the status of a case | The snapshot of the org does not hold the values of the status of a case, see below. A copy without that file differs in the same two parts                                                                                                                                                                  |
+| Order of the steps    | The same one                               | Not known                                                                                                                                                                                                                                                                                                    |
+
+**The values of the standard fields are missing in an org.** `CaseStatus`, the values of the status of a case, is the
+one component of the app that did not come back. Salesforce does not list the type `StandardValueSet`, and OrgLens
+does not ask for it, which `docs/cli.md` says. Without it the finder from lifecycles no longer knows in which status a
+case starts, loses all four branches of that process, and takes "Escalated" for an end. The process is one of customer
+care, which mark 1 does not measure. On a real org the same holds for the stage of an opportunity and the status of a
+lead or an order.
+
+**Time and memory.** The finders took 0.7 seconds and at most 537 MiB on the snapshot of the org, and 0.2 seconds and
+369 MiB on Git, on a machine of GitHub. The snapshot of the org is not complete: two errors say that the org listed
+objects and record types that it did not hand out. None of them is of the app.
 
 ## What the numbers do not say
 
@@ -295,6 +335,9 @@ All of this section is `[my reading]`. The choice is the maintainer's.
    are not recognised are upkeep that a change of a record sets off. The simple rule, to list apart what no person
    starts and what ends in no state, was held against the judging. It takes 13 rows away, and 7 of them are recognised
    in part, two of them processes of a key. A person who strikes a row is the safer way.
+5. **The values of the standard fields have to be asked for.** Salesforce does not list the type `StandardValueSet`,
+   so a snapshot of an org holds no value of the status of a case or of the stage of an opportunity. Processes on
+   these objects lose their states, as run 87 showed. The engine would have to ask for each value set by its name.
 
 **For the order of the stages and the cut of Stage 1**
 

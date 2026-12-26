@@ -818,8 +818,8 @@ dropped. Three counts of this plan were wrong and are corrected above.
 
 ### How the trial ended
 
-All eight days of work were done on 25 December 2026, by agents. Your part was the start of the trial, three samples and
-the starts of "Live org".
+The eight days of work were done on 25 December 2026, by agents, and the last run in an org on the day after. Your part
+was the start of the trial, three samples and the starts of "Live org".
 
 - **Your samples.** You accepted the specification of the reference app and the keys of the six projects as they stood,
   before any finder ran on a measured project. After the last runs you agreed with all 18 verdicts of the sample.
@@ -827,6 +827,8 @@ the starts of "Live org".
   flow projects, 26% on the Apex projects and 50% on the reference app, and the plan asks for 80% on each. On mark 2 it
   is within the limit on the Apex projects and on the reference app, and not on the flow projects. No run used a
   language model.
+- **The reference app in an org.** You started "Live org" for it. In a scratch org both finders list the same processes
+  as from Git, with the same mark 1 (run 87, 26 December 2026).
 - **Your decision.** You were shown both marks and the misses, and you chose to stop. The care cases of the reference app
   were not measured. The numbers go into the plan of Stage 1 of the process roadmap, which is a decision of its own.
 - **What was done otherwise than planned.** The work came in five pull requests and not in eight: the facts, both
