@@ -741,9 +741,9 @@ steps and branches of a process whose chain passes a whole org, and a step that 
 The walk is still made from each start, so the time grows with the number of starts times the length of their chains:
 540 flows of the first form take 23 seconds and 536 MiB, 810 of the second 5 seconds, and 300 of the objects with Apex 7
 seconds and 567 MiB. An org with several thousand flows whose chains all reach each other would probably still take many
-minutes. 1,800 flows whose chains are short take 1.5 seconds. These numbers are
-from before each name was folded once and what a condition says was kept: 200 flows that a record starts, with 20 updates
-each, and 60 screens took 132 seconds before it and 48 after it, with the same report.
+minutes. 1,800 flows whose chains are short take 1.5 seconds. These numbers are from before each name was folded once and
+what a condition says was kept: 200 flows that a record starts, with 20 updates each, and 60 screens took 132 seconds
+before it and 48 after it, with the same report.
 
 ### What it does not do
 
