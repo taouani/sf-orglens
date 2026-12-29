@@ -543,6 +543,29 @@ describe('variants from rows', () => {
     ]);
   });
 
+  it('do not take a checkbox that the file of a record leaves out for an empty one', async () => {
+    const files = {
+      ...RULES,
+      ...objectFiles('Waiver_Rule__mdt', {
+        Waiver_Kind__c: { type: 'Text', length: 40 },
+        Approver_Role__c: { type: 'Text', length: 40 },
+        Is_Settled__c: { type: 'Checkbox', defaultValue: false },
+      }),
+      ...metadata('Waiver_Rule', 'For_Goodwill', {
+        Waiver_Kind__c: 'Goodwill',
+        Approver_Role__c: 'Billing_Lead',
+        Is_Settled__c: 'false',
+      }),
+    };
+    const isOpen = '<filters><field>Is_Settled__c</field><operator>EqualTo</operator><value><booleanValue>false';
+    const asked = onTheRule.replace('<filters>', `${isOpen}</booleanValue></value></filters><filters>`);
+    const report = await madeReport({ ...WAIVER, ...PATH, ...files, [flow('Waiver_Has_Arrived')]: asked });
+    expect(waysOf(startingAt(report, 'Waiver_Has_Arrived'))).toEqual([
+      [{ Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']],
+      [{ Waiver_Kind__c: 'Hardship' }, ['Billing_Controller']],
+    ]);
+  });
+
   it('are read from rows that a flow goes through to find the one for a record', async () => {
     // The column has another name than the field, so only the decision says what the two have to do with each other.
     const rules = Object.fromEntries(

@@ -450,7 +450,7 @@ describe('variants from the rows of configuration objects', () => {
     expect(await pathsOf(PLAIN.map(long), other)).not.toEqual(whole);
   });
 
-  it('leave out a row of which no file says what selects it', async () => {
+  it('leave out a row whose lookup leads to none that a file holds, and have an empty value where it is empty', async () => {
     const above = { Waiver_Kind__c: text, Waiver_Rule__c: { type: 'Lookup', referenceTo: 'Waiver_Rule__c' } };
     const through = asks(
       'Say_More',
@@ -466,7 +466,7 @@ describe('variants from the rows of configuration objects', () => {
     const project = { ...files, ...objectFiles('Waiver_Rule__c', above), [flow('Ask_For_A_Waiver')]: through };
     const rules = ['Id,Name,Waiver_Kind__c,Waiver_Rule__c', 'R1,First,Goodwill,', 'R2,Second,,R1', 'R3,Third,,R9'];
     const { variants } = startingAt(await madeReport(project, [rowsOf('Waiver_Rule__c', rules)]), 'Ask_For_A_Waiver');
-    expect(variants.map(({ selects }) => selects)).toEqual([{ Waiver_Kind__c: 'Goodwill' }]);
+    expect(variants.map(({ selects }) => selects)).toEqual([{ Waiver_Kind__c: '' }, { Waiver_Kind__c: 'Goodwill' }]);
   });
 
   it('name no user, and are left out where no file has the rows', async () => {
