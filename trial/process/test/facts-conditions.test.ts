@@ -179,6 +179,15 @@ describe('values that are not what they look like', () => {
     expect(holds(flowTest(field('Note'), 'IsNull', literal('true'), ''), record({ Note: [null] }))).toBe(true);
   });
 
+  it('looks for a part of a text with the spaces in it, and leaves a comparison with a padded text open', () => {
+    expect(asked('CONTAINS(Note, " or ")', record({ Note: ['Major'] }))).toBe(false);
+    expect(asked('CONTAINS(Note, " or ")', record({ Note: ['One or two'] }))).toBe(true);
+    expect(asked('BEGINS(Note, "A ")', record({ Note: ['AB'] }))).toBe(false);
+    expect(asked('Note = "A "', record({ Note: ['A'] }))).toBeNull();
+    expect(asked('Note = " "', record({ Note: [null] }))).toBeNull();
+    expect(asked('Note = "A"', record({ Note: ['A'] }))).toBe(true);
+  });
+
   it('leaves the number of a formula open against a percent field, which the formula sees as a fraction', () => {
     const tenth = record({ Share__c: ['10'] }, { isPercent: (path) => path === 'Share__c' });
     expect(asked('Share__c = 10', tenth)).toBeNull();

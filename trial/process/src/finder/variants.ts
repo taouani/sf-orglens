@@ -359,6 +359,8 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const column = columnOfPath(best.table, best.lookup);
     const groups = new Map<string, Choice[]>();
     for (const choice of best.table.choices) {
+      // Where no file says what selects a row, nothing tells a person which variant it is.
+      if (choice.selects.size === 0) continue;
       const key = keyOfSelects(choice.selects);
       groups.set(key, [...(groups.get(key) ?? []), choice]);
     }

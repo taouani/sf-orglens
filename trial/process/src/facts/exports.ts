@@ -128,12 +128,15 @@ export class Exports {
 
   /**
    * What a row holds at a path. A path through a lookup, such as `Waiver_Rule__r.Name`, is a column of its own or leads
-   * to the row with the id. `undefined`: no file says it.
+   * to the row with the id. `undefined`: no file says it. The file of a custom metadata record can leave out a field that
+   * the record has no value in, such as one that was added to the type after it.
    */
   value(row: ExportRow, path: string): string | null | undefined {
     const folded = foldName(path);
     const own = row.values.get(folded);
-    if (own !== undefined || !folded.includes('.')) return own;
+    if (own !== undefined) return own;
+    if (!folded.includes('.'))
+      return row.place.component.startsWith('CustomMetadata:') && folded.endsWith('__c') ? null : undefined;
     const [relation = '', ...rest] = folded.split('.');
     const id = row.values.get(relation.endsWith('__r') ? relation.replace(/__r$/, '__c') : `${relation}id`);
     const other = id == null ? null : this.row(id);

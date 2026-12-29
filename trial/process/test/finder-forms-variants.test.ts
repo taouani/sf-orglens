@@ -506,34 +506,40 @@ describe('variants from rows', () => {
     ...metadata('Waiver_Rule', 'For_Hardship', { Waiver_Kind__c: 'Hardship', Approver_Role__c: 'Billing_Controller' }),
   };
 
+  const onTheRule = flowOn(
+    'Waiver__c',
+    { recordTriggerType: 'Create', connector: to('Find_The_Rule') },
+    {
+      recordLookups: step('Find_The_Rule', 'Tell_The_Desk', {
+        object: 'Waiver_Rule__mdt',
+        getFirstRecordOnly: true,
+        filterLogic: 'and',
+        filters: { field: 'Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@$Record.Waiver_Kind__c') },
+      }),
+      recordUpdates: step('Tell_The_Desk', null, {
+        inputReference: '$Record',
+        inputAssignments: [
+          setTo('Waiver_Stage__c', 'Under_Assessment'),
+          setTo('Step_Answer__c', '@Find_The_Rule.Approver_Role__c'),
+        ],
+      }),
+    },
+  );
+
   it('are read from the records of a custom metadata type, which no manifest names', async () => {
-    const report = await madeReport({
-      ...WAIVER,
-      ...PATH,
-      ...RULES,
-      [flow('Waiver_Has_Arrived')]: flowOn(
-        'Waiver__c',
-        { recordTriggerType: 'Create', connector: to('Find_The_Rule') },
-        {
-          recordLookups: step('Find_The_Rule', 'Tell_The_Desk', {
-            object: 'Waiver_Rule__mdt',
-            getFirstRecordOnly: true,
-            filterLogic: 'and',
-            filters: { field: 'Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@$Record.Waiver_Kind__c') },
-          }),
-          recordUpdates: step('Tell_The_Desk', null, {
-            inputReference: '$Record',
-            inputAssignments: [
-              setTo('Waiver_Stage__c', 'Under_Assessment'),
-              setTo('Step_Answer__c', '@Find_The_Rule.Approver_Role__c'),
-            ],
-          }),
-        },
-      ),
-    });
+    const report = await madeReport({ ...WAIVER, ...PATH, ...RULES, [flow('Waiver_Has_Arrived')]: onTheRule });
     expect(waysOf(startingAt(report, 'Waiver_Has_Arrived'))).toEqual([
       [{ Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']],
       [{ Waiver_Kind__c: 'Hardship' }, ['Billing_Controller']],
+    ]);
+  });
+
+  it('have an empty value where the file of a record leaves the field out', async () => {
+    const files = { ...RULES, ...metadata('Waiver_Rule', 'For_Hardship', { Approver_Role__c: 'Billing_Controller' }) };
+    const report = await madeReport({ ...WAIVER, ...PATH, ...files, [flow('Waiver_Has_Arrived')]: onTheRule });
+    expect(waysOf(startingAt(report, 'Waiver_Has_Arrived'))).toEqual([
+      [{ Waiver_Kind__c: 'Goodwill' }, ['Billing_Lead']],
+      [{ Waiver_Kind__c: '' }, ['Billing_Controller']],
     ]);
   });
 

@@ -870,7 +870,7 @@ describe('a chain that is too long to be read', () => {
 });
 
 describe('a text of white space alone', () => {
-  it('empties the field it is written to, as Salesforce does when it saves the record', async () => {
+  it('empties the field it is written to', async () => {
     const report = await madeReport({
       ...WAIVER,
       ...PATH,
@@ -892,5 +892,21 @@ describe('a text of white space alone', () => {
         { field: 'Waiver__c.Step_Answer__c', value: '' },
       ],
     ]);
+  });
+
+  it('is no label of a flow, also where the space is one that XML does not take for white space', async () => {
+    const parts = {
+      recordCreates: step('Lodge_It', null, {
+        object: 'Waiver__c',
+        inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+      }),
+      screens: step('Say_More', 'Lodge_It'),
+    };
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Ask_For_A_Waiver')]: screenFlow('\u00a0', 'Say_More', parts),
+    });
+    expect(startingAt(report, 'Ask_For_A_Waiver').name).toBe('ask_for_a_waiver');
   });
 });

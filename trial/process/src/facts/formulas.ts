@@ -5,7 +5,7 @@
  */
 import { parseFormula, type FormulaNode } from '../../../../packages/engine/src/extraction/formula.ts';
 import { all, ALWAYS, any, NEVER, not, open, test, type Condition, type Operator } from './conditions.ts';
-import { distinct, EMPTY, literal, notKnown, wordsOf, type Value } from './values.ts';
+import { distinct, EMPTY, literal, notKnown, textAsWritten, wordsOf, type Value } from './values.ts';
 
 /** What the names of a formula stand for, which depends on where the formula stands. */
 export interface FormulaNames {
@@ -38,6 +38,8 @@ const COMPARES = {
   '>=': 'greater-or-equal',
   '<=': 'less-or-equal',
 } as const;
+/** The tests that look for a part of a text. */
+const ASKS_FOR_A_PART: ReadonlySet<Operator> = new Set(['starts', 'ends', 'contains']);
 const TRUE: Value = { is: 'literal', text: 'true' };
 
 /** Reads the parts of one formula. */
@@ -179,10 +181,16 @@ class Reader {
   }
 
   #test(first: FormulaNode, operator: Operator, second: FormulaNode, written: string): Condition {
-    const side = (value: Value): Value =>
-      value.is === 'field' && value.of !== 'row' ? { ...value, inFormula: true } : value;
+    const isPadded = [first, second].some((one) => one.kind === 'text' && one.value !== one.value.trim());
+    // `CONTAINS(Name, " or ")` asks for the spaces as well. No field holds a text with white space around it, so that a
+    // comparison with one as a whole is left open.
+    if (isPadded && !ASKS_FOR_A_PART.has(operator)) return open(written);
+    const side = (node: FormulaNode, value: Value): Value => {
+      if (node.kind === 'text') return textAsWritten(node.value);
+      return value.is === 'field' && value.of !== 'row' ? { ...value, inFormula: true } : value;
+    };
     return this.#single(first, (left) =>
-      this.#single(second, (right) => test(side(left), operator, side(right), written)),
+      this.#single(second, (right) => test(side(first, left), operator, side(second, right), written)),
     );
   }
 }

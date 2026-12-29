@@ -450,6 +450,25 @@ describe('variants from the rows of configuration objects', () => {
     expect(await pathsOf(PLAIN.map(long), other)).not.toEqual(whole);
   });
 
+  it('leave out a row of which no file says what selects it', async () => {
+    const above = { Waiver_Kind__c: text, Waiver_Rule__c: { type: 'Lookup', referenceTo: 'Waiver_Rule__c' } };
+    const through = asks(
+      'Say_More',
+      {
+        screens: step('Say_More', 'Find_The_Rule'),
+        recordLookups: looksUp('Find_The_Rule', 'Lodge_It', 'Waiver_Rule__c', {
+          filters: { field: 'Waiver_Rule__r.Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@kind') },
+        }),
+        variables: given('kind'),
+      },
+      '@kind',
+    );
+    const project = { ...files, ...objectFiles('Waiver_Rule__c', above), [flow('Ask_For_A_Waiver')]: through };
+    const rules = ['Id,Name,Waiver_Kind__c,Waiver_Rule__c', 'R1,First,Goodwill,', 'R2,Second,,R1', 'R3,Third,,R9'];
+    const { variants } = startingAt(await madeReport(project, [rowsOf('Waiver_Rule__c', rules)]), 'Ask_For_A_Waiver');
+    expect(variants.map(({ selects }) => selects)).toEqual([{ Waiver_Kind__c: 'Goodwill' }]);
+  });
+
   it('name no user, and are left out where no file has the rows', async () => {
     const users = STEPS.map((line) => line.replace(/(Waiver|Dispute)_Desk$/, 'someone@example.com'));
     const report = await madeReport(goesThrough, [rowsOf('Waiver_Rule__c', PLAIN), rowsOf('Waiver_Step__c', users)]);
