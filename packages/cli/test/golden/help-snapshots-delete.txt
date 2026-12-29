@@ -1,0 +1,29 @@
+Usage: orglens snapshots delete [options] [numbers...]
+
+Shows which snapshots would be deleted, and deletes them only with --yes: those
+with the given numbers, or with --keep all but the last ones of each source.
+What a deleted snapshot held and no other one uses goes with it, and then the
+file of the database is made smaller. That can take minutes for several
+gigabytes, and up to twice the size the file has afterwards as free space on the
+disk. A deleted snapshot cannot be brought back. No source is read or changed.
+--keep counts the snapshots that ended. It also deletes every snapshot that was
+given up, and never one that has not ended. Nothing is deleted while another
+command takes a snapshot of an org. The exit code is 5 if the snapshots were
+deleted and the file could not be made smaller.
+
+Arguments:
+  numbers               the numbers of the snapshots, as "orglens snapshots
+                        list" shows them
+
+Options:
+  --keep <number>       keep this many of the last snapshots of each source, and
+                        delete the others
+  --source <name>       with --keep: only the snapshots of this source
+  --yes                 delete them. Without it, nothing is deleted
+  -h, --help            show help and exit
+
+Global Options:
+  -V, --version         print the version and exit
+  --json                write the result as one line of JSON
+  --workspace <folder>  the workspace folder (default: found from the current
+                        folder upwards)

@@ -23,6 +23,7 @@ export const ERROR_CODES = {
   STORE_BUSY: 'Another process holds the write lock of the workspace database.',
   STORE_MIGRATION_FAILED: 'A migration of the workspace database failed and was rolled back.',
   STORE_FAILED: 'The workspace database could not be opened, read or written.',
+  STORE_NO_SPACE: 'The disk has too little free space to make the file of the workspace database smaller.',
   WORKSPACE_NOT_FOUND: 'No workspace was found: no orglens.toml in this folder or in a folder above it.',
   WORKSPACE_EXISTS: 'A workspace cannot be created here, because this folder already belongs to one.',
   WORKSPACE_IO: 'A file or folder of the workspace could not be read or written.',
@@ -36,7 +37,8 @@ export const ERROR_CODES = {
   SOURCE_READ_FAILED:
     'A source could not be read: its repository, its folders or the commit it names, or an org that stopped answering as expected while it was read.',
   SNAPSHOT_NOT_FOUND: 'The source has no snapshot yet, or none with the given number.',
-  SNAPSHOT_RUNNING: 'Another process is taking a snapshot of this source.',
+  SNAPSHOT_RUNNING: 'Another process is taking a snapshot of this source, or is deleting snapshots.',
+  SNAPSHOT_IN_USE: 'The snapshot cannot be deleted, because a snapshot that has not ended refreshes it.',
   SNAPSHOT_NOT_ANALYSED: 'The snapshot was not analysed, so nothing is known about its references.',
   COMPONENT_NOT_FOUND: 'The snapshot knows no component with this key or name.',
   COMPONENT_AMBIGUOUS: 'The name fits components of several types, and the engine does not choose between them.',

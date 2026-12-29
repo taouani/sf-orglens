@@ -21,12 +21,14 @@ May import from: `core`, `sources`, `extraction`.
 |                            | analysed, each component with its version, and the references of the versions        |
 |                            | it asks for, by their ends, kind and `op`                                            |
 | `resolution.ts`            | What an analysis resolved the files of a snapshot into, which a comparison reads     |
+| `removal.ts`               | Deletes snapshots and what no snapshot uses any more                                 |
 | `probe.ts`                 | What the SQLite build at hand can do                                                 |
 
 Decision records: [0025](../../../../docs/adr/0025-sqlite-driver.md) for the drivers,
 [0026](../../../../docs/adr/0026-workspace-database.md) for the database,
-[0032](../../../../docs/adr/0032-reading-an-org.md) for the journal and
-[0040](../../../../docs/adr/0040-components-and-references-in-the-database.md) for components and references.
+[0032](../../../../docs/adr/0032-reading-an-org.md) for the journal,
+[0040](../../../../docs/adr/0040-components-and-references-in-the-database.md) for components and references and
+[0250](../../../../docs/adr/0250-a-command-deletes-snapshots.md) for the delete.
 
 The order of the layers is `core`, `sources`, `extraction`, `store`, `engines`, `api`. A layer may import from
 layers earlier in that list and never from later ones, nor from the engine entry point `src/index.ts`. The rule is

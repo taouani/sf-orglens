@@ -28,7 +28,11 @@ import {
   type ImpactGaps,
   type ImpactReport,
   type ListedSnapshot,
+  type RemovalProgress,
   type SnapshotProgress,
+  type SnapshotRemoval,
+  type SnapshotRemovalQuery,
+  type SourceAfterRemoval,
   type SourceDeclaration,
   type SourceInput,
   type SourceStatus,
@@ -254,7 +258,8 @@ export async function sourceCheck(context: Context, name: string): Promise<Outco
 function size(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} bytes`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KiB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GiB`;
 }
 
 function latest(source: SourceStatus): string {
@@ -394,6 +399,169 @@ export async function snapshotsList(context: Context, source: string | undefined
 
 function count(number: number, one: string, many: string): string {
   return `${String(number)} ${number === 1 ? one : many}`;
+}
+
+export interface SnapshotsDeleteOptions {
+  readonly keep?: string | undefined;
+  readonly source?: string | undefined;
+  readonly yes?: boolean | undefined;
+}
+
+/**
+ * The numbers of the snapshots to delete. PowerShell hands `3,5,7` on as one text, so commas and spaces part numbers,
+ * and a number can be written as the list of the snapshots shows it, `#3`.
+ */
+function snapshotNumbers(values: readonly string[]): number[] {
+  const written = values.flatMap((value) => value.split(/[\s,]+/)).filter((value) => value !== '');
+  return written.map((value) => {
+    const [, digits] = /^#?([1-9][0-9]{0,14})$/.exec(value) ?? [];
+    if (digits === undefined) {
+      throw new UsageError(
+        `A snapshot is deleted by its number, and "${value}" is not one.`,
+        'Every snapshot is listed by: orglens snapshots list',
+      );
+    }
+    return Number(digits);
+  });
+}
+
+/** Which snapshots a delete is about, as the command line says it. */
+function removalQuery(values: readonly string[], options: SnapshotsDeleteOptions): SnapshotRemovalQuery {
+  const snapshots = snapshotNumbers(values);
+  const keep = wholeNumber('--keep', options.keep);
+  if (keep === undefined) {
+    if (snapshots.length === 0) {
+      throw new UsageError(
+        'Say which snapshots to delete: by their numbers, or with --keep <number> all but the last ones of each source.',
+        'Every snapshot is listed by: orglens snapshots list',
+      );
+    }
+    if (options.source !== undefined) {
+      throw new UsageError('--source goes with --keep. A number names one snapshot, whatever its source is.');
+    }
+    return { snapshots };
+  }
+  if (snapshots.length > 0) {
+    throw new UsageError('Give the numbers of snapshots or --keep, and not both.');
+  }
+  return { keep, source: options.source };
+}
+
+/** What a delete leaves of a source. `gone` holds the snapshots that go. */
+function leftLine({ source, left, latest }: SourceAfterRemoval, gone: readonly ListedSnapshot[]): string {
+  if (left === 0) return `No snapshot of "${source}" stays.`;
+  const stay = `${count(left, 'snapshot', 'snapshots')} of "${source}" ${left === 1 ? 'stays' : 'stay'}`;
+  if (latest === null) return `${stay}, and none that a command reads.`;
+  const before = gone.find((one) => one.source === source && one.latest);
+  return before === undefined
+    ? `${stay}. The latest is still #${String(latest)}.`
+    : `${stay}. The latest is #${String(latest)} in place of #${String(before.id)}.`;
+}
+
+/** Turns what the engine tells about a delete into lines. */
+const removalProgress =
+  (write: (line: string) => void) =>
+  (event: RemovalProgress): void => {
+    write(
+      event.step === 'deleting'
+        ? `Deleting ${count(event.snapshots, 'snapshot', 'snapshots')}.`
+        : `Making the database file smaller, which has ${size(event.sizeBytes)} now.${event.sizeBytes < 1024 ** 3 ? '' : ' This can take minutes.'}`,
+    );
+  };
+
+/** How the size of the database changed. */
+const sizeLine = ({ sizeBefore, sizeAfter }: { readonly sizeBefore: number; readonly sizeAfter: number }): string =>
+  sizeAfter < sizeBefore
+    ? `The database file has ${size(sizeAfter)} now. It had ${size(sizeBefore)}.`
+    : `The database file has ${size(sizeAfter)}, as before.`;
+
+/** What a delete would do, and the command that does it. */
+function plannedLines(removal: SnapshotRemoval, command: string): string[] {
+  const { snapshots, sources, database } = removal;
+  return [
+    `${count(snapshots.length, 'snapshot', 'snapshots')} would be deleted. Nothing is deleted yet.`,
+    '',
+    ...table(
+      ['SNAPSHOT', 'SOURCE', 'KIND', 'STATUS', 'ENDED', 'READ FROM'],
+      snapshots.map((snapshot) => [
+        `#${String(snapshot.id)}`,
+        snapshot.source,
+        snapshot.kind,
+        snapshot.latest ? `${snapshot.status}, latest` : snapshot.status,
+        snapshot.finishedAt ?? 'not yet',
+        readFrom(snapshot),
+      ]),
+    ),
+    '',
+    ...snapshots
+      .filter(({ status, declared }) => status === 'running' && declared)
+      .map(
+        ({ id, source }) =>
+          `Snapshot #${String(id)} has not ended, and "orglens snapshot ${source}" would still continue it.`,
+      ),
+    ...sources.map((source) => leftLine(source, snapshots)),
+    `The database file has ${size(database.sizeBefore)} now.`,
+    `A deleted snapshot cannot be brought back. To delete ${snapshots.length === 1 ? 'it' : 'them'}, run: ${command}`,
+  ];
+}
+
+export async function snapshotsDelete(
+  context: Context,
+  values: readonly string[],
+  options: SnapshotsDeleteOptions,
+): Promise<Outcome> {
+  const query = removalQuery(values, options);
+  const workspace = await openWorkspace(locator(context));
+  const removal = await workspace.snapshots.delete({
+    ...query,
+    dryRun: options.yes !== true,
+    onProgress: removalProgress(context.progress),
+  });
+  const { snapshots, sources, database } = removal;
+  if (snapshots.length === 0) {
+    const { keep = 0, source } = 'keep' in query ? query : {};
+    const ended = count(keep, 'snapshot', 'snapshots');
+    return {
+      data: removal,
+      lines: [
+        source === undefined
+          ? `There is nothing to delete: no source has more than ${ended} that ended, and none was given up.`
+          : `There is nothing to delete: "${source}" has no more than ${ended} that ended, and none was given up.`,
+      ],
+    };
+  }
+  if (!removal.deleted) {
+    const named =
+      'keep' in query
+        ? `--keep ${String(query.keep)}${query.source === undefined ? '' : ` --source ${query.source}`}`
+        : snapshots.map(({ id }) => String(id)).join(' ');
+    return { data: removal, lines: plannedLines(removal, `orglens snapshots delete ${named} --yes`) };
+  }
+  const { problem } = database;
+  return {
+    data: removal,
+    lines: [
+      `Deleted ${count(snapshots.length, 'snapshot', 'snapshots')}: ${snapshots.map(({ id }) => `#${String(id)}`).join(', ')}.`,
+      ...sources.map((source) => leftLine(source, snapshots)),
+      ...(problem === null
+        ? [sizeLine(database)]
+        : [
+            `The database file was not made smaller: ${problem.message}`,
+            ...(problem.hint === null ? [] : [problem.hint]),
+            'The next snapshot uses the space that is free in the file. "orglens snapshots compact" makes it smaller later.',
+          ]),
+    ],
+    exitCode: problem === null ? EXIT.ok : EXIT.partial,
+  };
+}
+
+export async function snapshotsCompact(context: Context): Promise<Outcome> {
+  const workspace = await openWorkspace(locator(context));
+  const database = await workspace.snapshots.compact({ onProgress: removalProgress(context.progress) });
+  return {
+    data: database,
+    lines: [database.sizeBefore === 0 ? 'The workspace has no database yet.' : sizeLine(database)],
+  };
 }
 
 /** At most this many characters of the first issue of a code are shown in the table of the analysis. */
@@ -1374,8 +1542,8 @@ function verdictsCell(answer: ImpactReport | null): string {
   return given.length === 0 ? 'none' : given.map((verdict) => `${String(verdicts[verdict])} ${verdict}`).join(', ');
 }
 
-/** The value of `--depth` or `--limit`: a whole number from 1. */
-function wholeNumber(option: '--depth' | '--limit', value: string | undefined): number | undefined {
+/** The value of `--depth`, `--limit` or `--keep`: a whole number from 1. */
+function wholeNumber(option: '--depth' | '--limit' | '--keep', value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!/^[1-9][0-9]{0,8}$/.test(value)) {
     throw new UsageError(`${option} takes a whole number from 1, and "${value}" is not one.`);

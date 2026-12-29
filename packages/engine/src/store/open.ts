@@ -81,6 +81,13 @@ export interface Store {
    * connection kept a part of the log in use, or if the store is read-only.
    */
   checkpoint(): boolean;
+  /**
+   * Builds the database anew without its free pages, and makes its file smaller by them. Until it is done it takes
+   * disk space twice: for a copy of what the database holds in the temporary folder of SQLite, and for another in the
+   * write-ahead log beside the file. It fails with `STORE_BUSY` where another connection writes, and also where one
+   * reads: the database is built anew then, and the file gets smaller when that connection has closed.
+   */
+  compact(): void;
   close(): void;
 }
 
@@ -316,6 +323,17 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
           }
         })?.['busy'] === 0
       );
+    },
+    compact: () => {
+      if (readOnly) throw new EngineError('INTERNAL', 'A read-only workspace database was to be made smaller.');
+      if (writing) throw new EngineError('INTERNAL', 'The database was to be made smaller inside a write transaction.');
+      guarded(() => {
+        database.exec('VACUUM');
+        // The new content stands in the log. The file is written, and cut, when the log is moved into it. Unlike
+        // `checkpoint`, this waits for a connection that reads.
+        const moved = prepared('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] === 0;
+        if (!moved) throw busy(path, undefined);
+      });
     },
     close: () => {
       statements.clear();

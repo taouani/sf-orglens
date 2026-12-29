@@ -585,6 +585,48 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
       store.close();
     });
 
+    it('gives back the free space of the file, keeps every row, and refuses to inside a write or read-only', () => {
+      const path = newFile();
+      const store = openStore({ path, driver });
+      const names = Array.from({ length: 2000 }, (_, at) => `source-${String(at)}-${'x'.repeat(200)}`);
+      store.write(() => {
+        for (const name of names) {
+          store.run("INSERT INTO source (name, kind, created_at) VALUES (?, 'org', '2026-01-01T00:00:00.000Z')", name);
+        }
+      });
+      store.write(() => store.run('DELETE FROM source WHERE id > 3'));
+      expect(store.checkpoint()).toBe(true);
+      const before = statSync(path).size;
+      const free = (): unknown => store.get('PRAGMA freelist_count')?.['freelist_count'];
+      expect(free()).toBeGreaterThan(50);
+
+      expect(
+        codeOf(() => {
+          store.write(() => {
+            store.compact();
+          });
+        }),
+      ).toBe('INTERNAL');
+      store.compact();
+      expect(free()).toBe(0);
+      expect(statSync(path).size).toBeLessThan(before / 2);
+      expect(statSync(`${path}-wal`).size).toBe(0);
+      expect(store.all('SELECT name FROM source ORDER BY id').map((row) => row['name'])).toEqual(names.slice(0, 3));
+      expect(store.get('PRAGMA integrity_check')).toEqual({ integrity_check: 'ok' });
+      // What marks the file as a workspace stays, and so does the way it is written.
+      expect(store.get('PRAGMA journal_mode')).toEqual({ journal_mode: 'wal' });
+      store.close();
+
+      const reader = openStore({ path, driver, readOnly: true });
+      expect(
+        codeOf(() => {
+          reader.compact();
+        }),
+      ).toBe('INTERNAL');
+      expect(reader.schemaVersion).toBeGreaterThan(0);
+      reader.close();
+    });
+
     it('refuses an asynchronous function, and keeps nothing it wrote', () => {
       const store = openStore({ path: newFile(), driver });
       const error = thrownBy(() =>
@@ -672,7 +714,7 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
         thrown = error;
       }
       expect((thrown as EngineError).code).toBe('STORE_BUSY');
-      expect((thrown as EngineError).message).toBe('Another snapshot is running in this workspace.');
+      expect((thrown as EngineError).message).toBe('Another command is using the database of this workspace.');
       holder.exec('COMMIT');
       expect(store.write(() => 1)).toBe(1);
       holder.close();

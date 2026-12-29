@@ -110,8 +110,10 @@ hand. The gate adds what those proofs lack. At its end:
   beyond the warning of record 0112 for an object, unless your org shows such a helper
   ([describe-helpers.md](../research/phase-4/describe-helpers.md)). The search of work package 4 counts them, and the
   key gets no entry for them.
-- The retention of snapshots and the sharing of a workspace between colleagues, which the overall plan holds open.
-  They change no answer.
+- The sharing of a workspace between colleagues, which the overall plan holds open. It changes no answer. The retention
+  of snapshots stood here too, until you asked on 29 December 2026 for a command that deletes snapshots, because a
+  database had grown to several gigabytes. It is built beside the gate and changes no answer about a snapshot that
+  stays (decision record 0250).
 - Any faster refresh beyond the four steps of (b) of Q6, such as taking over objects, whose date does not follow
   their parts (run 39).
 
