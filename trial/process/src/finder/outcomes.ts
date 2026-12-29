@@ -32,6 +32,21 @@ interface Setting {
 
 export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, walker: Walker): FoundOutcome[] {
   const { objects, stateFields } = facts;
+  const lookupOf = (value: Extract<Value, { is: 'field' }>, piece: Piece): Act | null => {
+    const rows = value.of === 'row' ? (value.rows ?? '') : '';
+    return piece.acts.find((one) => one.rows !== null && one.rows === (piece.lookups.get(rows) ?? rows)) ?? null;
+  };
+  /** What the exported rows of a configuration object hold in the field a value comes from. */
+  const cellsOf = (value: Value, act: Act, piece: Piece): Value[] | null => {
+    const lookup = value.is === 'field' && value.of === 'row' ? lookupOf(value, piece) : null;
+    if (lookup === null || value.is !== 'field') return null;
+    const rows = rowsOfLookup(lookup, facts);
+    if (rows === null) return null;
+    const cells = rows.map((row) => facts.exports.value(row, value.path));
+    return cells.includes(undefined) || act.effect === null
+      ? null
+      : [...new Set(cells)].map((cell) => literal(cell ?? ''));
+  };
   const taken = chain.visits.flatMap(({ acts }) => [...acts.values()].filter(({ aside }) => !aside));
   const sets = taken.flatMap((one): Setting[] => {
     const { act, piece } = one;
@@ -47,21 +62,6 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
       }));
     });
   });
-
-  function cellsOf(value: Value, act: Act, piece: Piece): Value[] | null {
-    const lookup = value.is === 'field' && value.of === 'row' ? lookupOf(value, piece) : null;
-    if (lookup === null || value.is !== 'field') return null;
-    const rows = rowsOfLookup(lookup, facts);
-    if (rows === null) return null;
-    const cells = rows.map((row) => facts.exports.value(row, value.path));
-    return cells.includes(undefined) || act.effect === null
-      ? null
-      : [...new Set(cells)].map((cell) => literal(cell ?? ''));
-  }
-  const lookupOf = (value: Extract<Value, { is: 'field' }>, piece: Piece): Act | null => {
-    const rows = value.of === 'row' ? (value.rows ?? '') : '';
-    return piece.acts.find((one) => one.rows !== null && one.rows === (piece.lookups.get(rows) ?? rows)) ?? null;
-  };
 
   const isSame = (path: string, one: string, other: string): boolean =>
     objects.same(mainRecord, path, one, other) !== false;

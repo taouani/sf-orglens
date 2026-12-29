@@ -22,6 +22,7 @@ import {
   step,
   to,
   valueOf,
+  valuesOf,
   xml,
   type Made,
 } from './made.ts';
@@ -444,5 +445,42 @@ describe('variants from the rows of configuration objects', () => {
     ]);
     expect(JSON.stringify(report)).not.toContain('example.com');
     expect(startingAt(await madeReport(goesThrough), 'Ask_For_A_Waiver').variants).toEqual([]);
+  });
+});
+
+describe('outcomes from the row of a configuration object', () => {
+  const text = { type: 'Text', length: 80 };
+  const files = {
+    ...PATH,
+    ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']), Waiver_Kind__c: text }),
+    ...objectFiles('Waiver_Rule__c', { Waiver_Kind__c: text, Opening_Stage__c: text }),
+    [flow('Waiver_Is_Opened')]: flowOn(
+      'Waiver__c',
+      { recordTriggerType: 'Create', connector: to('Look_The_Rule_Up') },
+      {
+        recordLookups: step('Look_The_Rule_Up', 'Set_The_Stage', {
+          object: 'Waiver_Rule__c',
+          getFirstRecordOnly: true,
+          storeOutputAutomatically: true,
+          filterLogic: 'and',
+          filters: { field: 'Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@$Record.Waiver_Kind__c') },
+        }),
+        recordUpdates: step('Set_The_Stage', null, {
+          inputReference: '$Record',
+          inputAssignments: { field: 'Waiver_Stage__c', value: valueOf('@Look_The_Rule_Up.Opening_Stage__c') },
+        }),
+      },
+    ),
+  };
+  const outcomesWith = async (configuration: Manifest['configuration']): Promise<(string | null)[]> =>
+    valuesOf(startingAt(await madeReport(files, configuration), 'Waiver_Is_Opened'));
+
+  it('are the values the exported rows hold', async () => {
+    const rows = ['Id,Name,Waiver_Kind__c,Opening_Stage__c', 'R1,First,Goodwill,Upheld', 'R2,Second,Hardship,Lodged'];
+    expect(await outcomesWith([rowsOf('Waiver_Rule__c', rows)])).toEqual(['Lodged', 'Upheld']);
+  });
+
+  it('have no known value where no file has the rows', async () => {
+    expect(await outcomesWith([])).toEqual([null]);
   });
 });
