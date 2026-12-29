@@ -58,15 +58,17 @@ export interface StoredSnapshot {
 /** Every component the snapshot holds. The graph gives those of a type, and then the parts of the ones it gave. */
 function componentsOf(store: Store, snapshotId: number): GraphComponent[] {
   const graph = sqlGraph(store, snapshotId);
-  const found: GraphComponent[] = [];
+  // Joined at the end and not given to one `push`: the arguments of a call stand on the stack, and the first level of a
+  // large org has more components than fit there.
+  const levels: GraphComponent[][] = [];
   // The coverage lists the types of what the source defines. An object that has fields and no file is not among them.
   const types = new Set([...readCoverage(store, snapshotId).map(({ type }) => type), ...typesOfKeys(store)]);
   let level = [...types].sort().flatMap((type) => graph.ofType(type));
   while (level.length > 0) {
-    found.push(...level);
+    levels.push(level);
     level = graph.partsOf(level.map(({ id }) => id));
   }
-  return found;
+  return levels.flat();
 }
 
 /**

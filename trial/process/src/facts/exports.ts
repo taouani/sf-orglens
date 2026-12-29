@@ -16,7 +16,7 @@ import { withoutAddresses } from './values.ts';
 
 export interface ExportRow {
   readonly place: Place;
-  /** The cells by the folded names of their columns. An empty cell is `null`, as an empty field is. */
+  /** The cells by the folded names of their columns, without the white space around them. An empty one is `null`. */
   readonly values: ReadonlyMap<string, string | null>;
 }
 
@@ -57,7 +57,7 @@ export class Exports {
           values: new Map(
             Object.entries(values).map(([column, cell]) => [
               foldName(column),
-              cell === '' ? null : withoutAddresses(cell),
+              cell.trim() === '' ? null : withoutAddresses(cell.trim()),
             ]),
           ),
         }));
@@ -80,6 +80,12 @@ export class Exports {
   /** Reads the records of custom metadata types. The export of a type that a manifest names goes before them. */
   #readMetadata(components: ReadonlyMap<ComponentKey, StoredComponent>, files: Files, objects: Objects): void {
     const rows = new Map<ComponentKey, ExportRow[]>();
+    // The file of a record can leave out a field, such as one that was added to the type after it. The record has no value
+    // there. Of a checkbox, which always holds an answer, the file does not say which.
+    const canBeEmpty = new Map<ComponentKey, string[]>();
+    for (const { object, name, kind } of objects.fieldsWithFiles())
+      if (object.endsWith('__mdt') && kind !== 'checkbox')
+        canBeEmpty.set(object, [...(canBeEmpty.get(object) ?? []), foldName(name)]);
     for (const component of components.values()) {
       const { key, name } = component;
       if (!key.startsWith('CustomMetadata:')) continue;
@@ -105,6 +111,7 @@ export class Exports {
           const [to] = objects.field(key).leadsTo.filter((lead) => lead.endsWith('__mdt'));
           values.set(foldName(field), value === null || to === undefined ? value : idOf(to, value));
         }
+        for (const field of canBeEmpty.get(object) ?? []) if (!values.has(field)) values.set(field, null);
         return { place: { component: key, path, line: part.line }, values };
       });
       if (row !== null) rows.set(object, [...(rows.get(object) ?? []), row]);
@@ -136,7 +143,9 @@ export class Exports {
     if (own !== undefined || !folded.includes('.')) return own;
     const [relation = '', ...rest] = folded.split('.');
     const id = row.values.get(relation.endsWith('__r') ? relation.replace(/__r$/, '__c') : `${relation}id`);
-    const other = id == null ? null : this.row(id);
+    // A lookup that is empty leads to no row, and nothing stands behind it.
+    if (id == null) return id;
+    const other = this.row(id);
     return other === null ? undefined : this.value(other, rest.join('.'));
   }
 }

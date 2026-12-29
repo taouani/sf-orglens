@@ -1022,22 +1022,33 @@ function handedOn(
   };
 }
 
+const WAYS_ON = new WeakMap<FlowFacts, Map<string, ReadonlySet<string>>>();
+
+/** The steps a flow can come to after one of its steps. They are worked out once: every pair of writes asks for them. */
+function stepsAfter(flow: FlowFacts, from: string): ReadonlySet<string> {
+  const known = WAYS_ON.get(flow) ?? new Map<string, ReadonlySet<string>>();
+  WAYS_ON.set(flow, known);
+  const before = known.get(from);
+  if (before !== undefined) return before;
+  const ways = new Map(flow.steps.map(({ name, ways: out }) => [foldName(name), out]));
+  const seen = new Set<string>();
+  const waiting = [from];
+  for (let name = waiting.pop(); name !== undefined; name = waiting.pop()) {
+    for (const { to: next } of ways.get(name) ?? []) {
+      if (next === null || seen.has(next)) continue;
+      seen.add(next);
+      waiting.push(next);
+    }
+  }
+  known.set(from, seen);
+  return seen;
+}
+
 /** Whether a flow can come to an act after another one of the same run. */
 export function comesAfter({ flows }: Piece, first: Act, second: Act): boolean {
   const same = first.position.findIndex((name, index) => name !== second.position[index]);
   const [from, to] = [first.position[same], second.position[same]];
   const flow = flows.get(first.position.slice(0, Math.max(0, same)).join('>'));
   if (from === undefined || to === undefined || flow === undefined) return false;
-  const ways = new Map(flow.steps.map(({ name, ways: out }) => [foldName(name), out]));
-  const seen = new Set<string>();
-  const waiting = [from];
-  for (let name = waiting.pop(); name !== undefined; name = waiting.pop()) {
-    for (const { to: next } of ways.get(name) ?? []) {
-      if (next === to) return true;
-      if (next === null || seen.has(next)) continue;
-      seen.add(next);
-      waiting.push(next);
-    }
-  }
-  return false;
+  return stepsAfter(flow, from).has(to);
 }
