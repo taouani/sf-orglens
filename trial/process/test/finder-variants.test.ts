@@ -284,6 +284,20 @@ describe('variants from the rows of configuration objects', () => {
     '@kind',
   );
 
+  it('are one where the cells of two rows differ in white space alone', async () => {
+    const rules = [...RULES, 'R4,Fourth,Goodwill, ', 'R5,Fifth,Hardship,Under_100 '];
+    const steps = [...STEPS, 'S5,Only,R4,1,Waiver_Desk', 'S6,Only,R5,1,Dispute_Desk'];
+    const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: finds }, [
+      rowsOf('Waiver_Rule__c', rules),
+      rowsOf('Waiver_Step__c', steps),
+    ]);
+    expect(startingAt(report, 'Ask_For_A_Waiver').variants.map(({ key }) => key)).toEqual([
+      'waiver_kind__c=goodwill;waiver_rule__c.amount_band__c=',
+      'waiver_kind__c=hardship;waiver_rule__c.amount_band__c=under_100',
+      'waiver_kind__c=goodwill;waiver_rule__c.amount_band__c=under_100',
+    ]);
+  });
+
   it('are the rows behind two lookups, with an empty text where a row leaves a filter open', async () => {
     const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: finds }, [
       rowsOf('Waiver_Rule__c', RULES),
@@ -482,5 +496,10 @@ describe('outcomes from the row of a configuration object', () => {
 
   it('have no known value where no file has the rows', async () => {
     expect(await outcomesWith([])).toEqual([null]);
+  });
+
+  it('are named without the white space around them, and white space alone is none', async () => {
+    const rows = ['Id,Name,Waiver_Kind__c,Opening_Stage__c', 'R1,First,Goodwill,  ', 'R2,Second,Hardship, Lodged '];
+    expect(await outcomesWith([rowsOf('Waiver_Rule__c', rows)])).toEqual(['Lodged']);
   });
 });

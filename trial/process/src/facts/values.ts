@@ -53,10 +53,12 @@ export function withoutAddresses(text: string | null): string | null {
 
 export const notKnown = (text: string): Value => ({ is: 'not-known', text: withoutAddresses(text) });
 /**
- * A value that is written out. One with an address in it is not known, since the facts do not keep it: two of them are
+ * A value that is written out, without the white space around it, which Salesforce does not store in a field: a text of
+ * white space alone empties it. One with an address in it is not known, since the facts do not keep it: two of them are
  * not taken for the same value, nor for two.
  */
-export const literal = (text: string): Value => {
+export const literal = (written: string): Value => {
+  const text = written.trim();
   const kept = withoutAddresses(text);
   if (kept === '') return EMPTY;
   return kept.includes(ADDRESS) ? notKnown(kept) : { is: 'literal', text };

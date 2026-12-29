@@ -868,3 +868,29 @@ describe('a chain that is too long to be read', () => {
     expect(report.coverage?.activeFlows).toEqual({ listed: 4, of: 4 });
   }, 120_000);
 });
+
+describe('a text of white space alone', () => {
+  it('empties the field it is written to, as Salesforce does when it saves the record', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Waiver_Opens')]: flowOn(
+        'Waiver__c',
+        { recordTriggerType: 'Create', connector: to('Go_On') },
+        {
+          formulas: { name: 'Nothing_Yet', dataType: 'String', expression: '" "' },
+          recordUpdates: step('Go_On', null, {
+            inputReference: '$Record',
+            inputAssignments: [setTo('Waiver_Stage__c', 'Upheld'), setTo('Step_Answer__c', '@Nothing_Yet')],
+          }),
+        },
+      ),
+    });
+    expect(startingAt(report, 'Waiver_Opens').steps.map(({ writes }) => writes)).toEqual([
+      [
+        { field: 'Waiver__c.Waiver_Stage__c', value: 'Upheld' },
+        { field: 'Waiver__c.Step_Answer__c', value: '' },
+      ],
+    ]);
+  });
+});

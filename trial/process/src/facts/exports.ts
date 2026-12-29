@@ -16,7 +16,7 @@ import { withoutAddresses } from './values.ts';
 
 export interface ExportRow {
   readonly place: Place;
-  /** The cells by the folded names of their columns. An empty cell is `null`, as an empty field is. */
+  /** The cells by the folded names of their columns, without the white space around them. An empty one is `null`. */
   readonly values: ReadonlyMap<string, string | null>;
 }
 
@@ -57,7 +57,7 @@ export class Exports {
           values: new Map(
             Object.entries(values).map(([column, cell]) => [
               foldName(column),
-              cell === '' ? null : withoutAddresses(cell),
+              cell.trim() === '' ? null : withoutAddresses(cell.trim()),
             ]),
           ),
         }));

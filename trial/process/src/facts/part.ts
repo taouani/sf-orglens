@@ -25,8 +25,11 @@ export interface NotRead {
   readonly line: number;
 }
 
-/** The text of an element as the facts keep it. */
-const kept = (element: XmlElement): string | null => withoutAddresses(textOf(element));
+/** The text of an element as the facts keep it. One of spaces that XML does not take for white space is none either. */
+const kept = (element: XmlElement): string | null => {
+  const text = withoutAddresses(textOf(element))?.trim() ?? '';
+  return text === '' ? null : text;
+};
 
 const saysNothing = (element: XmlElement): boolean => element.children.length === 0 && textOf(element) === null;
 
