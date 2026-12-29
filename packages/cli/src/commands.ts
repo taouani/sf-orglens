@@ -41,7 +41,7 @@ import {
 } from '@sf-orglens/engine';
 import { EXIT, printable, table, UsageError, type Io, type Outcome } from './output.ts';
 import { listLines } from './list-lines.ts';
-import { showLines } from './show-lines.ts';
+import { argument, showLines } from './show-lines.ts';
 import { cliVersion } from './version.ts';
 
 export interface Context {
@@ -473,7 +473,9 @@ const removalProgress =
 const sizeLine = ({ sizeBefore, sizeAfter }: { readonly sizeBefore: number; readonly sizeAfter: number }): string =>
   sizeAfter < sizeBefore
     ? `The database file has ${size(sizeAfter)} now. It had ${size(sizeBefore)}.`
-    : `The database file has ${size(sizeAfter)}, as before.`;
+    : sizeAfter === sizeBefore
+      ? `The database file has ${size(sizeAfter)}, as before.`
+      : `The database takes ${size(sizeAfter)} now, with the log beside its file. It took ${size(sizeBefore)}.`;
 
 /** What a delete would do, and the command that does it. */
 function plannedLines(removal: SnapshotRemoval, command: string): string[] {
@@ -535,7 +537,10 @@ export async function snapshotsDelete(
       'keep' in query
         ? `--keep ${String(query.keep)}${query.source === undefined ? '' : ` --source ${query.source}`}`
         : snapshots.map(({ id }) => String(id)).join(' ');
-    return { data: removal, lines: plannedLines(removal, `orglens snapshots delete ${named} --yes`) };
+    // The line is run as it is printed, perhaps in another folder, and deletes at once: so it names the workspace too.
+    const where =
+      context.workspace === undefined ? '' : ` --workspace ${argument(resolve(context.io.cwd, context.workspace))}`;
+    return { data: removal, lines: plannedLines(removal, `orglens snapshots delete ${named}${where} --yes`) };
   }
   const { problem } = database;
   return {
@@ -547,8 +552,8 @@ export async function snapshotsDelete(
         ? [sizeLine(database)]
         : [
             `The database file was not made smaller: ${problem.message}`,
-            ...(problem.hint === null ? [] : [problem.hint]),
-            'The next snapshot uses the space that is free in the file. "orglens snapshots compact" makes it smaller later.',
+            sizeLine(database),
+            problem.hint ?? 'To make it smaller later, run: orglens snapshots compact',
           ]),
     ],
     exitCode: problem === null ? EXIT.ok : EXIT.partial,

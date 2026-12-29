@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
-- Changed by: [0250](0250-a-command-deletes-snapshots.md), in two points: deleting snapshots removes the contents that no snapshot uses any more, and the text of `STORE_BUSY` is another
+- Changed by: [0250](0250-a-command-deletes-snapshots.md), in three points: deleting snapshots removes the contents that no snapshot uses any more, a store that only reads sees the state of its opening until it is closed, and the text of `STORE_BUSY` is another
 
 ## Context
 

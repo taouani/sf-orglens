@@ -2,9 +2,9 @@
  * Deleting snapshots, and making the file of the database smaller (decision record 0250).
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISK, removeOf, sizeOnDisk, type DiskSystem, type RemovalProgress } from '../src/api/removal.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { putBlob } from '../src/store/blobs.ts';
@@ -83,10 +83,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       source: string,
       status: SnapshotStatus,
       refreshedFrom: number | null = null,
+      kind: 'org' | 'sandbox' = 'org',
     ): number =>
       store.write(() => {
         const id = insertSnapshot(store, {
-          sourceId: ensureSource(store, { name: source, kind: 'org', orgId: '00D000000000001AAA', createdAt: T0 }),
+          sourceId: ensureSource(store, { name: source, kind, orgId: '00D000000000001AAA', createdAt: T0 }),
           status,
           startedAt: T0,
           finishedAt: status === 'running' ? null : T1,
@@ -385,6 +386,85 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await ids(workspace)).toEqual([1, 2]);
     });
 
+    it('holds the lock of every org and sandbox, declared or not, until the file is smaller', async () => {
+      const { repo, database } = await setUp();
+      repo.write(
+        'orglens.toml',
+        'schema_version = 1\n[sources.work]\nkind = "git"\n[sources.prod]\nkind = "org"\n[sources.uat]\nkind = "sandbox"\nsandbox_of = "prod"\n',
+      );
+      const workspace = await openWorkspace({ root: repo.dir, env });
+      await workspace.snapshot('work');
+      using(database, (store) => {
+        ofAnOrg(store, 'gone', 'complete');
+        ofAnOrg(store, 'old', 'complete', null, 'sandbox');
+      });
+      const folder = join(workspace.root, '.orglens');
+      const held = (): string[] =>
+        readdirSync(folder)
+          .filter((file) => file.endsWith('.lock'))
+          .filter((file) => readFileSync(join(folder, file), 'utf8') === `${String(process.pid)}\n`)
+          .sort();
+      const seen: [string, string[]][] = [];
+      const onProgress = ({ step }: RemovalProgress): void => {
+        seen.push([step, held()]);
+      };
+      const all = ['gone', 'old', 'prod', 'uat'].map((source) => `snapshot-${source}.lock`);
+      await workspace.snapshots.compact({ onProgress });
+      await workspace.snapshots.delete({ snapshots: [1], onProgress });
+      expect(seen).toEqual([
+        ['compacting', all],
+        ['deleting', all],
+        ['compacting', all],
+      ]);
+      expect(held()).toEqual([]);
+    });
+
+    it('deletes everything it was asked to or nothing, and says that it was nothing', async () => {
+      const { repo, workspace, database } = await setUp();
+      await take(repo, workspace, 'work', 'first');
+      await take(repo, workspace, 'work', 'second');
+      // The contents are the last that goes.
+      const connection = driver.open(database, { readOnly: false, busyTimeoutMs: 1000 });
+      connection.exec("CREATE TRIGGER no_delete BEFORE DELETE ON blob BEGIN SELECT RAISE(ABORT, 'not now'); END");
+      connection.close();
+      const answered = await answers(workspace, 'work', 1);
+      expect(await failure(() => workspace.snapshots.delete({ snapshots: [1] }))).toMatchObject({
+        code: 'STORE_FAILED',
+        message: 'A statement on the workspace database failed. SQLite says: not now Nothing was deleted.',
+      });
+      expect(await ids(workspace)).toEqual([1, 2]);
+      expect(await answers(workspace, 'work', 1)).toEqual(answered);
+    });
+
+    it('says what it would delete without changing a database of an older version', async () => {
+      const { workspace, database } = await setUp();
+      await workspace.snapshot('work');
+      const version = using(database, (store) => {
+        store.run(`PRAGMA user_version = ${String(store.schemaVersion - 1)}`);
+        return store.schemaVersion - 1;
+      });
+      expect(await failure(() => workspace.snapshots.delete({ snapshots: [1], dryRun: true }))).toMatchObject({
+        code: 'STORE_OUTDATED',
+        details: { found: version },
+      });
+    });
+
+    it('removes the files an interrupted snapshot of an org left beside the database', async () => {
+      const { workspace, database } = await setUp();
+      await workspace.snapshot('work');
+      using(database, (store) => {
+        ofAnOrg(store, 'prod', 'complete');
+        ofAnOrg(store, 'prod', 'running');
+      });
+      const left = join(workspace.root, '.orglens', 'tmp', 'snapshot-prod');
+      mkdirSync(left, { recursive: true });
+      writeFileSync(join(left, 'half.zip'), 'half');
+      await workspace.snapshots.delete({ snapshots: [2] });
+      expect(existsSync(left)).toBe(true);
+      await workspace.snapshots.delete({ snapshots: [3] });
+      expect(existsSync(left)).toBe(false);
+    });
+
     it('makes the file smaller, and says how much', async () => {
       const { repo, workspace, database } = await setUp();
       // Half a megabyte, in one snapshot only.
@@ -448,6 +528,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               declared: new Set(['work']),
               declaredOrgs: [],
               hold: () => () => undefined,
+              clean: () => undefined,
               system: system(join(workspace.root, '.orglens')),
             },
           );
@@ -482,6 +563,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           free({ [folder]: Math.floor(needed * 1.5), '/elsewhere': Math.floor(needed * 1.5) }, '/elsewhere'),
         );
         expect(two.removal.database.problem).toBeNull();
+        // What is needed is what is left, without what the delete made free.
+        const { sizeBefore, sizeAfter } = two.removal.database;
+        expect(needed).toBeGreaterThan(sizeAfter);
+        expect(needed).toBeLessThan((sizeAfter + sizeBefore) / 2);
       });
 
       it('makes the file smaller where a disk does not say what is free', async () => {
@@ -501,6 +586,26 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(DISK.disk(folder)).toBe(DISK.disk(folder));
         expect(statSync(DISK.temporary()).isDirectory()).toBe(true);
       });
+
+      it.skipIf(process.platform === 'win32')('looks at the folder SQLite writes its temporary files into', () => {
+        const [first, second] = [temp.next(), temp.next()];
+        vi.stubEnv('SQLITE_TMPDIR', first);
+        vi.stubEnv('TMPDIR', second);
+        expect(DISK.temporary()).toBe(first);
+        vi.stubEnv('SQLITE_TMPDIR', join(first, 'missing'));
+        expect(DISK.temporary()).toBe(second);
+        vi.stubEnv('TMPDIR', '');
+        expect(['/var/tmp', '/usr/tmp', '/tmp']).toContain(DISK.temporary());
+        vi.unstubAllEnvs();
+      });
+
+      it('counts the log beside the file', () => {
+        const file = join(temp.next(), 'some.db');
+        writeFileSync(file, 'x'.repeat(100));
+        expect(sizeOnDisk(file)).toBe(100);
+        writeFileSync(`${file}-wal`, 'x'.repeat(20));
+        expect(sizeOnDisk(file)).toBe(120);
+      });
     });
 
     it('says that another command reads the database where that keeps the file from getting smaller', async () => {
@@ -511,9 +616,26 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       reader.exec('BEGIN');
       reader.prepare('SELECT COUNT(*) AS n FROM snapshot').get();
       const store = openStore({ path: database, driver, busyTimeoutMs: 50 });
-      const options = { declared: new Set(['work']), declaredOrgs: [], hold: () => () => undefined };
+      const options = {
+        declared: new Set(['work']),
+        declaredOrgs: [],
+        hold: () => () => undefined,
+        clean: () => undefined,
+      };
       const removal = removeOf(store, { snapshots: [1] }, options);
-      expect(removal).toMatchObject({ deleted: true, database: { problem: { code: 'STORE_BUSY' } } });
+      expect(removal).toMatchObject({
+        deleted: true,
+        database: {
+          problem: {
+            code: 'STORE_BUSY',
+            message: 'Another command is using the database of this workspace.',
+            hint: 'When no other command uses the workspace, run: orglens snapshots compact',
+          },
+        },
+      });
+      // Nothing was built anew: the log holds what the delete wrote, and no second copy of the database.
+      expect(removal.database.sizeAfter).toBe(sizeOnDisk(database));
+      expect(statSync(database).size).toBe(removal.database.sizeBefore);
       reader.exec('COMMIT');
       reader.close();
       store.close();

@@ -193,16 +193,22 @@ A deleted snapshot cannot be brought back. To delete them, run: orglens snapshot
 - **Making the file smaller needs free space and time.** SQLite builds the database anew: it writes what is left into a
   temporary file and into the log beside the database, and only then cuts the file. So it needs up to twice the size
   the file has afterwards, on one disk or on two, where the folder for temporary files is on another. The command checks
-  that first. On Linux, a made-up database of 2.8 GiB took 16 seconds in all to delete one of three snapshots.
-- Where the file cannot be made smaller, because a disk has too little space or another command reads the database, the
-  snapshots are deleted all the same. The command says why, and ends with `5`. The space is free inside the file, and the
-  next snapshot uses it. `orglens snapshots compact` makes the file smaller later. It also removes what no snapshot
-  uses, such as what an earlier analysis left, and deletes no snapshot. It ends with `STORE_NO_SPACE` or `STORE_BUSY`
-  where it cannot.
+  that first. The delete itself writes into the log before that, up to most of the size of the file where nearly everything
+  is deleted. Where the disk is full by then, nothing is deleted (`STORE_NO_SPACE`). On Linux, a made-up database
+  of 2.8 GiB took 16 seconds in all to delete one of three snapshots.
+- Where the file cannot be made smaller, because a disk has too little space or another command reads the database for
+  more than five seconds, the snapshots are deleted all the same. The command says why, and ends with `5`. The next
+  snapshot uses the space that is free inside the file, and `orglens snapshots compact` makes the file smaller later. It
+  also removes what no snapshot uses, such as what an earlier analysis left, and deletes no snapshot. It ends with
+  `STORE_NO_SPACE` or `STORE_BUSY` where it cannot. Where another command begins to read while the file is built anew, the
+  log beside it stays as large as a second copy, until `compact` or a command that writes moves it into the file. The
+  sizes the command prints count the log.
 - Neither command works while a snapshot of an org or a sandbox is taken in the workspace: it ends with
   `SNAPSHOT_RUNNING`, and so does a snapshot of an org that is begun while snapshots are deleted. A snapshot of a
-  repository and an `analyse` wait five seconds for a delete, and then end with `STORE_BUSY`. A command that reads a
-  snapshot at the moment another one deletes it can end with an error. Run it again.
+  repository and an `analyse` wait five seconds for a delete, and then end with `STORE_BUSY`. A command that only reads,
+  such as `impact` or `compare`, answers from the database as it was when the command opened it: its answer is right also
+  where the snapshot is deleted meanwhile.
+- Where `--workspace` was given, the command it prints names the workspace too, so that it deletes nothing elsewhere.
 
 The JSON of `snapshots delete` has `deleted` (`false` without `--yes`, and where there was nothing to delete),
 `snapshots` (the snapshots that go, each as in `snapshots list`), `sources` (each source they are of: `source`,
@@ -3849,7 +3855,7 @@ with `5` otherwise.
 | `STORE_OUTDATED`         | 1    | The database needs a migration, and the command only reads.                                                                                                                                                                                                                                                              |
 | `STORE_BUSY`             | 1    | Another process holds the write lock of the database.                                                                                                                                                                                                                                                                    |
 | `STORE_MIGRATION_FAILED` | 1    | A migration of the database failed and was rolled back.                                                                                                                                                                                                                                                                  |
-| `STORE_NO_SPACE`         | 1    | A disk has too little free space to make the database file smaller. `details` has `folder`, `needed` and `free`, in bytes.                                                                                                                                                                                               |
+| `STORE_NO_SPACE`         | 1    | A disk has too little free space for what the database has to write. Before the file is made smaller, `details` has `folder`, `needed` and `free`, in bytes.                                                                                                                                                             |
 | `STORE_FAILED`           | 1    | The database could not be opened, read or written.                                                                                                                                                                                                                                                                       |
 | `REFERENCE_INVALID`      | 1    | A reference record breaks a rule of the reference vocabulary. This points at a bug.                                                                                                                                                                                                                                      |
 | `INTERNAL`               | 1    | An unexpected failure. This is a bug in OrgLens.                                                                                                                                                                                                                                                                         |

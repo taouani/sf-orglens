@@ -6,7 +6,7 @@
  * its free pages, which is what makes the file smaller. That step can fail for want of space or because another command
  * reads, and the delete stays all the same: the report says why the file kept its size.
  */
-import { statfsSync, statSync } from 'node:fs';
+import { accessSync, constants, statfsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import { EngineError, isEngineError, type JsonValue } from '../core/errors.ts';
@@ -75,8 +75,8 @@ export interface SnapshotRemoval {
   readonly sources: readonly SourceAfterRemoval[];
   readonly database: DatabaseSize & {
     /**
-     * Why the file was not made smaller although snapshots were deleted, or `null`. The free space in it is used by the
-     * next snapshot, and `compact` makes the file smaller later.
+     * Why the file was not made smaller although snapshots were deleted, or `null`. `compact` makes it smaller later.
+     * `sizeAfter` can be more than `sizeBefore` then, where another command began to read in the middle of it.
      */
     readonly problem: RemovalProblem | null;
   };
@@ -94,6 +94,7 @@ export interface DiskSystem {
 
 const isFolder = (path: string): boolean => {
   try {
+    accessSync(path, constants.W_OK | constants.X_OK);
     return statSync(path).isDirectory();
   } catch {
     return false;
@@ -158,13 +159,32 @@ function checkSpace(store: Store, system: DiskSystem): void {
   );
 }
 
+/** What to do where the file could not be made smaller: free what stood in the way, and make it smaller then. */
+const COMPACT_LATER: Readonly<Record<string, string>> = {
+  STORE_BUSY: 'When no other command uses the workspace, run: orglens snapshots compact',
+  STORE_NO_SPACE:
+    'Free some space on the disk of the workspace and on that of the folder for temporary files, then run: orglens snapshots compact',
+};
+
 /** Makes the file of the database smaller. It is called outside a write, under the locks of every org. */
 function compactStore(store: Store, system: DiskSystem, onProgress?: (event: RemovalProgress) => void): void {
   // What was deleted stands in the log until now, and the log takes space of its own.
   store.checkpoint();
   checkSpace(store, system);
   onProgress?.({ step: 'compacting', sizeBytes: sizeOnDisk(store.path) });
-  store.compact();
+  try {
+    store.compact();
+  } catch (error) {
+    // What a full disk left of the copy in the log is no part of the database, and goes with this.
+    if (isEngineError(error)) store.checkpoint();
+    const hint = isEngineError(error) ? COMPACT_LATER[error.code] : undefined;
+    if (!isEngineError(error) || hint === undefined) throw error;
+    throw new EngineError(error.code, error.message, {
+      hint,
+      ...(error.details === undefined ? {} : { details: error.details }),
+      cause: error,
+    });
+  }
 }
 
 /** The error for numbers of which the database holds no snapshot. */
@@ -280,14 +300,31 @@ export interface RemovalOptions {
   readonly declaredOrgs: readonly string[];
   /** Takes the lock of a source, and gives back what gives it back. */
   readonly hold: (source: string) => () => void;
+  /** Removes what an interrupted snapshot of a source left on the disk beside the database. */
+  readonly clean: (source: string) => void;
   readonly system?: DiskSystem | undefined;
+}
+
+/** Writes in one transaction. Where the database cannot be written, the error says that nothing was deleted. */
+function writeOrNothing<T>(store: Store, work: () => T): T {
+  try {
+    return store.write(work);
+  } catch (error) {
+    if (!isEngineError(error) || !error.code.startsWith('STORE_')) throw error;
+    const { code, message, hint, details } = error;
+    throw new EngineError(code, `${message} Nothing was deleted.`, {
+      ...(hint === undefined ? {} : { hint }),
+      ...(details === undefined ? {} : { details }),
+      cause: error,
+    });
+  }
 }
 
 /** Deletes snapshots, and then makes the file of the database smaller. */
 export function removeOf(store: Store, query: SnapshotRemovalQuery, options: RemovalOptions): SnapshotRemoval {
   return whileNoOrgIsRead(store, options.declaredOrgs, options.hold, () => {
     const sizeBefore = sizeOnDisk(store.path);
-    const plan = store.write(() => {
+    const plan = writeOrNothing(store, () => {
       const found = planOf(store, options.declared, query);
       if (found.snapshots.length > 0) {
         query.onProgress?.({ step: 'deleting', snapshots: found.snapshots.length });
@@ -298,6 +335,7 @@ export function removeOf(store: Store, query: SnapshotRemovalQuery, options: Rem
       }
       return found;
     });
+    for (const { source, status } of plan.snapshots) if (status === 'running') options.clean(source);
     if (plan.snapshots.length === 0) {
       return { deleted: false, ...plan, database: { sizeBefore, sizeAfter: sizeBefore, problem: null } };
     }
@@ -317,7 +355,7 @@ export function removeOf(store: Store, query: SnapshotRemovalQuery, options: Rem
 /** Deletes what no snapshot uses, and makes the file of the database smaller. */
 export function compactOf(
   store: Store,
-  options: Omit<RemovalOptions, 'declared'>,
+  options: Omit<RemovalOptions, 'declared' | 'clean'>,
   onProgress?: (event: RemovalProgress) => void,
 ): DatabaseSize {
   return whileNoOrgIsRead(store, options.declaredOrgs, options.hold, () => {

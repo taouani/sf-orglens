@@ -23,7 +23,7 @@ export const ERROR_CODES = {
   STORE_BUSY: 'Another process holds the write lock of the workspace database.',
   STORE_MIGRATION_FAILED: 'A migration of the workspace database failed and was rolled back.',
   STORE_FAILED: 'The workspace database could not be opened, read or written.',
-  STORE_NO_SPACE: 'The disk has too little free space to make the file of the workspace database smaller.',
+  STORE_NO_SPACE: 'A disk has too little free space for what the workspace database has to write.',
   WORKSPACE_NOT_FOUND: 'No workspace was found: no orglens.toml in this folder or in a folder above it.',
   WORKSPACE_EXISTS: 'A workspace cannot be created here, because this folder already belongs to one.',
   WORKSPACE_IO: 'A file or folder of the workspace could not be read or written.',

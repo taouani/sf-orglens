@@ -107,17 +107,19 @@ export function holdLock(
       throw error;
     }
   };
+  /** Refuses a lock that another process holds which is alive. */
+  const checkFree = (on: BusySystem): void => {
+    const holder = whileBusyOnWindows(holderOf, on);
+    if (holder !== null && /^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
+      throw alreadyRunning(source, file);
+    }
+  };
   busy((on) => {
+    // A process that deletes snapshots holds the lock and writes for a long time. Who comes second is told so at once,
+    // and does not wait for the database first.
+    checkFree(on);
     store.write(() => {
-      const holder = whileBusyOnWindows(holderOf, on);
-      if (
-        holder !== null &&
-        /^[1-9][0-9]*$/.test(holder) &&
-        Number(holder) !== process.pid &&
-        isAlive(Number(holder))
-      ) {
-        throw alreadyRunning(source, file);
-      }
+      checkFree(on);
       whileBusyOnWindows(() => {
         system.write(file, `${String(process.pid)}\n`);
       }, on);

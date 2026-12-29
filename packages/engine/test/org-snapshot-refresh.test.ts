@@ -384,6 +384,49 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await expectSameAsWhole(dir, refresh);
     });
 
+    it('keeps a refresh whole where the snapshot it refreshed is deleted, and refreshes it next (decision record 0250)', async () => {
+      const dir = workspaceDir();
+      await snap(dir);
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      await orgChanged();
+      const second = await snap(dir);
+      expect(second.snapshot).toMatchObject({ id: 2, refreshedFrom: 1 });
+      expect(second.snapshot.takenOver).toBeGreaterThan(30);
+      const workspace = await openWorkspace({ root: dir, env });
+      const held = async (): Promise<unknown> => ({
+        files: filesOf(dir, 2),
+        analysis: analysisOf(dir, 2),
+        takenOver: takenOver(dir, 2),
+        impact: await workspace.impact('prod', 'Invoice__c.Amount__c', { change: { kind: 'delete' } }),
+        access: await workspace.access('prod', 'Invoice__c.Amount__c'),
+        show: await workspace.show('prod', 'ApexClass:InvoiceBatch'),
+      });
+      const before = await held();
+
+      expect(await workspace.snapshots.delete({ snapshots: [1] })).toMatchObject({
+        deleted: true,
+        sources: [{ source: 'prod', left: 1, latest: 2 }],
+      });
+      expect(await held()).toEqual(before);
+      expect((await workspace.coverage('prod')).snapshot).toMatchObject({
+        id: 2,
+        refreshedFrom: null,
+        takenOver: second.snapshot.takenOver,
+      });
+      // Analysed again, from its own files, it is the same.
+      await workspace.analyse('prod');
+      expect(await held()).toEqual(before);
+
+      // The next snapshot takes over from it as it would have, also what it had taken over itself.
+      const third = await snap(dir);
+      expect(third.snapshot).toMatchObject({ id: 3, refreshedFrom: 2 });
+      expect(takenOver(dir, 3)).toEqual(expect.arrayContaining(takenOver(dir, 2)));
+      expect(takenOver(dir, 3)).toContain('ApexClass:InvoiceService');
+      await workspace.snapshots.delete({ snapshots: [2] });
+      await expectSameAsWhole(dir, third);
+    });
+
     it('takes over the profiles, permission sets and their groups where nothing that gives access changed', async () => {
       const dir = workspaceDir();
       const first = await snap(dir);

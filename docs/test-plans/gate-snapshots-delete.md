@@ -32,4 +32,4 @@ file. It says why. Close what reads the database, or free space on the disk, and
 
 - What happens where the disk fills up while the file is built anew. The command checks the space first, and SQLite
   leaves the database as it was where a write fails. I tested the check with a made-up disk only.
-- A delete while another command reads the database for a long time, such as `orglens analyse`. Run one after the other.
+- A delete of a snapshot while `orglens analyse` works on it. Run one after the other.

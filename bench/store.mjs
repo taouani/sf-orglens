@@ -166,6 +166,7 @@ for (let s = 1; s <= snapshots; s++) {
       startedAt: at,
       finishedAt: at,
       engineVersion: 'bench',
+      orgId: null,
       gitCommit: null,
     }),
   );

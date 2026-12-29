@@ -5,7 +5,7 @@
  * `JSON.stringify`, and every failure is an `EngineError`. A client never
  * opens the database or reads the configuration files itself.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   diagnosticsJson,
@@ -36,6 +36,7 @@ import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
 import { listOf, type ListQuery, type ListReport } from './list.ts';
 import { showOf, type ShowQuery, type ShowReport } from './show.ts';
 import { compareOf, type CompareQuery, type CompareSide, type ComparisonReport } from './compare.ts';
+import { systemCode } from '../sources/tree.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
 import {
   compactOf,
@@ -651,6 +652,14 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
     const wholeDatabase = (store: ReturnType<typeof openStore>): Omit<RemovalOptions, 'declared'> => ({
       declaredOrgs: config.sources.filter(({ kind }) => kind !== 'git').map(({ name }) => name),
       hold: (name) => holdLock(store, paths.snapshotLockFile(name), name, lockLog(name)),
+      clean: (name) => {
+        try {
+          rmSync(paths.temporaryDir(name), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        } catch (error) {
+          // The snapshot is deleted. The next one of the source empties the folder.
+          workspaceLogger(paths).warn('snapshot.files.left', { source: name, code: systemCode(error) ?? 'UNKNOWN' });
+        }
+      },
     });
 
     /** Takes a snapshot of a source, as `snapshot` does. */

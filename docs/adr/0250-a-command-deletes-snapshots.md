@@ -5,8 +5,9 @@
 - Decisions: none (asked for by the maintainer on 2026-12-29, with the choices the author made in building it, which the
   maintainer can strike. The commands `snapshots delete` and `snapshots compact` extend record 0016)
 - Changes: [0007](0007-immutable-snapshots.md), in one point: a snapshot never changes, and can be deleted
-- Changes: [0026](0026-workspace-database.md), in two points: a command removes the contents that no snapshot uses, and
-  the text of `STORE_BUSY` speaks of a command, not of a snapshot
+- Changes: [0026](0026-workspace-database.md), in three points: a command removes the contents that no snapshot uses, a
+  store that only reads sees the state of its opening until it is closed, and the text of `STORE_BUSY` speaks of a
+  command, not of a snapshot
 - Changes: [0040](0040-components-and-references-in-the-database.md), point 9: a delete removes the versions no snapshot
   holds too
 - Changes: [0135](0135-a-command-lists-the-snapshots.md), in one point: the group `snapshots` has three commands
@@ -24,7 +25,8 @@ What the database holds of a snapshot is of two kinds. Most tables name the snap
 between snapshots are the content of a file (`blob`), the version of a component with its references
 (`component_version`), the key of a component (`component`) and the path of a file (`file_path`).
 
-I measured on databases of the storage benchmark, which are made up, on Linux with the SQLite of Node.js:
+I measured on made-up databases, filled by the generator of synthetic orgs that the benchmarks use, on Linux with the
+SQLite of Node.js:
 
 | Database             | What was deleted | Delete                      | Building the file anew | Size after |
 | -------------------- | ---------------- | --------------------------- | ---------------------- | ---------- |
@@ -57,8 +59,9 @@ After the delete in the first of them, 166 of 299,644 keys were used by nothing.
 7. **A source goes with its last snapshot**, as if it had never been read. Its name is then free for another org.
 8. **The file is made smaller afterwards**, with `VACUUM` and a checkpoint that cuts the log: SQLite keeps the pages of
    what was deleted in the file otherwise. That takes free space for two copies of what is left, one in the temporary
-   folder of SQLite and one in the log, and the command checks for it before it starts. Where it fails, for want of space
-   or because another command reads the database, the delete stays, the command says why and ends with `5`.
+   folder of SQLite and one in the log, and the command checks for it before it starts. It does not start while another
+   command reads: the log could not be moved into the file then, and would hold a second copy of the database. Where it
+   fails, the delete stays, the command says why and ends with `5`.
 9. **`orglens snapshots compact`** does the last step alone. It is what to run after point 8 failed, and it removes what
    no snapshot uses. It has an error of its own for want of space, `STORE_NO_SPACE`.
 10. **Both commands hold the lock of every org and sandbox** the workspace declares or the database knows. A snapshot of
@@ -66,7 +69,10 @@ After the delete in the first of them, 166 of 299,644 keys were used by nothing.
     where an org is read, and a snapshot of an org that is begun during a delete ends so too. A snapshot of a repository
     is written in one step and takes no lock. Whichever comes second waits for the busy timeout of the database, five
     seconds, and then ends with `STORE_BUSY`.
-11. **Nothing is pruned by itself**, and there is no key of the configuration for it. The question of a default in the
+11. **A command that only reads sees the database as it was when it opened it.** It asks its questions in one read
+    transaction. Before, a snapshot that was deleted while a command read it could give an answer that was wrong and
+    called itself complete: nothing deleted a snapshot until now, so nothing showed it.
+12. **Nothing is pruned by itself**, and there is no key of the configuration for it. The question of a default in the
     overall plan is answered with: every snapshot is kept until somebody deletes it.
 
 ## Other ways
@@ -86,11 +92,13 @@ After the delete in the first of them, 166 of 299,644 keys were used by nothing.
 - Comparisons and answers that name a deleted snapshot cannot be made again. A repository can be read again at the same
   commit, an org only as it is now.
 - The hash of a content and the id of a version can come back. Nothing outside the database holds either.
+- A full disk has an error of its own for every command, `STORE_NO_SPACE`. It was `STORE_FAILED` before.
+- A command that reads for long keeps the log of the database from being emptied for as long.
 
 ## What is not known
 
 - Neither command was run on a database that a snapshot of a real org is in, nor on Windows by hand. The tests run on
   Windows in CI, with small databases.
-- A command that reads a snapshot does so in many statements, without a transaction around them. Where the snapshot is
-  deleted by another process in between, the command can fail, or find less than there was. Nothing prevents it.
+- An `analyse` of a snapshot that is deleted while it runs fails, since what it writes belongs to nothing any more. I
+  read that in the code and did not try it.
 - The check of the free space knows the space of a disk and not a quota.

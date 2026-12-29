@@ -70,6 +70,8 @@ export interface SqlDriver {
   isNotADatabase(error: unknown): boolean;
   /** True if the error says that the file, or the folder it is in, cannot be written. */
   isReadOnly(error: unknown): boolean;
+  /** True if the error says that a disk has no space left for what SQLite had to write. */
+  isFull(error: unknown): boolean;
 }
 
 /**

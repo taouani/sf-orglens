@@ -6,7 +6,7 @@ import { EngineError } from '../src/core/errors.ts';
 import { parentKey, type ComponentKey } from '../src/core/keys.ts';
 import type { SqlDatabase, SqlDriver } from '../src/store/driver.ts';
 import { APPLICATION_ID, MIGRATIONS, type Migration } from '../src/store/migrate.ts';
-import { openStore } from '../src/store/open.ts';
+import { openStore, type Store } from '../src/store/open.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
 const first: Migration = { version: 1, name: 'first', sql: 'CREATE TABLE a (n INTEGER) STRICT;' };
@@ -511,6 +511,30 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
       expect(fingerprint(path)).toBe(before);
     });
 
+    it('sees the database as it was opened, whatever another process writes until it is closed', () => {
+      const path = newFile();
+      const store = openStore({ path, driver });
+      const names = (from: Store): unknown[] =>
+        from.all('SELECT name FROM source ORDER BY id').map((row) => row['name']);
+      const add = (name: string): void => {
+        store.write(() =>
+          store.run("INSERT INTO source (name, kind, created_at) VALUES (?, 'org', '2026-01-01T00:00:00.000Z')", name),
+        );
+      };
+      add('prod');
+      const reader = openStore({ path, driver, readOnly: true });
+      // Before its first question already.
+      add('uat');
+      expect(names(reader)).toEqual(['prod']);
+      store.write(() => store.run('DELETE FROM source'));
+      expect(names(reader)).toEqual(['prod']);
+      reader.close();
+      const later = openStore({ path, driver, readOnly: true });
+      expect(names(later)).toEqual([]);
+      later.close();
+      store.close();
+    });
+
     it('reads, and refuses to write', () => {
       const path = newFile();
       const writer = openStore({ path, driver });
@@ -625,6 +649,98 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
       ).toBe('INTERNAL');
       expect(reader.schemaVersion).toBeGreaterThan(0);
       reader.close();
+    });
+
+    it('does not build the file anew beside a connection that reads, and says where one began in the middle', () => {
+      const path = newFile();
+      const store = openStore({ path, driver });
+      store.write(() => {
+        for (let at = 0; at < 500; at += 1) {
+          store.run(
+            "INSERT INTO source (name, kind, created_at) VALUES (?, 'org', '2026-01-01T00:00:00.000Z')",
+            `source-${String(at)}-${'x'.repeat(200)}`,
+          );
+        }
+      });
+      store.write(() => store.run('DELETE FROM source WHERE id > 3'));
+      store.checkpoint();
+      const size = (): number => statSync(path).size + statSync(`${path}-wal`).size;
+      const before = size();
+      const reader = (): (() => void) => {
+        const connection = driver.open(path, { readOnly: true, busyTimeoutMs: 0 });
+        connection.exec('BEGIN');
+        connection.prepare('SELECT COUNT(*) AS n FROM source').get();
+        return () => {
+          connection.close();
+        };
+      };
+      // The reader reads the file, and nothing stands in the log: no lock shows it before something is written.
+      const first = reader();
+      const waiting = openStore({ path, driver, busyTimeoutMs: 50 });
+      const refused = thrownBy(() => {
+        waiting.compact();
+      });
+      expect(refused).toMatchObject({
+        code: 'STORE_BUSY',
+        message: 'Another command is using the database of this workspace.',
+      });
+      expect(size() - before).toBeLessThan(10_000);
+      first();
+      waiting.close();
+
+      let second: (() => void) | undefined;
+      const interrupted = openStore({
+        path,
+        busyTimeoutMs: 50,
+        driver: {
+          ...driver,
+          open: (file, options) => {
+            const connection = driver.open(file, options);
+            return {
+              prepare: (sql) => connection.prepare(sql),
+              close: () => {
+                connection.close();
+              },
+              exec: (sql) => {
+                connection.exec(sql);
+                if (sql === 'VACUUM') second = reader();
+              },
+            };
+          },
+        },
+      });
+      const late = thrownBy(() => {
+        interrupted.compact();
+      });
+      expect(late.code).toBe('STORE_BUSY');
+      expect(late.message).toContain('the new content stands in the log beside the file, and both take space');
+      expect(store.get('SELECT COUNT(*) AS n FROM source')).toEqual({ n: 3 });
+      second?.();
+      interrupted.close();
+      store.compact();
+      expect(size()).toBeLessThan(before / 2);
+      store.close();
+    });
+
+    it('names a disk without space, and keeps nothing of the write', () => {
+      const store = openStore({ path: newFile(), driver });
+      store.get(`PRAGMA max_page_count = ${String(store.get('PRAGMA page_count')?.['page_count'])}`);
+      const error = thrownBy(() => {
+        store.write(() => {
+          for (let at = 0; at < 500; at += 1) {
+            store.run(
+              "INSERT INTO source (name, kind, created_at) VALUES (?, 'org', '2026-01-01T00:00:00.000Z')",
+              `source-${String(at)}-${'x'.repeat(200)}`,
+            );
+          }
+        });
+      });
+      expect(error).toMatchObject({
+        code: 'STORE_NO_SPACE',
+        message: 'A disk has no space left for what the workspace database has to write.',
+      });
+      expect(store.get('SELECT COUNT(*) AS n FROM source')).toEqual({ n: 0 });
+      store.close();
     });
 
     it('refuses an asynchronous function, and keeps nothing it wrote', () => {

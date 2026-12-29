@@ -1084,7 +1084,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   same transaction, a source with its last snapshot, and keys and paths stay. A snapshot that one which has not ended
   refreshes is `SNAPSHOT_IN_USE`. Afterwards the file is built anew (`Store.compact`), which needs free space for two
   copies of what is left. Where that fails, the delete stays, and the command ends with `5`. `orglens snapshots compact`
-  does that step alone. Both hold the lock of every org and sandbox. Nothing is deleted by itself.
+  does that step alone. Both hold the lock of every org and sandbox. A store opened to read is in one read transaction
+  until it is closed, so that an answer is of one state of the database. Nothing is deleted by itself.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 

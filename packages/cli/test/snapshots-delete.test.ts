@@ -7,9 +7,10 @@
  * asked of the engine wrapped here, since a test of the command line reaches the database only through it.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as Engine from '@sf-orglens/engine';
+import { argument } from '../src/show-lines.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
 type Change = (removal: Engine.SnapshotRemoval) => Engine.SnapshotRemoval;
@@ -168,6 +169,19 @@ describe('orglens snapshots delete', () => {
     expect(await numbers(dir)).toEqual([4, 5]);
   });
 
+  it('names the workspace in the command it prints, where it was given one, so that it deletes nothing elsewhere', async () => {
+    const here = await workspaceWith('one', 'one');
+    const there = await workspaceWith('one', 'one', 'one');
+    const asked = await orglens(here, ['--workspace', relative(here, there), 'snapshots', 'delete', '--keep', '1']);
+    const command = plain(asked.stdout).at(-2)?.split('run: ').at(-1) ?? '';
+    expect(command).toBe(`orglens snapshots delete --keep 1 --workspace ${argument(there)} --yes`);
+    // Run as it is printed, in the other workspace.
+    const [, ...args] = command.replace(argument(there), there).split(' ');
+    expect((await orglens(here, args)).code).toBe(0);
+    expect(await numbers(there)).toEqual([3]);
+    expect(await numbers(here)).toEqual([1, 2]);
+  });
+
   it('takes numbers as PowerShell hands on a list and as the list of the snapshots shows them', async () => {
     const dir = await workspaceWith('one', 'one', 'one');
     const asked = await orglensJson(dir, ['snapshots', 'delete', '1,#3', '2 1']);
@@ -240,8 +254,8 @@ describe('orglens snapshots delete', () => {
         'Deleted 1 snapshot: #1.',
         '1 snapshot of "one" stays. The latest is still #2.',
         'The database file was not made smaller: Making the database file smaller needs 5000 MiB of free space, and 12 MiB are free.',
+        'The database file has 3.0 GiB, as before.',
         'Free some space.',
-        'The next snapshot uses the space that is free in the file. "orglens snapshots compact" makes it smaller later.',
         '',
       ].join('\n'),
     });
@@ -251,6 +265,25 @@ describe('orglens snapshots delete', () => {
       error: null,
       data: { deleted: true, database: { problem: { code: 'STORE_NO_SPACE', details: { free: 12 } } } },
     });
+
+    // Another command that began to read in the middle of it leaves the log as large as the file.
+    engineState.change = (removal) => ({
+      ...removal,
+      deleted: true,
+      snapshots: [{ id: 1, source: 'one', latest: true } as Engine.ListedSnapshot],
+      database: {
+        sizeBefore: 2 * 1024 ** 2,
+        sizeAfter: 3 * 1024 ** 2,
+        problem: { code: 'STORE_FAILED', message: 'It failed.', hint: null, details: {} },
+      },
+    });
+    expect((await orglens(dir, ['snapshots', 'delete', '--keep', '1', '--yes'])).stdout.split('\n').slice(-5)).toEqual([
+      'Deleted 1 snapshot: #1.',
+      'The database file was not made smaller: It failed.',
+      'The database takes 3.0 MiB now, with the log beside its file. It took 2.0 MiB.',
+      'To make it smaller later, run: orglens snapshots compact',
+      '',
+    ]);
   });
 
   it('says that a snapshot which has not ended could still be continued, and that none is left to read', async () => {
