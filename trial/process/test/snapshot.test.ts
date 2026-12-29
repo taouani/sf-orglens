@@ -1,6 +1,6 @@
 /** The reader of a stored snapshot, on a workspace the test makes from both projects for development. */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { engineVersion } from '../../../packages/engine/src/core/version.ts';
@@ -97,6 +97,42 @@ describe('a stored snapshot', () => {
       expect(components.has('ApexTrigger:invoicelinetrigger#inner:linetotals/var:total' as never)).toBe(true);
       expect(references.length).toBeGreaterThan(components.size);
     });
+  });
+
+  it('gives every component of an org that has more on one level than a call takes arguments', () => {
+    // Node.js gives a call room for about 125,000 arguments. The snapshot of a large org had more components than that
+    // which nothing contains, and the reader ended with "Maximum call stack size exceeded".
+    const more = 130_000;
+    const large = temporaryFolder();
+    try {
+      cpSync(root, large, { recursive: true });
+      const store = openStore({ path: join(large, '.orglens', 'orglens.db') });
+      store.run(
+        `WITH RECURSIVE made (number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM made WHERE number < ?)
+         INSERT INTO component (key) SELECT 'CustomLabel:made_' || number FROM made`,
+        more,
+      );
+      store.run(
+        `INSERT INTO component_version (component_id, digest, name)
+         SELECT id, randomblob(32), 'Made' FROM component WHERE key LIKE 'CustomLabel:made\\_%' ESCAPE '\\'`,
+      );
+      store.run(
+        `INSERT INTO snapshot_component (snapshot_id, component_id, version_id)
+         SELECT a.snapshot_id, v.component_id, v.id FROM snapshot_analysis a CROSS JOIN component_version v
+          WHERE v.name = 'Made'`,
+      );
+      store.run('UPDATE snapshot_analysis SET components = components + ?', more);
+      store.close();
+      const before = withSnapshot('waiver-sfdx', ({ components }) => components.size);
+      const snapshot = openSnapshot(large, 'waiver-sfdx');
+      try {
+        expect(snapshot.components.size).toBe(before + more);
+      } finally {
+        snapshot.close();
+      }
+    } finally {
+      remove(large);
+    }
   });
 
   it('changes nothing in the database', () => {

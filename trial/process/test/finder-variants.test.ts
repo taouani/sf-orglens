@@ -22,6 +22,7 @@ import {
   step,
   to,
   valueOf,
+  valuesOf,
   xml,
   type Made,
 } from './made.ts';
@@ -283,6 +284,20 @@ describe('variants from the rows of configuration objects', () => {
     '@kind',
   );
 
+  it('are one where the cells of two rows differ in white space alone', async () => {
+    const rules = [...RULES, 'R4,Fourth,Goodwill, ', 'R5,Fifth,Hardship,Under_100 '];
+    const steps = [...STEPS, 'S5,Only,R4,1,Waiver_Desk', 'S6,Only,R5,1,Dispute_Desk'];
+    const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: finds }, [
+      rowsOf('Waiver_Rule__c', rules),
+      rowsOf('Waiver_Step__c', steps),
+    ]);
+    expect(startingAt(report, 'Ask_For_A_Waiver').variants.map(({ key }) => key)).toEqual([
+      'waiver_kind__c=goodwill;waiver_rule__c.amount_band__c=',
+      'waiver_kind__c=hardship;waiver_rule__c.amount_band__c=under_100',
+      'waiver_kind__c=goodwill;waiver_rule__c.amount_band__c=under_100',
+    ]);
+  });
+
   it('are the rows behind two lookups, with an empty text where a row leaves a filter open', async () => {
     const report = await madeReport({ ...files, [flow('Ask_For_A_Waiver')]: finds }, [
       rowsOf('Waiver_Rule__c', RULES),
@@ -435,6 +450,25 @@ describe('variants from the rows of configuration objects', () => {
     expect(await pathsOf(PLAIN.map(long), other)).not.toEqual(whole);
   });
 
+  it('leave out a row whose lookup leads to none that a file holds, and have an empty value where it is empty', async () => {
+    const above = { Waiver_Kind__c: text, Waiver_Rule__c: { type: 'Lookup', referenceTo: 'Waiver_Rule__c' } };
+    const through = asks(
+      'Say_More',
+      {
+        screens: step('Say_More', 'Find_The_Rule'),
+        recordLookups: looksUp('Find_The_Rule', 'Lodge_It', 'Waiver_Rule__c', {
+          filters: { field: 'Waiver_Rule__r.Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@kind') },
+        }),
+        variables: given('kind'),
+      },
+      '@kind',
+    );
+    const project = { ...files, ...objectFiles('Waiver_Rule__c', above), [flow('Ask_For_A_Waiver')]: through };
+    const rules = ['Id,Name,Waiver_Kind__c,Waiver_Rule__c', 'R1,First,Goodwill,', 'R2,Second,,R1', 'R3,Third,,R9'];
+    const { variants } = startingAt(await madeReport(project, [rowsOf('Waiver_Rule__c', rules)]), 'Ask_For_A_Waiver');
+    expect(variants.map(({ selects }) => selects)).toEqual([{ Waiver_Kind__c: '' }, { Waiver_Kind__c: 'Goodwill' }]);
+  });
+
   it('name no user, and are left out where no file has the rows', async () => {
     const users = STEPS.map((line) => line.replace(/(Waiver|Dispute)_Desk$/, 'someone@example.com'));
     const report = await madeReport(goesThrough, [rowsOf('Waiver_Rule__c', PLAIN), rowsOf('Waiver_Step__c', users)]);
@@ -444,5 +478,47 @@ describe('variants from the rows of configuration objects', () => {
     ]);
     expect(JSON.stringify(report)).not.toContain('example.com');
     expect(startingAt(await madeReport(goesThrough), 'Ask_For_A_Waiver').variants).toEqual([]);
+  });
+});
+
+describe('outcomes from the row of a configuration object', () => {
+  const text = { type: 'Text', length: 80 };
+  const files = {
+    ...PATH,
+    ...objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld']), Waiver_Kind__c: text }),
+    ...objectFiles('Waiver_Rule__c', { Waiver_Kind__c: text, Opening_Stage__c: text }),
+    [flow('Waiver_Is_Opened')]: flowOn(
+      'Waiver__c',
+      { recordTriggerType: 'Create', connector: to('Look_The_Rule_Up') },
+      {
+        recordLookups: step('Look_The_Rule_Up', 'Set_The_Stage', {
+          object: 'Waiver_Rule__c',
+          getFirstRecordOnly: true,
+          storeOutputAutomatically: true,
+          filterLogic: 'and',
+          filters: { field: 'Waiver_Kind__c', operator: 'EqualTo', value: valueOf('@$Record.Waiver_Kind__c') },
+        }),
+        recordUpdates: step('Set_The_Stage', null, {
+          inputReference: '$Record',
+          inputAssignments: { field: 'Waiver_Stage__c', value: valueOf('@Look_The_Rule_Up.Opening_Stage__c') },
+        }),
+      },
+    ),
+  };
+  const outcomesWith = async (configuration: Manifest['configuration']): Promise<(string | null)[]> =>
+    valuesOf(startingAt(await madeReport(files, configuration), 'Waiver_Is_Opened'));
+
+  it('are the values the exported rows hold', async () => {
+    const rows = ['Id,Name,Waiver_Kind__c,Opening_Stage__c', 'R1,First,Goodwill,Upheld', 'R2,Second,Hardship,Lodged'];
+    expect(await outcomesWith([rowsOf('Waiver_Rule__c', rows)])).toEqual(['Lodged', 'Upheld']);
+  });
+
+  it('have no known value where no file has the rows', async () => {
+    expect(await outcomesWith([])).toEqual([null]);
+  });
+
+  it('are named without the white space around them, and white space alone is none', async () => {
+    const rows = ['Id,Name,Waiver_Kind__c,Opening_Stage__c', 'R1,First,Goodwill,  ', 'R2,Second,Hardship, Lodged '];
+    expect(await outcomesWith([rowsOf('Waiver_Rule__c', rows)])).toEqual(['Lodged']);
   });
 });

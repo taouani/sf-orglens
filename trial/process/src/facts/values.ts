@@ -53,14 +53,19 @@ export function withoutAddresses(text: string | null): string | null {
 
 export const notKnown = (text: string): Value => ({ is: 'not-known', text: withoutAddresses(text) });
 /**
- * A value that is written out. One with an address in it is not known, since the facts do not keep it: two of them are
- * not taken for the same value, nor for two.
+ * A text that is written out, with its white space, as a test for a part of another text asks for it. One with an
+ * address in it is not known, since the facts do not keep it: two of them are not taken for the same value, nor for two.
  */
-export const literal = (text: string): Value => {
+export const textAsWritten = (text: string): Value => {
   const kept = withoutAddresses(text);
   if (kept === '') return EMPTY;
   return kept.includes(ADDRESS) ? notKnown(kept) : { is: 'literal', text };
 };
+/**
+ * A value that is written out, as a field is taken to hold it: without the white space around it, so that a text of white
+ * space alone empties the field.
+ */
+export const literal = (text: string): Value => textAsWritten(text.trim());
 
 const FIELD_OF = { record: '$Record', before: '$Record__Prior' } as const;
 

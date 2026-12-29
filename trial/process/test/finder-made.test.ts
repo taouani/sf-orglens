@@ -868,3 +868,45 @@ describe('a chain that is too long to be read', () => {
     expect(report.coverage?.activeFlows).toEqual({ listed: 4, of: 4 });
   }, 120_000);
 });
+
+describe('a text of white space alone', () => {
+  it('empties the field it is written to', async () => {
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Waiver_Opens')]: flowOn(
+        'Waiver__c',
+        { recordTriggerType: 'Create', connector: to('Go_On') },
+        {
+          formulas: { name: 'Nothing_Yet', dataType: 'String', expression: '" "' },
+          recordUpdates: step('Go_On', null, {
+            inputReference: '$Record',
+            inputAssignments: [setTo('Waiver_Stage__c', 'Upheld'), setTo('Step_Answer__c', '@Nothing_Yet')],
+          }),
+        },
+      ),
+    });
+    expect(startingAt(report, 'Waiver_Opens').steps.map(({ writes }) => writes)).toEqual([
+      [
+        { field: 'Waiver__c.Waiver_Stage__c', value: 'Upheld' },
+        { field: 'Waiver__c.Step_Answer__c', value: '' },
+      ],
+    ]);
+  });
+
+  it('is no label of a flow, also where the space is one that XML does not take for white space', async () => {
+    const parts = {
+      recordCreates: step('Lodge_It', null, {
+        object: 'Waiver__c',
+        inputAssignments: setTo('Waiver_Stage__c', 'Lodged'),
+      }),
+      screens: step('Say_More', 'Lodge_It'),
+    };
+    const report = await madeReport({
+      ...WAIVER,
+      ...PATH,
+      [flow('Ask_For_A_Waiver')]: screenFlow('\u00a0', 'Say_More', parts),
+    });
+    expect(startingAt(report, 'Ask_For_A_Waiver').name).toBe('ask_for_a_waiver');
+  });
+});

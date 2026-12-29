@@ -356,9 +356,11 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
     const [best] = tables.sort((one, other) => other.table.joins - one.table.joins || other.selectors - one.selectors);
     if (best === undefined || best.table.choices.length === 0) return null;
     const { object } = best.table;
-    const column = columnOfPath(best.table, best.lookup);
+    // Where no file says what selects a row, nothing tells a person which variant it is.
+    const known = best.table.choices.filter(({ selects }) => selects.size > 0);
+    const column = columnOfPath({ ...best.table, choices: known }, best.lookup);
     const groups = new Map<string, Choice[]>();
-    for (const choice of best.table.choices) {
+    for (const choice of known) {
       const key = keyOfSelects(choice.selects);
       groups.set(key, [...(groups.get(key) ?? []), choice]);
     }
@@ -374,7 +376,7 @@ export function variantsOf(process: Process, facts: ProjectFacts): Variants {
         from: `rows of ${objects.nameOf(object)}`,
         places: choices.flatMap(({ places }) => places),
       })),
-      rowsOf: [...new Set([object, ...best.table.choices.flatMap(({ places }) => places.map((one) => one.component))])],
+      rowsOf: [...new Set([object, ...known.flatMap(({ places }) => places.map((one) => one.component))])],
     };
   };
 

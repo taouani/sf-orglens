@@ -145,9 +145,23 @@ export function reachFrom(apex: ApexFacts, start: ComponentKey, of: ComponentKey
   return reach;
 }
 
-/** The classes that stand in another one, by that one. */
-function innerClasses({ classes }: ApexFacts, of: ComponentKey): ComponentKey[] {
-  return [...classes.keys()].filter((key) => parentKey(key) === of);
+const INNER = new WeakMap<ApexFacts, ReadonlyMap<ComponentKey, readonly ComponentKey[]>>();
+
+/** The classes that stand in another one, by that one. They are gathered once: many walks ask for them. */
+function innerClasses(apex: ApexFacts, of: ComponentKey): readonly ComponentKey[] {
+  let known = INNER.get(apex);
+  if (known === undefined) {
+    const found = new Map<ComponentKey, ComponentKey[]>();
+    for (const key of apex.classes.keys()) {
+      const parent = parentKey(key);
+      if (parent === undefined) continue;
+      const beside = found.get(parent);
+      if (beside === undefined) found.set(parent, [key]);
+      else beside.push(key);
+    }
+    INNER.set(apex, (known = found));
+  }
+  return known.get(of) ?? [];
 }
 
 /**
