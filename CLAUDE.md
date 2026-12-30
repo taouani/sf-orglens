@@ -26,7 +26,10 @@ These rules come from the maintainer and apply to every phase.
    integration map, security audit) and no language-model feature starts before the correctness gate has passed.
    A command is added to the CLI only once it does something: no stubs. One trial runs beside the gate, by the
    maintainer's choice: the trial of process discovery, throwaway code in `trial/process` that changes nothing in the
-   engine and ships nothing (`docs/plans/process-trial.md`, decision record 0244).
+   engine and ships nothing (`docs/plans/process-trial.md`, decision record 0244). Its second part drafts the
+   processes of an org for someone who does not know it, and one test of its second round uses a language model, on
+   public projects and the invented app only (`docs/plans/process-draft.md`, decision record 0251). No rule of it is
+   made for one org.
 
 ## Data rules
 

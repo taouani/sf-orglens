@@ -263,6 +263,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0248](0248-manage-flow-lets-a-user-run-a-flow-too.md)                              | Manage Flow lets a user run a flow too                                                                                   | Accepted                                                               |            |
 | [0249](0249-live-org-runs-the-finders-of-the-process-trial.md)                      | Live org runs the finders of the process trial on the reference app                                                      | Accepted                                                               |            |
 | [0250](0250-a-command-deletes-snapshots.md)                                         | A command deletes snapshots                                                                                              | Accepted                                                               |            |
+| [0251](0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)   | A second part of the process trial drafts the processes of an org                                                        | Accepted                                                               |            |
 
 ## Writing a record
 

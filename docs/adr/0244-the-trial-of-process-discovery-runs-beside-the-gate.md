@@ -6,6 +6,7 @@
   process discovery, when approving it, and choices the author made after the review of the plan, which the maintainer
   can strike)
 - Changes: [0002](0002-scope-and-release-order.md), in that one trial starts before the correctness gate has passed
+- Changed by: [0251](0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md), in points 4 and 5: a second part of the trial runs beside the gate with marks of its own, and one test of it uses a language model
 
 ## Context
 
