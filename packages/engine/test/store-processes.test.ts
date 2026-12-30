@@ -62,13 +62,17 @@ describe.each(DRIVERS)('two processes with $name', (driver) => {
       writeFileSync(releaseFile, '');
       expect(await writer.exited, writer.errors()).toBe(0);
 
-      // Once the first writer has committed, both see its work and the second writer may write.
-      expect(names(reader)).toEqual(['first', 'second']);
+      // Once the first writer has committed, the second one sees its work and may write. The reader keeps to the state
+      // it was opened with (decision record 0250), and one that is opened now sees everything.
+      expect(names(second)).toEqual(['first', 'second']);
       expect(second.write(() => second.run("UPDATE source SET name = 'changed' WHERE name = 'second'").changes)).toBe(
         1,
       );
-      expect(names(reader)).toEqual(['first', 'changed']);
+      expect(names(reader)).toEqual(['first']);
       reader.close();
+      const later = openStore({ path, driver, readOnly: true, busyTimeoutMs: 100 });
+      expect(names(later)).toEqual(['first', 'changed']);
+      later.close();
       second.close();
     } finally {
       writeFileSync(releaseFile, '');

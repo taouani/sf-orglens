@@ -66,7 +66,7 @@ export interface SnapshotInfo {
   readonly bytes: number;
   /**
    * The snapshot of the same source whose files this snapshot of an org took over for the components the org lists
-   * as unchanged since (decision record 0133). `null` where it refreshes none: with `full`, for the first snapshot of
+   * as unchanged since (decision record 0133). `null` where that one was deleted since, and where it refreshes none: with `full`, for the first snapshot of
    * a source, where the snapshot before is of another org or version, and for a Git source.
    */
   readonly refreshedFrom: number | null;

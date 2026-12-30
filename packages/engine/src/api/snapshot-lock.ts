@@ -1,5 +1,6 @@
 /**
- * The lock a snapshot of an org holds on its source while it runs (decision record 0032).
+ * The lock a snapshot of an org holds on its source while it runs (decision record 0032). A command that deletes
+ * snapshots holds the lock of every org and sandbox, so that none is read meanwhile (decision record 0250).
  *
  * The lock is a file with the id of the process that holds it. Looking at the file and writing it happen inside a
  * write transaction of the database, which only one process can be in, so two processes that find the lock of a
@@ -39,10 +40,14 @@ const SYSTEM: SnapshotLockSystem = {
 const heldHere = new Set<string>();
 
 function alreadyRunning(source: string, file: string): EngineError {
-  return new EngineError('SNAPSHOT_RUNNING', `Another process is taking a snapshot of the source "${source}".`, {
-    hint: `Wait for it to end. If no other OrgLens command is running, delete ${file}.`,
-    details: { source },
-  });
+  return new EngineError(
+    'SNAPSHOT_RUNNING',
+    `Another process is taking a snapshot of the source "${source}", or is deleting snapshots.`,
+    {
+      hint: `Wait for it to end. If no other OrgLens command is running, delete ${file}.`,
+      details: { source },
+    },
+  );
 }
 
 /** True if a process with this id exists on this machine. */
@@ -102,17 +107,19 @@ export function holdLock(
       throw error;
     }
   };
+  /** Refuses a lock that another process holds which is alive. */
+  const checkFree = (on: BusySystem): void => {
+    const holder = whileBusyOnWindows(holderOf, on);
+    if (holder !== null && /^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
+      throw alreadyRunning(source, file);
+    }
+  };
   busy((on) => {
+    // A process that deletes snapshots holds the lock and writes for a long time. Who comes second is told so at once,
+    // and does not wait for the database first.
+    checkFree(on);
     store.write(() => {
-      const holder = whileBusyOnWindows(holderOf, on);
-      if (
-        holder !== null &&
-        /^[1-9][0-9]*$/.test(holder) &&
-        Number(holder) !== process.pid &&
-        isAlive(Number(holder))
-      ) {
-        throw alreadyRunning(source, file);
-      }
+      checkFree(on);
       whileBusyOnWindows(() => {
         system.write(file, `${String(process.pid)}\n`);
       }, on);

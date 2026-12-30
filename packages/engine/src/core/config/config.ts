@@ -11,7 +11,7 @@
  * line and column, and all problems of a file are reported together.
  *
  * A key exists here only once a feature reads it. Keys for later features
- * (retention, retrieve limits) are added with those features.
+ * (such as retrieve limits) are added with those features.
  *
  * The variables of the environment that carry a login for a job without a
  * person (`ORGLENS_JWT_...`) are not read here. They hold a key, and only

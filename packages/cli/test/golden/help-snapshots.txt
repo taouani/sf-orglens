@@ -1,15 +1,21 @@
 Usage: orglens snapshots [options] [command]
 
-Lists the snapshots the workspace database holds.
+Lists the snapshots the workspace database holds, deletes those you no longer
+need, and makes the file of the database smaller.
 
 Options:
-  -h, --help            show help and exit
+  -h, --help                     show help and exit
 
 Global Options:
-  -V, --version         print the version and exit
-  --json                write the result as one line of JSON
-  --workspace <folder>  the workspace folder (default: found from the current
-                        folder upwards)
+  -V, --version                  print the version and exit
+  --json                         write the result as one line of JSON
+  --workspace <folder>           the workspace folder (default: found from the
+                                 current folder upwards)
 
 Commands:
-  list [source]         list every snapshot, or every snapshot of one source
+  list [source]                  list every snapshot, or every snapshot of one
+                                 source
+  delete [options] [numbers...]  delete snapshots, and make the database file
+                                 smaller
+  compact                        make the database file smaller without deleting
+                                 a snapshot

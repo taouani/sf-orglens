@@ -130,6 +130,7 @@ describe.each(DRIVERS)('driver contract: $name', (driver) => {
       (error: unknown) => driver.isBusy(error),
       (error: unknown) => driver.isNotADatabase(error),
       (error: unknown) => driver.isReadOnly(error),
+      (error: unknown) => driver.isFull(error),
     ];
     for (const classify of classifiers) {
       expect(classify(thrown)).toBe(false);
@@ -197,6 +198,21 @@ describe.each(DRIVERS)('driver contract: $name', (driver) => {
     reader.close();
 
     expect(() => driver.open(join(dir, 'missing.sqlite'), { readOnly: true, busyTimeoutMs: 50 })).toThrow();
+  });
+
+  it('tells a full disk from any other failure', () => {
+    const db = driver.open(join(temp.next(), 'full.sqlite'), options);
+    db.exec('CREATE TABLE t (text TEXT) STRICT; PRAGMA max_page_count = 4;');
+    let thrown: unknown;
+    try {
+      for (let at = 0; at < 100; at += 1) db.prepare('INSERT INTO t VALUES (?)').run('x'.repeat(3000));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(driver.isFull(thrown)).toBe(true);
+    expect(driver.isBusy(thrown)).toBe(false);
+    expect(driver.isReadOnly(thrown)).toBe(false);
+    db.close();
   });
 
   it('says so when a file is not a database, at the first read', () => {

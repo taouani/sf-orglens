@@ -78,5 +78,6 @@ export async function loadBetterSqlite3Driver(): Promise<SqlDriver> {
     isBusy: (error) => codeName(error).startsWith('SQLITE_BUSY'),
     isNotADatabase: (error) => codeName(error) === 'SQLITE_NOTADB',
     isReadOnly: (error) => codeName(error).startsWith('SQLITE_READONLY'),
+    isFull: (error) => codeName(error) === 'SQLITE_FULL',
   };
 }

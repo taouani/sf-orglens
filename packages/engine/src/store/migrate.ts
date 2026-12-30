@@ -227,7 +227,7 @@ export function migrate(
 
 /** The error for a write lock that another process holds. */
 export function busy(path: string, cause: unknown): EngineError {
-  return new EngineError('STORE_BUSY', 'Another snapshot is running in this workspace.', {
+  return new EngineError('STORE_BUSY', 'Another command is using the database of this workspace.', {
     hint: 'Wait for it to finish, then try again.',
     details: { path },
     cause,

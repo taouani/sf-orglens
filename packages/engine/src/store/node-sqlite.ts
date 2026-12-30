@@ -4,6 +4,7 @@ import { adaptStatement, countParameters, type SqlDatabase, type SqlDriver, type
 
 const SQLITE_BUSY = 5;
 const SQLITE_READONLY = 8;
+const SQLITE_FULL = 13;
 const SQLITE_NOTADB = 26;
 
 // node:sqlite reports the SQLite result code as `errcode`. Its low byte is the primary code.
@@ -44,4 +45,5 @@ export const nodeSqliteDriver: SqlDriver = {
   isBusy: (error) => primaryCode(error) === SQLITE_BUSY,
   isNotADatabase: (error) => primaryCode(error) === SQLITE_NOTADB,
   isReadOnly: (error) => primaryCode(error) === SQLITE_READONLY,
+  isFull: (error) => primaryCode(error) === SQLITE_FULL,
 };

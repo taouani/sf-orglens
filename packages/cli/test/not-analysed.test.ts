@@ -35,6 +35,7 @@ vi.mock('@sf-orglens/engine', async (original) => {
           };
         },
         snapshots: {
+          ...workspace.snapshots,
           list: async (options) => {
             const list = await workspace.snapshots.list(options);
             return { snapshots: list.snapshots.map((snapshot) => ({ ...snapshot, analysis: null })) };

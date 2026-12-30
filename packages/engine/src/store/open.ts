@@ -59,6 +59,10 @@ export interface OpenStoreOptions {
 export interface Store {
   readonly path: string;
   readonly driverName: string;
+  /**
+   * True where the store only reads. It then sees one state of the database, that of its opening, until it is closed,
+   * whatever another process writes or deletes meanwhile.
+   */
   readonly readOnly: boolean;
   readonly schemaVersion: number;
   /** The schema versions before and after the migrations this open applied. They are equal if it applied none. */
@@ -81,6 +85,14 @@ export interface Store {
    * connection kept a part of the log in use, or if the store is read-only.
    */
   checkpoint(): boolean;
+  /**
+   * Builds the database anew without its free pages, and makes its file smaller by them. Until it is done it takes
+   * disk space twice: for a copy of what the database holds in the temporary folder of SQLite, and for another in the
+   * write-ahead log beside the file. It fails with `STORE_BUSY`, and changes nothing, where another connection writes or
+   * reads for longer than the busy timeout. Where one begins to read in the middle of it and does not end, it fails with
+   * `STORE_BUSY` too, and the log keeps its copy until the next `compact` or a checkpoint moves it into the file.
+   */
+  compact(): void;
   close(): void;
 }
 
@@ -108,6 +120,13 @@ function storeError(driver: SqlDriver, path: string, message: string, cause: unk
   if (driver.isReadOnly(cause)) {
     return new EngineError('STORE_FAILED', CANNOT_WRITE, {
       hint: WRITE_HINT,
+      details: { path, reason: reasonOf(cause) },
+      cause,
+    });
+  }
+  if (driver.isFull(cause)) {
+    return new EngineError('STORE_NO_SPACE', 'A disk has no space left for what the workspace database has to write.', {
+      hint: 'Free some space on the disk of the workspace and on the disk of the folder for temporary files, then try again.',
       details: { path, reason: reasonOf(cause) },
       cause,
     });
@@ -237,6 +256,12 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
     }
     database.exec('PRAGMA foreign_keys = ON');
     database.exec(`PRAGMA cache_size = -${String(PAGE_CACHE_KIB)}`);
+    if (readOnly) {
+      // The first read of a transaction fixes what all its reads see. A command asks many questions, and another process
+      // can delete the snapshot it reads in between: its answer is about the database as it was opened.
+      database.exec('BEGIN');
+      database.prepare('SELECT COUNT(*) AS n FROM sqlite_schema').get();
+    }
   } catch (cause) {
     database.close();
     throw storeError(driver, path, cannotOpen, cause);
@@ -316,6 +341,28 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
           }
         })?.['busy'] === 0
       );
+    },
+    compact: () => {
+      if (readOnly) throw new EngineError('INTERNAL', 'A read-only workspace database was to be made smaller.');
+      if (writing) throw new EngineError('INTERNAL', 'The database was to be made smaller inside a write transaction.');
+      // Unlike `checkpoint`, this waits for a connection that reads.
+      const moved = (): boolean => prepared('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] === 0;
+      guarded(() => {
+        // A connection that reads keeps the log from being moved into the file, and the log would hold a second copy of
+        // the database until it is. So nothing begins while one reads. A checkpoint notices it only where the log
+        // holds something: the version is written as it is, which puts a page there.
+        database.exec(`PRAGMA user_version = ${String(migrated.to)}`);
+        if (!moved()) throw busy(path, undefined);
+        database.exec('VACUUM');
+        // The new content stands in the log. The file is written, and cut, when the log is moved into it.
+        if (!moved()) {
+          throw new EngineError(
+            'STORE_BUSY',
+            'Another command began to read the database while it was built anew, so its file could not be cut. Until it is, the new content stands in the log beside the file, and both take space.',
+            { hint: 'Wait for it to finish, then try again.', details: { path } },
+          );
+        }
+      });
     },
     close: () => {
       statements.clear();

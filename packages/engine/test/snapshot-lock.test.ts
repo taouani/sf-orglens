@@ -90,6 +90,20 @@ describe('the lock of a snapshot (issue 49)', () => {
     expect(left).toEqual([]);
   });
 
+  it('is refused at once where another process holds it, without waiting for the database that process writes', () => {
+    const file = join(dirs.next(), 'snapshot-prod.lock');
+    writeFileSync(file, `${String(process.ppid)}\n`);
+    let writes = 0;
+    const busy = {
+      write: <T>(work: () => T): T => {
+        writes += 1;
+        return work();
+      },
+    };
+    expect(() => holdLock(busy, file, 'prod')).toThrow('or is deleting snapshots.');
+    expect(writes).toBe(0);
+  });
+
   it('passes a refusal on at once on another system', () => {
     const lock = join(dirs.next(), 'prod.lock');
     const { system, pauses } = refusing('linux', 'EPERM', { read: 1 });

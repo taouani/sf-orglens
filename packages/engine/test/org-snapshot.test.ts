@@ -1770,7 +1770,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       writeFileSync(lockOf(dir), `${String(process.ppid)}\n`);
       expect(await failure(() => snap(dir))).toEqual({
         code: 'SNAPSHOT_RUNNING',
-        message: 'Another process is taking a snapshot of the source "prod".',
+        message: 'Another process is taking a snapshot of the source "prod", or is deleting snapshots.',
         hint: `Wait for it to end. If no other OrgLens command is running, delete ${lockOf(dir)}.`,
         details: { source: 'prod' },
       });

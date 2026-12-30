@@ -11,6 +11,8 @@ import {
   list,
   show,
   snapshot,
+  snapshotsCompact,
+  snapshotsDelete,
   snapshotsList,
   sourceAdd,
   sourceCheck,
@@ -24,6 +26,7 @@ import {
   type ImpactCommandOptions,
   type ListCommandOptions,
   type ShowCommandOptions,
+  type SnapshotsDeleteOptions,
   type SourceAddOptions,
 } from './commands.ts';
 import { createWriter, EXIT, UsageError, type ExitCode, type Io, type Outcome } from './output.ts';
@@ -271,8 +274,11 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
 
   const snapshots = program
     .command('snapshots')
-    .summary('list the snapshots that were taken')
-    .description('Lists the snapshots the workspace database holds.')
+    .summary('list the snapshots that were taken, or delete some')
+    .description(
+      'Lists the snapshots the workspace database holds, deletes those you no longer need, and makes the file of the ' +
+        'database smaller.',
+    )
     .helpCommand(false);
 
   snapshots
@@ -289,6 +295,39 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .action((name: string | undefined, _options: unknown, command: Command) =>
       run('snapshots list', (context) => snapshotsList(context, name))(command),
     );
+
+  snapshots
+    .command('delete')
+    .summary('delete snapshots, and make the database file smaller')
+    .description(
+      'Shows which snapshots would be deleted, and deletes them only with --yes: those with the given numbers, or ' +
+        'with --keep all but the last ones of each source. ' +
+        'What a deleted snapshot held and no other one uses goes with it, and then the file of the database is made ' +
+        'smaller. That can take minutes for several gigabytes, and up to twice the size the file has afterwards ' +
+        'as free space on the disk. A deleted snapshot cannot be brought back. No source is read or changed. ' +
+        '--keep counts the snapshots that ended. It also deletes every snapshot that was given up, and never one ' +
+        'that has not ended. ' +
+        'Nothing is deleted while another command takes a snapshot of an org. ' +
+        'The exit code is 5 if the snapshots were deleted and the file could not be made smaller.',
+    )
+    .argument('[numbers...]', 'the numbers of the snapshots, as "orglens snapshots list" shows them')
+    .option('--keep <number>', 'keep this many of the last snapshots of each source, and delete the others')
+    .option('--source <name>', 'with --keep: only the snapshots of this source')
+    .option('--yes', 'delete them. Without it, nothing is deleted')
+    .action((numbers: string[], options: SnapshotsDeleteOptions, command: Command) =>
+      run('snapshots delete', (context) => snapshotsDelete(context, numbers, options))(command),
+    );
+
+  snapshots
+    .command('compact')
+    .summary('make the database file smaller without deleting a snapshot')
+    .description(
+      'Removes what no snapshot uses from the workspace database, and gives back the space that is free in its file. ' +
+        '"orglens snapshots delete" does this by itself. Use this command where it could not, for example because the ' +
+        'disk was full. It can take minutes for several gigabytes, and up to twice the size the file has afterwards ' +
+        'as free space on the disk. No snapshot is deleted or changed.',
+    )
+    .action((_options: unknown, command: Command) => run('snapshots compact', snapshotsCompact)(command));
 
   program
     .command('analyse')

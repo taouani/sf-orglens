@@ -55,6 +55,7 @@ const EXIT_OF_ERROR: Readonly<Record<OutputErrorCode, ExitCode>> = {
   ACCESS_NOT_GRANTED: EXIT.usage,
   SECTION_UNKNOWN: EXIT.usage,
   TYPE_UNKNOWN: EXIT.usage,
+  SNAPSHOT_IN_USE: EXIT.usage,
   SNAPSHOT_RUNNING: EXIT.failure,
   SNAPSHOT_NOT_ANALYSED: EXIT.failure,
   LOGIN_FAILED: EXIT.connection,
@@ -69,6 +70,7 @@ const EXIT_OF_ERROR: Readonly<Record<OutputErrorCode, ExitCode>> = {
   STORE_BUSY: EXIT.failure,
   STORE_MIGRATION_FAILED: EXIT.failure,
   STORE_FAILED: EXIT.failure,
+  STORE_NO_SPACE: EXIT.failure,
   INTERNAL: EXIT.failure,
 };
 

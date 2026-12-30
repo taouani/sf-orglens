@@ -5,7 +5,7 @@
  * `JSON.stringify`, and every failure is an `EngineError`. A client never
  * opens the database or reads the configuration files itself.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   diagnosticsJson,
@@ -36,7 +36,20 @@ import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
 import { listOf, type ListQuery, type ListReport } from './list.ts';
 import { showOf, type ShowQuery, type ShowReport } from './show.ts';
 import { compareOf, type CompareQuery, type CompareSide, type ComparisonReport } from './compare.ts';
+import { systemCode } from '../sources/tree.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
+import {
+  compactOf,
+  plannedRemoval,
+  removeOf,
+  unknownSnapshots,
+  type DatabaseSize,
+  type RemovalOptions,
+  type RemovalProgress,
+  type SnapshotRemoval,
+  type SnapshotRemovalQuery,
+} from './removal.ts';
+import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
 import { changesOf, type ChangesQuery, type ChangesReport } from './changes.ts';
 import {
   analysedSnapshot,
@@ -222,6 +235,23 @@ export interface Workspace {
      * which the database holds no snapshot, is refused with `SOURCE_NOT_FOUND`. Reads only.
      */
     list(options?: { readonly source?: string | undefined }): Promise<SnapshotList>;
+    /**
+     * Deletes snapshots, with what no other snapshot uses, and then makes the file of the database smaller (decision
+     * record 0250): those with the given numbers, or with `keep` all but the last ones of each source. With `dryRun`
+     * nothing is deleted, and the report says what would be. A deleted snapshot cannot be brought back, and its number
+     * is not used again.
+     *
+     * A number the database does not hold is refused with `SNAPSHOT_NOT_FOUND`, a snapshot that one which has not ended
+     * refreshes with `SNAPSHOT_IN_USE`, and everything with `SNAPSHOT_RUNNING` while another process reads an org.
+     * Nothing is deleted then. The free space that building the file anew takes is up to twice its new size.
+     */
+    delete(query: SnapshotRemovalQuery): Promise<SnapshotRemoval>;
+    /**
+     * Makes the file of the database smaller without deleting a snapshot: it removes what no snapshot uses, and gives
+     * back the space that a delete or another analysis left free in the file. Refused with `STORE_NO_SPACE` where a disk
+     * has too little free space for it.
+     */
+    compact(options?: { readonly onProgress?: ((event: RemovalProgress) => void) | undefined }): Promise<DatabaseSize>;
   };
   /** What the latest snapshot of a source holds, or the snapshot with the given id. Reads only. */
   coverage(source: string, options?: { readonly snapshot?: number | undefined }): Promise<CoverageReport>;
@@ -608,6 +638,30 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       });
     };
 
+    /** A step on the lock of a source that Windows refused, and a lock that could not be given back, go to the log. */
+    const lockLog = (name: string): SnapshotLockOptions => ({
+      refused: (refusals) => {
+        workspaceLogger(paths).warn('snapshot.lock.refused', { source: name, ...refusals });
+      },
+      left: (code) => {
+        workspaceLogger(paths).warn('snapshot.lock.left', { source: name, code });
+      },
+    });
+
+    /** What a change of the whole database takes the locks of: every org and sandbox. */
+    const wholeDatabase = (store: ReturnType<typeof openStore>): Omit<RemovalOptions, 'declared'> => ({
+      declaredOrgs: config.sources.filter(({ kind }) => kind !== 'git').map(({ name }) => name),
+      hold: (name) => holdLock(store, paths.snapshotLockFile(name), name, lockLog(name)),
+      clean: (name) => {
+        try {
+          rmSync(paths.temporaryDir(name), { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        } catch (error) {
+          // The snapshot is deleted. The next one of the source empties the folder.
+          workspaceLogger(paths).warn('snapshot.files.left', { source: name, code: systemCode(error) ?? 'UNKNOWN' });
+        }
+      },
+    });
+
     /** Takes a snapshot of a source, as `snapshot` does. */
     const takeOne = async (name: string, options: SnapshotOptions): Promise<SnapshotReport> => {
       const source = declared(name);
@@ -647,15 +701,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
                   full: options.full,
                   crossCheck: options.crossCheck,
                   onProgress: options.onProgress,
-                  // A step on the lock that Windows refused, and a lock that could not be given back, go to the log.
-                  lock: {
-                    refused: (refusals) => {
-                      workspaceLogger(paths).warn('snapshot.lock.refused', { source: name, ...refusals });
-                    },
-                    left: (code) => {
-                      workspaceLogger(paths).warn('snapshot.lock.left', { source: name, code });
-                    },
-                  },
+                  lock: lockLog(name),
                 })),
               };
         const { id, status, files, commit } = taken.snapshot;
@@ -706,6 +752,60 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               // A source that is no longer declared is named by its snapshots, which the database keeps.
               if (source !== undefined && !names.has(source) && list.snapshots.length === 0) declared(source);
               return list;
+            } finally {
+              store.close();
+            }
+          }),
+        delete: (query) =>
+          boundary(async () => {
+            const names = new Set(config.sources.map((one) => one.name));
+            const source = 'keep' in query ? query.source : undefined;
+            const nothing = (): SnapshotRemoval => ({
+              deleted: false,
+              snapshots: [],
+              sources: [],
+              database: { sizeBefore: 0, sizeAfter: 0, problem: null },
+            });
+            if (!existsSync(paths.databaseFile)) {
+              if ('snapshots' in query) throw unknownSnapshots(query.snapshots);
+              if (source !== undefined) declared(source);
+              return nothing();
+            }
+            const dryRun = query.dryRun === true;
+            const driver = await resolveDriver(config.store.driver);
+            const store = openStore({ path: paths.databaseFile, driver, readOnly: dryRun });
+            try {
+              if (
+                source !== undefined &&
+                !names.has(source) &&
+                snapshotList(store, names, source).snapshots.length === 0
+              ) {
+                declared(source);
+              }
+              if (dryRun) return plannedRemoval(store, names, query);
+              const removal = removeOf(store, query, { declared: names, ...wholeDatabase(store) });
+              if (removal.deleted) {
+                workspaceLogger(paths).info('snapshots.deleted', {
+                  snapshots: removal.snapshots.map(({ id }) => id),
+                  sizeBefore: removal.database.sizeBefore,
+                  sizeAfter: removal.database.sizeAfter,
+                  problem: removal.database.problem?.code ?? null,
+                });
+              }
+              return removal;
+            } finally {
+              store.close();
+            }
+          }),
+        compact: (options = {}) =>
+          boundary(async () => {
+            if (!existsSync(paths.databaseFile)) return { sizeBefore: 0, sizeAfter: 0 };
+            const driver = await resolveDriver(config.store.driver);
+            const store = openStore({ path: paths.databaseFile, driver });
+            try {
+              const size = compactOf(store, wholeDatabase(store), options.onProgress);
+              workspaceLogger(paths).info('store.compacted', { ...size });
+              return size;
             } finally {
               store.close();
             }

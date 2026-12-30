@@ -31,6 +31,7 @@ orglens source list
 orglens status                            # the workspace, its database and its sources
 orglens snapshot repo                     # read the folders now and store their metadata files
 orglens snapshots list                    # every snapshot taken, with the latest of each source marked
+orglens snapshots delete --keep 3         # which snapshots it would delete; with --yes it deletes them
 orglens coverage repo                     # what the latest snapshot holds, what it is missing, what was analysed
 orglens analyse repo                      # analyse the latest snapshot again, from the files it holds
 orglens impact Account.Industry           # what refers to a component, directly or through other components

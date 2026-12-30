@@ -41,6 +41,14 @@ export type {
   SnapshotReport,
   TypeCoverage,
 } from './snapshot.ts';
+export type {
+  DatabaseSize,
+  RemovalProblem,
+  RemovalProgress,
+  SnapshotRemoval,
+  SnapshotRemovalQuery,
+  SourceAfterRemoval,
+} from './removal.ts';
 export type { AnalysisReport, CrossCheckReport, OriginReport, TextsReport } from './analysis.ts';
 export type {
   CrossCheck,

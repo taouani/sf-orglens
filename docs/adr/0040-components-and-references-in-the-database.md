@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-16
 - Decisions: none (the tables of work package 3 of the Phase 1 plan)
+- Changed by: [0250](0250-a-command-deletes-snapshots.md), point 9: a command deletes snapshots, and removes the versions that no other one holds. Keys and paths still stay
 
 ## Context
 

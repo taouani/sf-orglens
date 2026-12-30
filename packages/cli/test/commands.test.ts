@@ -1219,6 +1219,7 @@ describe('the --json contract', () => {
       'SOURCE_INVALID',
       'SOURCE_IN_USE',
       'SNAPSHOT_NOT_FOUND',
+      'SNAPSHOT_IN_USE',
       'COMPONENT_NOT_FOUND',
       'COMPONENT_AMBIGUOUS',
       'CHANGE_INVALID',

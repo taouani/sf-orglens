@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0250](0250-a-command-deletes-snapshots.md), in three points: deleting snapshots removes the contents that no snapshot uses any more, a store that only reads sees the state of its opening until it is closed, and the text of `STORE_BUSY` is another
 
 ## Context
 
@@ -61,7 +62,7 @@ commits, all references are checked as a whole, and a migration that leaves a da
 
 **Concurrency.** One process writes at a time. Every write transaction takes the write lock at its start. A second
 writer waits for the busy timeout and then fails with the error `STORE_BUSY`, "Another snapshot is running in this
-workspace." Readers are never blocked by a writer and see the last committed state. A write transaction takes a
+workspace." (since record 0250: "Another command is using the database of this workspace.") Readers are never blocked by a writer and see the last committed state. A write transaction takes a
 synchronous function: an asynchronous one is refused, because the transaction would end before its work does. The
 store offers a checkpoint that moves the write-ahead log into the main file. The command that writes a snapshot
 calls it after its large write. Nothing calls it yet.

@@ -1077,6 +1077,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   with their parts, the labels and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
   The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
   continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
+- `orglens snapshots delete` deletes snapshots, by their numbers or with `--keep <number>` all but the last ones of each
+  source that ended, and nothing without `--yes` (`api/removal.ts`, `store/removal.ts`, decision record 0250). What
+  names a snapshot goes with its row: a new table of a snapshot is declared `ON DELETE CASCADE`, and one that shares rows
+  between snapshots needs a line in `removeUnused`. The versions of components and the contents that no snapshot uses go in the
+  same transaction, a source with its last snapshot, and keys and paths stay. A snapshot that one which has not ended
+  refreshes is `SNAPSHOT_IN_USE`. Afterwards the file is built anew (`Store.compact`), which needs free space for two
+  copies of what is left. Where that fails, the delete stays, and the command ends with `5`. `orglens snapshots compact`
+  does that step alone. Both hold the lock of every org and sandbox. A store opened to read is in one read transaction
+  until it is closed, so that an answer is of one state of the database. Nothing is deleted by itself.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 
