@@ -577,6 +577,7 @@ describe('orglens snapshot and coverage', () => {
       },
       crossCheck: null,
       descriptions: null,
+      outOfReach: { hiddenCode: [], unknownTypes: [] },
       issues: [
         {
           stage: 'read',
