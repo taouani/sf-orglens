@@ -685,7 +685,7 @@
     "coverageFields": {
       "description": "What a snapshot holds, per metadata type, what its analysis found, and everything that was observed while it was taken and analysed.",
       "type": "object",
-      "required": ["snapshot", "types", "analysis", "crossCheck", "descriptions", "issues"],
+      "required": ["snapshot", "types", "analysis", "crossCheck", "descriptions", "outOfReach", "issues"],
       "properties": {
         "snapshot": {
           "type": "object",
@@ -794,8 +794,42 @@
           "description": "How the org described the objects of which the snapshot holds a file and those its flows read that the org lists. Null if it was not asked for the snapshot: a snapshot of a source of the kind git, and one taken by a version before the descriptions existed.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/descriptions" }]
         },
+        "outOfReach": {
+          "description": "What the snapshot does not hold or does not show and no change of the source or of its configuration would make OrgLens read (decision record 0252). Each has an issue of the severity `info` in `issues`, and none is a warning.",
+          "type": "object",
+          "required": ["hiddenCode", "unknownTypes"],
+          "additionalProperties": false,
+          "properties": {
+            "hiddenCode": {
+              "description": "The components of managed packages whose code Salesforce hides, per type and sorted by type. Empty for a snapshot that is not analysed.",
+              "type": "array",
+              "items": { "$ref": "#/$defs/hiddenCode" }
+            },
+            "unknownTypes": {
+              "description": "What the org handed out of types that the Salesforce library OrgLens reads metadata with does not know, outside the logic tier. It is not in the snapshot. Sorted by the types.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["types", "places"],
+                "additionalProperties": false,
+                "properties": {
+                  "types": {
+                    "description": "The types the org keeps in the folder of the files. More than one where the org keeps several types there.",
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "places": {
+                    "description": "How many files, folders and components could not be read, as the library names them (`details.at` of the issues `RESOLVE_FAILED`), each counted once.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
         "issues": {
-          "description": "Everything that was left out, went wrong or is uncertain: first what the reading observed, then what the analysis observed. A snapshot with an issue of the stage `read` and the severity `error` is partial. What a snapshot of an org lacks of a type outside the logic tier is a warning of the stage `read` with `details.tier` = `other`, and leaves it complete. An analysis with an issue of the stage `analysis` and the severity `error` is not complete.",
+          "description": "Everything that was left out, went wrong or is uncertain: first what the reading observed, then what the analysis observed. A snapshot with an issue of the stage `read` and the severity `error` is partial. What a snapshot of an org lacks of a type outside the logic tier is a warning of the stage `read` with `details.tier` = `other`, and leaves it complete, but for a file of a type the Salesforce library does not know, which is an `info` (`outOfReach`). An analysis with an issue of the stage `analysis` and the severity `error` is not complete.",
           "type": "array",
           "items": { "$ref": "#/$defs/issue" }
         }
@@ -1165,6 +1199,7 @@
             "readErrors",
             "analysisErrors",
             "analysisWarnings",
+            "hiddenCode",
             "notHeld",
             "notListed",
             "notListedCutOff"
@@ -1199,6 +1234,11 @@
               "description": "How many warnings of the analysis can bear on the answer: a name that was not read, a path that was not followed, a formula that was not read as a whole, or a part of a file that was not found. Each can hide a reference from its component. For `outgoing`: a warning of the component, of what it contains, of a result or of an element of a flow of the answer. For `incoming`: a warning of any other component, and a path that was not followed only where its names can be in the answer: a field of such a name, a record type, or an object where the path ends at one (decision record 0074). A warning about no component counts for every answer. The count is of the warnings that bear on the answer directly, not of one that bears only through a component another missing reference would bring. For an answer that covers flows, the warnings `FLOW_VERSION_UNKNOWN` of the reading are counted too: such a flow was analysed as a version that may not be the one that runs. The warnings `ACCESS_INCOMPLETE` are counted too: such a profile or permission set may grant more than its file says. For `outgoing`, both count only where the component or a result is of a type they name (decision record 0125). A warning `FLOW_ACCESS_UNKNOWN` counts as `ACCESS_INCOMPLETE` does, and for `incoming` only where the component or a result is one of the flows it names or an element of one, or any flow where it names fewer than it counts (decision record 0129). They make `complete` false and leave `mayMiss` as it is.",
               "type": "integer",
               "minimum": 0
+            },
+            "hiddenCode": {
+              "description": "The components of managed packages whose code Salesforce hides and that count for the answer as a warning of the analysis about them would, per type and sorted by type (decision record 0252). What such a component refers to is not known, or only in part. They are not in `analysisWarnings`, as nothing can be corrected for them. One entry makes `complete` false and leaves `mayMiss` as it is.",
+              "type": "array",
+              "items": { "$ref": "#/$defs/hiddenCode" }
             },
             "notHeld": {
               "description": "For `outgoing`: how many of the component and the results the snapshot refers to and does not hold, such as a standard field or a component of a package. What they refer to is not known. Always 0 for `incoming`.",
@@ -2316,6 +2356,16 @@
           "description": "What the comparison found. Null if nothing was compared: the state is `none`, the snapshot is not analysed, or the analysis it has was made by a version whose comparison this version cannot show. It is made again with every analysis, from the rows the snapshot holds.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/crossCheckComparison" }]
         }
+      }
+    },
+    "hiddenCode": {
+      "description": "The components of one type whose code Salesforce does not show, because they are of a managed package.",
+      "type": "object",
+      "required": ["type", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string" },
+        "components": { "type": "integer", "minimum": 1 }
       }
     },
     "descriptions": {

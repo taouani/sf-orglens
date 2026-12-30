@@ -619,6 +619,53 @@ describe('orglens impact', () => {
     );
   });
 
+  it('counts the code that Salesforce hides on a line of its own, in a report and in an answer', async () => {
+    const dir = await fixtureWorkspace((root) => {
+      withoutTheWarning(root);
+      const classes = join(root, 'project', 'force-app', 'main', 'default', 'classes');
+      for (const name of ['Barge', 'Ferry']) {
+        writeFileSync(join(classes, `${name}.cls`), '(hidden)');
+        writeFileSync(
+          join(classes, `${name}.cls-meta.xml`),
+          '<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>65.0</apiVersion></ApexClass>\n',
+        );
+      }
+    });
+    const report = await orglens(dir, ['coverage', 'fixture']);
+    expect(report).toMatchObject({ code: 0, stderr: '' });
+    expect(report.stdout).toContain(
+      [
+        '',
+        'Out of reach, and no warnings: nothing in the source or in orglens.toml can change this.',
+        '- Salesforce hides the code of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, and an answer it can matter to says so.',
+        '',
+      ].join('\n'),
+    );
+    expect(report.stdout).not.toContain('APEX_NO_CODE');
+    const shown = await orglens(dir, ['impact', 'Invoice__c.Amount__c']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout.split('\n')[1]).toBe(
+      'The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer, and Salesforce hides the code of 2 components of managed packages. The details are below the answer.',
+    );
+    expect(shown.stdout).toContain(
+      '\n\nSalesforce hides the code of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, so a reference may be missing. No change of the org or of OrgLens can show it.\n',
+    );
+    // One of them on its own, whose answer lacks nothing else.
+    const own = await orglens(dir, ['impact', 'Barge', '--outgoing']);
+    expect(own.stdout.split('\n')[1]).toBe(
+      'The answer is not complete: Salesforce hides the code of 1 component of managed packages. The details are below the answer.',
+    );
+    expect(own.stdout).toContain('managed packages: 1 ApexClass. What it refers to is not known or only in part,');
+    expect(await orglensJson(dir, ['impact', 'Barge', '--outgoing'])).toMatchObject({
+      code: 0,
+      data: {
+        complete: false,
+        mayMiss: false,
+        notCovered: { analysisWarnings: 0, hiddenCode: [{ type: 'ApexClass', components: 1 }] },
+      },
+    });
+  });
+
   it('ends with 5 when the answer may miss something of a type it covers', async () => {
     const dir = await fixtureWorkspace((root) => {
       writeFileSync(

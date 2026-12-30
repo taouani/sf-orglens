@@ -340,6 +340,64 @@ describe('orglens snapshot of an org', () => {
     });
   });
 
+  it('names the files of types the Salesforce library does not know on a line of their own, and not as warnings', async () => {
+    const { dir, env } = setUp();
+    mock.extraTypes = ['Mystery', 'Riddle'];
+    mock.extraFiles = {
+      'mystery/First.mystery': 'What is this?\n',
+      'riddle/One.riddle': 'And this?\n',
+      'riddle/Two.riddle': 'And this one?\n',
+    };
+    const LINES = [
+      'Out of reach, and no warnings: nothing in the source or in orglens.toml can change this.',
+      '- The Salesforce library that OrgLens reads metadata with does not know the type of 3 files: 2 Riddle and 1 Mystery. They are not in the snapshot.',
+      '',
+    ];
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
+    expect(run.code).toBe(0);
+    expect(run.stdout).toBe(
+      [
+        'Snapshot #1 of "prod" is complete for the logic tier: 2 components in 4 files (456 bytes). Something of other types is missing, and the lines below say what.',
+        '',
+        'TYPE       LISTED  RETRIEVED  ANALYSED',
+        'ApexClass  2       2          3',
+        '',
+        '2 more types have no components.',
+        '',
+        ...classesAnalysed(3),
+        ...LINES,
+        ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
+      ].join('\n'),
+    );
+    const { data } = await orglensJson(dir, ['coverage', 'prod']);
+    expect(data).toMatchObject({
+      snapshot: { status: 'complete' },
+      outOfReach: {
+        hiddenCode: [],
+        unknownTypes: [
+          { types: ['Mystery'], places: 1 },
+          { types: ['Riddle'], places: 2 },
+        ],
+      },
+      issues: ['mystery/First.mystery', 'riddle/One.riddle', 'riddle/Two.riddle'].map((at) => ({
+        severity: 'info',
+        code: 'RESOLVE_FAILED',
+        details: { at, tier: 'other', describedByOrg: true },
+      })),
+    });
+    // With a file of a type the library knows, there is a warning too.
+    mock.extraFiles['tabs/Thing.mystery'] = 'And that?\n';
+    const both = await snapshotRun(dir, ['snapshot', 'prod', '--full'], env);
+    expect(both.stdout.split('\n')[0]).toContain(
+      'Something of other types is missing, and the warnings below say what.',
+    );
+    expect(both.stdout.split('\n').filter((line) => line.includes('RESOLVE_FAILED'))).toEqual([
+      expect.stringMatching(/^warning +RESOLVE_FAILED +tabs\/Thing\.mystery could not be read as metadata/),
+    ]);
+    expect(both.stdout).toContain(LINES.join('\n'));
+  });
+
   it('shows one row for a code of the reading that comes once for each flow, and the JSON has each issue', async () => {
     const { dir, env } = setUp();
     // Two flows come back whose latest version is a draft, and the org hands out no definition of either.

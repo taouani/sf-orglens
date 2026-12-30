@@ -184,6 +184,7 @@
     "readErrors": 0,
     "analysisErrors": 0,
     "analysisWarnings": 0,
+    "hiddenCode": [],
     "notHeld": 0,
     "notListed": [],
     "notListedCutOff": []

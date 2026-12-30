@@ -9,6 +9,7 @@
 - Changed by: [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md), in point 2, as a choice of
   its author: a style sheet of a Lightning web component is read, so one that holds only `(hidden)` is counted, and a
   style sheet does not make a bundle read whose JavaScript or markup holds only `(hidden)`
+- Changed by: [0252](0252-what-nobody-can-change-is-no-warning.md), in points 3 and 6, as a choice of its author: a hidden file is shown as a note, and an answer counts its component apart from the warnings
 
 ## Context
 

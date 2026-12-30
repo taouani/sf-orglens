@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0252](0252-what-nobody-can-change-is-no-warning.md), in point 4, as a choice of its author: a flow without content is shown as a note, and an answer counts it apart from the warnings
 
 ## Context
 

@@ -9,6 +9,7 @@
 - Changed by: [0068](0068-every-analysed-type-is-of-the-logic-tier.md), which replaces the list of this record: the four actions of a workflow rule that are analysed join it, and it has 25 names. Every type the engine analyses is of the tier again, so the rule of this record that counts a warning outside the tier for an impact answer is one for later again, as this record says of it
 - Changed by: [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md), in one point: a component of a managed package installed in the org that the org lists and Salesforce does not hand out is a warning `NOT_RETRIEVED` with `details.ofPackages`, which does not make the snapshot partial
 - Changed by: [0084](0084-the-members-of-a-class-are-components.md), in one point: where the analysis lists the types it read, only a type on that list counts as covered, also when the analysis has analysed components of another type, as of a class read in part
+- Changed by: [0252](0252-what-nobody-can-change-is-no-warning.md), in what a file is that belongs to a type the Salesforce library does not know: outside the logic tier the report shows it as a note, counted on a line of its own, and not as a warning
 
 ## Context
 

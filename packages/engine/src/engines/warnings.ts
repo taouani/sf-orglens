@@ -30,9 +30,14 @@
  * answer of what refers to a component that holds its target or a part of it, and on no answer of what a component
  * refers to. One of a type, which names no component, says that Salesforce may report more such components than the
  * reading holds: it bears on every answer of what refers to a component.
+ *
+ * A warning that says that Salesforce hides the code of a component bears as any other of which nothing says what the
+ * names could be. An answer counts it apart from the warnings (`hiddenCodeOf`, decision record 0252): nothing can be
+ * corrected for it.
  */
 import type { ComponentKey } from '../core/keys.ts';
 import { fieldsANameCanBe, MOST_NAMES_SHOWN } from '../extraction/raw-references.ts';
+import { byCodeUnit } from '../sources/tree.ts';
 import type { AnalysisWarning } from '../store/snapshots.ts';
 
 /** What of a walk says which warnings can bear on its answer. */
@@ -40,6 +45,19 @@ export interface WalkedFrom {
   readonly start: readonly ComponentKey[];
   readonly through: readonly ComponentKey[];
   readonly results: readonly { readonly key: ComponentKey }[];
+}
+
+/** The components of a type whose code Salesforce hides, because they are of a managed package. */
+export interface HiddenCode {
+  readonly type: string;
+  readonly components: number;
+}
+
+/** The components whose code is hidden, by the key each of their warnings names, counted per type and sorted by it. */
+export function hiddenCodeOf(keys: readonly (string | null)[]): HiddenCode[] {
+  const counted = new Map<string, number>();
+  for (const key of new Set(keys)) if (key !== null) counted.set(typeOf(key), (counted.get(typeOf(key)) ?? 0) + 1);
+  return [...counted].map(([type, components]) => ({ type, components })).sort((a, b) => byCodeUnit(a.type, b.type));
 }
 
 const typeOf = (key: string): string => key.slice(0, key.indexOf(':'));

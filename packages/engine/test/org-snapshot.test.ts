@@ -3519,9 +3519,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.status).toBe('complete');
       expect(stored(dir, 1)).toEqual(expectedFiles());
       expect(typeOf(report, 'Mystery')).toMatchObject({ listed: 0, retrieved: 0, listing: 'ok' });
+      // Nobody can make the library know the type, so it is a note and not a warning (decision record 0252).
+      expect(report.outOfReach).toEqual({ hiddenCode: [], unknownTypes: [{ types: ['Mystery'], places: 2 }] });
       expect(ofReading(report)).toEqual(
         ['Other', 'Thing'].map((name) => ({
-          severity: 'warning',
+          severity: 'info',
           code: 'RESOLVE_FAILED',
           message:
             `mysteries/${name}.mystery could not be read as metadata: The file belongs to no metadata type that is known. ` +
@@ -3541,10 +3543,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir, { tuning: { chunkWeight: 20 } });
       expect(metadata.retrieves.length).toBeGreaterThan(1);
       expect(report.snapshot.status).toBe('complete');
-      // The mock puts the file into every retrieve.
+      // The mock puts the file into every retrieve. It is one file.
+      expect(report.outOfReach.unknownTypes).toEqual([{ types: ['Mystery', 'MysteryPart'], places: 1 }]);
       expect(ofReading(report)).toEqual(
         metadata.retrieves.map(() => ({
-          severity: 'warning',
+          severity: 'info',
           code: 'RESOLVE_FAILED',
           message:
             'mysteries/Thing.mystery could not be read as metadata: The file belongs to no metadata type that is known. ' +

@@ -676,7 +676,19 @@ export interface AnalysisWarning {
    * more components of the type that the org did not list than the reading holds. Absent for any other warning.
    */
   readonly notListed?: { readonly type: string; readonly name: string | null };
+  /** True where the warning says that Salesforce hides the code of its component (`hidesCode`). Absent otherwise. */
+  readonly hidesCode?: true;
 }
+
+/**
+ * Whether an issue of the analysis says that Salesforce does not show the code of a component of a managed package, by
+ * its code and the file it names (decision record 0252). A class or a trigger without a file of code has the code
+ * `APEX_NO_CODE` as well, and names its file of metadata: that is a file its source lacks, and hides nothing.
+ */
+export const hidesCode = (code: string, path: unknown): boolean =>
+  code === 'CODE_HIDDEN' ||
+  code === 'FLOW_NO_CONTENT' ||
+  (code === 'APEX_NO_CODE' && typeof path === 'string' && !path.endsWith('-meta.xml'));
 
 /** The warnings of the analysis of a snapshot, in the order they were recorded (decision record 0074). */
 export function readAnalysisWarnings(store: Store, snapshotId: number): AnalysisWarning[] {
@@ -700,7 +712,10 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
                    THEN json_extract(details, '$.name') END AS unlisted_name,
               CASE WHEN code = 'NOT_LISTED'
                    AND json_type(COALESCE(details, '{}'), '$.cutOff') IS 'true'
-                   THEN 1 ELSE 0 END AS unlisted_cut_off
+                   THEN 1 ELSE 0 END AS unlisted_cut_off,
+              CASE WHEN code = 'APEX_NO_CODE'
+                   AND json_type(COALESCE(details, '{}'), '$.path') IS 'text'
+                   THEN json_extract(details, '$.path') END AS path
          FROM snapshot_issue
         WHERE snapshot_id = ? AND severity = 'warning' AND stage = 'analysis'
         ORDER BY id`,
@@ -726,6 +741,9 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
           : typeof unlistedType === 'string' && row['unlisted_cut_off'] === 1 && typeof missedTo !== 'string'
             ? { notListed: { type: unlistedType, name: null } }
             : {}),
+        ...(row['component_key'] !== null && hidesCode(String(row['code']), row['path'])
+          ? { hidesCode: true as const }
+          : {}),
       };
     });
 }

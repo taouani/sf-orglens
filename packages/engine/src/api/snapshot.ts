@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import type { GitSource } from '../core/config/config.ts';
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
+import { hiddenCodeOf, type HiddenCode } from '../engines/warnings.ts';
 import { readLocalSource, type LocalReading } from '../sources/local.ts';
 import { byCodeUnit, pathDetails, systemCode } from '../sources/tree.ts';
 import { PARTS_NOTE } from '../store/analysis.ts';
@@ -26,13 +27,15 @@ import {
   addSnapshotFile,
   ensureSource,
   finishSnapshot,
+  hidesCode,
   insertSnapshot,
   listSnapshots,
   readCoverage,
   readIssues,
   readSnapshot,
   snapshotFileDigests,
-  type SnapshotIssue as StoredIssue,
+  type SnapshotIssue as RecordedIssue,
+  type StoredIssue,
 } from '../store/snapshots.ts';
 import {
   analyseStored,
@@ -141,8 +144,31 @@ export interface CoverageReport {
    * snapshot. It is never asked for a snapshot of a repository.
    */
   readonly descriptions: DescriptionsReport | null;
+  /** What was not read and nobody can change, which no issue of the severity `warning` is about. */
+  readonly outOfReach: OutOfReach;
   /** Those of the reading first, then those of the analysis. */
   readonly issues: readonly SnapshotIssue[];
+}
+
+/**
+ * What a snapshot does not hold or does not show, and what no change of the org, of the source or of its configuration
+ * would make OrgLens read (decision record 0252). It is counted here, and each has an issue of the severity `info`.
+ */
+export interface OutOfReach {
+  /**
+   * The components of managed packages whose code Salesforce does not show, per type and sorted by it. What they refer to
+   * is not known, or only in part, and an answer it can matter to counts them (`ImpactGaps.hiddenCode`).
+   */
+  readonly hiddenCode: readonly HiddenCode[];
+  /**
+   * What the org handed out of types that the Salesforce library OrgLens reads metadata with does not know, outside the
+   * logic tier, by the types the org keeps in the folder, sorted by them. It is not in the snapshot.
+   */
+  readonly unknownTypes: readonly {
+    readonly types: readonly string[];
+    /** The files, folders and components that could not be read, each counted once, as the library names them. */
+    readonly places: number;
+  }[];
 }
 
 /** How an org described its objects for a snapshot (decision record 0085). */
@@ -232,6 +258,39 @@ function typesOf(store: Store, snapshotId: number): TypeCoverage[] {
   return readCoverage(store, snapshotId).map((type) => ({ ...type, packaged: packaged.get(type.type) ?? 0 }));
 }
 
+/** Whether an issue is about a file of a type that the Salesforce library does not know and the snapshot can do without. */
+const isOfUnknownType = ({ stage, code, severity, details }: StoredIssue): boolean =>
+  stage === 'read' &&
+  code === 'RESOLVE_FAILED' &&
+  severity === 'warning' &&
+  details?.['tier'] === 'other' &&
+  details['describedByOrg'] === true;
+
+/** Whether an issue is about a component whose code Salesforce does not show. */
+const isOfHiddenCode = ({ stage, code, severity, componentKey, details }: StoredIssue): boolean =>
+  stage === 'analysis' && severity === 'warning' && componentKey !== null && hidesCode(code, details?.['path']);
+
+/** What the issues of a snapshot say that nobody can change (decision record 0252). */
+function outOfReachOf(issues: readonly StoredIssue[]): OutOfReach {
+  const unknown = new Map<string, { types: string[]; places: Set<string> }>();
+  for (const { details, message } of issues.filter(isOfUnknownType)) {
+    const named = details?.['types'];
+    const types = Array.isArray(named) ? named.map(String) : [];
+    const id = JSON.stringify(types);
+    const seen = unknown.get(id) ?? { types, places: new Set() };
+    // An org can hand out one file with several retrieves, each of which leaves an issue about it.
+    const at = details?.['at'];
+    seen.places.add(typeof at === 'string' ? at : message);
+    unknown.set(id, seen);
+  }
+  return {
+    hiddenCode: hiddenCodeOf(issues.filter(isOfHiddenCode).map((issue) => issue.componentKey)),
+    unknownTypes: [...unknown]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([, { types, places }]) => ({ types, places: places.size })),
+  };
+}
+
 /** The report of the latest finished snapshot of a source, or of the one with the given id. */
 export function snapshotReport(store: Store, source: string, id?: number): CoverageReport | undefined {
   const snapshot = readSnapshot(store, source, id);
@@ -258,16 +317,17 @@ export function snapshotReport(store: Store, source: string, id?: number): Cover
     analysis: analysisReport(store, snapshot.id, issues),
     crossCheck: crossCheckReport(store, snapshot.id),
     descriptions: descriptionsReport(store, snapshot.id),
-    issues: [...issues.filter(ofReading), ...issues.filter((issue) => !ofReading(issue))].map(
-      ({ severity, code, message, stage, componentKey, details }) => ({
-        severity,
-        code,
-        message,
-        stage,
-        component: componentKey,
-        details: details ?? {},
-      }),
-    ),
+    outOfReach: outOfReachOf(issues),
+    // The store keeps a warning for what nobody can change, as the answers judge it by. Here it is none: a warning is
+    // for somebody to look at (decision record 0252). A snapshot of an earlier version reads the same way.
+    issues: [...issues.filter(ofReading), ...issues.filter((issue) => !ofReading(issue))].map((issue) => ({
+      severity: isOfUnknownType(issue) || isOfHiddenCode(issue) ? 'info' : issue.severity,
+      code: issue.code,
+      message: issue.message,
+      stage: issue.stage,
+      component: issue.componentKey,
+      details: issue.details ?? {},
+    })),
   };
 }
 
@@ -370,7 +430,7 @@ const now = (): string => new Date().toISOString();
 /** What reading every file of a source once has shown. */
 interface FilesRead {
   /** Everything that was observed: what the reading of the source found, then what was found here. */
-  readonly issues: StoredIssue[];
+  readonly issues: RecordedIssue[];
   /** The files that were listed and could not be read. */
   readonly unreadable: ReadonlySet<string>;
   /** True if folders that named a commit no longer hold exactly that commit. */
@@ -383,7 +443,7 @@ interface FilesRead {
  * without storing anything.
  */
 export function readEveryFile(reading: LocalReading, each: (path: string, content: Uint8Array) => void): FilesRead {
-  const issues: StoredIssue[] = reading.issues.map((issue) => ({
+  const issues: RecordedIssue[] = reading.issues.map((issue) => ({
     ...issue,
     componentKey: null,
     details: issue.details ?? null,
@@ -477,7 +537,7 @@ function sameAsLatest(store: Store, source: string, reading: LocalReading): numb
   if (differing.size > 0 || read.unreadable.size > 0 || (read.moved ? null : reading.commit) !== latest.gitCommit) {
     return undefined;
   }
-  const said = (issues: readonly StoredIssue[]): string =>
+  const said = (issues: readonly RecordedIssue[]): string =>
     JSON.stringify(issues.map(({ severity, code, message, details }) => [severity, code, message, details ?? null]));
   const issues = readIssues(store, latest.id).filter((issue) => issue.stage === 'read');
   if (said(issues) !== said(read.issues)) return undefined;
