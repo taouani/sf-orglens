@@ -778,8 +778,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   file of code) counts by the same rule and apart from the warnings, per type (`notCovered.hiddenCode`, decision record
   0252): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
   `warning` for these, and for the files of a type outside the logic tier that the org describes and the Salesforce
-  library does not know. The report of a snapshot (`api/snapshot.ts`) shows both with the severity `info` and counts
-  them in `outOfReach`, as nobody can change them. `mayMiss`, which
+  library does not know. The report of a snapshot (`api/out-of-reach.ts`) shows both with the severity `info` and counts
+  them in `outOfReach`, as nobody can change them, and shows the `NOT_RETRIEVED` of such a type so where a file of each
+  component it counts came back. `mayMiss`, which
   the exit code `5` follows, is true only when something of an analysed type, or of a type read in part, was not read
   or the analysis had an error. Which types an analysis read is kept with the analysis (`snapshot_analysis.types`),
   not derived from the version that answers. A statement of the graph that takes many ids starts from that list and

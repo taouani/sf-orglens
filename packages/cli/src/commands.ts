@@ -661,19 +661,23 @@ function outOfReachLines({ outOfReach }: CoverageReport): string[] {
   const hidden = hiddenCode.reduce((sum, one) => sum + one.components, 0);
   if (hidden > 0) {
     lines.push(
-      `- Salesforce hides the code of ${count(hidden, 'component', 'components')} of managed packages: ${perType(hiddenCode.map((one) => ({ type: one.type, count: one.components })))}. What ${hidden === 1 ? 'it refers' : 'they refer'} to is not known or only in part, and an answer it can matter to says so.`,
+      `- Salesforce hides the code or a file of ${count(hidden, 'component', 'components')} of managed packages: ${perType(hiddenCode.map((one) => ({ type: one.type, count: one.components })))}. What ${hidden === 1 ? 'it refers' : 'they refer'} to is not known or only in part, and an answer it can matter to says so.`,
     );
   }
   const places = unknownTypes.reduce((sum, one) => sum + one.places, 0);
   if (places > 0) {
     const types = unknownTypes.map((one) => ({ type: one.types.join(' or '), count: one.places }));
     lines.push(
-      `- The Salesforce library that OrgLens reads metadata with does not know the type of ${count(places, 'file', 'files')}: ${perType(types)}. ${places === 1 ? 'It is' : 'They are'} not in the snapshot.`,
+      `- The Salesforce library that OrgLens reads metadata with does not know the type of ${count(places, 'file', 'files')}: ${perType(types)}. ${places === 1 ? 'It is' : 'They are'} not in the snapshot. exclude_types of the source in orglens.toml leaves ${types.length === 1 ? 'the type' : 'such types'} out.`,
     );
   }
   return lines.length === 0
     ? []
-    : ['', 'Out of reach, and no warnings: nothing in the source or in orglens.toml can change this.', ...lines];
+    : [
+        '',
+        'Out of reach, and no warnings: no change of the source or of orglens.toml makes OrgLens read these. --json names each of them.',
+        ...lines,
+      ];
 }
 
 /** The lines that describe a snapshot: one sentence, the types, the issues of the reading, and the analysis. */
@@ -693,7 +697,7 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
   const lines = [
     `${headline} ${count(components, 'component', 'components')} in ${count(snapshot.files, 'file', 'files')} (${size(snapshot.bytes)})${
       snapshot.commit === null ? '' : `, commit ${shortCommit(snapshot.commit)}`
-    }.${lacksOtherTypes(report) ? ` Something of other types is missing, and the ${warnsOfOtherTypes(report) ? 'warnings' : 'lines'} below say what.` : ''}${
+    }.${lacksOtherTypes(report) ? ` Something of other types is missing, and the ${whereItSays(report)} below say what.` : ''}${
       lacksOfPackages(report)
         ? ' Components of managed packages installed in the org are missing, and the warnings below say which.'
         : ''
@@ -729,7 +733,9 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
     lines.push('', `${count(types.length - shown.length, 'more type has', 'more types have')} no components.`);
   }
   // What nobody can change has lines of its own (decision record 0252).
-  const rows = readIssueRows(issues.filter((issue) => !(issue.code === 'RESOLVE_FAILED' && issue.severity === 'info')));
+  const rows = readIssueRows(
+    issues.filter((issue) => !(issue.severity === 'info' && IS_NOTE_OF_REACH.has(issue.code))),
+  );
   if (rows.length > 0) lines.push('', ...table(['SEVERITY', 'CODE', 'WHAT'], rows));
   lines.push(
     ...duplicateLines(issues),
@@ -740,6 +746,9 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
   );
   return lines;
 }
+
+/** Codes of the reading that are a note only where they are about a file of an unknown type (decision record 0252). */
+const IS_NOTE_OF_REACH: ReadonlySet<string> = new Set(['NOT_RETRIEVED', 'RESOLVE_FAILED']);
 
 /** Codes of the reading that come once for each flow they are about. An org can have hundreds of flows. */
 const ONE_PER_FLOW: ReadonlySet<string> = new Set([
@@ -1314,10 +1323,17 @@ const SNAPSHOT_VERDICT: Readonly<Record<CoverageReport['snapshot']['status'], st
 
 /**
  * True for a snapshot of an org that is complete and lacks something of a type outside the logic tier, by which
- * it is not judged. The warnings of its reading say what.
+ * it is not judged. The warnings of its reading say what, and `outOfReach` the files of unknown types.
  */
 const lacksOtherTypes = (report: CoverageReport): boolean =>
   report.snapshot.status === 'complete' && (report.outOfReach.unknownTypes.length > 0 || warnsOfOtherTypes(report));
+
+/** What says what is missing of other types: warnings, the lines about unknown types (decision record 0252), or both. */
+const whereItSays = (report: CoverageReport): string =>
+  [
+    ...(warnsOfOtherTypes(report) ? ['warnings'] : []),
+    ...(report.outOfReach.unknownTypes.length > 0 ? ['lines'] : []),
+  ].join(' and the ');
 
 /** Whether a warning of the reading says that something of a type outside the logic tier is missing. */
 const warnsOfOtherTypes = (report: CoverageReport): boolean =>
@@ -1331,7 +1347,11 @@ const warnsOfOtherTypes = (report: CoverageReport): boolean =>
  */
 const lacksOfPackages = (report: CoverageReport): boolean =>
   report.issues.some(
-    (issue) => issue.stage === 'read' && issue.code === 'NOT_RETRIEVED' && issue.details['ofPackages'] === true,
+    (issue) =>
+      issue.stage === 'read' &&
+      issue.code === 'NOT_RETRIEVED' &&
+      issue.severity === 'warning' &&
+      issue.details['ofPackages'] === true,
   );
 
 /** What a snapshot is called. One that lacks something outside the logic tier is called complete for that tier. */
@@ -1662,7 +1682,9 @@ function gapReasons(gaps: ImpactGaps): string[] {
   // Nothing can be corrected for code that Salesforce hides, so it is none of the warnings (decision record 0252).
   const hidden = hiddenCodeIn(gaps);
   if (hidden > 0) {
-    reasons.push(`Salesforce hides the code of ${count(hidden, 'component', 'components')} of managed packages`);
+    reasons.push(
+      `Salesforce hides the code or a file of ${count(hidden, 'component', 'components')} of managed packages`,
+    );
   }
   if (gaps.notHeld > 0) {
     reasons.push(
@@ -2145,7 +2167,7 @@ function notCoveredLines(
   if (hidden > 0) {
     lines.push(
       '',
-      `Salesforce hides the code of ${count(hidden, 'component', 'components')} of managed packages: ${perType(notCovered.hiddenCode.map((one) => ({ type: one.type, count: one.components })))}. What ${hidden === 1 ? 'it refers' : 'they refer'} to is not known or only in part, so a reference may be missing. No change of the org or of OrgLens can show it.`,
+      `Salesforce hides the code or a file of ${count(hidden, 'component', 'components')} of managed packages: ${perType(notCovered.hiddenCode.map((one) => ({ type: one.type, count: one.components })))}. What ${hidden === 1 ? 'it refers' : 'they refer'} to is not known or only in part, so a reference may be missing. No change of the org or of OrgLens can show it. For their names, see: ${about} --json`,
     );
   }
   if (notCovered.notHeld > 0) {

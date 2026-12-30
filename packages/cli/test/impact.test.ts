@@ -636,8 +636,8 @@ describe('orglens impact', () => {
     expect(report.stdout).toContain(
       [
         '',
-        'Out of reach, and no warnings: nothing in the source or in orglens.toml can change this.',
-        '- Salesforce hides the code of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, and an answer it can matter to says so.',
+        'Out of reach, and no warnings: no change of the source or of orglens.toml makes OrgLens read these. --json names each of them.',
+        '- Salesforce hides the code or a file of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, and an answer it can matter to says so.',
         '',
       ].join('\n'),
     );
@@ -645,15 +645,15 @@ describe('orglens impact', () => {
     const shown = await orglens(dir, ['impact', 'Invoice__c.Amount__c']);
     expect(shown).toMatchObject({ code: 0, stderr: '' });
     expect(shown.stdout.split('\n')[1]).toBe(
-      'The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer, and Salesforce hides the code of 2 components of managed packages. The details are below the answer.',
+      'The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer, and Salesforce hides the code or a file of 2 components of managed packages. The details are below the answer.',
     );
     expect(shown.stdout).toContain(
-      '\n\nSalesforce hides the code of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, so a reference may be missing. No change of the org or of OrgLens can show it.\n',
+      '\n\nSalesforce hides the code or a file of 2 components of managed packages: 2 ApexClass. What they refer to is not known or only in part, so a reference may be missing. No change of the org or of OrgLens can show it. For their names, see: orglens coverage fixture --snapshot 1 --json\n',
     );
     // One of them on its own, whose answer lacks nothing else.
     const own = await orglens(dir, ['impact', 'Barge', '--outgoing']);
     expect(own.stdout.split('\n')[1]).toBe(
-      'The answer is not complete: Salesforce hides the code of 1 component of managed packages. The details are below the answer.',
+      'The answer is not complete: Salesforce hides the code or a file of 1 component of managed packages. The details are below the answer.',
     );
     expect(own.stdout).toContain('managed packages: 1 ApexClass. What it refers to is not known or only in part,');
     expect(await orglensJson(dir, ['impact', 'Barge', '--outgoing'])).toMatchObject({

@@ -72,8 +72,10 @@ export interface MockOrg {
   packaged: string[];
   /** Classes the org does not list and hands out with every retrieve. */
   unlisted: string[];
-  /** Types the org describes besides Apex classes, by name. It has no component of them. */
+  /** Types the org describes besides Apex classes, by name. It has no component of them but those of `extraListed`. */
   extraTypes: string[];
+  /** The components the org lists of such a type. It hands out no more of them than `extraFiles` holds. */
+  extraListed: Record<string, readonly string[]>;
   /** The types the org was asked to list, in the order of the requests. */
   readonly listed: string[];
   /** Files the org hands out with every retrieve besides the classes, by their path in the package. */
@@ -111,6 +113,7 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     packaged: [],
     unlisted: [],
     extraTypes: [],
+    extraListed: {},
     listed: [],
     extraFiles: {},
     modifiedAt: {},
@@ -158,7 +161,14 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     if (operation === 'listMetadata') {
       const asked = /<type>([^<]+)<\/type>/.exec(body)?.[1] ?? '';
       org.listed.push(asked);
-      if (asked !== 'ApexClass') return { status: 200, body: soap('<listMetadataResponse></listMetadataResponse>') };
+      if (asked !== 'ApexClass') {
+        const results = (org.extraListed[asked] ?? []).map(
+          (name, index) =>
+            `<result><fileName>${asked.toLowerCase()}/${name}</fileName><fullName>${name}</fullName><id>0Mxxx${String(index).padStart(10, '0')}AAA</id>` +
+            `<lastModifiedDate>2026-02-01T08:30:00.000Z</lastModifiedDate><manageableState>unmanaged</manageableState><type>${asked}</type></result>`,
+        );
+        return { status: 200, body: soap(`<listMetadataResponse>${results.join('')}</listMetadataResponse>`) };
+      }
       const results = names
         .filter((name) => !org.unlisted.includes(name))
         .map(

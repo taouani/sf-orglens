@@ -714,7 +714,7 @@
             "source": { "description": "The name of the source.", "type": "string" },
             "kind": { "enum": ["org", "sandbox", "git"] },
             "status": {
-              "description": "What was read, whatever the analysis found. `complete`: everything the source holds was read. For an org that is judged over the logic tier: something of a type outside it can be missing, and a warning of the stage `read` with `details.tier` = `other` then says what. `partial`: something is missing, and the issues of the stage `read` and the severity `error` say what. `running`: a snapshot of an org that is being taken, or that was interrupted and is continued by the next `snapshot`. `failed`: a snapshot of an org that was given up.",
+              "description": "What was read, whatever the analysis found. `complete`: everything the source holds was read. For an org that is judged over the logic tier: something of a type outside it can be missing, and a warning of the stage `read` with `details.tier` = `other` then says what, or an `info` for the files of a type the Salesforce library does not know (`outOfReach.unknownTypes`). `partial`: something is missing, and the issues of the stage `read` and the severity `error` say what. `running`: a snapshot of an org that is being taken, or that was interrupted and is continued by the next `snapshot`. `failed`: a snapshot of an org that was given up.",
               "enum": ["running", "complete", "partial", "failed"]
             },
             "startedAt": { "description": "UTC, as in 2026-01-31T09:30:00.000Z.", "type": "string" },
@@ -795,13 +795,13 @@
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/descriptions" }]
         },
         "outOfReach": {
-          "description": "What the snapshot does not hold or does not show and no change of the source or of its configuration would make OrgLens read (decision record 0252). Each has an issue of the severity `info` in `issues`, and none is a warning.",
+          "description": "What the snapshot does not hold or does not show and no change of the source or of its configuration would make OrgLens read (decision record 0252). Each has an issue of the severity `info` in `issues`, and none is a warning. A component that the org lists of an unknown type is counted by an issue `NOT_RETRIEVED` of the type, which is an `info` where a file of each came back.",
           "type": "object",
           "required": ["hiddenCode", "unknownTypes"],
           "additionalProperties": false,
           "properties": {
             "hiddenCode": {
-              "description": "The components of managed packages whose code Salesforce hides, per type and sorted by type. Empty for a snapshot that is not analysed.",
+              "description": "The components of managed packages of which Salesforce hides the code or a file, per type and sorted by type. Empty for a snapshot that is not analysed.",
               "type": "array",
               "items": { "$ref": "#/$defs/hiddenCode" }
             },
@@ -1236,7 +1236,7 @@
               "minimum": 0
             },
             "hiddenCode": {
-              "description": "The components of managed packages whose code Salesforce hides and that count for the answer as a warning of the analysis about them would, per type and sorted by type (decision record 0252). What such a component refers to is not known, or only in part. They are not in `analysisWarnings`, as nothing can be corrected for them. One entry makes `complete` false and leaves `mayMiss` as it is.",
+              "description": "The components of managed packages of which Salesforce hides the code or a file and that count for the answer as a warning of the analysis about them would, per type and sorted by type (decision record 0252). What such a component refers to is not known, or only in part. They are not in `analysisWarnings`, as nothing can be corrected for them. One entry makes `complete` false and leaves `mayMiss` as it is.",
               "type": "array",
               "items": { "$ref": "#/$defs/hiddenCode" }
             },
@@ -1567,7 +1567,7 @@
           "additionalProperties": false,
           "properties": {
             "readErrors": {
-              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning for a type outside the logic tier, and it is counted too. A component that the source listed and did not hand out is counted in `coverage`, not here.",
+              "description": "How many errors of the reading name the type, or no type: a file or a folder that could not be read as metadata, of which nothing says what it held. A snapshot of an org writes such an error as a warning or an `info` for a type outside the logic tier, and it is counted too. A component that the source listed and did not hand out is counted in `coverage`, not here.",
               "type": "integer",
               "minimum": 0
             },
@@ -1882,7 +1882,7 @@
           "type": "boolean"
         },
         "notCovered": {
-          "description": "What the answer does not cover, as in the answer of `impact`, of the types it reads: the profiles, the permission sets, the permission set groups and the muting permission sets, and for an object or a field the classes and the triggers. A warning of the analysis counts where it is of a component of those types and can hide a grant or a read or a write of the component, as for what refers to it in `impact`.",
+          "description": "What the answer does not cover, as in the answer of `impact`, of the types it reads: the profiles, the permission sets, the permission set groups and the muting permission sets, and for an object or a field the classes and the triggers. A warning of the analysis counts where it is of a component of those types and can hide a grant or a read or a write of the component, as for what refers to it in `impact`, and so does a class or a trigger whose code Salesforce hides, in `hiddenCode`.",
           "$ref": "#/$defs/impact/properties/notCovered"
         },
         "mayMiss": {
@@ -2359,7 +2359,7 @@
       }
     },
     "hiddenCode": {
-      "description": "The components of one type whose code Salesforce does not show, because they are of a managed package.",
+      "description": "The components of one type of which Salesforce does not show the code or a file, because they are of a managed package.",
       "type": "object",
       "required": ["type", "components"],
       "additionalProperties": false,

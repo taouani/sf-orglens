@@ -41,6 +41,7 @@ afterEach(() => {
   mock.extraFiles = {};
   mock.modifiedAt = {};
   mock.extraTypes = [];
+  mock.extraListed = {};
   mock.listed.length = 0;
   mock.retrieveFault = null;
   mock.queries.length = 0;
@@ -342,15 +343,19 @@ describe('orglens snapshot of an org', () => {
 
   it('names the files of types the Salesforce library does not know on a line of their own, and not as warnings', async () => {
     const { dir, env } = setUp();
+    // The org lists the components, as a real one does. Their files come back, and nothing can place them.
     mock.extraTypes = ['Mystery', 'Riddle'];
+    mock.extraListed = { Mystery: ['First'], Riddle: ['One', 'Two'] };
     mock.extraFiles = {
       'mystery/First.mystery': 'What is this?\n',
       'riddle/One.riddle': 'And this?\n',
       'riddle/Two.riddle': 'And this one?\n',
     };
+    const HEADING =
+      'Out of reach, and no warnings: no change of the source or of orglens.toml makes OrgLens read these. --json names each of them.';
     const LINES = [
-      'Out of reach, and no warnings: nothing in the source or in orglens.toml can change this.',
-      '- The Salesforce library that OrgLens reads metadata with does not know the type of 3 files: 2 Riddle and 1 Mystery. They are not in the snapshot.',
+      HEADING,
+      '- The Salesforce library that OrgLens reads metadata with does not know the type of 3 files: 2 Riddle and 1 Mystery. They are not in the snapshot. exclude_types of the source in orglens.toml leaves such types out.',
       '',
     ];
     const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
@@ -361,8 +366,8 @@ describe('orglens snapshot of an org', () => {
         '',
         'TYPE       LISTED  RETRIEVED  ANALYSED',
         'ApexClass  2       2          3',
-        '',
-        '2 more types have no components.',
+        'Mystery    1       0          0',
+        'Riddle     2       0          0',
         '',
         ...classesAnalysed(3),
         ...LINES,
@@ -380,22 +385,38 @@ describe('orglens snapshot of an org', () => {
           { types: ['Riddle'], places: 2 },
         ],
       },
-      issues: ['mystery/First.mystery', 'riddle/One.riddle', 'riddle/Two.riddle'].map((at) => ({
-        severity: 'info',
-        code: 'RESOLVE_FAILED',
-        details: { at, tier: 'other', describedByOrg: true },
-      })),
+      issues: [
+        ...['mystery/First.mystery', 'riddle/One.riddle', 'riddle/Two.riddle'].map((at) => ({
+          severity: 'info',
+          code: 'RESOLVE_FAILED',
+          details: { at, tier: 'other', describedByOrg: true },
+        })),
+        { severity: 'info', code: 'NOT_RETRIEVED', details: { type: 'Mystery', count: 1 } },
+        { severity: 'info', code: 'NOT_RETRIEVED', details: { type: 'Riddle', count: 2 } },
+      ],
     });
-    // With a file of a type the library knows, there is a warning too.
-    mock.extraFiles['tabs/Thing.mystery'] = 'And that?\n';
+    // With a file of a type the library knows, there is a warning too, and one file is said as one.
+    mock.extraFiles = { 'mystery/First.mystery': 'What is this?\n', 'tabs/Thing.mystery': 'And that?\n' };
+    mock.extraTypes = ['Mystery'];
     const both = await snapshotRun(dir, ['snapshot', 'prod', '--full'], env);
     expect(both.stdout.split('\n')[0]).toContain(
-      'Something of other types is missing, and the warnings below say what.',
+      'Something of other types is missing, and the warnings and the lines below say what.',
     );
-    expect(both.stdout.split('\n').filter((line) => line.includes('RESOLVE_FAILED'))).toEqual([
+    expect(both.stdout.split('\n').filter((line) => /RESOLVE_FAILED|NOT_RETRIEVED/.test(line))).toEqual([
       expect.stringMatching(/^warning +RESOLVE_FAILED +tabs\/Thing\.mystery could not be read as metadata/),
     ]);
-    expect(both.stdout).toContain(LINES.join('\n'));
+    expect(both.stdout).toContain(
+      `${HEADING}\n- The Salesforce library that OrgLens reads metadata with does not know the type of 1 file: 1 Mystery. It is not in the snapshot. exclude_types of the source in orglens.toml leaves the type out.\n`,
+    );
+    // The setting that the line names does that.
+    writeFileSync(
+      join(dir, 'orglens.toml'),
+      `schema_version = 1\n[sources.prod]\nkind = "org"\norg_id = "${ORG_ID}"\nexclude_types = ["Mystery"]\n`,
+    );
+    mock.extraFiles = {};
+    const without = await snapshotRun(dir, ['snapshot', 'prod', '--full'], env);
+    expect(without.stdout).toMatch(/^Mystery +left out +0 +0$/m);
+    expect(without.stdout).not.toContain('Out of reach');
   });
 
   it('shows one row for a code of the reading that comes once for each flow, and the JSON has each issue', async () => {

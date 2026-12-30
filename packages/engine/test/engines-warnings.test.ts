@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildKey, type ComponentKey } from '../src/core/keys.ts';
-import { warningsThatBear, type WalkedFrom } from '../src/engines/warnings.ts';
+import { hiddenCodeOf, warningsThatBear, type WalkedFrom } from '../src/engines/warnings.ts';
 import { MOST_NAMES_SHOWN } from '../src/extraction/raw-references.ts';
 import type { AnalysisWarning } from '../src/store/snapshots.ts';
 
@@ -222,5 +222,17 @@ describe('the warnings that bear on what refers to a component', () => {
     const kept = warningsThatBear([first, second], walked([WEIGHT]), 'incoming');
     expect(kept).toEqual([first]);
     expect(kept[0]).toBe(first);
+  });
+});
+
+describe('the components whose code Salesforce hides', () => {
+  it('are counted once each, per type and sorted by it', () => {
+    expect(
+      hiddenCodeOf(['Flow:sluice', 'ApexClass:ferry', null, 'ApexClass:barge', 'ApexClass:ferry', 'Flow:sluice']),
+    ).toEqual([
+      { type: 'ApexClass', components: 2 },
+      { type: 'Flow', components: 1 },
+    ]);
+    expect(hiddenCodeOf([])).toEqual([]);
   });
 });

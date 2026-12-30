@@ -33,7 +33,6 @@ export type { GitSource, OrgSource, SandboxSource, SourceDeclaration } from '../
 export type {
   CoverageReport,
   DescriptionsReport,
-  OutOfReach,
   ListedSnapshot,
   ObjectListReport,
   SnapshotInfo,
@@ -68,6 +67,7 @@ export type {
   ImpactUnresolved,
   NotListedComponent,
 } from '../engines/impact.ts';
+export type { OutOfReach } from './out-of-reach.ts';
 export type { HiddenCode } from '../engines/warnings.ts';
 export type {
   CompareQuery,

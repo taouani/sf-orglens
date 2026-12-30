@@ -910,7 +910,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const { project, database, workspace } = await setUp(0);
       await workspace.snapshot('fixture');
       const before = await workspace.impact('fixture', AMOUNT);
-      expect(before.notCovered.hiddenCode).toEqual([]);
+      const accessBefore = await workspace.access('fixture', AMOUNT);
+      expect([before.notCovered.hiddenCode, accessBefore.notCovered.hiddenCode]).toEqual([[], []]);
       const from = join(project, 'force-app', 'main', 'default');
       const meta = (type: string, inside: string): string =>
         `<${type} xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>65.0</apiVersion>${inside}</${type}>\n`;
@@ -957,7 +958,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(after.notCovered.analysisWarnings).toBe(before.notCovered.analysisWarnings + 1);
       // Who is given access to a field is asked of classes and triggers, and of no other code.
       const access = await workspace.access('fixture', AMOUNT);
-      expect(access.notCovered).toMatchObject({ hiddenCode: [{ type: 'ApexClass', components: 2 }] });
+      expect(access.notCovered).toMatchObject({
+        analysisWarnings: accessBefore.notCovered.analysisWarnings + 1,
+        hiddenCode: [{ type: 'ApexClass', components: 2 }],
+      });
       expect([access.complete, access.mayMiss]).toEqual([false, false]);
     });
 
