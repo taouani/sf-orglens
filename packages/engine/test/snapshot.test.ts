@@ -196,6 +196,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
       // The Dependency API and the descriptions of objects are of an org. A repository has neither.
       crossCheck: null,
       descriptions: null,
+      outOfReach: { hiddenCode: [], unknownTypes: [] },
       issues: [],
       // A snapshot was taken: the database held none of the source.
       unchanged: false,
