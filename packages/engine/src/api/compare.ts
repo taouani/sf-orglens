@@ -18,6 +18,7 @@ import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
 import { RETRIEVE_DEPENDENT_PARTS, RETRIEVE_DEPENDENT_TYPES } from '../sources/chunks.ts';
 import { resolveComponents } from '../sources/resolve.ts';
+import type { DefinitionsFrom } from '../store/analysis.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { notHandedOut } from '../store/journal.ts';
@@ -60,6 +61,11 @@ export interface ComparedSnapshot {
   readonly commit: string | null;
   /** The version of the engine that analysed the snapshot. `null`: it is not analysed. */
   readonly analysedBy: string | null;
+  /**
+   * Of a repository: the snapshot of the org it tracks that its analysis looked up what no file of the repository
+   * defines in (decision record 0253). `null` where there was none.
+   */
+  readonly definitionsFrom: DefinitionsFrom | null;
   /**
    * The errors of its reading that name no type, and whose cost what the org listed does not tell, such as a folder of
    * a repository that could not be read. What is missing for them is not known.
@@ -230,10 +236,11 @@ export interface ComparisonReport {
   readonly second: ComparedSnapshot;
   /**
    * `compared`: both snapshots were analysed by one version of the engine, and what the analyses found is compared
-   * too. Else only the files are: a snapshot is not analysed (`notAnalysed`), or two versions of the engine analysed
-   * them (`otherEngines`).
+   * too. Else only the files are: a snapshot is not analysed (`notAnalysed`), two versions of the engine analysed them
+   * (`otherEngines`), or they are of one repository, and their analyses looked up what the files do not define in other
+   * snapshots of the org it tracks, or one of them in none (`otherOrgDefinitions`, decision record 0253).
    */
-  readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines';
+  readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines' | 'otherOrgDefinitions';
   /**
    * False where something may be missing that the comparison does not show: a snapshot is partial, files or
    * components of it cannot be placed, or, where the analyses are compared, an analysis had errors.
@@ -384,6 +391,16 @@ export function typesAReadingErrorCosts(issue: StoredIssue): readonly string[] |
   ];
 }
 
+/**
+ * Whether two snapshots of one repository were analysed with the definitions of other snapshots of an org, or one of
+ * them with none (decision record 0253). An analysis of each again gives both the same ones. Two sources can track two
+ * orgs, so their analyses are compared, and each side says which definitions it has.
+ */
+const otherOrgDefinitions = (one: ComparedSnapshot, other: ComparedSnapshot): boolean =>
+  one.kind === 'git' &&
+  one.source === other.source &&
+  one.definitionsFrom?.snapshot !== other.definitionsFrom?.snapshot;
+
 /** Reads what the comparison needs of a snapshot. */
 async function readSide(
   store: Store,
@@ -417,6 +434,7 @@ async function readSide(
       orgId: record.orgId,
       commit: record.gitCommit,
       analysedBy: contents.analysedBy,
+      definitionsFrom: contents.definitionsFrom,
       readErrors: gaps.untypedErrors,
       readErrorTypes: [...gaps.errorTypes].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       analysisErrors: countAnalysisErrors(store, record.id, ANALYSIS_ERRORS_THAT_BEAR_ON_NO_SIDE),
@@ -579,6 +597,7 @@ export async function compareOf(
   const other = secondRecord.id === firstRecord.id ? one : await readSide(store, secondRecord);
   const comparison = compareSnapshots(one.side, other.side, {
     mayLack: (key, side) => notReadBy(side === 'first' ? one.notHeld : other.notHeld, key) !== undefined,
+    otherOrgDefinitions: otherOrgDefinitions(one.snapshot, other.snapshot),
   });
 
   const types = new Map<string, { -readonly [count in keyof Omit<ComparisonType, 'type'>]: number }>();

@@ -22,7 +22,14 @@ export interface Target {
    * - `unresolved`: a custom name that nothing in the snapshot defines.
    */
   readonly resolution: 'resolved' | 'unresolved' | 'external';
+  /**
+   * The component is `external`, and a file of the org that the repository tracks defines it (decision record 0253).
+   */
+  readonly byOrg?: true;
 }
+
+/** Whether a file defines the component: one of the snapshot, or one of the org that the repository tracks. */
+export const isDefined = (target: Target): boolean => target.resolution === 'resolved' || target.byOrg === true;
 
 /** What the file of a field says that a path needs. */
 export interface FieldFacts {
@@ -119,6 +126,19 @@ export interface ObjectModel {
   listedOnly(name: string): boolean;
 }
 
+/**
+ * What the files of the org that a repository tracks define, for the names that no file of the repository defines
+ * (decision record 0253).
+ */
+export interface OrgFiles {
+  /** The names of the objects that the snapshot of the org has a component for, defined or not. */
+  readonly objects: readonly string[];
+  /** The keys of the objects and the fields that a file of the org defines. */
+  readonly defined: ReadonlySet<ComponentKey>;
+  /** What is known of each of these fields. */
+  readonly fields: ReadonlyMap<ComponentKey, FieldFacts>;
+}
+
 export interface ModelInput {
   /** The keys of the components that a file of the snapshot defines. */
   readonly defined: ReadonlySet<ComponentKey>;
@@ -139,6 +159,12 @@ export interface ModelInput {
    * with, for a snapshot of an org (decision record 0202).
    */
   readonly classIds?: ReadonlyMap<string, string> | undefined;
+  /**
+   * The files of the org that the repository tracks, where the analysis is given them (decision record 0253). What a
+   * file of the snapshot defines is never looked up in them, and they never deny a name: one they lack is as it would
+   * be without them.
+   */
+  readonly org?: OrgFiles | undefined;
 }
 
 /**
@@ -327,13 +353,22 @@ function packageOf(type: string, name: string): string | null {
   return type === 'CustomTab' && OBJECT_SUFFIX.test(own) ? namespaceOf(own) : plainNamespaceOf(own);
 }
 
+const NO_ORG: OrgFiles = { objects: [], defined: new Set(), fields: new Map() };
+
 export function buildModel(input: ModelInput): ObjectModel {
-  const { defined, fields } = input;
+  const { defined, fields, org = NO_ORG } = input;
   /** The objects with a component, and the names used for objects, by folded name with the spelling of the source. */
   const objects = new Map<string, string>();
   for (const name of input.objects) objects.set(foldName(name), name);
   const named = new Map<string, string>(objects);
   for (const name of input.namedObjects) if (!named.has(foldName(name))) named.set(foldName(name), name);
+  /** The objects the snapshot of the tracked org has a component for, by folded name with the spelling of the org. */
+  const ofOrg = new Map(org.objects.map((name) => [foldName(name), name] as const));
+  // An object of the org that the repository tracks is one that exists, as one a file of the repository names.
+  for (const [folded, name] of ofOrg) if (!named.has(folded)) named.set(folded, name);
+  for (const facts of org.fields.values()) {
+    for (const name of facts.referenceTo) if (!named.has(foldName(name))) named.set(foldName(name), name);
+  }
   /**
    * The objects the org lists, by folded name, but for those that hold no metadata (decision record 0172). They name
    * no relationship, as the names of the files do.
@@ -343,18 +378,19 @@ export function buildModel(input: ModelInput): ObjectModel {
 
   const resolved = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'resolved' });
   const external = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'external' });
+  const byOrg = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'external', byOrg: true });
   const unresolved = (toType: string): Target => ({ to: null, toType, resolution: 'unresolved' });
 
   const object = (name: string): Target => {
     const key = keyOrNull('CustomObject', name);
     if (key === null) return unresolved('CustomObject');
     if (defined.has(key)) return resolved(key, 'CustomObject');
+    if (org.defined.has(key)) return byOrg(key, 'CustomObject');
     // The snapshot holds parts of the object and not its file, Salesforce provides it, a package does, or the org
     // lists it, as a share object of a custom object (decision record 0168).
     const folded = foldName(name);
-    if (objects.has(folded) || !isCustomName(name) || namespaceOf(name) !== null || listed.has(folded)) {
-      return external(key, 'CustomObject');
-    }
+    const known = objects.has(folded) || ofOrg.has(folded) || listed.has(folded);
+    if (known || !isCustomName(name) || namespaceOf(name) !== null) return external(key, 'CustomObject');
     return unresolved('CustomObject');
   };
 
@@ -369,16 +405,17 @@ export function buildModel(input: ModelInput): ObjectModel {
     const name = ofContact ? `${writtenName.slice(0, -2)}c` : writtenName;
     const key = keyOrNull('CustomField', `${objectName}.${name}`);
     if (key === null) return unresolved('CustomField');
-    if (defined.has(key)) return resolved(key, 'CustomField');
-    if (ofContact) {
-      // The snapshot holds no such field of the contact. It can hold the field as the account shows it, in a file
-      // of its own, as the file of the object `PersonAccount` can.
-      const shown = keyOrNull('CustomField', `${written}.${writtenName}`);
-      if (shown !== null && defined.has(shown)) return resolved(shown, 'CustomField');
-    }
+    // Where the snapshot holds no such field of the contact, it can hold the field as the account shows it, in a file
+    // of its own, as the file of the object `PersonAccount` can.
+    const shown = ofContact ? keyOrNull('CustomField', `${written}.${writtenName}`) : null;
     const whole = geolocationField(name);
     const wholeKey = whole === null ? null : keyOrNull('CustomField', `${objectName}.${whole}`);
-    if (wholeKey !== null && defined.has(wholeKey)) return resolved(wholeKey, 'CustomField');
+    const keys = [key, shown, wholeKey].filter((one) => one !== null);
+    const own = keys.find((one) => defined.has(one));
+    if (own !== undefined) return resolved(own, 'CustomField');
+    // The files of the repository come first, whichever of the names they define (decision record 0253).
+    const known = keys.find((one) => org.defined.has(one));
+    if (known !== undefined) return byOrg(known, 'CustomField');
 
     const ofObject = foldName(objectName);
     if (!objects.has(ofObject) && isCustomName(objectName)) {
@@ -386,7 +423,7 @@ export function buildModel(input: ModelInput): ObjectModel {
       // object of the org's own that it lists, such as a share object, is as one the snapshot holds (decision record
       // 0168), and nothing else explains one it does not list.
       if (namespaceOf(objectName) !== null) return external(key, 'CustomField');
-      if (!listed.has(ofObject)) return unresolved('CustomField');
+      if (!listed.has(ofObject) && !ofOrg.has(ofObject)) return unresolved('CustomField');
     }
     if (isCustomName(name) && namespaceOf(name) === null) return unresolved('CustomField');
     return external(key, 'CustomField');
@@ -402,10 +439,20 @@ export function buildModel(input: ModelInput): ObjectModel {
     return packageOf(type, name) === null ? unresolved(type) : external(key, type);
   };
 
+  /** What the file that defines a field says of it: a file of the snapshot, or one of the tracked org. */
+  const factsFor = (target: Target): FieldFacts | undefined => {
+    if (target.to === null) return undefined;
+    return target.resolution === 'resolved'
+      ? fields.get(target.to)
+      : target.byOrg === true
+        ? org.fields.get(target.to)
+        : undefined;
+  };
+
   const relationship = (objectName: string, name: string): { field: Target; leadsTo: string | null } => {
     const custom = CUSTOM_RELATIONSHIP.test(name);
     const behind = field(objectName, lookupFieldOf(name));
-    const facts = behind.to === null ? undefined : fields.get(behind.to);
+    const facts = factsFor(behind);
     const [only, ...others] = facts?.referenceTo ?? [];
     if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
     // A hierarchy field names no object: it points at the object it is a field of.
@@ -416,9 +463,33 @@ export function buildModel(input: ModelInput): ObjectModel {
     return { field: behind, leadsTo: known === undefined ? null : known === SELF ? objectName : known };
   };
 
-  const factsOf = (objectName: string, name: string): FieldFacts | undefined => {
-    const target = field(objectName, name);
-    return target.resolution === 'resolved' && target.to !== null ? fields.get(target.to) : undefined;
+  const factsOf = (objectName: string, name: string): FieldFacts | undefined => factsFor(field(objectName, name));
+
+  /** The fields that a file of the tracked org defines and no file of the snapshot. */
+  const orgFields = (): [ComponentKey, FieldFacts][] => [...org.fields].filter(([key]) => !defined.has(key));
+
+  const childrenIn = (
+    of: Iterable<readonly [ComponentKey, FieldFacts]>,
+    target: typeof resolved,
+  ): Map<string, { field: Target; object: string } | null> => {
+    const found = new Map<string, { field: Target; object: string } | null>();
+    for (const [key, facts] of of) {
+      if (facts.relationshipName === undefined) continue;
+      const fieldName = key.slice(key.indexOf(':') + 1);
+      const dot = fieldName.indexOf('.');
+      const child = objects.get(fieldName.slice(0, dot)) ?? ofOrg.get(fieldName.slice(0, dot));
+      if (child === undefined) continue;
+      const own = fieldName.slice(dot + 1);
+      const prefix = namespaceOf(own);
+      const relationship = foldName(`${prefix === null ? '' : `${prefix}__`}${facts.relationshipName}__r`);
+      // A hierarchy field names no object: it points at the object it is a field of.
+      const parents = facts.type === 'Hierarchy' ? [child] : facts.referenceTo;
+      for (const parent of new Set(parents.map(foldName))) {
+        const id = `${parent}\n${relationship}`;
+        found.set(id, found.has(id) ? null : { field: target(key, 'CustomField'), object: child });
+      }
+    }
+    return found;
   };
 
   /**
@@ -429,23 +500,10 @@ export function buildModel(input: ModelInput): ObjectModel {
   let children: Map<string, { field: Target; object: string } | null> | undefined;
   const childrenOf = (): Map<string, { field: Target; object: string } | null> => {
     if (children !== undefined) return children;
-    children = new Map();
-    for (const [key, facts] of fields) {
-      if (facts.relationshipName === undefined) continue;
-      const fieldName = key.slice(key.indexOf(':') + 1);
-      const dot = fieldName.indexOf('.');
-      const child = objects.get(fieldName.slice(0, dot));
-      if (child === undefined) continue;
-      const own = fieldName.slice(dot + 1);
-      const prefix = namespaceOf(own);
-      const relationship = foldName(`${prefix === null ? '' : `${prefix}__`}${facts.relationshipName}__r`);
-      // A hierarchy field names no object: it points at the object it is a field of.
-      const parents = facts.type === 'Hierarchy' ? [child] : facts.referenceTo;
-      for (const parent of new Set(parents.map(foldName))) {
-        const id = `${parent}\n${relationship}`;
-        children.set(id, children.has(id) ? null : { field: resolved(key, 'CustomField'), object: child });
-      }
-    }
+    children = childrenIn(fields, resolved);
+    // A relationship that a field of the snapshot defines is that of the field, whatever the tracked org says of it, as
+    // where the repository gives the lookup field another name (decision record 0253).
+    for (const [id, child] of childrenIn(orgFields(), byOrg)) if (!children.has(id)) children.set(id, child);
     return children;
   };
 
@@ -460,15 +518,17 @@ export function buildModel(input: ModelInput): ObjectModel {
   const lookups = (objectName: string): LookupOf[] => {
     const prefix = `CustomField:${foldName(objectName)}.`;
     const found: LookupOf[] = [];
-    for (const [key, facts] of fields) {
-      if (!key.startsWith(prefix) || facts.referenceTo.length === 0) continue;
+    const take = (key: ComponentKey, facts: FieldFacts, target: typeof resolved): void => {
+      if (!key.startsWith(prefix) || facts.referenceTo.length === 0) return;
       found.push({
         name: key.slice(prefix.length),
-        field: resolved(key, 'CustomField'),
+        field: target(key, 'CustomField'),
         leadsTo: facts.referenceTo,
         masterDetail: foldName(facts.type ?? '') === 'masterdetail',
       });
-    }
+    };
+    for (const [key, facts] of fields) take(key, facts, resolved);
+    for (const [key, facts] of org.fields) if (!defined.has(key)) take(key, facts, byOrg);
     return found.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
   };
 
@@ -487,7 +547,7 @@ export function buildModel(input: ModelInput): ObjectModel {
 
   const fieldOn = (objectName: string, name: string): FieldOn => {
     const target = field(objectName, name);
-    if (target.resolution === 'resolved') return { is: 'defined', target };
+    if (isDefined(target)) return { is: 'defined', target };
     return target.resolution === 'unresolved' ? { is: 'absent' } : { is: 'unknown' };
   };
 

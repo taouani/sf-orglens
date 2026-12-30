@@ -78,6 +78,11 @@ export interface GitSource extends SourceBase {
   readonly paths: readonly string[] | null;
   /** The name of the org or sandbox source this repository is the source of truth for. */
   readonly tracks: string | null;
+  /**
+   * True where what the files of the repository do not define is looked up in the latest snapshot of the source it
+   * tracks (`org_definitions`, decision record 0253).
+   */
+  readonly orgDefinitions: boolean;
 }
 
 export type SourceDeclaration = OrgSource | SandboxSource | GitSource;
@@ -216,6 +221,12 @@ class TableReader {
       return;
     }
     return value;
+  }
+
+  boolean(key: string): boolean | undefined {
+    const value = this.#take(key);
+    if (value === undefined || typeof value === 'boolean') return value;
+    return this.fail(key, 'This must be true or false, without quotes.');
   }
 
   oneOf<T extends string>(key: string, allowed: readonly T[]): T | undefined {
@@ -445,6 +456,7 @@ function readSource(name: string, reader: TableReader): SourceDeclaration | unde
       ref: ref ?? null,
       paths: readPaths(reader),
       tracks: reader.string('tracks') ?? null,
+      orgDefinitions: reader.boolean('org_definitions') ?? false,
     };
     reader.finish();
     return source;
@@ -485,6 +497,12 @@ function checkAcrossSources(sources: readonly SourceDeclaration[], report: FileR
       const tracked = source.tracks === null ? undefined : byName.get(source.tracks);
       if (source.tracks !== null && (tracked === undefined || tracked.kind === 'git')) {
         report.add([...at, 'tracks'], `"${source.tracks}" is not the name of an org or sandbox source in this file.`);
+      }
+      if (source.orgDefinitions && source.tracks === null) {
+        report.add(
+          [...at, 'org_definitions'],
+          'org_definitions = true needs "tracks", which names the org or the sandbox that the definitions are taken from.',
+        );
       }
       continue;
     }

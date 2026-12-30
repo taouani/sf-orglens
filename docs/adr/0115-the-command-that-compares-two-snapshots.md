@@ -5,6 +5,7 @@
 - Decisions: none (builds the third part of work package 3 of the Phase 4 plan, with the choices the author made in
   it, which the maintainer can strike)
 - Changed by: [0227](0227-the-folders-of-lightning-email-templates-have-a-second-name.md), in one point: a component that an org listed and did not hand out is found under the whole path of its folders also where it is an email template or its folder
+- Changed by: [0253](0253-a-repository-looks-up-missing-definitions-in-its-org.md), in point 4, as a choice of its author: only the files of two snapshots of one repository are compared where their analyses looked up missing definitions in other snapshots of the org
 
 ## Context
 

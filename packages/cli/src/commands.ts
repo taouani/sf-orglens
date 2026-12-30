@@ -19,6 +19,7 @@ import {
   type ComparisonReport,
   type ConfidenceTier,
   type CoverageReport,
+  type DefinitionsFrom,
   type ChangeImpact,
   type ChangesReport,
   type AccessReport,
@@ -151,7 +152,9 @@ function describeSource(source: SourceDeclaration): string {
           `repo ${source.repo}`,
           source.ref === null ? null : `ref ${source.ref}`,
           source.paths === null ? null : `paths ${source.paths.join(' ')}`,
-          source.tracks === null ? null : `tracks ${source.tracks}`,
+          source.tracks === null
+            ? null
+            : `tracks ${source.tracks}${source.orgDefinitions ? ' and uses its definitions' : ''}`,
         ]
       : [
           source.kind === 'sandbox' && source.sandboxOf !== null ? `sandbox of ${source.sandboxOf}` : null,
@@ -594,6 +597,9 @@ function analysisLines(report: CoverageReport): string[] {
     `Analysed by engine ${analysis.engineVersion}: ${count(analysis.components, 'component', 'components')}, ${count(analysis.references, 'reference', 'references')}.${
       analysis.complete ? '' : ' The analysis is incomplete: the errors below say what was not analysed.'
     }`,
+    ...definitionsLines(analysis.definitionsFrom),
+    // The source asks for the definitions of an org that has no snapshot (decision record 0253).
+    ...report.issues.filter((issue) => issue.code === 'ORG_DEFINITIONS_NOT_FOUND').map((issue) => issue.message),
   ];
   if (analysis.origins.length > 0) {
     lines.push(
@@ -623,7 +629,8 @@ function analysisLines(report: CoverageReport): string[] {
   }
   const byCode = new Map<string, { severity: string; code: string; count: number; first: string }>();
   for (const issue of report.issues) {
-    // The analysis has no note but those about code that Salesforce hides, which have a line of their own.
+    // The notes of the analysis, about code that Salesforce hides and about an org without a snapshot, have lines of
+    // their own.
     if (issue.stage !== 'analysis' || issue.severity === 'info') continue;
     const id = `${issue.severity} ${issue.code}`;
     const seen = byCode.get(id);
@@ -647,6 +654,18 @@ function analysisLines(report: CoverageReport): string[] {
   }
   return lines;
 }
+
+/** Names the snapshot of an org that a repository takes definitions from (decision record 0253). */
+const definitionsText = ({ snapshot, source }: DefinitionsFrom): string =>
+  `snapshot #${String(snapshot)} of "${source}"`;
+
+/** Says where what the files of a repository do not define was looked up: nothing where that is nowhere. */
+const definitionsLines = (from: DefinitionsFrom | null): string[] =>
+  from === null
+    ? []
+    : [
+        `What the files of the repository do not define was looked up in ${definitionsText(from)}${from.finishedAt === null ? '' : `, taken ${from.finishedAt}`}.`,
+      ];
 
 /** Numbers of components or files per type, as a list in a sentence, the most of them first. */
 const perType = (counted: readonly { readonly type: string; readonly count: number }[]): string => {
@@ -1807,7 +1826,10 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
   ]
     .filter((part) => part !== null)
     .join(', ');
-  const lines = [incoming ? `What refers to ${named}, ${scope}.` : `What ${named} refers to, ${scope}.`];
+  const lines = [
+    incoming ? `What refers to ${named}, ${scope}.` : `What ${named} refers to, ${scope}.`,
+    ...definitionsLines(snapshot.definitionsFrom),
+  ];
   if (report.change !== null) {
     lines.push(`Each component is judged on ${changeText(report.change)}.`);
   }
@@ -2381,6 +2403,8 @@ function changesLines(
   const lines = [
     // Two commits that are one are one snapshot (decision record 0215).
     `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, ${base.id === head.id ? `in snapshot #${String(head.id)}` : `in snapshots #${String(base.id)} and #${String(head.id)}`}.`,
+    // Both commits are analysed with the definitions of one snapshot of the org (decision record 0253).
+    ...definitionsLines(head.definitionsFrom),
   ];
   if (report.in !== null) {
     lines.push(
@@ -3044,7 +3068,10 @@ export function accessLines(report: AccessReport): string[] {
   const { component, snapshot, notCovered } = report;
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
   const objectOrField = component.type === 'CustomObject' || component.type === 'CustomField';
-  const lines = [`Who is given access to ${named}, in snapshot #${String(snapshot.id)} of "${snapshot.source}".`];
+  const lines = [
+    `Who is given access to ${named}, in snapshot #${String(snapshot.id)} of "${snapshot.source}".`,
+    ...definitionsLines(snapshot.definitionsFrom),
+  ];
   if (component.package !== null) {
     lines.push(`It is of the managed package ${component.package}, which is installed in the org.`);
   }
@@ -3637,6 +3664,20 @@ function compareLines(report: ComparisonReport): string[] {
     );
   }
 
+  // Where the analyses are not compared for it, a line below says what each side used.
+  if (report.analysis !== 'otherOrgDefinitions') {
+    const [ofFirst, ofSecond] = [first, second].map((side) => definitionsLines(side.definitionsFrom));
+    if (first.definitionsFrom?.snapshot === second.definitionsFrom?.snapshot) lines.push(...(ofFirst ?? []));
+    else {
+      for (const [side, said] of [
+        ['first', ofFirst],
+        ['second', ofSecond],
+      ] as const) {
+        lines.push(...(said ?? []).map((line) => line.replace('the repository', names[side])));
+      }
+    }
+  }
+
   const analysed = report.analysis === 'compared';
   const gaps: string[] = [];
   for (const side of ['first', 'second'] as const) {
@@ -3671,6 +3712,18 @@ function compareLines(report: ComparisonReport): string[] {
     );
     lines.push(
       `Only the files are compared: ${sides.map((side) => names[side]).join(' and ')} ${sides.length === 1 ? 'is' : 'are'} not analysed. To analyse ${sides.length === 1 ? 'it' : 'them'}, run ${sides
+        .map((side) => `orglens analyse ${report[side].source} --snapshot ${String(report[side].id)}`)
+        .join(' and ')}.`,
+    );
+  } else if (report.analysis === 'otherOrgDefinitions') {
+    const used = (['first', 'second'] as const).map((side) => {
+      const from = report[side].definitionsFrom;
+      return `${names[side]} with ${from === null ? 'no definitions of an org' : `the definitions of ${definitionsText(from)}`}`;
+    });
+    lines.push(
+      `Only the files are compared: ${used.join(' and ')} was analysed, so the analyses can differ where the files do not. To analyse both with the same definitions, run ${(
+        ['first', 'second'] as const
+      )
         .map((side) => `orglens analyse ${report[side].source} --snapshot ${String(report[side].id)}`)
         .join(' and ')}.`,
     );

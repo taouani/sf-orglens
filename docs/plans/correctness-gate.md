@@ -116,8 +116,9 @@ hand. The gate adds what those proofs lack. At its end:
   stays (decision record 0250).
 - Three changes that lower the number of warnings, which you asked for on 29 December 2026 and approved on 30 December.
   The first reads more forms of report types (decision record 0251). The second counts what nobody can change, the code
-  that Salesforce hides and files of unknown types, apart from the warnings (decision record 0252). They are built beside
-  the gate, one after the other.
+  that Salesforce hides and files of unknown types, apart from the warnings (decision record 0252). The third lets a
+  repository look up what its files do not define in the latest snapshot of the org it tracks, where a setting asks for
+  it (decision record 0253). They are built beside the gate, one after the other.
 - Any faster refresh beyond the four steps of (b) of Q6, such as taking over objects, whose date does not follow
   their parts (run 39).
 

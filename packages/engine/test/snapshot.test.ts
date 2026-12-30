@@ -144,6 +144,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
         components: 4,
         references: 0,
         complete: true,
+        definitionsFrom: null,
         origins: [
           {
             origin: 'parser:xml',
@@ -360,6 +361,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
       ref: null,
       paths: null,
       tracks: null,
+      orgDefinitions: false,
     } as const;
     const open = (change: () => void) => () => {
       // The source has been read and compared with the commit by now. The file changes before it is stored.

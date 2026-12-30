@@ -29,7 +29,7 @@ import type {
   TypeRef,
   Unit,
 } from './apex-syntax.ts';
-import type { ObjectModel, Target } from './model.ts';
+import { isDefined, type ObjectModel, type Target } from './model.ts';
 
 /** How a file names a type that it uses. It is kept on the reference, as `via`. */
 type ApexVia = 'declaration' | 'type' | 'new' | 'text';
@@ -554,7 +554,7 @@ export function resolveApex(
    */
   const tierOf = (use: TypeUse, target: Target, object: string | undefined): Reference['confidence'] => {
     const tier = use.tier ?? 'confirmed';
-    const unchecked = object !== undefined && target.resolution !== 'resolved' && !model.knowsObject(object);
+    const unchecked = object !== undefined && !isDefined(target) && !model.knowsObject(object);
     return unchecked && tier === 'confirmed' ? 'probable' : tier;
   };
   const references: Reference[] = [];

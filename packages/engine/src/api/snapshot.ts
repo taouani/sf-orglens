@@ -41,6 +41,7 @@ import {
   type AnalysisReport,
   type CrossCheckReport,
 } from './analysis.ts';
+import { definitionsWanted, type DefinitionsWanted } from './org-definitions.ts';
 import { outOfReachOf, type OutOfReach } from './out-of-reach.ts';
 
 export interface SnapshotInfo {
@@ -506,17 +507,18 @@ export async function takeSnapshot(
   workspaceRoot: string,
   source: GitSource,
   openStore: () => Store,
-  options: { readonly full?: boolean | undefined } = {},
+  options: { readonly full?: boolean | undefined; readonly definitions?: DefinitionsWanted | undefined } = {},
 ): Promise<SnapshotReport> {
   const startedAt = now();
   const reading = await readLocalSource(workspaceRoot, source);
+  const definitions = options.definitions ?? definitionsWanted(source);
 
   const store = openStore();
   try {
     const same = options.full === true ? undefined : sameAsLatest(store, source.name, reading);
     if (same !== undefined) {
       // A build of OrgLens can analyse what the one before analysed otherwise, under the same version.
-      await analyseStored(store, source.name, { id: same, kind: 'git', layout: reading.layout });
+      await analyseStored(store, source.name, { id: same, kind: 'git', layout: reading.layout, definitions });
       store.checkpoint();
       const report = snapshotReport(store, source.name, same);
       if (report === undefined) throw new EngineError('INTERNAL', 'The latest snapshot cannot be found.');
@@ -554,7 +556,7 @@ export async function takeSnapshot(
       });
       return snapshotId;
     });
-    await analyseStored(store, source.name, { id, kind: 'git', layout: reading.layout });
+    await analyseStored(store, source.name, { id, kind: 'git', layout: reading.layout, definitions });
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
     store.checkpoint();
     const taken = snapshotReport(store, source.name, id);

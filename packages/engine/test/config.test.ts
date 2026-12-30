@@ -52,6 +52,7 @@ describe('readConfig', () => {
             ref: 'main',
             paths: ['orgs/emea/main', 'orgs/emea/shared', 'orgs/common'],
             tracks: 'prod',
+            orgDefinitions: false,
           },
           {
             name: 'apac-repo',
@@ -61,6 +62,7 @@ describe('readConfig', () => {
             ref: null,
             paths: ['orgs/apac/core', 'orgs/apac/extra'],
             tracks: null,
+            orgDefinitions: false,
           },
         ],
         store: { driver: 'node:sqlite', driverSetBy: 'default' },
@@ -68,6 +70,15 @@ describe('readConfig', () => {
         unusedLogins: [],
       },
     });
+  });
+
+  it('reads whether a repository takes missing definitions from the org it tracks', () => {
+    const asked = (line: string): unknown => {
+      const result = readConfig({ shared: changed('tracks = "prod"', `tracks = "prod"\n${line}`) });
+      return result.ok ? result.config.sources.find((one) => one.name === 'emea-repo') : result;
+    };
+    expect(asked('org_definitions = true')).toMatchObject({ tracks: 'prod', orgDefinitions: true });
+    expect(asked('org_definitions = false')).toMatchObject({ tracks: 'prod', orgDefinitions: false });
   });
 
   it('reads the types a snapshot of an org or a sandbox leaves out, sorted', () => {
@@ -288,7 +299,7 @@ describe('readConfig', () => {
       'a list of types to leave out on a repository',
       changed('ref = "main"', 'exclude_types = ["Report"]'),
       '29:1: sources.emea-repo.exclude_types',
-      /Unknown key "exclude_types"\. Known keys: kind, description, repo, ref, paths, tracks\./,
+      /Unknown key "exclude_types"\. Known keys: kind, description, repo, ref, paths, tracks, org_definitions\./,
     ],
     [
       'types to leave out that are not a list',
@@ -337,7 +348,7 @@ describe('readConfig', () => {
       'an org key on a repository',
       changed('ref = "main"', 'org_id = "00D000000000003EAA"'),
       '29:1: sources.emea-repo.org_id',
-      /Unknown key "org_id"\. Known keys: kind, description, repo, ref, paths, tracks\./,
+      /Unknown key "org_id"\. Known keys: kind, description, repo, ref, paths, tracks, org_definitions\./,
     ],
     [
       'an absolute repository path',
@@ -440,6 +451,24 @@ describe('readConfig', () => {
       changed('tracks = "prod"', 'tracks = "apac-repo"'),
       '35:1: sources.emea-repo.tracks',
       /not the name of an org or sandbox source/,
+    ],
+    [
+      'a repository that takes definitions from no org',
+      changed('tracks = "prod"', 'org_definitions = true'),
+      '35:1: sources.emea-repo.org_definitions',
+      /org_definitions = true needs "tracks"/,
+    ],
+    [
+      'a setting that is no true or false',
+      changed('tracks = "prod"', 'tracks = "prod"\norg_definitions = "true"'),
+      '36:1: sources.emea-repo.org_definitions',
+      /This must be true or false, without quotes\./,
+    ],
+    [
+      'an org that takes definitions',
+      changed('description = "EMEA production"', 'org_definitions = true'),
+      '14:1: sources.prod.org_definitions',
+      /Unknown key "org_definitions"/,
     ],
     [
       'a description that is too long',

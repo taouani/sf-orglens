@@ -71,6 +71,7 @@ import {
 import { readLayout } from './layouts.ts';
 import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
+import { descriptionsWith, type OrgDefinitions } from './org-definitions.ts';
 import { readNamedCredential } from './named-credentials.ts';
 import { readGroup, readPermissions } from './permissions.ts';
 import { readQuickAction } from './quick-actions.ts';
@@ -134,6 +135,11 @@ export interface AnalysisOptions {
    * A name the model lacks is as it would be without it.
    */
   readonly standard?: readonly ObjectDescription[];
+  /**
+   * What the org that a repository tracks defines, for the names that no file of the repository defines (decision
+   * record 0253). Its descriptions come before the model of the standard objects, and its files before both.
+   */
+  readonly org?: OrgDefinitions | undefined;
   /**
    * The classes the org lists, by the first 15 characters of the id it lists each with, with the name each came back
    * with, of a snapshot of an org: a class that Salesforce names by its id and `NotFound` is the class of that id
@@ -1102,8 +1108,7 @@ export function analyseSource(
     entries.push({ key: parent, type: 'CustomObject', name, definition: null, readings: [] });
   }
 
-  // The objects of the model of the standard objects that the analysis is given (decision record 0187).
-  const standard = options.standard ?? [];
+  const { org } = options;
   const fields = new Map<ComponentKey, FieldFacts>();
   const namedObjects = new Set<string>();
   for (const { key, readings } of entries) {
@@ -1118,10 +1123,19 @@ export function analyseSource(
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
     fields,
-    // An object of the model of the standard objects counts as one the org lists (decision record 0187).
-    listed: [...(options.objects ?? []), ...standard.map((one) => one.name)],
+    // An object of the model of the standard objects counts as one the org lists (decision record 0187), and so does
+    // one that the tracked org lists or described (decision record 0253).
+    listed: [
+      ...(options.objects ?? []),
+      ...(org?.listed ?? []),
+      ...[...(org?.descriptions ?? []), ...(options.standard ?? [])].map((one) => one.name),
+    ],
+    org: org?.files,
     ...(options.classIds === undefined ? {} : { classIds: options.classIds }),
   });
+  // The objects of the model of the standard objects that the analysis is given (decision record 0187), with what the
+  // tracked org said of its objects before them (decision record 0253).
+  const standard = descriptionsWith(org?.descriptions ?? [], options.standard ?? [], fromFiles);
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({
     units: entries.flatMap(({ key, type, name }) =>

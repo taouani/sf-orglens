@@ -447,6 +447,7 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
             status: other.snapshot.status,
             finishedAt: other.snapshot.finishedAt,
             analysedBy: other.analysis.engineVersion,
+            definitionsFrom: other.analysis.definitionsFrom,
           },
     comparisonComplete: comparison.complete,
     changes,

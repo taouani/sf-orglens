@@ -22,7 +22,7 @@ import type { ObjectDescription } from '../sources/describe.ts';
 import type { ProjectLayout } from '../sources/project.ts';
 import { resolveComponents, type ResolvedComponent } from '../sources/resolve.ts';
 import { pathDetails, type SourceTree } from '../sources/tree.ts';
-import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
+import { readAnalysis, readOriginCoverage, writeAnalysis, type DefinitionsFrom } from '../store/analysis.ts';
 import {
   readDependencyReading,
   readDependencyRows,
@@ -34,6 +34,7 @@ import { objectsWithFiles, readDescriptions, readObjectList } from '../store/des
 import type { Store } from '../store/open.ts';
 import { readIssuesOf, snapshotTree, type StoredIssue } from '../store/snapshots.ts';
 import { asEngineError } from './boundary.ts';
+import { readOrgDefinitions, type DefinitionsWanted } from './org-definitions.ts';
 import { shippedStandardModel, standardObjectsFor } from './standard-model.ts';
 
 /** What the analyser of one origin of references looked at and found in a snapshot. */
@@ -87,6 +88,12 @@ export interface AnalysisReport {
    * component could not be analysed. An answer that rests on the analysis can then miss something.
    */
   readonly complete: boolean;
+  /**
+   * The snapshot of the org or the sandbox that a repository tracks, where what no file of the repository defines was
+   * looked up in it (`org_definitions`, decision record 0253). It can have been deleted since. `null` for a snapshot of
+   * an org, for a repository whose source does not ask for it, and where the org had no snapshot.
+   */
+  readonly definitionsFrom: DefinitionsFrom | null;
   /** In the order of the reference vocabulary. */
   readonly origins: readonly OriginReport[];
 }
@@ -100,6 +107,8 @@ interface Analysable {
   readonly kind: 'org' | 'sandbox' | 'git';
   /** `null` for the standard layout, which a snapshot of an org always has. */
   readonly layout: ProjectLayout | null;
+  /** Where what the files of a repository do not define is looked up (decision record 0253). */
+  readonly definitions?: DefinitionsWanted | undefined;
 }
 
 /**
@@ -132,6 +141,10 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       ? undefined
       : { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects },
   );
+  // What no file of a repository defines is looked up in a snapshot of the org it tracks, where its source says so
+  // (decision record 0253).
+  const wanted = snapshot.kind === 'git' ? snapshot.definitions : undefined;
+  const org = wanted === undefined ? null : await readOrgDefinitions(store, wanted);
   // The components the org listed, with their ids: a class that Salesforce names by its id is found by it (decision
   // record 0202), and the cross-check matches the rows of the Dependency API by them.
   const listedIds = readListedIds(store, snapshot.id);
@@ -142,6 +155,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     ...(objects === undefined ? {} : { objects }),
     ...(standard.length === 0 ? {} : { standard }),
     ...(classIds.size === 0 ? {} : { classIds }),
+    ...(org === null ? {} : { org: org.definitions }),
     ...(resolution.duplicates.length === 0 ? {} : { duplicates: resolution.duplicates }),
   });
 
@@ -166,6 +180,15 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       message: `${String(count)} ${count === 1 ? 'file of the snapshot belongs' : 'files of the snapshot belong'} to no metadata component, and ${count === 1 ? 'was' : 'were'} not analysed. A file of ${count === 1 ? 'its' : 'their'} component is missing from the snapshot, or this version of OrgLens places ${count === 1 ? 'it' : 'them'} differently. The first: ${resolution.unresolved[0] ?? ''}`,
       componentKey: null,
       details: pathDetails(resolution.unresolved),
+    });
+  }
+  if (wanted !== undefined && org === null) {
+    issues.push({
+      severity: 'info',
+      code: 'ORG_DEFINITIONS_NOT_FOUND',
+      message: `org_definitions of the source is true, and there is no snapshot of "${wanted.source}" to take definitions from. The repository was analysed from its own files alone. Take a snapshot of "${wanted.source}", and then analyse the repository again.`,
+      componentKey: null,
+      details: { source: wanted.source },
     });
   }
   for (const issue of analysis.issues) issues.push(issue);
@@ -214,6 +237,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     // A comparison of the snapshot reads the components from here instead of resolving the files again (decision
     // record 0151).
     resolution,
+    definitionsFrom: org?.from ?? null,
   });
 }
 
@@ -596,6 +620,7 @@ export function analysisReport(
     components: analysis.components,
     references: analysis.references,
     complete: !ofAnalysis.some((issue) => issue.severity === 'error'),
+    definitionsFrom: analysis.definitionsFrom,
     origins: readOriginCoverage(store, snapshotId).map((one) => ({
       origin: one.origin,
       components: one.components,

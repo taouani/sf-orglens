@@ -59,6 +59,7 @@ import {
   type ImpactQuery,
   type ImpactReport,
 } from './impact.ts';
+import { definitionsWanted, type DefinitionsWanted } from './org-definitions.ts';
 import { takeOrgSnapshot, type SnapshotProgress } from './org-snapshot.ts';
 import {
   coverageOf,
@@ -553,6 +554,8 @@ function declaration(input: SourceInput): SourceDeclaration {
       ref: orNull(input.ref),
       paths: input.paths === undefined ? null : input.paths.map(withoutTrailingSlash),
       tracks: orNull(input.tracks),
+      // It is written into the file by hand.
+      orgDefinitions: false,
     };
   }
   // The types a snapshot leaves out are written into the file by hand.
@@ -662,8 +665,15 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       },
     });
 
-    /** Takes a snapshot of a source, as `snapshot` does. */
-    const takeOne = async (name: string, options: SnapshotOptions): Promise<SnapshotReport> => {
+    /**
+     * Takes a snapshot of a source, as `snapshot` does. `definitions` says which snapshot of the org the definitions of
+     * a repository are taken from, where it is not the latest.
+     */
+    const takeOne = async (
+      name: string,
+      options: SnapshotOptions,
+      definitions?: DefinitionsWanted,
+    ): Promise<SnapshotReport> => {
       const source = declared(name);
       const { ref } = options;
       if (ref !== undefined && source.kind !== 'git') {
@@ -688,6 +698,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           source.kind === 'git'
             ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open, {
                 full: options.full,
+                definitions,
               })
             : {
                 unchanged: false,
@@ -826,14 +837,14 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         }),
       analyse: (name, options = {}) =>
         boundary(async () => {
-          declared(name);
+          const definitions = definitionsWanted(declared(name));
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, options.snapshot);
           const store = openStore({ path: paths.databaseFile, driver });
           try {
             const snapshot = finishedSnapshot(store, name, options.snapshot, 'analysed');
             try {
-              await analyseStored(store, name, snapshot);
+              await analyseStored(store, name, { ...snapshot, definitions });
             } catch (error) {
               if (isAnalysisFailure(error)) notAnalysed(name, error);
               throw error;
@@ -962,7 +973,15 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
             ofCommit(commits.base, `The snapshot of the first commit, ${commits.base.slice(0, 10)}, failed.`),
           );
           // The snapshot of the first commit is stored by now, and is the latest of the source: the error says so.
-          const head = await takeOne(name, { ref: commits.head }).catch(
+          // Both commits are analysed with the definitions of one snapshot of the org the repository tracks, also where
+          // another command takes a snapshot of the org in the meantime (decision record 0253).
+          const wanted = definitionsWanted(declared(name));
+          const used = base.analysis?.definitionsFrom?.snapshot ?? null;
+          const head = await takeOne(
+            name,
+            { ref: commits.head },
+            wanted === undefined ? undefined : { ...wanted, snapshot: used },
+          ).catch(
             ofCommit(
               commits.head,
               `The snapshot of the second commit, ${commits.head.slice(0, 10)}, failed, and snapshot #${String(base.snapshot.id)} of the first commit is the latest of "${name}" now.`,

@@ -74,7 +74,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
         file: '.orglens/orglens.db',
         state: 'ready',
         driver: driverName,
-        schemaVersion: 24,
+        schemaVersion: 25,
         sizeBytes: expect.any(Number) as number,
         problem: null,
       },
@@ -183,6 +183,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
         ref: null,
         paths: ['force-app'],
         tracks: null,
+        orgDefinitions: false,
         snapshots: 0,
         latestSnapshot: null,
         unfinishedSnapshot: null,
@@ -238,7 +239,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
       ['logins', 'ok'],
     ]);
     expect(report.checks[5]?.details).toEqual({ sources: [], driver: driverName });
-    expect(report.checks[6]?.summary).toBe('The database is at schema version 24.');
+    expect(report.checks[6]?.summary).toBe('The database is at schema version 25.');
     // The report is plain data.
     expect(JSON.parse(JSON.stringify(report))).toEqual(report);
   });

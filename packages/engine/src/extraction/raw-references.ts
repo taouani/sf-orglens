@@ -17,6 +17,7 @@ import type { InvocableAction, InvocableActions, InvocableVariable } from './inv
 import {
   CLASS_BY_ID,
   holdsText,
+  isDefined,
   lookupFieldOf,
   PERSON_ACCOUNT_FIELD,
   walkPath,
@@ -667,8 +668,8 @@ export function resolveReferences(
       const text: Raw = { via: 'text', tier: 'probable' };
       if (second !== undefined) {
         const field = model.field(first.name, second.name);
-        if (field.resolution === 'resolved') add(second, field, 'references', text);
-        return field.resolution === 'resolved';
+        if (isDefined(field)) add(second, field, 'references', text);
+        return isDefined(field);
       }
       const named = new Map<string, string>();
       for (const [field, value] of one.record) {
@@ -683,7 +684,7 @@ export function resolveReferences(
       const fields = new Set<ComponentKey | null>();
       for (const object of named.values()) {
         const field = model.field(object, first.name);
-        if (field.resolution !== 'resolved' || fields.has(field.to)) continue;
+        if (!isDefined(field) || fields.has(field.to)) continue;
         fields.add(field.to);
         add(first, field, 'references', text);
       }
@@ -896,7 +897,7 @@ export function resolveReferences(
     const lookups = model.lookups(one.child);
     const others = lookups.filter((lookup) => lookup.field.to !== own.to);
     const leading = others.filter(leads);
-    const whole = isCustomName(one.child) && own.resolution === 'resolved' && !EVERY_OBJECT_LEADS_TO.has(object);
+    const whole = isCustomName(one.child) && isDefined(own) && !EVERY_OBJECT_LEADS_TO.has(object);
     const [first] = leading;
     const sure = whole && leading.length === 1 && first?.masterDetail === true;
     for (const lookup of leading)

@@ -20,6 +20,7 @@ const source = (overrides: Partial<GitSource> = {}): GitSource => ({
   ref: null,
   paths: null,
   tracks: null,
+  orgDefinitions: false,
   ...overrides,
 });
 
