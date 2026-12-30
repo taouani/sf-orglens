@@ -115,11 +115,14 @@ export class Reader {
     if (at !== null) this.references.push(make(at));
   }
 
-  /** A value that is one name, with its place. `null` for no value, and for a value that is no name, which is not read. */
-  nameAt(element: XmlElement | null): NameAt | null {
+  /**
+   * A value that is one name, with its place. `null` for no value, and for a value that is no name, which is not read.
+   * `form` is how a name is built where a file builds one in another way too, as a report type does.
+   */
+  nameAt(element: XmlElement | null, form = NAME): NameAt | null {
     const value = valueOf(element);
     if (element === null || value === null) return null;
-    if (!NAME.test(value.value) || value.value.startsWith('$')) {
+    if (!form.test(value.value) || value.value.startsWith('$')) {
       this.#refuse(element, value);
       return null;
     }
@@ -149,13 +152,13 @@ export class Reader {
 
   /**
    * A value that is a path of names joined by dots, such as `Account__r.Tier__c`, each name with its place. `null`
-   * for no value, and for a value with a part that is no name, which is not read.
+   * for no value, and for a value with a part that is no name, which is not read. `form` is as in `nameAt`.
    */
-  pathOf(element: XmlElement | null): NameAt[] | null {
+  pathOf(element: XmlElement | null, form = NAME): NameAt[] | null {
     const value = valueOf(element);
     if (element === null || value === null) return null;
     const names = this.#parts(value);
-    if (names.some((one) => !NAME.test(one.name) || one.name.startsWith('$'))) {
+    if (names.some((one) => !form.test(one.name) || one.name.startsWith('$'))) {
       this.#refuse(element, value);
       return null;
     }

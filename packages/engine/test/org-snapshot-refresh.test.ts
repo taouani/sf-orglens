@@ -36,7 +36,7 @@ const NO_DATE = '1970-01-01T00:00:00.000Z';
 /** The classes of the fixture project, which the org lists. */
 const CLASSES = 36;
 /** The components of the fixture project of the types a refresh takes over (`DATED_TYPES`), the classes among them. */
-const DATED = 56;
+const DATED = 59;
 /**
  * The profiles, permission sets, permission set groups and muting permission sets of the fixture project, which a
  * refresh takes over where nothing that gives access changed (decision record 0177).
@@ -300,7 +300,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.find((event) => event.step === 'planned')).toEqual({
         step: 'planned',
         snapshot: 2,
-        components: 189,
+        components: 192,
         chunks: 1,
         refreshes: 1,
         takenOver: unchanged,
@@ -322,7 +322,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(takenOver(dir, 2)).toHaveLength(unchanged);
       expect(takenOver(dir, 2)).not.toContain('ApexClass:InvoiceService');
       expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
-        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexPage, 2 of the type ApexTrigger, 1 of the type AuraDefinitionBundle, 1 of the type EmailTemplate and 1 of the type LightningComponentBundle. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: the org lists MutingPermissionSet Invoice_No_Create with another id or date of change.`,
+        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexPage, 2 of the type ApexTrigger, 1 of the type AuraDefinitionBundle, 1 of the type EmailTemplate, 1 of the type LightningComponentBundle and 3 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: the org lists MutingPermissionSet Invoice_No_Create with another id or date of change.`,
         details: {
           snapshot: 1,
           takenOver: unchanged,
@@ -333,6 +333,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             AuraDefinitionBundle: 1,
             EmailTemplate: 1,
             LightningComponentBundle: 1,
+            ReportType: 3,
           },
           access: 'retrieved',
           accessWhy: 'changed',
@@ -449,7 +450,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(ofTypes(metadata.retrieves.flat(), ACCESS_TYPES)).toEqual([]);
       expect(steps).not.toContain('access');
       expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
-        message: `The snapshot refreshes snapshot #1. ${String(DATED - 1 + ACCESS.length)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexComponent, 2 of the type ApexPage, 3 of the type ApexTrigger, 2 of the type AuraDefinitionBundle, 1 of the type CustomApplication, 1 of the type CustomPermission, 1 of the type EmailFolder, 2 of the type EmailTemplate, 1 of the type ExternalCredential, 1 of the type FlexiPage, 2 of the type LightningComponentBundle, 1 of the type MutingPermissionSet, 1 of the type NamedCredential, 2 of the type PermissionSet, 1 of the type PermissionSetGroup, 1 of the type Profile, 1 of the type QuickAction and 1 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are among them, and are not retrieved again with what they give access to: the org lists each of them, and each component they can give access to, as it did then.`,
+        message: `The snapshot refreshes snapshot #1. ${String(DATED - 1 + ACCESS.length)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexComponent, 2 of the type ApexPage, 3 of the type ApexTrigger, 2 of the type AuraDefinitionBundle, 1 of the type CustomApplication, 1 of the type CustomPermission, 1 of the type EmailFolder, 2 of the type EmailTemplate, 1 of the type ExternalCredential, 1 of the type FlexiPage, 2 of the type LightningComponentBundle, 1 of the type MutingPermissionSet, 1 of the type NamedCredential, 2 of the type PermissionSet, 1 of the type PermissionSetGroup, 1 of the type Profile, 1 of the type QuickAction and 4 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are among them, and are not retrieved again with what they give access to: the org lists each of them, and each component they can give access to, as it did then.`,
         details: expect.objectContaining({
           snapshot: 1,
           takenOver: DATED - 1 + ACCESS.length,
@@ -577,7 +578,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(Object.keys(note.details['types'] as object).filter((type) => ACCESS_TYPES.includes(type))).toEqual([]);
       expect(note.message).toContain(
-        ' and 1 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: only one of the snapshot and snapshot #1 retrieved ApexClass InvoiceBatch, which they can give access to.',
+        ' and 4 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: only one of the snapshot and snapshot #1 retrieved ApexClass InvoiceBatch, which they can give access to.',
       );
       expect(note.message).not.toContain('of the type Profile');
       expect(refresh.snapshot).toMatchObject({ refreshedFrom: 1, takenOver: DATED - 1 });
@@ -1103,7 +1104,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       const whole = await snap(dir, { crossCheck: true });
       expect(issueOf(whole, 'CROSS_CHECK_KEPT')).toMatchObject({
-        details: { keptFrom: 3, components: 61, why: null },
+        details: { keptFrom: 3, components: 64, why: null },
       });
       // A reading that read no type of the components taken over to the end, or each of them in doubt.
       writing(dir, (store) => {

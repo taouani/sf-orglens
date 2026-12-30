@@ -556,7 +556,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { type: 'Profile', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'QuickAction', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'RecordType', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
-        { type: 'ReportType', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        { type: 'ReportType', listed: 4, retrieved: 4, analysed: 4, listing: 'ok', note: null, packaged: 0 },
         { type: 'ValidationRule', listed: 11, retrieved: 11, analysed: 11, listing: 'ok', note: null, packaged: 0 },
         { type: 'Workflow', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'WorkflowAlert', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
@@ -594,7 +594,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 4)).toEqual([
-        { step: 'planned', snapshot: 1, components: 189, chunks: 1, refreshes: null, takenOver: 0 },
+        { step: 'planned', snapshot: 1, components: 192, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
         { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 62, settings: 0 },
@@ -654,7 +654,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
                   SUM(salesforce_id IS NOT NULL) AS ids, SUM(last_modified_at IS NOT NULL) AS dates
              FROM inventory_item WHERE snapshot_id = 1`,
           ),
-        ).toEqual({ items: 189, listed: 189, retrieved: 189, ids: 189, dates: 189 });
+        ).toEqual({ items: 192, listed: 192, retrieved: 192, ids: 192, dates: 192 });
       });
       expect(chunks(dir, 1)).toEqual(['0 done - 1']);
       // Nothing is left of the work: not the lock, and not the folder the files were converted in.
@@ -716,7 +716,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The same keys and the same references. A line of a reference is compared within one snapshot only: an
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
-      expect(org.components).toHaveLength(414);
+      expect(org.components).toHaveLength(417);
       // But for a tier: the mock org describes the fields `Name`, `OwnerId` and `CreatedDate` of the invoice, which no
       // file of the project defines. The code of Apex names them 13 times. The org checks them, so they keep the tier of
       // their syntax there, and in the folder they are `probable` (decision record 0087). A field of a standard object,
@@ -738,7 +738,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(13);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(1062);
+      expect(org.references).toHaveLength(1080);
       // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
       // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
       // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark:
@@ -781,8 +781,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are defined in the snapshot of the org, and a reference to one of them is resolved there: the lookup of
       // a field, the record a flow updates, the 16 places where Apex uses `Account` as a type, the 3 where DML
       // writes accounts, the 3 where a query or a search reads them, the text that names them for a query a helper
-      // builds (decision record 0170), the token of the object that a check of access names, and the permission set
-      // that grants access to accounts.
+      // builds (decision record 0170), the token of the object that a check of access names, the permission set that
+      // grants access to accounts, and the two report types about accounts.
       const undefinedIn = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.path === null).map((one) => one.key);
       const lookupToAccount = (references: readonly StoredReference[]): string[] =>
@@ -793,8 +793,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         [
           ...Array.from({ length: 24 }, () => `parser:apex ${resolution}`),
           `parser:flow ${resolution}`,
-          `parser:xml ${resolution}`,
-          `parser:xml ${resolution}`,
+          ...Array.from({ length: 4 }, () => `parser:xml ${resolution}`),
         ].sort();
       expect(lookupToAccount(org.references).sort()).toEqual(toAccount('resolved'));
       expect(lookupToAccount(folder.references).sort()).toEqual(toAccount('external'));
@@ -802,12 +801,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // What the reports say about it: no issue, and the two objects more that the org has a file of.
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
       // the 2 record types, the field set and the 7 records of custom metadata, with 39, and the two email templates,
-      // the report type and the quick action, with 32, the named credential, with the external credential it signs
+      // the four report types and the quick action, with 50, the named credential, with the external credential it signs
       // in with, the profile, the two permission sets, the muting permission set and the group, with 43, the
       // application, with the page it assigns, the object of that page and its tab (decision record 0160), and the
       // page layout of the invoice, with the 23 references the answer key holds of it (decision record 0228). The
       // lookup of the field that only the layout names is one more.
-      const xml = { failedFiles: 0, references: 193, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      const xml = { failedFiles: 0, references: 211, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
       // the quick action: 82 names, 19, 12 and 1. Of the 144 references of flows, the other 125 are of the reader
       // of flows. One path of a flow is not followed.
@@ -840,11 +839,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
-        components: 424,
-        references: 1062,
+        components: 427,
+        references: 1080,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 115, ...xml },
+          { origin: 'parser:xml', components: 118, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -853,11 +852,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ],
       });
       expect(fromFolder.analysis).toMatchObject({
-        components: 414,
-        references: 1062,
+        components: 417,
+        references: 1080,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 113, ...xml },
+          { origin: 'parser:xml', components: 116, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -875,7 +874,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         FieldSet: 1,
         QuickAction: 1,
         RecordType: 2,
-        ReportType: 1,
+        ReportType: 4,
         Workflow: 2,
         WorkflowAlert: 1,
         WorkflowFieldUpdate: 3,

@@ -273,8 +273,8 @@ function classicAdjusted(reference: RawReference): RawReference | null {
 /**
  * A reference of a Visualforce template whose first name after the record is a relationship of a custom object:
  * a child relationship, `{!relatedTo.Lines__r}`, or one to a parent, `{!relatedTo.Account__r.Tier__c}`. Which of
- * the two is known only once every file was read, so it is a join that is followed as the path where the name is
- * a lookup field (`raw-references.ts`).
+ * the two is known only once every file was read, so it is followed as the path where the name is a lookup field
+ * (`raw-references.ts`).
  */
 function visualforceAdjusted(reference: RawReference): RawReference | null {
   if (reference.form !== 'path') return reference;
@@ -285,11 +285,10 @@ function visualforceAdjusted(reference: RawReference): RawReference | null {
     rest.length === 0 ? [{ ...first, resolveAs: first.name.replace(RELATIONSHIP, '__c') }] : reference.names;
   const { line, column, name } = first;
   return {
-    form: 'join',
+    form: 'child-or-path',
     start: reference.start,
-    joins: [],
     at: { name, line, column },
-    orPath: names,
+    names,
     via: reference.via,
   };
 }

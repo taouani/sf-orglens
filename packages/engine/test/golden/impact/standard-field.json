@@ -124,6 +124,30 @@
       "why": null
     },
     {
+      "key": "ReportType:cases_of_a_user",
+      "type": "ReportType",
+      "name": "Cases_of_a_User",
+      "file": "force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ReportType:cases_of_a_user",
+        "to": "CustomField:user.department",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "external",
+        "file": "force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml",
+        "line": 15,
+        "column": 20
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ValidationRule:invoice__c.void_needs_admin",
       "type": "ValidationRule",
       "name": "Invoice__c.Void_Needs_Admin",

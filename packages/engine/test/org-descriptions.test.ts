@@ -51,7 +51,12 @@ const LIST = /^GET \/services\/data\/v66\.0\/sobjects$/;
  * (`objectsOfDescriptions`).
  */
 // The list of the mock org holds `AggregateResult`, as that of the test org does (decision record 0172).
-const LISTED = [...OBJECTS, 'AggregateResult', 'Contact', 'Group', 'Opportunity', 'Organization', 'Profile'].sort();
+const LISTED = [
+  ...OBJECTS,
+  ...['AggregateResult', 'Contact', 'Group', 'Opportunity', 'Organization', 'Profile'],
+  // The three standard objects every mock org lists besides (`objectsOfDescriptions`).
+  ...['Campaign', 'CampaignMember', 'Case'],
+].sort();
 
 const dirs = tempDirs();
 let mock: MockOrg;
@@ -601,7 +606,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             .map((row) => String(row['key'])),
         );
       const report = await snap(dir);
-      expect(report.descriptions).toMatchObject({ asked: 0, list: { state: 'whole', objects: 2 } });
+      // The two, and the three standard objects every mock org lists.
+      expect(report.descriptions).toMatchObject({ asked: 0, list: { state: 'whole', objects: 5 } });
       expect(targets()).toEqual(['CustomObject:lantern']);
 
       mock.requests.length = 0;

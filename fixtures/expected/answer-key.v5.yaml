@@ -244,6 +244,9 @@ components:
     - Invoice__c.Credit_Note
     - Invoice__c.Standard_Invoice
   ReportType:
+    - Activities_of_an_Account
+    - Campaigns_of_a_Contact
+    - Cases_of_a_User
     - Invoices_with_Lines
   # A file of workflow rules is a component, and so is each rule and each action in it.
   Workflow:
@@ -314,6 +317,7 @@ components:
 # Targets that Salesforce provides. They have no file in the project.
 standard:
   - CustomObject:account
+  - CustomObject:activity
   - CustomObject:contact
   - CustomObject:event
   - CustomObject:task
@@ -325,6 +329,15 @@ standard:
   - CustomField:account.name
   - CustomField:account.ownerid
   - CustomField:account.parentid
+  - CustomField:activity.subject
+  - CustomField:campaign.budgetedcost
+  - CustomField:campaign.status
+  - CustomField:campaignmember.contactid
+  - CustomField:campaignmember.hasresponded
+  - CustomField:campaignmember.status
+  - CustomField:case.accountid
+  - CustomField:case.casenumber
+  - CustomField:case.ownerid
   - CustomField:contact.accountid
   - CustomField:contact.email
   - CustomField:contact.lastname
@@ -880,6 +893,43 @@ references:
           - { line: 30, match: Owner, kind: references, to: CustomField:invoice__c.ownerid, via: listed-field, note: A lookup field of Salesforce is named by its relationship. }
           - { line: 38, match: Quantity__c, kind: references, to: CustomField:invoice_line__c.quantity__c, via: listed-field, note: "A field of the line, as its table says." }
           - { line: 43, match: Line_Amount__c, kind: references, to: CustomField:invoice_line__c.line_amount__c, via: listed-field }
+
+  # Three report types, added in version 5 with decision record 0251.
+  - file: force-app/main/default/reportTypes/Activities_of_an_Account.reportType-meta.xml
+    phase: 2
+    members:
+      - from: ReportType:activities_of_an_account
+        refs:
+          - { line: 3, match: Account, kind: references, to: CustomObject:account, via: object }
+          - { line: 9, match: Activities, kind: references, to: CustomObject:activity, via: join, note: "The tasks and events of the account together. Several of their lookup fields lead to an account, and the name says none of them, so the reference is to the object." }
+          - { line: 15, match: Tier__c, kind: references, to: CustomField:account.tier__c, via: listed-field }
+          - { line: 23, match: Subject, kind: references, to: CustomField:activity.subject, via: listed-field, note: "A field of a task and of an event, which Salesforce has on the object behind both." }
+
+  - file: force-app/main/default/reportTypes/Campaigns_of_a_Contact.reportType-meta.xml
+    phase: 2
+    members:
+      - from: ReportType:campaigns_of_a_contact
+        refs:
+          - { line: 3, match: Account, kind: references, to: CustomObject:account, via: object }
+          - { line: 10, match: CampaignMembers, kind: references, to: CustomField:campaignmember.contactid, via: join, note: The lookup field of the campaign member to the contact. }
+          - { line: 13, match: Contacts, kind: references, to: CustomField:contact.accountid, via: join }
+          - { line: 19, match: LastName, kind: references, to: CustomField:contact.lastname, via: listed-field }
+          - { line: 27, match: BudgetedCost, kind: references, to: CustomField:campaign.budgetedcost, via: listed-field, tier: probable, note: "The table shows the campaign history of the contact: a column is a field of the campaign or of the campaign member. Only a campaign has this one." }
+          - { line: 32, match: HasResponded, kind: references, to: CustomField:campaignmember.hasresponded, via: listed-field, tier: probable, note: Only a campaign member has this field. }
+          - { line: 37, match: Status, kind: references, to: CustomField:campaign.status, via: listed-field, tier: possible, note: "Both have a status, and nothing in the file says whose it is." }
+          - { line: 37, match: Status, kind: references, to: CustomField:campaignmember.status, via: listed-field, tier: possible }
+
+  - file: force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml
+    phase: 2
+    members:
+      - from: ReportType:cases_of_a_user
+        refs:
+          - { line: 3, match: User, kind: references, to: CustomObject:user, via: object }
+          - { line: 9, match: Case$OwnerId, kind: references, to: CustomField:case.ownerid, via: join, note: "The cases whose lookup field to their owner leads to the user. The relationship of that field has no name, so the join names the object and the field." }
+          - { line: 15, match: Department, kind: references, to: CustomField:user.department, via: listed-field }
+          - { line: 23, match: CaseNumber, kind: references, to: CustomField:case.casenumber, via: listed-field }
+          - { line: 28, match: Account, kind: reads, to: CustomField:case.accountid, via: listed-field, note: A lookup field of Salesforce is named by its relationship. }
+          - { line: 28, match: Tier__c, kind: references, to: CustomField:account.tier__c, via: listed-field }
 
   - file: force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml
     phase: 2
