@@ -88,6 +88,7 @@ import {
   handedOn,
   heldText,
   isLiteral,
+  isPlain,
   itemsOf,
   argBesideOther,
   eitherUnder,
@@ -104,6 +105,7 @@ import {
   partsLeft,
   holeText,
   isCutShort,
+  isLeftOut,
   joined,
   keyOfParam,
   keyText,
@@ -111,7 +113,9 @@ import {
   leavesOut,
   listOf,
   literalText,
+  loosely,
   loosened,
+  madeWhere,
   marked,
   MOST_TEXTS,
   movedTo,
@@ -123,6 +127,7 @@ import {
   usedAt,
   withHeld,
   withParams,
+  withValues,
   ofEveryRound,
   OTHERS,
   othersAt,
@@ -133,6 +138,7 @@ import {
   pairsOf,
   paramOfKey,
   QUERY_WORDS,
+  saidOf,
   wordText,
   under,
   type Composed,
@@ -144,9 +150,11 @@ import {
   type ArgOf,
   type ListsGiven,
   type Mark,
+  type Holding,
   type Shown,
   type Text,
   type Texts,
+  unfolded,
 } from './apex-texts.ts';
 import type { Target } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
@@ -1094,6 +1102,7 @@ function namesIn(put: Composed): { readonly word: string; readonly at: Pos | und
     const end = match.index + word.length;
     if (QUERY_WORDS.has(word.toLowerCase())) continue;
     if (put.filled.some((one) => match.index < one.end && end > one.start)) continue;
+    if (isLeftOut(put, match.index, word.length)) continue;
     const at = put.places[match.index];
     names.push({ word: word.toLowerCase(), at });
   }
@@ -2227,6 +2236,8 @@ class Resolver implements ApexResolver {
   private ofJson: Set<ClassInfo> | undefined;
   /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
   private aliases: Map<string, Set<string>> | undefined;
+  /** Those of the queries that the code writes in texts, by the class around every other (`isAliasOfText`). */
+  private aliasesOfTexts: Map<ClassInfo, Set<string>> | undefined;
   /** The numbers of the uses of texts (`useOf`). */
   private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
@@ -3104,6 +3115,31 @@ class Resolver implements ApexResolver {
       this.aliases = aliases;
     }
     return this.aliases.get(foldName(object))?.has(foldName(name)) === true && !this.schema.field(object, name).known;
+  }
+
+  /**
+   * Whether a name that `get` of a record of `object` reads is an alias that a text of the same class gives a value in
+   * a list of a query, as `'SELECT toLabel(Status__c) StatusLabel FROM Invoice__c'` does, and no field of the object
+   * (decision record 0254). A query that gives records takes an alias after `toLabel`, `FORMAT` and `convertCurrency`
+   * only. The texts are found at the first question, each as the code writes it, with what `+` puts beside it.
+   */
+  private isAliasOfText(object: string, name: string): boolean {
+    if (this.aliasesOfTexts === undefined) {
+      const aliases = new Map<ClassInfo, Set<string>>();
+      for (const member of this.members.values()) {
+        const cls = Resolver.outermost(member.holder);
+        const known = aliases.get(cls) ?? new Set<string>();
+        for (const body of bodiesOf(member.part.syntax)) {
+          eachExpr(body, (expr) => {
+            for (const alias of aliasesIn(writtenText(expr))) known.add(foldName(alias));
+          });
+        }
+        aliases.set(cls, known);
+      }
+      this.aliasesOfTexts = aliases;
+    }
+    const cls = Resolver.outermost(this.context.cls);
+    return this.aliasesOfTexts.get(cls)?.has(foldName(name)) === true && !this.schema.field(object, name).known;
   }
 
   /** The members whose code makes a call of a name, also in what a query binds. */
@@ -4311,7 +4347,16 @@ class Resolver implements ApexResolver {
   private textsOf(value: Value, expr: Expr): Texts {
     const at = Resolver.placeOf(expr);
     if (value.texts === undefined) return [holeText(at, Resolver.holeOf(value.type))];
-    return this.marked(placed(value.texts, at));
+    return this.marked(placed(this.madeHere(value.texts), at));
+  }
+
+  /**
+   * The texts that a value can be where the statement that is read runs (`madeWhere`, decision record 0254). Where it
+   * can be none of them, no record of the snapshot leads here, and what the value is here is not known.
+   */
+  private madeHere(texts: Texts): Texts {
+    const made = madeWhere(texts, this.context.under ?? []);
+    return made.length === 0 && texts.length > 0 ? NOT_KNOWN : made;
   }
 
   /**
@@ -4418,7 +4463,8 @@ class Resolver implements ApexResolver {
     // A variable declared before a loop keeps a text of one round into the next: what it gets in the loop goes with a
     // text of any record the variables of the loop hold (decision record 0171).
     const from = this.context.loops?.[local.depth ?? 0];
-    const texts = made === undefined || from === undefined ? made : ofEveryRound(made, from);
+    const here = made === undefined ? undefined : this.madeHere(made);
+    const texts = here === undefined || from === undefined ? here : ofEveryRound(here, from);
     // A statement before this one can fail, and then the variable holds what it held.
     if (this.context.texts.get(local) !== texts) this.stopsHere();
     this.givenAnew(local, (loop) => loop.adds.has(expr));
@@ -4810,7 +4856,7 @@ class Resolver implements ApexResolver {
    * assigns compared with a text the code knows by `==` or `!=`, or with a literal by `equals` or `equalsIgnoreCase`,
    * and `!`, `&&` and `||` of such comparisons. Nothing is said where the condition says something else.
    */
-  private condition(expr: Expr): { readonly yes: readonly Condition[]; readonly no: readonly Condition[] } {
+  private condition(expr: Expr): Holding {
     const none = { yes: [], no: [] };
     // A parameter of the type `Boolean` is `true` where it holds, and `false` or `null` where it does not (decision
     // record 0173).
@@ -4835,6 +4881,10 @@ class Resolver implements ApexResolver {
       }
       if (op === '==' || op === '!=') {
         const [left, right] = [this.ev(expr.left), this.ev(expr.right)];
+        const said =
+          this.saidOfRecord(expr.left, left, expr.right, right) ??
+          this.saidOfRecord(expr.right, right, expr.left, left);
+        if (said !== undefined) return op === '==' ? said : { yes: said.no, no: said.yes };
         const compared =
           this.compared(expr.left, expr.right, right) ??
           this.compared(expr.right, expr.left, left) ??
@@ -4847,6 +4897,7 @@ class Resolver implements ApexResolver {
       }
     }
     this.ev(expr);
+    if (expr.kind === 'dot') return this.saidOfFlag(expr) ?? none;
     if (expr.kind !== 'call' || expr.target === undefined || expr.args.length !== 1) return none;
     const method = foldName(expr.name.text);
     const empty = this.emptiness(expr, method);
@@ -4856,6 +4907,13 @@ class Resolver implements ApexResolver {
     const literal = (one: Expr | undefined): Value | undefined =>
       one?.kind === 'string' ? { type: prim('string'), texts: [literalText(one.at, one.raw)] } : undefined;
     const [on, given] = [literal(expr.target), literal(arg)];
+    const folds = method === 'equalsignorecase';
+    const said =
+      (given === undefined || arg === undefined
+        ? undefined
+        : this.saidOfRecord(expr.target, undefined, arg, given, folds)) ??
+      (on === undefined || arg === undefined ? undefined : this.saidOfRecord(arg, undefined, expr.target, on, folds));
+    if (said !== undefined) return said;
     const compared =
       (given === undefined || arg === undefined ? undefined : this.compared(expr.target, arg, given)) ??
       (on === undefined || arg === undefined ? undefined : this.compared(arg, expr.target, on));
@@ -4865,12 +4923,101 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * What a comparison of a field of a record of custom metadata, or of the variable of a loop through texts, with a text
+   * the code knows says of the record or of the round (decision record 0254): `rule.Of__c == 'Invoice__c'` holds for the
+   * records whose file gives the field that text, and does not for those whose file gives it another. `undefined` where
+   * the value is no such one.
+   */
+  private saidOfRecord(expr: Expr, value: Value | undefined, of: Expr, to: Value, folds = true): Holding | undefined {
+    const isFlag = of.kind === 'literal' ? foldName(of.text) : undefined;
+    if (expr.kind === 'dot' && (isFlag === 'true' || isFlag === 'false')) {
+      const said = this.saidOfFlag(expr);
+      return said === undefined || isFlag === 'true' ? said : { yes: said.no, no: said.yes };
+    }
+    if ((expr.kind !== 'name' && expr.kind !== 'dot') || to.texts?.length !== 1 || !this.exact(of)) return undefined;
+    const [text] = to.texts;
+    const whole = text === undefined ? undefined : known(text);
+    return whole === undefined ? undefined : this.saidOfTexts(expr, value, [whole], folds);
+  }
+
+  /** What it says of the record or the round that the text of `expr` is one of `values` (`saidOfRecord`). */
+  private saidOfTexts(
+    expr: Expr,
+    value: Value | undefined,
+    values: readonly string[],
+    folds: boolean,
+  ): Holding | undefined {
+    const texts = value === undefined ? this.textsAgain(expr) : value.texts;
+    if (texts === undefined) return undefined;
+    const isAny = values.every(isPlain);
+    const asked = new Set(folds ? values.map((one) => one.toLowerCase()) : values);
+    const loose = new Set(values.map(loosely));
+    // Two texts that differ only in white space or, where the case counts, in case, are not told apart.
+    const test = (text: string): boolean | undefined => {
+      if (asked.has(folds ? text.toLowerCase() : text)) return true;
+      return isAny && isPlain(text) && !loose.has(loosely(text)) ? false : undefined;
+    };
+    const numberOf = (one: Expr): number | undefined =>
+      one.kind === 'name' ? this.lookup(foldName(one.name.text))?.subject : undefined;
+    const of =
+      expr.kind === 'dot'
+        ? { record: numberOf(expr.target), ...this.everyRecord(expr.target) }
+        : { item: numberOf(expr) };
+    const said = saidOf(texts, test, of);
+    return said.yes.length === 0 && said.no.length === 0 ? undefined : said;
+  }
+
+  /** The records of custom metadata that a variable can hold, where each is one of the snapshot. */
+  private everyRecord(expr: Expr): { readonly every?: readonly string[] } {
+    const type = expr.kind === 'name' ? this.lookup(foldName(expr.name.text))?.type : undefined;
+    if (type?.k !== 'record' || type.object === undefined) return {};
+    const names = type.names ?? this.schema.recordNames(type.object);
+    const every = names.filter((name) => name !== null);
+    return every.length === 0 || every.length < names.length ? {} : { every };
+  }
+
+  /** The texts of an expression that was read, which is not reported again. */
+  private textsAgain(expr: Expr): Texts | undefined {
+    let texts: Texts | undefined;
+    this.keepingText(() => {
+      this.outsideStatement(() => {
+        this.ofQuery(undefined, () => {
+          texts = this.ev(expr).texts;
+        });
+      });
+    });
+    return texts;
+  }
+
+  /**
+   * What a field of the type `Checkbox` of a record of custom metadata says of the record where it is a condition, as
+   * `rule.Is_Active__c` (`saidOfRecord`).
+   */
+  private saidOfFlag(expr: Extract<Expr, { kind: 'dot' }>): Holding | undefined {
+    if (expr.target.kind !== 'name') return undefined;
+    const local = this.lookup(foldName(expr.target.name.text));
+    if (local?.subject === undefined || local.type.k !== 'record' || local.type.object === undefined) return undefined;
+    const { object } = local.type;
+    const { subject } = local;
+    const names = this.schema.recordNames(object);
+    const without = (value: string): Condition[] => {
+      const field = { text: expr.name.text };
+      const met = this.schema.meeting(object, [{ field, holds: true, ofBoolean: true, values: [value] }]);
+      const left = met === undefined ? [] : names.filter((name) => !met.includes(name));
+      return left.length === 0 ? [] : [{ param: subject, record: true, is: false, values: left, folded: true }];
+    };
+    return { yes: without('true'), no: without('false') };
+  }
+
+  /**
    * The conditions under which each `when` of a `switch` on a parameter runs, and then the way where none does, where
    * every value of every `when` is a literal text (decision record 0170). A `when` runs where the parameter is one of its
    * values, in any case of the letters, and `when else`, or no `when`, where it is none of them as they are written:
    * whether a `switch` counts the case is not taken as known, and each way is given the wider of the two.
    */
-  private whenConditions(on: Expr, whens: readonly When[]): (readonly Condition[])[] {
+  private whenConditions(on: Expr, value: Value, whens: readonly When[]): (readonly Condition[])[] {
+    const ofRecord = this.whensOfRecord(on, value, whens);
+    if (ofRecord !== undefined) return ofRecord;
     let param: number | undefined;
     const values: string[][] = [];
     for (const when of whens) {
@@ -4898,6 +5045,23 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * The same of a `switch` on a field of a record of custom metadata, or on the variable of a loop through texts
+   * (`saidOfRecord`, decision record 0254). Whether a `switch` counts the case is not taken as known here either.
+   */
+  private whensOfRecord(on: Expr, value: Value, whens: readonly When[]): (readonly Condition[])[] | undefined {
+    if ((on.kind !== 'name' && on.kind !== 'dot') || whens.some((when) => when.binding !== undefined)) return undefined;
+    const own = whens.map((when) =>
+      when.values.flatMap((one) => (one.kind === 'string' ? [known(literalText(one.at, one.raw)) ?? ''] : [])),
+    );
+    // A `when` of a value that is no literal text can run for any record.
+    const isText = whens.map((when) => when.values.length > 0 && when.values.every((one) => one.kind === 'string'));
+    const said = own.map((values, index) => (isText[index] ? this.saidOfTexts(on, value, values, false) : undefined));
+    if (said.every((one) => one === undefined)) return undefined;
+    const none = this.saidOfTexts(on, value, own.flat(), false)?.no ?? [];
+    return [...whens.map((when, index) => (when.values.length === 0 ? none : (said[index]?.yes ?? []))), none];
+  }
+
+  /**
    * One of two conditions on the same parameter, where it can be written as one, or wider: a value of either list, in
    * any case of the letters where one of them does not count it, or none of the values both lists give as they are
    * written, in any case only where neither counts it.
@@ -4906,7 +5070,7 @@ class Resolver implements ApexResolver {
     const [one] = a;
     const [other] = b;
     if (a.length !== 1 || b.length !== 1 || one === undefined || other === undefined) return [];
-    if (one.param !== other.param || one.is !== other.is) return [];
+    if (one.param !== other.param || one.record !== other.record || one.is !== other.is) return [];
     if (one.is) {
       return [{ ...one, values: [...new Set([...one.values, ...other.values])], folded: one.folded || other.folded }];
     }
@@ -4947,10 +5111,7 @@ class Resolver implements ApexResolver {
    * is `null` or an empty text, or neither. A text of white space alone is blank too, so where `isBlank` holds, nothing
    * is said. `undefined` for any other call.
    */
-  private emptiness(
-    expr: Extract<Expr, { kind: 'call' }>,
-    method: string,
-  ): { readonly yes: readonly Condition[]; readonly no: readonly Condition[] } | undefined {
+  private emptiness(expr: Extract<Expr, { kind: 'call' }>, method: string): Holding | undefined {
     const isNot = method === 'isnotempty' || method === 'isnotblank';
     if (!isNot && method !== 'isempty' && method !== 'isblank') return undefined;
     const { target, args } = expr;
@@ -5220,7 +5381,8 @@ class Resolver implements ApexResolver {
       case 'switch': {
         // A value of a `when` is a literal, which names nothing, also where it is a value of a picklist, or a value
         // of the enum that the switch is on, which is written alone.
-        const on = this.ev(stmt.on).type;
+        const value = this.ev(stmt.on);
+        const on = value.type;
         const enumeration = on.k === 'instance' && on.cls.kind === 'enum' ? on.cls : undefined;
         const runs = stmt.whens.map((when) => (): void => {
           for (const value of when.values) {
@@ -5236,7 +5398,7 @@ class Resolver implements ApexResolver {
         });
         // Without `when else`, none of them can run.
         const otherwise = stmt.whens.some((when) => when.binding === undefined && when.values.length === 0);
-        this.branches(otherwise ? runs : [...runs, () => undefined], this.whenConditions(stmt.on, stmt.whens));
+        this.branches(otherwise ? runs : [...runs, () => undefined], this.whenConditions(stmt.on, value, stmt.whens));
         return;
       }
       case 'dml': {
@@ -6301,7 +6463,10 @@ class Resolver implements ApexResolver {
       const list = texts.has(local) ? texts.get(local) : local.given;
       if (list === undefined) return;
       // Of a key of a map that the code can give another key, the item goes with that key only (decision record 0217).
-      const ways = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
+      const can = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
+      const ways = madeWhere(can, this.context.under ?? []);
+      // An item of no record that leads here is added by none (decision record 0254).
+      if (ways.length === 0 && can.length > 0) return;
       const from = this.context.loops?.[local.depth ?? 0];
       const item = from === undefined ? ways : ofEveryRound(ways, from);
       const made = this.added(name, local, list, joined([OWN], items ? asLists(item) : asItem(loosened(item))));
@@ -6421,7 +6586,7 @@ class Resolver implements ApexResolver {
     for (const { key: one, under: conditions } of ways) {
       const before = this.listOfKey(map, one, true);
       const local = Resolver.listOf(map, one);
-      const list = under(value.list, conditions).filter((text) => canHold(conditionsOf(text)));
+      const list = this.madeHere(under(value.list, conditions).filter((text) => canHold(conditionsOf(text))));
       const put = alone || before === undefined ? list : eitherText([before, list]);
       if (alone) this.givenAnew(local);
       texts.set(local, from === undefined ? put : ofEveryRound(put, from));
@@ -7049,7 +7214,8 @@ class Resolver implements ApexResolver {
       if ('name' in found) {
         const name = Resolver.named(found.name, sink);
         if (object === undefined) this.fieldNotKnown(name, record);
-        else if (kind === 'reads' && this.isAlias(object, name.text)) continue;
+        else if (kind === 'reads' && (this.isAlias(object, name.text) || this.isAliasOfText(object, name.text)))
+          continue;
         else {
           this.naming('text', () =>
             this.field(object, name, kind === 'reads' ? 'read' : 'write', false, record.guessed),
@@ -7805,7 +7971,13 @@ class Resolver implements ApexResolver {
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
-    const texts = all.map((text) => this.parsedText(text, kind));
+    // A text that stands for others which lack parts of it is read as a whole, and as some of the others where it is no
+    // query as a whole (decision record 0254).
+    const texts = all.flatMap((text) => {
+      const parsed = this.parsedText(text, kind);
+      const others = parsed.read === undefined ? unfolded(text) : [];
+      return others.length === 0 ? [parsed] : others.map((one) => this.parsedText(one, kind));
+    });
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
     for (const one of texts) {
@@ -8893,13 +9065,14 @@ class Resolver implements ApexResolver {
   private parsedText(text: Text, kind: 'soql' | 'sosl'): ParsedText {
     const put = composed(text);
     const whole = text.every((piece) => piece.k === 'hole' || piece.none === true);
-    const read =
-      whole || this.reader === undefined
-        ? undefined
-        : kind === 'soql'
-          ? this.reader.parseQuery(put.source)
-          : this.reader.parseSearch(put.source);
-    return { text, put, whole, read };
+    const { reader } = this;
+    if (whole || reader === undefined) return { text, put, whole, read: undefined };
+    const parse = ({ source }: Composed): Query | Search | undefined =>
+      kind === 'soql' ? reader.parseQuery(source) : reader.parseSearch(source);
+    const read = parse(put);
+    const again = read === undefined ? withValues(put) : put;
+    const readAgain = again === put ? undefined : parse(again);
+    return readAgain === undefined ? { text, put, whole, read } : { text, put: again, whole, read: readAgain };
   }
 
   /**
@@ -8943,8 +9116,12 @@ class Resolver implements ApexResolver {
       // (decision record 0234).
       const open = put.filled.filter((one) => !isCovered(one) && one.at !== undefined && !this.methodSays(one.at));
       const left = open.find((one) => !one.given) ?? open.find((one) => one.at !== undefined && !this.silent(one.at));
-      if (object !== undefined) this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
-      else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
+      if (object !== undefined) {
+        this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
+        // Where the whole text is known, the names in it are lost, and nothing else says so (decision record 0254). What
+        // a text holds that no other text of the value does is said by `namesNotRead`.
+        if (read === undefined && put.filled.every((one) => one.none)) this.textNotRead(first, sink, kind, false);
+      } else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
       else if (!covered) {
         const part = put.filled.find((one) => !one.none);
         this.textNotRead(left?.at ?? part?.at ?? first, sink, kind, part !== undefined);
@@ -8956,8 +9133,11 @@ class Resolver implements ApexResolver {
     // where that part enters the text.
     const holes = put.filled.map((one) => (one.named ? { ...(one.at ?? sink.at) } : undefined));
     // A name that a part that is not known stands in, as `ns + '__Field__c'`, stands for that part.
+    const out: Pos = { ...sink.at };
     const place = (at: Pos, length: number): Pos => {
       const offset = at.column - 1;
+      // A name of a part that the code left out of the text is none of it (decision record 0254).
+      if (isLeftOut(put, offset, length)) return out;
       const isIn = (index: number): boolean => {
         const one = put.filled[index];
         return one !== undefined && offset < one.end && offset + length > one.start;
@@ -8977,8 +9157,11 @@ class Resolver implements ApexResolver {
       ...{ binds: this.textBinds, mark: this.modeMark },
     };
     this.modeMark = query.mode === undefined ? undefined : put.marks.get(query.mode.at.column - 1);
-    this.holes = new Set(holes.filter((one) => one !== undefined));
-    this.nones = new Set(holes.flatMap((one, index) => (put.filled[index]?.none === true ? (one ?? []) : [])));
+    this.holes = new Set([out, ...holes.filter((one) => one !== undefined)]);
+    this.nones = new Set([
+      out,
+      ...holes.flatMap((one, index) => (put.filled[index]?.none === true ? (one ?? []) : [])),
+    ]);
     this.met = new Set();
     this.textBinds = binds;
     try {
@@ -9040,9 +9223,11 @@ class Resolver implements ApexResolver {
       const before = put.source.slice(0, match.index);
       if (before.split('(').length !== before.split(')').length) continue;
       const start = match.index + match[0].length - (match[1]?.length ?? 0);
-      const filled = put.filled.some((one) => start < one.end && start + (match[1]?.length ?? 0) > one.start);
+      const length = match[1]?.length ?? 0;
+      const filled = put.filled.some((one) => start < one.end && start + length > one.start);
       const at = put.places[start];
-      if (!filled && at !== undefined && match[1] !== undefined) return { name: match[1], at };
+      if (!filled && !isLeftOut(put, start, length) && at !== undefined && match[1] !== undefined)
+        return { name: match[1], at };
     }
     return undefined;
   }
@@ -9467,6 +9652,26 @@ function eachExprAndBind(node: Stmt | Expr | undefined, visit: (expr: Expr) => v
     for (const bind of binds) eachExprAndBind(bind, visit);
   });
 }
+
+/**
+ * The text that the code writes in an expression: of a literal its characters, and of `+` those of both sides, where a
+ * value that is no literal is a word. Nothing where the expression holds no literal of its own.
+ */
+function writtenText(expr: Expr): string {
+  if (expr.kind === 'string') return known(literalText(expr.at, expr.raw)) ?? '';
+  if (expr.kind !== 'binary' || expr.op.trim() !== '+') return '';
+  const side = (one: Expr): string => {
+    const text = writtenText(one);
+    return text === '' && one.kind !== 'string' ? 'x' : text;
+  };
+  return side(expr.left) + side(expr.right);
+}
+
+/** The aliases that a text of a query gives what the functions make that a query of records takes in its list. */
+const aliasesIn = (text: string): string[] =>
+  [...text.matchAll(/\b(?:toLabel|format|convertCurrency)\s*\([\w.\s(]*\)[)\s]*?\s([a-z]\w*)/gi)].flatMap(
+    ({ 1: alias = '' }) => (/^from$/i.test(alias) ? [] : [alias]),
+  );
 
 /** Calls `visit` for a statement and every one inside it. */
 function eachStmt(node: Stmt | Expr | undefined, visit: (stmt: Stmt) => void): void {

@@ -429,7 +429,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 2164,
+      text: 2172,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -439,7 +439,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2291, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2286, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -521,11 +521,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 205,
+      text: 201,
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 359 },
+    issues: { PATH_NOT_FOLLOWED: 356 },
   },
   'outbound-funds': {
     components: 841,

@@ -349,12 +349,21 @@ packages/cli   the `orglens` binary                            imports only `@sf
   most 1,048,576 pieces in all. Two values of more than 1,024 pairs are put together by their forms: the texts of two
   forms of that many pairs or fewer each with each, and of two forms of more, two texts where one record makes both, and
   a text beside a part that is not known, which stands for the texts of the other form (`formOf`, `paired` and `standIn`
-  of `extraction/apex-texts.ts`, decision record 0220). Each name in a text says in `attrs.step` which step of decision
+  of `extraction/apex-texts.ts`, decision record 0220). Where a value would be more, and is at most 256 texts, those
+  that lack some parts of another one are one text with it: a query that the code puts together of parts it can leave
+  out is read with every part (`folded`), each of which keeps the conditions it is made under (`Part`), and a call that
+  leaves a part out names nothing in it. A condition of the code on a field of such a record, as
+  `rule.Of__c == 'Invoice__c'`, a `switch` on it or a checkbox, says which records run the way it stands in, and one on
+  the variable of a loop through texts which rounds do (`saidOf`), and a text that the code cannot make where it stands
+  is left out (`madeWhere`). A query is read again with a date such as `...+0000`, a list without a value or a value
+  known in part in another form (`withValues`), and a text that is known as a whole and is no query leaves
+  `PATH_NOT_FOLLOWED`, also where its object is known (decision record 0254). Each name in a text says in `attrs.step` which step of decision
   record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text leads to has `details.via`
   `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093). A name that `get` of a record
   reads is no field where it is an alias of the select list of a query in brackets that gives records of the object, in
   the code of the snapshot, and no file, description or short list knows a field of that name: it gives nothing
-  (`isAlias`, decision record 0140). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
+  (`isAlias`, decision record 0140), and so does one that a text of the same class gives to what `toLabel`, `FORMAT` or
+  `convertCurrency` makes (`isAliasOfText`, decision record 0254). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
   misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or

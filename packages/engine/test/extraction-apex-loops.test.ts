@@ -79,7 +79,7 @@ describe('a later round of a loop', () => {
       added: [NOT_KNOWN, 'blue', 'green', 'grey', 'red'],
       given: ['blue', 'red'],
       inner: ['blue', 'red'],
-      longer: [NOT_KNOWN, 'blue', 'red'],
+      longer: ['blue', 'red'],
     });
     // Only the code after the loop reads the variable.
     const after = "for (String f : new List<String>{ 'Red__c', 'Blue__c' })";
@@ -402,7 +402,7 @@ describe('a query text that a loop builds', () => {
       }),
     ).toEqual({
       itself: FOUR,
-      both: [NOT_KNOWN, ...FOUR],
+      both: FOUR,
       either: FOUR,
       list: FOUR,
     });
@@ -497,18 +497,21 @@ describe('a query text that a loop builds', () => {
         cut: `String q = 'SELECT Id'; String by = 'Red__c'; for (String f : ${items(9)}) { q += ', ' + by + ', ' + f; by = 'Blue__c'; } ${FROM}`,
       }),
     ).toEqual({
-      lone: [NOT_KNOWN, ...FOUR],
+      lone: FOUR,
       part: [NOT_KNOWN, 'blue', 'red'],
       cut: [NOT_KNOWN, ...FOUR],
     });
   });
 
   it('says so where a condition on a parameter is one of more than parts are put together under', () => {
-    const kinds = Array.from({ length: 20 }, (_, index) => `if (kind == 'k${String(index)}') q += ', Red__c';`);
-    const body = `String q = 'SELECT Id'; ${TWICE} { ${kinds.join(' ')} } ${FROM}`;
-    expect(fieldsReadBy(reader, [`void go() { run('k19'); }`, `static void run(String kind) { ${body} }`])).toEqual({
-      run: [NOT_KNOWN, 'red'],
-    });
+    const run = (part: (kind: string) => string): Record<string, string[]> => {
+      const kinds = Array.from({ length: 20 }, (_, index) => part(`kind == 'k${String(index)}'`));
+      const body = `String q = 'SELECT Id'; ${TWICE} { ${kinds.join(' ')} } ${FROM}`;
+      return fieldsReadBy(reader, [`void go() { run('k19'); }`, `static void run(String kind) { ${body} }`]);
+    };
+    expect(run((kind) => `q += ${kind} ? ', Red__c' : ', Blue__c';`)).toEqual({ run: [NOT_KNOWN, 'blue', 'red'] });
+    // Parts that the text can be without are all in one text (decision record 0254).
+    expect(run((kind) => `if (${kind}) q += ', Red__c';`)).toEqual({ run: ['red'] });
   });
 
   it('warns where a text that is no query holds a name that no other text of the query holds', () => {

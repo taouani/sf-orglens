@@ -3216,6 +3216,8 @@ describe('the resolver of Apex', () => {
       // The object of a query, the child relationship of a subquery and a whole query that are not known.
       'PATH_NOT_FOLLOWED 8:69 {"notFollowed":["Amount__c","Status__c"],"endsAt":"object","origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 9:74 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
+      // A text that is known and no query, also where its object is known (decision record 0254).
+      'PATH_NOT_FOLLOWED 10:43 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 11:42 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
     ]);
   });
@@ -3444,11 +3446,11 @@ describe('the resolver of Apex', () => {
           "        Object o9 = inv.get((String) 'Amount__c');",
           '        Object o10 = inv.get(base.name());',
           "        String many = 'SELECT Id FROM Invoice__c WHERE Id != null';",
-          "        if (a) many += ' AND Amount__c > 0';",
-          "        if (b) many += ' AND Status__c = null';",
-          "        if (c) many += ' AND Account__c = null';",
-          "        if (d) many += ' AND Name = null';",
-          "        if (e) many += ' AND Id = null';",
+          "        many += a ? ' AND Amount__c > 0' : ' AND Amount__c = null';",
+          "        many += b ? ' AND Status__c > 0' : ' AND Status__c = null';",
+          "        many += c ? ' AND Account__c > 0' : ' AND Account__c = null';",
+          "        many += d ? ' AND Name > 0' : ' AND Name = null';",
+          "        many += e ? ' AND Id > 0' : ' AND Id = null';",
           '        List<SObject> o11 = Database.query(many);',
           "        Object o12 = inv.Account__r.get('Na' + f);",
           "        Object o13 = inv.Thing__r.get('Na' + f);",
@@ -3475,10 +3477,13 @@ describe('the resolver of Apex', () => {
       '12:35 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
       // Of a value of more texts than are followed, the first are read, and a warning stands for the others.
       '13:39 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      '14:30 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
-      '15:30 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
-      '16:30 reads CustomField:invoice__c.account__c [Account__c] text probable resolved',
-      '17:30 reads CustomField:invoice__c.name [Name] text probable external',
+      '14:27 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '15:27 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      '15:50 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      '16:27 reads CustomField:invoice__c.account__c [Account__c] text probable resolved',
+      '16:51 reads CustomField:invoice__c.account__c [Account__c] text probable resolved',
+      '17:27 reads CustomField:invoice__c.name [Name] text probable external',
+      '17:45 reads CustomField:invoice__c.name [Name] text probable external',
       '20:48 reads CustomObject:account [Account] text possible external',
       // `+` before a text changes nothing.
       '22:38 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
@@ -3544,9 +3549,11 @@ describe('the resolver of Apex', () => {
     expect(warned(analysis.issues)).toEqual([
       // What a query of an object that is not known names, also in a subquery and a TYPEOF.
       'PATH_NOT_FOLLOWED 4:103 {"notFollowed":["Amount__c","Lines__r","Status__c"],"endsAt":"object","origin":"parser:apex","via":"text"}',
-      // A text the code shows that is no query, and one that is known in part.
+      // A text the code shows that is no query, also one of a known object, and one that is known in part.
+      'PATH_NOT_FOLLOWED 5:43 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 6:43 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 7:62 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
+      'PATH_NOT_FOLLOWED 8:43 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 15:72 {"notFollowed":["Name"],"endsAt":"object","origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 18:98 {"notFollowed":["What","Name"],"endsAt":"object","origin":"parser:apex","via":"text"}',
       // A subquery through a child relationship nothing defines keeps its names, and not what fills a part of it.
@@ -4657,6 +4664,8 @@ describe('the resolver of Apex', () => {
       'own#method:guessed(string) PATH_NOT_FOLLOWED 5:79 ["Name"]',
       // The relationship of the method stands at the call, with the name the caller gives after it.
       'owncaller#method:m(invoice__c,task) PATH_NOT_FOLLOWED 6:13 ["Name"]',
+      // The caller knows the whole of the text that is no query.
+      'owncaller#method:m(invoice__c,task) PATH_NOT_FOLLOWED 9:13 []',
     ]);
   });
 

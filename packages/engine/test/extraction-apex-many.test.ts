@@ -321,7 +321,7 @@ describe('a call that gives a method more names than are followed', () => {
 
   it('says so of a method that has more texts of a query for its calls, also where one of those has a mode', () => {
     const marked =
-      "private String marked(String end, Boolean late) { return (late ? 'WHERE Name = null ' : 'WHERE Id = null ') + end; }";
+      "private String marked(String end, Boolean late) { return (late ? 'USING SCOPE Mine ' : 'USING SCOPE Team ') + end; }";
     for (const mode of ['', 'WITH USER_MODE ']) {
       const analysis = analysisOf(reader, [
         marked,

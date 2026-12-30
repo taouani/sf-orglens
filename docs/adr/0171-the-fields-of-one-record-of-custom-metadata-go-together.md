@@ -13,7 +13,9 @@
   drops those on the variables of the loop
 - Changed by: [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md), in rule 6: a value of more
   than 16 texts keeps its conditions where it is of at most 16 forms and at most 1,024 texts of one form, so the texts
-  of two fields of the records of a type of more than 16 records still go together by record
+  of two fields of the records of a type of more than 16 records still go together by record; and
+  [0254](0254-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in rule 3: a condition of the code on
+  a field of such a record says which records run the way it stands in
 
 ## Context
 
