@@ -8,9 +8,9 @@ decided with the numbers of round 1.
 - Decision record: [0251](../adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)
 - Beside it: the [plan of the correctness gate](correctness-gate.md)
 
-"The large org" is a real org of the maintainer's work, which the maintainer ran the trial on. Its snapshot, the list of
-its processes and every name and count stay on the maintainer's computer. This plan holds causes in general words and
-shares in percent, as the maintainer allowed on 30 December 2026.
+"The large org" is a real org that the maintainer works on and ran the trial on. Its snapshot, the list of its processes and every name and count stay on the maintainer's computer. This plan holds causes in general words and shares in percent, as the maintainer allowed on 30 December 2026. Record [0021](../adr/0021-correctness-proof.md) keeps everything of a real org out of the repository, and record 0251 makes this one exception to it.
+
+An entry is a line of the list that a finder writes. A judge marks it as recognised, partly recognised or not recognised, and a good entry is one of the first two. Shares are rounded.
 
 ## What this plan does
 
@@ -50,7 +50,7 @@ its processes that was written and sealed first.
 | Four public flow projects    | 35%                                      | 38%                                           |
 | Two public Apex projects     | 26%                                      | 10%                                           |
 | Invented reference app       | 50%                                      | 6%                                            |
-| Large org                    | 32.5%                                    | 46.7%                                         |
+| Large org                    | 33%                                      | 47%                                           |
 
 Why entries of the large org are not plainly right:
 
@@ -65,6 +65,8 @@ Why entries of the large org are not plainly right:
 | A later part without its beginning              | 5%    |
 | A class that is made by its name                | 3%    |
 | Several processes in one entry                  | 2%    |
+
+The causes add up to 101% since each share is rounded.
 
 **One cause stands behind many of them.** The finder does not read conditions in Apex, so one save seems to set off
 everything the triggers could do. Of the results shown in good entries of the large org, only 6% belong to that process.
@@ -88,28 +90,25 @@ maintainer set this on 30 December 2026, and it binds every package.
    switched off, and the difference is reported.
 5. **What an org chose for itself stands in its own file**, and the code stays the same.
 
-This rule has already changed the plan. An earlier version listed only what reaches a result. That helped the large org,
-and on the public projects it would have removed 28 good entries and 10 bad ones.
+This rule has already changed the plan. Its first draft, which is not in this repository, listed only what reaches a result. That helped the large org, and on the six public projects and the app it would have removed 28 good entries, 20 of them good in part, and 10 others.
 
 ## Work packages
 
-The effects were counted on the finished lists: one large org, and the seven public projects of the trial, the reference
-app among them. No changed finder had run when they were counted.
+The effects were counted on the lists that the finders had written before round 1: on the large org, and on the six public projects and the reference app of the trial, 65 entries from flows in all. No changed finder had run when they were counted.
 
 ### Round 1: the draft by rules
 
-| Package                   | What changes                                                                                                                                                    | Large org                                                                          | Seven public projects                                         |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| WP0 Measuring ground      | The judged lists become a fixed test for every change. What was not yet counted on the public projects is counted first.                                        |                                                                                    |                                                               |
-| WP1 Sorted draft          | An entry gets one point if a person starts it and one if it ends in a result. Entries with both come first. Only starts proved unreachable leave the main list. | Not recognised in the first part: 15%. In the whole list: 44%.                     | First part: 5%. Whole list: 21.5%.                            |
-| WP2 Main record           | It comes from what the start itself writes. What triggers may set off is shown apart.                                                                           | Right in 80% of the good entries, up from 64%                                      | Right in 90%, up from 73%                                     |
-| WP3 Classes made by name  | Where data names the class to run, that class becomes a start.                                                                                                  | 81% of the new entries are right, and 11% more of its processes appear (estimated) | Not tested. The form occurs in at least five public projects. |
-| WP4 Lifecycles by kind    | One entry per record and record type                                                                                                                            | Not recognised falls from 45% to 24%                                               | One join, and it is right                                     |
-| WP5 Questions and answers | Unsure entries become questions, the most useful first. A file keeps the answers.                                                                               | Not tested                                                                         | Not tested                                                    |
+| Package                   | What changes                                                                                                                                                    | Large org                                                                          | Six public projects and the app                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| WP0 Measuring ground      | The judged lists become a fixed test for every change. What was not yet counted on the public projects is counted first.                                        |                                                                                    |                                                                                          |
+| WP1 Sorted draft          | An entry gets one point if a person starts it and one if it ends in a result. Entries with both come first. Only starts proved unreachable leave the main list. | Not recognised in the first part: 15%. In the whole list: 44%, where it was 47%.   | First part: 5%. Whole list: 21.5%.                                                       |
+| WP2 Main record           | It comes from what the start itself writes. What triggers may set off is shown apart.                                                                           | Right in 80% of the good entries, up from 64%                                      | Right in 90%, up from 73%                                                                |
+| WP3 Classes made by name  | Where data names the class to run, that class becomes a start.                                                                                                  | 81% of the new entries are right, and 11% more of its processes appear (estimated) | Not tested. The form occurs in at least five public projects.                            |
+| WP4 Lifecycles by kind    | The finder from lifecycles lists one entry per record and record type, and not one per state field                                                              | Not recognised falls from 45% to 24%, where an entry counts by what it says        | Two entries become one, and that is right. Nothing else changes, so it is hardly tested. |
+| WP5 Questions and answers | Unsure entries become questions, the most useful first. A file keeps the answers.                                                                               | Not tested                                                                         | Not tested                                                                               |
 
 **Many entries have no name that a newcomer can read.** On the large org, 63% carry only the technical name of a
-component or class. On the seven public projects it is 28%, 18 of 65. So WP1 also takes the label of the button, tab or
-action that opens an entry. In the public files that gives 8 of those 18 a readable name. For the large org it is counted
+component or class. On the six public projects and the app it is 26%, 17 of 65. So WP1 also takes the label of the button, tab or action that opens an entry. In the public files that gives 7 of those 17 a readable name. For the large org it is counted
 in WP0. An entry that still has no label is marked, and its name becomes a question.
 
 ### Round 2: what is open
@@ -123,16 +122,14 @@ in WP0. An entry that still has no label is marked, and its name becomes a quest
 ### Tested and not taken
 
 - **Listing only what reaches a result.** On the public projects it halves the processes found.
-- **Striking kinds of records by their structure.** 20 signs were tried in every combination of up to three. The best
-  rules fail on records they were not chosen on.
+- **Striking kinds of records by their structure.** 20 signs of an object, such as whether it has a page or a state, were tried in every combination of up to three. The best rules fail on objects they were not chosen on.
 - **Joining entries automatically.** By main record it is right in 69% of the cases on the large org, and in 11 of 22 on
   the public projects. The draft groups such entries and asks.
-- **A finer sorting.** About 2,000 orders were tried. With half of the records unseen, the best of them was no better
-  than chance would give, and worse than the simple order.
+- **A finer sorting.** About 2,000 ways to sort the entries by more signs were tried. Chosen on one half of the objects and counted on the other, the best of them was no better than chance would give, and worse than the simple one.
 
 ## The test of a language model
 
-The test shows what a model adds to the rules, on public projects only. It is an exception to two rules, no model in the
+The test shows what a model adds to the rules, on public projects and the invented app only. It is an exception to two rules, no model in the
 trial and none before the gate, which the maintainer granted for this test on 30 December 2026.
 
 1. **Same task, same sealed answer.** The draft by rules and the draft by the model are held against the same keys. The
@@ -145,16 +142,18 @@ trial and none before the gate, which the maintainer granted for this test on 30
 5. **Three runs each**, to show how much the drafts differ. Time and tokens are reported.
 
 The model is worth a place in the plan of the first stage if it is better by at least ten points on both fresh projects,
-in processes found or in entries not recognised, and not worse in the other. The rules always give a draft without a
+in processes found or in entries not recognised, and not worse in the other of the two. The rules always give a draft without a
 model.
 
 ## How it is measured
 
-| Mark                             | What it asks                                                              | Large org before round 1 | Seven public before round 1 | Asked        |
-| -------------------------------- | ------------------------------------------------------------------------- | ------------------------ | --------------------------- | ------------ |
-| A. The first part can be trusted | How many entries of the first part does nobody recognise?                 | 15%                      | 5%                          | At most 20%  |
-| B. The draft covers the org      | How many processes have an entry anywhere in the draft, whole or in part? | 75%                      | 83%                         | At least 80% |
-| C. The results are true          | Of the results shown for a process, how many belong to it?                | 6%                       | Counted in WP0              | At least 50% |
+| Mark                             | What it asks                                                              | Large org before round 1 | Public projects and app before round 1 | Asked        |
+| -------------------------------- | ------------------------------------------------------------------------- | ------------------------ | -------------------------------------- | ------------ |
+| A. The first part can be trusted | How many entries of the first part does nobody recognise?                 | 15%                      | 5%                                     | At most 20%  |
+| B. The draft covers the org      | How many processes have an entry anywhere in the draft, whole or in part? | 75%                      | 83%                                    | At least 80% |
+| C. The results are true          | Of the results shown for a process, how many belong to it?                | 6%                       | Counted in WP0                         | At least 50% |
+
+Mark B counts a process where the judge gives it a good entry, also where the match rule of the trial does not see it. By that rule alone it was 65% on the six public projects and the app. The fresh projects are counted both ways, and the word of the judge decides.
 
 Marks A and B decide round 1, and mark C decides WP6. They have to be met on each of the two fresh projects. The large
 org is reported beside them and decides nothing alone. The 80% and the 50% are proposals of the plan's author, and the
@@ -162,7 +161,7 @@ org is reported beside them and decides nothing alone. The 80% and the 50% are p
 and variants of the large org are expected to be found (estimated), so the 80% of the trial stays out of reach.
 
 **The first part holds fewer than half of the processes before round 1:** 47% on the large org and 33% on the public
-projects. This share is reported with every run, because a first part that is right and nearly empty would help nobody.
+projects and the app. This share is reported with every run, because a first part that is right and nearly empty would help nobody.
 The share of entries with a readable name is reported too. No mark measures whether a newcomer understands an entry,
 which is why the maintainer reads one draft between the rounds.
 
@@ -174,7 +173,7 @@ Against rules that only look good:
 
 Stop rules:
 
-- Round 1 ends without round 2 if a fresh project misses mark A by more than ten points.
+- Round 1 ends without round 2 if a fresh project misses mark A by more than ten points. In every other case, also where mark B is missed, the maintainer decides with the numbers.
 - The try-out of WP6 ends if it does not at least halve the number of objects that an entry with a trigger writes. The
   draft then keeps showing apart what triggers may set off, as WP2 does.
 
@@ -187,17 +186,16 @@ The two keys were sealed on 30 December 2026 at 22:23 UTC, before any rule of th
 3a4d5abed24292b05e7376bfa4a07af895bf677d9b15d9840bb49ce387d2f80e  the fresh project of Apex
 ```
 
-The names of the projects, the rule by which they were chosen and the keys come into the repository with the results.
-Until then the author of the finder knows of them only how much they hold: 86 flows and 81 classes with 17 processes and
+Both projects are needed unseen in round 2 as well. So their names, the rule by which they were chosen and the keys come into the repository with the results of round 2, or with those of round 1 where the trial ends there. Until then the author of the finder gets numbers and kinds of misses, and no name. Before round 1 the author knows only how much they hold: 86 flows and 81 classes with 17 processes and
 15 variants, and 2 flows, 71 classes and 3 triggers with 11 processes and 2 variants.
 
 ## Order, effort and the gate
 
-| Step                            | Running time of the assistant, a guess | The maintainer's part                                                   |
-| ------------------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
-| Round 1, with its measured runs | One to one and a half days             | Keep the computer with the snapshots awake for the run on the large org |
-| Decision between the rounds     | None                                   | One card, and about 15 minutes to read one draft as a newcomer would    |
-| Round 2, with its measured runs | About two days                         | One card at the end                                                     |
+| Step                            | Running time of the assistant, a guess | The maintainer's part                                                              |
+| ------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------- |
+| Round 1, with its measured runs | One to one and a half days             | Keep the computer with the snapshots awake for the run on the large org            |
+| Decision between the rounds     | None                                   | One question to answer, and about 15 minutes to read one draft as a newcomer would |
+| Round 2, with its measured runs | About two days                         | One question to answer at the end                                                  |
 
 The guess rests on the trial, which took about 27 hours from its start to the merge of its results, waiting included.
 

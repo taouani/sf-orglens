@@ -250,8 +250,9 @@ The maintainer ran the trial on a large real org and approved a [second part](pr
 
 | What | Before | Now |
 | --- | --- | --- |
-| What starts before the gate has passed | One trial, of process discovery, which has ended | A second part of it, in two rounds, in the same folder and under the same terms (record [0251](../adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). The maintainer decides between the rounds. |
+| What starts before the gate has passed | One trial, of process discovery, which has ended | A second part of it, in two rounds, in the same folder, as code that changes nothing in the engine and ships nothing (record [0251](../adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). The maintainer decides between the rounds. |
 | A language model before the gate | None | One test in the second round, beside the rules, on public projects and the invented app only |
+| What of a real org enters the repository | Nothing | The same, but for causes in general words and shares in percent of the trial on one real org, once the maintainer has read them |
 | `trial/process` | Stays as it was measured | The finders change. The keys, the reference app and the results of the trial stay, and the results name the commit they were measured at. |
 | Process discovery in the product | In no phase of this plan. The plan of its first stage is written after the gate. | The same |
 

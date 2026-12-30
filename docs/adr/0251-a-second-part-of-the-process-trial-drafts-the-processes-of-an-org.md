@@ -7,6 +7,8 @@
 - Changes: [0002](0002-scope-and-release-order.md) and
   [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md), in that a second part of the trial runs beside the
   correctness gate, and that one test of it uses a language model
+- Changes: [0021](0021-correctness-proof.md), in that causes in general words and shares in percent of the trial on one
+  real org may enter the repository
 
 ## Context
 
@@ -30,7 +32,8 @@ model. So the second part needs a record of its own.
    place of one of the two streams of work. It has two rounds, and the maintainer decides between them with the numbers
    of the first.
 2. **It stays in `trial/process`**, under the terms of point 2 of record 0244: no part of the engine, nothing shipped, no
-   command, no release, and nothing changed in the engine, the CLI, the store or a public contract.
+   command, no release, and nothing changed in the engine, the CLI, the store or a public contract. The other points of
+   that record are of the first part. The second part has marks and stop rules of its own, in its plan, and no time box.
 3. **The draft is for someone who does not know the org.** The tool writes it alone, sorts it by how sure each entry is,
    and turns what it cannot decide into questions. An answer file is optional.
 4. **It has to work for any org.** No rule, list, limit or test holds a name, a label or a value of a real org. A rule
@@ -42,7 +45,9 @@ model. So the second part needs a record of its own.
    only. No data of a real org goes to a model in it. It is the one exception to "no language-model feature before the
    gate" and to point 4 of record 0244. A draft never needs a model.
 7. **Of the large org the repository holds causes in general words and shares in percent**, and no name and no count. The
-   maintainer reads each such text before it is merged.
+   maintainer reads each such text before it is merged. Record [0021](0021-correctness-proof.md) lets nothing of a real org
+   into the repository, and this is the one exception to it. It is for the trial of process discovery only: what the
+   correctness gate measures on a real org stays out as before.
 8. **The first stage of process discovery is still planned after the gate** and approved on its own.
 
 ## Consequences

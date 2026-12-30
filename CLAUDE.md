@@ -38,6 +38,8 @@ These rules come from the maintainer and apply to every phase.
   model of the standard objects, `packages/engine/standard/model.json`, which the step "standard" of "Live org" took
   from a fresh scratch org made for it, and which holds the names and types of the standard objects and fields and
   nothing else. It is committed as the run wrote it, with the SHA-256 its log printed (decision record 0187).
+  Of one real org the maintainer let causes in general words and shares in percent of the trial of process discovery into
+  the repository, with no name and no count, and reads each such text before it is merged (decision record 0251).
 - Never copy fixtures, recordings or code from the earlier private OrgLens prototypes into this repository.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions

@@ -12,8 +12,8 @@ The trial **has ended, and it does not pass**. You decided on 25 December 2026 t
 without the stretch. The section "How the trial ended" says what came of it, and the
 [results](../research/process-trial/README.md) have the numbers.
 
-A second part was approved on 30 December 2026. It has a [plan of its own](process-draft.md), and this one is not changed
-by it.
+A second part was approved on 30 December 2026. It has a [plan of its own](process-draft.md), with
+marks and rules of its own. This plan stays as it is for the first part.
 
 - Date: 2026-12-22, changed on 2026-12-23 when you chose stand-ins because no real org can be provided for the trial,
   and on 2026-12-24 when you chose that the trial reads Apex, because the orgs you work on keep many processes there
