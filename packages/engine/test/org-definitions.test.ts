@@ -216,32 +216,116 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.compare(one, two)).analysis).toBe('compared');
     });
 
-    it('leave the verdicts of a removed field as they are, also where the org still has the field', async () => {
-      const { repo, database, workspace, reopen } = await setUp();
-      const field = `${DIR}/objects/Halyard__c/fields/Below__c.field-meta.xml`;
-      repo.write(field, lookup('Keel__c'));
-      const base = repo.commit();
-      // The second commit removes the field, and changes the class so that it still names it.
-      repo.git('rm', '-q', field);
-      repo.write(`${DIR}/classes/Rig.cls`, rig(' public static void more() {}'));
-      const still = repo.commit();
-      // The third changes the class so that nothing of it names the field any more.
-      repo.write(
-        `${DIR}/classes/Rig.cls`,
-        'public class Rig { public static Object depth(Halyard__c h) { return null; } }\n',
+    describe('between two commits, one of which removes a field', () => {
+      const RIG = 'ApexClass:rig#method:go()';
+      const rigOf = (body: string): string => `public class Rig { public static Object go() { ${body} } }\n`;
+      const FIELDS = `${DIR}/objects/Halyard__c/fields`;
+
+      /**
+       * The verdict of the method `go` in the answer about the removed field, with the definitions of the org and
+       * without: the first commit holds `file` and the class with the body `before`, and the second the class with the
+       * body `after`.
+       */
+      async function verdicts(
+        [file, text]: readonly [string, string],
+        [before, after]: readonly [string, string],
+        more?: (store: Store, id: number) => void,
+      ): Promise<Record<'without' | 'with', string | null | undefined>> {
+        const { repo, database, workspace, reopen } = await setUp();
+        repo.write(file, text);
+        repo.write(`${DIR}/classes/Rig.cls`, rigOf(before));
+        const base = repo.commit();
+        repo.git('rm', '-q', file);
+        repo.write(`${DIR}/classes/Rig.cls`, rigOf(after));
+        const head = repo.commit();
+        await workspace.snapshot('repo');
+        orgSnapshot(database, 'Keel__c', 'complete', more);
+        const verdict = async (of: Workspace): Promise<string | null | undefined> => {
+          const { changes } = await of.impactOfChanges('repo', { base, head });
+          const removed = changes.filter((one) => one.type === 'CustomField' && one.change === 'removed');
+          expect(removed).toHaveLength(1);
+          return removed[0]?.answer?.results.find((one) => one.key === RIG)?.verdict;
+        };
+        return { with: await verdict(workspace), without: await verdict(await reopen('')) };
+      }
+
+      it.each([
+        ['still names it', 'Halyard__c h; Integer i = 1; return h.Below__c;', 'refused'],
+        ['names nothing of it any more', 'return null;', 'reached'],
+      ])(
+        'judge the class that %s as without the org, also where the org still has the field',
+        async (_, after, verdict) => {
+          const file = [`${FIELDS}/Below__c.field-meta.xml`, lookup('Keel__c')] as const;
+          expect(await verdicts(file, ['Halyard__c h; return h.Below__c;', after])).toEqual({
+            with: verdict,
+            without: verdict,
+          });
+        },
       );
-      const gone = repo.commit();
-      await workspace.snapshot('repo');
-      orgSnapshot(database, 'Keel__c');
-      const verdicts = async (of: Workspace, head: string): Promise<unknown> => {
-        const { changes } = await of.impactOfChanges('repo', { base, head });
-        const removed = changes.find((one) => one.key === 'CustomField:halyard__c.below__c');
-        return removed?.answer?.results.map((one) => [one.key, one.verdict]);
-      };
-      const without = await reopen('');
-      for (const head of [still, gone]) expect(await verdicts(workspace, head)).toEqual(await verdicts(without, head));
-      expect(await verdicts(workspace, still)).toContainEqual(['ApexClass:rig#method:depth(halyard__c)', 'refused']);
-      expect(await verdicts(workspace, gone)).toContainEqual(['ApexClass:rig#method:depth(halyard__c)', 'reached']);
+
+      it('see that the class names another field, which only the org defines', async () => {
+        const text = meta('CustomField', '<fullName>Draft__c</fullName><label>Draft</label><type>Number</type>');
+        const file = [`${DIR}/objects/Keel__c/fields/Draft__c.field-meta.xml`, text] as const;
+        // Without the org, a name that nothing defines can be that of the removed field.
+        expect(await verdicts(file, ['Keel__c k; return k.Draft__c;', 'Keel__c k; return k.Depth__c;'])).toEqual({
+          with: 'reached',
+          without: 'refused',
+        });
+      });
+
+      it('see that the class still names it by its child relationship, which the org defines', async () => {
+        const named = '<relationshipName>Lines</relationshipName></CustomField>';
+        const text = lookup('Keel__c').replace('</CustomField>', named);
+        const query = 'return [SELECT Id, (SELECT Id FROM Lines__r) FROM Keel__c];';
+        const file = [`${FIELDS}/Below__c.field-meta.xml`, text] as const;
+        const child = (store: Store, id: number): void => {
+          const times = { startedAt: '2026-01-31T09:30:00.000Z', readAt: '2026-01-31T09:30:00.000Z' };
+          const childRelationships = [{ relationshipName: 'Lines__r', childSObject: 'Halyard__c', field: 'Below__c' }];
+          const descriptions = [{ name: 'Keel__c', fields: [], childRelationships }];
+          writeDescriptions(
+            store,
+            id,
+            { state: 'whole', descriptions, requests: 1, code: null, unknown: [], failed: [] },
+            times,
+          );
+        };
+        expect(await verdicts(file, [query, `Integer i = 1; ${query}`], child)).toEqual({
+          with: 'refused',
+          without: 'reached',
+        });
+      });
+
+      it('see that the class still names a field of the contact as the account shows it', async () => {
+        const text = meta('CustomField', '<fullName>Level__c</fullName><label>Level</label><type>Number</type>');
+        const file = [`${DIR}/objects/Contact/fields/Level__c.field-meta.xml`, text] as const;
+        // The org described the account with the field, and the snapshot holds no file of the contact.
+        const described = (store: Store, id: number): void => {
+          const times = { startedAt: '2026-01-31T09:30:00.000Z', readAt: '2026-01-31T09:30:00.000Z' };
+          const fields = [{ name: 'Level__pc', type: 'double', referenceTo: [], relationshipName: null }];
+          const descriptions = [{ name: 'Account', fields, childRelationships: [] }];
+          writeDescriptions(
+            store,
+            id,
+            { state: 'whole', descriptions, requests: 1, code: null, unknown: [], failed: [] },
+            times,
+          );
+        };
+        const names = 'Account a; return a.Level__pc;';
+        expect(await verdicts(file, [names, `Integer i = 1; ${names}`], described)).toEqual({
+          with: 'refused',
+          without: 'refused',
+        });
+      });
+
+      it('say so where the org has no snapshot', async () => {
+        const { repo, workspace, reopen } = await setUp();
+        const base = repo.git('rev-parse', 'HEAD');
+        repo.write(`${DIR}/classes/Rig.cls`, rigOf('return null;'));
+        const head = repo.commit();
+        expect((await workspace.impactOfChanges('repo', { base, head })).definitionsNotFound).toBe('prod');
+        const without = await reopen('');
+        expect((await without.impactOfChanges('repo', { base, head })).definitionsNotFound).toBeNull();
+      });
     });
 
     it('are those of the snapshot of the first commit, where another snapshot of the org is taken in the meantime', async () => {

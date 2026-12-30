@@ -46,15 +46,22 @@ snapshot of the org it tracks. The files of the repository come first, and the o
    type, no field set, no class, no label. Those are components a deploy of the repository does not hold, and what they
    refer to belongs to an answer about the org.
 4. **The files of the repository come first.** What a file of the repository defines is read from that file, also where
-   the org says something else. What the org said of a custom field that a file of the repository defines is left out. The
-   model of the standard objects that OrgLens ships (record
-   [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)) comes last.
+   the org says something else. What the org said of a custom field that a file of the repository defines is left out, and
+   so is a child relationship of the org that has the name of a lookup field of the repository on the same object: a
+   reader that looks among the child relationships first would lose the field of the repository. The model of the standard
+   objects that OrgLens ships (record [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)) comes last. It
+   stays where the org gives a field no object it leads to and the model knows one.
 5. **The org never denies.** A snapshot of an org is taken at another time than a commit is made, and the commit can add
-   the field that the org lacks. A name the org does not know is as it would be without the setting: `unresolved` or
-   guessed, with the same warnings, and never `FIELD_NOT_DESCRIBED`.
+   the field that the org lacks. A name the org does not know is as it would be if the repository held the definitions of
+   the org and not that one: `unresolved` or guessed, with the same warnings, and never `FIELD_NOT_DESCRIBED`. Of an
+   object only the org defines, a name built as one of Salesforce is then `external` and `probable`, as of an object of
+   the repository.
 6. **A definition of the org is no component of the repository.** What refers to it is `external`, as what refers to a
-   standard field is, and keeps the tier of its syntax: the name was checked. A question about such a field in the
-   repository finds what refers to it. `list` and `show` do not know it there.
+   standard field is, and keeps the tier of its syntax: the name was checked. One tier can fall: a relationship that the
+   org says leads to several objects, such as `Owner` of a custom object, is followed to the object of the short lists as
+   `probable` at most, as record 0187 says of the standard objects, where a repository without the org takes it for a
+   user. A question about such a field in the repository finds what refers to it. `list` does not name it, and `show`
+   says that no file defines it.
 7. **Each analysis says what it used.** `definitionsFrom` holds the source, the number of the snapshot and when it ended.
    It is kept with the analysis. The JSON of every report and answer about the snapshot has it. The text of `snapshot`,
    `analyse`, `coverage`, `impact`, `access` and `compare` has a line for it. That of `show` and `list` has none: both
@@ -62,6 +69,8 @@ snapshot of the org it tracks. The files of the repository come first, and the o
    the analysis read. The next analysis takes another one, or none.
 8. **Two commits use one snapshot of the org.** `orglens impact --base --head` analyses the second commit with the
    definitions of the first, also where another command takes a snapshot of the org in between, or where there was none.
+   The answer names the snapshot in the text, in the Markdown and in the JSON, and says where there was none
+   (`definitionsNotFound`): the reports of the two snapshots, which have the note, are not shown.
 9. **Two analyses with other definitions are not compared.** Where `orglens compare` holds two snapshots of one
    repository against each other, and their analyses used other snapshots of the org, or one of them none, a reference on
    one side only would say nothing about the files. Then only the files are compared, `analysis` is `otherOrgDefinitions`,
@@ -94,17 +103,29 @@ snapshot of the org it tracks. The files of the repository come first, and the o
   that the field is a picklist, and a relationship is followed where the org says what it names.
 - An analysis with the setting reads the files of every object and field of the snapshot of the org. On four public
   codebases of `fixtures/corpora.toml` that took less than a tenth of a second for up to 817 fields, and the analysis
-  after it took no longer than without the org, on the machine this was built on.
+  after it took no longer than without the org, on the machine this was built on. Where another version of OrgLens was
+  the last to analyse the snapshot of the org, its files are resolved again first: about three seconds for 30,000 fields.
 - On the same four codebases (NPSP, EDA, PMM and Nebula Logger), with the files of their fields taken away and given back
   as those of an org, the analysis found every reference that it finds with them. NPSP then has 5,227 warnings of names,
   paths and guessed relationships, where it has 7,785 without its fields and 5,233 with them. A test holds the same for
   the fixture project.
 - An answer in a pull request of a repository with the setting depends on a snapshot in the workspace. A workflow that
-  takes no snapshot of the org gives the answer without it, and the note says so.
+  takes no snapshot of the org gives the answer without it, and the answer says so.
+- **The verdict of a component between two commits can be another one with the setting**, and so can the exit code of
+  `--fail-on`, both ways, where the second commit changes the component. A class that now names a field only the org
+  defines no longer looks as if it might still name the removed one: `reached` in the place of `refused`. A class that
+  still names a removed lookup field by its child relationship is seen to do so where the org knows the relationship:
+  `refused` in the place of `reached`. In both the setting tells what the files alone do not.
+- The analysis can also give a warning that it did not give without the setting, one that it gives with the files: where
+  the org defines the field a related list of a page layout is made of, and no field leads to the object of a column, it
+  is not known through which field the list shows the column.
 
 ## What is not known
 
 - How many warnings the setting takes away on the repositories of the maintainer. The look at the copy counted what the
   org holds, and no analysis ran with it.
+- How often a snapshot of an org holds the description of a custom field and not its file. Then only the readers of Apex
+  and of a Lightning email template find the field, and another reader, such as that of a formula, follows the
+  relationship and leaves the names `unresolved`, as in the analysis of the org itself.
 - Whether a repository that tracks a sandbox gets worse definitions than one that tracks production. The setting takes
   whatever `tracks` names.

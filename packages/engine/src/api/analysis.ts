@@ -186,7 +186,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     issues.push({
       severity: 'info',
       code: 'ORG_DEFINITIONS_NOT_FOUND',
-      message: `org_definitions of the source is true, and there is no snapshot of "${wanted.source}" to take definitions from. The repository was analysed from its own files alone. Take a snapshot of "${wanted.source}", and then analyse the repository again.`,
+      message: `org_definitions of the source is true, and there was no snapshot of "${wanted.source}" to take definitions from. The repository was analysed from its own files alone. Take a snapshot of "${wanted.source}" if there is none yet, and then analyse the repository again.`,
       componentKey: null,
       details: { source: wanted.source },
     });

@@ -768,7 +768,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of the repository come first, the org never denies a name, and what refers to a definition of the org is `external`,
   with `byOrg` on the target inside the extraction, so `isDefined` and not `resolution` says whether a file defines a
   name. The analysis keeps what it used (`snapshot_analysis.definitions_from`), and each report and answer names it as
-  `definitionsFrom`. Both commits of `impact --base --head` use one snapshot of the org, and `compare` holds only the
+  `definitionsFrom`. A child relationship of the org is left out where the repository defines the lookup field behind the
+  same name on that object. Both commits of `impact --base --head` use one snapshot of the org, `definitionsNotFound`
+  says where there was none, and `compare` holds only the
   files of two snapshots of one repository against each other where their analyses used different ones
   (`otherOrgDefinitions`). Where the org has no snapshot, the note `ORG_DEFINITIONS_NOT_FOUND` says so.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store

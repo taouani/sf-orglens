@@ -209,6 +209,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       orgId: ORG_ID,
       commit: null,
       analysedBy: expect.any(String) as string,
+      definitionsFrom: null,
       readErrors: 0,
       readErrorTypes: [],
       analysisErrors: 0,

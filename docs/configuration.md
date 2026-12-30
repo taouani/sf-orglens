@@ -227,7 +227,8 @@ org_definitions = true
   `orglens analyse emea-repo`, or `orglens snapshot emea-repo`, which analyses again also where nothing changed. Where
   the org has no snapshot, the repository is analysed from its own files, and a note says so
   (`ORG_DEFINITIONS_NOT_FOUND`).
-- `orglens impact --base --head` uses one snapshot of the org for both commits. `orglens compare` compares only the files
+- `orglens impact --base --head` uses one snapshot of the org for both commits, and says where there was none. A verdict
+  can differ from the one without the setting, because the analysis then knows more names. `orglens compare` compares only the files
   of two snapshots of one repository that were analysed with different ones, and says how to analyse both again.
 - `orglens source add` has no option for it. The key is written into the file by hand.
 

@@ -306,6 +306,65 @@ describe('a repository without the file of a lookup field', () => {
     // Of `Lines__r` nothing says any more what it is.
     expect(codes(analysis.issues)).toEqual(['warning PATH_NOT_FOLLOWED']);
   });
+
+  it('keeps its own lookup field where the org has a child relationship of the same name', () => {
+    const source = (): ApexSource => {
+      const made = repository('Object o = h.Keel__r.Depth__c;', 'o = [SELECT Keel__r.Depth__c FROM Halyard__c];');
+      made.object('Halyard__c');
+      made.object('Keel__c');
+      made.field('Halyard__c', 'Keel__c', '<type>Lookup</type>', '<referenceTo>Keel__c</referenceTo>');
+      made.field('Keel__c', 'Depth__c', '<type>Number</type>');
+      return made;
+    };
+    // The org holds the relationship the other way round, as before a commit that turned it.
+    const files = new Source();
+    files.object('Halyard__c');
+    files.field(
+      'Keel__c',
+      'Halyard__c',
+      '<type>Lookup</type>',
+      '<referenceTo>Halyard__c</referenceTo>',
+      '<relationshipName>Keel</relationshipName>',
+    );
+    const said: ObjectDescription = {
+      name: 'Halyard__c',
+      fields: [],
+      childRelationships: [{ relationshipName: 'Keel__r', childSObject: 'Keel__c', field: 'Halyard__c' }],
+    };
+    const without = from(analyse(source()), 'ApexClass', 'Rig');
+    expect(without).toContain(`${key('CustomField', 'Halyard__c.Keel__c')} resolved confirmed soql`);
+    for (const one of [orgOf(files), orgOf(new Source(), [said]), orgOf(files, [said])]) {
+      const analysis = analyse(source(), one);
+      expect(from(analysis, 'ApexClass', 'Rig')).toEqual(without);
+      expect(analysis.issues).toEqual([]);
+    }
+  });
+});
+
+describe('a relationship that the org says leads to several objects', () => {
+  it('is followed to the object of the short lists as probable at most, as one of the standard model is', () => {
+    const source = new ApexSource();
+    source.object('Halyard__c');
+    source.apexClass('Rig', 'public class Rig { Object go(Halyard__c h) { return h.Owner.Email; } }');
+    const said: ObjectDescription = {
+      name: 'Halyard__c',
+      fields: [field('OwnerId', 'reference', ['Group', 'User'], 'Owner')],
+      childRelationships: [],
+    };
+    const standard: ObjectDescription[] = [
+      { name: 'User', fields: [field('Email', 'email')], childRelationships: [] },
+      { name: 'Group', fields: [field('Email', 'email')], childRelationships: [] },
+    ];
+    const email = (analysis: SourceAnalysis): string[] =>
+      from(analysis, 'ApexClass', 'Rig').filter((one) => one.includes('.email'));
+    // Without the org nothing says that an owner can be a queue.
+    expect(email(analyse(source, undefined, standard))).toEqual([
+      `${key('CustomField', 'User.Email')} external confirmed field`,
+    ]);
+    expect(email(analyse(source, orgOf(new Source(), [said]), standard))).toEqual([
+      `${key('CustomField', 'User.Email')} external probable field`,
+    ]);
+  });
 });
 
 describe('what the org does not know', () => {
@@ -330,6 +389,22 @@ describe('what the org does not know', () => {
     const withOrg = analyse(repository(), orgOf(org(), said), standard);
     expect(from(withOrg, 'ApexClass', 'Rig')).toEqual(from(without, 'ApexClass', 'Rig'));
     expect(withOrg.issues).toEqual(without.issues);
+  });
+
+  it('is, of an object that only the org defines, as it would be of an object of the repository', () => {
+    const code = 'public class Rig { void go(Halyard__c h) { Object o = h.Gaff__c; o = h.Nmae; } }';
+    const [bare, own] = [new ApexSource(), new ApexSource()];
+    for (const source of [bare, own]) source.apexClass('Rig', code);
+    own.object('Halyard__c');
+    const fields = (analysis: SourceAnalysis): string[] =>
+      from(analysis, 'ApexClass', 'Rig').filter((one) => !one.includes('CustomObject'));
+    const found = fields(analyse(bare, orgOf(org())));
+    expect(found).toEqual(fields(analyse(own)));
+    // A name built as one of Salesforce can be one that no file ever defines.
+    expect(found).toEqual([
+      `${key('CustomField', 'Halyard__c.Nmae')} external probable field`,
+      'Gaff__c unresolved probable field',
+    ]);
   });
 });
 
@@ -377,6 +452,33 @@ describe('what the org said of its objects', () => {
     expect(together[0]?.childRelationships.map((one) => `${one.relationshipName} ${one.field}`)).toEqual([
       'Contacts OfAccount__c',
       'Cases AccountId',
+    ]);
+  });
+});
+
+describe('a field that the org gives no object it leads to', () => {
+  it('is that of the model of the standard objects, where the model knows one', () => {
+    const [together] = descriptionsWith(
+      [
+        {
+          name: 'Asset',
+          fields: [field('AccountId', 'reference', [], 'Account'), field('Name'), field('Aim__c', 'reference')],
+          childRelationships: [],
+        },
+      ],
+      [
+        {
+          name: 'Asset',
+          fields: [field('AccountId', 'reference', ['Account'], 'Account'), field('Name', 'textarea')],
+          childRelationships: [],
+        },
+      ],
+      { field: () => ({ to: null, toType: 'CustomField', resolution: 'external' }) },
+    );
+    expect(together?.fields).toEqual([
+      field('AccountId', 'reference', ['Account'], 'Account'),
+      field('Name'),
+      field('Aim__c', 'reference'),
     ]);
   });
 });

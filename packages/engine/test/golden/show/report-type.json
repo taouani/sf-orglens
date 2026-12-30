@@ -5,7 +5,8 @@
     "kind": "git",
     "status": "complete",
     "finishedAt": "TIME",
-    "analysedBy": "VERSION"
+    "analysedBy": "VERSION",
+    "definitionsFrom": null
   },
   "component": {
     "key": "ReportType:invoices_with_lines",

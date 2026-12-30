@@ -667,6 +667,17 @@ const definitionsLines = (from: DefinitionsFrom | null): string[] =>
         `What the files of the repository do not define was looked up in ${definitionsText(from)}${from.finishedAt === null ? '' : `, taken ${from.finishedAt}`}.`,
       ];
 
+/**
+ * The same for the changes between two commits, which are analysed with the definitions of one snapshot of the org. It
+ * says too where the source asks for them and there was no snapshot: nothing else that the command prints does.
+ */
+const changesDefinitionsLines = (report: ChangesReport): string[] =>
+  report.definitionsNotFound === null
+    ? definitionsLines(report.head.definitionsFrom)
+    : [
+        `org_definitions of the source is true, and there was no snapshot of "${report.definitionsNotFound}" to take definitions from. Both commits were analysed from their own files alone.`,
+      ];
+
 /** Numbers of components or files per type, as a list in a sentence, the most of them first. */
 const perType = (counted: readonly { readonly type: string; readonly count: number }[]): string => {
   const named = [...counted].sort((a, b) => b.count - a.count).map((one) => `${String(one.count)} ${one.type}`);
@@ -2403,8 +2414,7 @@ function changesLines(
   const lines = [
     // Two commits that are one are one snapshot (decision record 0215).
     `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, ${base.id === head.id ? `in snapshot #${String(head.id)}` : `in snapshots #${String(base.id)} and #${String(head.id)}`}.`,
-    // Both commits are analysed with the definitions of one snapshot of the org (decision record 0253).
-    ...definitionsLines(head.definitionsFrom),
+    ...changesDefinitionsLines(report),
   ];
   if (report.in !== null) {
     lines.push(
@@ -2587,6 +2597,7 @@ function changesMarkdown(
     ...(report.in === null
       ? []
       : [`A change that the latest snapshot of ${codeSpan(report.in.source)} holds is asked about there.`]),
+    ...changesDefinitionsLines(report),
     changedSentence(report),
     ...completeness(report, `orglens compare`),
   ];

@@ -33,6 +33,7 @@
   },
   "in": null,
   "comparisonComplete": true,
+  "definitionsNotFound": null,
   "changes": [
     {
       "key": "ApexClass:invoicepricing",

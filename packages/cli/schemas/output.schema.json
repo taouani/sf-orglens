@@ -1294,6 +1294,7 @@
         "head",
         "in",
         "comparisonComplete",
+        "definitionsNotFound",
         "changes",
         "counts",
         "notRead",
@@ -1316,6 +1317,10 @@
         "comparisonComplete": {
           "description": "False where the comparison may miss a change: a snapshot is partial, files or components of it cannot be placed, or an analysis had errors.",
           "type": "boolean"
+        },
+        "definitionsNotFound": {
+          "description": "The org or the sandbox the source tracks, where the source has `org_definitions` and the workspace held no snapshot of that org to take definitions from. Both commits were then analysed from their own files alone. Null otherwise.",
+          "type": ["string", "null"]
         },
         "changes": {
           "description": "Every component the second commit adds, removes or changes, sorted by key, each followed by its members and elements that differ.",

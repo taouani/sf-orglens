@@ -14,7 +14,7 @@ import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
 import type { SourceTree } from '../sources/tree.ts';
-import type { FieldFacts, ObjectModel, OrgFiles } from './model.ts';
+import { lookupFieldOf, type FieldFacts, type ObjectModel, type OrgFiles } from './model.ts';
 import { isCustomName } from './names.ts';
 import { readField } from './objects.ts';
 import { textOf } from './values.ts';
@@ -101,7 +101,10 @@ export function readOrgFiles(tree: SourceTree, components: readonly ResolvedComp
  * its objects, and the model of the standard objects for whatever the org did not say. `model` knows the files.
  *
  * What the org says of a custom field that a file of the repository defines is left out: the file says what the field
- * is, and where it leads. The file of a standard field says neither, so there the word of the org stays.
+ * is, and where it leads. The file of a standard field says neither, so there the word of the org stays. A child
+ * relationship of the org is left out too where a file of the repository defines the lookup field behind the same name
+ * on the object itself: a name is looked for among the children first, and the field of the repository would be hidden.
+ * A field the org gives no object it leads to, where the model of the standard objects knows one, is that of the model.
  */
 export function descriptionsWith(
   org: readonly ObjectDescription[],
@@ -114,8 +117,18 @@ export function descriptionsWith(
   const together = org.map((one): ObjectDescription => {
     const other = shipped.get(foldName(one.name));
     shipped.delete(foldName(one.name));
-    const fields = one.fields.filter((field) => !inFiles(one.name, field.name));
-    const children = one.childRelationships.filter((child) => !inFiles(child.childSObject, child.field));
+    const shippedFields = new Map(other?.fields.map((field) => [foldName(field.name), field]));
+    const fields = one.fields
+      .filter((field) => !inFiles(one.name, field.name))
+      .map((field) => {
+        const known = field.referenceTo.length === 0 ? shippedFields.get(foldName(field.name)) : undefined;
+        return known !== undefined && known.referenceTo.length > 0 ? known : field;
+      });
+    const children = one.childRelationships.filter(
+      (child) =>
+        !inFiles(child.childSObject, child.field) &&
+        model.field(one.name, lookupFieldOf(child.relationshipName)).resolution !== 'resolved',
+    );
     if (other === undefined) return { name: one.name, fields, childRelationships: children };
     const said = new Set(one.fields.map((field) => foldName(field.name)));
     const named = new Set(one.childRelationships.map((child) => foldName(child.relationshipName)));

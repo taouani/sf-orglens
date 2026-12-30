@@ -99,7 +99,7 @@ describe('a repository with org_definitions', () => {
     const taken = await orglens(dir, ['snapshot', 'repo']);
     expect(taken).toMatchObject({ code: 0, stderr: '' });
     const note =
-      'org_definitions of the source is true, and there is no snapshot of "prod" to take definitions from. The repository was analysed from its own files alone. Take a snapshot of "prod", and then analyse the repository again.';
+      'org_definitions of the source is true, and there was no snapshot of "prod" to take definitions from. The repository was analysed from its own files alone. Take a snapshot of "prod" if there is none yet, and then analyse the repository again.';
     expect(taken.stdout).toContain(`\n${note}\n`);
     expect((await orglensJson(dir, ['coverage', 'repo'])).data).toMatchObject({
       analysis: { definitionsFrom: null },
@@ -201,5 +201,25 @@ describe('a repository with org_definitions', () => {
     expect(changes.stdout).toMatch(lookedUpIn(2));
     const data = (await orglensJson(dir, args)).data as Engine.ChangesReport;
     expect([data.base.definitionsFrom, data.head.definitionsFrom]).toEqual([from(2), from(2)]);
+    expect(data.definitionsNotFound).toBeNull();
+    // The Markdown, which a workflow posts, says the same.
+    await orglens(dir, [...args, '--markdown', 'answer.md']);
+    expect(readFileSync(join(dir, 'answer.md'), 'utf8')).toMatch(lookedUpIn(2));
+  });
+
+  it('says in the answer about two commits, also in the Markdown, where the org has no snapshot', async () => {
+    const dir = repoWorkspace();
+    const base = commitAll(join(dir, 'project'), dirs.next());
+    const args = ['impact', '--source', 'repo', '--base', base, '--head', base];
+    const line =
+      '\norg_definitions of the source is true, and there was no snapshot of "prod" to take definitions from. Both commits were analysed from their own files alone.\n';
+    const shown = await orglens(dir, [...args, '--markdown', 'answer.md']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout).toContain(line);
+    expect(readFileSync(join(dir, 'answer.md'), 'utf8')).toContain(line);
+    expect((await orglensJson(dir, args)).data).toMatchObject({
+      definitionsNotFound: 'prod',
+      head: { definitionsFrom: null },
+    });
   });
 });

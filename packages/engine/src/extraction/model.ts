@@ -465,6 +465,9 @@ export function buildModel(input: ModelInput): ObjectModel {
 
   const factsOf = (objectName: string, name: string): FieldFacts | undefined => factsFor(field(objectName, name));
 
+  const definesLookup = (objectName: string, relationship: string): boolean =>
+    field(objectName, lookupFieldOf(relationship)).resolution === 'resolved';
+
   /** The fields that a file of the tracked org defines and no file of the snapshot. */
   const orgFields = (): [ComponentKey, FieldFacts][] => [...org.fields].filter(([key]) => !defined.has(key));
 
@@ -503,7 +506,10 @@ export function buildModel(input: ModelInput): ObjectModel {
     children = childrenIn(fields, resolved);
     // A relationship that a field of the snapshot defines is that of the field, whatever the tracked org says of it, as
     // where the repository gives the lookup field another name (decision record 0253).
-    for (const [id, child] of childrenIn(orgFields(), byOrg)) if (!children.has(id)) children.set(id, child);
+    for (const [id, child] of childrenIn(orgFields(), byOrg)) {
+      const [parent = '', relationship = ''] = id.split('\n');
+      if (!children.has(id) && !definesLookup(parent, relationship)) children.set(id, child);
+    }
     return children;
   };
 
@@ -515,21 +521,33 @@ export function buildModel(input: ModelInput): ObjectModel {
     return known === undefined ? null : { field: field(known.object, known.field), object: known.object };
   };
 
-  const lookups = (objectName: string): LookupOf[] => {
-    const prefix = `CustomField:${foldName(objectName)}.`;
-    const found: LookupOf[] = [];
-    const take = (key: ComponentKey, facts: FieldFacts, target: typeof resolved): void => {
-      if (!key.startsWith(prefix) || facts.referenceTo.length === 0) return;
-      found.push({
-        name: key.slice(prefix.length),
-        field: target(key, 'CustomField'),
-        leadsTo: facts.referenceTo,
-        masterDetail: foldName(facts.type ?? '') === 'masterdetail',
-      });
-    };
-    for (const [key, facts] of fields) take(key, facts, resolved);
-    for (const [key, facts] of org.fields) if (!defined.has(key)) take(key, facts, byOrg);
-    return found.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
+  /** The fields that lead to an object, by the folded name of their own object. Made when it is first needed. */
+  let lookupsByObject: Map<string, LookupOf[]> | undefined;
+  const lookups = (objectName: string): readonly LookupOf[] => {
+    if (lookupsByObject === undefined) {
+      const made = new Map<string, LookupOf[]>();
+      const take = (key: ComponentKey, facts: FieldFacts, target: typeof resolved): void => {
+        if (facts.referenceTo.length === 0) return;
+        const fieldName = key.slice(key.indexOf(':') + 1);
+        const dot = fieldName.indexOf('.');
+        const object = fieldName.slice(0, dot);
+        const lookup: LookupOf = {
+          name: fieldName.slice(dot + 1),
+          field: target(key, 'CustomField'),
+          leadsTo: facts.referenceTo,
+          masterDetail: foldName(facts.type ?? '') === 'masterdetail',
+        };
+        const others = made.get(object);
+        if (others === undefined) made.set(object, [lookup]);
+        else others.push(lookup);
+      };
+      for (const [key, facts] of fields) take(key, facts, resolved);
+      for (const [key, facts] of orgFields()) take(key, facts, byOrg);
+      for (const of of made.values())
+        of.sort((one, other) => (one.name < other.name ? -1 : one.name > other.name ? 1 : 0));
+      lookupsByObject = made;
+    }
+    return lookupsByObject.get(foldName(objectName)) ?? [];
   };
 
   const isObject = (name: string): boolean => {
