@@ -718,7 +718,11 @@ markup of a Visualforce template holds as a tag `<c:Name>`, in any case. A
 tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like the name of a
 component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag is read, are
 the warning `NAME_NOT_READ`. The merge fields of the body are read whole all the same. It reads report types: the
-object, the lookup field behind each child relationship a report type joins, and each field it lists. It reads quick
+object, the lookup field behind each child relationship a report type joins, also where the join names it as
+`Case$OwnerId`, or the object where the join says no more, such as `Activities`, and each field it lists. A column of the
+campaign history of a contact or a lead is a field of the campaign member or of the campaign, and of both, `possible`,
+where both have one of that name (decision record
+[0251](adr/0251-the-joins-of-a-report-type-and-the-campaign-history.md)). It reads quick
 actions: the object and the record type of the records an action creates, each field it sets and the lookup to the
 record it runs on, the names in the formula of a value it sets, the fields its layout shows, which it also sets where
 the user types in them, the email template it starts with, the flow, component, page or canvas app it opens, and the
@@ -2193,8 +2197,9 @@ gives no such warning, since `Id` gives no reference where its object is known (
 twenty names, which may be fewer than the path has, counts as any other. So does one without `details.endsAt`. An
 analysis made by an earlier version wrote such a warning: it kept no warning for a field that an element sets behind a
 record of no known object, and `orglens analyse <source>` analyses the snapshot again. A report type writes one for a
-child relationship that no file of the snapshot defines and that is not one of the few the engine knows of every org
-(`details.relationship`): the lookup field behind it can have any name (decision record 0077). So does Apex, for a child
+child relationship that no file or description of the snapshot defines, that is not one of the few the engine knows of
+every org and that is not the name of an object (`details.relationship`): the lookup field behind it can have any name
+(decision records 0077 and 0251). So does Apex, for a child
 relationship that nothing defines and that the code uses as a list (decision record 0087) or that a subquery goes
 through, which keeps the names of the subquery, and for `FIELDS(ALL)`, `FIELDS(CUSTOM)` and `FIELDS(STANDARD)` of a
 query, which read fields the query does not name (decision record 0088). The fields after `ELSE` of a `TYPEOF` of a

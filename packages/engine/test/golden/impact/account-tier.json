@@ -652,6 +652,54 @@
       "why": null
     },
     {
+      "key": "ReportType:activities_of_an_account",
+      "type": "ReportType",
+      "name": "Activities_of_an_Account",
+      "file": "force-app/main/default/reportTypes/Activities_of_an_Account.reportType-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ReportType:activities_of_an_account",
+        "to": "CustomField:account.tier__c",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/reportTypes/Activities_of_an_Account.reportType-meta.xml",
+        "line": 15,
+        "column": 20
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ReportType:cases_of_a_user",
+      "type": "ReportType",
+      "name": "Cases_of_a_User",
+      "file": "force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ReportType:cases_of_a_user",
+        "to": "CustomField:account.tier__c",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml",
+        "line": 28,
+        "column": 28
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ReportType:invoices_with_lines",
       "type": "ReportType",
       "name": "Invoices_with_Lines",

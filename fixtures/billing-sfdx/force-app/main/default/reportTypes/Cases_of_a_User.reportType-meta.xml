@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ReportType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <baseObject>User</baseObject>
+    <category>other</category>
+    <deployed>true</deployed>
+    <description>Users, with the cases they own.</description>
+    <join>
+        <outerJoin>true</outerJoin>
+        <relationship>Case$OwnerId</relationship>
+    </join>
+    <label>Cases of a User</label>
+    <sections>
+        <columns>
+            <checkedByDefault>true</checkedByDefault>
+            <field>Department</field>
+            <table>User</table>
+        </columns>
+        <masterLabel>Users</masterLabel>
+    </sections>
+    <sections>
+        <columns>
+            <checkedByDefault>true</checkedByDefault>
+            <field>CaseNumber</field>
+            <table>User.Case$OwnerId</table>
+        </columns>
+        <columns>
+            <checkedByDefault>true</checkedByDefault>
+            <field>Account.Tier__c</field>
+            <table>User.Case$OwnerId</table>
+        </columns>
+        <masterLabel>Cases</masterLabel>
+    </sections>
+</ReportType>

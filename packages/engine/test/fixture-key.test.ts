@@ -714,7 +714,30 @@ for (const [file, owner] of owners) {
 /** The child relationships of standard objects that the project reads, with the lookup field that defines each. */
 const STANDARD_CHILD_RELATIONSHIPS: ReadonlyMap<string, ComponentKey> = new Map([
   ['contacts', buildKey({ type: 'CustomField', fullName: 'Contact.AccountId' })],
+  // Of a contact. The campaign has one of the same name.
+  ['campaignmembers', buildKey({ type: 'CustomField', fullName: 'CampaignMember.ContactId' })],
 ]);
+
+/** The joins of a report type that name an object and no relationship of its own, in lower case (record 0251). */
+const JOINED_OBJECTS: ReadonlyMap<string, ComponentKey> = new Map([
+  ['activities', buildKey({ type: 'CustomObject', fullName: 'Activity' })],
+]);
+
+/**
+ * The tier of a column of the campaign history of a person, which is a field of the campaign or of the campaign
+ * member (decision record 0251): `possible` where the key names both, `probable` where only one of them has it, and
+ * `undefined` for any other reference.
+ */
+function historyTier(reference: (typeof key.references)[number]): string | undefined {
+  if (reference.via !== 'listed-field' || !reference.file.includes('/reportTypes/')) return undefined;
+  const table = readProjectFile(reference.file).split('\n')[reference.line] ?? '';
+  if (!table.includes('.Contacts.CampaignMembers</table>')) return undefined;
+  const same = key.references.filter(({ id, line, column, file }) => {
+    const here = file === reference.file && line === reference.line && column === reference.column;
+    return here && id !== reference.id;
+  });
+  return same.length > 0 ? 'possible' : 'probable';
+}
 
 /** The names that only the language of formulas has for a standard field, in lower case, with the field. */
 const FORMULA_NAMES: ReadonlyMap<string, ComponentKey> = new Map([
@@ -788,7 +811,9 @@ function fieldSetFields(name: string, within: 'displayedFields' | 'availableFiel
  *   is named by its type. A flow names the class of the method it calls, and a tag the component in kebab case;
  * - `keyword`: the keyword of a DML statement;
  * - `relationship`: a child relationship, defined by the lookup field that is the target or by a field of the
- *   object that is the target, or a child relationship of a standard object (`Contacts`);
+ *   object that is the target, or a child relationship of a standard object (`Contacts`), or what a report type joins
+ *   in a way of its own: the object that is the target, as `Activities`, or the object and the lookup field that is the
+ *   target, as `Case$OwnerId`;
  * - `constant`: a constant of the project whose value holds the name of the target;
  * - `variable`: a variable, where the target is an object that is named in the member above the place;
  * - `resource`: a resource of a flow that holds records of the object that is the target: the record that started
@@ -837,6 +862,12 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
   if (reference.via === 'dml' && reference.op === word) return 'keyword';
   const lookup = childRelationships.get(word) ?? STANDARD_CHILD_RELATIONSHIPS.get(word);
   if (lookup !== undefined && (lookup === reference.to || parseKey(lookup).name.startsWith(`${target.name}.`))) {
+    return 'relationship';
+  }
+  if (
+    reference.via === 'join' &&
+    (JOINED_OBJECTS.get(word) === reference.to || word.replace('$', '.') === target.name)
+  ) {
     return 'relationship';
   }
   if (constants.get(word)?.includes(last) === true) return 'constant';
@@ -1212,14 +1243,18 @@ describe('the answer key', () => {
         (reference.via === 'credential' && isApex(reference.file)) ||
         (reference.via === 'attribute' && attributeTier(reference) === 'probable') ||
         (reference.via === 'call' && overridesAt(reference));
-      if (mayWriteOfText(reference)) {
+      // A column of the campaign history of a person can be a field of two objects.
+      const ofHistory = historyTier(reference);
+      if (ofHistory !== undefined) {
+        if (reference.tier !== ofHistory) wrong.push(`${reference.id}: ${reference.tier}, expected ${ofHistory}`);
+      } else if (mayWriteOfText(reference)) {
         if (reference.tier === 'possible') wrong.push(`${reference.id}: possible, expected confirmed or probable`);
       } else if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
       if (lessCertain && reference.via !== 'text' && reference.tier !== 'probable') {
         wrong.push(`${reference.id}: ${reference.tier}, expected probable`);
       }
-      // "possible" means the object is known and the field is not.
-      if (reference.tier === 'possible' && target.type !== 'CustomObject') {
+      // "possible" means the object is known and the field is not, but for such a column.
+      if (reference.tier === 'possible' && target.type !== 'CustomObject' && ofHistory === undefined) {
         wrong.push(`${reference.id}: possible and not an object`);
       }
       // A DML statement writes an object and says how, and so does the publishing of a platform event. A record
@@ -1373,8 +1408,10 @@ describe('the answer key', () => {
     for (const reference of key.references) {
       const how = namedBy(reference);
       if (how === undefined) wrong.push(`${reference.id}: "${reference.match}" does not name ${reference.to}`);
-      // The tier "possible" is for a name that comes from a variable, and for nothing else.
-      if ((how === 'variable') !== (reference.tier === 'possible')) wrong.push(`${reference.id}: ${reference.tier}`);
+      // The tier "possible" is for a name that comes from a variable, and for a column of the campaign history of a
+      // person that two objects have, and for nothing else.
+      const possible = how === 'variable' || historyTier(reference) === 'possible';
+      if (possible !== (reference.tier === 'possible')) wrong.push(`${reference.id}: ${reference.tier}`);
     }
     expect(wrong).toEqual([]);
   });
@@ -1508,9 +1545,9 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 177,
+      components: 180,
       phase1: 113,
-      phase2: 272,
+      phase2: 290,
       phase3: 636,
       phase4: 43,
       grants: 37,

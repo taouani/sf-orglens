@@ -25,10 +25,10 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 177 components: 6 custom objects, 62 custom fields on them, on `Account` and on `User`, 11 validation
+`billing-sfdx` has 180 components: 6 custom objects, 62 custom fields on them, on `Account` and on `User`, 11 validation
 rules, 36 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
 actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
-the Visualforce component it holds, a report type, a quick action, 7 records of a custom metadata type, 2 Lightning web
+the Visualforce component it holds, 4 report types, a quick action, 7 records of a custom metadata type, 2 Lightning web
 components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
 the external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission
 set, an application with the Lightning page of the records of an invoice that it assigns, a page layout of the invoice,
@@ -294,6 +294,12 @@ the layout back as it is written. It wrote three assignments of the layout into 
 gives their number only. They are read as one for records without a record type and one for each of the two record types
 of an invoice, and the profile of the project holds them so.
 
+Decision record 0251 added three report types, one for each form of a join or a table that the reader of report types
+learned with it: the cases a user owns, joined by the object and its lookup field (`Cases_of_a_User`, `Case$OwnerId`),
+the activities of an account (`Activities_of_an_Account`), and the campaign history of a contact
+(`Campaigns_of_a_Contact`), whose columns are fields of the campaign or of the campaign member. No run of "Live org" has
+deployed them yet.
+
 ## The answer key
 
 The key was written by hand, by reading the files, before any analyser existed. Version 2 has one exception: the
@@ -520,7 +526,12 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   relationship it joins, `via: join`, and to each field it lists, `via: listed-field`. A column that goes through
   a lookup field, such as `Account__c.Tier__c`, is a `reads` of the lookup field. The table of a column says
   whose field it is: `Invoice__c.Lines__r` is the line. It names the relationships again that the joins name, and
-  has no entry of its own: the join is the reference to the lookup field. `Owner` is the field `OwnerId`.
+  has no entry of its own: the join is the reference to the lookup field. `Owner` is the field `OwnerId`. A join
+  `Case$OwnerId` is the cases whose lookup field `OwnerId` leads to the object, and a reference to that field, and the
+  join `Activities` is a reference to the object `Activity`. The table `Account.Contacts.CampaignMembers` is the campaign
+  history of the contact: a column of it is a field of the campaign or of the campaign member. One that only one of them
+  has is `probable`, and one that both have is an entry for each, `possible` (version 5, decision record 0251). No file
+  of the project defines the two objects, so the tier of a reader that knows them can be better.
 - A quick action is a `references` to the object of the records it creates, `via: object`. Each field it sets,
   and the lookup field of the new record to the record it runs on (`targetParentField`), is `writes`,
   `via: assignment`. A field its layout shows is `reads`, `via: listed-field`, and one the user types in
@@ -894,8 +905,8 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 1,064 references (113 of Phase 1, 272 of Phase 2, 636 of
-  Phase 3 and 43 of Phase 4, of which 37 grants), 2 of them stretch, 133 negatives and 9 unknowns, in 177 components,
+- the numbers this page quotes are the numbers of the key: 1,082 references (113 of Phase 1, 290 of Phase 2, 636 of
+  Phase 3 and 43 of Phase 4, of which 37 grants), 2 of them stretch, 133 negatives and 9 unknowns, in 180 components,
   the sharing of 40 classes and the modes of 13 statements, and 16 commits with 138 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the stretch
   mark of the 12 entries version 5 takes it off (decision record 0180). The Apex part of versions 0 and 1 is that of
