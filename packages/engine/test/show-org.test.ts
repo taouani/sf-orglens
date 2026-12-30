@@ -93,7 +93,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         inSnapshot: false,
         shown: [{ name: 'Opportunity.StageName', attributes: { type: 'picklist', from: ['standard-model'] } }],
       });
-      await expect(workspace.show('prod', 'Campaign')).rejects.toMatchObject({ code: 'COMPONENT_NOT_FOUND' });
+      await expect(workspace.show('prod', 'Solution')).rejects.toMatchObject({ code: 'COMPONENT_NOT_FOUND' });
     });
   },
 );

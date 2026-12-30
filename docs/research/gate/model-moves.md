@@ -15,10 +15,11 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
 - **In the fixture project the model moves the 16 entries of key v5 on standard objects, and nothing else.** Each goes
   from `probable` to `confirmed` with the same target: `Account.Name`, `Contact.AccountId`, `Contact.Email`,
   `Contact.LastName`, `Event.WhatId`, `Task.OwnerId`, `Task.Subject` and `Task.WhatId` at 16 places `[run]`. All 16 were
-  read and are right `[read]`. No target changes and nothing is added.
-- **In the codebases it moves only references of Apex** `[run]`: 19,329 tiers, all from `probable` to `confirmed`; 14
-  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,509
-  references at places that had none; and no place is left without one. No reference of a formula, a flow or another
+  read and are right `[read]`. No target changes and nothing is added. Since record 0251 it also adds four of a report
+  type.
+- **In the codebases it moves only references of Apex, and since record 0251 one of a report type** `[run]`: 19,329
+  tiers, all from `probable` to `confirmed`; 14 targets, 10 of them calls that the types now send to one overload of
+  two, so that they lose their second end; 1,509 references at places that had none; and no place is left without one. No reference of a formula, a flow or another
   reader moves, and the digests of the formulas and flows of the codebases stay.
 - **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Four added
   references name such a field, all `probable`, one of them since record 0219.
@@ -132,6 +133,16 @@ ranked last before goes out, number 19 of the draw before, a token of `ApexTrigg
 35 before are one lower. `[read]` The new one is right: the test hands the set to the method, which writes
 `PermissionsCreateDashboardFolders` where the describe of a permission set holds that field. The other 49 keep their
 verdicts.
+
+## Record 0251
+
+`[run]` Record 0251 reads more forms of a report type. In the fixture project the model now adds four references of a
+report type over the campaign history of a contact, the lookup field behind its join and three columns: without the
+model nothing says which of the two objects has a column, and each leaves a warning. In Volunteers for Salesforce one
+target changes: the column `CampaignMemberRecordType` of `Volunteer_Campaigns.reportType:220` is the lookup field
+`CampaignMemberRecordTypeId` of a campaign, which the model knows as one, and was a field of the name as written
+without it. `[read]` All five are right. So the targets are 15 in all, 1 in Volunteers for Salesforce, and that one is
+the first move in a codebase that is not of Apex. The draw stays, and no other codebase moves.
 
 ## The samples with the model
 
