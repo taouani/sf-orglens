@@ -226,7 +226,8 @@ class TableReader {
   boolean(key: string): boolean | undefined {
     const value = this.#take(key);
     if (value === undefined || typeof value === 'boolean') return value;
-    return this.fail(key, 'This must be true or false, without quotes.');
+    this.fail(key, 'This must be true or false, without quotes.');
+    return undefined;
   }
 
   oneOf<T extends string>(key: string, allowed: readonly T[]): T | undefined {

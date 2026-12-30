@@ -762,6 +762,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   files, issues of the reading and counts of components, takes no new snapshot: that one is analysed again and is the
   report, with `unchanged: true`, and `--full` takes one all the same (`sameAsLatest` of `api/snapshot.ts`, decision
   record 0215). An analysis that fails as a whole never loses the snapshot.
+- A Git source with `org_definitions = true` beside `tracks` looks up what no file of the repository defines in the latest
+  snapshot of the org it tracks that ended (`api/org-definitions.ts`, decision record 0253): the files of its objects and
+  fields (`extraction/org-definitions.ts`), its descriptions and its list of objects, and nothing else of it. The files
+  of the repository come first, the org never denies a name, and what refers to a definition of the org is `external`,
+  with `byOrg` on the target inside the extraction, so `isDefined` and not `resolution` says whether a file defines a
+  name. The analysis keeps what it used (`snapshot_analysis.definitions_from`), and each report and answer names it as
+  `definitionsFrom`. Both commits of `impact --base --head` use one snapshot of the org, and `compare` holds only the
+  files of two snapshots of one repository against each other where their analyses used different ones
+  (`otherOrgDefinitions`). Where the org has no snapshot, the note `ORG_DEFINITIONS_NOT_FOUND` says so.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per
   level. A component is found once, on a shortest chain, and holds the one reference it is found by. Which chain

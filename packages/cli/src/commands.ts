@@ -3721,7 +3721,7 @@ function compareLines(report: ComparisonReport): string[] {
       return `${names[side]} with ${from === null ? 'no definitions of an org' : `the definitions of ${definitionsText(from)}`}`;
     });
     lines.push(
-      `Only the files are compared: ${used.join(' and ')} was analysed, so the analyses can differ where the files do not. To analyse both with the same definitions, run ${(
+      `Only the files are compared: ${used.join(' and ')} were analysed, so the analyses can differ where the files do not. To analyse both with the same definitions, run ${(
         ['first', 'second'] as const
       )
         .map((side) => `orglens analyse ${report[side].source} --snapshot ${String(report[side].id)}`)

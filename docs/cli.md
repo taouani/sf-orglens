@@ -3485,7 +3485,7 @@ counts it.
 
 What the analyses found is compared only where both snapshots were analysed by one version of OrgLens. Where a
 snapshot is not analysed, or two versions analysed them, which may find other references in the same files, only the
-files are compared, and the third line says so and how to analyse a snapshot again. The same holds for two snapshots of
+files are compared, and a line at the top says so and how to analyse a snapshot again. The same holds for two snapshots of
 one repository with [`org_definitions`](configuration.md#definitions-of-the-org) whose analyses looked up missing
 definitions in other snapshots of the org, or one of them in none: a reference on one side only would say nothing about
 the files then. Two different sources are compared, and the text says which definitions each has (decision record

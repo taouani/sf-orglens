@@ -45,7 +45,8 @@ const keyOf = (type: string, fullName: string): ComponentKey | null => {
  * analysis of the snapshot of the org says so, and a name that only such a file defines is as it would be without it.
  */
 export function readOrgFiles(tree: SourceTree, components: readonly ResolvedComponent[]): OrgFiles {
-  const objects: string[] = [];
+  /** By folded name. The name of an object is the one its own component has, and without one that of a field of it. */
+  const objects = new Map<string, string>();
   const defined = new Set<ComponentKey>();
   const fields = new Map<ComponentKey, FieldFacts>();
   /** The files that hold the fields of an object, each parsed once. */
@@ -76,19 +77,23 @@ export function readOrgFiles(tree: SourceTree, components: readonly ResolvedComp
   for (const component of components) {
     const { type, fullName, files } = component;
     if (type === 'CustomObject') {
-      objects.push(fullName);
+      objects.set(foldName(fullName), fullName);
       const key = keyOf(type, fullName);
       if (key !== null && files.some((file) => file.endsWith('-meta.xml'))) defined.add(key);
     } else if (type === 'CustomField') {
       const key = keyOf(type, fullName);
-      const found = key === null ? null : elementOf(component);
-      if (key === null || found === null) continue;
-      const { facts } = readField(...found, fullName.slice(0, fullName.indexOf('.')));
+      if (key === null) continue;
+      // An object of which the org holds a field exists, also where no file is of the object itself.
+      const object = fullName.slice(0, fullName.indexOf('.'));
+      if (!objects.has(foldName(object))) objects.set(foldName(object), object);
+      const found = elementOf(component);
+      if (found === null) continue;
+      const { facts } = readField(...found, object);
       defined.add(key);
       if (facts !== null) fields.set(key, facts);
     }
   }
-  return { objects, defined, fields };
+  return { objects: [...objects.values()], defined, fields };
 }
 
 /**

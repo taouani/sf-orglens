@@ -2,6 +2,7 @@
  * What an org defines, for the analysis of a repository that tracks it (decision record 0253): what is read of the files
  * of the org, and how the readers use it for what no file of the repository defines.
  */
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AnalysisIssue } from '../src/extraction/analysed.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
@@ -9,6 +10,9 @@ import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
 import { descriptionsWith, readOrgFiles, type OrgDefinitions } from '../src/extraction/org-definitions.ts';
 import type { ObjectDescription } from '../src/sources/describe.ts';
+import { readFolders } from '../src/sources/folder.ts';
+import { resolveComponents, type ResolvedComponent } from '../src/sources/resolve.ts';
+import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { ApexSource, HEAD, key, Source, viaOf, xml, XMLNS } from './helpers/written-source.ts';
 
 let apex: ApexReader;
@@ -40,7 +44,7 @@ const from = (analysis: SourceAnalysis, type: string, name: string): string[] =>
       analysis.components
         .filter((one) => one.key === key(type, name) || one.key.startsWith(`${key(type, name)}#`))
         .flatMap((one) => one.references)
-        .map((one) => `${String(one.to ?? one.toNameRaw)} ${one.resolution} ${one.confidence} ${viaOf(one)}`),
+        .map((one) => `${one.to ?? one.toNameRaw} ${one.resolution} ${one.confidence} ${viaOf(one)}`),
     ),
   ].sort();
 const codes = (issues: readonly AnalysisIssue[]): string[] =>
@@ -138,6 +142,17 @@ describe('the files of an org', () => {
     // The file of the object holds no `Draft__c`.
     expect([...read.fields]).toEqual([[key('CustomField', 'Keel__c.Depth__c'), { type: 'Number', referenceTo: [] }]]);
     expect(read.defined.size).toBe(2);
+  });
+
+  it('name the object of a field also where no file is of the object itself', () => {
+    const files = new Source();
+    files.field('hull__c', 'Depth__c', '<type>Number</type>');
+    files.object('Keel__c');
+    files.field('keel__C', 'Depth__c', '<type>Number</type>');
+    const read = readOrgFiles(files.tree, files.listed);
+    // The name of an object is the one of its own file, whatever comes first.
+    expect([...read.objects].sort()).toEqual(['Keel__c', 'hull__c']);
+    expect(read.defined.has(key('CustomObject', 'Hull__c'))).toBe(false);
   });
 
   it('define nothing where they cannot be read, or are no files of a field', () => {
@@ -363,5 +378,35 @@ describe('what the org said of its objects', () => {
       'Contacts OfAccount__c',
       'Cases AccountId',
     ]);
+  });
+});
+
+describe('a repository that lacks a part of the files of its org', () => {
+  it.each([
+    ['the files of its fields', ({ type }: ResolvedComponent) => type === 'CustomField'],
+    [
+      'the files of its objects and fields',
+      ({ type }: ResolvedComponent) => type === 'CustomField' || type === 'CustomObject',
+    ],
+  ])('without %s, finds the references it finds with them, where the org defines them', async (_, lacks) => {
+    const { tree } = readFolders(join(FIXTURES_DIR, 'billing-sfdx'), ['force-app']);
+    const { components } = await resolveComponents(tree, ['force-app']);
+    const rest = components.filter((one) => !lacks(one));
+    const kept = new Set(rest.map((one) => key(one.type, one.fullName) as string));
+    const found = (analysis: SourceAnalysis): string[] =>
+      analysis.components
+        .filter((one) => kept.has(one.key.split('#')[0] ?? ''))
+        .flatMap((one) =>
+          one.references.map(
+            (each) => `${one.key} ${each.kind} ${each.to ?? each.toNameRaw} ${each.confidence} ${viaOf(each)}`,
+          ),
+        )
+        .sort();
+    const whole = found(analyseSource(tree, components, { apex }));
+    const files = readOrgFiles(tree, components);
+    const org = { files, descriptions: [], listed: [] };
+    expect(found(analyseSource(tree, rest, { apex, org }))).toEqual(whole);
+    // Without the org, names are lost or guessed: the test would show nothing if they were not.
+    expect(found(analyseSource(tree, rest, { apex }))).not.toEqual(whole);
   });
 });

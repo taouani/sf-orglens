@@ -54,11 +54,12 @@ snapshot of the org it tracks. The files of the repository come first, and the o
    guessed, with the same warnings, and never `FIELD_NOT_DESCRIBED`.
 6. **A definition of the org is no component of the repository.** What refers to it is `external`, as what refers to a
    standard field is, and keeps the tier of its syntax: the name was checked. A question about such a field in the
-   repository finds what refers to it, and says that the snapshot does not hold it.
+   repository finds what refers to it. `list` and `show` do not know it there.
 7. **Each analysis says what it used.** `definitionsFrom` holds the source, the number of the snapshot and when it ended.
-   It is kept with the analysis, and every report and answer about the snapshot names it: `snapshot`, `analyse`,
-   `coverage`, `impact`, `access`, `show`, `list` and `compare`. It stays when the snapshot of the org is deleted, since
-   it is about what the analysis read. The next analysis takes another one, or none.
+   It is kept with the analysis. The JSON of every report and answer about the snapshot has it. The text of `snapshot`,
+   `analyse`, `coverage`, `impact`, `access` and `compare` has a line for it. That of `show` and `list` has none: both
+   show what the files of the repository hold. It stays when the snapshot of the org is deleted, since it is about what
+   the analysis read. The next analysis takes another one, or none.
 8. **Two commits use one snapshot of the org.** `orglens impact --base --head` analyses the second commit with the
    definitions of the first, also where another command takes a snapshot of the org in between, or where there was none.
 9. **Two analyses with other definitions are not compared.** Where `orglens compare` holds two snapshots of one
@@ -91,14 +92,19 @@ snapshot of the org it tracks. The files of the repository come first, and the o
 - A field of a custom metadata type whose file only the org holds is read by its type: a text by record
   [0224](0224-a-custom-metadata-value-is-a-text-where-no-file-defines-its-field.md) is no text any more where the org says
   that the field is a picklist, and a relationship is followed where the org says what it names.
-- An analysis with the setting reads the files of every object and field of the snapshot of the org. That takes time on a
-  large org.
+- An analysis with the setting reads the files of every object and field of the snapshot of the org. On four public
+  codebases of `fixtures/corpora.toml` that took less than a tenth of a second for up to 817 fields, and the analysis
+  after it took no longer than without the org, on the machine this was built on.
+- On the same four codebases (NPSP, EDA, PMM and Nebula Logger), with the files of their fields taken away and given back
+  as those of an org, the analysis found every reference that it finds with them. NPSP then has 5,227 warnings of names,
+  paths and guessed relationships, where it has 7,785 without its fields and 5,233 with them. A test holds the same for
+  the fixture project.
 - An answer in a pull request of a repository with the setting depends on a snapshot in the workspace. A workflow that
   takes no snapshot of the org gives the answer without it, and the note says so.
 
 ## What is not known
 
-- How many warnings the setting takes away on a repository. The look at the copy counted what the org holds, and no
-  analysis ran with it.
+- How many warnings the setting takes away on the repositories of the maintainer. The look at the copy counted what the
+  org holds, and no analysis ran with it.
 - Whether a repository that tracks a sandbox gets worse definitions than one that tracks production. The setting takes
   whatever `tracks` names.

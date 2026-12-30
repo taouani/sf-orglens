@@ -222,7 +222,8 @@ org_definitions = true
   either is as it is without the setting, with the same warning.
 - **A field that only the org defines is no component of the repository.** What refers to it is a reference to something
   the snapshot does not hold, as a reference to a standard field is.
-- **Every report and answer names the snapshot it used.** To use a newer one, take a snapshot of the org and then run
+- **Every report and answer names the snapshot it used**, but for the text of `show` and `list`, which read the files
+  alone. To use a newer one, take a snapshot of the org and then run
   `orglens analyse emea-repo`, or `orglens snapshot emea-repo`, which analyses again also where nothing changed. Where
   the org has no snapshot, the repository is analysed from its own files, and a note says so
   (`ORG_DEFINITIONS_NOT_FOUND`).
