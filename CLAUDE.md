@@ -729,7 +729,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   it joins (`childRelationship` of the model) and to each field it lists. Where a join leads is said in
   `extraction/report-joins.ts` (decision record 0251): `Case$OwnerId` is the cases by that lookup field, `Activities` the
   object `Activity`, and the name of an object that is no relationship is that object, `probable`. A column behind
-  `CampaignMembers` of a contact or a lead is a field of the campaign member or of the campaign, whichever has it, and
+  `CampaignMembers` of a contact, a lead or an account is a field of the campaign member or of the campaign, whichever has it, and
   `possible` on both where both have it. In a column, `WorkItem-Case` is the lookup field `WorkItemId` taken as a case. A quick action refers to the object and
   the record type it creates records of, writes the fields it sets and those its layout lets the user type in,
   reads the names in the formula of a value, which start with the object the action runs on, and the fields its

@@ -226,6 +226,16 @@ describe('a join of a report type', () => {
       'references CustomObject:knowledge__kav [Knowledge__kav] resolved probable',
       'references CustomField:knowledge__kav.title [Title] external probable',
     ]);
+    // An object of articles that only a lookup field names is not one the snapshot knows.
+    const named = await analysed(
+      reportType('Case', ['Knowledge__kav'], [], (files) => {
+        files.field('Case', 'Article__c', '<type>Lookup</type>', '<referenceTo>Knowledge__kav</referenceTo>');
+      }),
+    );
+    expect(refers(named)).toEqual(['references CustomObject:case [Case] external']);
+    expect(warnings(named)).toEqual([
+      'PATH_NOT_FOLLOWED 5: it is not known which object the child relationship "Knowledge__kav" of "Case" leads to, so it was not followed.',
+    ]);
     // The relationship of a custom lookup field ends with `__r`.
     const excursions = await analysed(reportType('Case', ['Excursion__c'], [], custom));
     expect(warnings(excursions)).toEqual([
@@ -265,17 +275,30 @@ describe('a column of a report type', () => {
     const analysis = await analysed(reportType('AgentWork', [], columns), { objects: ['AgentWork', 'Case'] });
     expect(refers(analysis).slice(1)).toEqual([
       'references CustomField:agentwork.workitemid [WorkItem] external',
-      'reads CustomField:agentwork.workitemid [WorkItem] external probable',
+      'reads CustomField:agentwork.workitemid [WorkItem] external',
       'references CustomField:case.subject [Subject] external probable',
-      'reads CustomField:agentwork.workitemid [WorkItem] external probable',
+      'reads CustomField:agentwork.workitemid [WorkItem] external',
       'reads CustomField:case.ownerid [Owner] external probable',
       'references CustomField:user.department [Department] external probable',
       // The lookup field is read. No object of this name is known, so what stands after it is not followed.
-      'reads CustomField:agentwork.workitemid [WorkItem] external probable',
+      'reads CustomField:agentwork.workitemid [WorkItem] external',
       'references CustomField:agentwork.workitemid [WorkItem] external',
     ]);
     expect(warnings(analysis)).toEqual([
       'PATH_NOT_FOLLOWED 8: it is not known which object "WorkItem" leads to, so "Name" after it was not followed.',
+    ]);
+  });
+
+  it('is not found behind a lookup field with a custom object that nothing defines, as everywhere', async () => {
+    const analysis = await analysed(
+      reportType('Task', [], [['Task', 'Account.What-Robot__c.Name']], (files) => {
+        files.object('Excursion__c', '<label>Excursion</label>');
+      }),
+    );
+    expect(refers(analysis).slice(1)).toEqual([
+      'reads CustomField:task.accountid [Account] external',
+      'reads CustomField:account.whatid [What] external',
+      'references - [Name] unresolved probable',
     ]);
   });
 
@@ -399,6 +422,75 @@ describe('the campaign history of a person', () => {
     ]);
     expect(warnings(analysis)).toEqual([
       'PATH_NOT_FOLLOWED 15: it is not known which object "ns__Lead__c" leads to, so "Name" after it was not followed.',
+    ]);
+  });
+
+  it('is probable on the object whose file holds a field of a package, and possible on both where none does', async () => {
+    const names = ['ns__Code__c', 'ns__Gone__c', 'ns__Look__c.Name'];
+    const withFile = (object: string): Source =>
+      reportType(
+        'Account',
+        ['Contacts', 'CampaignMembers'],
+        names.map((name) => [HISTORY, name]),
+        (files) => {
+          files.field(object, 'ns__Code__c', '<type>Text</type>');
+        },
+      );
+    const either = [
+      'references CustomField:campaignmember.ns__gone__c [ns__Gone__c] external possible',
+      'references CustomField:campaign.ns__gone__c [ns__Gone__c] external possible',
+      'reads CustomField:campaignmember.ns__look__c [ns__Look__c] external possible',
+      'reads CustomField:campaign.ns__look__c [ns__Look__c] external possible',
+    ];
+    for (const object of ['Campaign', 'CampaignMember']) {
+      const code = `references CustomField:${object.toLowerCase()}.ns__code__c [ns__Code__c] resolved`;
+      expect(refers(await analysed(withFile(object))).slice(3)).toEqual([`${code} probable`, ...either]);
+      // A description lacks what the user may not see, so a field that neither of two descriptions has is on either.
+      const described = await analysed(withFile(object), { descriptions: PEOPLE });
+      expect(refers(described).slice(3)).toEqual([code, ...either]);
+      const oneOfThem = PEOPLE.filter((one) => one.name !== 'Campaign');
+      const half = await analysed(withFile('CampaignMember'), { descriptions: oneOfThem });
+      expect(refers(half).slice(4)).toEqual(either);
+    }
+  });
+
+  it('can be of a record type of either, which the shipped model does not hold', async () => {
+    const analysis = await analysed(history('RecordType', 'RecordType.Name'));
+    expect(refers(analysis).slice(3)).toEqual([
+      'references CustomField:campaignmember.recordtypeid [RecordType] external possible',
+      'references CustomField:campaign.recordtypeid [RecordType] external possible',
+      'reads CustomField:campaignmember.recordtypeid [RecordType] external possible',
+      'references CustomField:recordtype.name [Name] external possible',
+      'reads CustomField:campaign.recordtypeid [RecordType] external possible',
+    ]);
+    expect(warnings(analysis)).toEqual([]);
+  });
+
+  it('is that of an account too, where the org lets one be a member, and of a person account', async () => {
+    const member = described('CampaignMember', ['AccountId>Account', 'CampaignId>Campaign', 'HasResponded']);
+    const descriptions = [
+      described('Account', ['Name'], [['CampaignMembers', 'CampaignMember', 'AccountId']]),
+      ...PEOPLE.filter((one) => one.name === 'Campaign'),
+      member,
+    ];
+    const columns = [
+      ['Account.CampaignMembers', 'BudgetedCost'],
+      ['Account.CampaignMembers', 'HasResponded'],
+    ] as const;
+    expect(
+      refers(await analysed(reportType('Account', ['CampaignMembers'], columns), { descriptions })).slice(1),
+    ).toEqual([
+      'references CustomField:campaignmember.accountid [CampaignMembers] external',
+      'references CustomField:campaign.budgetedcost [BudgetedCost] external',
+      'references CustomField:campaignmember.hasresponded [HasResponded] external',
+    ]);
+    // The relationship of a person account by another name, which the shipped model holds.
+    const person = await analysed(
+      reportType('Account', ['PersonCampaignMembers'], [['Account.PersonCampaignMembers', 'BudgetedCost']]),
+    );
+    expect(refers(person).slice(1)).toEqual([
+      'references CustomField:campaignmember.contactid [PersonCampaignMembers] external',
+      'references CustomField:campaign.budgetedcost [BudgetedCost] external probable',
     ]);
   });
 

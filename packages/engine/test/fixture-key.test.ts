@@ -1247,6 +1247,10 @@ describe('the answer key', () => {
       const ofHistory = historyTier(reference);
       if (ofHistory !== undefined) {
         if (reference.tier !== ofHistory) wrong.push(`${reference.id}: ${reference.tier}, expected ${ofHistory}`);
+        // No column of the project goes through a lookup field there, so each is a field of one of the two.
+        if (!/^CustomField:campaign(?:member)?\./.test(reference.to)) {
+          wrong.push(`${reference.id}: not a field of the campaign or of the campaign member`);
+        }
       } else if (mayWriteOfText(reference)) {
         if (reference.tier === 'possible') wrong.push(`${reference.id}: possible, expected confirmed or probable`);
       } else if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);

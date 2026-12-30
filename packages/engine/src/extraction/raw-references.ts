@@ -299,6 +299,11 @@ export type RawReference = Raw &
          * said. An import of a field across relationships refers to each of them, as to the field at the end.
          */
         readonly through?: 'references';
+        /**
+         * The index of a name that the source only says to lead to an object. What stands after it is `probable` where
+         * the path is not less certain already.
+         */
+        readonly probableAfter?: number;
         readonly and?: 'writes';
         readonly value?: string;
         readonly silent?: number;
@@ -789,43 +794,48 @@ export function resolveReferences(
       nothingSays(one.names, 'field');
       return;
     }
-    const guessed = table.guessed || one.names.some((at) => at.leadsTo !== undefined);
     // A lookup field that is said to lead to an object that is not known ends what is followed.
     const end = one.names.findIndex((at) => at.leadsTo !== undefined && !model.isObject(at.leadsTo));
     const last = one.names[end];
     const lookup = lookupFieldOf(last?.asRelationship ?? '');
     const followed = last === undefined ? one.names : [...one.names.slice(0, end), { ...last, resolveAs: lookup }];
     const kind = last === undefined ? 'references' : 'reads';
+    // That the lookup field leads to that object is no more than probable, and so is what is read on it.
+    const said = one.names.findIndex((at) => at.leadsTo !== undefined);
+    const probableAfter = said === -1 ? {} : { probableAfter: said };
+    /** The name of the field that the column, or a column through a lookup field, names on this object. */
+    const nameOn = (of: string): string =>
+      rest.length === 0 ? fieldOf(of, first) : lookupFieldOf(first.asRelationship ?? first.name);
     /** The column as a field of this object. */
     const on = (start: string, tier: 'confirmed' | 'probable' | 'possible'): void => {
-      const names = rest.length === 0 ? [{ ...first, resolveAs: fieldOf(start, first) }] : followed;
-      path({ form: 'path', start, names, kind, via: one.via, ...(tier === 'confirmed' ? {} : { tier }) });
+      const names = rest.length === 0 ? [{ ...first, resolveAs: nameOn(start) }] : followed;
+      const less = tier === 'confirmed' ? {} : { tier };
+      path({ form: 'path', start, names, kind, via: one.via, ...less, ...probableAfter });
       if (last !== undefined) notFollowed(last, one.names.slice(end + 1), 'leads to', 'field');
     };
+    const tier = table.guessed ? 'probable' : 'confirmed';
     if (others.length === 0) {
-      on(object, guessed ? 'probable' : 'confirmed');
+      on(object, tier);
       return;
     }
 
-    // The campaign history of a person: the first name is a field of the campaign member or of the campaign.
+    // A campaign history: the first name is a field of the campaign member or of the campaign.
     if (onlyId(one.names)) return;
-    const having = table.objects.map((of) => ({
-      of,
-      is: model.fieldOn(of, rest.length === 0 ? fieldOf(of, first) : lookupFieldOf(first.asRelationship ?? first.name))
-        .is,
-    }));
-    // A field of a package that no file and no description names can be on either of them.
-    const ofPackage = namespaceOf(first.name) !== null;
-    const can = having.filter(({ is }) => is === 'defined' || (ofPackage && is === 'unknown'));
+    const having = table.objects.map((of) => ({ of, is: model.fieldOn(of, nameOn(of)).is }));
+    const defined = having.filter(({ is }) => is === 'defined');
+    // A field of a package that neither is known to have can be on either of them: no file of the snapshot has to hold
+    // it, and a description lacks what the user may not see. So can the record type, which every object can have.
+    const either = namespaceOf(first.name) !== null || foldName(nameOn(object)) === 'recordtypeid';
+    const can = defined.length === 0 && either ? having : defined;
     const [only, ...more] = can;
     if (only === undefined) {
       // A custom field that neither of them has is not found, as on any other object.
-      if (isCustomName(first.name)) on(object, 'confirmed');
+      if (isCustomName(first.name)) on(object, tier);
       else nothingSays(one.names, 'field');
     } else if (more.length === 0) {
       // Where nothing says that the other one lacks the field, it is no more than probable.
-      const sure = !guessed && having.every((of) => of === only || of.is === 'absent');
-      on(only.of, sure ? 'confirmed' : 'probable');
+      const sure = having.every((of) => of === only || of.is === 'absent');
+      on(only.of, sure ? tier : 'probable');
     } else {
       // Both have it. What their paths have in common behind the first name is said once.
       const before = [references.length, issues.length] as const;
@@ -956,8 +966,10 @@ export function resolveReferences(
       const last = index === one.names.length - 1;
       if (last && foldName(at.name) === 'id') return;
       const value = last && one.value !== undefined ? { value: one.value } : {};
-      add(at, target, last ? one.kind : (one.through ?? 'reads'), one, { object: on, ...value });
-      if (last && one.and !== undefined) add(at, target, one.and, one, { object: on });
+      const less = one.tier === undefined && index > (one.probableAfter ?? index);
+      const raw = less ? { ...one, tier: 'probable' as const } : one;
+      add(at, target, last ? one.kind : (one.through ?? 'reads'), raw, { object: on, ...value });
+      if (last && one.and !== undefined) add(at, target, one.and, raw, { object: on });
     });
     const last = one.names[walk.steps.length - 1];
     // A path that stops within its silent names says so too: the reference that holds those names says that

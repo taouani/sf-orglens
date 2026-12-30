@@ -6,7 +6,7 @@
   repositories, and approved this change on 2026-12-30, with the choices the author made in building it, which the
   maintainer can strike)
 - Changes: [0077](0077-email-templates-report-types-and-quick-actions.md), in point 3: a join and a column of a report
-  type are read in more forms, a join can refer to an object, and a column of the campaign history of a person is a
+  type are read in more forms, a join can refer to an object, and a column of a campaign history is a
   field of the campaign member or of its campaign
 
 ## Context
@@ -41,38 +41,45 @@ wrongly.
 
 1. **`Child$Lookup` joins the records of the object `Child` whose field `Lookup` leads to the object before it.** The
    join is a `references` to that field, `via: join`, at the tier of any other join, and the columns behind it are
-   fields of `Child`. The child and the field may be custom. The field is resolved as any other: one that a file or a
-   description should define and does not is `unresolved`. The form is read in the joins and in the tables of the
+   fields of `Child`. The child and the field may be custom. The field is resolved as the field at the end
+   of a column is: a custom field that no file defines is `unresolved`, and one of Salesforce is taken as it is written,
+   whether or not a description names it. The form is read in the joins and in the tables of the
    columns, and nowhere else: a column that holds a dollar sign is not read, with the warning `NAME_NOT_READ`.
 2. **`Activities` leads to the object `Activity`, and `FeedItems` to `FeedItem`,** where the object before it has no
    child relationship of that name. The join `Activities` is a `references` to the object, because several lookup fields
    lead there and the name says none of them. The one of `FeedItems` is a `references` to `FeedItem.ParentId`, the only
    field that leads from a post to its record.
 3. **A join with the name of an object leads to that object, `probable`,** where no relationship of that name is known
-   and the snapshot knows the object: from a file, a description, the list of the objects of the org or the model of the
-   standard objects. It is a `references` to the object, since the lookup field is not known. Everything behind it is
+   and the snapshot knows the object: from its own file, a description, the list of the objects of the org or the model of
+   the standard objects. It is a `references` to the object, since the lookup field is not known. Everything behind it is
    `probable` too. A custom object is left out, but for one of articles (`__kav`): the relationship of a custom lookup
    field ends with `__r`, so a join that ends with `__c` is in no form that is known.
 4. **`Lookup-Object` in a column is the lookup field `Lookup`, and what follows it is read on `Object`,** `probable`,
-   where the snapshot knows that object. Where it does not, the lookup field is read and the rest is not followed, with
-   the warning. A column that ends with such a name is a `references` to the lookup field.
+   where the snapshot knows that object. The lookup field itself is as certain as in any other column. Where the snapshot
+   does not know the object, the lookup field is read and the rest is not followed, with the warning. The name of a custom
+   object counts as known, as everywhere: a field of one that nothing defines is `unresolved`. A column that ends with such a name is a `references` to the lookup field.
 5. **A column alone that names a lookup field of Salesforce by its relationship is that field also where only the object
    says that it has it,** as `CampaignMemberRecordType` of a campaign is `CampaignMemberRecordTypeId`. Before, that was
    done for the lookup fields of the short list only.
-6. **In the campaign history of a person, a column is a field of the campaign member or of the campaign.** The campaign
-   history is the join `CampaignMembers` whose lookup field is `CampaignMember.ContactId` or `CampaignMember.LeadId`.
-   `CampaignMembers` of a campaign is not: there the members are the members. The first name of the column is looked for
+6. **In a campaign history, a column is a field of the campaign member or of the campaign.** The campaign history is a
+   join whose lookup field is `ContactId`, `LeadId` or `AccountId` of `CampaignMember`, whatever its name:
+   `CampaignMembers` of a contact or a lead, and `PersonCampaignMembers` of an account. `CampaignMembers` of a campaign is
+   none: there the members are the members. The first name of the column is looked for
    on both objects, by what the files, the descriptions and the model of the standard objects say of them (record
    [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)):
 
-   | What is known of the field                     | The column is a field of                                                   |
-   | ---------------------------------------------- | -------------------------------------------------------------------------- |
-   | One has it, the other is known to lack it      | That one, at the tier of any other column                                  |
-   | One has it, nothing is known of the other      | That one, `probable`                                                       |
-   | Both have it, such as `Status`                 | Both, `possible`                                                           |
-   | Neither has it, a field of a package           | Both, `possible`                                                           |
-   | Neither has it, a custom field                 | None: it is `unresolved`, as on any other object                           |
-   | Neither has it, or it is not known, a standard | None: it is not followed, with a warning that says that nothing says whose |
+   | What is known of the field                                           | The column is a field of                                                   |
+   | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+   | One has it, the other is known to lack it                            | That one, at the tier of any other column                                  |
+   | One has it, nothing is known of the other                            | That one, `probable`                                                       |
+   | Both have it, such as `Status`                                       | Both, `possible`                                                           |
+   | Neither is known to have it, a field of a package or the record type | Both, `possible`                                                           |
+   | Neither has it, a custom field                                       | None: it is `unresolved`, as on any other object                           |
+   | Neither has it, or it is not known, a standard                       | None: it is not followed, with a warning that says that nothing says whose |
+
+   A field of a package is one a repository has no file of, and a description lacks what the user may not see, so nothing
+   says that neither object has it. Every object can have record types, and the model of the standard objects is of an org
+   without one.
 
    A join behind the campaign history is a relationship of the member or of the campaign, and is not followed where both
    have one of that name. So a second `CampaignMembers` behind the first is the one of the campaign, as a member has no
@@ -110,4 +117,6 @@ wrongly.
   of Salesforce that says it. That is why a field both objects have is `possible` on both.
 - `WorkItem-Case` is read by its form and by the lookup field, which can lead to a case. I know no page of the
   documentation that describes the form.
+- An account can be a campaign member where the org has turned that on. No snapshot I looked at holds such a report type,
+  and I read its table as that of a contact.
 - Whether a report type can join what a campaign history leads to beyond a second `CampaignMembers` was not seen.

@@ -13,8 +13,8 @@
  * - The name of an object, such as `KnowledgeArticleVersion`: the records of that object. The relationship of a custom
  *   lookup field ends with `__r`, so the field behind such a name is one of Salesforce, and only the object is known.
  *
- * The campaign members of a person are the campaign history of that person: a column of that table is a field of the
- * campaign member or of its campaign, and nothing in the file says of which.
+ * The campaign members of a contact, a lead or an account are its campaign history: a column of that table is a field of
+ * the campaign member or of its campaign, and nothing in the file says of which.
  */
 import { foldName } from '../core/keys.ts';
 import type { ObjectModel, Target } from './model.ts';
@@ -22,7 +22,7 @@ import { isCustomName } from './names.ts';
 
 /** Where the joins of a report type lead, from its object on. */
 export interface Table {
-  /** The objects a field of the table can be of. More than one only for the campaign history of a person. */
+  /** The objects a field of the table can be of. More than one only for a campaign history. */
   readonly objects: readonly string[];
   /** True where a join on the way is read by a name that only says which object it leads to. */
   readonly guessed: boolean;
@@ -37,8 +37,15 @@ interface Joined extends Table {
 const CHILD_AND_LOOKUP = /^([^$]+)\$([^$]+)$/;
 /** The name of an object of articles, which has a suffix without being a custom object: `Knowledge__kav`. */
 const ARTICLES = /__kav$/i;
-/** The lookup fields of a campaign member to the person it is, as keys end. */
-const MEMBER_IS: ReadonlySet<string> = new Set(['campaignmember.contactid', 'campaignmember.leadid']);
+/**
+ * The lookup fields of a campaign member to the record that is the member, as keys end. An account can be one where the
+ * org has turned that on.
+ */
+const MEMBER_IS: ReadonlySet<string> = new Set([
+  'campaignmember.accountid',
+  'campaignmember.contactid',
+  'campaignmember.leadid',
+]);
 
 /** The table that a report type starts at: its own object. */
 export const tableOf = (object: string): Table => ({ objects: [object], guessed: false });
@@ -59,8 +66,8 @@ export function join(model: ObjectModel, from: Table, name: string): Joined | nu
   if (more.length > 0) return null;
   if (first !== undefined) {
     const { field, object } = first;
-    const ofPerson = field.to !== null && MEMBER_IS.has(field.to.slice(field.to.indexOf(':') + 1));
-    return { objects: ofPerson ? [object, 'Campaign'] : [object], guessed, target: field };
+    const isHistory = field.to !== null && MEMBER_IS.has(field.to.slice(field.to.indexOf(':') + 1));
+    return { objects: isHistory ? [object, 'Campaign'] : [object], guessed, target: field };
   }
   const folded = foldName(name);
   if (folded === 'activities') return { objects: ['Activity'], guessed, target: model.object('Activity') };
@@ -69,7 +76,9 @@ export function join(model: ObjectModel, from: Table, name: string): Joined | nu
   }
   const ofSalesforce = !isCustomName(name) || ARTICLES.test(name);
   if (ofSalesforce && (model.knowsObject(name) || model.listedOnly(name))) {
-    return { objects: [name], guessed: true, target: model.object(name) };
+    const target = model.object(name);
+    // An object of articles that only a lookup field names is not found.
+    if (target.to !== null) return { objects: [name], guessed: true, target };
   }
   return null;
 }
