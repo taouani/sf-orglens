@@ -69,15 +69,15 @@ function org(): Source {
     '<metadataRelationshipControllingField>Rigging__mdt.Of__c</metadataRelationshipControllingField>',
     '<referenceTo>FieldDefinition</referenceTo>',
   );
-  source.object('Keel__c');
-  source.field('Keel__c', 'Depth__c', '<type>Number</type>');
+  source.object('Kedge__c');
+  source.field('Kedge__c', 'Depth__c', '<type>Number</type>');
   source.object('Halyard__c');
   // The name of the field is not that of the object it leads to.
   source.field(
     'Halyard__c',
     'Below__c',
     '<type>Lookup</type>',
-    '<referenceTo>Keel__c</referenceTo>',
+    '<referenceTo>Kedge__c</referenceTo>',
     '<relationshipName>Lines</relationshipName>',
   );
   return source;
@@ -106,17 +106,17 @@ describe('the files of an org', () => {
   it('define its objects and fields, each field with what its file says of it', () => {
     const files = org();
     const read = readOrgFiles(files.tree, files.listed);
-    expect([...read.objects].sort()).toEqual(['Halyard__c', 'Keel__c', 'Rigging__mdt']);
+    expect([...read.objects].sort()).toEqual(['Halyard__c', 'Kedge__c', 'Rigging__mdt']);
     expect([...read.defined].sort()).toEqual(
       [
-        ...['Halyard__c', 'Keel__c', 'Rigging__mdt'].map((name) => key('CustomObject', name)),
-        ...['Halyard__c.Below__c', 'Keel__c.Depth__c'].map((name) => key('CustomField', name)),
+        ...['Halyard__c', 'Kedge__c', 'Rigging__mdt'].map((name) => key('CustomObject', name)),
+        ...['Halyard__c.Below__c', 'Kedge__c.Depth__c'].map((name) => key('CustomField', name)),
         ...['Aim__c', 'Of__c', 'Path__c', 'Whole__c'].map((name) => key('CustomField', `Rigging__mdt.${name}`)),
       ].sort(),
     );
     expect(read.fields.get(key('CustomField', 'Halyard__c.Below__c'))).toEqual({
       type: 'Lookup',
-      referenceTo: ['Keel__c'],
+      referenceTo: ['Kedge__c'],
       relationshipName: 'Lines',
     });
   });
@@ -124,7 +124,7 @@ describe('the files of an org', () => {
   it('define a field that stands in the file of its object', () => {
     const files = new Source();
     const path = files.object(
-      'Keel__c',
+      'Kedge__c',
       '<fields>',
       '<fullName>Depth__c</fullName>',
       '<type>Number</type>',
@@ -133,40 +133,40 @@ describe('the files of an org', () => {
     for (const name of ['Depth__c', 'Draft__c']) {
       files.listed.push({
         type: 'CustomField',
-        fullName: `Keel__c.${name}`,
+        fullName: `Kedge__c.${name}`,
         files: [],
         within: { file: path, element: 'fields', nameElement: 'fullName' },
       });
     }
     const read = readOrgFiles(files.tree, files.listed);
     // The file of the object holds no `Draft__c`.
-    expect([...read.fields]).toEqual([[key('CustomField', 'Keel__c.Depth__c'), { type: 'Number', referenceTo: [] }]]);
+    expect([...read.fields]).toEqual([[key('CustomField', 'Kedge__c.Depth__c'), { type: 'Number', referenceTo: [] }]]);
     expect(read.defined.size).toBe(2);
   });
 
   it('name the object of a field also where no file is of the object itself', () => {
     const files = new Source();
     files.field('hull__c', 'Depth__c', '<type>Number</type>');
-    files.object('Keel__c');
-    files.field('keel__C', 'Depth__c', '<type>Number</type>');
+    files.object('Kedge__c');
+    files.field('kedge__C', 'Depth__c', '<type>Number</type>');
     const read = readOrgFiles(files.tree, files.listed);
     // The name of an object is the one of its own file, whatever comes first.
-    expect([...read.objects].sort()).toEqual(['Keel__c', 'hull__c']);
+    expect([...read.objects].sort()).toEqual(['Kedge__c', 'hull__c']);
     expect(read.defined.has(key('CustomObject', 'Hull__c'))).toBe(false);
   });
 
   it('define nothing where they cannot be read, or are no files of a field', () => {
     const files = new Source();
-    files.broken.add(files.field('Keel__c', 'Depth__c', '<type>Number</type>'));
-    files.fieldFile('Keel__c', 'Draft__c', 'no XML');
-    files.fieldFile('Keel__c', 'Trim__c', xml('ValidationRule'));
+    files.broken.add(files.field('Kedge__c', 'Depth__c', '<type>Number</type>'));
+    files.fieldFile('Kedge__c', 'Draft__c', 'no XML');
+    files.fieldFile('Kedge__c', 'Trim__c', xml('ValidationRule'));
     // The org holds parts of the object and no file of it.
-    files.listed.push({ type: 'CustomObject', fullName: 'Keel__c', files: [] });
+    files.listed.push({ type: 'CustomObject', fullName: 'Kedge__c', files: [] });
     // A type that says nothing of a name, and a name that cannot have a key.
     files.listed.push({ type: 'ApexClass', fullName: 'Rig', files: [] });
-    files.listed.push({ type: 'CustomField', fullName: 'Keel__c.', files: [] });
+    files.listed.push({ type: 'CustomField', fullName: 'Kedge__c.', files: [] });
     expect(readOrgFiles(files.tree, files.listed)).toEqual({
-      objects: ['Keel__c'],
+      objects: ['Kedge__c'],
       defined: new Set(),
       fields: new Map(),
     });
@@ -181,7 +181,7 @@ describe('a repository without the files of the fields of its custom metadata', 
     record(source, 'Main', {
       Aim__c: ['string', 'Knot__c'],
       Of__c: ['string', 'Halyard__c'],
-      Path__c: ['string', 'Keel__c.Depth__c'],
+      Path__c: ['string', 'Kedge__c.Depth__c'],
       Whole__c: ['boolean', 'true'],
     });
     return source;
@@ -198,7 +198,7 @@ describe('a repository without the files of the fields of its custom metadata', 
     expect(from(analysis, 'CustomMetadata', 'Rigging.Main')).toEqual([
       // The type of the record and its fields are of the org alone, and the object and the field of the repository.
       `${key('CustomField', 'Halyard__c.Knot__c')} resolved confirmed value`,
-      `${key('CustomField', 'Keel__c.Depth__c')} external probable text`,
+      `${key('CustomField', 'Kedge__c.Depth__c')} external probable text`,
       `${key('CustomField', 'Rigging__mdt.Aim__c')} external confirmed listed-field`,
       `${key('CustomField', 'Rigging__mdt.Of__c')} external confirmed listed-field`,
       `${key('CustomField', 'Rigging__mdt.Path__c')} external confirmed listed-field`,
@@ -224,7 +224,7 @@ describe('a repository without the files of the fields of its custom metadata', 
     const analysis = analyse(source, orgOf(org()));
     expect(analysis.issues).toEqual([]);
     expect(from(analysis, 'CustomMetadata', 'Rigging.Main').filter((one) => / (?:value|text)$/.test(one))).toEqual([
-      `${key('CustomField', 'Keel__c.Depth__c')} external probable text`,
+      `${key('CustomField', 'Kedge__c.Depth__c')} external probable text`,
     ]);
   });
 });
@@ -248,7 +248,7 @@ describe('a repository without the file of a lookup field', () => {
     expect(analysis.issues).toEqual([]);
     expect(from(analysis, 'ApexClass', 'Rig')).toEqual([
       `${key('CustomField', 'Halyard__c.Below__c')} external confirmed field`,
-      `${key('CustomField', 'Keel__c.Depth__c')} external confirmed field`,
+      `${key('CustomField', 'Kedge__c.Depth__c')} external confirmed field`,
       `${key('CustomObject', 'Halyard__c')} external confirmed type`,
     ]);
   });
@@ -256,10 +256,10 @@ describe('a repository without the file of a lookup field', () => {
   it('follows it by what the org said of the object, where the org handed out no file', () => {
     const said: ObjectDescription = {
       name: 'Halyard__c',
-      fields: [field('Below__c', 'reference', ['Keel__c'], 'Below__r')],
+      fields: [field('Below__c', 'reference', ['Kedge__c'], 'Below__r')],
       childRelationships: [],
     };
-    const analysis = analyse(repository(GO), orgOf(new Source(), [said], ['Halyard__c', 'Keel__c']));
+    const analysis = analyse(repository(GO), orgOf(new Source(), [said], ['Halyard__c', 'Kedge__c']));
     expect(codes(analysis.issues)).toEqual([]);
     expect(from(analysis, 'ApexClass', 'Rig')).toContain(
       `${key('CustomField', 'Halyard__c.Below__c')} external confirmed field`,
@@ -273,29 +273,29 @@ describe('a repository without the file of a lookup field', () => {
     source.field('Halyard__c', 'Below__c', '<type>Lookup</type>', '<referenceTo>Hull__c</referenceTo>');
     const said: ObjectDescription = {
       name: 'Halyard__c',
-      fields: [field('Below__c', 'reference', ['Keel__c'], 'Below__r')],
+      fields: [field('Below__c', 'reference', ['Kedge__c'], 'Below__r')],
       childRelationships: [],
     };
     const found = from(analyse(source, orgOf(org(), [said])), 'ApexClass', 'Rig');
     expect(found).toContain(`${key('CustomField', 'Hull__c.Draft__c')} resolved confirmed field`);
-    expect(found.filter((one) => one.includes('keel__c'))).toEqual([]);
+    expect(found.filter((one) => one.includes('kedge__c'))).toEqual([]);
   });
 
   it('takes a child relationship of the org, and its own where it names the relationship otherwise', () => {
-    const query = 'List<Keel__c> all = [SELECT Id, (SELECT Id FROM Lines__r) FROM Keel__c];';
+    const query = 'List<Kedge__c> all = [SELECT Id, (SELECT Id FROM Lines__r) FROM Kedge__c];';
     const line = `${key('CustomField', 'Halyard__c.Below__c')} external confirmed soql`;
     expect(from(analyse(repository(query), orgOf(org())), 'ApexClass', 'Rig')).toContain(line);
     // The repository renames the relationship: the org still says `Lines`.
-    const source = repository(query, 'List<Keel__c> more = [SELECT Id, (SELECT Id FROM Ropes__r) FROM Keel__c];');
+    const source = repository(query, 'List<Kedge__c> more = [SELECT Id, (SELECT Id FROM Ropes__r) FROM Kedge__c];');
     source.field(
       'Halyard__c',
       'Below__c',
       '<type>Lookup</type>',
-      '<referenceTo>Keel__c</referenceTo>',
+      '<referenceTo>Kedge__c</referenceTo>',
       '<relationshipName>Ropes</relationshipName>',
     );
     const said: ObjectDescription = {
-      name: 'Keel__c',
+      name: 'Kedge__c',
       fields: [],
       childRelationships: [{ relationshipName: 'Lines__r', childSObject: 'Halyard__c', field: 'Below__c' }],
     };
@@ -309,30 +309,30 @@ describe('a repository without the file of a lookup field', () => {
 
   it('keeps its own lookup field where the org has a child relationship of the same name', () => {
     const source = (): ApexSource => {
-      const made = repository('Object o = h.Keel__r.Depth__c;', 'o = [SELECT Keel__r.Depth__c FROM Halyard__c];');
+      const made = repository('Object o = h.Kedge__r.Depth__c;', 'o = [SELECT Kedge__r.Depth__c FROM Halyard__c];');
       made.object('Halyard__c');
-      made.object('Keel__c');
-      made.field('Halyard__c', 'Keel__c', '<type>Lookup</type>', '<referenceTo>Keel__c</referenceTo>');
-      made.field('Keel__c', 'Depth__c', '<type>Number</type>');
+      made.object('Kedge__c');
+      made.field('Halyard__c', 'Kedge__c', '<type>Lookup</type>', '<referenceTo>Kedge__c</referenceTo>');
+      made.field('Kedge__c', 'Depth__c', '<type>Number</type>');
       return made;
     };
     // The org holds the relationship the other way round, as before a commit that turned it.
     const files = new Source();
     files.object('Halyard__c');
     files.field(
-      'Keel__c',
+      'Kedge__c',
       'Halyard__c',
       '<type>Lookup</type>',
       '<referenceTo>Halyard__c</referenceTo>',
-      '<relationshipName>Keel</relationshipName>',
+      '<relationshipName>Kedge</relationshipName>',
     );
     const said: ObjectDescription = {
       name: 'Halyard__c',
       fields: [],
-      childRelationships: [{ relationshipName: 'Keel__r', childSObject: 'Keel__c', field: 'Halyard__c' }],
+      childRelationships: [{ relationshipName: 'Kedge__r', childSObject: 'Kedge__c', field: 'Halyard__c' }],
     };
     const without = from(analyse(source()), 'ApexClass', 'Rig');
-    expect(without).toContain(`${key('CustomField', 'Halyard__c.Keel__c')} resolved confirmed soql`);
+    expect(without).toContain(`${key('CustomField', 'Halyard__c.Kedge__c')} resolved confirmed soql`);
     for (const one of [orgOf(files), orgOf(new Source(), [said]), orgOf(files, [said])]) {
       const analysis = analyse(source(), one);
       expect(from(analysis, 'ApexClass', 'Rig')).toEqual(without);
@@ -424,7 +424,7 @@ describe('what the org said of its objects', () => {
           fields: [field('Industry', 'string'), field('Own__c'), field('OwnerId', 'reference', ['User'], 'Owner')],
           childRelationships: [
             { relationshipName: 'Contacts', childSObject: 'Contact', field: 'OfAccount__c' },
-            { relationshipName: 'Mine__r', childSObject: 'Keel__c', field: 'Own__c' },
+            { relationshipName: 'Mine__r', childSObject: 'Kedge__c', field: 'Own__c' },
           ],
         },
       ],

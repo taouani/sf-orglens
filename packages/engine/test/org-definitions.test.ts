@@ -112,7 +112,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it('are used only where the source asks for them', async () => {
       const { database, workspace, reopen } = await setUp('');
       await workspace.snapshot('repo');
-      const org = orgSnapshot(database, 'Keel__c');
+      const org = orgSnapshot(database, 'Kedge__c');
       const without = await workspace.analyse('repo');
       expect(without.analysis?.definitionsFrom).toBeNull();
       expect(codesOf(without)).toEqual(GUESSED);
@@ -137,31 +137,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const { notCovered } = await workspace.impact('repo', 'Rig', { outgoing: true });
       expect(notCovered).toMatchObject({ analysisErrors: 0, analysisWarnings: GUESSED.length });
       // A snapshot that was given up holds a part of the org at most.
-      orgSnapshot(database, 'Keel__c', 'failed');
+      orgSnapshot(database, 'Kedge__c', 'failed');
       expect((await workspace.analyse('repo')).analysis?.definitionsFrom).toBeNull();
     });
 
     it('are those of the latest snapshot of the org, also for a commit that did not change', async () => {
       const { database, workspace } = await setUp();
       await workspace.snapshot('repo');
-      const first = orgSnapshot(database, 'Keel__c');
+      const first = orgSnapshot(database, 'Kedge__c');
       const again = await workspace.snapshot('repo');
       expect(again).toMatchObject({ unchanged: true, analysis: { definitionsFrom: from(first) } });
       const depth = async (object: string): Promise<string[]> =>
         (await workspace.impact('repo', `${object}.Depth__c`)).results.map((result) => result.key);
-      expect(await depth('Keel__c')).toEqual(['ApexClass:rig', 'ApexClass:rig#method:depth(halyard__c)']);
+      expect(await depth('Kedge__c')).toEqual(['ApexClass:rig', 'ApexClass:rig#method:depth(halyard__c)']);
 
       // The org changed: the lookup leads to another object now. A partial snapshot counts too.
       const second = orgSnapshot(database, 'Mast__c', 'partial');
       expect((await workspace.analyse('repo')).analysis?.definitionsFrom).toEqual(from(second));
       expect(await depth('Mast__c')).toHaveLength(2);
-      await expect(depth('Keel__c')).rejects.toThrow('knows no component');
+      await expect(depth('Kedge__c')).rejects.toThrow('knows no component');
     });
 
     it('are named by every answer, also once the snapshot of the org is deleted', async () => {
       const { database, workspace } = await setUp();
       await workspace.snapshot('repo');
-      const org = orgSnapshot(database, 'Keel__c');
+      const org = orgSnapshot(database, 'Kedge__c');
       await workspace.analyse('repo');
       const named = async (): Promise<unknown[]> => [
         (await workspace.coverage('repo')).analysis?.definitionsFrom,
@@ -186,7 +186,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('repo');
       repo.write(`${DIR}/classes/Rig.cls`, rig(' public static void more() {}'));
       const head = repo.commit();
-      const org = orgSnapshot(database, 'Keel__c');
+      const org = orgSnapshot(database, 'Kedge__c');
       const changes = await workspace.impactOfChanges('repo', { base, head });
       expect([changes.base.definitionsFrom, changes.head.definitionsFrom]).toEqual([from(org), from(org)]);
       expect(changes.changes.map((one) => [one.key, one.change])).toEqual([
@@ -239,7 +239,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         repo.write(`${DIR}/classes/Rig.cls`, rigOf(after));
         const head = repo.commit();
         await workspace.snapshot('repo');
-        orgSnapshot(database, 'Keel__c', 'complete', more);
+        orgSnapshot(database, 'Kedge__c', 'complete', more);
         const verdict = async (of: Workspace): Promise<string | null | undefined> => {
           const { changes } = await of.impactOfChanges('repo', { base, head });
           const removed = changes.filter((one) => one.type === 'CustomField' && one.change === 'removed');
@@ -255,7 +255,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ])(
         'judge the class that %s as without the org, also where the org still has the field',
         async (_, after, verdict) => {
-          const file = [`${FIELDS}/Below__c.field-meta.xml`, lookup('Keel__c')] as const;
+          const file = [`${FIELDS}/Below__c.field-meta.xml`, lookup('Kedge__c')] as const;
           expect(await verdicts(file, ['Halyard__c h; return h.Below__c;', after])).toEqual({
             with: verdict,
             without: verdict,
@@ -265,9 +265,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       it('see that the class names another field, which only the org defines', async () => {
         const text = meta('CustomField', '<fullName>Draft__c</fullName><label>Draft</label><type>Number</type>');
-        const file = [`${DIR}/objects/Keel__c/fields/Draft__c.field-meta.xml`, text] as const;
+        const file = [`${DIR}/objects/Kedge__c/fields/Draft__c.field-meta.xml`, text] as const;
         // Without the org, a name that nothing defines can be that of the removed field.
-        expect(await verdicts(file, ['Keel__c k; return k.Draft__c;', 'Keel__c k; return k.Depth__c;'])).toEqual({
+        expect(await verdicts(file, ['Kedge__c k; return k.Draft__c;', 'Kedge__c k; return k.Depth__c;'])).toEqual({
           with: 'reached',
           without: 'refused',
         });
@@ -275,13 +275,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       it('see that the class still names it by its child relationship, which the org defines', async () => {
         const named = '<relationshipName>Lines</relationshipName></CustomField>';
-        const text = lookup('Keel__c').replace('</CustomField>', named);
-        const query = 'return [SELECT Id, (SELECT Id FROM Lines__r) FROM Keel__c];';
+        const text = lookup('Kedge__c').replace('</CustomField>', named);
+        const query = 'return [SELECT Id, (SELECT Id FROM Lines__r) FROM Kedge__c];';
         const file = [`${FIELDS}/Below__c.field-meta.xml`, text] as const;
         const child = (store: Store, id: number): void => {
           const times = { startedAt: '2026-01-31T09:30:00.000Z', readAt: '2026-01-31T09:30:00.000Z' };
           const childRelationships = [{ relationshipName: 'Lines__r', childSObject: 'Halyard__c', field: 'Below__c' }];
-          const descriptions = [{ name: 'Keel__c', fields: [], childRelationships }];
+          const descriptions = [{ name: 'Kedge__c', fields: [], childRelationships }];
           writeDescriptions(
             store,
             id,
@@ -331,7 +331,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it('are those of the snapshot of the first commit, where another snapshot of the org is taken in the meantime', async () => {
       const { database, workspace } = await setUp();
       await workspace.snapshot('repo');
-      const first = orgSnapshot(database, 'Keel__c');
+      const first = orgSnapshot(database, 'Kedge__c');
       orgSnapshot(database, 'Mast__c');
       const store = openStore({ path: database, driver, readOnly: true });
       try {
@@ -373,12 +373,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           store.close();
         }
       };
-      const whole = orgSnapshot(database, 'Keel__c', 'complete', listing('whole'));
+      const whole = orgSnapshot(database, 'Kedge__c', 'complete', listing('whole'));
       expect(await read(whole)).toMatchObject({
         descriptions: [description],
         listed: ['Halyard__c', 'Halyard__Share'],
       });
-      expect((await read(orgSnapshot(database, 'Keel__c', 'complete', listing('none'))))?.listed).toEqual([]);
+      expect((await read(orgSnapshot(database, 'Kedge__c', 'complete', listing('none'))))?.listed).toEqual([]);
       // The components that the analysis of the org kept give the same files as the files alone.
       const before = await read(whole);
       await workspace.analyse('prod', { snapshot: whole });

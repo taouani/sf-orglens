@@ -34,7 +34,7 @@ afterEach(dirs.cleanUp);
 const meta = (type: string, body: string): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<${type} xmlns="http://soap.sforce.com/2006/04/metadata">${body}</${type}>\n`;
 const CLASS = 'project/force-app/main/default/classes/Rig.cls';
-const FIELD = 'CustomField:Keel__c.Depth__c';
+const FIELD = 'CustomField:Kedge__c.Depth__c';
 /** The line of a report or an answer that names the snapshot of the org. */
 const lookedUpIn = (snapshot: number): RegExp =>
   new RegExp(
@@ -63,19 +63,22 @@ function repoWorkspace(): string {
   return dir;
 }
 
-/** Takes a snapshot of the org, whose lookup field `Below__c` leads to `Keel__c`. */
+/** Takes a snapshot of the org, whose lookup field `Below__c` leads to `Kedge__c`. */
 async function snapshotOfOrg(dir: string): Promise<void> {
   const field = (name: string, body: string): string =>
     `<fields><fullName>${name}</fullName><label>${name}</label>${body}</fields>`;
   mock.classes = { Greeter: 'public class Greeter {}\n' };
   mock.dependencies = [];
-  mock.objects = ['Account', 'Halyard__c', 'Keel__c'];
+  mock.objects = ['Account', 'Halyard__c', 'Kedge__c'];
   mock.extraFiles = {
     'objects/Halyard__c.object': meta(
       'CustomObject',
-      `<label>Halyard</label>${field('Below__c', '<type>Lookup</type><referenceTo>Keel__c</referenceTo>')}`,
+      `<label>Halyard</label>${field('Below__c', '<type>Lookup</type><referenceTo>Kedge__c</referenceTo>')}`,
     ),
-    'objects/Keel__c.object': meta('CustomObject', `<label>Keel</label>${field('Depth__c', '<type>Checkbox</type>')}`),
+    'objects/Kedge__c.object': meta(
+      'CustomObject',
+      `<label>Kedge</label>${field('Depth__c', '<type>Checkbox</type>')}`,
+    ),
   };
   const taken = await orglens(dir, ['snapshot', 'prod'], {
     ORGLENS_JWT_PROD_LOGIN_URL: mock.url,
