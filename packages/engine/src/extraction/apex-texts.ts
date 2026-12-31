@@ -59,6 +59,8 @@ export interface Condition {
   readonly folded: boolean;
   /** Of a text that a variable of a class holds: `values` name the member that gives it to an object it is not of. */
   readonly putBy?: true;
+  /** The variable of a class, by its number, holds the text: of a list, which holds several, that is no condition. */
+  readonly ofHeld?: true;
 }
 
 /**
@@ -849,19 +851,29 @@ export function separated(list: Texts, between: Texts): Texts {
 /**
  * The texts the variable of a loop through a list of texts is given, one for each item of each way of the list
  * (decision record 0219), and one that is not known for a list of which nothing is known. A list with no item gives
- * none.
+ * none. `counter` is the number of the variable by which a loop takes the item of a place (decision record 0259): each
+ * goes with what the loop takes from the same place of another list, where the places are known.
  */
-export function itemsOf(list: Texts): Texts {
+export function itemsOf(list: Texts, counter?: number): Texts {
   const all: Text[] = [];
+  const isAt = counter !== undefined && list.every((text) => text[0]?.k === 'hole' && text[0].item && !isFolded(text));
   for (const text of distinct(list)) {
     const own = besideOthers(text);
     if (own === undefined) continue;
     const { before, items } = partsOf(own);
     if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
-    all.push(...items.flatMap((item) => alone(spreadItem(item, 'each'))).map(ofRound));
+    items.forEach((item, place) => {
+      const made = alone(spreadItem(item, 'each')).map(ofRound);
+      all.push(...(isAt ? under(made, [atPlace(counter, place)]) : made));
+    });
   }
   return distinct(all);
 }
+
+/** The condition that a loop which counts is at a place of a list. */
+const atPlace = (counter: number, place: number): Condition => ({
+  ...{ param: counter, record: true, is: true, values: [String(place)], folded: false },
+});
 
 /**
  * The texts that a variable of a class can be, which are kept as a list (`HeldVariables`): what code puts there is one of
@@ -1434,7 +1446,16 @@ export function objectHolds(
     const by =
       variable === undefined
         ? []
-        : [{ param: variable, record: true, is: true, values: valuesOfHeld(item), folded: false } as const];
+        : [
+            {
+              param: variable,
+              record: true,
+              is: true,
+              values: valuesOfHeld(item),
+              folded: false,
+              ofHeld: true,
+            } as const,
+          ];
     const free = conditions.some(isOfOneObject)
       ? item.map((piece) => {
           const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
@@ -3506,22 +3527,39 @@ function fitting(
     if (through.length === 0) {
       // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
       // nothing out: the text is made with a text that is not known for the parameter.
-      if (sure) return null;
+      if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) return null;
       fits.set(param, undefined);
       continue;
     }
     fits.set(param, through);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
-    // The one text that the conditions let through is what the call gives here (decision record 0259): of the texts that
-    // records hold in a field, only `null` can be missing.
-    else if (ofWhole.length > 0 && through.length === 1 && through[0] !== undefined) {
-      if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) caller.push(...conditionsOf(through[0]));
-    }
+    // What the conditions let through is what the call gives here (decision record 0259): of the texts that records hold
+    // in a field, or that a loop goes through, only `null` can be missing.
+    else if (ofWhole.length > 0 && (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))))
+      caller.push(...eitherOf(through));
   }
   return { args: fits, under: caller };
 }
 
-/** Whether a text is one that a variable of the caller holds which is a record of a custom metadata type. */
+/** What the conditions of some texts, of which one is made, leave of each variable together. */
+function eitherOf([first = [], ...more]: Texts): readonly Condition[] {
+  const all = more.map(conditionsOf);
+  if (all.length === 0) return conditionsOf(first);
+  return conditionsOf(first).flatMap((condition) => {
+    const { param, record, is, folded, asked, ofItem, ofText } = condition;
+    if (!is || asked === true || ofItem === true || ofText === true) return [];
+    const others = all.map((conditions) =>
+      conditions.filter((one) => one.param === param && one.record === record && one.is && one.folded === folded),
+    );
+    if (others.some((some) => some.length !== 1)) return [];
+    return [{ ...condition, values: [...new Set([condition, ...others.flat()].flatMap((one) => one.values))] }];
+  });
+}
+
+/**
+ * Whether a text is one of a variable of the caller that holds a record of a custom metadata type, or an item of a list
+ * that a loop goes through.
+ */
 const isOfRecord = (text: Text): boolean =>
   conditionsOf(text).some(({ record, is, param }) => record === true && is && param > 0);
 
