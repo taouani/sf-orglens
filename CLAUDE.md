@@ -26,7 +26,10 @@ These rules come from the maintainer and apply to every phase.
    integration map, security audit) and no language-model feature starts before the correctness gate has passed.
    A command is added to the CLI only once it does something: no stubs. One trial runs beside the gate, by the
    maintainer's choice: the trial of process discovery, throwaway code in `trial/process` that changes nothing in the
-   engine and ships nothing (`docs/plans/process-trial.md`, decision record 0244).
+   engine and ships nothing (`docs/plans/process-trial.md`, decision record 0244). Its second part drafts the
+   processes of an org for someone who does not know it, and one test of its second round uses a language model, on
+   public projects and the invented app only (`docs/plans/process-draft.md`, decision record 0251). No rule of it is
+   made for one org.
 
 ## Data rules
 
@@ -35,6 +38,8 @@ These rules come from the maintainer and apply to every phase.
   model of the standard objects, `packages/engine/standard/model.json`, which the step "standard" of "Live org" took
   from a fresh scratch org made for it, and which holds the names and types of the standard objects and fields and
   nothing else. It is committed as the run wrote it, with the SHA-256 its log printed (decision record 0187).
+  Of one real org the maintainer let causes in general words and shares in percent of the trial of process discovery into
+  the repository, with no name and no count, and reads each such text before it is merged (decision record 0251).
 - Never copy fixtures, recordings or code from the earlier private OrgLens prototypes into this repository.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
