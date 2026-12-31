@@ -2875,6 +2875,35 @@ interface ParsedText {
   readonly read: Query | Search | undefined;
 }
 
+/**
+ * The texts of one query or search, without the word after `WITH` that says how it runs, such as `USER_MODE`, where a
+ * method gives the word back, and only some of the texts that read one object hold it, or a part that can be left out
+ * does (decision record 0258): a builder adds the word only when it is asked to, and whether it was asked is not known.
+ * A word that the member writes itself, on some of its ways, is told of those ways.
+ */
+function inOneMode(texts: readonly ParsedText[]): readonly ParsedText[] {
+  const modes = texts.map(({ text, put, read }) => {
+    if (read === undefined) return undefined;
+    const { mode } = read;
+    const word = mode === undefined ? '' : foldName(mode.text);
+    // Every character of a text that a method gives back stands at its call. Read again at a call, so does every
+    // character of the method that is called, and the mark of the word says where it stood.
+    const start = mode === undefined ? 0 : mode.at.column - 1;
+    const [first, second] = mode === undefined ? [] : put.places.slice(start, start + 2);
+    const isAtOne = first !== undefined && second !== undefined && samePlace(first, second);
+    const mark = mode === undefined ? undefined : put.marks.get(start);
+    const isGiven = mark === undefined ? isAtOne : mark.given === true;
+    const isLeft = word !== '' && piecesWith(text, word).some((piece) => piece.only !== undefined);
+    return { object: 'from' in read ? foldName(read.from[0]?.text ?? '') : '', word, isLeft, isGiven };
+  });
+  return texts.map((one, index) => {
+    const own = modes[index];
+    if (own?.isGiven !== true || one.read === undefined) return one;
+    const isKnown = !own.isLeft && modes.every((other) => other?.object !== own.object || other.word === own.word);
+    return isKnown ? one : { ...one, read: { ...one.read, mode: undefined } };
+  });
+}
+
 /** What the resolver needs of a reader of Apex: to read a query or a search that is a text. */
 export type TextReader = Pick<ApexReader, 'parseQuery' | 'parseSearch'>;
 
@@ -3196,6 +3225,11 @@ class Resolver implements ApexResolver {
     this.read(key, member, undefined);
     this.sayLeftOut(key);
     this.ctx = undefined;
+    // A part of a text that is not known is kept beside a reference to its object, not beside another such part.
+    for (const [id, one] of this.found) {
+      const twin = one.confidence === 'possible' ? id.replace('\ntrue\n', '\nfalse\n') : id;
+      if (twin !== id && this.found.get(twin)?.confidence === 'possible') this.found.delete(id);
+    }
     const references = [...this.found.values()].sort(
       (a, b) =>
         (a.location?.line ?? 0) - (b.location?.line ?? 0) ||
@@ -10619,7 +10653,7 @@ class Resolver implements ApexResolver {
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
     const parsed = this.ofFittingEntries(withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind)));
-    const texts = kind === 'soql' ? this.heldTogether(parsed, sink) : parsed;
+    const texts = inOneMode(kind === 'soql' ? this.heldTogether(parsed, sink) : parsed);
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
     for (const one of texts) {
@@ -11024,7 +11058,11 @@ class Resolver implements ApexResolver {
         read.add(key);
         const before = ctx.replay;
         ctx.replay = {
-          ...{ at: at.at, all: false, cut: place === undefined ? undefined : placeKey(place) },
+          ...{
+            at: at.at,
+            all: false,
+            cut: place === undefined ? undefined : placeKey(place),
+          },
           said: use.said?.(),
         };
         try {

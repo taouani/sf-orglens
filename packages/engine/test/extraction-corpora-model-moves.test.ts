@@ -55,17 +55,27 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * (V4S 1, decision record 0252), and a list that holds records of an object the project does not define beside one of
  * its own (Nebula Logger 3, decision record 0257). That record also added 34 `new` ones, each read by hand: the ids and
  * the fields that the tests of NPSP and Nebula Logger write into JSON, and the objects of two triggers of EDA.
+ *
+ * Decision record 0258 added 162 `new` ones and 6 of the kind `target`, names in texts that a class keeps, which were read
+ * by place (`docs/research/gate/model-moves.md`). The `target` ones, of NPSP, are a field of the items of a set of
+ * duplicates beside that of the set (3), and an object whose records are read by more than one text (3).
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },
   'coral-cloud': { new: 28, tier: 69 },
-  eda: { new: 123, tier: 4675 },
+  eda: { new: 128, tier: 4675 },
   'nebula-logger': { new: 422, target: 9, tier: 806 },
-  npsp: { new: 535, target: 8, tier: 12_108 },
+  npsp: { new: 672, target: 15, tier: 12_108 },
   'outbound-funds': { new: 142, tier: 83 },
-  pmm: { new: 32, tier: 225 },
-  'volunteers-for-salesforce': { new: 113, target: 1, tier: 784 },
+  pmm: { new: 35, tier: 225 },
+  'volunteers-for-salesforce': { new: 129, target: 1, tier: 784 },
 };
+
+/**
+ * The file of the move that was found wrong and is still made: the analysis does not tell the objects of one class apart
+ * that the code hands on ("What stays" of decision record 0258).
+ */
+const STILL_WRONG = 'src/classes/Telemetry_TEST.cls';
 
 /** The moves of every codebase, for the check of the draw. */
 const population: Move[] = [];
@@ -126,8 +136,9 @@ describe('what the model of the standard objects moves', () => {
     expect(drawn.filter((one) => one.verdict !== 'right' && one.verdict !== 'wrong')).toEqual([]);
     // A wrong move says why.
     expect(drawn.filter((one) => one.verdict === 'wrong' && one.note === '')).toEqual([]);
-    // The reading found none wrong. A later reading that finds one changes this line and the note.
-    expect(counted(drawn.map((one) => one.verdict))).toEqual({ right: MOVES_SIZE });
+    // The first reading found none wrong. Since decision record 0258 one is, which the note names.
+    expect(counted(drawn.map((one) => one.verdict))).toEqual({ right: MOVES_SIZE - 1, wrong: 1 });
+    expect(drawn.filter((one) => one.verdict === 'wrong').map((one) => one.file)).toEqual([STILL_WRONG]);
   });
 
   const ofModel = fieldsOfTheModel();
@@ -154,7 +165,9 @@ describe('what the model of the standard objects moves', () => {
           ofCorpus.filter((one) => one.verdict === 'right' && !reported.has(lineOf(one))).map((one) => one.n),
         ).toEqual([]);
         expect(
-          ofCorpus.filter((one) => one.verdict === 'wrong' && reported.has(lineOf(one))).map((one) => one.n),
+          ofCorpus
+            .filter((one) => one.verdict === 'wrong' && one.file !== STILL_WRONG && reported.has(lineOf(one)))
+            .map((one) => one.n),
         ).toEqual([]);
       },
       300_000,

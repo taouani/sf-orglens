@@ -95,6 +95,8 @@ export interface Mark {
   readonly index: number;
   readonly at: Pos;
   readonly file: string;
+  /** A method gives the word back: every character of it stands at the call (decision record 0258). */
+  readonly given?: true;
 }
 
 /**
@@ -622,7 +624,11 @@ export function marked(texts: Texts, file: string): Texts {
       if (piece?.k !== 'chars' || piece.marks !== undefined) continue;
       const within = index - (starts[of] ?? 0);
       const at = placeIn(piece, within);
-      if (at !== undefined) marks.set(of, [...(marks.get(of) ?? []), { index: within, at, file }]);
+      if (at === undefined) continue;
+      const next = placeIn(piece, within + 1);
+      const isGiven = next?.line === at.line && next.column === at.column;
+      const mark = { index: within, at, file, ...(isGiven ? { given: true as const } : {}) };
+      marks.set(of, [...(marks.get(of) ?? []), mark]);
     }
     if (marks.size === 0) return text;
     return text.map((piece, index) => {

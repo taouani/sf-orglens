@@ -352,7 +352,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A variable of a class holds the texts, the records of any object, the tokens and describes and the records of custom
   metadata that the code gives it, with what one call of a constructor gives several variables tied together
   (`HeldVar`, `textsInto`, `apex-held.ts`, `OF_ONE_OBJECT`). The member that gives it a value goes on with that value, and
-  any other member reads each that a member leaves in it. A map of texts to texts is followed as the list of its entries
+  any other member reads each that a member leaves in it. What puts something into a list a class keeps by its index, by
+  another variable or by a method is found by `apex-shared-lists.ts`. A map of texts to texts is followed as the list of its entries
   (`entryOf`, `valuesAt`), and one that a class fills by the names of objects, also with `Schema.getGlobalDescribe()`,
   gives the object of the name (`apex-describes.ts`). The methods that give a part of a text are in
   `apex-text-methods.ts` (decision record 0258). A field of a record of a custom metadata type that holds a text by its
@@ -402,8 +403,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `isAccessible()` and the like on the describe of its object that the same member makes before it, for a text before
   the call that runs it. A query that a method runs from a text a call hands it takes, at the call, the mode its text,
   the method's call or a check of the method gives it, and a word of `WITH` the method writes is marked in its file. Two
-  statements that run one text keep a reference each. A statement that is not marked runs in system mode, or its mode
-  is not known. Nothing is judged.
+  statements that run one text keep a reference each. A statement of which only some of the texts name a
+  mode that a method gives back is not marked (`inOneMode`, decision record 0258). A statement that is not marked runs in system mode, or its mode is not
+  known. Nothing is judged.
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with three readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, `extraction/styles.ts` what a style sheet imports at its start, `@import 'c/name'`,

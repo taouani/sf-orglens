@@ -368,6 +368,45 @@ describe('how a statement of Apex runs', () => {
     ).toEqual(['6:31 reads CustomObject:invoice__c user user-mode 6:47']);
   });
 
+  it('says nothing of the mode that a method gives back with only some of its texts (record 0258)', () => {
+    const runs = 'reads CustomObject:invoice__c user';
+    expect(
+      modesWith(
+        {
+          // It adds the word where it is asked to, and whether it was is not followed.
+          Spool: code(
+            'public class Spool {',
+            '    Boolean isEnforced = false;',
+            '    public Spool enforced() { isEnforced = true; return this; }',
+            "    public String words() { if (!isEnforced) { return ''; } return ' WITH SECURITY_ENFORCED '; }",
+            "    public static String always() { return ' WITH SECURITY_ENFORCED '; }",
+            '}',
+          ),
+        },
+        "    void a() { Database.query('SELECT Amount__c FROM Invoice__c' + new Spool().words()); }",
+        "    void b() { Database.query('SELECT Id FROM Invoice__c' + Spool.always()); }",
+        // The ways of the member that runs the query are told apart.
+        '    void c(Boolean asUser) {',
+        "        String text = 'SELECT Id FROM Invoice__c';",
+        "        if (asUser) text += ' WITH USER_MODE';",
+        '        Database.query(text);',
+        '    }',
+        // So it is where another method runs the text.
+        "    void d() { search('SELECT Id FROM Invoice__c' + new Spool().words()); }",
+        "    void e() { search('SELECT Id FROM Invoice__c' + Spool.always()); }",
+        '    void search(String text) { Database.query(text); }',
+      ).filter((one) => !one.includes('#var:')),
+    ).toEqual([
+      '2:39 reads CustomField:invoice__c.amount__c null',
+      '2:54 reads CustomObject:invoice__c null',
+      `3:47 ${runs} security-enforced 3:67`,
+      `5:39 ${runs} user-mode 6:36`,
+      '5:39 reads CustomObject:invoice__c null',
+      '9:39 reads CustomObject:invoice__c null',
+      `10:39 ${runs} security-enforced 10:59`,
+    ]);
+  });
+
   it('keeps a reference of a text that two statements run for each, as each runs', () => {
     expect(
       modes(

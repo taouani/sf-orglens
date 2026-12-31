@@ -66,7 +66,7 @@ const lineOf = (one: { identity: string; resolution: string; kinds: readonly str
  */
 const TIERS_WITH_THE_MODEL: Readonly<Record<number, ConfidenceTier>> = Object.fromEntries(
   [
-    5, 19, 20, 27, 28, 31, 32, 34, 62, 90, 97, 111, 121, 126, 129, 137, 147, 150, 153, 160, 163, 168, 171, 175, 176,
+    4, 18, 20, 27, 28, 31, 32, 34, 61, 89, 96, 111, 122, 127, 130, 139, 149, 151, 154, 160, 163, 168, 171, 175, 176,
     214, 215, 216, 222, 223, 238, 239, 240, 241, 250, 261, 268, 269,
   ].map((n) => [n, 'confirmed']),
 );
@@ -128,7 +128,12 @@ describe('the sample of references of the correctness gate', () => {
       async () => {
         // The draw is held against the analysis without the model, as the sample was drawn.
         // One by one: NPSP alone reports more references than a call takes arguments.
-        for (const one of ofTheGate(await analysed(corpus, AS_DRAWN))) population.push(one);
+        const asDrawn = await analysed(corpus, AS_DRAWN);
+        for (const one of ofTheGate(asDrawn)) population.push(one);
+        // No reference is reported twice, the same in everything it says (decision record 0258).
+        const said = asDrawn.analysis.components.flatMap((one) => one.references.map((of) => JSON.stringify(of)));
+        const seen = new Set<string>();
+        expect(said.filter((one) => seen.size === seen.add(one).size)).toEqual([]);
         const found = ofTheGate(await analysed(corpus));
         const reported = new Set(found.map((one) => reportedAs(one.drawn, one.drawn.tier, one.kinds)));
         const places = new Set(found.map((one) => placeOf(one.drawn)));

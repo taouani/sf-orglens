@@ -26,11 +26,12 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
 - **All 14 changed targets were read, and are right with the fix of record 0188** `[read]`. One of them, and one added
   reference, were wrong before the fix: the short lists took `LastModifiedBy` of a flow definition view, a text, for the
   lookup of a user.
-- **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
+- **The 50 changed and added references drawn with the seed 6 are all right** `[read]`. Since record 0258 the draw holds one
+  that is wrong, which the section on the record names.
 - **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
   300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
-  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209, 0219 and 0228 later moved references of the gate's sample
-  and their numbers, so these are 5, 19, 148, 151 and 250 now, and since record 0228 took one of the 39 out of the
+  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209, 0219, 0228, 0235 and 0258 later moved references of the gate's
+  sample and their numbers, so these are 4, 18, 149, 151 and 250 now, and since record 0228 took one of the 39 out of the
   sample, 38 of the 300 move ([reference-sample.md](reference-sample.md), sections "Record 0209", "Record 0219" and
   "Record 0228"). The numbers of the gate below are those of 13 December.
 - **Record 0219 adds 20 references and takes one away, all in NPSP** `[run]`, and the draw keeps 49 of its 50: one
@@ -183,6 +184,26 @@ which the model lacks too, `probable` `[run]`.
 Record 0257 adds 37 moves of the kinds `target` and `new` in Nebula Logger, NPSP and EDA, each read and right `[read]`:
 fields that their tests write into JSON, the objects of two triggers of EDA, and a list of Nebula Logger that holds
 records of two objects. None of them ranks among the 50 of the draw.
+
+## Record 0258
+
+`[run]` Record 0258 follows what a class keeps in its variables, so more names in texts are found, also of standard objects
+that no file of a project defines. It adds 162 `new` moves and 6 of the kind `target`, 146 of them in NPSP, 16 in V4S, 5 in
+EDA and 3 in PMM, and takes one away, the `possible` object of the texts that are known now. Every one is `probable` or
+`possible`, as a name in a text is.
+
+`[read]` They were read by place, not one by one: the ISO codes of `CurrencyType` in a test, the fields of
+`DuplicateRecordItem` in the merge of contacts, the permissions that a test puts on a permission set, the assignments of
+permission sets in PMM and the links of documents in EDA are what the code names. At three places of NPSP the fields of
+accounts, contacts and opportunities come from the field mappings of its custom metadata (`BDI_FieldMapping`,
+`GE_Template`): the names and the objects are those of the mappings, but the two of one mapping are not always kept
+together, so some of the pairs are of no mapping. The 16 of V4S are of the class `Telemetry` and of the query builder it
+uses, where the object of one use stands beside the condition of another.
+
+Drawn again from the 1,728 moves of now, six come in, numbers 26, 29, 30, 36, 37 and 48. Five are right, and number 48 is
+wrong: the test counts accounts, and the analysis names `CreatedDate` of a campaign and a contact, of two other objects of
+the class `Telemetry`. The record says why it does not tell them apart ("What stays"). Six go out. The notes of numbers 25,
+28 and 34 named the lines they repeat by numbers of an earlier draw, and are corrected.
 
 ## Not done
 
