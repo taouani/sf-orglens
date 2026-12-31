@@ -243,7 +243,7 @@ describe('a method that adds to a list it is handed', () => {
       go,
     });
     expect(lost(["static List<String> fill(List<String> into) { into.add('Red__c'); return into; }"])).toEqual({ go });
-    expect(lost(["static void fill(List<String> into) { into.add('Red__c'); System.debug(into); }"])).toEqual({ go });
+    expect(lost(["static void fill(List<String> into) { into.add('Red__c'); Elsewhere.show(into); }"])).toEqual({ go });
     // One list under two names.
     expect(
       lost(
@@ -261,11 +261,36 @@ describe('a method that adds to a list it is handed', () => {
         'fill(all, 1);',
       ),
     ).toEqual({ go });
-    // A call on a value, and a constructor.
-    expect(lost(["void fill(List<String> into) { into.add('Red__c'); }"], 'new Sorter().fill(all);')).toEqual({ go });
+    // A call on a value of no class that is known here, and a constructor.
+    expect(lost(["void fill(List<String> into) { into.add('Red__c'); }"], 'made().fill(all);')).toEqual({ go });
     expect(lost(["class Chest { Chest(List<String> into) { into.add('Red__c'); } }"], 'new Chest(all);')).toEqual({
       go,
     });
+  });
+
+  it('is followed where the method only shows the list (decision record 0258)', () => {
+    const fill = "static void fill(List<String> into) { into.add('Red__c'); System.debug(LoggingLevel.INFO, into); }";
+    expect(fieldsRead([fill, list('go', 'fill(all); System.debug(all);', "'Grey__c'")])).toEqual({
+      go: ['grey', 'red'],
+    });
+  });
+
+  it('is followed where the call is made on a value whose class the code says (decision record 0258)', () => {
+    const fill = "Sorter fill(List<String> into) { into.add('Red__c'); return this; }";
+    const calls = [
+      'new Sorter().fill(all);',
+      'Sorter one = new Sorter(); one.fill(all);',
+      'made().fill(all);',
+      'kept.fill(all);',
+      'this.kept.fill(all);',
+      '((Sorter) made()).fill(all);',
+      'new Sorter().same().fill(all);',
+    ];
+    const more = ['Sorter kept;', 'static Sorter made() { return new Sorter(); }', 'Sorter same() { return this; }'];
+    for (const call of calls) {
+      const go = list('go', call, "'Grey__c'").replace('static ', '');
+      expect(fieldsRead([fill, ...more, go]), call).toEqual({ go: ['grey', 'red'] });
+    }
   });
 
   it('is followed where the call is a statement of its own', () => {
@@ -862,7 +887,8 @@ describe('a method that adds to the lists of a map it is handed', () => {
         map('dropped', "stow(lists, 'a', 'Red__c'); drop(lists);"),
         map('kept', "stow(lists, 'a', 'Red__c'); keep(lists);"),
         STOW.join('\n').replace('static void stow', 'void lift'),
-        map('onvalue', "new Sorter().lift(lists, 'a', 'Red__c');"),
+        map('onvalue', "made().lift(lists, 'a', 'Red__c');"),
+        map('onthis', "new Sorter().lift(lists, 'a', 'Red__c');"),
       ]),
     ).toEqual({
       unknown: [NOT_KNOWN],
@@ -872,6 +898,8 @@ describe('a method that adds to the lists of a map it is handed', () => {
       dropped: [NOT_KNOWN],
       kept: [NOT_KNOWN],
       onvalue: [NOT_KNOWN],
+      // On a value whose class the code says (decision record 0258).
+      onthis: ['red'],
     });
   });
 

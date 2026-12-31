@@ -199,6 +199,8 @@ export type Expr =
       readonly kind: 'collection';
       readonly type: TypeRef;
       readonly elements: readonly Expr[];
+      /** The sizes of an array that is made without elements: `3` of `new Integer[3]` (decision record 0258). */
+      readonly sizes?: readonly Expr[];
       readonly pairs: readonly { readonly key: Expr; readonly value: Expr }[];
     }
   | { readonly kind: 'cast'; readonly type: TypeRef; readonly expr: Expr }

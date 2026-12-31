@@ -8,6 +8,7 @@
  * filled in here, once what each member does is known.
  */
 import {
+  conditionsOf,
   besideOthers,
   EVERY_KEY,
   freed,
@@ -232,10 +233,12 @@ export class HeldVariables {
       if (items === undefined) {
         return (alone.key !== undefined && !open) || (alone.key === undefined && group.has(alone.variable))
           ? []
-          : [NOT_KNOWN];
+          : under([NOT_KNOWN], conditionsOf(item));
       }
       const none = items.size === 0 && !group.has(alone.variable);
-      return madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
+      const made = madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
+      // Who gives the item is who gives it of each text of the variable.
+      return under(made, conditionsOf(item));
     }
     const heldLists: HeldLists = (variable, key, _given, _at, through) => {
       const items = group.has(variable) ? (before?.get(variable) ?? []) : undefined;

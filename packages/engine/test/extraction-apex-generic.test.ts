@@ -470,7 +470,7 @@ describe('a record of no known object', () => {
   it('is said once where nothing says the name of the field either', () => {
     expect(
       namedBy(
-        "class Pick { String f; String at() { return f == null ? '' : f; } Object of(SObject one) { return one.get(at()); } }",
+        "class Pick { String f = UserInfo.getName(); String at() { return f == null ? '' : f; } Object of(SObject one) { return one.get(at()); } }",
         'void mid(SObject one, Pick p) { p.of(one); }',
         'void go(Filler other) { mid(other.make(), new Pick()); }',
       ),

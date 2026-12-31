@@ -72,6 +72,7 @@ export function eachExpr(node: Stmt | Expr | undefined, visit: (expr: Expr) => v
         break;
       case 'collection':
         one.elements.forEach(expr);
+        one.sizes?.forEach(expr);
         for (const pair of one.pairs) {
           expr(pair.key);
           expr(pair.value);

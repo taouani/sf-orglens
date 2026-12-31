@@ -212,11 +212,15 @@ function expression(node: Node | undefined): Expr {
     case 'array_creation_expression': {
       const type = typeRef(field(node, 'type'));
       const sized = [...all(node, 'dimensions_expr'), ...all(node, 'dimensions')];
-      const elements = [
-        ...sized.flatMap((dimension) => expressions(kids(dimension))),
-        ...expressions(kids(field(node, 'value'))),
-      ];
-      return { kind: 'collection', type: sized.length > 0 ? { ...type, array: 1 } : type, elements, pairs: [] };
+      const sizes = sized.flatMap((dimension) => expressions(kids(dimension)));
+      const elements = expressions(kids(field(node, 'value')));
+      return {
+        kind: 'collection',
+        type: sized.length > 0 ? { ...type, array: 1 } : type,
+        elements,
+        ...(sizes.length > 0 ? { sizes } : {}),
+        pairs: [],
+      };
     }
     case 'map_creation_expression': {
       const pairs = all(field(node, 'value'), 'map_key_initializer').map((pair) => {

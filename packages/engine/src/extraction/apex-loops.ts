@@ -13,6 +13,7 @@ import {
   conditionsOf,
   distinct,
   holeText,
+  inOneList,
   isCutShort,
   itemKey,
   joined,
@@ -64,8 +65,10 @@ const READ = new WeakMap<Text, Read>();
  * a variable of a class, what a method of a text makes of either, and each item of a list beside the list as one text.
  */
 const HOLE = '\uE000';
-const holeIn = ({ param, arg, variable, key = '', changed, spread }: Extract<Text[number], { k: 'hole' }>): string => {
-  const made = changed === undefined && spread === undefined ? key : key + JSON.stringify([changed, spread]);
+const holeIn = (piece: Extract<Text[number], { k: 'hole' }>): string => {
+  const { param, arg, variable, key = '', changed, spread, wraps } = piece;
+  const isPlain = changed === undefined && spread === undefined && wraps === undefined;
+  const made = isPlain ? key : key + JSON.stringify(wraps === undefined ? [changed, spread] : [changed, spread, wraps]);
   return `${HOLE}${[param, arg, variable, ...Array.from(made, (char) => char.charCodeAt(0))].map(String).join('_')}`;
 };
 
@@ -437,7 +440,8 @@ export class Rounds {
   ends(texts: Texts | undefined): Texts | undefined {
     const lost = this.lost && this.count > 1;
     if (texts === undefined || (lost && this.isList)) return undefined;
-    const all = lost || this.count < 2 ? texts : besides([...this.ways.values()], texts, this.isList);
+    const left = lost || this.count < 2 ? texts : besides([...this.ways.values()], texts, this.isList);
+    const all = this.isList && !lost && this.start !== undefined ? inOneList(left, this.start) : left;
     if (!lost && this.ties.length === 0) return all;
     return distinct([...all, ...made(this.start ?? [], this.ties), ...(lost ? [holeText(undefined, 'text')] : [])]);
   }

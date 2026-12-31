@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { MOST_HELD } from '../src/extraction/apex-texts.ts';
 import { namedByText } from './helpers/named-by-text.ts';
 import { ApexSource } from './helpers/written-source.ts';
 
@@ -300,7 +301,7 @@ describe('what is not known of the object or of the field', () => {
   });
 
   it('are the objects beyond the first of many', () => {
-    const names = Array.from({ length: 20 }, (_, index) => `'Swatch${String(index)}__c'`).join(', ');
+    const names = Array.from({ length: MOST_HELD }, (_, index) => `'Swatch${String(index)}__c'`).join(', ');
     expect(
       namedBy([`void go() { for (String o : new List<String>{ 'Swatch__c', ${names} }) ${MAP}.get('Red__c'); }`])['go'],
     ).toEqual(expect.arrayContaining(['! ?', '! red', 'swatch', 'swatch.red']));
@@ -445,13 +446,13 @@ describe('a field that a text names in a map of fields of which nothing says the
       expect(
         namedBy([`void go() { Schema.getGlobalDescribe().${copy}().get('Swatch__c').newSObject().get('Red__c'); }`]),
       ).toEqual({ go: ['swatch', 'swatch.red'] });
-      // A variable of a class that keeps a copy is one that keeps the map (decision record 0112).
+      // A variable of a class that keeps a copy is one that keeps the map (decision records 0112 and 0258).
       expect(
         namedBy([
           `Map<String, Schema.SObjectType> all = Schema.getGlobalDescribe().${copy}();`,
           "void go() { all.get('Swatch__c'); }",
         ]),
-      ).toEqual({ go: ['! swatch'] });
+      ).toEqual({ go: ['swatch'] });
     }
   });
 
