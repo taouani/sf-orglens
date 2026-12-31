@@ -3967,6 +3967,9 @@ A command that needs no org has a budget of 150 ms on CI Linux, measured as the 
 `orglens status` in a new process. `pnpm run check:startup` measures it on the built binary, and CI runs it on
 every pull request. The budget is enforced on Linux and only reported on Windows and macOS.
 
+The largest parts of the engine are loaded only by the commands that use them: `status`, for one, loads neither what
+resolves Apex, nor the snapshot of an org, nor the comparison of two snapshots.
+
 The binary asks Node.js to keep the code it compiles of each module in a folder of the user, and reads it from there
 at the next start instead of compiling the module again (decision record
 [0134](adr/0134-a-compile-cache-in-a-folder-of-the-user.md)):

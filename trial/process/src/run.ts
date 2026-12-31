@@ -2,7 +2,9 @@
  * Runs a finder on the snapshot that a manifest names, scores the report where the manifest names a key, and writes the
  * folder of the run. What it prints holds numbers and names nothing of the project.
  *
- *   node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]
+ *   node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex] [--no-words]
+ *
+ * With `--no-words` no list of English words gives a hint, which shows how much of a result rests on the language.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +14,7 @@ import { workspacePaths } from '../../../packages/engine/src/api/layout.ts';
 import { InputError } from './checked.ts';
 import { readFacts } from './facts/facts.ts';
 import { findFromFlows } from './finder/flows.ts';
+import { WordList } from './finder/words.ts';
 import { findFromLifecycles } from './lifecycles/lifecycles.ts';
 import { readManifest } from './manifest.ts';
 import { outputFolder, writeRun } from './run-folder.ts';
@@ -21,13 +24,18 @@ const FINDERS = new Map([
   ['flows', findFromFlows],
   ['lifecycles', findFromLifecycles],
 ]);
-const USAGE = 'usage: run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]';
+const USAGE = 'usage: run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex] [--no-words]';
 
 function main(): string {
   const began = performance.now();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { finder: { type: 'string' }, out: { type: 'string' }, 'no-apex': { type: 'boolean' } },
+    options: {
+      finder: { type: 'string' },
+      out: { type: 'string' },
+      'no-apex': { type: 'boolean' },
+      'no-words': { type: 'boolean' },
+    },
   });
   const [path, ...more] = positionals;
   if (path === undefined || more.length > 0 || values.finder === undefined || values.out === undefined) {
@@ -54,6 +62,7 @@ function main(): string {
   if (existsSync(join(folder, 'process-report.json'))) {
     throw new InputError(`${values.out} already holds a run. Give this one a folder of its own.`);
   }
+  WordList.turnOff(values['no-words'] === true);
   const snapshot = openSnapshot(manifest.workspace, manifest.source);
   try {
     const report = find(readFacts(snapshot, manifest.configuration, { apex: values['no-apex'] !== true }));

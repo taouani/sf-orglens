@@ -93,6 +93,8 @@ export interface Piece {
   /** The object of the record that sets it off, or that it goes through. */
   readonly object: ComponentKey | null;
   readonly listener: Listener | null;
+  /** Whether it is a class that other code makes by a name, so that nothing in the files says when it runs. */
+  readonly byName?: true;
   /** In the order in which they run, as far as the files say so. */
   readonly acts: readonly Act[];
   /** Every flow and component that runs with it, itself among them. */
@@ -411,7 +413,7 @@ export class Pieces {
    * those Salesforce runs of a scheduled or a batch class, or those a page or a component runs. `key` is the class or
    * the component, and `as` tells two pieces of one class apart.
    */
-  ofMethods(key: ComponentKey, as: string, methods: readonly Pick<ApexStart, 'member' | 'of'>[]): Piece {
+  ofMethods(key: ComponentKey, as: string, methods: readonly Pick<ApexStart, 'member' | 'of' | 'from'>[]): Piece {
     const name = `${as} ${key}`;
     let piece = this.#together.get(name);
     if (piece !== undefined) return piece;
@@ -432,6 +434,7 @@ export class Pieces {
       place: apex.declared.get(key) ?? { component: key, path: acts[0]?.place.path ?? '', line: 1 },
       object: null,
       listener: null,
+      ...(methods.length > 0 && methods.every(({ from }) => from !== undefined) ? { byName: true as const } : {}),
       acts,
       runs,
       members,

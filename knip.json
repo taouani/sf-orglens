@@ -19,7 +19,15 @@
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
     "trial/process": {
-      "entry": ["test/**/*.test.ts", "src/numbers.ts", "src/check-key.ts", "src/run.ts"],
+      "entry": [
+        "test/**/*.test.ts",
+        "src/check-key.ts",
+        "src/check-names.ts",
+        "src/draft.ts",
+        "src/marks.ts",
+        "src/numbers.ts",
+        "src/run.ts"
+      ],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     }
   }

@@ -86,6 +86,8 @@ export interface ObjectFacts {
   readonly key: ComponentKey;
   readonly name: string;
   readonly label: string | null;
+  /** Whether it is a custom setting: its rows say how the org is set up, and are no records that somebody works on. */
+  readonly isSetting: boolean;
   readonly place: Place | null;
 }
 
@@ -252,10 +254,10 @@ export class Objects {
       const read = files.read(component, ({ document, element }) => {
         const part = new Part(document, element);
         if (part.flag('enableHistory') === false) this.#noHistory.add(key);
-        return { label: part.text('label'), line: part.line };
+        return { label: part.text('label'), isSetting: part.text('customSettingsType') !== null, line: part.line };
       });
       const place = path === null ? null : { component: key, path, line: read?.line ?? 1 };
-      this.objects.set(key, { key, name, label: read?.label ?? null, place });
+      this.objects.set(key, { key, name, label: read?.label ?? null, isSetting: read?.isSetting === true, place });
     }
     for (const component of ofType('CustomField')) {
       const read = files.read(component, ({ document, element }) => readField(new Part(document, element)));

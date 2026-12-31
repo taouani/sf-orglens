@@ -7,6 +7,12 @@ import type { JsonValue } from '../core/errors.ts';
 import type { ComponentKey } from '../core/keys.ts';
 import type { Reference, ReferenceOrigin } from '../core/references.ts';
 
+/**
+ * The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package, and
+ * for a file of a Lightning web component of a managed package (decision record 0189).
+ */
+export const HIDDEN_CODE = '(hidden)';
+
 /** What an analysis found for one component. */
 export interface AnalysedComponent {
   readonly key: ComponentKey;
