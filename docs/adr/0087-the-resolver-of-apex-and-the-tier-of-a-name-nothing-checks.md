@@ -11,6 +11,8 @@
 - Corrected by: work package 9 of the [Phase 3 plan](../plans/phase-3.md), in point 2: `SObjectType` alone is read as `Schema.SObjectType`, as Apex reads it. The record had left it out, and the search for missed names of that work package found it
 - Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in points 4, 5 and 8, with the plan of the correctness gate the maintainer approved: a field the model of the standard objects holds is checked, also in a repository, and the test of the fixture lowers an entry only where the model lacks its field
 - Changed by: [0257](0257-a-record-of-any-object-is-of-the-object-that-the-code-gives.md), in point 7: DML on a list of `SObject` writes the objects that the code puts in it
+- Changed by: [0260](0260-a-relationship-to-several-objects-reads-the-field-of-each.md), in point 7: a path through a
+  relationship to several objects reads the name on each object that has it, `possible`
 
 ## Context
 

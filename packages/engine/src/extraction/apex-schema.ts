@@ -67,6 +67,25 @@ interface Relationship {
    * them the short lists take: what is read of the record is `probable` at most (decision record 0187).
    */
   readonly guessed?: true;
+  /** The objects the lookup can point at, where the description or the model names several (decision record 0260). */
+  readonly among?: readonly string[];
+}
+
+/** The objects of the owner of a record: a user, or a queue, which is a group. */
+const OWNERS: readonly string[] = ['Group', 'User'];
+
+/**
+ * The objects beside `User` that the owner of a record and the folder of an email template can be of, and that take no
+ * custom field and no record type: what the model of the standard objects lacks of them, they lack (decision record
+ * 0260). An org describes them only where a snapshot of it holds a file of them, which Salesforce does not hand out.
+ */
+const WHOLE_IN_THE_MODEL: ReadonlySet<string> = new Set(['folder', 'group', 'organization']);
+
+/** Which of several objects have a field or a relationship of a name (decision record 0260). */
+interface Having {
+  readonly has: readonly string[];
+  /** One of the others can have it unseen: nothing the snapshot holds says every field of it. */
+  readonly unseen: boolean;
 }
 
 /** A child relationship: the lookup field of the child object that defines it, and that object. */
@@ -160,6 +179,8 @@ export interface ApexSchema {
    * object, such as `PersonContact` of an account.
    */
   isRelationship(object: string, name: string): boolean;
+  /** Which of `objects` have a field or a relationship `name`. */
+  having(objects: readonly string[], name: string): Having;
   /** A child relationship of the object `object`, or `null` where nothing defines one of that name. */
   child(object: string, name: string): ChildRelationship | null;
   /** Whether the org described the object. The model of the standard objects describes none in this sense. */
@@ -503,21 +524,41 @@ export function buildApexSchema(
       // record 0187). Of a relationship to several objects, such as `Owner` of a case, the short lists take one, where
       // the model names it among them: what is read of the record is `probable` at most, since it can be of another.
       const ofModel = standardOf(objectName)?.relationships.get(foldName(name));
-      if (ofModel === undefined) return { field: field(objectName, lookupFieldOf(name)), leadsTo: fromFiles.leadsTo };
+      if (ofModel === undefined) {
+        const { leadsTo } = fromFiles;
+        // The short lists take the owner of a record for a user, and it can be a queue.
+        const isOwner = foldName(name) === 'owner' && foldName(leadsTo ?? '') === 'user';
+        return {
+          field: field(objectName, lookupFieldOf(name)),
+          leadsTo,
+          ...(isOwner ? { among: OWNERS } : {}),
+        };
+      }
       const behind = field(objectName, ofModel.name);
       const [only, ...others] = ofModel.referenceTo;
       if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
       const guess = fromFiles.leadsTo;
       return guess !== null && ofModel.referenceTo.some((one) => foldName(one) === foldName(guess))
-        ? { field: behind, leadsTo: guess, guessed: true }
-        : { field: behind, leadsTo: null };
+        ? { field: behind, leadsTo: guess, guessed: true, among: ofModel.referenceTo }
+        : { field: behind, leadsTo: null, among: ofModel.referenceTo };
     }
     const one = described.relationships.get(foldName(name));
     if (one === undefined) {
       return { field: field(objectName, lookupFieldOf(name)), leadsTo: inFile ? fromFiles.leadsTo : null };
     }
     const [only, ...others] = one.referenceTo;
-    return { field: field(objectName, one.name), leadsTo: only !== undefined && others.length === 0 ? only : null };
+    const behind = field(objectName, one.name);
+    if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
+    return { field: behind, leadsTo: null, ...(only === undefined ? {} : { among: one.referenceTo }) };
+  };
+
+  const having = (objects: readonly string[], name: string): Having => {
+    const has = objects.filter((one) => field(one, name).known || relationship(one, name).field.known);
+    // The model of the standard objects never says that an object lacks a field (decision record 0187), but of those
+    // that no org adds anything to.
+    const isWhole = (one: string): boolean =>
+      describedOf(one) !== undefined || (WHOLE_IN_THE_MODEL.has(foldName(one)) && standardOf(one) !== undefined);
+    return { has, unseen: objects.some((one) => !has.includes(one) && !isWhole(one)) };
   };
 
   const isRelationship = (objectName: string, name: string): boolean => {
@@ -629,6 +670,7 @@ export function buildApexSchema(
     isFieldName: (name) => model.isFieldName(name),
     relationship,
     isRelationship,
+    having,
     child,
     described: (name) => describedOf(name) !== undefined,
     record: (type, name) => {
