@@ -125,7 +125,21 @@ creates settings and logs.
 
 ## The large org
 
-The rules were to run once more on the large org. The result was not there when this was written.
+The rules ran once more on the large org, with the same list of entries as in round 1 and only another order. It is reported
+and decides nothing.
+
+| By rules, on the large org                       | Asked            | Round 1 | Round 2 |
+| ------------------------------------------------ | ---------------- | ------- | ------- |
+| A. Not recognised in the first part              | At most 20%      | 15%     | 31%     |
+| A. Processes with a good entry in the first part | At least a third | 47%     | 53%     |
+| B. Processes with a good entry anywhere          | At least 80%     | 83%     | 83%     |
+
+**The new sorting is worse there.** A start that sets a picklist or a checkbox of its record is a good sign on small projects,
+and on the large org upkeep seems to do the same `[my reading]`. The sorting of round 1 or a result of the start itself keeps the first part
+of the large org right, and leaves it nearly empty on new projects. So no simple sorting that was tried holds on both.
+
+The page has a third fewer words than in round 1, and every entry of its first part now shows a result or a field that it
+sets.
 
 ## What the check of claims shows
 

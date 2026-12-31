@@ -231,7 +231,8 @@ finder from flows knows, without the order, the signs and the questions of the d
 Claude Opus 5.6, each with nothing of the other runs.
 
 The floor and the counting by kind were chosen with the results of round 1 known, so only the four new projects can test
-them. The large org is reported and decides nothing, and no data of it goes into the test of the model. Each run on the
+them. The large org is reported and decides nothing, and no data of it goes into the test of the model. After the marks were
+counted, the maintainer allowed one draft of it by a model, on their own computer and reported apart. Each run on the
 maintainer's computer needs a new yes.
 
 ## The test of a language model
