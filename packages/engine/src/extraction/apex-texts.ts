@@ -829,6 +829,18 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
 /** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
 export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
 
+/**
+ * The first number of what one call of a constructor ties together (decision record 0258), each of the next one below it:
+ * the call that made an object, and each parameter of its constructor. The texts of two variables of the object go
+ * together only where one call can have given both.
+ */
+export const OF_ONE_OBJECT = -2_000_000;
+const isOfOneObject = (condition: Condition): boolean => condition.record === true && condition.param <= OF_ONE_OBJECT;
+
+/** A text as a variable of a class keeps it: as a list keeps an item, but with what one object ties together. */
+export const freedOfPlace = (text: Text): Text =>
+  textWithout(loosened([text], true)[0] ?? [], (condition) => !isOfOneObject(condition));
+
 /** A piece without the conditions it is made under. */
 function unconditioned(piece: Piece): Piece {
   const { under: conditions, ...rest } = piece;
@@ -2171,7 +2183,7 @@ export function usedAt(
 /** The number of the variable that a condition ties the texts of an argument by (`tiedArgs`): no variable has it. */
 const tieOf = (param: number): number => -1 - param;
 const isTie = (condition: Condition): boolean =>
-  condition.record === true && condition.param < 0 && condition.param !== NOBODY;
+  condition.record === true && condition.param < 0 && condition.param > NOBODY;
 
 /**
  * The arguments, where a text of the method uses a parameter more than once, as `'SELECT ' + String.join(fields.get(name),
@@ -2308,7 +2320,10 @@ function usedWith(
       fills[index + 1] = [[]];
     }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
-    if (!isFolded(text)) return { text, fills, under: fits.under, makes };
+    // What one call of a constructor ties together stays so wherever a text of it is used (`OF_ONE_OBJECT`).
+    const together = conditionsOf(text).filter(isOfOneObject);
+    const kept = together.length === 0 ? fits.under : [...fits.under, ...together];
+    if (!isFolded(text)) return { text, fills, under: kept, makes };
     // The parts of the text that the call leaves out, and those it can leave out (decision record 0255).
     const lists = new Map<readonly Condition[], Part>();
     const parts = text.map((piece): Part => {
@@ -2326,7 +2341,7 @@ function usedWith(
     const own = text.map((piece, index): Piece => {
       return { ...inWhole(piece), ...parts[index] };
     });
-    return { text: own, fills: filledAt, under: fits.under, makes };
+    return { text: own, fills: filledAt, under: kept, makes };
   };
   const uses = texts.flatMap((text) => useOf(text) ?? []);
   const all = new Made();

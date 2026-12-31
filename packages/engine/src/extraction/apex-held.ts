@@ -11,9 +11,11 @@ import {
   besideOthers,
   EVERY_KEY,
   freed,
+  freedOfPlace,
   type HeldLists,
   holdsVariable,
   holeText,
+  itemKey,
   keyText,
   known,
   listOf,
@@ -34,6 +36,20 @@ export interface Put {
   readonly key: Text | undefined;
   /** The list it is given, or that is added to it, one text for each way it can be. */
   readonly list: Texts;
+  /**
+   * The variable holds a text, and this is what it is where a member that gives it one ends: who calls the member can go
+   * on with it (decision record 0258).
+   */
+  readonly own?: true;
+}
+
+/** What the code puts into a variable of a class. */
+export interface PutsInto {
+  readonly puts: readonly Put[];
+  /** Whether the variable can hold something else too. */
+  readonly open: boolean;
+  /** Whether it holds one text, which its items are the ways of (decision record 0258). */
+  readonly text?: true;
 }
 
 /** The most pieces of a list that is followed, as of a list that methods fill (`MOST_ADDED` of the resolver). */
@@ -60,14 +76,17 @@ function itemsOfKey({ lists, keys }: Holds, key: string | undefined): ReadonlyMa
   return new Map([...lists.keys()].map((one) => [one, keys.get(one) ?? keyText(one)]));
 }
 
+/** Whether a text is made of what one of the variables of a group holds, and is not that alone. */
+const isMadeOfOne = (item: Text, group: ReadonlySet<number>): boolean =>
+  variableAlone(item) === undefined && variablesIn(item).some((one) => group.has(one));
+
 export class HeldVariables {
-  private readonly putsOf: (variable: number) => { readonly puts: readonly Put[]; readonly open: boolean };
+  private readonly putsOf: (variable: number) => PutsInto;
   private readonly holds = new Map<number, Holds>();
   private readonly reached = new Map<number, ReadonlySet<number>>();
   private readonly made = new Map<string, Texts | null | undefined>();
 
-  /** `putsOf` gives what the code puts into a variable, and whether it can hold something else too (`open`). */
-  constructor(putsOf: (variable: number) => { readonly puts: readonly Put[]; readonly open: boolean }) {
+  constructor(putsOf: (variable: number) => PutsInto) {
     this.putsOf = putsOf;
   }
 
@@ -113,6 +132,11 @@ export class HeldVariables {
         for (const put of this.putsOf(one).puts) if (this.take(one, put, group)) changed = true;
       }
     }
+    // A text that a member makes of the one that a variable holds, as `query = query + part` does, is made of each text
+    // that is made of none, once. A list that is made so could grow at every turn (`copied`).
+    const texts = [...group].filter((one) => this.putsOf(one).text === true);
+    const before = new Map(texts.map((one) => [one, [...(this.holds.get(one)?.lists.get(ALONE)?.values() ?? [])]]));
+    for (const one of texts) for (const put of this.putsOf(one).puts) this.take(one, put, group, before);
     return this.holds.get(variable) ?? { lists: new Map(), keys: new Map(), open: true };
   }
 
@@ -137,7 +161,12 @@ export class HeldVariables {
   }
 
   /** Takes what a member puts into a variable, and says whether the variable holds more for it. */
-  private take(variable: number, { key, list }: Put, group: ReadonlySet<number>): boolean {
+  private take(
+    variable: number,
+    { key, list }: Put,
+    group: ReadonlySet<number>,
+    before?: ReadonlyMap<number, Texts>,
+  ): boolean {
     const holds = this.holds.get(variable);
     if (holds === undefined) return false;
     let changed = false;
@@ -156,17 +185,22 @@ export class HeldVariables {
       const items = holds.lists.get(name) ?? new Map<string, Text>();
       const { size } = items;
       holds.lists.set(name, items);
+      const isText = this.putsOf(variable).text === true;
       const add = (item: Text): void => {
-        const free = freed(item);
-        const id = textKey(free);
+        const free = isText ? freedOfPlace(item) : freed(item);
+        const id = isText ? itemKey(free) : textKey(free);
         if (!items.has(id)) items.set(id, free);
       };
       for (const way of list) {
         const beside = besideOthers(way);
         if (beside === undefined) continue;
-        const { before, items: own } = listParts(beside);
-        if (before.length > 0) for (const item of this.copied(before, group)) add(item);
-        for (const item of own) for (const one of this.copied(item, group)) add(one);
+        const { before: start, items: own } = listParts(beside);
+        if (start.length > 0) for (const item of this.copied(start, group)) add(item);
+        for (const item of own) {
+          const isMadeOf = isText && isMadeOfOne(item, group);
+          if (isMadeOf !== (before !== undefined)) continue;
+          for (const one of this.copied(item, group, before)) add(one);
+        }
       }
       if (items.size > size) changed = true;
     }
@@ -179,7 +213,7 @@ export class HeldVariables {
    * list of a variable that it goes into again would grow at every turn, so the variable is a part that is not known
    * there, and so is an item that is changed on such a way.
    */
-  private copied(item: Text, group: ReadonlySet<number>): Texts {
+  private copied(item: Text, group: ReadonlySet<number>, before?: ReadonlyMap<number, Texts>): Texts {
     if (!holdsVariable(item)) return [item];
     const alone = variableAlone(item);
     if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
@@ -195,7 +229,11 @@ export class HeldVariables {
       const none = items.size === 0 && !group.has(alone.variable);
       return madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
     }
-    const heldLists: HeldLists = (variable, key) => (group.has(variable) ? undefined : this.list(variable, key));
+    const heldLists: HeldLists = (variable, key) => {
+      if (!group.has(variable)) return this.list(variable, key);
+      const items = before?.get(variable) ?? [];
+      return items.length === 0 ? undefined : [listOf(items)];
+    };
     return withHeld(item, heldLists);
   }
 }

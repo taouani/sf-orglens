@@ -286,3 +286,20 @@ const STATEMENTS: ReadonlySet<string> = new Set([
   'other',
 ]);
 export const isExpr = (node: Stmt | Expr): node is Expr => !STATEMENTS.has(node.kind);
+
+/** A part of the syntax of a member in which each node that `by` names is the one it gives, and every other as it is. */
+export function replaced<T>(node: T, by: ReadonlyMap<unknown, unknown>): T {
+  if (typeof node !== 'object' || node === null) return node;
+  if (by.has(node)) return by.get(node) as T;
+  if (Array.isArray(node)) {
+    const items = node.map((one: unknown) => replaced(one, by));
+    return items.every((one, index) => one === node[index]) ? node : (items as T);
+  }
+  let changed = false;
+  const parts = Object.entries(node).map(([name, part]: [string, unknown]) => {
+    const made = replaced(part, by);
+    if (made !== part) changed = true;
+    return [name, made];
+  });
+  return changed ? (Object.fromEntries(parts) as T) : node;
+}
