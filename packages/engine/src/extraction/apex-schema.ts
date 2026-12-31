@@ -115,7 +115,7 @@ export interface HeldNames {
 }
 
 /** The texts the field of records of a custom metadata type holds, where the snapshot says something of them. */
-interface HeldTexts {
+export interface HeldTexts {
   /** Each text once, in the order of the records. */
   readonly texts: readonly string[];
   /** The names of the records that hold each text, in the order of `texts` (decision record 0171). */
@@ -184,6 +184,11 @@ export interface ApexSchema {
    */
   held(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
   /**
+   * What a lookup field of the records of a custom metadata type names, as `held` gives a text (decision record 0258):
+   * the names of records of another custom metadata type, of objects or of fields. `undefined` for any other field.
+   */
+  looksUp(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
+  /**
    * The names of the records of the custom metadata type `type` that can meet every condition of a query (decision
    * record 0223): each record of the snapshot but those whose file shows that they do not meet one, and `null`, a
    * record that is none of the snapshot, where a condition asks for a record by a `DeveloperName` that no record of
@@ -235,6 +240,12 @@ function keyOf(type: 'CustomObject' | 'CustomField', fullName: string): Target['
     return null;
   }
 }
+
+/** Whether a field of a custom metadata type is a picklist, whose value the code reads as a text (decision record 0258). */
+const isPicklist = (facts: FieldFacts): boolean => foldName(facts.type ?? '') === 'picklist';
+
+/** Whether a field of a custom metadata type is a lookup, to records of another one or to an object or a field. */
+const looksUp = (facts: FieldFacts): boolean => foldName(facts.type ?? '') === 'metadatarelationship';
 
 const NOTHING_HELD: HeldNames = { records: new Map(), fieldSets: new Map() };
 
@@ -527,6 +538,45 @@ export function buildApexSchema(
     };
   };
 
+  /**
+   * The values that records of a custom metadata type give a field that its file says to be one of `isOne`, with the
+   * records that hold each (`held`).
+   */
+  const valuesOf = (
+    type: string,
+    field: string,
+    names: readonly (string | null)[] | undefined,
+    isOne: (facts: FieldFacts) => boolean,
+  ): HeldTexts | undefined => {
+    const records = held.records.get(foldName(type));
+    if (records === undefined) return undefined;
+    const folded = foldName(field);
+    const facts = model.facts(type, field);
+    // A field that no file that was read defines, as in a repository that holds the records of a type and not
+    // each of its fields, is read by what the file of each record says of its value (decision record 0224).
+    const ofText = (one: MetadataRecord): boolean => facts !== undefined || one.asText?.has(folded) === true;
+    if (facts === undefined ? !records.some(ofText) : !isOne(facts)) return undefined;
+    // The code names no record that can be: it gets none, whose field names nothing.
+    const byFile = facts !== undefined;
+    if (names?.length === 0) return { texts: [], records: [], unknown: false, byFile };
+    // A record the code makes is named so that no record of the snapshot is it.
+    const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
+    const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
+    const texts = new Map<string, string[]>();
+    // A value of no type, of a field that no file defines: nothing says whether it is a text, so it is not read,
+    // and the field can hold a text that is not known.
+    let loose = false;
+    for (const one of read) {
+      if (!byFile && one.noType?.has(folded) === true) loose = true;
+      const value = ofText(one) ? one.values.get(folded) : undefined;
+      if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
+    }
+    // A record the code names that the snapshot does not hold, or makes, can hold any text.
+    const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
+    const unknown = missing || loose || texts.size === 0;
+    return { texts: [...texts.keys()], records: [...texts.values()], unknown, byFile };
+  };
+
   return {
     isObject: (name) => model.isObject(name) || describedOf(name) !== undefined,
     listedOnly: (name) => model.listedOnly(name),
@@ -547,35 +597,8 @@ export function buildApexSchema(
     label: (name) => componentOf(model, 'CustomLabel', name),
     page: (name) => componentOf(model, 'ApexPage', name),
     component: (type, name) => componentOf(model, type, name),
-    held: (type, field, names) => {
-      const records = held.records.get(foldName(type));
-      if (records === undefined) return undefined;
-      const folded = foldName(field);
-      const facts = model.facts(type, field);
-      // A field that no file that was read defines, as in a repository that holds the records of a type and not
-      // each of its fields, is read by what the file of each record says of its value (decision record 0224).
-      const ofText = (one: MetadataRecord): boolean => facts !== undefined || one.asText?.has(folded) === true;
-      if (facts === undefined ? !records.some(ofText) : !holdsText(facts)) return undefined;
-      // The code names no record that can be: it gets none, whose field names nothing.
-      const byFile = facts !== undefined;
-      if (names?.length === 0) return { texts: [], records: [], unknown: false, byFile };
-      // A record the code makes is named so that no record of the snapshot is it.
-      const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
-      const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
-      const texts = new Map<string, string[]>();
-      // A value of no type, of a field that no file defines: nothing says whether it is a text, so it is not read,
-      // and the field can hold a text that is not known.
-      let loose = false;
-      for (const one of read) {
-        if (!byFile && one.noType?.has(folded) === true) loose = true;
-        const value = ofText(one) ? one.values.get(folded) : undefined;
-        if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
-      }
-      // A record the code names that the snapshot does not hold, or makes, can hold any text.
-      const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
-      const unknown = missing || loose || texts.size === 0;
-      return { texts: [...texts.keys()], records: [...texts.values()], unknown, byFile };
-    },
+    held: (type, field, names) => valuesOf(type, field, names, (facts) => holdsText(facts) || isPicklist(facts)),
+    looksUp: (type, field, names) => valuesOf(type, field, names, looksUp),
     meeting: (type, conditions) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || conditions.length === 0) return undefined;

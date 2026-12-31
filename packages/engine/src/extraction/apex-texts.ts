@@ -12,6 +12,7 @@
  * pieces in all at most (decision record 0220).
  */
 import type { Pos } from './apex-syntax.ts';
+import { splitBy, textOf, type PartOfText, type TextMethod } from './apex-text-methods.ts';
 
 /**
  * What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. `object` is the name
@@ -37,6 +38,11 @@ export interface Condition {
    * the parameter names and the snapshot does not hold: it is made only where the parameter is known to be such a name.
    */
   readonly asked?: true;
+  /**
+   * The parameter is a list, and one of its items is one of `values` (decision record 0258): conditions on two items do
+   * not rule each other out.
+   */
+  readonly ofItem?: true;
   /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
   readonly param: number;
   /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
@@ -98,7 +104,9 @@ export type Change =
   | 'trimmed-start'
   | 'trimmed-end'
   | { readonly start: string }
-  | { readonly end: string };
+  | { readonly end: string }
+  /** A part of the text, or one with other characters (`apex-text-methods.ts`): nothing is told of a text not known whole. */
+  | { readonly made: TextMethod };
 
 /** A change of a part of a text, made once the text of the part is known (`changedLater`). */
 export interface Later {
@@ -128,6 +136,14 @@ interface Wrap {
   readonly before: Text;
   readonly after: Text;
 }
+
+/** How `split` makes a list of the text that a call gives: its pattern, and what the method changes in the text before. */
+interface Cut {
+  readonly by: string;
+  readonly changed?: readonly Later[];
+}
+
+type Hole = Extract<Piece, { k: 'hole' }>;
 
 type Piece = (
   | {
@@ -203,6 +219,8 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
+      /** The call gives a text, of which `split` makes the list, by this pattern, once it was changed (record 0258). */
+      readonly cut?: Cut;
       /** The texts that a condition of the code rules out for the part (`notEmpty`). */
       readonly without?: Without;
       /** What a loop made of each item of the list, which it put into another (`ofRounds`), in this order. */
@@ -416,7 +434,8 @@ export type HeldLists = (
  * 0239).
  */
 export function startsAsGiven([first]: Text, param: number, key?: string): boolean {
-  return first?.k === 'hole' && first.spread === 'list' && first.param === param && first.key === key;
+  if (first?.k !== 'hole' || first.spread !== 'list' || first.cut !== undefined) return false;
+  return first.param === param && first.key === key;
 }
 
 /**
@@ -895,9 +914,10 @@ const isOpenEnded = (way: Text): boolean =>
  * made of each item what it did (`Piece.wraps`).
  */
 function spreadOf(
-  given: Texts,
-  { spread, wraps, loop, without }: Pick<Extract<Piece, { k: 'hole' }>, 'spread' | 'wraps' | 'loop' | 'without'>,
+  text: Texts,
+  { spread, cut, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'wraps' | 'loop' | 'without'>,
 ): Texts {
+  const given = cut === undefined ? text : cutInto(madeLater(text, cut.changed), cut.by);
   const list = wraps === undefined ? given : given.flatMap((way) => wrapped(way, wraps));
   if (spread === undefined) return filledOf(list, without);
   if (spread === 'list') return list;
@@ -982,8 +1002,8 @@ interface AloneVariable {
 export function variableAlone(text: Text): AloneVariable | undefined {
   const [piece, more] = text;
   if (more !== undefined || piece?.k !== 'hole' || piece.variable === undefined) return undefined;
-  const { variable, key, spread, changed, wraps } = piece;
-  if (wraps !== undefined) return undefined;
+  const { variable, key, spread, cut, changed, wraps } = piece;
+  if (wraps !== undefined || cut !== undefined) return undefined;
   return spread === 'list' || spread === 'each' ? { variable, key, changed } : undefined;
 }
 
@@ -1014,6 +1034,10 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
 
 /** The text of a variable of a class that no code gives one (`nobody`). */
 export const GIVEN_BY_NONE: Text = [{ k: 'hole', at: undefined, of: 'text', nobody: true }];
+
+/** Whether a text is that of a variable of a class that no code gives one. */
+export const isGivenByNone = ([only, more]: Text): boolean =>
+  only?.k === 'hole' && only.nobody === true && more === undefined;
 
 /**
  * Of the texts of one value, those that hold no variable that no code gives a text (`nobody`), where some do not. A part
@@ -1181,8 +1205,8 @@ const CONDITION_KEYS = new WeakMap<Condition, string>();
 export function conditionKey(condition: Condition): string {
   const written = CONDITION_KEYS.get(condition);
   if (written !== undefined) return written;
-  const { param, record, is, values, folded, asked } = condition;
-  const key = JSON.stringify([param, record === true, is, values, folded, asked === true]);
+  const { param, record, is, values, folded, asked, ofItem } = condition;
+  const key = JSON.stringify([param, record === true, is, values, folded, asked === true, ofItem === true]);
   CONDITION_KEYS.set(condition, key);
   return key;
 }
@@ -1196,7 +1220,7 @@ type Left = Pick<Condition, 'is' | 'values' | 'folded'>;
 
 /** What conditions on one parameter or variable leave of it together, or `undefined` where they are not of one kind. */
 function leftOf([first, ...more]: readonly Condition[]): Left | undefined {
-  if (first === undefined || first.asked === true) return undefined;
+  if (first === undefined || first.asked === true || first.ofItem === true) return undefined;
   const { folded } = first;
   if (more.some((one) => one.asked === true || one.folded !== folded)) return undefined;
   const valuesIn = (one: Condition): readonly string[] => (folded ? one.values.map(lower) : one.values);
@@ -1350,6 +1374,7 @@ function valuesOf(values: readonly string[]): Among {
 export function canHold(conditions: readonly Condition[]): boolean {
   const bySubject = new Map<string, Condition[]>();
   for (const condition of conditions) {
+    if (condition.ofItem === true) continue;
     const subject = subjectOf(condition);
     bySubject.set(subject, [...(bySubject.get(subject) ?? []), condition]);
   }
@@ -2615,7 +2640,7 @@ function usedWith(
     const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
     // A value that is `null` leaves the rest of the text as it is: Apex puts the word in its place (decision record 0242).
     const isPart = from?.length === 0 && spread === undefined && text.length > 1;
-    const how = `${String(isPart)} ${without} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${wraps === undefined ? '' : JSON.stringify({ wraps })}${changed === undefined ? '' : JSON.stringify(changed)}`;
+    const how = `${String(isPart)} ${without} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${wraps === undefined ? '' : JSON.stringify({ wraps })}${piece.cut === undefined ? '' : JSON.stringify({ cut: piece.cut })}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
@@ -2908,7 +2933,11 @@ function fitting(
       continue;
     }
     if (lacking && !sure && of === undefined) return null;
-    const through = given.filter((one) => all.every((condition) => holds(condition, one)));
+    // An item of a list (`ofItem`): each condition is on one of its own, and the text is made with every item.
+    const ofItems = all.filter((condition) => condition.ofItem === true);
+    if (sure && !ofItems.every((condition) => given.some((one) => holds(condition, one)))) return null;
+    const ofWhole = all.filter((condition) => condition.ofItem !== true);
+    const through = given.filter((one) => ofWhole.every((condition) => holds(condition, one)));
     if (through.length === 0) {
       // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
       // nothing out: the text is made with a text that is not known for the parameter.
@@ -2918,6 +2947,9 @@ function fitting(
     }
     fits.set(param, through);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
+    // The one text that the conditions let through is what the call gives here (decision record 0258).
+    else if (ofWhole.length > 0 && sure && through.length === 1 && through[0] !== undefined)
+      caller.push(...conditionsOf(through[0]));
   }
   return { args: fits, under: caller };
 }
@@ -3071,6 +3103,7 @@ function goesOver(whole: string | undefined, others: Text, atStart: boolean, mor
  * text is less than it takes away: a part that is not known, at `place`, takes the place of the text then.
  */
 function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos): Text {
+  if (typeof change === 'object' && 'made' in change) return madeBy(text, change.made);
   switch (change) {
     case 'lower':
       return mapped(text, (chars) => chars.toLowerCase()).map((piece) => changedLater(piece, { change }));
@@ -3131,6 +3164,84 @@ function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos):
 }
 
 /**
+ * What a method of a text gives that is a part of it or has other characters (decision record 0258): of a text that is
+ * known, whose characters keep their places where the method takes a part of it. A text that a call gives, or that a
+ * variable of a class holds, is changed so once it is known, and any other text that is not known whole gives one that
+ * is not known.
+ */
+function madeBy(text: Text, made: TextMethod): Text {
+  const [first, more] = text;
+  if (first?.k === 'hole' && more === undefined && first.wraps === undefined)
+    return [changedLater(first, { change: { made } })];
+  const whole = known(text);
+  const what = whole === undefined ? undefined : textOf(whole, made);
+  if (what === undefined) {
+    const at = text.find((piece) => piece.k === 'hole')?.at ?? first?.at;
+    return under([[{ k: 'hole', at, of: 'text' }]], conditionsOf(text))[0] ?? [];
+  }
+  if (typeof what === 'string') {
+    // Other characters stand where the text starts.
+    const held = text.some((piece) => piece.k === 'chars' && piece.held !== undefined) ? { held: true as const } : {};
+    return under([[{ k: 'chars', text: what, at: first?.at, ...held }]], conditionsOf(text))[0] ?? [];
+  }
+  return partOfText(text, what);
+}
+
+/** The characters of a text that is known from one place up to another, each at its place. */
+function partOfText(text: Text, what: PartOfText): Text {
+  const part: Piece[] = [];
+  let at = 0;
+  for (const piece of text) {
+    if (piece.k !== 'chars') continue;
+    const from = Math.max(what.from - at, 0);
+    part.push(...slice(piece, from, Math.min(what.to - at, piece.text.length)));
+    at += piece.text.length;
+  }
+  if (part.length > 0) return part;
+  return under([[{ k: 'chars', text: '', at: text[0]?.at }]], conditionsOf(text))[0] ?? [];
+}
+
+/**
+ * The list that `split` makes of a text, by a pattern (decision record 0258): the items of one that is known, and of one
+ * that a call gives the list it is once the call says what it holds. Of any other text it is one item that is not known.
+ */
+export function cutInto(texts: Texts, by: string): Texts {
+  return texts.map((text) => {
+    const [first, more] = text;
+    if (first?.k === 'hole' && first.param !== undefined && more === undefined) {
+      const { spread, wraps, changed, ...hole } = first;
+      if (spread === undefined && wraps === undefined)
+        return [{ ...hole, spread: 'list', cut: { by, ...(changed === undefined ? {} : { changed }) } }];
+    }
+    const whole = known(text);
+    const parts = whole === undefined ? undefined : splitBy(whole, by);
+    if (parts !== undefined) return listOf(parts.map((part) => partOfText(text, part)));
+    const at = text.find((piece) => piece.k === 'hole')?.at ?? first?.at;
+    return under([[ITEM, { k: 'hole', at, of: 'text' }]], conditionsOf(text))[0] ?? [];
+  });
+}
+
+/** The texts of the item of a list at a place, `undefined` where that is not known of each way of the list. */
+export function itemAt(list: Texts, index: number): Texts | undefined {
+  const all: Text[] = [];
+  for (const text of list) {
+    const { before, items } = partsOf(text);
+    const [only, more] = before;
+    if (only?.k === 'hole' && only.cut !== undefined && only.spread === 'list' && more === undefined) {
+      if (items.length > 0) return undefined;
+      const { cut, spread, ...hole } = only;
+      const { by, changed = [] } = cut;
+      all.push([{ ...hole, changed: [...changed, { change: { made: { name: 'split', args: [by, index] } } }] }]);
+      continue;
+    }
+    const item = items[index];
+    if (before.length > 0 || item === undefined || items.slice(0, index + 1).some(isFolded)) return undefined;
+    all.push(item);
+  }
+  return all.length === 0 ? undefined : distinct(all);
+}
+
+/**
  * A text of which characters were taken away at its start or its end. A part that nothing but white space stands beside
  * now may have had to take white space from what is gone, where `trim` left nothing of the part itself (`Later.over`).
  * Where what is gone, `whole`, held white space on the side of the parts, each part may have had to, since any number of
@@ -3172,7 +3283,8 @@ export const madeLater = (texts: Texts, changed: readonly Later[] = [], place?: 
         for (const later of changed) {
           const before = made;
           made = changedBy(before, isGone && later.over === true ? { ...later, over: 'taken' } : later, place);
-          if (typeof later.change === 'object' && isBlank(made) && known(before) !== known(made)) {
+          const isEdge = typeof later.change === 'object' && !('made' in later.change);
+          if (isEdge && isBlank(made) && known(before) !== known(made)) {
             isGone ||= 'end' in later.change ? /^\s/.test(later.change.end) : /\s$/.test(later.change.start);
           }
         }
