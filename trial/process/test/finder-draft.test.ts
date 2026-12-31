@@ -224,12 +224,26 @@ describe('a class that a trigger makes by a name', () => {
       ...files,
       ...cls(
         'WaiverKeeper',
-        'public class WaiverKeeper extends WaiverRunner { public override void run(List<SObject> all) { update all; } }',
+        'public class WaiverKeeper extends WaiverRunner { static List<SObject> kept; public override void run(List<SObject> all) { update kept; } }',
       ),
       ...dispatching('Type.forName(row.Name).newInstance()'),
     });
     expect(startsOf(report)).toEqual(['record-change ApexClass:waivertally']);
     expect(componentsOf(report.withoutRecord)).toContain('ApexClass:waiverkeeper');
+    // Of the records that the trigger hands on, the trigger says which they are, and does it itself.
+    const handed = await reportWith({
+      ...files,
+      ...cls(
+        'WaiverKeeper',
+        'public class WaiverKeeper extends WaiverRunner { public override void run(List<SObject> all) { update all; } }',
+      ),
+      ...dispatching('Type.forName(row.Name).newInstance()'),
+    });
+    expect(startsOf(handed)).toEqual([
+      'record-change ApexClass:waivertally',
+      'record-change ApexTrigger:waivertrigger',
+    ]);
+    expect(componentsOf(handed.withoutRecord)).toContain('ApexClass:waiverkeeper');
     // One that a component makes and that only reads is no part of any entry, so it is listed there as well.
     const reads = await reportWith({
       ...RUNNER,
