@@ -203,6 +203,39 @@ describe('an alias that a text gives a value in the list of a query', () => {
     expect(read('Tint_Rule__mdt')).toEqual(['Hue__x']);
   });
 
+  it('is each name that begins and ends as the code writes an alias that it puts together', () => {
+    const query = (alias: string, object: string): string =>
+      `Object rows(String hue) { return Database.query('SELECT toLabel(Red__c) ${alias} FROM ${object}'); }`;
+    const read = (alias: string, object = 'Swatch__c'): string[] =>
+      namesReadBy(
+        analysisOf(reader, [
+          query(alias, object),
+          "void read(Swatch__c row) { row.get('Pale_Hue__x'); row.get('Hue__x'); row.get('Pale__x'); }",
+        ]),
+        'read',
+      );
+    expect(read("' + hue + 'Hue__x")).toEqual(['Pale__x']);
+    expect(read("Pale' + hue + '__x")).toEqual(['Hue__x']);
+    // An alias of which the code writes nothing says nothing, and one of another object nothing of this one.
+    expect(read("' + hue + '")).toEqual(['Pale_Hue__x', 'Hue__x', 'Pale__x']);
+    expect(read("' + hue + 'Hue__x", 'Tile__c')).toEqual(['Pale_Hue__x', 'Hue__x', 'Pale__x']);
+  });
+
+  it('is one also where another class puts it together, for a name that the code puts together too', () => {
+    const analysis = analysisOf(
+      reader,
+      [
+        "void read(Swatch__c row, String hue) { row.get(hue + 'Hue__x'); }",
+        "void one(Swatch__c row) { read(row, 'Pale'); }",
+        "void two(Swatch__c row) { row.get('PaleHue__x'); }",
+      ],
+      { Other: ["public class Other { String list(String hue) { return 'toLabel(Red__c)' + hue + 'Hue__x'; } }"] },
+    );
+    // Of a name that the code writes whole, nothing says that it stands for the alias of a query of another class.
+    expect(namesReadBy(analysis, 'one')).toEqual([]);
+    expect(namesReadBy(analysis, 'two')).toEqual(['PaleHue__x']);
+  });
+
   it('is one of the class that holds the text, and not one that the object has as a field', () => {
     const analysis = analysisOf(reader, ["void one(Swatch__c row) { row.get('Hue__x'); row.get('Red__c'); }"], {
       Other: ["public class Other { void find() { Database.query('SELECT toLabel(Red__c) Hue__x FROM Swatch__c'); } }"],
@@ -211,5 +244,47 @@ describe('an alias that a text gives a value in the list of a query', () => {
     expect(fieldsReadBy(reader, [`void find() { ${rows('toLabel(Red__c) Blue__c')} row.get('Blue__c'); }`])).toEqual({
       find: ['blue', 'red'],
     });
+  });
+});
+
+describe('a list of custom metadata records that no code but a test fills (decision record 0257)', () => {
+  const COLD_ONES = "[SELECT Aim__c FROM Tint_Rule__mdt WHERE Hue__c = 'cold']";
+  const EVERY = ['blue', 'green', 'red'];
+  /** What a method reads that takes the list of a variable of the class or the records of a query. */
+  const either = (declared: string, ...more: readonly string[]): string[] | undefined =>
+    found(
+      `List<Tint_Rule__mdt> all = chosen != null ? chosen : ${COLD_ONES}; for (Tint_Rule__mdt rule : all) ${READS}`,
+      declared,
+      ...more,
+    );
+
+  it('adds none to the records of the query that stands beside it', () => {
+    expect(either('@TestVisible private static List<Tint_Rule__mdt> chosen;')).toEqual(['blue']);
+    expect(either('List<Tint_Rule__mdt> chosen = null;')).toEqual(['blue']);
+    expect(either('static List<Tint_Rule__mdt> chosen = new List<Tint_Rule__mdt>();')).toEqual(['blue']);
+    expect(either('static List<Tint_Rule__mdt> chosen;', 'void forget() { chosen = null; chosen.size(); }')).toEqual([
+      'blue',
+    ]);
+    // A local of the same name is another variable.
+    const hidden = 'void other(List<Tint_Rule__mdt> chosen) { chosen = Tint_Rule__mdt.getAll().values(); }';
+    expect(either('static List<Tint_Rule__mdt> chosen;', hidden)).toEqual(['blue']);
+  });
+
+  it('holds any record where code can give it one', () => {
+    expect(either('public static List<Tint_Rule__mdt> chosen;')).toEqual(EVERY);
+    expect(either('static List<Tint_Rule__mdt> chosen = Tint_Rule__mdt.getAll().values();')).toEqual(EVERY);
+    const declared = 'static List<Tint_Rule__mdt> chosen = new List<Tint_Rule__mdt>();';
+    expect(either(declared, 'void fill(Tint_Rule__mdt rule) { chosen.add(rule); }')).toEqual(EVERY);
+    expect(either(declared, 'void fill(List<Tint_Rule__mdt> all) { Sorter.chosen = all; }')).toEqual(EVERY);
+    expect(either(declared, 'void fill() { pour(chosen); }', 'void pour(List<Tint_Rule__mdt> all) { }')).toEqual(EVERY);
+  });
+
+  it('adds none as a new list beside the query, and as one that a method gives back', () => {
+    const reads = `for (Tint_Rule__mdt rule : all) ${READS}`;
+    expect(found(`List<Tint_Rule__mdt> all = b ? new List<Tint_Rule__mdt>() : ${COLD_ONES}; ${reads}`)).toEqual([
+      'blue',
+    ]);
+    const gives = `List<Tint_Rule__mdt> cold(Boolean b) { if (b) return new List<Tint_Rule__mdt>(); return ${COLD_ONES}; }`;
+    expect(found(`List<Tint_Rule__mdt> all = cold(b); ${reads}`, gives)).toEqual(['blue']);
   });
 });

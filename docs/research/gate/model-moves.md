@@ -180,6 +180,10 @@ document. A reference to any of them stays as it was without the model, `probabl
 the last two are `probable` `[run]`. Record 0219 added a fourth, to `PermissionsManageTranslation` of a permission set,
 which the model lacks too, `probable` `[run]`.
 
+Record 0257 adds 37 moves of the kinds `target` and `new` in Nebula Logger, NPSP and EDA, each read and right `[read]`:
+fields that their tests write into JSON, the objects of two triggers of EDA, and a list of Nebula Logger that holds
+records of two objects. None of them ranks among the 50 of the draw.
+
 ## Not done
 
 - The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,

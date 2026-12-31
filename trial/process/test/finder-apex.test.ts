@@ -323,9 +323,10 @@ describe('a project with Apex in the forms that projects use', () => {
       // The method that the action calls, and the log that everything keeps.
       'update waiverassess#method:run(list<id>) probable',
       'create waiverlog#method:keep(string) probable',
-      // The trigger on the waiver: its handler settles the disputes, and its service saves through a unit of work.
+      // The trigger on the waiver: its handler settles the disputes, and its service saves through a unit of work,
+      // whose object the call names.
       'update disputeservice#method:settle(list<sobject>) probable',
-      'update workunit#method:save(list<sobject>) possible',
+      'update waiverservice#method:assess(list<waiver__c>) probable',
       'submit disputeservice#method:settle(list<sobject>) probable',
       'call disputeservice#method:settle(list<sobject>) probable',
       // What the service leaves sets off a flow, the code submits a dispute, and it starts a flow by itself.

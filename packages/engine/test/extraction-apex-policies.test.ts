@@ -49,9 +49,11 @@ describe('the condition of a transaction security policy', () => {
       '2:64 reads CustomField:reportevent.rowsprocessed [RowsProcessed] external text',
       // The code declares it as an `SObject`, and that is what chooses the method.
       '2:91 calls ApexClass:downloadlimit#method:islarge(sobject) [isLarge] resolved call',
+      // The method is given the event, and reads a field of it (decision record 0257).
+      '2:91 reads CustomField:reportevent.name [Name] external text',
     ]);
-    // The other methods with a record of no known object, among them one of the same name of an inner class.
-    expect(codes(analysis.issues)).toEqual(['warning PATH_NOT_FOLLOWED', 'warning PATH_NOT_FOLLOWED']);
+    // The method of the same name of an inner class, with a record of no known object.
+    expect(codes(analysis.issues)).toEqual(['warning PATH_NOT_FOLLOWED']);
   });
 
   it('is given a record of no known object where no policy names it, or where two name it with two events', () => {
@@ -59,7 +61,7 @@ describe('the condition of a transaction security policy', () => {
     expect(codes(analysed().issues)).toEqual(three);
     expect(codes(analysed(['', 'ReportEvent'], ['Elsewhere', 'ReportEvent']).issues)).toEqual(three);
     expect(codes(analysed(['DownloadLimit', 'ReportEvent'], ['DownloadLimit', 'ApiEvent']).issues)).toEqual(three);
-    expect(codes(analysed(['DownloadLimit', 'ReportEvent'], ['DownloadLimit', 'reportevent']).issues)).toHaveLength(2);
+    expect(codes(analysed(['DownloadLimit', 'ReportEvent'], ['DownloadLimit', 'reportevent']).issues)).toHaveLength(1);
   });
 
   it('is given a record of no known object where a policy of it, or any policy, is not known whole', () => {
@@ -94,7 +96,11 @@ describe('the condition of a transaction security policy', () => {
       read(
         "global Boolean evaluate(SObject event) { if (event instanceof LoginEvent) { return event.get('Browser') != null; } return false; }",
       ),
-    ).toContain('warning PATH_NOT_FOLLOWED');
+    ).toEqual([
+      // The way it runs only for a record of the kind it asks for (decision record 0257).
+      '2:67 uses-type CustomObject:loginevent [LoginEvent] external type',
+      '2:99 reads CustomField:loginevent.browser [Browser] external text',
+    ]);
     expect(
       read(
         "global Boolean evaluate(SObject event) { switch on event { when ReportEvent r { return r.RowsProcessed > 1; } when else { return event.get('Browser') != null; } } }",

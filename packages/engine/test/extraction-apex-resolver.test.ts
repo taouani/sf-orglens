@@ -482,6 +482,8 @@ describe('the resolver of Apex', () => {
       '22:21 references CustomField:invoice__c.external_id__c [f] token confirmed resolved',
       // A variable that is never assigned again keeps the type of its value, and one that is does not.
       '24:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved insert',
+      // Of the records that the variable can hold, one is known, and the other is a warning (decision record 0257).
+      '27:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
       // An object that a lookup names keeps the tier of its syntax, though no file of the snapshot defines it.
       '28:9 writes null [Vendor__c] dml confirmed unresolved insert of Vendor__c',
       '28:30 writes null [Name] field probable unresolved of Vendor__c',
@@ -1291,7 +1293,8 @@ describe('the resolver of Apex', () => {
       '5:89 reads CustomObject:event [Event] soql confirmed external',
       '6:32 reads CustomField:task.whatid [What] soql probable external',
       '6:47 reads CustomObject:task [Task] soql confirmed external',
-      // The alias of an aggregate is no field.
+      // The alias of an aggregate is no field, and a row of a query that groups its rows is of no object: Salesforce
+      // refuses to write one.
       '7:38 reads CustomField:invoice__c.account__c [Account__c] soql confirmed resolved',
       '7:54 reads CustomField:invoice__c.amount__c [Amount__c] soql confirmed resolved',
       '7:76 reads CustomObject:invoice__c [Invoice__c] soql confirmed resolved',
@@ -1320,8 +1323,6 @@ describe('the resolver of Apex', () => {
       // The fields after ELSE are of objects nothing names. `Id` gives no reference where the object is known.
       'PATH_NOT_FOLLOWED 4:40 {"relationship":"What","notFollowed":["Name"],"endsAt":"field","origin":"parser:apex"}',
       'PATH_NOT_FOLLOWED 6:32 {"relationship":"What","notFollowed":["Name"],"endsAt":"field","origin":"parser:apex"}',
-      // A row of a query that groups its rows is an `AggregateResult`, of no object.
-      'PATH_NOT_FOLLOWED 8:9 {"op":"update","notFollowed":[],"endsAt":"object","origin":"parser:apex"}',
       // The relationship leads to one object the analysis knows, and the WHEN names it: ELSE is of others.
       'PATH_NOT_FOLLOWED 12:45 {"relationship":"Owner","notFollowed":["Name"],"endsAt":"field","origin":"parser:apex"}',
       // FIELDS(ALL) reads fields the query does not name, and the warning bears on every answer.
@@ -1330,7 +1331,7 @@ describe('the resolver of Apex', () => {
       'PATH_NOT_FOLLOWED 15:35 {"relationship":"Sponsor","notFollowed":["Email"],"endsAt":"field","origin":"parser:apex"}',
     ]);
     const messages = analysis.issues.map((one) => one.message);
-    expect([...messages.slice(0, 2), messages[5]]).toEqual([
+    expect([...messages.slice(0, 2), messages[4]]).toEqual([
       'classes/Unknowns.cls, line 3: it is not known which object the child relationship "Things__r" of "Account" leads to, so the subquery through it was not followed.',
       'classes/Unknowns.cls, line 4: the fields after ELSE are of the objects that "What" of "Event" leads to beside those after WHEN, which are not known, so "Name" was not followed.',
       'classes/Unknowns.cls, line 13: "FIELDS(ALL)" reads fields of "Invoice__c" that the query does not name, so they were not followed.',
@@ -3689,6 +3690,8 @@ describe('the resolver of Apex', () => {
     expect(byMember(analysis)).toEqual([
       // The names a call gives are the caller's, where their characters stand.
       'caller#method:m(invoice__c,string) 3:27 reads CustomField:invoice__c.amount__c probable',
+      // The call gives the record too, and a method that takes any (decision record 0257).
+      'caller#method:m(invoice__c,string) 4:26 reads CustomField:invoice__c.status__c probable',
       'caller#method:m(invoice__c,string) 5:22 reads CustomField:invoice__c.amount__c probable',
       'caller#method:m(invoice__c,string) 5:33 reads CustomField:invoice__c.status__c probable',
       // Of an object the call names, what the method writes is the caller's too, and stands at the call.
@@ -3700,8 +3703,6 @@ describe('the resolver of Apex', () => {
       'caller#method:m(invoice__c,string) 8:26 reads CustomObject:invoice__c possible',
       // A method keeps the names it writes itself, and says nothing of a text every call gives it.
       'reader#method:rows(string) 9:59 reads CustomObject:invoice__c probable',
-      // The record is of the object the method declares, which says nothing here.
-      'caller#method:m(invoice__c,string) PATH_NOT_FOLLOWED 4:26 ["Status__c"]',
     ]);
   });
 

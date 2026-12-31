@@ -269,6 +269,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0254](0254-a-repository-looks-up-missing-definitions-in-its-org.md)                | A repository looks up what its files do not define in a snapshot of its org, where the setting asks for it               | Accepted                                                               |            |
 | [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md)                | A name stays with the query that the code puts it in                                                                     | Accepted                                                               |            |
 | [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md)                   | Small forms of flows, layouts, modules, addresses and security policies are read                                         | Accepted                                                               |            |
+| [0257](0257-a-record-of-any-object-is-of-the-object-that-the-code-gives.md)         | A record of any object is of the object that the code gives                                                              | Accepted                                                               |            |
 
 ## Writing a record
 

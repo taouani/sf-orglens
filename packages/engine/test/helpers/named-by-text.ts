@@ -15,12 +15,13 @@ const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined):
 /**
  * What each method of a class names by a text, by the name of the method: `swatch.red` a field, `swatch` an object,
  * `swatch.?` a field of it that is not known, `none.pale` a field that the object lacks, and after `!` what was not
- * followed: the names, or `?` where none is known. `beside` adds the place where it stands, or the step that finds it.
+ * followed: the names, or `?` where none is known. `beside` adds the place where it stands, or the step that finds it, or
+ * with `dml` what DML writes: `insert swatch`.
  */
 export const namedByText = (
   reader: ApexReader,
   members: readonly string[],
-  beside?: 'place' | 'step',
+  beside?: 'place' | 'step' | 'dml',
 ): Record<string, string[]> => {
   const source = new ApexSource();
   for (const [object, fields] of Object.entries({
@@ -43,7 +44,8 @@ export const namedByText = (
   };
   for (const { key, references } of analysis.components) {
     for (const { to, toNameRaw, attrs, confidence, location } of references) {
-      if (attrs?.['via'] !== 'text') continue;
+      const op = beside === 'dml' && attrs?.['via'] === 'dml' ? `${attrs['op'] as string} ` : undefined;
+      if (attrs?.['via'] !== 'text' && op === undefined) continue;
       const [, object = '', field] = /^Custom(?:Object|Field):([a-z]+)__c(?:\.([a-z]+)__c)?$/.exec(to ?? '') ?? [];
       const what =
         to === null
@@ -51,7 +53,12 @@ export const namedByText = (
           : field !== undefined
             ? `${object}.${field}`
             : `${object}${confidence === 'possible' ? '.?' : ''}`;
-      add(key, what, `${String(location?.line)}:${String(location?.column)}`, attrs['step'] as string);
+      add(
+        key,
+        `${op ?? ''}${what}`,
+        `${String(location?.line)}:${String(location?.column)}`,
+        attrs?.['step'] as string,
+      );
     }
   }
   for (const { componentKey, details } of analysis.issues) {

@@ -265,17 +265,18 @@ describe('a list of describes', () => {
   });
 
   it.each([
-    ['adds to it', 'all.addAll(others());'],
-    ['sets an item of it', 'all[0] = Schema.SObjectType.Tile__c;'],
-    ['hands it on', 'keep(all);'],
-  ])('can hold another object too where the code %s', (_, changes) => {
+    ['adds to it', 'all.addAll(others());', '! red'],
+    // The object that the code names, which has no such field (decision record 0257).
+    ['sets an item of it', 'all[0] = Schema.SObjectType.Tile__c;', 'none.red'],
+    ['hands it on', 'keep(all);', '! red'],
+  ])('can hold another object too where the code %s', (_, changes, other) => {
     const FIELD = "all[0].fields.getMap().get('Red__c');";
     expect(namedBy([`void use(String o) { ${LIST} ${changes} ${FIELD} }`, GO])).toEqual({
       go: ['swatch', 'swatch.red'],
-      use: ['! red'],
+      use: [other],
     });
     expect(namedBy([`void go() { ${LIST.replace('{ o }', "{ 'Swatch__c' }")} ${changes} ${FIELD} }`])).toEqual({
-      go: ['! red', 'swatch', 'swatch.red'],
+      go: [other, 'swatch', 'swatch.red'].sort(),
     });
   });
 

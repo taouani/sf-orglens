@@ -13,8 +13,11 @@
  */
 import type { Pos } from './apex-syntax.ts';
 
-/** What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. */
-export type HoleOf = 'number' | 'boolean' | 'date' | 'datetime' | 'text';
+/**
+ * What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. `object` is the name
+ * of the object of records that a call gives a method, where nothing says it (decision record 0257).
+ */
+export type HoleOf = 'number' | 'boolean' | 'date' | 'datetime' | 'text' | 'object';
 
 /**
  * A condition on a parameter of the member that is read, under which a piece of a text is made (decision record 0170):
@@ -116,6 +119,11 @@ type Piece = (
        * that holds it is no name of the org.
        */
       readonly none?: true;
+      /**
+       * The name of an object that the code writes as a type, as `new Invoice__c()`, and not in a text (decision record
+       * 0257): what only a text names is `probable` (decision record 0157).
+       */
+      readonly ofType?: true;
       /**
        * The words of a mode among the characters, with the place in the code where the first character of each stands,
        * which a use of a text keeps where a call moves its characters (`marked`).
@@ -2432,6 +2440,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
             ...{ k: 'chars', text: piece.text, at },
             ...(piece.held === undefined ? {} : { held: piece.held }),
             ...(piece.none === undefined ? {} : { none: piece.none }),
+            ...(piece.ofType === undefined ? {} : { ofType: piece.ofType }),
             ...(piece.marks === undefined ? {} : { marks: piece.marks }),
             ...partOf(piece),
           }
@@ -3093,6 +3102,30 @@ const beside = (pattern: string): RegExp => new RegExp(String.raw`'(?:[^'\\]|\\.
 const DATE_WITH_OFFSET = beside(String.raw`\b(\d{4}-\d\d-\d\d)T\d\d:\d\d(?::\d\d(?:\.\d+)?)?[+-]\d{4}\b`);
 /** A list of values that holds none, as the code puts it together of a list without an item. */
 const EMPTY_LIST = beside(String.raw`\b(not\s+)?in\s*\(\s*\)`);
+/**
+ * The parts of a text that the characters from `start` of the text put together make up, `length` of them: those of the
+ * name of an object, where the text holds what is not known of it (decision record 0257).
+ */
+export function partsBetween(text: Text, put: Composed, start: number, length: number): Text {
+  const end = start + length;
+  const parts: Piece[] = [];
+  let at = 0;
+  let index = 0;
+  for (const piece of text) {
+    if (piece.k === 'chars' && !isNone(piece)) {
+      parts.push(...slice(piece, Math.max(0, start - at), Math.min(piece.text.length, end - at)));
+      at += piece.text.length;
+      continue;
+    }
+    const filled = put.filled[index];
+    index += 1;
+    if (filled === undefined) continue;
+    if (filled.start < end && filled.end > start) parts.push(piece);
+    at = filled.end;
+  }
+  return parts;
+}
+
 /** What is compared with a field, where it is no text, no bind variable and no list. */
 const COMPARED = beside(String.raw`((?:[<>!]?=|[<>])\s*)([^\s:'(),][^\s'(),]*)`);
 

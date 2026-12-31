@@ -1171,8 +1171,8 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
    * asked about first, and not where `again` is, as when the two are worked out again. Another `pick` can run then.
    */
   const circle = [
-    `public static String again(Swatch__c s, String hue) { if (hue == 'x') return turn(s, 'y'); return 'Swatch__c'; }`,
-    `public static String turn(Swatch__c s, String hue) { pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), 'Red__c'); return 'Blue__c'; }`,
+    `public static String again(Swatch__c s, String hue) { if (hue == 'x') turn(s, 'y'); return 'Swatch__c'; }`,
+    `public static String turn(Swatch__c s, String hue) { pick(Database.query('SELECT Id FROM ' + again(s, hue))[0], 'Red__c'); return 'Blue__c'; }`,
     `private static void pick(Swatch__c s, String name) { s.get(name); }`,
   ];
 
@@ -1234,7 +1234,7 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
     const giving = [
       `public static String again(Swatch__c s, String hue) { if (hue == 'x') return begin(s, 'y'); return 'Swatch__c'; }`,
       `public static String begin(Swatch__c s, String hue) { return turn(s, hue); }`,
-      `public static String turn(Swatch__c s, String hue) { return pick(Schema.getGlobalDescribe().get(again(s, hue)).newSObject(), hue); }`,
+      `public static String turn(Swatch__c s, String hue) { return pick(Database.query('SELECT Id FROM ' + again(s, hue))[0], hue); }`,
       `private static String pick(Swatch__c s, String hue) { return 'Blue__c'; }`,
       `private static String pick(Account t, String hue) { return outset(new Swatch__c(), hue); }`,
       // It reaches the circle through one method, and then again through another.
