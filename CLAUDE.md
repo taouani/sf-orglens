@@ -204,7 +204,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   type a class of the snapshot or an object. A name of Salesforce that is no object gives nothing, and a `new` of a
   class is a call, which the resolver reads. A test class, its members and a test method carry `test` in their
   attributes. A class whose code is `(hidden)`, or that has no file of code, is not analysed, with the warning
-  `APEX_NO_CODE`, which a report shows as a note where the code is hidden (decision record 0252).
+  `APEX_NO_CODE`, which a report shows as a note where the code is hidden (decision record 0253).
 - What the code of a member reads and writes is read by the resolver of Apex (`extraction/apex-resolver.ts`, decision
   record 0087), once every class and trigger was read: the fields of records, also through relationships, the variables
   and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`. A name is a local
@@ -727,7 +727,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and stays `PATH_NOT_FOLLOWED` where none does or one may have it unseen (`fieldOn` of the model, decision record
   0167). A merge field `{!...}` that holds more than a name is read as a formula. A report type refers to its object, to the lookup field behind each child relationship
   it joins (`childRelationship` of the model) and to each field it lists. Where a join leads is said in
-  `extraction/report-joins.ts` (decision record 0251): `Case$OwnerId` is the cases by that lookup field, `Activities` the
+  `extraction/report-joins.ts` (decision record 0252): `Case$OwnerId` is the cases by that lookup field, `Activities` the
   object `Activity`, and the name of an object that is no relationship is that object, `probable`. A column behind
   `CampaignMembers` of a contact, a lead or an account is a field of the campaign member or of the campaign, whichever has it, and
   `possible` on both where both have it. In a column, `WorkItem-Case` is the lookup field `WorkItemId` taken as a case. A quick action refers to the object and
@@ -776,7 +776,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   followed, where its names can be in the answer (`engines/warnings.ts`, decision record 0074). A component whose code
   Salesforce hides (`hidesCode` of `store/snapshots.ts`: `CODE_HIDDEN`, `FLOW_NO_CONTENT`, and `APEX_NO_CODE` about a
   file of code) counts by the same rule and apart from the warnings, per type (`notCovered.hiddenCode`, decision record
-  0252): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
+  0253): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
   `warning` for these, and for the files of a type outside the logic tier that the org describes and the Salesforce
   library does not know. The report of a snapshot (`api/out-of-reach.ts`) shows both with the severity `info` and counts
   them in `outOfReach`, as nobody can change them, and shows the `NOT_RETRIEVED` of such a type so where a file of each

@@ -294,7 +294,7 @@ the layout back as it is written. It wrote three assignments of the layout into 
 gives their number only. They are read as one for records without a record type and one for each of the two record types
 of an invoice, and the profile of the project holds them so.
 
-Decision record 0251 added three report types, one for each form of a join or a table that the reader of report types
+Decision record 0252 added three report types, one for each form of a join or a table that the reader of report types
 learned with it: the cases a user owns, joined by the object and its lookup field (`Cases_of_a_User`, `Case$OwnerId`),
 the activities of an account (`Activities_of_an_Account`), and the campaign history of a contact
 (`Campaigns_of_a_Contact`), whose columns are fields of the campaign or of the campaign member. No run of "Live org" has
@@ -530,7 +530,7 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   `Case$OwnerId` is the cases whose lookup field `OwnerId` leads to the object, and a reference to that field, and the
   join `Activities` is a reference to the object `Activity`. The table `Account.Contacts.CampaignMembers` is the campaign
   history of the contact: a column of it is a field of the campaign or of the campaign member. One that only one of them
-  has is `probable`, and one that both have is an entry for each, `possible` (version 5, decision record 0251). No file
+  has is `probable`, and one that both have is an entry for each, `possible` (version 5, decision record 0252). No file
   of the project defines the two objects, so the tier of a reader that knows them can be better.
 - A quick action is a `references` to the object of the records it creates, `via: object`. Each field it sets,
   and the lookup field of the new record to the record it runs on (`targetParentField`), is `writes`,

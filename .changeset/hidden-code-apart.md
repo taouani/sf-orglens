@@ -3,7 +3,7 @@
 'sf-orglens': patch
 ---
 
-What nobody can change is no warning any more (decision record 0252). Two things are counted on lines of their own in the
+What nobody can change is no warning any more (decision record 0253). Two things are counted on lines of their own in the
 report of a snapshot, and in the new `outOfReach` of the JSON: the components of managed packages of which
 Salesforce hides the code or a file, and the files of types that the Salesforce library does not know, outside the logic tier. Their issues have the
 severity `info` in `issues` where they had `warning`.

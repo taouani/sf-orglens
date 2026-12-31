@@ -242,7 +242,7 @@ export function snapshotReport(store: Store, source: string, id?: number): Cover
   const issues = readIssues(store, snapshot.id);
   const ofReading = (issue: { readonly stage: string }): boolean => issue.stage === 'read';
   // The store keeps a warning for what nobody can change, as the answers judge it by. Here it is a note (decision
-  // record 0252). A snapshot of an earlier version reads the same way.
+  // record 0253). A snapshot of an earlier version reads the same way.
   const { report: outOfReach, notes } = outOfReachOf(store, snapshot.id, issues);
   return {
     snapshot: {

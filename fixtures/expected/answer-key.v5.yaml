@@ -894,7 +894,7 @@ references:
           - { line: 38, match: Quantity__c, kind: references, to: CustomField:invoice_line__c.quantity__c, via: listed-field, note: "A field of the line, as its table says." }
           - { line: 43, match: Line_Amount__c, kind: references, to: CustomField:invoice_line__c.line_amount__c, via: listed-field }
 
-  # Three report types, added in version 5 with decision record 0251.
+  # Three report types, added in version 5 with decision record 0252.
   - file: force-app/main/default/reportTypes/Activities_of_an_Account.reportType-meta.xml
     phase: 2
     members:

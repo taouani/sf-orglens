@@ -1563,7 +1563,7 @@ describe('what an answer does not cover', () => {
     const warned = impactGaps([type('CustomField')], { ...none, analysisWarnings: 3 }, READ);
     expect(warned).toEqual({ notAnalysed: [], partial: [], ...clean, analysisWarnings: 3 });
     expect([coversEverything(warned), mayMissSomething(warned)]).toEqual([false, false]);
-    // Nor is the code that Salesforce hides an error (decision record 0252).
+    // Nor is the code that Salesforce hides an error (decision record 0253).
     const hiddenCode = [{ type: 'ApexClass', components: 2 }];
     const hidden = impactGaps([type('CustomField')], { ...none, hiddenCode }, READ);
     expect(hidden).toEqual({ notAnalysed: [], partial: [], ...clean, hiddenCode });

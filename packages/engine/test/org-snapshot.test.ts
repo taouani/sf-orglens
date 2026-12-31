@@ -3518,7 +3518,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.status).toBe('complete');
       expect(stored(dir, 1)).toEqual(expectedFiles());
       expect(typeOf(report, 'Mystery')).toMatchObject({ listed: 0, retrieved: 0, listing: 'ok' });
-      // Nobody can make the library know the type, so it is a note and not a warning (decision record 0252).
+      // Nobody can make the library know the type, so it is a note and not a warning (decision record 0253).
       expect(report.outOfReach).toEqual({ hiddenCode: [], unknownTypes: [{ types: ['Mystery'], places: 2 }] });
       expect(ofReading(report)).toEqual(
         ['Other', 'Thing'].map((name) => ({

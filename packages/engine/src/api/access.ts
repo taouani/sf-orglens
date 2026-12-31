@@ -149,7 +149,7 @@ export function accessOf(store: Store, source: string, component: string, query:
     { start: [found.key], through: [], results: [...holders, ...access.codeFrom.map((key) => ({ key }))] },
     'incoming',
   );
-  // The code that Salesforce hides is counted apart (decision record 0252).
+  // The code that Salesforce hides is counted apart (decision record 0253).
   const hidden = bearing.filter((warning) => warning.hidesCode === true);
   const gaps = impactGaps(
     types,
