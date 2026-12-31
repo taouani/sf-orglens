@@ -117,10 +117,11 @@ followed, names fewer fields than before at the calls that run them, with a `pos
   warning at each use, "the object of the query is not known". Now the object is known and a child relationship of the query is
   not, which is another warning at the same places, and at 8 places a second one where the query runs.
 - The 25 places with the most new references, and 60 others drawn at random, were read beside the code. The names are those
-  that the code gives there, but for three kinds of place, which "What stays" describes: a builder or another object that is
+  that the code gives there, but for these kinds of place, which "What stays" describes: a builder or another object that is
   handed on, with the object of one use and the field of another (NPSP's allocations, the usage metrics of Volunteers for
-  Salesforce), and a name that `endsWith` would have left alone (EDA's trigger filter). Whether each object has the field in
-  an org was not checked. Two kinds of wrong names that the reading found are left out now: fields of the rows of an aggregate
+  Salesforce), a name that `endsWith` would have left alone (EDA's trigger filter), and 14 fields on each of four settings
+  objects that `startsWith` tells apart (NPSP's install script). Whether each object has the field in an org was not
+  checked. Two kinds of wrong names that the reading found are left out now: fields of the rows of an aggregate
   query, and a field on an object that lacks it, where a text has more pairs of the two than are followed. What the review of
   the change added at 38 more places was looked at too: most are the fields of the gift templates of NPSP, at two places, and
   the queries of PMM can name `User`, the object of another use of its builder.

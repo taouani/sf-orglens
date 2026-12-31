@@ -42,7 +42,7 @@ export function stepsTo(expr: Expr | undefined): number {
 }
 
 /** What a variable of a member is declared with: a list or a map that something else holds, or a part of it. */
-export interface SecondName {
+interface SecondName {
   readonly of: Expr;
   /** How many times the variable takes something from what `of` starts with. */
   readonly steps: number;
