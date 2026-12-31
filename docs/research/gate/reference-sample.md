@@ -463,6 +463,15 @@ joins, each at the call of the method that gives the text back (record 0091). Fo
 names in texts found at the step `built` 944, not 931 `[run]`. CI does not download the codebases, so nothing showed
 either before this note.
 
+## Record 0257 (31 December 2026)
+
+Record 0257 follows records of any object into the methods that take them, and adds 3,172 references to the eight
+codebases `[run]`. A shuffle over all of them would draw another sample, so the draws of both samples are held against
+the analysis without them: [since-the-samples.txt](since-the-samples.txt) has a hash of each, written by
+`pnpm run corpora:proof added`, and the tests check that each is still reported. They were not read one by one. The
+record says which were, and a separate review read more. The 20 references that the record took away are in
+[since-the-draw.tsv](../phase-3/since-the-draw.tsv).
+
 ## Not done
 
 - **The second reader has not read the 30 references.** Pass mark (3) is met for the reading of the author; the reading

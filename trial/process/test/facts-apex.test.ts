@@ -291,8 +291,6 @@ describe('a project made for the test', () => {
       'element-not-read Apex.Type.forName': 1,
       'element-not-read Apex.batch of no known class': 1,
       'element-not-read Apex.queue of no known class': 1,
-      // The unit of work stores records of no known object.
-      'element-not-read analysis:PATH_NOT_FOLLOWED': 1,
     });
   });
 });

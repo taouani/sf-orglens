@@ -246,3 +246,45 @@ describe('an alias that a text gives a value in the list of a query', () => {
     });
   });
 });
+
+describe('a list of custom metadata records that no code but a test fills (decision record 0257)', () => {
+  const COLD_ONES = "[SELECT Aim__c FROM Tint_Rule__mdt WHERE Hue__c = 'cold']";
+  const EVERY = ['blue', 'green', 'red'];
+  /** What a method reads that takes the list of a variable of the class or the records of a query. */
+  const either = (declared: string, ...more: readonly string[]): string[] | undefined =>
+    found(
+      `List<Tint_Rule__mdt> all = chosen != null ? chosen : ${COLD_ONES}; for (Tint_Rule__mdt rule : all) ${READS}`,
+      declared,
+      ...more,
+    );
+
+  it('adds none to the records of the query that stands beside it', () => {
+    expect(either('@TestVisible private static List<Tint_Rule__mdt> chosen;')).toEqual(['blue']);
+    expect(either('List<Tint_Rule__mdt> chosen = null;')).toEqual(['blue']);
+    expect(either('static List<Tint_Rule__mdt> chosen = new List<Tint_Rule__mdt>();')).toEqual(['blue']);
+    expect(either('static List<Tint_Rule__mdt> chosen;', 'void forget() { chosen = null; chosen.size(); }')).toEqual([
+      'blue',
+    ]);
+    // A local of the same name is another variable.
+    const hidden = 'void other(List<Tint_Rule__mdt> chosen) { chosen = Tint_Rule__mdt.getAll().values(); }';
+    expect(either('static List<Tint_Rule__mdt> chosen;', hidden)).toEqual(['blue']);
+  });
+
+  it('holds any record where code can give it one', () => {
+    expect(either('public static List<Tint_Rule__mdt> chosen;')).toEqual(EVERY);
+    expect(either('static List<Tint_Rule__mdt> chosen = Tint_Rule__mdt.getAll().values();')).toEqual(EVERY);
+    const declared = 'static List<Tint_Rule__mdt> chosen = new List<Tint_Rule__mdt>();';
+    expect(either(declared, 'void fill(Tint_Rule__mdt rule) { chosen.add(rule); }')).toEqual(EVERY);
+    expect(either(declared, 'void fill(List<Tint_Rule__mdt> all) { Sorter.chosen = all; }')).toEqual(EVERY);
+    expect(either(declared, 'void fill() { pour(chosen); }', 'void pour(List<Tint_Rule__mdt> all) { }')).toEqual(EVERY);
+  });
+
+  it('adds none as a new list beside the query, and as one that a method gives back', () => {
+    const reads = `for (Tint_Rule__mdt rule : all) ${READS}`;
+    expect(found(`List<Tint_Rule__mdt> all = b ? new List<Tint_Rule__mdt>() : ${COLD_ONES}; ${reads}`)).toEqual([
+      'blue',
+    ]);
+    const gives = `List<Tint_Rule__mdt> cold(Boolean b) { if (b) return new List<Tint_Rule__mdt>(); return ${COLD_ONES}; }`;
+    expect(found(`List<Tint_Rule__mdt> all = cold(b); ${reads}`, gives)).toEqual(['blue']);
+  });
+});

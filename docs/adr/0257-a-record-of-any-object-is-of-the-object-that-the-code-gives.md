@@ -72,6 +72,11 @@ records` and `'SELECT Id FROM ' + one.getSObjectType()` are read again at each c
    at each call, as record 0091 has it.
 9. **The type that Apex declares chooses an overload.** `clone()` of a record that the code declares for any object, and
    `newSObject()` of a token, are an `SObject` for the method that a call runs, though their object is known.
+10. **A list without a record adds none.** `chosen != null ? chosen : [SELECT ...]` gives the records of the query where
+    `chosen` is a private variable of the class that starts as `null` or as a new list, and that the code of its file
+    gives nothing and hands to no method: a class has such a variable for its tests. So does a new list without an item
+    beside the query, also as one of two values that a method gives back. Until now such a list stood for every record of
+    the type, and the names of all of them were read of the object that the condition of the query names.
 
 **What stays.** The object of a record that a variable of a class keeps is not followed, also not the event that a class
 for the conditions of transaction security policies keeps for the classes that extend it, nor the text of the query of a
@@ -90,7 +95,7 @@ method gives another record holds what the calls give as well.
 
 ## Consequences
 
-- `extraction-apex-generic.test.ts` holds each of the points.
+- `extraction-apex-generic.test.ts` holds each of the points, and `extraction-apex-sorted.test.ts` point 10.
 - In the eight public codebases there are more than 3,200 new references: 0 in Coral Cloud, 24 in Outbound Funds, 89 in
   PMM, 199 in V4S, 259 in Nebula Logger, 413 in Apex Recipes, 633 in EDA and 1,601 in NPSP. A sample of about a hundred
   was read beside the code: each names an object that the call gives. That such an object has the field was not checked,
