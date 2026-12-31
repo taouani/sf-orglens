@@ -52,6 +52,13 @@ shipped.
    the variable and with a home folder of its own, and finds the cache in the folder of the user and nothing in the
    folder it ran in. Another puts a file where the folder of the caches would be, and the binary starts without the
    cache and prints nothing.
+6. **A command loads only what it uses of the engine** (added on 2026-12-31, as a choice of the author). The engine
+   loaded all of its code with every command, and the resolver of Apex alone had grown to a seventh of it, so each new rule
+   of the analysis made `orglens status` slower. CI measured 150 and then 151 ms in one job on the pull request of
+   decision record 0254. The analysis, the snapshot of an org and what answers `impact`, `access`, `show`, `list` and
+   `compare` are now loaded by the functions of the workspace that need them (`import()`). `orglens status` compiles
+   half as much code as before, and took 105 ms instead of 136 ms at the median of 30 runs in turn on a machine of the
+   author. A test names the modules that are not loaded with the engine (`packages/engine/test/api-start.test.ts`).
 
 ## Consequences
 
