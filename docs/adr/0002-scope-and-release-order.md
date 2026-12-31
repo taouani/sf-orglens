@@ -4,6 +4,7 @@
 - Date: 2026-11-11
 - Decisions: F1, F4, M3
 - Changed by: [0244](0244-the-trial-of-process-discovery-runs-beside-the-gate.md), which lets one trial, of process discovery, run beside the gate: throwaway code that changes nothing in the engine and ships nothing
+- Changed by: [0251](0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md), which lets a second part of that trial run beside the gate, with one test that uses a language model
 
 ## Context
 
