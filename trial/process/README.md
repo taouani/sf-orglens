@@ -1112,23 +1112,26 @@ fresh projects decided, and round 1 missed its marks on them
 
 ### A language model beside the rules
 
-The test of round 2 needs three things of the tool, and the model itself runs elsewhere (`src/model.ts`):
+The test of round 2 needs four things of the tool, and the model itself runs elsewhere (`src/model.ts`):
 
-| File                  | What it does                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `model/facts-page.ts` | The page that the model reads beside the source: every entry with its starts and steps, in no order. |
-| `model/claims.ts`     | The reader of what the model wrote, and the check of each claim.                                     |
-| `model/blind.ts`      | The sheets that show all drafts of a project in one form, and the way back from the filled sheets.   |
+| File                    | What it does                                                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model/facts-page.ts`   | The page that the model reads beside the source: every entry with its starts and steps, in no order. With `--short` it has the records and one line of each kind, for an org whose long page no model can read as a whole. |
+| `model/source-files.ts` | The files of a snapshot in a folder, for an org, of which there is no checkout.                                                                                                                                            |
+| `model/claims.ts`       | The reader of what the model wrote, and the check of each claim.                                                                                                                                                           |
+| `model/blind.ts`        | The sheets that show all drafts of a project in one form, and the way back from the filled sheets.                                                                                                                         |
 
 **The check** looks up each start, record and result at the line that the model names, with six lines before and after it.
 The component, the object or the field has to exist in the snapshot, a component has to be one that starts in that way,
 and the name has to stand there as a whole, for a result with its value. A name may have the prefix of a package, and an
 object may stand in the plural, as in a related list. What fails is dropped and counted, and so is an entry that loses its
 record or all its starts. The check says that something stands there. It does not say that it means what the model makes of
-it, so it also counts the results that stand only where their field is defined.
+it, so it also counts the results that stand only where their field is defined. The page of the draft (`draft.ts`) says that
+a model wrote it, and marks each of those results.
 
 ```sh
-node trial/process/src/model.ts facts <folder of a run> --out <facts.md>
+node trial/process/src/model.ts facts <folder of a run> --out <facts.md> [--short]
+node trial/process/src/model.ts source <manifest.yaml> --out <folder>
 node trial/process/src/model.ts check <manifest.yaml> --claims <claims.json> --out <folder>
 node trial/process/src/model.ts blind <folder of a run> [...] --seed <text> --out <folder> --which <which.json>
 node trial/process/src/model.ts open --which <which.json> --judged <folder with the filled sheets> --out <folder>

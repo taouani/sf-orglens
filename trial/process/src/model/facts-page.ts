@@ -4,7 +4,57 @@
  * not in it, so that the model orders by itself.
  */
 import { byCodeUnit } from '../../../../packages/engine/src/sources/tree.ts';
+import { signsOf } from '../draft/order.ts';
 import type { ListedProcess, ProcessReport } from '../report.ts';
+
+/**
+ * The same for a large org, whose long page no model can read as a whole: first how much each record has, and then each
+ * entry with its starts, the records it writes and the states it sets, with one place for each. The long page has the
+ * rest under the same heading.
+ */
+export function shortFactsPage({ processes }: ProcessReport): string {
+  const entries = processes.toSorted((one, other) => byCodeUnit(one.key, other.key));
+  const byRecord = Map.groupBy(entries, ({ mainRecord }) => mainRecord);
+  const distinct = (all: readonly string[]): string => [...new Set(all)].toSorted(byCodeUnit).join(', ');
+  return [
+    '# What the tool knows of the org, in short',
+    '',
+    '| Record | Entries | Of these, a person starts |',
+    '| --- | --- | --- |',
+    ...[...byRecord]
+      .toSorted(([one, some], [other, more]) => more.length - some.length || byCodeUnit(one, other))
+      .map(
+        ([record, all]) =>
+          `| ${record} | ${String(all.length)} | ${String(all.filter((one) => signsOf(one).byPerson).length)} |`,
+      ),
+    '',
+    ...entries.flatMap(({ key, mainRecord, starts, steps, outcomes, evidence }) => {
+      const at = ([first = -1]: readonly number[]): string => {
+        const place = evidence[first];
+        return place === undefined ? '' : ` ${place.path}:${String(place.line)}`;
+      };
+      const written = (setOff: boolean): string =>
+        distinct(
+          steps.flatMap(({ kind, object, setOff: off }) =>
+            object === undefined || (off === true) !== setOff ? [] : [`${kind} ${object}`],
+          ),
+        );
+      const states = outcomes.filter(({ setOff }) => setOff !== true);
+      const line = (title: string, text: string): string[] => (text === '' ? [] : [`${title}: ${text}`]);
+      return [
+        `## ${key}`,
+        `record: ${mainRecord}`,
+        ...starts.map(({ kind, component, at: places }) => `start: ${kind} ${component}${at(places)}`),
+        ...line('does', written(false)),
+        ...line('may set off through a record', written(true)),
+        ...states.map(
+          ({ object, field, value, at: places }) => `state: ${object}.${field}=${value ?? '?'}${at(places)}`,
+        ),
+        '',
+      ];
+    }),
+  ].join('\n');
+}
 
 export function factsPage({ processes, housekeeping, ...rest }: ProcessReport): string {
   const entry = ({

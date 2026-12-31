@@ -27,6 +27,8 @@ documentation gives only three processes, one is the project of round 1, and two
 - `projects.toml`: the projects at their commits.
 - `brief-of-the-model.md` and `brief-of-the-judge.md`: what the runs of the model and the judges were told. Only the paths
   of the folders were made shorter afterwards.
+- `brief-of-the-model-large-org.md`: the same for one draft of a large org, which nobody can read as a whole. It was written
+  after the marks were counted.
 - `drafts/`: what the model wrote, three runs for each project.
 - `judged/`: the verdicts, for the draft by rules and for each run of the model.
 

@@ -1,6 +1,6 @@
 /** The check of what a language model claims, and the sheets that hide who wrote a draft. */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { draftOf } from '../src/draft/draft.ts';
@@ -8,9 +8,10 @@ import { InputError } from '../src/checked.ts';
 import { isFirst } from '../src/draft/order.ts';
 import { blindSheet, unblinded } from '../src/model/blind.ts';
 import { checkClaims, readClaims, type ClaimedEntry } from '../src/model/claims.ts';
-import { factsPage } from '../src/model/facts-page.ts';
+import { factsPage, shortFactsPage } from '../src/model/facts-page.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
 import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
+import { writeSource } from '../src/model/source-files.ts';
 import { developmentWorkspace, keyPath, listed, remove, start } from './helpers.ts';
 
 let root = '';
@@ -265,6 +266,42 @@ describe('the page of facts', () => {
   });
 });
 
+describe('the short page of facts', () => {
+  it('counts the entries of each record, and says each thing of an entry once', () => {
+    const step = { key: 'Flow:a#element:b', kind: 'create', object: 'Task', tier: 'probable', at: [0] } as const;
+    const steps = [step, { ...step, key: 'Flow:a#element:c' }, { ...step, object: 'Lead', setOff: true as const }];
+    const evidence = [{ component: 'Flow:a', path: 'flows/a.flow', line: 7 }];
+    const page = shortFactsPage(
+      reportOf(
+        listed({ key: 'one', mainRecord: 'Case', starts: [start('screen-flow', 'Flow:a')], steps, evidence }),
+        listed({ key: 'two', mainRecord: 'Case', starts: [start('record-change', 'ApexTrigger:b')] }),
+      ),
+    );
+    expect(page).toContain('| Case | 2 | 1 |');
+    expect(page.match(/^(does|may set off).*$/gm)).toEqual([
+      'does: create Task',
+      'may set off through a record: create Lead',
+    ]);
+  });
+});
+
+describe('the files of a snapshot', () => {
+  it('are written as they are, without uploads, translations and what would land outside', () => {
+    const files = [
+      'classes/A.cls',
+      'classes/a.cls',
+      'staticresources/x.js',
+      'objectTranslations/A-de/A.xml',
+      '../B.cls',
+    ];
+    const out = join(root, 'source');
+    const tree = { files, read: (path: string) => new TextEncoder().encode(path) };
+    expect(writeSource(tree, out)).toEqual({ written: 1, left: 4 });
+    expect(readFileSync(join(out, 'classes/A.cls'), 'utf8')).toBe('classes/A.cls');
+    expect([existsSync(join(root, 'B.cls')), existsSync(join(out, 'staticresources'))]).toEqual([false, false]);
+  });
+});
+
 describe('the command', () => {
   const run = (name: string, ...given: string[]): { status: number | null; said: string } => {
     const { status, stdout, stderr } = spawnSync(
@@ -285,10 +322,20 @@ describe('the command', () => {
       `version: "1"\nproject: waiver-sfdx\nworkspace: ${JSON.stringify(root)}\nsource: waiver-sfdx\nkey: ${JSON.stringify(keyPath('waiver-sfdx'))}\n`,
     );
     const claims = join(root, 'claims.json');
-    writeFileSync(claims, JSON.stringify({ schema: 'process-model/0-trial', entries: [entry()] }));
+    const state = { object: 'Waiver__c', field: 'Waiver_Stage__c' };
+    const results = [
+      { ...state, value: 'Lodged', ...cite('Ask_For_A_Waiver.flow-meta.xml', 'Lodged</stringValue>') },
+      { ...state, value: 'Upheld', ...cite('Waiver_Stage__c.field-meta.xml', 'Upheld</fullName>') },
+    ];
+    writeFileSync(claims, JSON.stringify({ schema: 'process-model/0-trial', entries: [entry({ results })] }));
     expect(run('run.ts', manifest, '--finder', 'flows', '--out', at('rules')).status).toBe(0);
     expect(run('model.ts', 'facts', at('rules'), '--out', at('facts.md')).status).toBe(0);
     expect(readFileSync(at('facts.md'), 'utf8')).toContain('Flow:ask_for_a_waiver');
+    expect(run('model.ts', 'facts', at('rules'), '--short', '--out', at('short.md')).status).toBe(0);
+    expect(readFileSync(at('short.md'), 'utf8')).toContain('| Waiver__c |');
+    expect(run('model.ts', 'source', manifest, '--out', at('source')).said).toMatch(/^Written: \d+ files/);
+    const { path } = cite('Ask_For_A_Waiver.flow-meta.xml', 'Lodged</stringValue>');
+    expect(readFileSync(join(at('source'), path), 'utf8')).toContain('Lodged');
     const checked = run('model.ts', 'check', manifest, '--claims', claims, '--out', at('run-1'));
     expect(checked).toMatchObject({ status: 0, said: expect.stringMatching(/^1 entries kept/) as string });
 
@@ -307,5 +354,12 @@ describe('the command', () => {
     const marks = run('marks.ts', '--judged', join(at('judged'), `${own}.csv`), at('run-1'));
     expect(marks.said).toContain('entries 1 (0 not judged) | A 1/1 100.0%');
     expect(run('model.ts', 'blind').status).toBe(1);
+    // The page says who wrote it, and which result is only a value that exists.
+    expect(run('draft.ts', at('run-1')).status).toBe(0);
+    const page = readFileSync(join(at('run-1'), 'draft.md'), 'utf8');
+    expect(page).toContain('A language model wrote this draft');
+    expect(page.match(/^- \*\*Ends in.*$/gm)).toEqual([
+      '- **Ends in:** Waiver Stage = Lodged, Waiver Stage = Upheld (seen only as a value of the field)',
+    ]);
   });
 });

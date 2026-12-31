@@ -11,7 +11,7 @@ import { posix } from 'node:path';
 import { foldName, type ComponentKey } from '../../../../packages/engine/src/core/keys.ts';
 import { checkedJson } from '../checked.ts';
 import { keyOf, nameIn } from '../facts/model.ts';
-import { START_KINDS, type ListedProcess, type ProcessReport, type StartKind } from '../report.ts';
+import { START_KINDS, type ListedProcess, type Outcome, type ProcessReport, type StartKind } from '../report.ts';
 import type { StoredSnapshot } from '../snapshot.ts';
 
 const SCHEMA = 'process-model/0-trial';
@@ -155,6 +155,10 @@ const SAID_IN_FILE: Readonly<Record<string, Readonly<Partial<Record<StartKind, R
     component: /@AuraEnabled\b/i,
   },
 };
+
+/** Whether a result stands only where its field is defined, so that the value exists and nothing was seen to set it. */
+export const isOnlyDefined = ({ at }: Pick<Outcome, 'at'>, evidence: ListedProcess['evidence']): boolean =>
+  at.every((index) => /\.(field|object|standardValueSet)(-meta\.xml)?$/.test(evidence[index]?.path ?? ''));
 
 /** Whether a text holds a value as a whole, and not as a part of a longer one. Both are folded. */
 function holds(text: string, value: string, before = '', after = ''): boolean {
@@ -302,11 +306,7 @@ export function checkClaims(claims: readonly ClaimedEntry[], snapshot: StoredSna
     records,
     results,
     resultsOnlyDefined: processes.reduce(
-      (sum, { outcomes, evidence }) =>
-        sum +
-        outcomes.filter(({ at }) =>
-          at.every((index) => /\.(field|object|standardValueSet)(-meta\.xml)?$/.test(evidence[index]?.path ?? '')),
-        ).length,
+      (sum, { outcomes, evidence }) => sum + outcomes.filter((one) => isOnlyDefined(one, evidence)).length,
       0,
     ),
     entriesDropped: claims.length - processes.length,

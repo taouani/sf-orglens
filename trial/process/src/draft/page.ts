@@ -2,6 +2,7 @@
  * Writes a draft as Markdown, for somebody who does not know the org: what people do, record by record, and below each
  * entry what starts it, where it ends, what it does and what the tool could not read.
  */
+import { isOnlyDefined } from '../model/claims.ts';
 import { labelKey, wholeComponent } from '../names.ts';
 import type { ListedProcess, Outcome, ProcessReport, Start } from '../report.ts';
 import { CHOICES } from './answers.ts';
@@ -62,8 +63,31 @@ const DOES: Readonly<Record<Step['kind'], string>> = {
 /** The kinds of steps in the order a reader needs them: what happens to records first. */
 const KINDS: readonly Step['kind'][] = ['create', 'update', 'delete', 'submit', 'approve', 'send', 'screen', 'call'];
 
+/** What a page says of itself and its two parts, by who sorted the entries. */
+const BY_RULES = {
+  about:
+    'A tool made this draft from the metadata and the code of the org. It shows what the org is built to do, and not ' +
+    'whether people do it. A person has to confirm it.',
+  first: 'a person starts the work, and it changes the state or the kind of its record.',
+  others: 'one of the two is missing, so look twice.',
+  firstPart: 'A person starts it, and it changes the state or the kind of its record.',
+  otherPart: 'No person starts it, or the tool sees no change of a state or a kind.',
+};
+const BY_A_MODEL: typeof BY_RULES = {
+  about:
+    'A language model wrote this draft from the metadata and the code of the org. The tool found each name and value at ' +
+    'the line that the model gives, which does not show that the model reads them rightly. The draft shows what the org is ' +
+    'built to do, and not whether people do it. A person has to confirm it.',
+  first: 'the model is sure that this is work people do.',
+  others: 'the model is not sure, so look twice.',
+  firstPart: 'The model is sure that this is work people do.',
+  otherPart: 'The model is not sure that this is work people do.',
+};
+
 export function draftPage(draft: Draft, report: ProcessReport): string {
   const { labels } = report;
+  const isModels = report.finder === 'model';
+  const says = isModels ? BY_A_MODEL : BY_RULES;
   const nameOf = (component: string): string => {
     const key = wholeComponent(component);
     return labels?.[component] ?? labels?.[key] ?? key.slice(key.indexOf(':') + 1);
@@ -73,10 +97,13 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
 
   const fieldName = (of: string, field: string): string =>
     plain(labels?.[labelKey('CustomField', `${of}.${field}`)] ?? spelledOut(field));
-  const outcome = ({ object: of, field, value }: Outcome): string => {
+  const outcome = ({ evidence }: ListedProcess, one: Outcome): string => {
+    const { object: of, field, value } = one;
     const said =
       value === null ? 'a value that the code works out' : (labels?.[valueKey(`${of}.${field}`, value)] ?? value);
-    return `${fieldName(of, field)} = ${plain(said)}`;
+    // The rules show a result only where they saw it set. A model may also give one that it takes for the end.
+    const isGuess = isModels && isOnlyDefined(one, evidence);
+    return `${fieldName(of, field)} = ${plain(said)}${isGuess ? ' (seen only as a value of the field)' : ''}`;
   };
   /** What tells one kind of case from another. A yes or no says nothing without its field. */
   const selected = (main: string, name: string, value: string): string => {
@@ -96,7 +123,9 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
     const how =
       start.byName === true
         ? 'code that a person or the clock starts picks, by a name that stands in data, the class'
-        : STARTS[kind];
+        : kind === 'button' && !component.startsWith('ApprovalProcess:')
+          ? 'a person presses the button'
+          : STARTS[kind];
     return `${how} ${code(asWritten(nameOf(component), start, process))}${may.length === 0 ? '' : ` (${may.join(' and ')} may)`}`;
   };
   /**
@@ -142,7 +171,7 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
     ];
     const lines: [string, string][] = [
       ['Starts', some(process.starts.map((start) => startLine(start, process)))],
-      ['Ends in', some(results.map(outcome))],
+      ['Ends in', some(results.map((result) => outcome(process, result)))],
       // Without a result, the fields it sets say at least what the work decides on.
       ['Sets', results.length > 0 ? '' : some(sets)],
       ['Does', doing(own)],
@@ -159,7 +188,9 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
         : [
             '- **Parts, by an answer:**',
             ...parts.map(({ title: name, process: part }) => {
-              const ends = some(part.outcomes.filter(({ setOff }) => setOff !== true).map(outcome));
+              const ends = some(
+                part.outcomes.filter(({ setOff }) => setOff !== true).map((result) => outcome(part, result)),
+              );
               const says = [
                 some(part.starts.map((start) => startLine(start, part))),
                 ...(ends === '' ? [] : [`ends in ${ends}`]),
@@ -178,7 +209,9 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
   const ofAll = (entries: readonly DraftEntry[]): string[] => {
     const all = entries.flatMap(({ process, parts }) => [process, ...parts.map((one) => one.process)]);
     const others = doing(all.flatMap(({ steps }) => steps.filter(({ setOff }) => setOff === true)));
-    const ends = some(all.flatMap(({ outcomes }) => outcomes.filter(({ setOff }) => setOff === true)).map(outcome));
+    const ends = some(
+      all.flatMap((one) => one.outcomes.filter(({ setOff }) => setOff === true).map((result) => outcome(one, result))),
+    );
     const notRead = some(all.flatMap(({ unknowns }) => unknowns.map(({ kind }) => NOT_READ[kind])));
     const lines = [
       ...(others === '' && ends === ''
@@ -215,26 +248,17 @@ export function draftPage(draft: Draft, report: ProcessReport): string {
   return [
     '# What people do in this org: a first draft',
     '',
-    'A tool made this draft from the metadata and the code of the org. It shows what the org is built to do, and not ' +
-      'whether people do it. A person has to confirm it.',
+    says.about,
     '',
-    `- **${plural(count(draft.first), 'entry', 'entries')} in the first part:** a person starts the work, and it changes the state or the kind of its record.`,
-    `- **${plural(count(draft.others), 'entry', 'entries')} in the second part:** one of the two is missing, so look twice.`,
+    `- **${plural(count(draft.first), 'entry', 'entries')} in the first part:** ${says.first}`,
+    `- **${plural(count(draft.others), 'entry', 'entries')} in the second part:** ${says.others}`,
     `- **${plural(open.length, 'question')}** at the end, the most useful first.`,
     '',
     ...section('At a glance', 'The first part, one line for each kind of record.', [
       ...(glance.length === 0 ? [] : ['| Record | Work | More work on it |', '| --- | --- | --- |', ...glance]),
     ]),
-    ...section(
-      'First part',
-      'A person starts it, and it changes the state or the kind of its record.',
-      groups(draft.first),
-    ),
-    ...section(
-      'Second part',
-      'No person starts it, or the tool sees no change of a state or a kind.',
-      groups(draft.others),
-    ),
+    ...section('First part', says.firstPart, groups(draft.first)),
+    ...section('Second part', says.otherPart, groups(draft.others)),
     ...section(
       'Left out by an answer',
       'Somebody who knows the org said that this is no work.',
