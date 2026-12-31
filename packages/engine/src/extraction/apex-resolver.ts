@@ -390,10 +390,13 @@ type Type =
        */
       readonly ofText?: true;
       /**
-       * Where the relationship it was reached through can lead to records of several objects and `object` is the one the
-       * short lists take: what is read of it is `probable` at most (`Relationship.guessed`, decision record 0187).
+       * Where the relationship it was reached through can lead to records of several objects: what is read of it is at
+       * most `probable`, where `object` is the one the short lists take (`Relationship.guessed`, decision record 0187),
+       * or `possible`, where each object that has the name is read (`ofEachEnd`, decision record 0259).
        */
-      readonly guessed?: true;
+      readonly guessed?: 'probable' | 'possible';
+      /** The objects of the records that relationship can lead to, where they are known (decision record 0259). */
+      readonly among?: readonly string[];
     } & NamedObject)
   /** A list, a set or an iterable. `coll` says which of a list and a set it is, where the code says so. */
   | { readonly k: 'list'; readonly of: Type; readonly coll?: 'list' | 'set' }
@@ -811,6 +814,11 @@ function literalType(text: string): Type {
 
 /** The uses of a text at one place that keep the conditions that say whether a parameter is `null` (`Resolver.keep`). */
 const MOST_USES = 16;
+/**
+ * To how many objects a relationship can lead for a name after it to be read on each (decision record 0259). `Owner` leads
+ * to 2, `Folder` to 3, and `What` of a task to every object with activities: a field `Name` of each says nothing.
+ */
+const MOST_AMONG = 10;
 
 /** The numbers of Apex, from the narrowest: an operation on two numbers gives the wider of them. */
 const NUMBERS: readonly string[] = ['integer', 'long', 'double', 'decimal'];
@@ -7773,6 +7781,8 @@ class Resolver implements ApexResolver {
         if (folded === 'id' && (type.object !== undefined || type.named !== undefined)) {
           return { type: prim('id'), objects: namesOfObject(type) };
         }
+        // `Owner.Type` is the name of the object of the record, and no field of it.
+        if (type.among !== undefined && folded === 'type') return { type: prim('string') };
         if (type.object !== undefined) {
           const value = this.field(type.object, name, access, step, type.guessed);
           return this.lookedUp(type, name, value, subject) ?? this.heldIn(type, name, value, subject);
@@ -7782,7 +7792,9 @@ class Resolver implements ApexResolver {
           return this.heldIn({ ...type, object: 'EntityDefinition' }, name, { type: prim('string') });
         // `task.What.Name`: the relationship can lead to records of several objects, or to one not known here.
         if (type.through !== undefined && folded !== 'id')
-          return { type: this.notFollowed(type.through, [name.text], name.at) };
+          return type.among === undefined
+            ? { type: this.notFollowed(type.through, [name.text], name.at) }
+            : this.ofEachEnd(type, type.through, type.among, name, access, step);
         return folded === 'id' ? { type: prim('id') } : VALUE;
       case 'beyond':
         // `task.What.Owner.Name`: every name after the relationship is one that was not followed.
@@ -7910,21 +7922,51 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * A name after a record of a known object: a child relationship, a relationship or a field. `guessed` where the
-   * record is of an object the short lists took for a relationship to several objects: what is read of it is
-   * `probable` at most, and so is what is reached through it.
+   * A name after a record that a relationship to several objects leads to, as `Name` of `Owner.Name`: the field, or the
+   * relationship, of each of them that has it (decision record 0259). It is `possible`, since the record is of one of
+   * them, and `probable` where only one has it. Where none has it, one can have it unseen or the relationship can lead
+   * to nearly any object, as `What` of a task, the warning says that it was not followed.
    */
-  private field(object: string, name: Name, access: Access, step: boolean, guessed?: true): Value {
+  private ofEachEnd(
+    type: RecordType,
+    through: Through,
+    among: readonly string[],
+    name: Name,
+    access: Access,
+    step: boolean,
+  ): Value {
+    const { has, unseen } =
+      among.length > MOST_AMONG ? { has: [], unseen: true } : this.schema.having(among, name.text);
+    const beyond = has.length === 0 || unseen ? this.notFollowed(through, [name.text], name.at) : undefined;
+    if (beyond !== undefined && has.length === 0) return { type: beyond };
+    const most = has.length > 1 || unseen || type.guessed === 'possible' ? 'possible' : 'probable';
+    const types = has.map((object) => this.field(object, name, access, step, most).type);
+    const records = types.flatMap((one) => (one.k === 'record' ? [one] : []));
+    const ends = records.flatMap((one) => (one.object === undefined ? (one.among ?? []) : [one.object]));
+    const objects = [...new Map(ends.map((one) => [foldName(one), one])).values()];
+    const [first] = objects;
+    if (records.length === 0 || first === undefined) return { type: records[0] ?? types[0] ?? OTHER };
+    if (objects.length === 1) return { type: { k: 'record', object: first, guessed: most } };
+    const next = { ...through, name, object: has[0] ?? through.object };
+    return { type: { k: 'record', object: undefined, through: next, among: objects, guessed: most } };
+  }
+
+  /**
+   * A name after a record of a known object: a child relationship, a relationship or a field. `guessed` where the
+   * record can be of another object (`ofEachEnd`, and the short lists for a relationship to several objects): what is
+   * read of it is of that tier at most, and so is what is reached through it.
+   */
+  private field(object: string, name: Name, access: Access, step: boolean, guessed?: 'probable' | 'possible'): Value {
     const folded = foldName(name.text);
     // The field `Id` cannot be changed or deleted: nothing refers to it in a way that matters.
     if (folded === 'id') return { type: prim('id') };
-    const most: { readonly tier?: ConfidenceTier } = guessed === true ? { tier: 'probable' } : {};
+    const most: { readonly tier?: ConfidenceTier } = guessed === undefined ? {} : { tier: guessed };
     const child = this.schema.child(object, name.text);
     if (child !== null) {
       this.add(name, 'references', child.field, this.named, { object: child.object, ...most });
       this.notDescribed(name, child.field, child.object);
       return {
-        type: { k: 'list', of: { k: 'record', object: child.object, ...(guessed === true ? { guessed } : {}) } },
+        type: { k: 'list', of: { k: 'record', object: child.object, ...(guessed === undefined ? {} : { guessed }) } },
       };
     }
     const report = (checked: Checked, tier: ConfidenceTier | undefined = most.tier): string[] => {
@@ -7943,10 +7985,11 @@ class Resolver implements ApexResolver {
         (step || this.schema.isRelationship(object, name.text)))
     ) {
       const relationship = this.schema.relationship(object, name.text);
-      const { field, leadsTo } = relationship;
+      const { field, leadsTo, among } = relationship;
+      const several = among === undefined ? {} : { among };
       // A name of a relationship that nothing defines is taken for the lookup it would be, as `probable`.
       const unknown = custom && !field.known && !field.notDescribed;
-      const made = report(field, unknown ? 'probable' : most.tier);
+      const made = report(field, unknown ? (guessed ?? 'probable') : most.tier);
       if (unknown) {
         const behind = `${name.text.slice(0, -1)}c`;
         this.warn(
@@ -7962,11 +8005,14 @@ class Resolver implements ApexResolver {
               k: 'record',
               object: undefined,
               through: { name, object, ...(this.named === 'text' ? { ofText: true } : {}) },
+              ...(guessed === undefined ? {} : { guessed }),
+              ...several,
             }
           : {
               k: 'record',
               object: leadsTo,
-              ...(guessed === true || relationship.guessed === true ? { guessed: true } : {}),
+              ...(guessed !== undefined || relationship.guessed === true ? { guessed: guessed ?? 'probable' } : {}),
+              ...several,
             };
       return unknown ? { type: record, maybeChild: { object, name, made } } : { type: record };
     }
@@ -9432,7 +9478,7 @@ class Resolver implements ApexResolver {
   private fieldNotKnown(name: Name, record?: Extract<Type, { k: 'record' }>): void {
     if (foldName(name.text) === 'id') return;
     this.naming('text', () => {
-      if (record?.through !== undefined) this.notFollowed(record.through, [name.text], name.at);
+      if (record?.through !== undefined) this.dot({ type: record }, name, 'read', false);
       else {
         this.warn(name, 'PATH_NOT_FOLLOWED', Resolver.ofNoObject(name.text, 1), {
           ...{ notFollowed: [name.text], endsAt: 'field', origin: 'parser:apex' },

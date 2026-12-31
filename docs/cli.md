@@ -1213,9 +1213,13 @@ back are then those that the call asks for (decision record
 condition, gives every record. Such a name is `probable` at most, and a part of a text that is not known is a `possible`
 reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
 the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
-record behind a relationship that can lead to several objects, such as `Owner` of a case, which is taken for the one the
-short lists name where the model names it among them, and is not followed otherwise (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name the model holds as a field of an object,
+record behind a relationship that can lead to several objects, such as `Owner` of a case, where only one of them has the
+name, or where the model names the one the short lists take among them (decision record
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). Where several of the objects that the org's
+description of the lookup, or the model, names have it, as `Name` of a user and of a queue, it is read on each of them,
+`possible`. Where none has it, one can have it unseen, or the relationship can lead to more than 10 objects, as `What` of
+a task, the warning `PATH_NOT_FOLLOWED` says so (decision record
+[0259](adr/0259-a-relationship-to-several-objects-reads-the-field-of-each.md)). A name the model holds as a field of an object,
 and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
 text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers
 in like every analysed type (decision record

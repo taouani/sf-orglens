@@ -271,6 +271,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md)                   | Small forms of flows, layouts, modules, addresses and security policies are read                                         | Accepted                                                               |            |
 | [0257](0257-a-record-of-any-object-is-of-the-object-that-the-code-gives.md)         | A record of any object is of the object that the code gives                                                              | Accepted                                                               |            |
 | [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md)                  | A variable of a class holds what the code gives it                                                                       | Accepted                                                               |            |
+| [0259](0259-a-relationship-to-several-objects-reads-the-field-of-each.md)           | A relationship to several objects reads the field of each                                                                | Accepted                                                               |            |
 
 ## Writing a record
 

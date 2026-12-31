@@ -13,6 +13,8 @@
 - Changed by: [0188](0188-what-the-standard-model-moves-is-read.md), in point 5, as a choice of its author: a name the model holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists say
 - Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in point 2, as a choice of its author:
   an object asked for only because a flow reads it, which the org lists and did not describe, gets the model
+- Changed by: [0259](0259-a-relationship-to-several-objects-reads-the-field-of-each.md), in point 5: the objects the
+  model names for a relationship to several objects are read each, where the short lists take none of them
 
 ## Context
 

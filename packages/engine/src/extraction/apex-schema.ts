@@ -67,6 +67,15 @@ interface Relationship {
    * them the short lists take: what is read of the record is `probable` at most (decision record 0187).
    */
   readonly guessed?: true;
+  /** The objects the lookup can point at, where the description or the model names several (decision record 0259). */
+  readonly among?: readonly string[];
+}
+
+/** Which of several objects have a field or a relationship of a name (decision record 0259). */
+export interface Having {
+  readonly has: readonly string[];
+  /** One of the others can have it unseen: nothing the snapshot holds says every field of it. */
+  readonly unseen: boolean;
 }
 
 /** A child relationship: the lookup field of the child object that defines it, and that object. */
@@ -161,6 +170,8 @@ export interface ApexSchema {
    */
   isRelationship(object: string, name: string): boolean;
   /** A child relationship of the object `object`, or `null` where nothing defines one of that name. */
+  /** Which of `objects` have a field or a relationship `name`. */
+  having(objects: readonly string[], name: string): Having;
   child(object: string, name: string): ChildRelationship | null;
   /** Whether the org described the object. The model of the standard objects describes none in this sense. */
   described(object: string): boolean;
@@ -472,15 +483,25 @@ export function buildApexSchema(
       if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
       const guess = fromFiles.leadsTo;
       return guess !== null && ofModel.referenceTo.some((one) => foldName(one) === foldName(guess))
-        ? { field: behind, leadsTo: guess, guessed: true }
-        : { field: behind, leadsTo: null };
+        ? { field: behind, leadsTo: guess, guessed: true, among: ofModel.referenceTo }
+        : { field: behind, leadsTo: null, among: ofModel.referenceTo };
     }
     const one = described.relationships.get(foldName(name));
     if (one === undefined) {
       return { field: field(objectName, lookupFieldOf(name)), leadsTo: inFile ? fromFiles.leadsTo : null };
     }
     const [only, ...others] = one.referenceTo;
-    return { field: field(objectName, one.name), leadsTo: only !== undefined && others.length === 0 ? only : null };
+    const behind = field(objectName, one.name);
+    if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
+    return { field: behind, leadsTo: null, ...(only === undefined ? {} : { among: one.referenceTo }) };
+  };
+
+  const having = (objects: readonly string[], name: string): Having => {
+    const has = objects.filter((one) => field(one, name).known || relationship(one, name).field.known);
+    // The model of the standard objects holds no field that an org or a package adds.
+    const isWhole = (one: string): boolean =>
+      describedOf(one) !== undefined || (standardOf(one) !== undefined && !name.includes('__'));
+    return { has, unseen: objects.some((one) => !has.includes(one) && !isWhole(one)) };
   };
 
   const isRelationship = (objectName: string, name: string): boolean => {
@@ -592,6 +613,7 @@ export function buildApexSchema(
     isFieldName: (name) => model.isFieldName(name),
     relationship,
     isRelationship,
+    having,
     child,
     described: (name) => describedOf(name) !== undefined,
     record: (type, name) => {

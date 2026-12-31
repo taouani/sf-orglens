@@ -229,8 +229,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and a snapshot of an org only those the org was not asked to describe, or was asked to describe only because a flow
   reads it and did not (decision record 0207), and, where it gave its list, lists, never `AggregateResult` and `Name`. A
   `__r` name nothing defines is guessed as its lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list
-  is a child relationship that is not followed. A relationship of no known end and DML on records of no known object
-  leave `PATH_NOT_FOLLOWED`. A query in brackets reads its object and every field it names, also in a subquery through a
+  is a child relationship that is not followed. A name after a relationship that a description, or the model, says can
+  lead to several objects is read on each of them that has it, `possible`, or `probable` where only one has it, and
+  `Type` after it gives nothing (`ofEachEnd`, decision record 0259). Where none has it, one can have it unseen or it can
+  lead to more than 10 objects, as `What` of a task, it leaves `PATH_NOT_FOLLOWED`, and so do a relationship of no known
+  end and DML on records of no known object. A query in brackets reads its object and every field it names, also in a subquery through a
   child relationship, which refers to the lookup field behind it, and a search reads the objects it returns and their
   fields (decision record 0088), with the `via` `soql` or `sosl`. A subquery through a child relationship of no known
   object, the fields after `ELSE` of a `TYPEOF` and `FIELDS(ALL)` leave `PATH_NOT_FOLLOWED` too. A call of a method of
