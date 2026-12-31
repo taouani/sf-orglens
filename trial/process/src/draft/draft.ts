@@ -31,7 +31,7 @@ export interface RecordGroup {
 }
 
 export interface Draft {
-  /** What a person starts and what ends in a result, or what an answer calls work. */
+  /** What a person starts and what changes its record, or what an answer calls work. */
   readonly first: readonly RecordGroup[];
   /** What lacks one of the two signs, or both. */
   readonly others: readonly RecordGroup[];
@@ -71,7 +71,14 @@ function idsOf(processes: readonly ListedProcess[]): ReadonlyMap<ListedProcess, 
 export const objectLabel = (labels: ProcessReport['labels'], object: string): string =>
   labels?.[labelKey('CustomObject', object)] ?? spelledOut(object);
 
-const titles = (entries: readonly DraftEntry[]): string => entries.map(({ title }) => `"${title}"`).join(', ');
+/** The most titles that a question names. A longer one is no help to somebody who has to ask it. */
+const MOST_TITLES = 6;
+
+const titles = (entries: readonly DraftEntry[]): string => {
+  const more = entries.length - MOST_TITLES;
+  const named = entries.slice(0, MOST_TITLES).map(({ title }) => `"${title}"`);
+  return named.join(', ') + (more > 0 ? ` and ${String(more)} more` : '');
+};
 
 export function draftOf(report: ProcessReport, answers: readonly Answer[] = []): Draft {
   const given = new Map(answers.map((one) => [answerKey(one), one]));
@@ -103,7 +110,7 @@ export function draftOf(report: ProcessReport, answers: readonly Answer[] = []):
   });
   /**
    * What the answers say of an entry. One about the entry itself counts more than one about its record, and that one is
-   * asked of the second part only: it says nothing of what a person starts and what has a result.
+   * asked of the second part only: it says nothing of what a person starts and what changes its record.
    */
   const saidOf = (one: DraftEntry): string | null =>
     answerOf('entry', one) ?? (pointsOf(one.signs) === 2 ? null : answerTo('record', recordOf(one.process)));
@@ -120,7 +127,11 @@ export function draftOf(report: ProcessReport, answers: readonly Answer[] = []):
    * process, which is asked of the first part only.
    */
   const joined = (own: readonly DraftEntry[], areWork: boolean): DraftEntry[] => {
-    const sorted = own.toSorted((one, other) => pointsOf(other.signs) - pointsOf(one.signs));
+    // Within the same points, what shows a result comes first: it says the most to somebody who reads from the top.
+    const shows = ({ process }: DraftEntry): number => Number(process.outcomes.some(({ setOff }) => setOff !== true));
+    const sorted = own.toSorted(
+      (one, other) => pointsOf(other.signs) - pointsOf(one.signs) || shows(other) - shows(one),
+    );
     const [first] = sorted;
     if (first === undefined) return [];
     const isOne = areWork && answerTo('same', recordOf(first.process)) === 'one';
