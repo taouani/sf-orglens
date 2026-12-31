@@ -3,5 +3,5 @@
 'sf-orglens': patch
 ---
 
-A command starts faster: it loads only the part of the engine it uses. `orglens status`, for one, no longer loads the
-analysis of Apex, the snapshot of an org or what answers `impact`, `compare` and `show` (decision record 0134).
+A command starts faster: it loads the largest parts of the engine only where it uses them. `orglens status`, for one, no
+longer loads what resolves Apex, the snapshot of an org or the comparison of two snapshots (decision record 0134).

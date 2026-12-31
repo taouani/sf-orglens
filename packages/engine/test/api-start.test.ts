@@ -33,8 +33,8 @@ describe('what is loaded with the engine', () => {
       expect(loaded).toContain(module);
   });
 
-  // They are most of the code of the engine, and a command that needs none of them starts without them (decision
-  // record 0134).
+  // They hold the largest parts of the engine, and a command that needs none of them starts without them (decision record
+  // 0134). Others are still loaded with the engine, such as the walk of an impact answer and the reader of Apex.
   it.each([
     'extraction/analyse.ts',
     'extraction/apex-resolver.ts',
