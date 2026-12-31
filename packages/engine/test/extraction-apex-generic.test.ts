@@ -120,7 +120,7 @@ describe('what else can give a method an object', () => {
         // Methods that hand it on in a circle ask for it where one of them does.
         'void mid(Id key, Boolean anew) { if (anew) mid(key, false); else read(key); }',
         'void go(Swatch__c one) { mid(one.Id, true); }',
-      ).go,
+      )['go'],
     ).toEqual(['swatch.red']);
   });
 

@@ -10,4 +10,5 @@ it, the scope of a batch those of the query that starts it, and the records of `
 from elsewhere are of that object. Of a record that a call gives a method, code after `record instanceof Invoice__c` and
 the like is read for that object alone. The alias of a query with an aggregate function is no field, whatever holds its
 rows. Where nothing says the object, the method leaves one warning, and its calls only where they give the name of the field
-or of the object (decision record 0257).
+or of the object. A new list without an item, or one that only a test can fill, stands for no record beside a query
+(decision record 0257).
