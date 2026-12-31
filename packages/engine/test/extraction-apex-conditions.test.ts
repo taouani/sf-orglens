@@ -554,13 +554,37 @@ describe('the conditions of a query of a custom metadata type', () => {
     });
   });
 
-  it('do not read a condition that the code checks itself', () => {
+  it('read a condition that the code checks itself as one of the query', () => {
+    // `Warm` and `Mild` hold `warm`, which name the red and the green field, and `Bare` holds no value.
     expect(
       fieldsRead([
         `void incode(Swatch__c s) { for (Tint_Rule__mdt rule : [${SELECT}]) { if (rule.Hue__c != 'cold') continue; s.get(rule.Aim__c); } }`,
         `void inbranch(Swatch__c s) { for (Tint_Rule__mdt rule : Tint_Rule__mdt.getAll().values()) if (rule.Hue__c == 'cold') s.get(rule.Aim__c); }`,
       ]),
-    ).toEqual({ incode: EVERY, inbranch: EVERY });
+    ).toEqual({ incode: ['blue__c', 'grey__c'], inbranch: ['blue__c', 'grey__c'] });
+  });
+
+  it('read a checkbox that the code checks itself', () => {
+    const each = (condition: string): string =>
+      `for (Tint_Rule__mdt rule : Tint_Rule__mdt.getAll().values()) if (${condition}) s.get(rule.Aim__c);`;
+    expect(
+      fieldsRead([
+        `void lit(Swatch__c s) { ${each('rule.Lit__c')} }`,
+        `void unlit(Swatch__c s) { ${each('!rule.Lit__c')} }`,
+        `void both(Swatch__c s) { ${each("rule.Lit__c && rule.Hue__c == 'warm'")} }`,
+        `void istrue(Swatch__c s) { ${each('rule.Lit__c == true')} }`,
+        `void isfalse(Swatch__c s) { ${each('false == rule.Lit__c')} }`,
+        `void nottrue(Swatch__c s) { ${each('rule.Lit__c != TRUE')} }`,
+      ]),
+    ).toEqual({
+      // `Bare` gives the box no value, so it can be on either side.
+      lit: ['grey__c', 'red__c'],
+      unlit: ['blue__c', 'green__c', 'grey__c'],
+      both: ['grey__c', 'red__c'],
+      istrue: ['grey__c', 'red__c'],
+      isfalse: ['blue__c', 'green__c', 'grey__c'],
+      nottrue: ['blue__c', 'green__c', 'grey__c'],
+    });
   });
 
   it('take a text with a character outside ASCII for one that can be equal to any text', () => {

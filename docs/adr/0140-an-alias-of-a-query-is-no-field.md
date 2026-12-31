@@ -4,6 +4,8 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in point 2: an alias that
+  a text of the same class gives counts too
 
 ## Context
 

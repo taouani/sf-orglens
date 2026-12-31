@@ -217,11 +217,14 @@ describe('a text of Apex', () => {
     ]);
     expect(both === undefined ? [] : conditionsOf(both)).toEqual([of(1, true, ['B'])]);
     expect(distinct([...account, ...under([text('Account')], [of(0, false, ['A'])])])).toEqual([text('Account')]);
-    // Beyond the texts that are followed, none keeps a condition: one of the others could be the same text.
+    // The first of more texts than are followed keep their conditions (decision record 0255).
     const many = Array.from({ length: MOST_TEXTS + 1 }, (_, index) =>
       under([text(String(index))], [of(0, true, ['A'])]),
     ).flat();
-    expect(distinct(many).flatMap(conditionsOf)).toEqual([]);
+    expect(distinct(many).map(conditionsOf)).toEqual([
+      ...Array.from({ length: MOST_TEXTS - 1 }, () => [of(0, true, ['A'])]),
+      [],
+    ]);
   });
 
   it('is made of two ways where the parameter is one that either way takes', () => {
@@ -427,14 +430,14 @@ describe('a text of Apex', () => {
       // A text that holds no such characters is alone of its form: 15 of them and the 40 are 16 forms, which are kept.
       expect(distinct([...literals(MOST_TEXTS - 1), ...fields])).toHaveLength(MOST_TEXTS - 1 + 40);
       // Of 17 forms the first 15 are kept, and a text that is not known stands for the others. What is kept has its
-      // conditions on a variable (decision record 0239), and none on a parameter.
+      // conditions, on a variable (decision record 0239) and on a parameter (decision record 0255).
       const asked = literals(MOST_TEXTS).map((text, index): Text => {
         const [first, ...more] = text;
         return first === undefined ? text : [{ ...first, under: [when(`Case${String(index)}`)] }, ...more];
       });
       const cut = distinct([...fields, ...asked]);
       expect(cut).toHaveLength(40 + MOST_TEXTS - 2 + 1);
-      expect(cut.flatMap(conditionsOf)).toEqual(fields.flatMap(conditionsOf));
+      expect(cut.flatMap(conditionsOf)).toEqual([...fields, ...asked.slice(0, MOST_TEXTS - 2)].flatMap(conditionsOf));
       expect(cut.slice(0, 40).map(known)).toEqual(fields.map(known));
       expect(placed(cut.at(-1) ?? [])).toBe(unknown);
       // Of more texts of one form than are followed, the first are kept, in the same way.

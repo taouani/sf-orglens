@@ -704,10 +704,10 @@ describe('a list to which names are added in many ways', () => {
         ]),
       )['go'];
     const ends = ["WHERE Name = \\'x\\'", 'ORDER BY Name', 'LIMIT 1'];
-    expect(run('SELECT Id', ['FROM Swatch__c', 'FROM Tile__c', ...ends], ' ')).toEqual(['! ?', 'swatch', 'tile']);
+    expect(run('SELECT Id', ['FROM Swatch__c', 'FROM Tile__c', ...ends], ' ')).toEqual(['swatch', 'tile']);
     // The words of a query are no names either.
     expect(run('SELECT', ['Red__c', 'Blue__c', 'FROM', 'Swatch__c', 'Tile__c'], ' ')).toEqual(
-      expect.arrayContaining(['! ?', 'swatch', 'swatch.blue', 'swatch.red', 'tile']),
+      expect.arrayContaining(['swatch', 'swatch.blue', 'swatch.red', 'tile']),
     );
     expect(run('SELECT Id FROM', ['Swatch__c', 'Tile__c', ...ends], ' ')).toEqual(
       expect.arrayContaining(['swatch', 'tile']),

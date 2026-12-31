@@ -29,7 +29,9 @@
   a parameter is one of the values that either way takes; and
   [0242](0242-null-leaves-a-list-its-other-items-and-a-text-its-other-parts.md), in rules 1 and 4: a comparison with
   `null` is a condition too, and so are `String.isEmpty` and `String.isBlank`, and a call that gives `null` takes the way
-  for it
+  for it; and [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in rules 1, 3 and 5: a
+  condition can be on what a record of custom metadata holds, a text is left out wherever the code cannot make it, and
+  the texts that are kept of a value that is cut keep their conditions
 
 ## Context
 

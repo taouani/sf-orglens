@@ -8,6 +8,7 @@
  * filled in here, once what each member does is known.
  */
 import {
+  besideOthers,
   EVERY_KEY,
   freed,
   type HeldLists,
@@ -16,12 +17,11 @@ import {
   keyText,
   known,
   listOf,
-  isLeftToOthers,
   listParts,
   madeLater,
   type Text,
-  type Texts,
   textKey,
+  type Texts,
   variableAlone,
   variablesIn,
   withHeld,
@@ -162,8 +162,9 @@ export class HeldVariables {
         if (!items.has(id)) items.set(id, free);
       };
       for (const way of list) {
-        if (isLeftToOthers(way)) continue;
-        const { before, items: own } = listParts(way);
+        const beside = besideOthers(way);
+        if (beside === undefined) continue;
+        const { before, items: own } = listParts(beside);
         if (before.length > 0) for (const item of this.copied(before, group)) add(item);
         for (const item of own) for (const one of this.copied(item, group)) add(one);
       }

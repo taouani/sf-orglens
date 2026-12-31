@@ -154,7 +154,7 @@ describe('a call that gives a method more names than are followed', () => {
         `private void byCall(Swatch__c s, String given, Boolean late) { ${start} ofList(s, ${names}); }`,
         "void any(Swatch__c s) { itself(s, 'Red__c', false); byCall(s, 'Blue__c', false); }",
       ]),
-    ).toEqual({ itself: [NOT_KNOWN], bycall: [NOT_KNOWN] });
+    ).toEqual({ itself: [NOT_KNOWN], bycall: [NOT_KNOWN], any: ['blue', 'blue__c2blue', 'red', 'red__c2red'] });
     // Beside a use of another place, or of another object at the same place, of which names are left out in both.
     const beside = [
       marked,
@@ -321,7 +321,7 @@ describe('a call that gives a method more names than are followed', () => {
 
   it('says so of a method that has more texts of a query for its calls, also where one of those has a mode', () => {
     const marked =
-      "private String marked(String end, Boolean late) { return (late ? 'WHERE Name = null ' : 'WHERE Id = null ') + end; }";
+      "private String marked(String end, Boolean late) { return (late ? 'USING SCOPE Mine ' : 'USING SCOPE Team ') + end; }";
     for (const mode of ['', 'WITH USER_MODE ']) {
       const analysis = analysisOf(reader, [
         marked,
