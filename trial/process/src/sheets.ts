@@ -12,7 +12,7 @@ import { meansComponent } from './names.ts';
 import type { ListedProcess, ProcessReport } from './report.ts';
 import type { Score } from './score.ts';
 
-const VERDICTS = ['recognised', 'partly recognised', 'not recognised'] as const;
+export const VERDICTS = ['recognised', 'partly recognised', 'not recognised'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 /** The causes of a miss, as the plan lists them. The runner picks one for each row of the list of misses. */

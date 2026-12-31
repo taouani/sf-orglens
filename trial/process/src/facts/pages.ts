@@ -73,6 +73,12 @@ export interface ScreenFacts {
   readonly outermost: boolean;
   /** What else names it: a flow, a page layout, an object, an application, a quick action. */
   readonly openedBy: readonly ComponentKey[];
+  /**
+   * Whether nothing in the snapshot can open it: a Lightning web component that its file does not expose, so no page,
+   * app or action can hold it, that nothing names, in a project where no script opens a component by a name it does not
+   * write out. Of any other a link or a page that is not read may lead there.
+   */
+  readonly shut: boolean;
   /** The methods it runs and those of everything it holds, each once per component that names it. */
   readonly methods: readonly ScreenMethod[];
   /** The constructors of the classes behind the page and what it holds, which run when it opens, with their classes. */
@@ -114,6 +120,23 @@ const FORMS: ReadonlySet<string> = new Set([
   'force:recordedit',
 ]);
 const UI_API = /import\s*\{([^}]*)\}\s*from\s*['"]lightning\/uiRecordApi['"]/g;
+/** A text that is a name as a whole, with the namespace a component can have in front: `'c:waiverList'`. */
+const TEXT_OF_A_NAME = /(['"`])(c[:/]|c__)?([A-Za-z]\w*)\1/g;
+/** What stands before the name of a component that is opened: `componentName: `, as in the address of a component. */
+const NAMES_A_COMPONENT = /component_?name\w*['"]?\s*[:=(]\s*$/i;
+/**
+ * A script that opens a component whose name it does not write out as one text: `import(name)`, `import('c/' + name)`,
+ * `$A.createComponent(name, …)`, `componentName: name`. Of several components made at once no name is read, so they count
+ * as such a script too.
+ */
+const OPENS_ANY = new RegExp(
+  [
+    String.raw`\bimport\s*\((?!\s*(['"])[^'"\n]*\1\s*\))`,
+    String.raw`\bcreateComponent\s*\((?!\s*(['"])[^'"\n]*\2\s*,)`,
+    String.raw`\bcreateComponents\s*\(`,
+    String.raw`\bcomponent(?:Name|Def)\b['"]?\s*(?::|=(?!=))(?!\s*(['"])[^'"\n]*\3\s*[,;}\n])`,
+  ].join('|'),
+);
 const UI_API_WRITES = /\b(create|update|delete)Record\b/g;
 /** Lightning Data Service of an Aura component, and the events that open the form of Salesforce. */
 const AURA_WRITES = /\.(saveRecord|deleteRecord)\s*\(|\be\.force:(createRecord|editRecord)\b/;
@@ -158,6 +181,8 @@ interface Own {
   holds: Set<ComponentKey>;
   heldBy: Set<ComponentKey>;
   openedBy: Set<ComponentKey>;
+  /** Whether anything else of the snapshot names it, in whatever way. */
+  named: boolean;
   object: ComponentKey | null;
   /** The objects that a script imports, itself or a field of it. */
   imports: Set<ComponentKey>;
@@ -216,6 +241,8 @@ export function readScreens(
   supertypes: ReadonlyMap<ComponentKey, readonly ComponentKey[]>,
 ): Map<ComponentKey, ScreenFacts> {
   const own = new Map<ComponentKey, Own>();
+  /** The components whose names the scripts of others write out as a text. */
+  const namedInScripts = new Map<ComponentKey, Set<ComponentKey>>();
   for (const { key } of components.values()) {
     if (isScreen(key))
       own.set(key, {
@@ -225,6 +252,7 @@ export function readScreens(
         holds: new Set(),
         heldBy: new Set(),
         openedBy: new Set(),
+        named: false,
         object: null,
         imports: new Set(),
       });
@@ -273,6 +301,7 @@ export function readScreens(
     const via = typeof attrs?.['via'] === 'string' ? attrs['via'] : '';
     const held = own.get(to);
     const holder = own.get(from);
+    if (held !== undefined && from.split('#', 1)[0] !== to) held.named = true;
     if (held !== undefined && holder === undefined && !/^Apex(Class|Trigger):/.test(from)) held.openedBy.add(from);
     if (holder === undefined) continue;
     if (held !== undefined && to !== from && !NO_HOLD.has(via)) {
@@ -407,6 +436,37 @@ export function readScreens(
     }
   }
 
+  /** Whether the file of a Lightning web component keeps it from being put anywhere. That is so where it says nothing. */
+  function isHidden(key: ComponentKey): boolean {
+    const component = components.get(key);
+    if (component === undefined || typeOf(key) !== 'LightningComponentBundle') return false;
+    if (component.path?.endsWith('.xml') !== true) return false;
+    const exposed = files.read(
+      component,
+      (entry) => new Part(entry.document, entry.element).text('isExposed') ?? 'false',
+    );
+    return exposed !== null && foldName(exposed) === 'false';
+  }
+  /**
+   * Those of some components whose names stand anywhere in the code or the markup of others, in whatever form. All of
+   * them where a script opens what data names.
+   */
+  function mentionedElsewhere(keys: readonly ComponentKey[]): ReadonlySet<ComponentKey> {
+    const found = new Set<ComponentKey>();
+    if (keys.length === 0) return found;
+    const names = keys.map((key) => ({ key, name: foldName(nameIn(key)) }));
+    for (const path of tree.files) {
+      if (!/\.(cls|trigger|page|component|cmp|app|js|html|xml)$/.test(path)) continue;
+      const written = files.text(path);
+      if (OPENS_ANY.test(written)) return new Set(keys);
+      // A name in a markup has a dash before each capital.
+      const text = foldName(written).replaceAll('-', '');
+      for (const { key, name } of names)
+        if (!foldName(path).includes(`/${name}/`) && text.includes(name)) found.add(key);
+    }
+    return found;
+  }
+
   function readBundle(key: ComponentKey, folder: string, said: Own): void {
     // A component names a user to show who works with it, and no form of a setup object is work on a record.
     const isRecord = (object: ComponentKey | null): object is ComponentKey => object !== null && !isSetup(object);
@@ -438,6 +498,14 @@ export function readScreens(
       if (text.trim() === '(hidden)') hidden = true;
       else if (ending === 'js') {
         const script = scriptWithoutComments(text);
+        for (const { 2: namespace, 3: name = '', index } of script.matchAll(TEXT_OF_A_NAME)) {
+          const named = keyOf('LightningComponentBundle', name);
+          // Any other text can be the name of an event or a word that a component has by chance.
+          const isOpened =
+            namespace !== undefined || NAMES_A_COMPONENT.test(script.slice(Math.max(0, index - 60), index));
+          if (isOpened && named !== null && named !== key && components.get(named)?.name === name && own.has(named))
+            namedInScripts.set(named, (namedInScripts.get(named) ?? new Set()).add(key));
+        }
         for (const found of script.matchAll(UI_API)) {
           const writes = [...(found[1] ?? '').matchAll(UI_API_WRITES)].map(([, does]) => does);
           const [only, more] = writes;
@@ -457,6 +525,18 @@ export function readScreens(
     // A component of a managed package comes without its code.
     if (hidden) files.count('managed-package', 'component', key, folder);
   }
+
+  // A component that its file does not expose is on no page of its own. Where no markup holds it and the script of
+  // another one writes its name out, as for a dialog that is opened by its name, it is a part of that one.
+  const isAlone = ({ named, openedBy }: Own): boolean => !named && openedBy.size === 0;
+  const hidden = [...own].flatMap(([key, said]) => (isAlone(said) && isHidden(key) ? [{ key, said }] : []));
+  for (const { key, said } of hidden) {
+    for (const holder of namedInScripts.get(key) ?? []) {
+      said.heldBy.add(holder);
+      own.get(holder)?.holds.add(key);
+    }
+  }
+  const mentioned = mentionedElsewhere(hidden.filter(({ said }) => said.heldBy.size === 0).map(({ key }) => key));
 
   // What a page or a component holds runs with it: the methods and the writes of everything below it are its own.
   const below = (key: ComponentKey): ComponentKey[] => {
@@ -515,6 +595,7 @@ export function readScreens(
           heldBy: [...said.heldBy].sort(),
           outermost: roots.has(key),
           openedBy: [...said.openedBy].sort(),
+          shut: hidden.some((one) => one.key === key) && said.heldBy.size === 0 && !mentioned.has(key),
           methods,
           opens: all.flatMap((one) => one.opens),
           direct: all.flatMap((one) => one.direct),
