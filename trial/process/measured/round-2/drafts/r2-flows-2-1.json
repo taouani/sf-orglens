@@ -1,0 +1,589 @@
+{
+  "schema": "process-model/0-trial",
+  "entries": [
+    {
+      "title": "Apply for IVF funding for a patient",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:NewCase",
+          "path": "IVF Portal App/force-app/main/default/experiences/IVF_Program_Portal_BC1/views/createNewApplication.json",
+          "line": 10
+        },
+        {
+          "kind": "page",
+          "component": "Layout:Case-IVF Application Layout",
+          "path": "IVF Portal App/force-app/main/default/profiles/Customer Community Plus Login User.profile-meta.xml",
+          "line": 786
+        },
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:caseSubmitButton",
+          "path": "IVF Portal App/force-app/main/default/experiences/IVF_Program_Portal_BC1/views/caseDetail.json",
+          "line": 51
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/quickActions/NewCase.quickAction-meta.xml",
+        "line": 89
+      },
+      "writes": [
+        {
+          "object": "Account",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_After_Handler.flow-meta.xml",
+          "line": 1807
+        },
+        {
+          "object": "ClinicFunding__c",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 547
+        }
+      ],
+      "results": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Submitted",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseSubmitController.cls",
+          "line": 23
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Changes Completed",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseSubmitController.cls",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "title": "Review an IVF application and decide on the funding",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.Change_Status",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 79
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:CaseUpdateScreenFlow",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.Change_Status.quickAction-meta.xml",
+          "line": 3
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVF_Application_Case_Record_Page",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 42
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/flows/CaseUpdateScreenFlow.flow-meta.xml",
+        "line": 264
+      },
+      "writes": [
+        {
+          "object": "ClinicFunding__c",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_After_Handler.flow-meta.xml",
+          "line": 2012
+        },
+        {
+          "object": "FeedItem",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseTriggerHandler.cls",
+          "line": 138
+        }
+      ],
+      "results": [
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Approved",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_After_Handler.flow-meta.xml",
+          "line": 1052
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Not Approved",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_After_Handler.flow-meta.xml",
+          "line": 1037
+        }
+      ]
+    },
+    {
+      "title": "Check that applicants and patients are enrolled in MSP",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.VerifyMSPforApplicant1",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 110
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:VerifyMSPforApplicant_1",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.VerifyMSPforApplicant1.quickAction-meta.xml",
+          "line": 3
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.VerifyMSPforApplicant2",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 145
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:VerifyMSPforApplicant_2",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.VerifyMSPforApplicant2.quickAction-meta.xml",
+          "line": 3
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.VerifyMSPforPatient1",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 185
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:VerifyMSPforPatient1",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.VerifyMSPforPatient1.quickAction-meta.xml",
+          "line": 3
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.VerifyMSPforPatient2",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 225
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:VerifyMSPforPatient2",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.VerifyMSPforPatient2.quickAction-meta.xml",
+          "line": 3
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.VerifyMSPforPatient3",
+          "path": "IVF Portal App/force-app/main/default/flexipages/IVF_Application_Case_Record_Page.flexipage-meta.xml",
+          "line": 265
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:VerifyMSPforPatient3",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.VerifyMSPforPatient3.quickAction-meta.xml",
+          "line": 3
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/flows/VerifyMSPforApplicant_1.flow-meta.xml",
+        "line": 344
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "Case",
+          "field": "Applicant1MSPStatus__c",
+          "value": "Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/Applicant1MSPStatus__c.field-meta.xml",
+          "line": 9
+        },
+        {
+          "object": "Case",
+          "field": "Applicant2MSPStatus__c",
+          "value": "Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/Applicant2MSPStatus__c.field-meta.xml",
+          "line": 9
+        },
+        {
+          "object": "Case",
+          "field": "Patient1MSPStatus__c",
+          "value": "Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/Patient1MSPStatus__c.field-meta.xml",
+          "line": 9
+        },
+        {
+          "object": "Case",
+          "field": "Patient2MSPStatus__c",
+          "value": "Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/Patient2MSPStatus__c.field-meta.xml",
+          "line": 9
+        },
+        {
+          "object": "Case",
+          "field": "Patient3MSPStatus__c",
+          "value": "Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/Patient3MSPStatus__c.field-meta.xml",
+          "line": 9
+        },
+        {
+          "object": "Case",
+          "field": "Applicant1MSPStatus__c",
+          "value": "Not Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/MSPCoverageStatus__c.field-meta.xml",
+          "line": 24
+        },
+        {
+          "object": "Case",
+          "field": "Applicant2MSPStatus__c",
+          "value": "Not Enrolled",
+          "path": "IVF Portal App/force-app/main/default/objects/Case/fields/MSPCoverageStatus__c.field-meta.xml",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "title": "Recheck MSP coverage of approved applications every month",
+      "first": true,
+      "starts": [
+        {
+          "kind": "schedule",
+          "component": "ApexClass:MSPEligibilityCheckMonthlyBatch",
+          "path": "IVF Portal App/force-app/main/default/classes/MSPEligibilityCheckMonthlyBatch.cls",
+          "line": 1
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/classes/MSPEligibilityCheckMonthlyBatch.cls",
+        "line": 53
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "Case",
+          "field": "MonthlyMSPStatusCheck__c",
+          "value": "Review required - Change in eligibility",
+          "path": "IVF Portal App/force-app/main/default/classes/MSPEligibilityCheckMonthlyBatch.cls",
+          "line": 71
+        },
+        {
+          "object": "Case",
+          "field": "MonthlyMSPStatusCheck__c",
+          "value": "Review not required - No change in eligibility",
+          "path": "IVF Portal App/force-app/main/default/classes/MSPEligibilityCheckMonthlyBatch.cls",
+          "line": 71
+        }
+      ]
+    },
+    {
+      "title": "Record the treatments a patient received",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:IVFTreatmentLineItem__c",
+          "path": "IVF Portal App/force-app/main/default/layouts/Case-IVF Treatment Layout.layout-meta.xml",
+          "line": 139
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFTreatmentPage",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 266
+        }
+      ],
+      "record": {
+        "object": "IVFTreatmentLineItem__c",
+        "path": "IVF Portal App/force-app/main/default/flows/IVFTreatmentLineItem_Insert_Update.flow-meta.xml",
+        "line": 185
+      },
+      "writes": [
+        {
+          "object": "Case",
+          "path": "IVF Portal App/force-app/main/default/flows/Calculate_IVF_Treament_Case_Treatment_Start_Date.flow-meta.xml",
+          "line": 120
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Record medication costs of a treatment",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:Medication_Cost_Line_Item__c",
+          "path": "IVF Portal App/force-app/main/default/layouts/Case-IVF Treatment Layout.layout-meta.xml",
+          "line": 146
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFTreatmentPage",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 266
+        }
+      ],
+      "record": {
+        "object": "Medication_Cost_Line_Item__c",
+        "path": "IVF Portal App/force-app/main/default/flows/Calculate_Total_Medication_Cost_From_Medication_CostLine_Items.flow-meta.xml",
+        "line": 283
+      },
+      "writes": [
+        {
+          "object": "Case",
+          "path": "IVF Portal App/force-app/main/default/flows/Calculate_Total_Medication_Cost_From_Medication_CostLine_Items.flow-meta.xml",
+          "line": 238
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Close the funding of a treatment",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFTreatmentPage",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 266
+        },
+        {
+          "kind": "page",
+          "component": "Layout:Case-IVF Treatment Layout",
+          "path": "IVF Portal App/force-app/main/default/profiles/Customer Community Plus Login User.profile-meta.xml",
+          "line": 797
+        },
+        {
+          "kind": "schedule",
+          "component": "Flow:Treatment_Funding_Complete",
+          "path": "IVF Portal App/force-app/main/default/flows/Treatment_Funding_Complete.flow-meta.xml",
+          "line": 60
+        },
+        {
+          "kind": "record-change",
+          "component": "Flow:Case_Before_Record_Trigger_Flow",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 460
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+        "line": 705
+      },
+      "writes": [
+        {
+          "object": "ClinicFunding__c",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseTriggerHandler.cls",
+          "line": 251
+        }
+      ],
+      "results": [
+        {
+          "object": "Case",
+          "field": "FundingCompleteReason__c",
+          "value": "Application withdrawn",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 343
+        },
+        {
+          "object": "Case",
+          "field": "FundingCompleteReason__c",
+          "value": "Not enrolled in MSP",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 336
+        },
+        {
+          "object": "Case",
+          "field": "FundingCompleteReason__c",
+          "value": "Funding utilized",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 686
+        },
+        {
+          "object": "Case",
+          "field": "FundingCompleteReason__c",
+          "value": "12 months post Application approval",
+          "path": "IVF Portal App/force-app/main/default/flows/Treatment_Funding_Complete.flow-meta.xml",
+          "line": 88
+        },
+        {
+          "object": "Case",
+          "field": "FundingComplete__c",
+          "value": "true",
+          "path": "IVF Portal App/force-app/main/default/flows/Case_Before_Record_Trigger_Flow.flow-meta.xml",
+          "line": 631
+        }
+      ]
+    },
+    {
+      "title": "Reopen a treatment after its funding was closed",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFTreatmentPage",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 266
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/classes/CaseTriggerHandler.cls",
+        "line": 159
+      },
+      "writes": [
+        {
+          "object": "ClinicFunding__c",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseTriggerHandler.cls",
+          "line": 251
+        }
+      ],
+      "results": [
+        {
+          "object": "Case",
+          "field": "FundingComplete__c",
+          "value": "false",
+          "path": "IVF Portal App/force-app/main/default/classes/CaseTriggerHandler.cls",
+          "line": 177
+        }
+      ]
+    },
+    {
+      "title": "Allocate yearly funding to a clinic",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "FlexiPage:Clinic_Record_Page",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 24
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:Clinic_Funding_Record_Page1",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 6
+        }
+      ],
+      "record": {
+        "object": "ClinicFunding__c",
+        "path": "IVF Portal App/force-app/main/default/layouts/Account-Account Layout.layout-meta.xml",
+        "line": 155
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Email an applicant about their application",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:Case.SendEmail",
+          "path": "IVF Portal App/force-app/main/default/layouts/Case-IVF Application Layout Read Only.layout-meta.xml",
+          "line": 525
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "IVF Portal App/force-app/main/default/layouts/Case-IVF Application Layout Read Only.layout-meta.xml",
+        "line": 525
+      },
+      "writes": [
+        {
+          "object": "EmailMessage",
+          "path": "IVF Portal App/force-app/main/default/quickActions/Case.SendEmail.quickAction-meta.xml",
+          "line": 34
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Register a clinic and its staff",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "FlexiPage:Clinic_Record_Page",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 24
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:Contact_Record_Page",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 60
+        }
+      ],
+      "record": {
+        "object": "Account",
+        "path": "IVF Portal App/force-app/main/default/flexipages/Clinic_Record_Page.flexipage-meta.xml",
+        "line": 645
+      },
+      "writes": [
+        {
+          "object": "Contact",
+          "path": "IVF Portal App/force-app/main/default/flexipages/Contact_Record_Page.flexipage-meta.xml",
+          "line": 501
+        }
+      ],
+      "results": [
+        {
+          "object": "Account",
+          "field": "IsActive",
+          "value": "true",
+          "path": "IVF Portal App/force-app/main/default/flows/Account_Before_Trigger_Flow.flow-meta.xml",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "title": "Keep the IVF fee schedule up to date",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomTab:IVFFeeSchedule__c",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 338
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFFeeScheduleLightningPage",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 190
+        }
+      ],
+      "record": {
+        "object": "IVFFeeSchedule__c",
+        "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+        "line": 192
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Set the funding amount for each income level",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomTab:IVFFundingTier__c",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 339
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:IVFFundingTier",
+          "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+          "line": 302
+        }
+      ],
+      "record": {
+        "object": "IVFFundingTier__c",
+        "path": "IVF Portal App/force-app/main/default/applications/IVF_Program_Portal_BC.app-meta.xml",
+        "line": 304
+      },
+      "writes": [],
+      "results": []
+    }
+  ]
+}

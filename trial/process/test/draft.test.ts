@@ -63,11 +63,20 @@ const say = (asks: Answer['asks'], about: string, answer: string): Answer => ({
 });
 
 describe('the order of a draft', () => {
-  it('gives one point for a start by a person and one for a result', () => {
+  it('gives one point for a start by a person and one for a change of the record by the start itself', () => {
     expect(
       [LODGE, LOOK, MOVES, listed({ key: 'one', mainRecord: 'Waiver__c' })].map((one) => pointsOf(signsOf(one))),
     ).toEqual([2, 1, 1, 0]);
     expect([LODGE, LOOK, MOVES].map(isFirst)).toEqual([true, false, false]);
+    // A picklist or a checkbox that the start sets counts as a result does, and what something else sets off does not.
+    const [result] = MOVES.outcomes;
+    const later = result === undefined ? [] : [{ ...result, setOff: true as const }];
+    const looks = [
+      { ...LOOK, sets: ['Waiver_Kind__c'] },
+      { ...LOOK, sets: [] },
+      { ...LOOK, outcomes: later },
+    ];
+    expect(looks.map(isFirst)).toEqual([true, false, false]);
     const made = { ...start('component', 'ApexClass:waivertally'), byName: true as const };
     expect(signsOf({ starts: [made], outcomes: [] }).byPerson).toBe(false);
     // A call from outside and a time are no person.
@@ -79,7 +88,8 @@ describe('the order of a draft', () => {
     const draft = draftOf(REPORT);
     expect([inGroups(draft.first), inGroups(draft.others), draft.leftOut]).toEqual([
       [['Dispute', 'Lodge a dispute', 'Dispute Desk']],
-      [['Waiver', 'Waiver Look', 'Waiver: Stage']],
+      // Of two with one point each, the one that shows a result comes first.
+      [['Waiver', 'Waiver: Stage', 'Waiver Look']],
       [],
     ]);
     expect(['Lodge_A_Dispute__c', 'lodgeADispute', 'PDFWaiver2Go'].map(spelledOut)).toEqual([
@@ -277,15 +287,17 @@ describe('the page of a draft', () => {
       ],
       { labels: { 'CustomField:dispute__c.dispute_status__c#value:lodged': 'Has been lodged' } },
     );
-    expect(text.slice(text.indexOf('#### '), text.includes('## Questions') ? text.indexOf('## Questions') : undefined))
-      .toBe(`#### Lodge a dispute
+    expect(text.slice(text.indexOf('### '), text.includes('## Questions') ? text.indexOf('## Questions') : undefined))
+      .toBe(`### Dispute
+
+Saving these records may set off more, and the tool does not see when: creates Task; ends in Dispute Status = Upheld. Not read here: conditions in Apex.
+
+#### Lodge a dispute
 
 - **Starts:** a person opens the page \`Lodge_A_Dispute\` (2 profiles and 1 permission set may)
 - **Ends in:** Dispute Status = Has been lodged
 - **Does:** creates Dispute; updates records of an object that is not known
-- **Kinds of case:** 2: Late One, Is Urgent: yes
-- **May also set off:** creates Task; ends in Dispute Status = Upheld
-- **Not read:** conditions in Apex (3)
+- **Goes different ways for:** Late One, Is Urgent: yes
 - **Files:** \`pages/Lodge_A_Dispute.page:1\`
 `);
   });

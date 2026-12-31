@@ -1,0 +1,10 @@
+project,entry,starts,verdict,process
+fresh-flows,CustomField:ams_apprentice_job__c.ams_status__c,schedule Flow:ips_vocational_job_status_update,partly recognised,P8
+fresh-flows,CustomField:ams_vocational_education_and_training__c.ams_status__c,schedule Flow:ips_education_ams_update_status,partly recognised,P8
+fresh-flows,CustomField:ce_discovery_opportunity__c.ce_status__c,screen-flow Flow:ce_new_opportunity_from_work_theme,partly recognised,P14
+fresh-flows,CustomField:ips_education__c.ips_status__c,schedule Flow:ips_education_update_status,partly recognised,P7
+fresh-flows,CustomField:ips_job__c.ips_status__c,screen-flow Flow:ce_create_job_from_opportunity; screen-flow Flow:ips_worktrail_clone,partly recognised,P6
+fresh-flows,CustomField:ips_report__c.ips_status__c,screen-flow Flow:ips_report_send_to_joark; schedule Flow:ips_report_unshare_report_to_participant,partly recognised,P9
+fresh-flows,CustomField:work_trail__c.ips_status__c>RecordType:work_trail__c.ce_customized_employment,screen-flow Flow:ce_opprett_nytt_jobbspor_for_deltaker; screen-flow Flow:ips_new_worktrail; screen-flow Flow:nytt_jobbspor_uo; component LightningComponentBundle:ips_worktrailreportrelatedlist,partly recognised,P5
+fresh-flows,CustomField:work_trail__c.ips_status__c>RecordType:work_trail__c.ips,screen-flow Flow:ips_new_worktrail; screen-flow Flow:ips_worktrail_clone; screen-flow Flow:nytt_jobbspor_uo; component LightningComponentBundle:ips_worktrailreportrelatedlist,partly recognised,P5
+fresh-flows,CustomField:work_trail__c.ips_status__c>RecordType:work_trail__c.ips_supported_employment,screen-flow Flow:ips_new_worktrail; screen-flow Flow:ips_worktrail_clone; screen-flow Flow:nytt_jobbspor_uo; component LightningComponentBundle:ips_worktrailreportrelatedlist,partly recognised,P5

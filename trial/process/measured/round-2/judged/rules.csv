@@ -1,0 +1,38 @@
+project,entry,starts,verdict,process
+reference-sfdx,CustomField:price_request__c.price_state__c,record-change Flow:opp_lost_price_requests,partly recognised,P1
+reference-sfdx,LightningComponentBundle:loanmachinepicker>CustomObject:machine_loan__c,component LightningComponentBundle:loanmachinepicker,partly recognised,P4
+reference-sfdx,ApprovalProcess:limit_request__c.limit_raise_approval>CustomObject:limit_request__c,button ApprovalProcess:limit_request__c.limit_raise_approval,recognised,P2
+reference-sfdx,ApexClass:dealerapplicationapi>CustomObject:dealer_application__c,api ApexClass:dealerapplicationapi,partly recognised,P5
+reference-sfdx,CustomObject:opportunity,record-change Flow:won_special_build,partly recognised,P3
+reference-sfdx,Flow:price_step_decide>CustomObject:price_step__c,screen-flow Flow:price_step_decide,partly recognised,P1
+reference-sfdx,Flow:take_back_price_request>CustomObject:price_request__c,screen-flow Flow:take_back_price_request,partly recognised,P1
+reference-sfdx,Flow:ask_special_price>CustomObject:price_request__c,screen-flow Flow:ask_special_price,partly recognised,P1
+reference-sfdx,CustomObject:case,record-change Flow:fault_to_visit_planning,partly recognised,P6
+reference-sfdx,CustomObject:bld_release__c,record-change Flow:bld_release_moves,partly recognised,P3
+reference-sfdx,CustomObject:dealer_check__c,record-change ApexTrigger:dealerchecktrigger,partly recognised,P5
+reference-sfdx,Flow:answer_complaint>CustomObject:case,screen-flow Flow:answer_complaint,partly recognised,P7
+reference-sfdx,Flow:take_fault_call>CustomObject:case,screen-flow Flow:take_fault_call,partly recognised,P6
+reference-sfdx,CustomField:case.status,record-change Flow:complaint_late_answer; record-change Flow:visit_result_to_case,not recognised,
+reference-sfdx,LightningComponentBundle:loandecision>CustomObject:machine_loan__c,component LightningComponentBundle:loandecision,partly recognised,P4
+reference-sfdx,Flow:set_up_price_path>CustomObject:price_path__c,screen-flow Flow:set_up_price_path,not recognised,
+r2-flows-1,Flow:aig_ai_use_case_compliance_checklist_question_stakeholder_assignment>CustomObject:aig_ai_use_case_risk__c,screen-flow Flow:aig_ai_use_case_compliance_checklist_question_stakeholder_assignment,partly recognised,P5
+r2-flows-1,Flow:aig_clone_use_case>CustomObject:aig_ai_use_case_risk__c,screen-flow Flow:aig_clone_use_case,partly recognised,P4
+r2-flows-1,Flow:aig_create_test_case_from_risk>CustomObject:aig_ai_use_case_test__c,screen-flow Flow:aig_create_test_case_from_risk,partly recognised,P7
+r2-flows-1,Flow:aig_ai_use_case_active_compliance_checklist_selection>CustomObject:aig_ai_use_case_risk__c,screen-flow Flow:aig_ai_use_case_active_compliance_checklist_selection,partly recognised,P5
+r2-flows-1,LightningComponentBundle:aigmultiplechoiceplgen>CustomObject:aigov__aig_ai_use_case_risk__c,component LightningComponentBundle:aigmultiplechoiceplgen,partly recognised,P5
+r2-flows-2,CustomField:case.fundingcompletereason__c,schedule Flow:treatment_funding_complete,not recognised,
+r2-flows-2,LightningComponentBundle:casesubmitbutton>CustomObject:case,component LightningComponentBundle:casesubmitbutton,recognised,P1
+r2-flows-2,Flow:verifymspforapplicant_2>CustomObject:case,screen-flow Flow:verifymspforapplicant_2,not recognised,
+r2-flows-2,Flow:caseupdatescreenflow>CustomObject:case,screen-flow Flow:caseupdatescreenflow,recognised,P3
+r2-flows-2,Flow:verifymspforpatient1>CustomObject:case,screen-flow Flow:verifymspforpatient1,not recognised,
+r2-flows-2,Flow:verifymspforpatient3>CustomObject:case,screen-flow Flow:verifymspforpatient3,not recognised,
+r2-flows-2,Flow:verifymspforapplicant_1>CustomObject:case,screen-flow Flow:verifymspforapplicant_1,not recognised,
+r2-flows-2,CustomField:case.status,record-change Flow:case_after_handler,not recognised,
+r2-flows-2,Flow:verifymspforpatient2>CustomObject:case,screen-flow Flow:verifymspforpatient2,not recognised,
+r2-apex-1,ApexClass:signzeroreminderjob>CustomObject:signzero_audit_trail__c,schedule ApexClass:signzeroreminderjob,not recognised,
+r2-apex-1,LightningComponentBundle:signzerorecall>CustomObject:signzero_request__c,component LightningComponentBundle:signzerorecall,recognised,P5
+r2-apex-1,LightningComponentBundle:signzerofaviconeditor>CustomObject:contentdistribution,component LightningComponentBundle:signzerofaviconeditor,not recognised,
+r2-apex-1,Flow:signzero_send_for_signature>CustomObject:signzero_request__c,screen-flow Flow:signzero_send_for_signature,recognised,P1
+r2-apex-1,LightningComponentBundle:signzeroportal>CustomObject:signzero_request__c,component LightningComponentBundle:signzeroportal,partly recognised,P2
+r2-apex-1,LightningComponentBundle:signzerologoeditor>CustomObject:contentdistribution,component LightningComponentBundle:signzerologoeditor,not recognised,
+r2-apex-1,LightningComponentBundle:signzeroresend>CustomObject:signzero_request__c,component LightningComponentBundle:signzeroresend,partly recognised,P4

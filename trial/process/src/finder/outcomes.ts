@@ -32,6 +32,29 @@ interface Setting {
   readonly value: Value;
 }
 
+/**
+ * The picklists and checkboxes of the main record that the start itself sets, whatever the value is, and the state
+ * fields that a record it creates gets by default. Such a field says how far a record has come or what kind it is, so
+ * setting one is a sign of work. It is no result: which value the work comes to is not said, and often not known.
+ */
+export function setByStart({ chain, mainRecord }: Process, { objects, stateFields }: ProjectFacts): ComponentKey[] {
+  const found = new Set<ComponentKey>();
+  for (const { acts } of chain.visits)
+    for (const { act, aside, depth } of acts.values()) {
+      const { effect } = act;
+      if (aside || depth > 0 || effect?.object !== mainRecord) continue;
+      for (const { field, path } of effect.fields) {
+        const { kind } = objects.field(field);
+        if (!isRecordType(path) && (kind === 'picklist' || kind === 'checkbox')) found.add(field);
+      }
+      if (!effect.events.includes('create')) continue;
+      for (const [key, { field }] of stateFields)
+        if (field.object === mainRecord && (field.unset ?? []).some((one) => one !== null && one !== ''))
+          found.add(key);
+    }
+  return [...found];
+}
+
 export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, walker: Walker): FoundOutcome[] {
   const { objects, stateFields } = facts;
   const lookupOf = (value: Extract<Value, { is: 'field' }>, piece: Piece): Act | null => {

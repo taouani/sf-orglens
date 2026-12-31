@@ -1,0 +1,468 @@
+{
+  "schema": "process-model/0-trial",
+  "entries": [
+    {
+      "title": "Propose an AI use case and take it to approval and deployment",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Use_Case__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 55
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Record_Page.flexipage-meta.xml",
+        "line": 1263
+      },
+      "writes": [
+        {
+          "object": "aig_AI_Use_Case_AI_Feature__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 153
+        },
+        {
+          "object": "aig_AI_Use_Case_Data_Source__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 132
+        },
+        {
+          "object": "aig_AI_Use_Case_Model__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 166
+        },
+        {
+          "object": "aig_AI_Use_Case_Endpoint__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 161
+        },
+        {
+          "object": "aig_AI_Use_Case_Stakeholder__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 145
+        }
+      ],
+      "results": [
+        {
+          "object": "aig_AI_Use_Case__c",
+          "field": "aig_Status__c",
+          "value": "Approved",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case__c/fields/aig_Status__c.field-meta.xml",
+          "line": 24
+        },
+        {
+          "object": "aig_AI_Use_Case__c",
+          "field": "aig_Status__c",
+          "value": "Rejected",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case__c/fields/aig_Status__c.field-meta.xml",
+          "line": 44
+        },
+        {
+          "object": "aig_AI_Use_Case__c",
+          "field": "aig_Status__c",
+          "value": "Deployed",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case__c/fields/aig_Status__c.field-meta.xml",
+          "line": 34
+        }
+      ]
+    },
+    {
+      "title": "Copy an existing AI use case as the start of a new one",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "WebLink:aig_AI_Use_Case__c.Clone",
+          "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Record_Page.flexipage-meta.xml",
+          "line": 16
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:aig_Clone_Use_Case",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case__c/webLinks/Clone.webLink-meta.xml",
+          "line": 19
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case__c",
+        "path": "force-app/main/default/flows/aig_Clone_Use_Case.flow-meta.xml",
+        "line": 465
+      },
+      "writes": [
+        {
+          "object": "aig_AI_Use_Case_AI_Feature__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_Clone_AI_Features.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "object": "aig_AI_Use_Case_Data_Source__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_CloneDataSources.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "object": "aig_AI_Use_Case_Model__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_Clone_Models.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "object": "aig_AI_Use_Case_Endpoint__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_Clone_Endpoints.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "object": "aig_AI_Use_Case_Stakeholder__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_Clone_Stakeholders.flow-meta.xml",
+          "line": 83
+        },
+        {
+          "object": "aig_AI_Use_Case_Risk__c",
+          "path": "force-app/main/default/flows/AIG_Sub_Flow_Clone_Risks.flow-meta.xml",
+          "line": 83
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Apply compliance checklists to an AI use case",
+      "first": true,
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:aig_AI_Use_Case_Active_Compliance_Checklist_Selection",
+          "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Record_Page.flexipage-meta.xml",
+          "line": 715
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Risk__c",
+        "path": "force-app/main/default/flows/aig_AI_Use_Case_Active_Compliance_Checklist_Selection.flow-meta.xml",
+        "line": 271
+      },
+      "writes": [
+        {
+          "object": "aig_AI_Use_Case_Stakeholder__c",
+          "path": "force-app/main/default/flows/aig_Auto_Assign_Compliance_Checklist_Questions.flow-meta.xml",
+          "line": 277
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Assign decision makers to open compliance questions",
+      "first": true,
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:aig_AI_Use_Case_Compliance_Checklist_Question_Stakeholder_Assignment",
+          "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Record_Page.flexipage-meta.xml",
+          "line": 737
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Risk__c",
+        "path": "force-app/main/default/flows/aig_AI_Use_Case_Compliance_Checklist_Question_Stakeholder_Assignment.flow-meta.xml",
+        "line": 161
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Answer a compliance question for an AI use case",
+      "first": true,
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:aigMultipleChoicePLGen",
+          "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Risk_Record_Page.flexipage-meta.xml",
+          "line": 401
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Risk__c",
+        "path": "force-app/main/default/classes/aigMultipleChoicePLGenController.cls",
+        "line": 52
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Assess and mitigate a risk of an AI use case",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Use_Case_Risk__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 139
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Risk__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Risk_Record_Page.flexipage-meta.xml",
+        "line": 626
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "aig_AI_Use_Case_Risk__c",
+          "field": "aig_Status__c",
+          "value": "Mitigated",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Risk__c/fields/aig_Status__c.field-meta.xml",
+          "line": 24
+        },
+        {
+          "object": "aig_AI_Use_Case_Risk__c",
+          "field": "aig_Status__c",
+          "value": "Closed",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Risk__c/fields/aig_Status__c.field-meta.xml",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "title": "Plan a test for an AI use case risk and record its results",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "WebLink:aig_AI_Use_Case_Test__c.New_Test_Case",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case_Risk__c-AI Use Case Risk Layout.layout-meta.xml",
+          "line": 64
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:aig_Create_Test_Case_from_Risk",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Test__c/webLinks/New_Test_Case.webLink-meta.xml",
+          "line": 13
+        },
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Use_Case_Test__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 149
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Test__c",
+        "path": "force-app/main/default/flows/aig_Create_Test_Case_from_Risk.flow-meta.xml",
+        "line": 131
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Collect and review feedback on an AI use case",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Use_Case_Feedback__c",
+          "path": "force-app/main/default/layouts/aig_AI_Use_Case__c-AI Use Case Layout.layout-meta.xml",
+          "line": 157
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Use_Case_Feedback__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Use_Case_Feedback_Record_Page.flexipage-meta.xml",
+        "line": 111
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "aig_AI_Use_Case_Feedback__c",
+          "field": "aig_Action__c",
+          "value": "Remediated",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Feedback__c/fields/aig_Action__c.field-meta.xml",
+          "line": 23
+        },
+        {
+          "object": "aig_AI_Use_Case_Feedback__c",
+          "field": "aig_Action__c",
+          "value": "Closed",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Feedback__c/fields/aig_Action__c.field-meta.xml",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "title": "Evaluate an AI model and approve it for use",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Model__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 58
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Model__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Model_Record_Page.flexipage-meta.xml",
+        "line": 427
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "aig_AI_Model__c",
+          "field": "aig_Status__c",
+          "value": "Approved for Use",
+          "path": "force-app/main/default/objects/aig_AI_Model__c/fields/aig_Status__c.field-meta.xml",
+          "line": 19
+        },
+        {
+          "object": "aig_AI_Model__c",
+          "field": "aig_Status__c",
+          "value": "Not Approved for Use",
+          "path": "force-app/main/default/objects/aig_AI_Model__c/fields/aig_Status__c.field-meta.xml",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "title": "Approve an AI endpoint for use",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Endpoint__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 60
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Endpoint__c",
+        "path": "force-app/main/default/flexipages/AI_Endpoint_Record_Page.flexipage-meta.xml",
+        "line": 203
+      },
+      "writes": [
+        {
+          "object": "aig_AI_Use_Case_Endpoint__c",
+          "path": "force-app/main/default/flexipages/AI_Use_Case_Endpoint_Record_Page.flexipage-meta.xml",
+          "line": 106
+        }
+      ],
+      "results": [
+        {
+          "object": "aig_AI_Endpoint__c",
+          "field": "aig_Status__c",
+          "value": "Approved",
+          "path": "force-app/main/default/objects/aig_AI_Endpoint__c/fields/aig_Status__c.field-meta.xml",
+          "line": 18
+        },
+        {
+          "object": "aig_AI_Endpoint__c",
+          "field": "aig_Status__c",
+          "value": "Not Approved",
+          "path": "force-app/main/default/objects/aig_AI_Endpoint__c/fields/aig_Status__c.field-meta.xml",
+          "line": 23
+        },
+        {
+          "object": "aig_AI_Endpoint__c",
+          "field": "aig_Status__c",
+          "value": "Deprecated",
+          "path": "force-app/main/default/objects/aig_AI_Endpoint__c/fields/aig_Status__c.field-meta.xml",
+          "line": 28
+        },
+        {
+          "object": "aig_AI_Use_Case_Endpoint__c",
+          "field": "aig_Endpoint_Approval_Status__c",
+          "value": "✅ Approved for Use Case",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Endpoint__c/fields/aig_Endpoint_Approval_Status__c.field-meta.xml",
+          "line": 8
+        },
+        {
+          "object": "aig_AI_Use_Case_Endpoint__c",
+          "field": "aig_Endpoint_Approval_Status__c",
+          "value": "⛔ Not Approved for Use",
+          "path": "force-app/main/default/objects/aig_AI_Use_Case_Endpoint__c/fields/aig_Endpoint_Approval_Status__c.field-meta.xml",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "title": "Track an AI application from development to release",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Application_Implementation__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 56
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Application_Implementation__c",
+        "path": "force-app/main/default/flexipages/AI_Application_Implementation_Record_Page.flexipage-meta.xml",
+        "line": 328
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "aig_AI_Application_Implementation__c",
+          "field": "aig_Status__c",
+          "value": "Deployed",
+          "path": "force-app/main/default/objects/aig_AI_Application_Implementation__c/fields/aig_Status__c.field-meta.xml",
+          "line": 24
+        },
+        {
+          "object": "aig_AI_Application_Implementation__c",
+          "field": "aig_Status__c",
+          "value": "Deprecated",
+          "path": "force-app/main/default/objects/aig_AI_Application_Implementation__c/fields/aig_Status__c.field-meta.xml",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "title": "Write a compliance checklist with its questions and answer choices",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Compliance_Checklist__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 62
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Compliance_Checklist__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Compliance_Checklist_Record_Page.flexipage-meta.xml",
+        "line": 70
+      },
+      "writes": [
+        {
+          "object": "aig_AI_Compliance_Checklist_Question__c",
+          "path": "force-app/main/default/layouts/aig_AI_Compliance_Checklist__c-AI Compliance Checklist Layout.layout-meta.xml",
+          "line": 66
+        },
+        {
+          "object": "aig_AI_Compliance_Checklist_Resp_Choice__c",
+          "path": "force-app/main/default/layouts/aig_AI_Compliance_Checklist_Question__c-AI Compliance Checklist Question Layout.layout-meta.xml",
+          "line": 71
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Register and classify a data source for AI use",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:aig_AI_Data_Source__c",
+          "path": "force-app/main/default/applications/aig_AI_Governance.app-meta.xml",
+          "line": 57
+        }
+      ],
+      "record": {
+        "object": "aig_AI_Data_Source__c",
+        "path": "force-app/main/default/flexipages/aig_AI_Data_Source_Record_Page.flexipage-meta.xml",
+        "line": 385
+      },
+      "writes": [],
+      "results": []
+    }
+  ]
+}

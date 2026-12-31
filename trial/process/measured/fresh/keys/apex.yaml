@@ -1,0 +1,266 @@
+version: 1
+project: fresh-apex
+# The project serves hospitals and health authorities in a pandemic. It shows
+# which staff, equipment, protective supplies and patients each place has.
+# A place is an account: a division belongs to a hospital, and a hospital to a
+# regional health authority. The staff are contacts.
+# The roles keep the names of the profiles of the project: Medical Staff,
+# Hospital Administrator and Health Authority. The division lead has the
+# permission set "Medical Staff - Division Lead Permissions".
+processes:
+  - id: P1
+    family: other
+    name: Report the equipment and the protective supplies on hand
+    source: documentation
+    starts:
+      - who: Medical Staff
+        where: allResources
+        kind: component
+    main_record: Status_Report__c
+    roles: [Medical Staff, Hospital Administrator]
+    outcomes:
+      - name: the count of what is available is recorded
+        proof: { object: Status_Report__c, field: Status__c, value: Available }
+      - name: the count of what is in use is recorded
+        proof: { object: Status_Report__c, field: Status__c, value: In use }
+      - name: the count of what cannot be used now is recorded
+        proof: { object: Status_Report__c, field: Status__c, value: Inactive }
+      - name: the report is shared outside the organisation, where sharing is switched on
+        proof: { object: Status_Report__c, field: Is_Sent_To_Aggregator__c, value: 'true' }
+    variants:
+      count: 2
+      written_out:
+        - id: P1-V1
+          name: equipment, counted as available, in use and out of service
+          selects: { Category__c: Equipment }
+          path: [Medical Staff]
+        - id: P1-V2
+          name: protective supplies, counted as available only
+          selects: { Category__c: Supplies }
+          path: [Medical Staff]
+
+  - id: P2
+    family: other
+    name: Report the number of patients by their COVID state
+    source: documentation
+    starts:
+      - who: Medical Staff
+        where: patientTracker
+        kind: component
+    main_record: Status_Report__c
+    roles: [Medical Staff, Hospital Administrator]
+    outcomes:
+      - name: the number of patients is recorded for each state
+        proof: { object: Status_Report__c, field: Category__c, value: Patient }
+      - name: the report is shared outside the organisation, where sharing is switched on
+        proof: { object: Status_Report__c, field: Is_Sent_To_Aggregator__c, value: 'true' }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P3
+    family: other
+    name: Say on which of the coming days one can work
+    source: documentation
+    starts:
+      - who: Medical Staff
+        where: staffAvailability
+        kind: component
+    main_record: Assignment__c
+    roles: [Medical Staff]
+    outcomes:
+      - name: the staff member can work on that day
+        proof: { object: Assignment__c, field: Available__c, value: Available }
+      - name: the staff member cannot work on that day, with a reason
+        proof: { object: Assignment__c, field: Available__c, value: Not Available }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P4
+    family: other
+    name: Assign staff to the place where they are needed
+    source: documentation
+    starts:
+      - who: Medical Staff - Division Lead Permissions
+        where: staffAvailability
+        kind: component
+      - who: Hospital Administrator
+        where: staffAvailability
+        kind: component
+    main_record: Assignment__c
+    roles: [Medical Staff - Division Lead Permissions, Hospital Administrator, Medical Staff]
+    outcomes:
+      - name: the staff member is assigned to a place for that day
+        proof: { object: Assignment__c, field: Available__c, value: Assigned }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P5
+    family: other
+    name: Take a staff member off work after illness or exposure, and back on
+    source: read by hand
+    starts:
+      - who: Hospital Administrator
+        where: Update_Staff_to_Isolation
+        kind: screen-flow
+      - who: Medical Staff
+        where: staffAvailability
+        kind: component
+    main_record: Contact
+    roles: [Medical Staff, Hospital Administrator]
+    outcomes:
+      - name: the staff member is off work, and the coming days are set to not available
+        proof: { object: Contact, field: Status__c, value: Not Available }
+      - name: the staff member is back at work
+        proof: { object: Contact, field: Status__c, value: On staff }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P6
+    family: other
+    name: Give a staff member access to a further place
+    source: read by hand
+    starts:
+      - who: Hospital Administrator
+        where: staffAssignment
+        kind: component
+      - who: Health Authority
+        where: staffAssignment
+        kind: component
+    main_record: Staff_Access__c
+    roles: [Hospital Administrator, Health Authority, Medical Staff]
+    outcomes:
+      - name: the staff member belongs to the further place and sees its records
+        proof: { words: "A staff access record links the staff member with the place." }
+      - name: nothing is added, since the staff member already belongs to the place
+        proof: { words: "The save is refused as a duplicate." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P7
+    family: other
+    name: Keep one's own details and credentials up to date
+    source: read by hand
+    starts:
+      - who: Medical Staff
+        where: contactEditForm
+        kind: component
+    main_record: Contact
+    roles: [Medical Staff]
+    outcomes:
+      - name: the details of the staff member are up to date
+        proof: { words: "The contact has the new values that the staff member typed into the form." }
+      - name: the staff member has a full registration for a place
+        proof: { object: Credential__c, field: Type__c, value: Full }
+      - name: the staff member has an emergency registration for a place
+        proof: { object: Credential__c, field: Type__c, value: Emergency }
+      - name: the staff member has a registration as a resident for a place
+        proof: { object: Credential__c, field: Type__c, value: Resident }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P8
+    family: other
+    name: Set how many staff of each role a place needs and see the gap
+    source: read by hand
+    starts:
+      - who: Hospital Administrator
+        where: Staff_Levels__c
+        kind: page
+      - who: Health Authority
+        where: Staff_Levels__c
+        kind: page
+    main_record: Staff_Levels__c
+    roles: [Hospital Administrator, Health Authority]
+    outcomes:
+      - name: the gap to the essential number and to the full number of staff is known
+        proof: { words: "The record holds the number of staff on hand and both gaps, which are above zero where staff are missing." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P9
+    family: other
+    name: Read the state of the whole network and send patients, staff and supplies where there is room or need
+    source: documentation
+    starts:
+      - who: Health Authority
+        where: overviewDashboard
+        kind: component
+      - who: Hospital Administrator
+        where: Traction_Thrive_Dashboard
+        kind: page
+    main_record: Status_Report__c
+    roles: [Health Authority, Hospital Administrator]
+    outcomes:
+      - name: patients go to a hospital nearby that has room
+        proof: { words: "The decision and the transfer happen outside the org. The next reports of the places show the result." }
+      - name: supplies or staff go to the place that lacks them
+        proof: { words: "The supplies are moved outside the org. For staff an assignment to the other place exists." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P10
+    family: other
+    name: Register a staff member
+    source: read by hand
+    starts:
+      - who: Hospital Administrator
+        where: Traction_Thrive_Staff_List
+        kind: page
+      - who: Hospital Administrator
+        where: ContactTrigger
+        kind: record-change
+    main_record: Contact
+    roles: [Hospital Administrator, Medical Staff]
+    outcomes:
+      - name: the staff member is on staff and can be planned for the next two weeks
+        proof: { object: Contact, field: Status__c, value: On staff }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P11
+    family: care
+    name: Ask for support and get an answer
+    source: read by hand
+    starts:
+      - who: Medical Staff
+        where: Traction_Thrive_Contact_Support
+        kind: page
+      - who: Hospital Administrator
+        where: Traction_Thrive_Contact_Support
+        kind: page
+      - who: Medical Staff
+        where: NewCommunityCase
+        kind: button
+    main_record: Case
+    roles: [Medical Staff, Hospital Administrator, support staff]
+    outcomes:
+      - name: the case is closed
+        proof: { object: Case, field: Status, value: Closed }
+    variants:
+      count: 0
+      written_out: []
+
+not_processes:
+  - what: CreateAvailabilityBatch
+    why: housekeeping. It keeps the calendar of each staff member filled for the coming days.
+  - what: IngressBatch
+    why: housekeeping. It sends the reports again that did not reach the outside collection.
+  - what: dataSharingSettings
+    why: a set-up page for an administrator, who switches the sharing with the outside collection on or off.
+  - what: StaffAccessTrigger
+    why: housekeeping. It writes an id into the record, so that a rule can find duplicates.
+  - what: Update_Staff_COVID_Positive
+    why: it is no longer in use. The flow is obsolete, and the status it sets is switched off.
+  - what: Division_Role__c
+    why: the project marks it as no longer used.
+  - what: Traction_Thrive_Collaboration
+    why: a place to talk in groups. It has no start, no end and no result.

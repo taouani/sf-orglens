@@ -13,7 +13,8 @@ without the stretch. The section "How the trial ended" says what came of it, and
 [results](../research/process-trial/README.md) have the numbers.
 
 A second part was approved on 30 December 2026. It has a [plan of its own](process-draft.md), with
-marks and rules of its own. This plan stays as it is for the first part.
+marks and rules of its own. Its first round missed them
+([results](../research/process-draft/README.md)), and the maintainer chose to go on with the second one. This plan stays as it is for the first part.
 
 - Date: 2026-12-22, changed on 2026-12-23 when you chose stand-ins because no real org can be provided for the trial,
   and on 2026-12-24 when you chose that the trial reads Apex, because the orgs you work on keep many processes there

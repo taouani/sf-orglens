@@ -167,6 +167,9 @@
           ]
         }
       ],
+      "sets": [
+        "Dispute_Status__c"
+      ],
       "variants": [],
       "tier": "probable",
       "evidence": [
@@ -437,6 +440,11 @@
             7
           ]
         }
+      ],
+      "sets": [
+        "Amount_Band__c",
+        "Waiver_Kind__c",
+        "Waiver_Stage__c"
       ],
       "variants": [
         {
