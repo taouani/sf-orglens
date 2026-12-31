@@ -106,6 +106,24 @@ describe('what else can give a method an object', () => {
     ).toEqual({ go: ['swatch.red'] });
   });
 
+  it('is a text of records, or an id, that a method hands on to another', () => {
+    expect(
+      namedBy(
+        "void read(String text) { for (SObject one : (List<SObject>) JSON.deserialize(text, List<SObject>.class)) one.get('Red__c'); }",
+        'void mid(String text) { read(text); }',
+        'void go(List<Swatch__c> all) { mid(JSON.serialize(all)); }',
+      ),
+    ).toEqual({ go: ['swatch.red'] });
+    expect(
+      namedBy(
+        "void read(Id key) { key.getSObjectType().getDescribe().fields.getMap().get('Red__c').getDescribe(); }",
+        // Methods that hand it on in a circle ask for it where one of them does.
+        'void mid(Id key, Boolean anew) { if (anew) mid(key, false); else read(key); }',
+        'void go(Swatch__c one) { mid(one.Id, true); }',
+      ).go,
+    ).toEqual(['swatch.red']);
+  });
+
   it('is a map of records', () => {
     expect(
       namedBy(
@@ -363,6 +381,25 @@ describe('the name of the object of a record', () => {
       ),
     ).toEqual({ go: ['swatch', 'swatch.red'] });
   });
+
+  const NAME = 'one.getSObjectType().getDescribe().getName()';
+  const RULES =
+    'List<Tint_Rule__mdt> of(String kind) { return [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = :kind]; }';
+  it.each([
+    ['the condition of a query', `for (Tint_Rule__mdt r : [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = :${NAME}])`],
+    ['a variable in the condition of a query', `String kind = ${NAME}; for (Tint_Rule__mdt r : of(kind))`],
+    ['what a call gives a method that asks for the records', `for (Tint_Rule__mdt r : of(${NAME}))`],
+    ['an if', `for (Tint_Rule__mdt r : Tint_Rule__mdt.getAll().values()) if (r.Of__c == ${NAME})`],
+  ])('chooses the records of custom metadata of the object of each call: %s', (_, loop) => {
+    expect(
+      namedBy(
+        RULES,
+        `void use(SObject one) { ${loop} { one.get(r.Aim__c); } }`,
+        'void go() { use(new Swatch__c()); }',
+        'void end() { use(new Tile__c()); }',
+      ),
+    ).toEqual({ go: ['swatch.red'], end: ['tile.brim'] });
+  });
 });
 
 describe('the ways of a method that asks for the object of a record', () => {
@@ -473,7 +510,7 @@ describe('what the analysis says of a record of any object', () => {
   it('is that the field set of the object is not followed, with a warning', () => {
     expect(
       namedBy(
-        "void use(SObject one) { one.getSObjectType().getDescribe().fieldSets.getMap().get('Main').getFields(); }",
+        "void use(SObject one) { one.getSObjectType().getDescribe().fieldSets.getMap().get('Heap').getFields(); }",
         'void go() { use(new Swatch__c()); }',
       ),
     ).toEqual({ use: ['! ?'] });

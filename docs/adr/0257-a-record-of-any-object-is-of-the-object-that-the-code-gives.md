@@ -27,7 +27,8 @@ each call of a method. What nothing says stays a warning, which the method gives
 1. **A call gives the object too.** Where a method takes a record, a list, a set or a map of records, a token or a
    describe of any object, the object of what a call gives it is a part of its texts that the call fills, as a `String`
    is (record 0091). The same holds for an `Id` that the method asks for its object with `getSObjectType()`, and for a
-   `String` that it makes records of with `JSON.deserialize`. So `one.get('Status__c')`, `one.put(name, value)`, `insert
+   `String` that it makes records of with `JSON.deserialize`, also where it only hands the id or the text on to a method
+   that does. So `one.get('Status__c')`, `one.put(name, value)`, `insert
 records` and `'SELECT Id FROM ' + one.getSObjectType()` are read again at each call. The field or the write is the
    caller's reference, and stands at the call, or at the name of the field where the call gives that. It is `probable`,
    as every name that a text gives.
@@ -45,9 +46,13 @@ records` and `'SELECT Id FROM ' + one.getSObjectType()` are read again at each c
 4. **The records of a query in a text are of its object.** Also where only a call names it, as in
    `Database.query('SELECT Id FROM ' + kind)`, and where the rest of the text cannot be read as a query. The rows of a
    query with an aggregate function are of none: what the code takes of one by a name, such as `expr0` or an alias, is
-   no field, and gives neither a reference nor a warning.
+   no field, and gives neither a reference nor a warning. Nor does an alias that the code puts together, as
+   `'toLabel(' + field + ') ' + title + 'Label'` does (point 8 of record 0255): each name that begins and ends with
+   what the code writes of it is one. Where the code puts the name that it reads together too, it is one also of a query
+   that another class writes.
 5. **The name of an object is a text.** `getName()` and `getLocalName()` of a describe, `toString()` of a token,
-   `String.valueOf(token)` and `'' + token` give the name of the object, where it is known.
+   `String.valueOf(token)` and `'' + token` give the name of the object, where it is known. So a condition such as
+   `WHERE Object__c = :name` leaves the records of custom metadata of the object that the call gives.
 6. **A way that is for one object is read for it alone.** `record instanceof Invoice__c`, `switch on record`, a
    comparison of `getSObjectType()` with a token and one of the name of the object with a text choose the way: what a
    call gives does not run a way that is for another object. In such a way the method knows the object itself, and names

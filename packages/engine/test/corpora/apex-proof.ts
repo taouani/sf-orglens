@@ -14,6 +14,11 @@
  *   pnpm run corpora:proof missed <name> [...]
  *       the search for missed names: every word of the Apex of a codebase that ends like a custom name and stands
  *       outside a comment, and those of them that no reference and no warning of the analysis covers
+ *   pnpm run corpora:proof identities <file>
+ *       writes the identity and the resolution of every reference of the codebases, a line each
+ *   pnpm run corpora:proof added <record> <before> <after>
+ *       of two such files, prints the references that the second has more, as `docs/research/gate/since-the-samples.txt`
+ *       holds them, and to the error output those that the first has more, as `since-the-draw.tsv` holds them
  *   pnpm run corpora:proof calls <summaries of apex-ls>
  *       holds the calls of the analysis of Apex Recipes against the method edges of apex-ls
  *
@@ -25,6 +30,7 @@
  * the codebases and is not kept. The sample is kept, with the verdicts, in `docs/research/phase-3/reference-sample.tsv`:
  * it holds paths, places, the keys of components and the commit of each codebase, and no code of them.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
@@ -276,6 +282,71 @@ export const placeOf = (one: Drawn): string =>
   [one.codebase, one.file, one.line, one.column, one.from, one.kind, one.to, one.toType, one.origin, one.via].join(
     '\t',
   );
+
+/** Ten characters that tell a reference from every other of the codebases, by its identity. */
+const hashOf = (identity: string): string => createHash('sha256').update(identity).digest('hex').slice(0, 10);
+
+/**
+ * The references that decision records from 0257 on added after the two samples were drawn, too many to read or to list
+ * one by one: by the codebase, the hash of each. The draws are held against what the analysis reports without them.
+ */
+const ADDED_SINCE: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const all = new Map<string, Set<string>>();
+  let of = new Set<string>();
+  for (const line of readFileSync(join(root, 'docs/research/gate/since-the-samples.txt'), 'utf8').split('\n')) {
+    const [, codebase] = /^\d{4} (\S+)$/.exec(line) ?? [];
+    if (codebase !== undefined) {
+      of = all.get(codebase) ?? new Set();
+      all.set(codebase, of);
+    } else if (!line.startsWith('#')) {
+      for (const hash of line.split(' ')) if (hash !== '') of.add(hash);
+    }
+  }
+  return all;
+})();
+
+/** Whether a reference is one that work after the draws of the samples added (`ADDED_SINCE`). */
+export const isAddedSince = (one: Drawn): boolean =>
+  ADDED_SINCE.get(one.codebase)?.has(hashOf(identityOf(one))) === true;
+
+/** How many of the references of a codebase that work after the draws added the analysis no longer reports. */
+export function missedSince(codebase: string, reported: Iterable<Drawn>): number {
+  const left = new Set(ADDED_SINCE.get(codebase));
+  for (const one of reported) left.delete(hashOf(identityOf(one)));
+  return left.size;
+}
+
+/** Every reference that the analysis of a codebase reports, also those of flows outside its package folders. */
+export const everyDrawn = (of: Analysed): Drawn[] => {
+  const all = [...of.analysis.components.flatMap((one) => one.references), ...of.flowsWithApex];
+  return all.map((one) => drawnOf(of.corpus.name, one));
+};
+
+/** Writes the identity and the resolution of every reference of the codebases to a file, a line each. */
+async function identities(file: string): Promise<void> {
+  const lines = new Set<string>();
+  for (const corpus of manifest) {
+    for (const one of everyDrawn(await analysed(corpus, AS_DRAWN))) lines.add(`${identityOf(one)}\t${one.resolution}`);
+  }
+  writeFileSync(file, `${[...lines].sort(compare).join('\n')}\n`);
+}
+
+/** Prints what the second of two files of identities has more, and to the error output what the first has more. */
+function addedIn(record: string, before: string, after: string): void {
+  const read = (file: string): Set<string> => new Set(readFileSync(file, 'utf8').split('\n').filter(Boolean));
+  const [first, second] = [read(before), read(after)];
+  const added = new Map<string, string[]>();
+  for (const line of second) {
+    if (first.has(line)) continue;
+    const codebase = line.slice(0, line.indexOf('\t'));
+    added.set(codebase, [...(added.get(codebase) ?? []), hashOf(line.slice(0, line.lastIndexOf('\t')))]);
+  }
+  for (const [codebase, hashes] of added) {
+    console.log(`${record} ${codebase}`);
+    for (let at = 0; at < hashes.length; at += 11) console.log(hashes.slice(at, at + 11).join(' '));
+  }
+  for (const line of first) if (!second.has(line)) console.error(`${record}\tdropped\t${line}`);
+}
 
 /** Orders texts by their code units, as on every machine. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -943,8 +1014,11 @@ if (import.meta.main) {
   else if (command === 'draw' && rest[0] !== undefined) await draw(rest[0]);
   else if (command === 'show' && rest[0] !== undefined)
     await show(readSample(readFileSync(rest[0], 'utf8')), Number(rest[1] ?? 1), Number(rest[2] ?? Infinity));
+  else if (command === 'identities' && rest[0] !== undefined) await identities(rest[0]);
+  else if (command === 'added' && rest[0] !== undefined && rest[1] !== undefined && rest[2] !== undefined)
+    addedIn(rest[0], rest[1], rest[2]);
   else {
-    console.error('usage: pnpm run corpora:proof counts|draw|show|missed|calls ...');
+    console.error('usage: pnpm run corpora:proof counts|draw|show|missed|identities|added|calls ...');
     process.exitCode = 2;
   }
 }

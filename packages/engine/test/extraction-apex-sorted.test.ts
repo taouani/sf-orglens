@@ -203,6 +203,39 @@ describe('an alias that a text gives a value in the list of a query', () => {
     expect(read('Tint_Rule__mdt')).toEqual(['Hue__x']);
   });
 
+  it('is each name that begins and ends as the code writes an alias that it puts together', () => {
+    const query = (alias: string, object: string): string =>
+      `Object rows(String hue) { return Database.query('SELECT toLabel(Red__c) ${alias} FROM ${object}'); }`;
+    const read = (alias: string, object = 'Swatch__c'): string[] =>
+      namesReadBy(
+        analysisOf(reader, [
+          query(alias, object),
+          "void read(Swatch__c row) { row.get('Pale_Hue__x'); row.get('Hue__x'); row.get('Pale__x'); }",
+        ]),
+        'read',
+      );
+    expect(read("' + hue + 'Hue__x")).toEqual(['Pale__x']);
+    expect(read("Pale' + hue + '__x")).toEqual(['Hue__x']);
+    // An alias of which the code writes nothing says nothing, and one of another object nothing of this one.
+    expect(read("' + hue + '")).toEqual(['Pale_Hue__x', 'Hue__x', 'Pale__x']);
+    expect(read("' + hue + 'Hue__x", 'Tile__c')).toEqual(['Pale_Hue__x', 'Hue__x', 'Pale__x']);
+  });
+
+  it('is one also where another class puts it together, for a name that the code puts together too', () => {
+    const analysis = analysisOf(
+      reader,
+      [
+        "void read(Swatch__c row, String hue) { row.get(hue + 'Hue__x'); }",
+        "void one(Swatch__c row) { read(row, 'Pale'); }",
+        "void two(Swatch__c row) { row.get('PaleHue__x'); }",
+      ],
+      { Other: ["public class Other { String list(String hue) { return 'toLabel(Red__c)' + hue + 'Hue__x'; } }"] },
+    );
+    // Of a name that the code writes whole, nothing says that it stands for the alias of a query of another class.
+    expect(namesReadBy(analysis, 'one')).toEqual([]);
+    expect(namesReadBy(analysis, 'two')).toEqual(['PaleHue__x']);
+  });
+
   it('is one of the class that holds the text, and not one that the object has as a field', () => {
     const analysis = analysisOf(reader, ["void one(Swatch__c row) { row.get('Hue__x'); row.get('Red__c'); }"], {
       Other: ["public class Other { void find() { Database.query('SELECT toLabel(Red__c) Hue__x FROM Swatch__c'); } }"],

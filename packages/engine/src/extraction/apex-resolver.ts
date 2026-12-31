@@ -1286,22 +1286,30 @@ function asksForObjects(body: Stmt | undefined): boolean {
   return asks;
 }
 
-/** Whether a body calls a method on a variable, or `JSON.deserialize` with it as its first argument, which `asks` says. */
+/**
+ * Whether a body calls a method on a variable, or `JSON.deserialize` with it as its first argument, which `asks` says, and
+ * the methods that it hands the variable to as it is, by name, number of parameters and place among them.
+ */
 function usesVariable(
   body: Stmt | undefined,
   variable: string,
   asks: 'object of an id' | 'records of a text',
-): boolean {
+): { uses: boolean; handed: { readonly name: string; readonly arity: number; readonly index: number }[] } {
   const isIt = (expr: Expr | undefined): boolean =>
     expr?.kind === 'name' && foldName(expr.name.text) === foldName(variable);
   let uses = false;
+  const handed: { name: string; arity: number; index: number }[] = [];
   eachExpr(body, (expr) => {
-    if (expr.kind !== 'call' || expr.target === undefined) return;
+    if (expr.kind !== 'call') return;
     const method = foldName(expr.name.text);
+    expr.args.forEach((arg, index) => {
+      if (isIt(arg)) handed.push({ name: method, arity: expr.args.length, index });
+    });
+    if (expr.target === undefined) return;
     if (asks === 'object of an id') uses ||= method === 'getsobjecttype' && isIt(expr.target);
     else uses ||= DESERIALIZES.has(method) && isIt(expr.args[0]);
   });
-  return uses;
+  return { uses, handed };
 }
 
 /** The methods of a describe that give the name of its object. */
@@ -2740,8 +2748,11 @@ class Resolver implements ApexResolver {
   private ofJson: Set<ClassInfo> | undefined;
   /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
   private aliases: Map<string, Set<string>> | undefined;
-  /** Those of the queries that the code writes in texts, by the class around every other (`isAliasOfText`). */
-  private aliasesOfTexts: Map<ClassInfo, Map<string, Set<string | undefined>>> | undefined;
+  /**
+   * Those of the queries that the code writes in texts, by the class around every other, and under `undefined` those of
+   * every class that the text puts together (`isAliasOfText`).
+   */
+  private aliasesOfTexts: ReadonlyMap<ClassInfo | undefined, ReadonlyMap<string, Set<string | undefined>>> | undefined;
   /** The numbers of the uses of texts (`useOf`). */
   private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
@@ -3579,12 +3590,39 @@ class Resolver implements ApexResolver {
         const name = member?.params[at]?.name.text;
         if (member?.body === undefined || name === undefined) return false;
         if (type.k !== 'prim') return isOfAnyObject(type);
-        if (type.name === 'id') return usesVariable(member.body, name, 'object of an id');
-        return type.name === 'string' && usesVariable(member.body, name, 'records of a text');
+        if (type.name === 'id') return this.asksOf(method, at, 'object of an id');
+        return type.name === 'string' && this.asksOf(method, at, 'records of a text');
       });
       this.takeObjects.set(method, known);
     }
     return known[index] === true;
+  }
+
+  /**
+   * Whether a method asks its parameter `index` for what `asks` says, itself or by a method of the snapshot that it hands
+   * the parameter to as it is, also through others.
+   */
+  private asksOf(method: MethodInfo, index: number, asks: 'object of an id' | 'records of a text'): boolean {
+    const open = [{ method, index }];
+    const seen = new Set<string>();
+    for (const one of open) {
+      const syntax = one.method.builtin === true ? undefined : this.members.get(one.method.key)?.part.syntax;
+      const member = syntax?.kind === 'method' ? syntax.member : undefined;
+      const name = member?.params[one.index]?.name.text;
+      if (member?.body === undefined || name === undefined) continue;
+      const { uses, handed } = usesVariable(member.body, name, asks);
+      if (uses) return true;
+      for (const to of handed) {
+        const id = `${to.name}/${String(to.arity)}/${String(to.index)}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const methods = this.all
+          .flatMap((cls) => cls.methods.get(to.name) ?? [])
+          .filter(({ params }) => params.length === to.arity);
+        open.push(...methods.map((each) => ({ method: each, index: to.index })));
+      }
+    }
+    return false;
   }
 
   /**
@@ -3835,19 +3873,29 @@ class Resolver implements ApexResolver {
    * (decision record 0255). A query that gives records takes an alias after `toLabel`, `FORMAT` and `convertCurrency`
    * only. The texts are found at the first question, each as the code writes it, with what `+` puts beside it, and one
    * that names another object after `FROM` says nothing of `object`.
+   *
+   * An alias that a text puts together, as `'toLabel(' + field + ') ' + title + 'Label'` does, is each name that begins
+   * and ends with what is written of it (decision record 0257). Where the code puts the name that it reads together too
+   * (`isPutTogether`), it is one also where another class holds the text, such as one that makes queries for others.
    */
-  private isAliasOfText(object: string, name: string): boolean {
+  private isAliasOfText(object: string, name: string, isPutTogether: boolean): boolean {
     if (this.aliasesOfTexts === undefined) {
-      const aliases = new Map<ClassInfo, Map<string, Set<string | undefined>>>();
+      const everywhere = new Map<string, Set<string | undefined>>();
+      const aliases = new Map<ClassInfo | undefined, Map<string, Set<string | undefined>>>([[undefined, everywhere]]);
       for (const member of this.members.values()) {
         const cls = Resolver.outermost(member.holder);
         const known = aliases.get(cls) ?? new Map<string, Set<string | undefined>>();
         for (const body of bodiesOf(member.part.syntax)) {
+          // What `+` joins is an expression of its own, which shows less of the text than the whole does.
+          const parts = new Set<Expr>();
           eachExpr(body, (expr) => {
-            // What `+` joins is a part of what is read, too, and shows less of it.
+            if (expr.kind === 'binary') parts.add(expr.left).add(expr.right);
+            if (parts.has(expr)) return;
             for (const { alias, object: of } of aliasesIn(writtenText(expr))) {
-              const objects = known.get(foldName(alias)) ?? new Set();
-              known.set(foldName(alias), objects.add(of === undefined ? undefined : foldName(of)));
+              for (const all of alias.includes(ANY_WORD) ? [known, everywhere] : [known]) {
+                const objects = all.get(foldName(alias)) ?? new Set();
+                all.set(foldName(alias), objects.add(of === undefined ? undefined : foldName(of)));
+              }
             }
           });
         }
@@ -3855,9 +3903,13 @@ class Resolver implements ApexResolver {
       }
       this.aliasesOfTexts = aliases;
     }
-    const objects = this.aliasesOfTexts.get(Resolver.outermost(this.context.cls))?.get(foldName(name));
-    const isOf = objects?.has(undefined) === true || objects?.has(foldName(object)) === true;
-    return isOf && !this.schema.field(object, name).known;
+    const read = foldName(name);
+    const isOne = (from: ClassInfo | undefined): boolean =>
+      [...(this.aliasesOfTexts?.get(from) ?? [])].some(
+        ([alias, objects]) => (objects.has(undefined) || objects.has(foldName(object))) && isWrittenAs(read, alias),
+      );
+    const isAlias = isOne(Resolver.outermost(this.context.cls)) || (isPutTogether && isOne(undefined));
+    return isAlias && !this.schema.field(object, name).known;
   }
 
   /** Whether code of the snapshot makes a call of the name of a method, with its number of arguments. */
@@ -8439,7 +8491,7 @@ class Resolver implements ApexResolver {
       if ('name' in found) {
         const name = Resolver.named(found.name, sink);
         if (object === undefined) this.fieldNotKnown(name, record);
-        else if (kind === 'reads' && this.isNoField(object, name.text)) continue;
+        else if (kind === 'reads' && this.isNoField(object, name.text, text)) continue;
         else {
           this.naming('text', () =>
             this.field(object, name, kind === 'reads' ? 'read' : 'write', false, record.guessed),
@@ -8567,7 +8619,7 @@ class Resolver implements ApexResolver {
         const name = Resolver.named(field.name, sink);
         if ('name' in object) {
           const key = foldName(`${object.name.text}.${name.text}`);
-          if (lacking.has(key) || (kind === 'reads' && this.isNoField(object.name.text, name.text))) continue;
+          if (lacking.has(key) || (kind === 'reads' && this.isNoField(object.name.text, name.text, second))) continue;
           found.set(key, this.useField(object.name.text, name, use));
         }
         // Where the object is a parameter of the member, its calls say what they give.
@@ -8632,8 +8684,8 @@ class Resolver implements ApexResolver {
   }
 
   /** Whether a name that `get` of a record of `object` reads is an alias of a query, which is no field. */
-  private isNoField(object: string, name: string): boolean {
-    return this.isAlias(object, name) || this.isAliasOfText(object, name);
+  private isNoField(object: string, name: string, text: Text): boolean {
+    return this.isAlias(object, name) || this.isAliasOfText(object, name, text.length > 1);
   }
 
   /** A field of `object` that a text names, used as `use` says. */
@@ -11185,14 +11237,26 @@ function writtenText(expr: Expr): string {
  * the object that the text names after them, or none where it does not.
  */
 const aliasesIn = (text: string): { readonly alias: string; readonly object: string | undefined }[] =>
-  [...text.matchAll(/\b(?:toLabel|format|convertCurrency)\s*\([\w.\s(]*\)[)\s]*?\s([a-z]\w*)/gi)].flatMap((match) => {
-    const { 0: all, 1: alias = '', index } = match;
-    if (/^from$/i.test(alias)) return [];
-    const [, object] = /\bfrom\s+(\w+)/i.exec(outsideBrackets(text.slice(index + all.length))) ?? [];
-    return [{ alias, object: object === ANY_WORD ? undefined : object }];
-  });
-/** What `writtenText` writes for a value that is no literal. */
-const ANY_WORD = 'x';
+  [...text.matchAll(/\b(?:toLabel|format|convertCurrency)\s*\([\w\0.\s(]*\)[)\s]*([a-z\0][\w\0]*)/gi)].flatMap(
+    (match) => {
+      const { 0: all, 1: alias = '', index } = match;
+      // Of an alias that the code does not write at all nothing is known: it could be any name.
+      if (/^(?:from|\0+)$/i.test(alias)) return [];
+      const [, object] = /\bfrom\s+([\w\0]+)/i.exec(outsideBrackets(text.slice(index + all.length))) ?? [];
+      return [{ alias, object: object?.includes(ANY_WORD) === true ? undefined : object }];
+    },
+  );
+/** What `writtenText` writes for a value that is no literal: a character that no text of a query holds. */
+const ANY_WORD = '\0';
+
+/** Whether a name is one that the code writes so, where each value that is no literal can be any part of a name. */
+function isWrittenAs(name: string, written: string): boolean {
+  if (!written.includes(ANY_WORD)) return name === written;
+  const parts = written.split(ANY_WORD);
+  const first = parts[0] ?? '';
+  const last = parts.at(-1) ?? '';
+  return name.length >= first.length + last.length && name.startsWith(first) && name.endsWith(last);
+}
 
 /**
  * Builds the resolver of the members of the classes and triggers of a snapshot. `types` knows every class of the

@@ -17,7 +17,8 @@
  * `ADDED_SINCE_THE_DRAW` lists and which must each be reported, and those of a form that later work added, which
  * `FORMS_SINCE_THE_DRAW` names and of which some must be reported. Where later work added or took away many references,
  * `docs/research/phase-3/since-the-draw.tsv` lists them: an added one must be reported and is held apart from the draw,
- * and one taken away must not be reported, also where it is of the sample, and is put back for the draw. When the
+ * and one taken away must not be reported, also where it is of the sample, and is put back for the draw. What records
+ * from 0257 on added is too much for that: `docs/research/gate/since-the-samples.txt` holds a hash of each. When the
  * analysis moves a reference of the sample, check it by hand again, and change its line in the file and in the note. CI
  * does not download the codebases.
  *
@@ -39,7 +40,9 @@ import {
   drawnOf,
   drawSample,
   identityOf,
+  isAddedSince,
   LEAST,
+  missedSince,
   ofPhase3,
   placeOf,
   readSample,
@@ -450,8 +453,10 @@ describe('the sample of references of Phase 3', () => {
       async () => {
         // The draw is held against the analysis without the model, as the sample was drawn.
         const drawnFrom = await analysed(corpus, AS_DRAWN);
+        const all = ofPhase3(drawnFrom).map((reference) => drawnOf(corpus.name, reference));
         // One by one: NPSP alone reports more references than a call takes arguments.
-        for (const one of ofPhase3(drawnFrom).map((reference) => drawnOf(corpus.name, reference))) population.push(one);
+        for (const one of all) if (!isAddedSince(one)) population.push(one);
+        expect(missedSince(corpus.name, all)).toBe(0);
         const of = await analysed(corpus);
         const drawn = ofPhase3(of).map((one) => drawnOf(corpus.name, one));
         const reported = new Set(drawn.map((one) => reportedAs(one, one.tier)));
