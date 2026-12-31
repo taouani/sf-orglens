@@ -1,4 +1,4 @@
-# 0251. A report type joins an object by its lookup field, and lists fields of campaigns in the campaign history
+# 0252. A report type joins an object by its lookup field, and lists fields of campaigns in the campaign history
 
 - Status: Accepted
 - Date: 2026-12-30

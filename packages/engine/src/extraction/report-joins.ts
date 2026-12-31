@@ -1,5 +1,5 @@
 /**
- * What a join of a report type leads to (decision records 0077 and 0251): the objects the fields of its table can be
+ * What a join of a report type leads to (decision records 0077 and 0252): the objects the fields of its table can be
  * of, and what the join refers to.
  *
  * A join is a child relationship of the object before it, and most are named as a query names one, `Contacts` or

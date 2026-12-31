@@ -718,14 +718,14 @@ const STANDARD_CHILD_RELATIONSHIPS: ReadonlyMap<string, ComponentKey> = new Map(
   ['campaignmembers', buildKey({ type: 'CustomField', fullName: 'CampaignMember.ContactId' })],
 ]);
 
-/** The joins of a report type that name an object and no relationship of its own, in lower case (record 0251). */
+/** The joins of a report type that name an object and no relationship of its own, in lower case (record 0252). */
 const JOINED_OBJECTS: ReadonlyMap<string, ComponentKey> = new Map([
   ['activities', buildKey({ type: 'CustomObject', fullName: 'Activity' })],
 ]);
 
 /**
  * The tier of a column of the campaign history of a person, which is a field of the campaign or of the campaign
- * member (decision record 0251): `possible` where the key names both, `probable` where only one of them has it, and
+ * member (decision record 0252): `possible` where the key names both, `probable` where only one of them has it, and
  * `undefined` for any other reference.
  */
 function historyTier(reference: (typeof key.references)[number]): string | undefined {
