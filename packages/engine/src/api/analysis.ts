@@ -13,7 +13,6 @@ import { EngineError, type JsonValue } from '../core/errors.ts';
 import { buildKey } from '../core/keys.ts';
 import { engineVersion } from '../core/version.ts';
 import { crossCheck, crossCheckIssues, relationshipsNotFollowed, type CrossCheck } from '../engines/cross-check.ts';
-import { analyseSource, readsApex } from '../extraction/analyse.ts';
 import type { AnalysisIssue } from '../extraction/analysed.ts';
 import { loadApexReader } from '../extraction/apex-reader.ts';
 import { textOf } from '../extraction/values.ts';
@@ -118,6 +117,9 @@ interface Analysable {
  * of the analysis as a whole: the database, or a fault of the engine. The snapshot is not changed by either.
  */
 async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void> {
+  // The readers are most of the code of the engine. Only an analysis loads them, so that a command that analyses nothing
+  // starts without them (decision record 0134).
+  const { analyseSource, readsApex } = await import('../extraction/analyse.ts');
   const tree = snapshotTree(store, snapshot.id);
   // The files are placed with the layout the snapshot keeps: the one its source had when it was read. Neither
   // the folder the command runs in nor the source as it is today plays a part.

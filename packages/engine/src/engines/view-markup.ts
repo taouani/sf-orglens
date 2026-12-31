@@ -13,7 +13,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import { namesSecret } from '../core/redact.ts';
-import { HIDDEN_CODE } from '../extraction/analyse.ts';
+import { HIDDEN_CODE } from '../extraction/analysed.ts';
 import { readModule } from '../extraction/javascript.ts';
 import { NOT_CLOSED } from '../extraction/lightning.ts';
 import { readMarkup, type MarkupElement } from '../extraction/markup.ts';

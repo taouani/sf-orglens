@@ -29,8 +29,9 @@ export type Files = Readonly<Record<string, string>>;
 export async function lifecyclesOf(
   files: Files,
   configuration: Manifest['configuration'] = [],
+  options: Parameters<typeof madeProject>[2] = {},
 ): Promise<ProcessReport> {
-  const { facts, close } = await madeProject(files, configuration);
+  const { facts, close } = await madeProject(files, configuration, options);
   try {
     const report = findFromLifecycles(facts);
     expect(findFromLifecycles(facts)).toEqual(report);
