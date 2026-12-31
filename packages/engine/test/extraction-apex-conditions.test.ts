@@ -2,7 +2,7 @@
  * The conditions of a query of a custom metadata type choose the records whose texts the resolver of Apex follows
  * (decision record 0223). Every test asks which fields of `Swatch__c` a method reads by the names that the records of
  * `Tint_Rule__mdt` hold in `Aim__c`: `Warm` holds `Red__c`, `Cold` holds `Blue__c`, `Mild` holds `Green__c`, and
- * `Bare`, which gives no other field a value, holds `Grey__c`. Then come the conditions that compare a field with what
+ * `Bare`, whose file leaves out every other field, holds `Grey__c`. Then come the conditions that compare a field with what
  * the code gives (decision record 0230). The last tests are of a field of the type that no file defines, which is read
  * by what the file of each record says of its value (decision record 0224).
  */
@@ -103,8 +103,8 @@ const written = (): ApexSource => {
     Of__c: 'Account',
     Loose__c: 'y',
   });
-  record(source, 'Mild', { Aim__c: 'Green__c', Hue__c: 'warm', Tone__c: null, Lit__c: '0' });
-  record(source, 'Bare', { Aim__c: 'Grey__c', Hue__c: null });
+  record(source, 'Mild', { Aim__c: 'Green__c', Hue__c: 'warm', Lit__c: '0' });
+  record(source, 'Bare', { Aim__c: 'Grey__c' });
   return source;
 };
 
@@ -161,7 +161,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       ]),
     ).toEqual({
       none: EVERY,
-      // `Bare` gives the field no value: what it holds in the org is not known here, so it is kept.
+      // The file of `Bare` leaves the field out: what it holds in the org is not known here, so it is kept.
       equal: ['green__c', 'grey__c', 'red__c'],
       loosely: ['green__c', 'grey__c', 'red__c'],
       unequal: ['blue__c', 'grey__c'],
@@ -170,7 +170,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       unequalcase: EVERY,
       listed: ['blue__c', 'grey__c'],
       unlisted: ['green__c', 'grey__c', 'red__c'],
-      // `Mild` holds no value of the picklist either.
+      // The file of `Mild` leaves the picklist out as well.
       picked: ['blue__c', 'green__c', 'grey__c'],
       ordered: ['blue__c', 'grey__c'],
       // No record of the snapshot can meet all four: the loop reads nothing.

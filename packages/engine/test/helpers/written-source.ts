@@ -67,7 +67,7 @@ export class Source {
    * A record of a custom metadata type, `type` without its suffix, with the value of each field as a text, as
    * Salesforce writes a value of a field of the type `Text`.
    */
-  metadataRecord(type: string, name: string, values: Readonly<Record<string, string>>): string {
+  metadataRecord(type: string, name: string, values: Readonly<Record<string, string | null>>): string {
     const lines = [
       HEAD,
       `<CustomMetadata xmlns="${XMLNS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">`,
@@ -76,7 +76,7 @@ export class Source {
       ...Object.entries(values).flatMap(([field, value]) => [
         '    <values>',
         `        <field>${field}</field>`,
-        `        <value xsi:type="xsd:string">${value}</value>`,
+        value === null ? '        <value xsi:nil="true"/>' : `        <value xsi:type="xsd:string">${value}</value>`,
         '    </values>',
       ]),
       '</CustomMetadata>',

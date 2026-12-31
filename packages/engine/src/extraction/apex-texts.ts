@@ -1036,18 +1036,17 @@ export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
       key.some((piece) => piece.k === 'hole' && (piece.param ?? piece.variable) !== undefined),
     );
     const given = (piece: Hole): Text => {
-      const { spread, ...hole } = piece;
       const isSame =
         round?.spread === 'each' &&
         round.loop !== undefined &&
         round.changed === undefined &&
         round.wraps === undefined &&
-        round.param === hole.param &&
-        round.variable === hole.variable &&
-        round.key === hole.key;
+        round.param === piece.param &&
+        round.variable === piece.variable &&
+        round.key === piece.key;
       const at = isGiven && !isSame ? { at: { keys: some, subject } } : {};
       const entry: Entry = { part: 'value', ...(name === undefined ? at : { of: name }) };
-      return [{ ...hole, spread: 'each', entry, ...(isSame ? { loop: round.loop } : {}) }];
+      return [{ ...piece, spread: 'each', entry, ...(isSame ? { loop: round.loop } : {}) }];
     };
     for (const way of map) {
       const { before, items } = partsOf(way);
@@ -1060,7 +1059,7 @@ export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
           all.push(...under([given(one)], conditions));
           return;
         }
-        const [at = [], value = []] = partsOfEntry(item) ?? [[], item];
+        const [at, value] = partsOfEntry(item) ?? [[], item];
         const own = known(at);
         const sure = name !== undefined && own !== undefined;
         if (own !== undefined && !some.some((key) => couldBe(key, own))) return;
@@ -3537,7 +3536,7 @@ function partOfText(text: Text, what: PartOfText): Text {
 export function cutInto(texts: Texts, by: string): Texts {
   return texts.map((text) => {
     const [first, more] = text;
-    if (first?.k === 'hole' && first.param !== undefined && more === undefined) {
+    if (first?.k === 'hole' && (first.param ?? first.arg) !== undefined && more === undefined) {
       const { spread, wraps, changed, ...hole } = first;
       if (spread === undefined && wraps === undefined)
         return [{ ...hole, spread: 'list', cut: { by, ...(changed === undefined ? {} : { changed }) } }];
@@ -3556,12 +3555,14 @@ export function itemAt(list: Texts, index: number): Texts | undefined {
   for (const text of list) {
     const { before, items } = partsOf(text);
     const [only, more] = before;
-    if (only?.k === 'hole' && only.cut !== undefined && only.spread === 'list' && more === undefined) {
-      if (items.length > 0) return undefined;
+    if (only?.k === 'hole' && more === undefined) {
       const { cut, spread, ...hole } = only;
-      const { by, changed = [] } = cut;
-      all.push([{ ...hole, changed: [...changed, { change: { made: { name: 'split', args: [by, index] } } }] }]);
-      continue;
+      if (cut !== undefined && spread === 'list') {
+        if (items.length > 0) return undefined;
+        const { by, changed = [] } = cut;
+        all.push([{ ...hole, changed: [...changed, { change: { made: { name: 'split', args: [by, index] } } }] }]);
+        continue;
+      }
     }
     const item = items[index];
     if (before.length > 0 || item === undefined || items.slice(0, index + 1).some(isFolded)) return undefined;

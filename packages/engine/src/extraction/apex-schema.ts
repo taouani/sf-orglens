@@ -86,6 +86,8 @@ export interface MetadataRecord {
    * known here.
    */
   readonly twice?: ReadonlySet<string>;
+  /** The fields its file names and gives no value, folded: they are empty in the org (decision record 0258). */
+  readonly none?: ReadonlySet<string>;
   /** The fields whose value its file gives the type `xsd:string`, folded (decision record 0224). */
   readonly asText?: ReadonlySet<string>;
   /** The fields whose value its file gives no type, folded (decision record 0224). */
@@ -198,6 +200,8 @@ export interface ApexSchema {
   meeting(type: string, conditions: readonly Asking[]): readonly (string | null)[] | undefined;
   /** The events that Salesforce gives the conditions of transaction security policies (`HeldNames.events`). */
   policyEvents(): ReadonlyMap<string, readonly string[]>;
+  /** Of the records of the custom metadata type `type` with these names, or of all: those that leave `field` empty. */
+  empty(type: string, field: string, names?: readonly (string | null)[]): readonly string[];
   /** The names of the records of the custom metadata type `type` that the snapshot holds. */
   recordNames(type: string): readonly string[];
   /**
@@ -309,8 +313,9 @@ function developerNames(name: string): readonly string[] {
  * What the field of a condition of a query holds of a record, as the query sees it, and any other way to write it, or
  * `undefined` for a condition that is not read: one on a field whose file does not say that it is a text, a picklist
  * or a checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`.
- * Nothing for a record whose file gives the field no value, two values that differ, or a value and none, and for one
- * that the source defines in a second place, but of its name: what the field holds in the org is not known here.
+ * Nothing for a record whose file leaves the field out or gives it two values that differ, or a value and none, and for
+ * one that the source defines in a second place, but of its name: what the field holds in the org is not known here. A
+ * field that the file names and gives no value is empty, which a query takes for an empty text.
  */
 function holding(
   condition: Omit<Asking, 'values'>,
@@ -320,7 +325,9 @@ function holding(
   const kind = foldName(type ?? '');
   const valueOf = (record: MetadataRecord): readonly string[] => {
     const unsure = record.elsewhere === true || record.twice?.has(field) === true;
-    const value = unsure ? undefined : record.values.get(field);
+    const value = unsure
+      ? undefined
+      : (record.values.get(field) ?? (record.none?.has(field) === true ? '' : undefined));
     return value === undefined ? [] : [value];
   };
   if (condition.ofBoolean) {
@@ -612,6 +619,13 @@ export function buildApexSchema(
       const lacking = conditions.some((condition) => namesALackingRecord(condition, records));
       if (left.length === records.length && !lacking) return undefined;
       return [...left.map((record) => record.name), ...(lacking ? [null] : [])];
+    },
+    empty: (type, field, names) => {
+      const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
+      return (held.records.get(foldName(type)) ?? [])
+        .filter((one) => one.elsewhere !== true && one.none?.has(foldName(field)) === true)
+        .filter((one) => wanted === undefined || wanted.has(foldName(one.name)))
+        .map((one) => one.name);
     },
     recordNames: (type) => (held.records.get(foldName(type)) ?? []).map((record) => record.name),
     letting: (type, condition) => {

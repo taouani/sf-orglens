@@ -297,6 +297,8 @@ interface HeldVar {
   readonly entries?: true;
   /** It holds a list or a map that the code gives more by a call, as `records.add(record)` does. */
   readonly adds?: true;
+  /** It is no variable of the code: it stands for the records that this method of a batch job finds (`objectsLocated`). */
+  readonly locatedBy?: MethodInfo;
 }
 
 /**
@@ -2216,7 +2218,11 @@ type DeclaredAs = TypeRef | Type | true | undefined;
  * What a method leaves in a list or a map it is handed and fills (decision record 0231): the list, or the list of each
  * key it can change, with the list the call gives where the parameter stands. `null` where that is not known.
  */
-type Filled = { readonly list: Texts } | { readonly lists: ReadonlyMap<string, Texts> } | null;
+type Filled =
+  | { readonly list: Texts }
+  /** `made` has each key that the method gives a list, once for the conditions of each way in which it does. */
+  | { readonly lists: ReadonlyMap<string, Texts>; readonly made: ReadonlyMap<string, Texts> }
+  | null;
 
 /**
  * What a method leaves in such a list or map where it ends, and where an exception leaves it, `undefined` where it did
@@ -2411,6 +2417,8 @@ interface FollowedMap {
    * holds counts as such among the texts of a value (decision record 0239).
    */
   readonly keys: Map<string, Text>;
+  /** Each key that `put` gives a list, once for the conditions of each way in which it does (decision record 0258). */
+  readonly made: Map<string, Texts>;
   /** Its texts are `WHOLE` while the code adds only to lists of keys it knows, and nothing once it does not. */
   readonly whole: Local;
   /** The type of a list of the map. */
@@ -2876,6 +2884,8 @@ class Resolver implements ApexResolver {
    * `addAll` belong (`listsLetGo`). Worked out where a list of records that a query chose is declared (`heldBy`).
    */
   private readonly listsChanged = new WeakMap<object, ReadonlySet<string>>();
+  /** The texts that each member gives `Database.getQueryLocator`, where it is worked out for its callers. */
+  private readonly located = new Map<ComponentKey, Texts>();
   /** The maps of texts to texts that a body lets go, by the body (`textMapsLetGo`). */
   private readonly entriesLetGo = new WeakMap<object, ReadonlySet<string>>();
   private met = new Set<Pos>();
@@ -3589,7 +3599,7 @@ class Resolver implements ApexResolver {
       if (list === undefined) return null;
       lists.set(key, list);
     }
-    return { lists };
+    return { lists, made: map.made };
   }
 
   /** Notes that an exception can leave the code where it stands (`Context.stops`). */
@@ -3874,9 +3884,55 @@ class Resolver implements ApexResolver {
       // An abstract one is not run.
       if (syntax?.kind !== 'method' || syntax.member.body === undefined) continue;
       const objects = this.looping.has(start.key) ? undefined : this.work(start.key)?.objects;
-      found.push(objects === undefined || objects.length === 0 ? NOT_KNOWN : usedAt(objects, scope.name.at));
+      found.push(
+        objects === undefined || objects.every((one) => known(one) === undefined)
+          ? this.objectsLocated(start, scope.name.at)
+          : usedAt(objects, scope.name.at),
+      );
     }
     return found.every((one) => one === NOT_KNOWN) ? undefined : eitherText(found);
+  }
+
+  /**
+   * The objects of the records that `Database.getQueryLocator` finds in `start` of a batch job, where the text it is
+   * given holds what a variable of a class holds (decision record 0258). What such a variable holds is known where a
+   * member is reported, so the objects are kept as what a variable of the class holds that no code names.
+   */
+  private objectsLocated(start: MethodInfo, at: Pos): Texts {
+    const texts = this.located.get(start.key) ?? [];
+    if (this.looping.has(start.key) || !texts.some(holdsVariable)) return NOT_KNOWN;
+    let held = this.heldById.find((one) => one.locatedBy === start);
+    if (held === undefined) {
+      const member: VarInfo = {
+        key: start.key,
+        owner: start.owner,
+        type: { name: 'SObject', args: [], array: 0, at },
+        constant: false,
+        field: { static: true, modifiers: ['private'], annotations: [], span: { start: at, end: at } },
+        init: undefined,
+        value: undefined,
+        texts: undefined,
+      };
+      held = { id: this.heldById.length, member, map: false, text: true, objects: true, locatedBy: start };
+      this.heldById.push(held);
+    }
+    const objects = this.heldText(held, at) ?? NOT_KNOWN;
+    const isKnown = this.context.uses !== undefined || objects.some((one) => known(one) !== undefined);
+    return isKnown ? objects : NOT_KNOWN;
+  }
+
+  /** What such a variable holds: the object of each text of `Database.getQueryLocator`. */
+  private putsLocated(variable: number, start: MethodInfo): PutsInto {
+    const texts = usedAt(this.located.get(start.key) ?? [], NOWHERE, [], [], undefined, this.heldLists);
+    const objects = texts.flatMap((text): Texts => {
+      const { put, read } = this.parsedText(text, 'soql');
+      const [from] = read !== undefined && 'from' in read ? read.from : [];
+      const object = from?.text ?? Resolver.objectAfterFrom(put)?.name;
+      return object === undefined || isFilled(put, from)
+        ? NOT_KNOWN
+        : under([[{ k: 'chars', text: object, at: undefined }]], conditionsOf(text));
+    });
+    return { puts: [{ variable, key: undefined, list: asLists(objects) }], open: false, text: true };
   }
 
   /** The classes that extend a class, at any depth. */
@@ -4672,7 +4728,7 @@ class Resolver implements ApexResolver {
       !loop &&
       (ofRecords !== undefined || Resolver.isListOfTexts(declared)
         ? this.context.letGo?.has(folded) === false
-        : this.isMapOfTexts(declared) && init.list !== undefined && this.textMapsLetGo().has(folded) === false);
+        : this.isMapOfTexts(declared) && init.list !== undefined && !this.textMapsLetGo().has(folded));
     // A map of texts to lists of texts that the member declares with a value and uses only in ways that change no list
     // unseen (decision record 0217): a variable of its own for the list of each key.
     const pairs =
@@ -4688,6 +4744,7 @@ class Resolver implements ApexResolver {
         : {
             lists: new Map(),
             keys: new Map(),
+            made: new Map(),
             whole: { type: OTHER, ...(depth > 0 ? { depth } : {}) },
             list: declared.value,
             keysKept: keysKept(this.context.bodies ?? [], folded),
@@ -6380,7 +6437,9 @@ class Resolver implements ApexResolver {
         const [left, right] = [this.ev(expr.left), this.ev(expr.right)];
         const said =
           this.saidOfRecord(expr.left, left, expr.right, right) ??
-          this.saidOfRecord(expr.right, right, expr.left, left);
+          this.saidOfRecord(expr.right, right, expr.left, left) ??
+          (isNullLiteral(expr.right) ? this.saidOfEmpty(expr.left, left) : undefined) ??
+          (isNullLiteral(expr.left) ? this.saidOfEmpty(expr.right, right) : undefined);
         if (said !== undefined) return op === '==' ? said : { yes: said.no, no: said.yes };
         const compared =
           this.objectCompared(left, right) ??
@@ -6491,13 +6550,27 @@ class Resolver implements ApexResolver {
     const local = (one: Expr): Local | undefined =>
       one.kind === 'name' ? this.lookup(foldName(one.name.text)) : undefined;
     const said = saidOf(
-      texts,
+      expr.kind === 'dot' ? [...texts, ...this.emptyIn(local(expr.target), expr.name)] : texts,
       test,
       expr.kind === 'dot'
         ? { record: local(expr.target)?.subject }
         : { item: local(expr)?.subject, always: local(expr)?.ofField === true },
     );
     return said.yes.length === 0 && said.no.length === 0 ? undefined : said;
+  }
+
+  /** What it says of the record that a field of it is `null` or an empty text, as `rule.Of__c == null`. */
+  private saidOfEmpty(expr: Expr, value: Value | undefined): Holding | undefined {
+    return expr.kind === 'dot' ? this.saidOfTexts(expr, value, [NO_TEXT, ''], true) : undefined;
+  }
+
+  /** `null` for each record a variable can hold whose field its file leaves empty, which no comparison holds of. */
+  private emptyIn(of: Local | undefined, { text: field }: Name): Texts {
+    const { type, subject } = of ?? {};
+    if (subject === undefined || type?.k !== 'record' || type.object === undefined) return [];
+    const values = this.schema.empty(type.object, field, type.names);
+    const holding: Condition = { param: subject, record: true, is: true, values, folded: true };
+    return values.length === 0 ? [] : under([[{ k: 'chars', text: NO_TEXT, at: undefined }]], [holding]);
   }
 
   /** Reads an expression that was read, which is not reported again. */
@@ -6676,14 +6749,20 @@ class Resolver implements ApexResolver {
   /**
    * What `String.isEmpty(x)`, `String.isBlank(x)` and their opposites say of a parameter `x` (decision record 0242): it
    * is `null` or an empty text, or neither. A text of white space alone is blank too, so where `isBlank` holds, nothing
-   * is said. `undefined` for any other call.
+   * is said. Of the field of a record of custom metadata it says which records leave the field empty. `undefined` for any
+   * other call.
    */
   private emptiness(expr: Extract<Expr, { kind: 'call' }>, method: string): Holding | undefined {
     const isNot = method === 'isnotempty' || method === 'isnotblank';
     if (!isNot && method !== 'isempty' && method !== 'isblank') return undefined;
     const { target, args } = expr;
     const [arg] = args;
-    if (target?.kind !== 'name' || foldName(target.name.text) !== 'string' || arg?.kind !== 'name') return undefined;
+    if (target?.kind !== 'name' || foldName(target.name.text) !== 'string' || arg === undefined) return undefined;
+    if (arg.kind === 'dot') {
+      const said = this.saidOfEmpty(arg, undefined);
+      return said === undefined || !isNot ? said : { yes: said.no, no: said.yes };
+    }
+    if (arg.kind !== 'name') return undefined;
     const param = this.paramOf(arg, 'string');
     if (param === undefined) return undefined;
     const one: Condition = { param, is: true, values: [NO_TEXT, ''], folded: true };
@@ -8038,10 +8117,15 @@ class Resolver implements ApexResolver {
             Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined)),
           );
         }
-        const ofLists = target.held?.entries === true ? undefined : target.held;
-        if (ofLists !== undefined && method === 'get' && args.length === 1 && args[0] !== undefined) {
+        if (
+          target.held !== undefined &&
+          target.held.entries !== true &&
+          method === 'get' &&
+          args.length === 1 &&
+          args[0] !== undefined
+        ) {
           return this.heldGet(
-            ofLists,
+            target.held,
             this.ev(args[0]),
             Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined)),
           );
@@ -8074,8 +8158,9 @@ class Resolver implements ApexResolver {
             this.addToList(expr.target, entryOf(at, this.entryText(value, args[1], type.value)), false, target);
           }
           if (target.map !== undefined) this.mapPut(target.map, key, value);
-          if (ofLists !== undefined && ofLists.objects !== true)
-            this.put(ofLists, key.texts ?? NOT_KNOWN, value.list, expr.name);
+          const { held } = target;
+          if (held !== undefined && held.entries !== true && held.objects !== true)
+            this.put(held, key.texts ?? NOT_KNOWN, value.list, expr.name);
         } else rest(0);
         if (method === 'get' || method === 'remove') {
           return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
@@ -8546,6 +8631,7 @@ class Resolver implements ApexResolver {
     const from = this.context.loops?.[map.depth ?? 0];
     if (alone) this.stopsHere();
     for (const { key: one, under: conditions } of ways) {
+      this.madeKey(map, one, conditions);
       const before = this.listOfKey(map, one, true);
       const local = Resolver.listOf(map, one);
       const list = this.madeHere(under(value.list, conditions).filter((text) => canHold(conditionsOf(text))));
@@ -8553,6 +8639,12 @@ class Resolver implements ApexResolver {
       if (alone) this.givenAnew(local);
       texts.set(local, from === undefined ? put : ofEveryRound(put, from));
     }
+  }
+
+  /** Notes that the code gives a key of a map a list, under some conditions and those around it (`FollowedMap.made`). */
+  private madeKey(map: FollowedMap, key: string, conditions: readonly Condition[]): void {
+    const made = under([keyText(key)], [...conditions, ...(this.context.under ?? [])]);
+    map.made.set(key, distinct([...(map.made.get(key) ?? []), ...made]));
   }
 
   /** Where the code uses a key that is not known, no list of the map is known any more (decision record 0217). */
@@ -9159,6 +9251,10 @@ class Resolver implements ApexResolver {
       const read = this.withGivenMode(mode, () => this.textQuery(first, value, 'soql', binds, expr.name));
       rest(1);
       // What `getQueryLocator` gives finds the records of the query, which `start` of a batch job gives back.
+      if (method === 'getquerylocator' && this.context.uses !== undefined) {
+        const { from } = this.context;
+        this.located.set(from, distinct([...(this.located.get(from) ?? []), ...(value.texts ?? [])]));
+      }
       if (method === 'getquerylocator') return { ...VALUE, objects: Resolver.objectsOf({ type: read ?? value.type }) };
       if (!DATABASE_QUERIES.has(method)) return VALUE;
       return { type: read?.k === 'list' ? read : { k: 'list', of: { k: 'record', object: undefined } } };
@@ -9948,7 +10044,11 @@ class Resolver implements ApexResolver {
       conditions.flatMap(({ holds, ofBoolean, param, letting, of }): Condition[] => {
         const held = records.map(letting);
         if (held.some((values) => values.length === 0)) return [];
-        if (holds) return [{ ...of, param, is: true, values: [...new Set(held.flat())], folded: true, asked: true }];
+        if (holds) {
+          // A query takes an empty field for an empty text and for `null`.
+          const values = new Set(held.flatMap((all) => all.flatMap((one) => (one === '' ? ['', NO_TEXT] : [one]))));
+          return [{ ...of, param, is: true, values: [...values], folded: true, asked: true }];
+        }
         // A record that holds the value is left out, so a text of several records only where each holds the same.
         const [value, ...others] = new Set(held.map(([first]) => first));
         return value === undefined || others.length > 0
@@ -11624,9 +11724,9 @@ class Resolver implements ApexResolver {
 
   /** A record without the conditions under which it is each that it can be (`RecordType.from`). */
   private static withoutConditions(type: Type): Type {
-    if (type.k !== 'record' || type.from === undefined) return type;
+    if (type.k !== 'record') return type;
     const { from, ...rest } = type;
-    return rest;
+    return from === undefined ? type : rest;
   }
 
   /** What a variable of a class holds whose records, token or describe are of the objects that `texts` name. */
@@ -12076,6 +12176,7 @@ class Resolver implements ApexResolver {
     const held = this.heldById[variable];
     const unit = held?.member.owner.unit;
     if (unit === undefined) return { puts: [], open: true };
+    if (held?.locatedBy !== undefined) return this.putsLocated(variable, held.locatedBy);
     if (held?.text === true) {
       let texts = this.textPuts.get(unit);
       if (texts === undefined) {
@@ -12289,10 +12390,11 @@ class Resolver implements ApexResolver {
             this.put(held, undefined, made(what.list), at);
             continue;
           }
-          for (const [key, list] of what.lists) {
+          for (const key of what.lists.keys()) {
             const ways = this.keyGiven(key, (param) => all.given[param]);
+            const given = this.putInto(what, key, at, [[]], { ...all, index });
             if (ways === null) this.putNotKnown(held, at);
-            else for (const way of ways) this.put(held, under([keyText(way.key)], way.under), made(list, key), at);
+            else for (const way of ways) this.put(held, under([keyText(way.key)], way.under), given, at);
           }
         }
       }
@@ -12337,6 +12439,43 @@ class Resolver implements ApexResolver {
       );
   }
 
+  /**
+   * What a method puts into the list of a key of a map it fills, as a call at `at` that gives it `all` makes it: without
+   * the ways that leave the list as the call gives it, and with an empty list only where the call lets the method give
+   * the key one. The list starts as `own`.
+   */
+  private putInto(
+    { lists, made }: Extract<Leaves['what'], { lists: unknown }>,
+    key: string,
+    at: Name,
+    own: Texts | null,
+    all: Omit<Leaves, 'what'>,
+  ): Texts {
+    const changed = (lists.get(key) ?? []).filter((text) => text.length !== 1 || !startsAsGiven(text, all.index, key));
+    const given = this.leaves(changed, key, at, own, all);
+    if (given.every((text) => text.length > 0)) return given;
+    const ways = this.leaves(made.get(key) ?? [], undefined, at, null, all);
+    return ways.some((way) => canHold(conditionsOf(way))) ? given : given.filter((text) => text.length > 0);
+  }
+
+  /**
+   * The keys under which a method can put a list into a map it is handed: not one that the map does not hold and under
+   * which the method, as the call gives it its parameters, puts nothing.
+   */
+  private keysFilled(
+    map: FollowedMap,
+    ways: readonly KeyWay[] | null,
+    at: Name,
+    key: string,
+    all: Leaves,
+  ): readonly KeyWay[] | null {
+    if (ways === null || !('lists' in all.what) || ways.every((way) => map.keys.has(way.key))) return ways;
+    const given = this.putInto(all.what, key, at, null, all);
+    return ways.filter(
+      (way) => map.keys.has(way.key) || under(given, way.under).some((text) => canHold(conditionsOf(text))),
+    );
+  }
+
   /** What methods make of the lists of a map of the member that each is handed. */
   private fillMap(name: string, map: FollowedMap, at: Name, all: readonly Leaves[], alone: boolean): void {
     if (!isWhole(this.context.texts.get(map.whole))) return;
@@ -12346,16 +12485,15 @@ class Resolver implements ApexResolver {
     for (const one of all) {
       if (!('lists' in one.what)) continue;
       for (const [key, list] of one.what.lists) {
-        const ways = this.keysIn(
-          map,
-          this.keyGiven(key, (param) => one.given[param]),
-        );
+        const given = this.keyGiven(key, (param) => one.given[param]);
+        const ways = this.keysIn(map, this.keysFilled(map, given, at, key, one));
         if (ways === null) {
           this.mapLost(map);
           return;
         }
         const starts = list.filter((text) => startsAsGiven(text, one.index, key));
         for (const way of ways) {
+          this.madeKey(map, way.key, way.under);
           const before = this.listOfKey(map, way.key, true);
           const local = Resolver.listOf(map, way.key);
           const left = this.filledBy(name, local, list, key, at, before ?? null, one, way.under);
