@@ -64,6 +64,7 @@ import type {
   TypeRef,
   When,
 } from './apex-syntax.ts';
+import { type GivenByName, givenByName, keptByName } from './apex-describes.ts';
 import { HeldVariables, MOST_PIECES_OF_A_LIST, type Put } from './apex-held.ts';
 import { anew, grown, Rounds } from './apex-loops.ts';
 import {
@@ -163,6 +164,7 @@ import {
   partsToLeaveOut,
   withParts,
 } from './apex-texts.ts';
+import { bindsOf, eachExpr, eachExprAndBind, eachExprWithLocals, eachStmt, isExpr } from './apex-walk.ts';
 import { isOfNoCustomObject, type Target } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
 
@@ -361,8 +363,11 @@ type Type =
   | ({ readonly k: 'fields'; readonly object: string | undefined } & NamedObject)
   /** The map of the fields of an object, by their names, which `getMap()` of `fields` gives. */
   | ({ readonly k: 'fieldMap'; readonly object: string | undefined } & NamedObject)
-  /** The map of the objects of the org, by their names, which `Schema.getGlobalDescribe()` gives. */
-  | { readonly k: 'describes' }
+  /**
+   * The map of the objects of the org, by their names, which `Schema.getGlobalDescribe()` gives, and one that a class
+   * keeps of the tokens, the describes or the fields of objects by their names (decision record 0258).
+   */
+  | { readonly k: 'describes'; readonly gives: GivenByName }
   /** The map of the records of a custom metadata type by their names, which `getAll()` of the type gives. */
   | { readonly k: 'records'; readonly object: string }
   /** `fieldSets` of a describe: the next name is a field set of the object. */
@@ -502,11 +507,6 @@ interface Value {
   readonly held?: HeldVar;
   /** What `get` of a map that such a variable holds gives: the list of the key, of which the texts are given. */
   readonly inHeld?: { readonly of: HeldVar; readonly key: Texts };
-  /**
-   * The key of the variable of a class this is, where code of the snapshot fills it with the map of every object of
-   * the org, `Schema.getGlobalDescribe()`, and keeps it there (decision record 0112).
-   */
-  readonly keeps?: ComponentKey;
   /**
    * Where the value comes from `Security.stripInaccessible`, as a decision or as the records `getRecords()` of it
    * gives: where the call stands, and the type of access it strips for, folded (decision record 0130).
@@ -2202,6 +2202,8 @@ interface Local {
   readonly objects?: Texts;
   /** Never assigned again and declared with a value that `Resolver.literal` takes: it holds that value. */
   readonly literal?: true;
+  /** Never assigned again and declared with the name of an object (`namesObject`): the texts are every one it can be. */
+  readonly ofObject?: true;
   /**
    * Of the list of a key of a map that is a parameter (`FollowedMap.start`): the list the call gives, which the variable
    * holds until the method gives the key another (decision record 0231).
@@ -2431,8 +2433,6 @@ type Sink =
   | { readonly k: 'class'; readonly space: boolean }
   /** The address of a request, which names a named credential after `callout:` (decision record 0097). */
   | { readonly k: 'credential' }
-  /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
-  | { readonly k: 'kept'; readonly variable: ComponentKey }
   /** What the member puts into a variable of a class, by its number, under the key `of` of a map (record 0235). */
   | { readonly k: 'put'; readonly variable: number; readonly of?: string }
   /**
@@ -2625,6 +2625,8 @@ class Resolver implements ApexResolver {
   private heldNames: Set<string> | undefined;
   /** The variables of classes that code of their class fills with the map of every object of the org. */
   private keptDescribes: Set<ComponentKey> | undefined;
+  /** What the variables of the classes of each file keep by the names of objects (`keptByName`). */
+  private readonly keptNames = new Map<UnitInfo, ReadonlyMap<VarInfo, GivenByName>>();
   private readonly schema: ApexSchema;
   private readonly types: ApexTypes;
   private ctx: Context | undefined;
@@ -4291,7 +4293,7 @@ class Resolver implements ApexResolver {
       ...(followed ? { followed } : {}),
       ...(followed && ofRecords !== undefined ? { ofRecords } : {}),
       ...(map === undefined ? {} : { map }),
-      ...(start !== undefined && once ? this.startsAs(start, declared) : {}),
+      ...(start !== undefined && once ? this.startsAs(start, declared, init?.texts) : {}),
     };
     const holding = loop ? undefined : this.holding(name, declared, init, once);
     const local: Local =
@@ -4402,8 +4404,13 @@ class Resolver implements ApexResolver {
   }
 
   /** What a variable that is never assigned again holds, of the value `start` it is declared with. */
-  private startsAs(start: Expr, declared: Type): Pick<Local, 'literal' | 'handed' | 'ofField'> {
+  private startsAs(
+    start: Expr,
+    declared: Type,
+    texts: Texts | undefined,
+  ): Pick<Local, 'literal' | 'handed' | 'ofField' | 'ofObject'> {
     if (this.literal(start)) return { literal: true };
+    if (this.namesObject(start, texts)) return { ofObject: true };
     if (this.isFieldOfRecord(start)) return { ofField: true };
     const type = declared.k === 'prim' && (declared.name === 'string' || declared.name === 'boolean');
     const handed = type && start.kind === 'name' ? this.paramOf(start, declared.name) : undefined;
@@ -4927,13 +4934,7 @@ class Resolver implements ApexResolver {
     if (more.length === 0 && (ends || endsAt === undefined) && !text) return;
     const notFollowed = [...had, ...more].slice(0, MOST_NAMES_SHOWN);
     const widened = { ...(ends ? before.details : rest), notFollowed };
-    // Two objects taken from the map one variable keeps: the message names both (decision record 0112).
-    const { keptIn, path } = before.details;
-    const message =
-      typeof keptIn === 'string' && keptIn === details['keptIn'] && typeof path === 'string'
-        ? `${path}, line ${String(line)}: ${keptMessage(notFollowed, this.writtenName(keptIn as ComponentKey))}`
-        : before.message;
-    this.issues[index] = { ...before, message, details: text ? { ...widened, via: 'text' } : widened };
+    this.issues[index] = { ...before, details: text ? { ...widened, via: 'text' } : widened };
   }
 
   /**
@@ -6109,8 +6110,9 @@ class Resolver implements ApexResolver {
    * What the texts of an argument show of it (`Shown`). A parameter counts as handed on only where the argument is the
    * parameter: `flag ? kind : null` has the text of `kind` alone, and can be `null` (decision record 0230).
    */
-  private shown(arg: Expr): Shown {
+  private shown(arg: Expr, { texts }: Value): Shown {
     if (this.exact(arg)) return 'whole';
+    if (this.namesObject(arg, texts)) return Resolver.shownObject(texts);
     if (arg.kind !== 'name') return undefined;
     return (this.paramOf(arg, 'string') ?? this.paramOf(arg, 'boolean')) === undefined ? undefined : 'handed';
   }
@@ -6129,9 +6131,21 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * Whether an expression, which gives `texts`, is the name of the object of a record, a token or a describe, or a
+   * variable that is declared with one and never assigned again (decision record 0257). Such a name is never `null`:
+   * the texts are every one it can be, or the object of what a call gives a parameter.
+   */
+  private namesObject(expr: Expr, texts: Texts | undefined): boolean {
+    if (expr.kind === 'name') return this.lookup(foldName(expr.name.text))?.ofObject === true;
+    if (!isNameOfObject(expr) || texts === undefined || texts.length === 0) return false;
+    const isWritten = texts.every((text) => text.every((piece) => piece.k === 'chars' && piece.ofType === true));
+    return isWritten || this.objectNamed(texts) !== undefined;
+  }
+
+  /**
    * What an expression gives, where that is known (decision record 0230): the texts, or the `true` or `false`, of one
    * that `literal` takes, or a parameter of the type `String` or `Boolean` of the method that is read, which it never
-   * assigns.
+   * assigns. The name of the object of a record that a call gives is such a parameter too (`Context.arity`).
    */
   private bound(expr: Expr): Bound | undefined {
     if (expr.kind === 'name') {
@@ -6140,16 +6154,12 @@ class Resolver implements ApexResolver {
       const flag = this.paramOf(expr, 'boolean');
       if (flag !== undefined) return { ofBoolean: true, param: flag };
     }
-    if (!this.literal(expr)) return undefined;
-    let value = VALUE;
-    this.keepingText(() => {
-      this.outsideStatement(() => {
-        this.ofQuery(undefined, () => {
-          value = this.ev(expr);
-        });
-      });
-    });
-    const { type, texts = [] } = value;
+    const isObject = (expr.kind === 'name' || isNameOfObject(expr)) && !this.literal(expr);
+    if (!isObject && !this.literal(expr)) return undefined;
+    const { type, texts = [] } = this.again(() => this.ev(expr));
+    if (isObject && !this.namesObject(expr, texts)) return undefined;
+    const param = isObject ? this.objectNamed(texts) : undefined;
+    if (param !== undefined) return { ofBoolean: false, param };
     const values = texts.flatMap((text) => known(text) ?? []);
     if (type.k !== 'prim' || values.length === 0 || values.length !== texts.length) return undefined;
     if (type.name === 'string') return { ofBoolean: false, values };
@@ -6793,7 +6803,7 @@ class Resolver implements ApexResolver {
   /** A variable or a property of a class, read or written at `name`. A constant has the type of its value. */
   private member(member: VarInfo, name: Name, access: Access): Value {
     const value = this.valueOf(member, name, access);
-    const held = value.list === undefined && value.keeps === undefined ? this.heldVar(member) : undefined;
+    const held = value.list === undefined ? this.heldVar(member) : undefined;
     if (held === undefined) return value;
     const list = held.map ? undefined : this.heldLists(held.id, undefined, () => undefined, undefined);
     return { ...value, held, ...(list === undefined || list === null ? {} : { list }) };
@@ -6803,10 +6813,10 @@ class Resolver implements ApexResolver {
   private valueOf(member: VarInfo, name: Name, access: Access): Value {
     this.addMember(name, member, access);
     const declared = this.resolveType(member.type, member.owner);
+    const gives = declared.k === 'map' ? this.keptByName(member) : undefined;
+    if (gives !== undefined) return { type: { k: 'describes', gives }, declared };
     if (!member.constant || member.init === undefined) {
-      return declared.k === 'map' && this.keepsDescribes(member.key)
-        ? { type: declared, keeps: member.key }
-        : { type: declared };
+      return { type: declared };
     }
     if (member.value === undefined) {
       member.value = 'working';
@@ -7295,11 +7305,14 @@ class Resolver implements ApexResolver {
         }
         return method === 'clone' || method === 'deepclone' ? copyOf(target) : VALUE;
       case 'map':
-        if (method === 'get' && target.keeps !== undefined && args.length === 1 && args[0] !== undefined) {
-          // The map of every object that a variable of the class keeps: the text names an object, which is not
-          // followed (decision record 0112).
-          this.keptDescribe(args[0], target.keeps, expr.name);
-          return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
+        if (method === 'get' && args.length === 1 && args[0] !== undefined && type.key.k === 'objectToken') {
+          // `describes.get(record.getSObjectType())`: what is kept by the token of an object is of that object.
+          const token = this.ev(args[0]);
+          const of = Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
+          const isOfFields =
+            of.type.k === 'map' && of.type.value.k === 'fieldToken' && Resolver.holdsTexts(of.type.key);
+          if (token.type.k !== 'objectToken' || !(isOfFields || of.type.k === 'describe')) return of;
+          return { ...Resolver.keptOf(token, isOfFields ? 'fields' : 'describe'), declared: of.type };
         }
         if (target.map !== undefined && method === 'get' && args.length === 1 && args[0] !== undefined) {
           return this.mapGet(
@@ -7351,7 +7364,9 @@ class Resolver implements ApexResolver {
         // `fields.getMap().get(name)` names a field of the object, `Schema.getGlobalDescribe().get(name)` an object.
         if (method === 'get' && args[0] !== undefined) {
           const value =
-            type.k === 'fieldMap' ? this.fieldByName(args[0], type, expr.name) : this.objectByName(args[0], expr.name);
+            type.k === 'fieldMap'
+              ? this.fieldByName(args[0], type, expr.name)
+              : Resolver.keptOf(this.objectByName(args[0], expr.name), type.gives);
           rest(1);
           return value;
         }
@@ -7359,7 +7374,7 @@ class Resolver implements ApexResolver {
         const item: Type =
           type.k === 'fieldMap'
             ? { k: 'fieldToken', object: type.object, field: undefined, described: false }
-            : { k: 'objectToken', object: undefined };
+            : Resolver.keptOf({ type: { k: 'objectToken', object: undefined } }, type.gives).type;
         if (method === 'values') return { type: { k: 'list', of: item, coll: 'list' } };
         if (method === 'clone' || method === 'deepclone') {
           // The code can put fields of other objects into a copy, which is what a copy is for (decision record 0240).
@@ -8069,7 +8084,10 @@ class Resolver implements ApexResolver {
       ),
     );
     const given = [...texts, ...objects];
-    const shown = [...args.map((arg) => this.shown(arg)), ...objects.map((one) => Resolver.shownObject(one))];
+    const shown = [
+      ...args.map((arg, index) => this.shown(arg, values[index] ?? VALUE)),
+      ...objects.map((one) => Resolver.shownObject(one)),
+    ];
     // The type the method declares is what chooses an overload that is given it.
     if (ofObject) return { type: this.objectsGivenBack(type, run, at, given, shown), declared: type };
     return this.textGivenBack(type, run, at, given, shown);
@@ -8308,7 +8326,7 @@ class Resolver implements ApexResolver {
     }
     if (namespace === 'schema' && method === 'getglobaldescribe') {
       rest(0);
-      return { type: { k: 'describes' } };
+      return { type: { k: 'describes', gives: 'token' } };
     }
     if (first !== undefined && namespace === 'schema' && method === 'describesobjects') {
       const value = this.describeObjects(first, this.ev(first), expr.name);
@@ -9040,6 +9058,15 @@ class Resolver implements ApexResolver {
     return { type: { k: 'objectToken', object: only, ofText: true, ...named } };
   }
 
+  /** What a map gives of an object of which it is the token, the describe or the map of its fields (`GivenByName`). */
+  private static keptOf(token: Value, gives: GivenByName): Value {
+    const { type } = token;
+    if (gives === 'token' || type.k !== 'objectToken') return token;
+    const { ofText, ...of } = type;
+    if (gives === 'fields') return { type: { ...of, k: 'fieldMap' } };
+    return { type: { ...of, k: 'describe', ...(ofText === undefined ? {} : { ofText }) } };
+  }
+
   /** The texts that name an object, where they are not one name that is known (`NamedObject`). */
   private static namesOf(texts: Texts): NamedObject {
     const [only] = texts;
@@ -9089,56 +9116,44 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * `gd.get(name)`, where `gd` is a variable of a class that code of the class fills with the map of every object of
-   * the org (`Schema.getGlobalDescribe()`): the text names an object, which is not followed, and a warning says so
-   * where the name stands (decision record 0112).
+   * What a variable of a class keeps by the names of objects (decision record 0258): the map of every object of the org,
+   * or tokens, describes or maps of fields that only the code of its file puts in it, each under the name of its object.
    */
-  private keptDescribe(arg: Expr, variable: ComponentKey, sink: Name): void {
-    const texts = this.textsOrNone(this.ev(arg), arg);
-    this.atSink({ k: 'kept', variable }, sink, [texts]);
-    this.objectsKept(texts, variable, sink);
-  }
-
-  /**
-   * The warning that the object each text names is taken from the map of every object a class keeps. The texts at one
-   * place are one warning, which names every object they name (`widen`).
-   */
-  private objectsKept(texts: Texts, variable: ComponentKey, sink: Name): void {
-    const kept = this.writtenName(variable);
-    for (const text of texts) {
-      this.own(text);
-      this.reading(text);
-      const one = nameIn(text);
-      if ('unknown' in one && this.isUnsaid(one)) continue;
-      const name: Name = 'name' in one ? Resolver.named(one.name, sink) : { text: '', at: one.unknown ?? sink.at };
-      const names = name.text === '' ? [] : [name.text];
-      this.naming('text', () =>
-        this.warn(name, 'PATH_NOT_FOLLOWED', keptMessage(names, kept), {
-          notFollowed: names,
-          endsAt: 'object',
-          keptIn: variable,
-          origin: 'parser:apex',
-        }),
-      );
+  private keptByName(member: VarInfo): GivenByName | undefined {
+    if (this.keepsDescribes(member.key)) return 'token';
+    const { unit } = member.owner;
+    const known = this.keptNames.get(unit);
+    if (known !== undefined) return known.get(member);
+    const all = new Map<VarInfo, GivenByName>();
+    this.keptNames.set(unit, all);
+    const names = new Map<string, GivenByName>();
+    const starts = new Map<string, Expr>();
+    const asked: [string, VarInfo][] = [];
+    for (const cls of this.all) {
+      if (cls.unit !== unit) continue;
+      for (const [name, one] of cls.vars) {
+        const gives = givenByName(one.type);
+        if (gives === undefined || one.field === undefined) continue;
+        // Two variables of one name that keep something else of an object are not told apart.
+        if (names.has(name) && names.get(name) !== gives) return undefined;
+        names.set(name, gives);
+        asked.push([name, one]);
+        if (one.init !== undefined) starts.set(name, one.init);
+      }
     }
-  }
-
-  /** The name of a variable or a property of a class as its code writes it, after the names of its classes. */
-  private writtenName(key: ComponentKey): string {
-    const member = this.members.get(key);
-    const syntax = member?.part.syntax;
-    const name =
-      syntax?.kind === 'var'
-        ? syntax.declarator.name.text
-        : syntax?.kind === 'property'
-          ? syntax.member.name.text
-          : key;
-    const names = [name];
-    for (let cls = member?.holder; cls !== undefined; cls = cls.outer) {
-      const decl = this.members.get(cls.key)?.part.syntax;
-      if (decl?.kind === 'type') names.unshift(decl.decl.name.text);
+    if (asked.length === 0) return undefined;
+    const code = this.membersOf(unit).flatMap((key) => {
+      const syntax = this.members.get(key)?.part.syntax;
+      if (syntax === undefined || syntax.kind === 'var') return [];
+      const params = syntax.kind === 'method' ? syntax.member.params.map((one) => foldName(one.name.text)) : [];
+      return [{ bodies: bodiesOf(syntax), params: new Set(params) }];
+    });
+    const kept = keptByName(names, starts, code);
+    for (const [name, one] of asked) {
+      const gives = names.get(name);
+      if (gives !== undefined && kept.has(name) && !this.usedOutside(one, name, true)) all.set(one, gives);
     }
-    return names.join('.');
+    return all.get(member);
   }
 
   /**
@@ -9562,9 +9577,6 @@ class Resolver implements ApexResolver {
       case 'credential':
         this.namedCredential(first, name);
         return;
-      case 'kept':
-        this.objectsKept(first, sink.variable, name);
-        return;
       case 'put':
         return;
       case 'text':
@@ -9779,7 +9791,7 @@ class Resolver implements ApexResolver {
     // A method of a group that calls each other was worked out without what the others do, so a call chooses none of
     // its ways.
     const looping = this.looping.has(one.key);
-    const shown = looping ? [] : args.map((arg) => this.shown(arg));
+    const shown = looping ? [] : args.map((arg, index) => this.shown(arg, values[index] ?? VALUE));
     const places = args.map((arg) => Resolver.placeOf(arg));
     if (kinds.length === one.params.length) return { given, stands, shown, places };
     const objects = values.map((value, index) =>
@@ -11077,23 +11089,6 @@ function nameOfKey(key: ComponentKey): string {
 const typeText = (type: TypeRef): string =>
   `${foldName(type.name.replace(/\s+/g, ''))}${type.args.length > 0 ? `<${type.args.map(typeText).join(',')}>` : ''}${'[]'.repeat(type.array)}`;
 
-/**
- * The message of the warning that the objects a text can name are taken from the map of every object that a class keeps
- * in `kept` (decision record 0112): the first three, and how many more.
- */
-function keptMessage(names: readonly string[], kept: string): string {
-  const shown = names.slice(0, 3).map((one) => `"${cut(one, 80)}"`);
-  const parts = names.length > shown.length ? [...shown, `${String(names.length - shown.length)} more`] : shown;
-  const several = parts.length > 1;
-  const what =
-    parts.length === 0
-      ? 'an object that a text names'
-      : several
-        ? `the objects ${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`
-        : `the object ${parts[0] ?? ''}`;
-  return `${what} ${several ? 'are' : 'is'} taken from the map of every object that the class keeps in "${kept}", so ${several ? 'they were' : 'it was'} not followed.`;
-}
-
 /** `Schema.getGlobalDescribe()`, also cast, copied, as a way of a choice or on a side of `??`. */
 function isGlobalDescribe(expr: Expr | undefined): boolean {
   if (expr === undefined) return false;
@@ -11171,20 +11166,6 @@ function bodiesOf(syntax: ApexPart['syntax']): readonly (Stmt | Expr | undefined
   }
 }
 
-/** What a query binds, also in its subqueries. */
-function bindsOf(query: Query): Expr[] {
-  return [...query.binds, ...query.children.flatMap(bindsOf), ...query.nested.flatMap(bindsOf)];
-}
-
-/** Calls `visit` for every expression of a statement or of an expression, also for those that a query binds. */
-function eachExprAndBind(node: Stmt | Expr | undefined, visit: (expr: Expr) => void): void {
-  eachExpr(node, (expr) => {
-    visit(expr);
-    const binds = expr.kind === 'soql' ? bindsOf(expr.query) : expr.kind === 'sosl' ? expr.search.binds : [];
-    for (const bind of binds) eachExprAndBind(bind, visit);
-  });
-}
-
 /**
  * The text that the code writes in an expression: of a literal its characters, and of `+` those of both sides, where a
  * value that is no literal is a word. Nothing where the expression holds no literal of its own.
@@ -11212,274 +11193,6 @@ const aliasesIn = (text: string): { readonly alias: string; readonly object: str
   });
 /** What `writtenText` writes for a value that is no literal. */
 const ANY_WORD = 'x';
-
-/** Calls `visit` for a statement and every one inside it. */
-function eachStmt(node: Stmt | Expr | undefined, visit: (stmt: Stmt) => void): void {
-  if (node === undefined || isExpr(node)) return;
-  const each = (inner: readonly (Stmt | undefined)[]): void => {
-    for (const one of inner) eachStmt(one, visit);
-  };
-  visit(node);
-  switch (node.kind) {
-    case 'block':
-      each(node.stmts);
-      break;
-    case 'if':
-      each([node.then, node.else]);
-      break;
-    case 'for':
-      each([...node.init, node.body]);
-      break;
-    case 'foreach':
-    case 'while':
-      each([node.body]);
-      break;
-    case 'try':
-      each([node.block, ...node.catches.map((clause) => clause.block), node.finally]);
-      break;
-    case 'switch':
-      each(node.whens.map((when) => when.block));
-      break;
-    case 'runas':
-      each([node.block]);
-      break;
-    default:
-  }
-}
-
-/** Calls `visit` for every expression of a statement, also the ones inside other expressions. */
-function eachExpr(node: Stmt | Expr | undefined, visit: (expr: Expr) => void): void {
-  if (node === undefined) return;
-  const expr = (one: Expr | undefined): void => {
-    if (one === undefined) return;
-    visit(one);
-    switch (one.kind) {
-      case 'dot':
-        expr(one.target);
-        break;
-      case 'call':
-        expr(one.target);
-        one.args.forEach(expr);
-        break;
-      case 'new':
-        one.args.forEach(expr);
-        break;
-      case 'collection':
-        one.elements.forEach(expr);
-        for (const pair of one.pairs) {
-          expr(pair.key);
-          expr(pair.value);
-        }
-        break;
-      case 'cast':
-      case 'instanceof':
-        expr(one.expr);
-        break;
-      case 'assign':
-      case 'binary':
-        expr(one.left);
-        expr(one.right);
-        break;
-      case 'unary':
-        expr(one.operand);
-        break;
-      case 'ternary':
-        expr(one.cond);
-        expr(one.then);
-        expr(one.else);
-        break;
-      case 'index':
-        expr(one.target);
-        expr(one.index);
-        break;
-      case 'unknown':
-        one.parts.forEach(expr);
-        break;
-      default:
-    }
-  };
-  if (isExpr(node)) {
-    expr(node);
-    return;
-  }
-  const stmt = node;
-  const each = (one: Stmt | undefined): void => {
-    eachExpr(one, visit);
-  };
-  switch (stmt.kind) {
-    case 'block':
-      stmt.stmts.forEach(each);
-      break;
-    case 'local':
-      for (const one of stmt.vars) expr(one.init);
-      break;
-    case 'expr':
-    case 'throw':
-    case 'return':
-      expr(stmt.expr);
-      break;
-    case 'if':
-      expr(stmt.cond);
-      each(stmt.then);
-      each(stmt.else);
-      break;
-    case 'for':
-      stmt.init.forEach(each);
-      expr(stmt.cond);
-      stmt.update.forEach(expr);
-      each(stmt.body);
-      break;
-    case 'foreach':
-      expr(stmt.iterable);
-      each(stmt.body);
-      break;
-    case 'while':
-      expr(stmt.cond);
-      each(stmt.body);
-      break;
-    case 'try':
-      each(stmt.block);
-      for (const clause of stmt.catches) each(clause.block);
-      each(stmt.finally);
-      break;
-    case 'switch':
-      expr(stmt.on);
-      for (const when of stmt.whens) each(when.block);
-      break;
-    case 'dml':
-      stmt.targets.forEach(expr);
-      break;
-    case 'runas':
-      stmt.args.forEach(expr);
-      each(stmt.block);
-      break;
-    case 'break':
-    case 'continue':
-    case 'other':
-      break;
-  }
-}
-
-/**
- * Calls `visit` for every expression of the code of a member, as `eachExpr` does, with the names that hide a variable of
- * a class where it stands: the parameters it starts with, a local from its declaration to the end of its block, and
- * the variable of a `for`, of a loop over a list, of a `catch` and of a `when` in what it holds.
- */
-function eachExprWithLocals(
-  node: Stmt | Expr | undefined,
-  locals: ReadonlySet<string>,
-  visit: (expr: Expr, locals: ReadonlySet<string>) => void,
-): void {
-  if (node === undefined) return;
-  const exprs = (list: readonly (Expr | undefined)[], scope: ReadonlySet<string> = locals): void => {
-    for (const one of list) {
-      eachExpr(one, (expr) => {
-        visit(expr, scope);
-      });
-    }
-  };
-  const inner = (one: Stmt | undefined, scope: ReadonlySet<string> = locals): void => {
-    eachExprWithLocals(one, scope, visit);
-  };
-  const and = (scope: ReadonlySet<string>, names: readonly Name[]): ReadonlySet<string> =>
-    names.length === 0 ? scope : new Set([...scope, ...names.map((name) => foldName(name.text))]);
-  if (isExpr(node)) {
-    exprs([node]);
-    return;
-  }
-  switch (node.kind) {
-    case 'block': {
-      let scope = locals;
-      for (const stmt of node.stmts) {
-        if (stmt.kind === 'local')
-          scope = and(
-            scope,
-            stmt.vars.map((one) => one.name),
-          );
-        inner(stmt, scope);
-      }
-      break;
-    }
-    case 'local':
-      exprs(
-        node.vars.map((one) => one.init),
-        and(
-          locals,
-          node.vars.map((one) => one.name),
-        ),
-      );
-      break;
-    case 'expr':
-    case 'throw':
-    case 'return':
-      exprs([node.expr]);
-      break;
-    case 'if':
-      exprs([node.cond]);
-      inner(node.then);
-      inner(node.else);
-      break;
-    case 'for': {
-      const scope = and(
-        locals,
-        node.init.flatMap((one) => (one.kind === 'local' ? one.vars.map((declarator) => declarator.name) : [])),
-      );
-      for (const one of node.init) inner(one, scope);
-      exprs([node.cond, ...node.update], scope);
-      inner(node.body, scope);
-      break;
-    }
-    case 'foreach':
-      exprs([node.iterable]);
-      inner(node.body, and(locals, [node.name]));
-      break;
-    case 'while':
-      exprs([node.cond]);
-      inner(node.body);
-      break;
-    case 'try':
-      inner(node.block);
-      for (const clause of node.catches) inner(clause.block, and(locals, [clause.name]));
-      inner(node.finally);
-      break;
-    case 'switch':
-      exprs([node.on]);
-      for (const when of node.whens)
-        inner(when.block, and(locals, when.binding === undefined ? [] : [when.binding.name]));
-      break;
-    case 'dml':
-      exprs(node.targets);
-      break;
-    case 'runas':
-      exprs(node.args);
-      inner(node.block);
-      break;
-    case 'break':
-    case 'continue':
-    case 'other':
-      break;
-  }
-}
-
-const STATEMENTS: ReadonlySet<string> = new Set([
-  'block',
-  'local',
-  'expr',
-  'if',
-  'for',
-  'foreach',
-  'while',
-  'return',
-  'throw',
-  'try',
-  'switch',
-  'dml',
-  'runas',
-  'break',
-  'continue',
-  'other',
-]);
-const isExpr = (node: Stmt | Expr): node is Expr => !STATEMENTS.has(node.kind);
 
 /**
  * Builds the resolver of the members of the classes and triggers of a snapshot. `types` knows every class of the
