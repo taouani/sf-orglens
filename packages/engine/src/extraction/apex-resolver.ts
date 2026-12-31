@@ -12209,7 +12209,8 @@ class Resolver implements ApexResolver {
   private ofThis(held: HeldVar | undefined, through: ObjectReached | undefined): ((item: Text) => boolean) | undefined {
     if (held === undefined || through !== undefined || Resolver.isStatic(held.member)) return undefined;
     const isThis = held.text === true ? this.givenToThis(held) : undefined;
-    const places = this.placesOf(this.context.from);
+    const isOwn = this.isKindOf(this.context.cls, held.member.owner);
+    const places = isOwn ? this.placesOf(this.context.from) : undefined;
     if (isThis === undefined && places === undefined) return undefined;
     return (item) =>
       (places === undefined || !isMadeElsewhere(item, places)) &&
@@ -13317,6 +13318,8 @@ class Resolver implements ApexResolver {
         this.fillRecords(held, at, run, values, args, index);
         return;
       }
+      // No call changes the text that it is handed.
+      if (held.text === true && held.entries !== true && held.adds !== true) return;
       this.context.filled.add(arg);
       if (this.context.puts === undefined) return;
       if (run.size === 0) this.putNotKnown(held, at);
@@ -14312,3 +14315,4 @@ function relocated(node: unknown, place: (at: Pos, length: number) => Pos): unkn
   }
   return moved;
 }
+

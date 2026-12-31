@@ -227,7 +227,7 @@ describe('a text that a variable of a class holds', () => {
         }`,
         "void go() { new Reel('Swatch__c').with('Red__c').run(); new Reel('Tile__c').with('Brim__c').run(); }",
       ),
-    ).toEqual({ inner: ['! ?', 'swatch', 'swatch.?', 'tile', 'tile.?'] });
+    ).toEqual({ inner: ['swatch', 'swatch.?', 'tile', 'tile.?'] });
   });
 
   it('goes together where the code sets the variables of an object that it makes', () => {
