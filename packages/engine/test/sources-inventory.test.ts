@@ -1027,7 +1027,7 @@ describe('the inventory of the mock org', () => {
       PermissionSetGroup: 1,
       Profile: 1,
       QuickAction: 1,
-      ReportType: 1,
+      ReportType: 4,
       Workflow: 2,
     });
     expect(counts.get('CustomField')).toBeGreaterThan(10);

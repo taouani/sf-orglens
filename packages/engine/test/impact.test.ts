@@ -441,9 +441,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // names, about the two objects of those fields and, a step further, about three fields, a class and the object
       // `Account` (decision record 0228). The profile that assigns the layout, as run 83 of "Live org" showed, added 0
       // and 17: the profile behind the layout, in the answers about the layout, 14 fields and two objects that did not
-      // hold it before.
-      expect(asked.size).toBe(419);
-      expect(results).toBe(2191);
+      // hold it before. The three report types whose joins are a lookup field with its object, the activities and the
+      // campaign history added 16 and 23: themselves and 13 fields and objects only they name, and each report type in
+      // the answers about the 14 fields it lists or joins by and about the objects they are of (decision record 0252).
+      expect(asked.size).toBe(435);
+      expect(results).toBe(2214);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

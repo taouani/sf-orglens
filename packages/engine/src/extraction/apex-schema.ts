@@ -32,6 +32,7 @@ import { isPlain, loosely } from './apex-texts.ts';
 import {
   holdsText,
   isListedField,
+  lookupFieldOf,
   standardLookupField,
   type FieldFacts,
   type FieldOn,
@@ -429,15 +430,15 @@ export function buildApexSchema(
     // The files come first where a file says where the lookup leads. The file of a standard lookup, such as
     // `Account.PersonIndividualId`, names no object: there the description says it, and the short lists only after it
     // (decision record 0136).
-    if (inFile && saysWhereItLeads(model.facts(objectName, fieldNameOf(name)))) {
-      return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
+    if (inFile && saysWhereItLeads(model.facts(objectName, lookupFieldOf(name)))) {
+      return { field: field(objectName, lookupFieldOf(name)), leadsTo: fromFiles.leadsTo };
     }
     if (described === undefined) {
       // The model of the standard objects says where a relationship it holds leads where that is one object (decision
       // record 0187). Of a relationship to several objects, such as `Owner` of a case, the short lists take one, where
       // the model names it among them: what is read of the record is `probable` at most, since it can be of another.
       const ofModel = standardOf(objectName)?.relationships.get(foldName(name));
-      if (ofModel === undefined) return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
+      if (ofModel === undefined) return { field: field(objectName, lookupFieldOf(name)), leadsTo: fromFiles.leadsTo };
       const behind = field(objectName, ofModel.name);
       const [only, ...others] = ofModel.referenceTo;
       if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
@@ -448,7 +449,7 @@ export function buildApexSchema(
     }
     const one = described.relationships.get(foldName(name));
     if (one === undefined) {
-      return { field: field(objectName, fieldNameOf(name)), leadsTo: inFile ? fromFiles.leadsTo : null };
+      return { field: field(objectName, lookupFieldOf(name)), leadsTo: inFile ? fromFiles.leadsTo : null };
     }
     const [only, ...others] = one.referenceTo;
     return { field: field(objectName, one.name), leadsTo: only !== undefined && others.length === 0 ? only : null };
@@ -640,9 +641,4 @@ export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectMo
 /** Whether the file of a lookup field says where it leads: it names the objects, or it is a hierarchy field. */
 function saysWhereItLeads(facts: FieldFacts | undefined): boolean {
   return facts !== undefined && (facts.referenceTo.length > 0 || facts.type === 'Hierarchy');
-}
-
-/** The field behind a relationship by the rule: `Account__r` is `Account__c`, `Owner` is `OwnerId`. */
-function fieldNameOf(name: string): string {
-  return /__p?r$/i.test(name) ? `${name.slice(0, -1)}c` : `${name}Id`;
 }

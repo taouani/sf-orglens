@@ -146,6 +146,12 @@ const STANDARD_CHILDREN: Readonly<Record<string, readonly Child[]>> = {
   ],
 };
 
+/**
+ * Objects the mock org lists that nothing else it says leads to: those behind the campaign history of a contact, which
+ * a report type of the fixture project shows, and the case.
+ */
+const LISTED = ['Campaign', 'CampaignMember', 'Case'];
+
 /** The fields of every object as the standard objects of the fixture project have them. */
 function ownSystem(object: string, fields: readonly Field[]): Field[] {
   if (object === 'User') return fields.filter((field) => field.name !== 'OwnerId' && field.name !== 'IsDeleted');
@@ -242,12 +248,12 @@ export function descriptionsOfFolder(dir: string): Map<string, Record<string, un
 }
 
 /**
- * The names of the objects a mock org lists, unsorted and each once: every object it describes, and every object their
- * lookups point at and their child relationships lead to. Each is a name that its descriptions write, which this
+ * The names of the objects a mock org lists, unsorted and each once: every object it describes, every object their
+ * lookups point at and their child relationships lead to, and three standard objects more. Each is a name that this
  * repository holds. A real list holds hundreds more.
  */
 export function objectsOfDescriptions(descriptions: ReadonlyMap<string, Record<string, unknown>>): string[] {
-  const names = new Set<string>();
+  const names = new Set<string>(LISTED);
   for (const [object, description] of descriptions) {
     names.add(object);
     for (const field of (description['fields'] ?? []) as readonly Field[])

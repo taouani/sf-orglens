@@ -151,6 +151,16 @@ export const CLASS_BY_ID = /^(01p[0-9A-Za-z]{12})NotFound$/;
 export const PERSON_ACCOUNT_FIELD = /__pc$/i;
 
 /**
+ * The relationship of a custom lookup field. `Level__pr` is the one of the field `Level__pc`, which a person account
+ * shows of its contact.
+ */
+const CUSTOM_RELATIONSHIP = /__p?r$/i;
+
+/** The field behind a relationship to a parent, by the rule: `Account__r` is `Account__c`, and `Owner` is `OwnerId`. */
+export const lookupFieldOf = (relationship: string): string =>
+  CUSTOM_RELATIONSHIP.test(relationship) ? `${relationship.slice(0, -1)}c` : `${relationship}Id`;
+
+/**
  * The objects that show the fields of the contact of a person account, by folded name: the account, and the two
  * objects under which an org with person accounts hands out parts of the account (decision record 0075).
  */
@@ -393,9 +403,8 @@ export function buildModel(input: ModelInput): ObjectModel {
   };
 
   const relationship = (objectName: string, name: string): { field: Target; leadsTo: string | null } => {
-    // `Level__pr` is the relationship of the field `Level__pc`, which a person account shows of its contact.
-    const custom = /__p?r$/i.test(name);
-    const behind = field(objectName, custom ? `${name.slice(0, -1)}c` : `${name}Id`);
+    const custom = CUSTOM_RELATIONSHIP.test(name);
+    const behind = field(objectName, lookupFieldOf(name));
     const facts = behind.to === null ? undefined : fields.get(behind.to);
     const [only, ...others] = facts?.referenceTo ?? [];
     if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };

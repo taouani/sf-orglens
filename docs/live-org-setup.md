@@ -225,7 +225,8 @@ an Aura component, two Visualforce pages, and a named credential on the reserved
 credential it signs in with, which holds no secret; and since Phase 4 a custom profile, two permission sets, a
 permission set group with a muting permission set, the tab of the invoice, an application and two more Apex classes; and
 since the correctness gate more classes, a third trigger, flows, a Lightning page, a Visualforce component with an email
-template that holds it, an Aura component, and a page layout of the invoice. The profile and the permission sets are
+template that holds it, an Aura component, and a page layout of the invoice; and with decision record 0252 three more
+report types, of standard objects. The profile and the permission sets are
 assigned to nobody. `fixtures/README.md` lists them all. It removes nothing. To take the fixture project out of the org
 again, delete those components in Setup, or start over with a new org.
 

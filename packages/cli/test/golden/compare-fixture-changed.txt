@@ -2,7 +2,7 @@ Snapshot #2 of "fixture" held against snapshot #1 of "fixture".
 Both snapshots are complete.
 What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
 
-2 changed, 1 added, 1 removed, 176 the same.
+2 changed, 1 added, 1 removed, 179 the same.
 Added: only in snapshot #2 of "fixture". Removed: only in snapshot #1 of "fixture".
 
 TYPE                      SAME  CHANGED  ADDED  REMOVED
@@ -35,7 +35,7 @@ PermissionSetGroup        1     0        0      0
 Profile                   1     0        0      0
 QuickAction               1     0        0      0
 RecordType                2     0        0      0
-ReportType                1     0        0      0
+ReportType                4     0        0      0
 ValidationRule            11    0        0      0
 Workflow                  2     0        0      0
 WorkflowAlert             1     0        0      0

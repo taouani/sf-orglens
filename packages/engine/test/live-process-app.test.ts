@@ -561,19 +561,19 @@ describe('the step "process app"', () => {
     expect(log.failed, text()).toBe(false);
     const lines = timeless(text()).split('\n');
     expect(lines).toEqual([
-      'The reference app: 177 components in 146 files of a zip file, API version 65.0.',
+      'The reference app: 180 components in 149 files of a zip file, API version 65.0.',
       'Not sent, as they are outside the package folders of the app: 1 file (sfdx-project.json).',
       'The definition of its scratch org, trial/process/scratch-def.json, asks for the edition Developer, 0 features and settings of 1 kind.',
       'After N s: logged in to the Dev Hub, with API version 66.0.',
       'After N s: the scratch org is created and logged in to, with API version 66.0.',
       'The deploy of the reference app ended as Succeeded after N seconds.',
-      'Components of the reference app: 177. Salesforce counted 96, deployed 96 and found errors in 0.',
-      'Of the components Salesforce accepted, 48 are new in the org, 48 were changed, and 0 were as they are.',
+      'Components of the reference app: 180. Salesforce counted 99, deployed 99 and found errors in 0.',
+      'Of the components Salesforce accepted, 49 are new in the org, 50 were changed, and 0 were as they are.',
       'After N s: the reference app is in the scratch org. No Apex test was run, and no record was loaded.',
       expect.stringMatching(/^After N s: the scratch org lists \d+ components\. They are retrieved in \d+ chunks?\.$/),
       'After N s: the snapshot is analysed.',
       expect.stringMatching(/^After N s: the snapshot of the scratch org is complete\. It holds \d+ files\.$/),
-      'Components of the reference app: 177. Listed by the scratch org: 177. Retrieved: 177.',
+      'Components of the reference app: 180. Listed by the scratch org: 180. Retrieved: 180.',
       'After N s: the scratch org is deleted.',
       'Salesforce took every file of the package folders of the app as it is.',
     ]);
@@ -674,7 +674,7 @@ describe('the step "process app"', () => {
     expect(first, text()).toBeGreaterThan(-1);
     expect(lines.slice(first + 1)).toEqual([
       'The deploy of the reference app ended as Failed after N seconds.',
-      'Components of the reference app: 177. Salesforce counted 96, deployed 0 and found errors in 3.',
+      'Components of the reference app: 180. Salesforce counted 99, deployed 0 and found errors in 3.',
       expect.stringMatching(/^3 problems of components\. .* … stands for a word that is masked: /),
       '1. ApexClass InvoiceService, file classes/InvoiceService.cls, line 3, column 5',
       '   Problem: Variable does not exist: Invoice__c.… (1 word masked)',

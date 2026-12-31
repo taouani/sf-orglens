@@ -196,28 +196,28 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js): a comment line is added at its end.',
       // The others of the step "dates", whose test holds their lines.
       ...CHANGES.slice(5).map((one) => `- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`),
-      'The first snapshot, snapshot #1, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
+      'The first snapshot, snapshot #1, is complete after N s. The org lists 192 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
       TIME,
     ]);
     // Each snapshot says what took its time. The second refresh did not retrieve the four types that give access.
     expect(lines.filter((line) => line.startsWith('Its time: '))).toEqual([TIME, TIME, TIME, TIME_LENT, TIME]);
     expect(lines).toContain(
-      'The refresh, snapshot #2, is complete after N s. The org lists 189 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 61 of the 61 components retrieved by name.',
+      'The refresh, snapshot #2, is complete after N s. The org lists 192 components. It refreshes snapshot #1: 44 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 61 of the 61 components retrieved by name.',
     );
     expect(lines).toContain(
-      'The whole snapshot, snapshot #3, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 102 of the 102 components retrieved by name.',
+      'The whole snapshot, snapshot #3, is complete after N s. The org lists 192 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 105 of the 105 components retrieved by name.',
     );
     // The second refresh, of the whole snapshot, takes over the four types that give access too (decision record 0177).
     expect(lines).toContain(
-      'The second refresh, snapshot #4, is complete after N s. The org lists 189 components. It refreshes snapshot #3: 61 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #3, which held 41 of the 41 components retrieved by name.',
+      'The second refresh, snapshot #4, is complete after N s. The org lists 192 components. It refreshes snapshot #3: 64 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #3, which held 41 of the 41 components retrieved by name.',
     );
     expect(lines).toContain(
-      'The second whole snapshot, snapshot #5, is complete after N s. The org lists 189 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #4, which held 102 of the 102 components retrieved by name.',
+      'The second whole snapshot, snapshot #5, is complete after N s. The org lists 192 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #4, which held 105 of the 105 components retrieved by name.',
     );
     const at = lines.indexOf('');
     expect(lines.slice(at)).toEqual([
       '',
-      'The refresh took over 41 components (ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
+      'The refresh took over 44 components (ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1, ReportType 3). It took N s, the whole snapshot N s.',
       'The refresh retrieved the profiles, permission sets, permission set groups and muting permission sets again: the org lists Profile Billing_Clerk with another id or date of change.',
       // Each type of the rows it kept holds a changed component, whose rows it asked for (decision record 0179).
       expect.stringMatching(
@@ -232,7 +232,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
         (one) =>
           `- ${one.type} ${one.fullName}: retrieved; its file holds the change, and is the same as the whole snapshot.`,
       ),
-      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 41.',
+      'Of the other 44 components of the fixture project of the types a refresh takes over, the refresh took over 44.',
       '',
       expect.stringMatching(
         /^Files: the refresh holds \d+, the whole snapshot \d+\. 0 paths differ in content or are held by one of them only: 0 of components the refresh took over, 0 that the first and the whole snapshot hold alike, 0 that the org handed out otherwise in the first and the whole snapshot\.$/,
@@ -253,13 +253,13 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       'Cross-check: the refresh misses 0 pairs, the whole snapshot 0; 0 pairs are missed by one of them only.',
       'The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).',
       '',
-      'The second refresh took over 61 components (ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, CustomApplication 1, CustomPermission 1, EmailFolder 1, EmailTemplate 2, ExternalCredential 1, FlexiPage 1, LightningComponentBundle 2, MutingPermissionSet 1, NamedCredential 1, PermissionSet 2, PermissionSetGroup 1, Profile 1, QuickAction 1, ReportType 1). It took N s, the second whole snapshot N s.',
+      'The second refresh took over 64 components (ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, CustomApplication 1, CustomPermission 1, EmailFolder 1, EmailTemplate 2, ExternalCredential 1, FlexiPage 1, LightningComponentBundle 2, MutingPermissionSet 1, NamedCredential 1, PermissionSet 2, PermissionSetGroup 1, Profile 1, QuickAction 1, ReportType 4). It took N s, the second whole snapshot N s.',
       'The second refresh took over the profiles, permission sets, permission set groups and muting permission sets, and did not retrieve them again.',
       // The types without a row are asked for with the rest, which a refresh asks for as a whole snapshot does.
       expect.stringMatching(
         /^The second refresh kept \d+ rows of the Dependency API of the snapshot it refreshes, of 50 components it took over \(ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 2, FlexiPage 1, LightningComponentBundle 2, QuickAction 1\), and held them against what the org gave\.$/,
       ) as string,
-      'Of the 56 components of the fixture project of the types a refresh takes over, the second refresh took over 56.',
+      'Of the 59 components of the fixture project of the types a refresh takes over, the second refresh took over 59.',
       '',
       expect.stringMatching(
         /^Files: the second refresh holds \d+, the second whole snapshot \d+\. 0 paths differ in content or are held by one of them only: 0 of components the second refresh took over, 0 that the first whole snapshot and the second whole snapshot hold alike, 0 that the org handed out otherwise in the first whole snapshot and the second whole snapshot\.$/,
@@ -304,7 +304,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       '- ApexClass InvoiceService: taken over; its file does not hold the change, and differs from the whole snapshot.',
     );
     expect(lines).toContain(
-      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 41.',
+      'Of the other 44 components of the fixture project of the types a refresh takes over, the refresh took over 44.',
     );
     expect(lines).toContain(
       'Comparison: the engine finds 1 component that differs between the refresh and the whole snapshot: 1 the refresh took over, 0 both retrieved that the org did not change, 0 both retrieved that the org changed.',
@@ -444,7 +444,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(deploys(asIs, changed)).toEqual([true, false]);
     const lines = shown(text());
     expect(lines).toContain(
-      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 0.',
+      'Of the other 44 components of the fixture project of the types a refresh takes over, the refresh took over 0.',
     );
     expect(lines).toContain('::error::The refresh took nothing over, so the run does not show a refresh at work.');
     expect(lines).not.toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
@@ -459,7 +459,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(log.failed ? log.lines : []).toEqual([]);
     const lines = shown(text());
     expect(lines).toContain(
-      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 39.',
+      'Of the other 44 components of the fixture project of the types a refresh takes over, the refresh took over 42.',
     );
     expect(lines).toContain(
       '::warning::The refresh retrieved 2 components of the fixture project that did not change, of the types it takes over: ApexClass InvoiceArchive and ApexPage InvoiceDetail. The org listed them with another id or date than in the first snapshot.',

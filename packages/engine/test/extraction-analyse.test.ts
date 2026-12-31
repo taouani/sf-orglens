@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { registry } from '@salesforce/source-deploy-retrieve';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { shippedStandardModel, standardObjectsFor } from '../src/api/standard-model.ts';
 import { parentKey } from '../src/core/keys.ts';
 import type { Reference } from '../src/core/references.ts';
 import { analyseSource, OBJECT_PARTS, type SourceAnalysis } from '../src/extraction/analyse.ts';
@@ -43,6 +44,9 @@ const NO_LIGHTNING = [
   { origin: 'parser:markup', components: 0, failedFiles: 0 },
 ];
 
+/** The model of the standard objects that OrgLens ships, as a snapshot of a repository is analysed with it. */
+const STANDARD = standardObjectsFor(shippedStandardModel(), undefined);
+
 const hex = (bytes: Uint8Array | undefined): string => Buffer.from(bytes ?? []).toString('hex');
 const sha = (content: Uint8Array | string): string => createHash('sha256').update(content).digest('hex');
 
@@ -70,7 +74,8 @@ describe('the analysis of the fixture project', () => {
   beforeAll(async () => {
     tree = readFolders(project, ['force-app']).tree;
     listed = (await resolveComponents(tree, ['force-app'])).components;
-    analysis = analyseSource(tree, listed);
+    // The model says which columns of the campaign history of a contact are of the campaign (decision record 0252).
+    analysis = analyseSource(tree, listed, { standard: STANDARD });
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
     // components, the Aura component, the Visualforce pages, the named credential, the profile, the permission sets,
@@ -95,7 +100,7 @@ describe('the analysis of the fixture project', () => {
     );
     expect(elements).toHaveLength(66);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(245);
+    expect(analysis.components).toHaveLength(248);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -201,14 +206,14 @@ describe('the analysis of the fixture project', () => {
       'PATH_NOT_FOLLOWED Flow:invoice_after_save#element:check_result',
     ]);
     // 6 objects, 62 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
-    // field set, 7 records of custom metadata, 2 email templates, a report type, a quick action, a named credential,
+    // field set, 7 records of custom metadata, 2 email templates, 4 report types, a quick action, a named credential,
     // a profile, 2 permission sets, their group, a muting permission set, an application and a page layout. The two
     // objects without a file were not looked at. 35 of the fields and rules hold a formula or a
     // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 10
     // flows have 66 elements. Both Lightning web components have JavaScript and a template, the Aura component has
     // JavaScript and markup, and each of the two Visualforce pages and the Visualforce component is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 113, failedFiles: 0 },
+      { origin: 'parser:xml', components: 116, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
@@ -302,7 +307,7 @@ describe('the analysis of the fixture project', () => {
   });
 
   it('gives the same analysis in whatever order the components are listed', () => {
-    const turned = analyseSource(tree, [...listed].reverse());
+    const turned = analyseSource(tree, [...listed].reverse(), { standard: STANDARD });
     expect(turned.components).toEqual(analysis.components);
     expect(turned.work).toEqual(analysis.work);
   });
@@ -334,12 +339,12 @@ describe('the analysis of the fixture project', () => {
         issues: analysis.issues,
       });
       // 113 references of fields and rules, 141 of flows (5 of them of record variables, decision record 0196), 33 of
-      // workflow rules, 39 of record types, a field set and records of custom metadata, 33 of two email templates, a
-      // report type and a quick action, 12 of a Lightning web component, 9 of the Aura components: without the reader
+      // workflow rules, 39 of record types, a field set and records of custom metadata, 51 of two email templates, 4
+      // report types and a quick action, 12 of a Lightning web component, 9 of the Aura components: without the reader
       // of Apex, no method of a controller is known, 4 of the two Visualforce pages, 1 of the named credential, 43 of
       // the profile, the permission sets, their group and the muting permission set, 3 of the application and 23 of
       // the page layout.
-      expect(written).toMatchObject({ components: 245, references: 454 });
+      expect(written).toMatchObject({ components: 248, references: 472 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));

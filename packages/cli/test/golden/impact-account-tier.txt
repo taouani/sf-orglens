@@ -1,11 +1,11 @@
 What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".
 The answer is not complete: 3 types are not analysed yet, and 4 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-38 components refer to it, 27 of them directly.
+40 components refer to it, 29 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
-The direct ones, by type: 8 ApexClass with 12 members, 2 CustomField, 1 FieldSet, 1 Flow with 1 element, 1 LightningComponentBundle, 1 ReportType.
+The direct ones, by type: 8 ApexClass with 12 members, 2 CustomField, 1 FieldSet, 1 Flow with 1 element, 1 LightningComponentBundle, 3 ReportType.
 The table is sorted by depth and then by component.
 
 DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND        REFERS TO                                               WHERE
@@ -35,6 +35,8 @@ DEPTH  COMPONENT                                                            TEST
 1      Flow:invoice_after_save                                              no    confirmed   reads       CustomField:account.tier__c                             force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:82
 1      Flow:invoice_after_save#element:amount_changed                       no    confirmed   reads       CustomField:account.tier__c                             force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:82
 1      LightningComponentBundle:invoicesummary                              no    confirmed   references  CustomField:account.tier__c                             force-app/main/default/lwc/invoiceSummary/invoiceSummary.js:7
+1      ReportType:activities_of_an_account                                  no    confirmed   references  CustomField:account.tier__c                             force-app/main/default/reportTypes/Activities_of_an_Account.reportType-meta.xml:15
+1      ReportType:cases_of_a_user                                           no    confirmed   references  CustomField:account.tier__c                             force-app/main/default/reportTypes/Cases_of_a_User.reportType-meta.xml:28
 1      ReportType:invoices_with_lines                                       no    confirmed   references  CustomField:account.tier__c                             force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml:25
 2      ApexClass:invoicecontroller                                          no    confirmed   reads       CustomField:invoice__c.account_tier__c                  force-app/main/default/classes/InvoiceController.cls:8
 2      ApexClass:invoicecontroller#method:recentinvoices(id)                no    confirmed   reads       CustomField:invoice__c.account_tier__c                  force-app/main/default/classes/InvoiceController.cls:8

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import * as fc from 'fast-check';
 import { parse } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { shippedStandardModel, standardObjectsFor } from '../src/api/standard-model.ts';
 import type { Reference } from '../src/core/references.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
 import type { ObjectDescription } from '../src/sources/describe.ts';
@@ -842,8 +843,10 @@ describe('the formulas that cannot be deployed, laid over the fixture project', 
         return from === undefined ? project.read(path) : extra.read(from);
       },
     };
-    analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components);
-    alone = analyseSource(project, (await resolveComponents(project, ['force-app'])).components);
+    // The model of the standard objects says which columns of a campaign history are of the campaign.
+    const standard = standardObjectsFor(shippedStandardModel(), undefined);
+    analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components, { standard });
+    alone = analyseSource(project, (await resolveComponents(project, ['force-app'])).components, { standard });
   });
 
   /** The place of an entry of `expected.yaml` in its file, as `line:column`. */
@@ -936,7 +939,7 @@ describe('the formulas that cannot be deployed, laid over the fixture project', 
     // Ten more components were read, and each holds a formula. Five files hold one that was not read. The
     // flows of the project are counted as they are without the ten.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 123, failedFiles: 0 },
+      { origin: 'parser:xml', components: 126, failedFiles: 0 },
       { origin: 'parser:formula', components: 57, failedFiles: 5 },
       ...alone.work.slice(2),
     ]);

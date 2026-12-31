@@ -13,6 +13,9 @@
   choice of its author: in a Lightning template a first name the kind does not know is the name of an object where the
   snapshot knows an object of that name, whatever the related record is of, a merge field is written with two braces
   too, and the body of a template of any kind names an asset file
+- Changed by: [0252](0252-the-joins-of-a-report-type-and-the-campaign-history.md), in point 3, as a choice of its
+  author: a join and a column of a report type are read in more forms, a join can refer to an object, and a column of a
+  campaign history is a field of the campaign member or of the campaign
 
 ## Context
 

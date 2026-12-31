@@ -5,7 +5,8 @@
  * `pnpm run corpora:model` (`packages/engine/test/corpora/model-moves.ts`) analyses a project without the model and with
  * it, and holds each reference against those at its place: a move is `tier` where only the tier moved, `target` where a
  * target or a resolution did, `new` and `gone`. In the fixture project the model moves the tiers of the 16 entries of
- * key v5 that name a field of a standard object, and nothing else: the test runs without the codebases. In the
+ * key v5 that name a field of a standard object, and adds four of a report type over the campaign history, of which
+ * nothing else says which object has a column (decision record 0252): the test runs without the codebases. In the
  * codebases it moves many more, and `docs/research/gate/model-moves.tsv` holds 50 of the kinds `target` and `new`, drawn
  * with a fixed seed from the codebases at the commits the file pins, each read by hand on 13 December 2026, with its
  * verdict (`docs/research/gate/model-moves.md`).
@@ -49,8 +50,9 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
 /**
  * The moves of each codebase by kind. The `target` moves were each read by hand: the overloads of a call that the type
  * of an object now tells apart (Nebula Logger 5, NPSP 5), the parent of a field permission, which the model leads to a
- * permission set (NPSP 3), and a text of a flow definition view that the short lists took for a relationship (Nebula
- * Logger 1).
+ * permission set (NPSP 3), a text of a flow definition view that the short lists took for a relationship (Nebula
+ * Logger 1), and a column of a report type that names a lookup field without its `Id`, which the model knows as one
+ * (V4S 1, decision record 0252).
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },
@@ -60,18 +62,30 @@ const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   npsp: { new: 528, target: 8, tier: 12_108 },
   'outbound-funds': { new: 142, tier: 83 },
   pmm: { new: 32, tier: 225 },
-  'volunteers-for-salesforce': { new: 113, tier: 784 },
+  'volunteers-for-salesforce': { new: 113, target: 1, tier: 784 },
 };
 
 /** The moves of every codebase, for the check of the draw. */
 const population: Move[] = [];
 
 describe('what the model of the standard objects moves', () => {
-  it('is in the fixture project the tiers of the 16 entries of key v5 on standard objects, and nothing else', async () => {
+  it('is in the fixture project the tiers of 16 entries of key v5, and 4 of a report type over the campaign history', async () => {
     const { moves, issues } = await fixtureMoves();
-    expect(issues).toEqual({});
+    // The join and three columns of the report type, which leave a warning without the model.
+    expect(issues).toEqual({ PATH_NOT_FOLLOWED: '13 -> 9' });
+    const [added, moved] = [moves.filter((one) => one.move === 'new'), moves.filter((one) => one.move !== 'new')];
     expect(
-      moves.map(
+      added.map(
+        (one) => `${one.file.slice(one.file.lastIndexOf('/') + 1)}:${String(one.line)} ${one.kind} ${one.after}`,
+      ),
+    ).toEqual([
+      'Campaigns_of_a_Contact.reportType-meta.xml:10 references CustomField:campaignmember.contactid confirmed external',
+      'Campaigns_of_a_Contact.reportType-meta.xml:27 references CustomField:campaign.budgetedcost probable external',
+      'Campaigns_of_a_Contact.reportType-meta.xml:32 references CustomField:campaignmember.hasresponded probable external',
+      'Campaigns_of_a_Contact.reportType-meta.xml:37 references CustomField:campaign.status possible external | CustomField:campaignmember.status possible external',
+    ]);
+    expect(
+      moved.map(
         (one) =>
           `${one.move} ${one.file.slice(one.file.lastIndexOf('/') + 1)}:${String(one.line)}:${String(one.column)} ${one.kind} ${one.before} -> ${one.after}`,
       ),

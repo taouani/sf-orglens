@@ -1636,8 +1636,8 @@ describe('deploying the fixture project', () => {
     expect(text().replace(/after \d+ seconds/g, 'after N seconds')).toBe(
       [
         'The deploy of the fixture project ended as Succeeded after N seconds.',
-        'Components of the fixture project: 177. Salesforce counted 96, deployed 96 and found errors in 0.',
-        'Of the components Salesforce accepted, 48 are new in the org, 48 were changed, and 0 were as they are.',
+        'Components of the fixture project: 180. Salesforce counted 99, deployed 99 and found errors in 0.',
+        'Of the components Salesforce accepted, 49 are new in the org, 50 were changed, and 0 were as they are.',
         'The fixture project is in the test org. No Apex test was run.',
       ].join('\n'),
     );
@@ -1828,7 +1828,7 @@ describe('deploying the fixture project', () => {
         .concat(text().split('\n').slice(2)),
     ).toEqual([
       '::error::The deploy of the fixture project ended as Failed after N seconds.',
-      'Components of the fixture project: 177. Salesforce counted 96, deployed 0 and found errors in 5.',
+      'Components of the fixture project: 180. Salesforce counted 99, deployed 0 and found errors in 5.',
       '1. ApexClass InvoiceService, file classes/InvoiceService.cls, line 14, column 9',
       '   Problem: Variable does not exist: Amount__c',
       '2. ApexClass InvoiceSelector, file classes/InvoiceSelector.cls, line 3, column 1',
@@ -3280,7 +3280,7 @@ describe('measuring which dates of change the test org moves', () => {
     '- PermissionSet Invoice_Manager (permissionsets/Invoice_Manager.permissionset-meta.xml), a permission set that a group holds: its description is changed.',
     '- MutingPermissionSet Invoice_No_Create (mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml), a muting permission set that a group holds: its label is changed.',
     '- PermissionSetGroup Billing_Team (permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml), the permission set group that holds them: its description is changed.',
-    'Listed before the change in N s: 189 components of 47 types, 187 with a date of change.',
+    'Listed before the change in N s: 192 components of 47 types, 190 with a date of change.',
   ];
 
   it('changes a component of each type, lists the org three times, sends them back and says which dates moved', async () => {
@@ -3390,11 +3390,11 @@ describe('measuring which dates of change the test org moves', () => {
       'The deploy of the changed files ended as Succeeded after N seconds.',
       'Components sent: 29. Salesforce counted 26, deployed 26 and found errors in 0.',
       'Of the components Salesforce accepted, 0 are new in the org, 26 were changed, and 0 were as they are.',
-      'Listed after the change in N s: 189 components of 47 types, 187 with a date of change.',
+      'Listed after the change in N s: 192 components of 47 types, 190 with a date of change.',
       'The deploy of the files as the repository holds them ended as Succeeded after N seconds.',
       'Components sent: 29. Salesforce counted 26, deployed 26 and found errors in 0.',
       'Of the components Salesforce accepted, 0 are new in the org, 26 were changed, and 0 were as they are.',
-      'Listed after the files were sent back in N s: 189 components of 47 types, 187 with a date of change.',
+      'Listed after the files were sent back in N s: 192 components of 47 types, 190 with a date of change.',
       '',
       'From the listing before to the one after the change: 25 dates moved.',
       'TYPE                      LISTED  DATED  MOVED  NAMED  NEW ID  NEW  GONE',
@@ -3420,7 +3420,7 @@ describe('measuring which dates of change the test org moves', () => {
       'PermissionSetGroup        1       1      1      1      0       0    0',
       'Profile                   1       1      1      1      0       0    0',
       'QuickAction               1       1      1      1      0       0    0',
-      'ReportType                1       1      1      1      0       0    0',
+      'ReportType                4       4      1      1      0       0    0',
       'WorkflowFieldUpdate       3       3      1      1      0       0    0',
       'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, ApexComponent InvoiceLinesTable, ApexPage InvoiceList, ApexTrigger InvoiceLineTrigger, AuraDefinitionBundle invoiceNudge, CustomApplication Billing, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomMetadata Billing_Rule.Default, CustomObject Invoice__c, CustomPermission Approve_Large_Invoices, EmailFolder Billing, EmailTemplate Billing/Invoice_Overdue, ExternalCredential Billing_Gateway_Auth, FlexiPage Invoice_Record_Page, GlobalValueSet Billing_Region, LightningComponentBundle invoiceBadge, MutingPermissionSet Invoice_No_Create, NamedCredential Billing_Gateway, PermissionSet Invoice_Manager, PermissionSetGroup Billing_Team, Profile Billing_Clerk, QuickAction Invoice__c.New_Line, ReportType Invoices_with_Lines and WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice.',
       'From the listing after the change to the one after the files were sent back: 24 dates moved.',
@@ -3446,7 +3446,7 @@ describe('measuring which dates of change the test org moves', () => {
       'PermissionSetGroup        1       1      1      1      0       0    0',
       'Profile                   1       1      1      1      0       0    0',
       'QuickAction               1       1      1      1      0       0    0',
-      'ReportType                1       1      1      1      0       0    0',
+      'ReportType                4       4      1      1      0       0    0',
       'WorkflowFieldUpdate       3       3      1      1      0       0    0',
       'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, ApexComponent InvoiceLinesTable, ApexPage InvoiceList, ApexTrigger InvoiceLineTrigger, AuraDefinitionBundle invoiceNudge, CustomApplication Billing, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomMetadata Billing_Rule.Default, CustomPermission Approve_Large_Invoices, EmailFolder Billing, EmailTemplate Billing/Invoice_Overdue, ExternalCredential Billing_Gateway_Auth, FlexiPage Invoice_Record_Page, GlobalValueSet Billing_Region, LightningComponentBundle invoiceBadge, MutingPermissionSet Invoice_No_Create, NamedCredential Billing_Gateway, PermissionSet Invoice_Manager, PermissionSetGroup Billing_Team, Profile Billing_Clerk, QuickAction Invoice__c.New_Line, ReportType Invoices_with_Lines and WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice.',
       '',
@@ -3509,9 +3509,9 @@ describe('measuring which dates of change the test org moves', () => {
     expect(metadata.deploys).toHaveLength(2);
     const lines = shown(text());
     expect(lines.filter((line) => line.startsWith('Listed '))).toEqual([
-      'Listed before the change in N s: 187 components of 47 types, 185 with a date of change. The org refused to list Workflow.',
-      'Listed after the change in N s: 151 components of 47 types, 149 with a date of change. The org refused to list ApexClass and Workflow.',
-      'Listed after the files were sent back in N s: 187 components of 47 types, 185 with a date of change. The org refused to list Workflow.',
+      'Listed before the change in N s: 190 components of 47 types, 188 with a date of change. The org refused to list Workflow.',
+      'Listed after the change in N s: 154 components of 47 types, 152 with a date of change. The org refused to list ApexClass and Workflow.',
+      'Listed after the files were sent back in N s: 190 components of 47 types, 188 with a date of change. The org refused to list Workflow.',
     ]);
     // The classes are not compared, rather than gone and new again.
     expect(lines.filter((line) => line.startsWith('ApexClass '))).toEqual([
@@ -3980,7 +3980,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed ? log.lines : []).toEqual([]);
     expect(output).toContain(
-      'Components: 189 listed by the org, 189 of them retrieved, 0 retrieved that the org had not listed, 0 of a package with a namespace.',
+      'Components: 192 listed by the org, 192 of them retrieved, 0 retrieved that the org had not listed, 0 of a package with a namespace.',
     );
     expect(output).toContain('logged in. The org is read with API version 66.0.');
     expect(output).toMatch(/The snapshot of the test org is complete\. It took \d+\.\d s: /);
@@ -4022,9 +4022,9 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       /^The comparison is complete\.\nWhat the analyses found is compared too\.\nComponents of the fixture project: (\d+)\. The same: \1\. The same but for defaults the table of the engine explains: 0\. Changed only by the user of the outbound message: 0\. Changed only by entries the snapshot reads in part: 0\. Changed otherwise: 0\. Not in the org: 0\. Not read by the org: 0\.\nComponents only the org holds: 12, by type: CustomObject 2, FlowDefinition 10\.$/m,
     );
     // The org keeps a definition of each of the ten flows, which is a component of its own in the chunk.
-    expect(output).toMatch(/^0 +102 +27 +\d+\.\d +1 +done$/m);
+    expect(output).toMatch(/^0 +105 +27 +\d+\.\d +1 +done$/m);
     expect(output).toMatch(
-      /^Files by folder: applications 1, aura 7, classes 72, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, layouts 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
+      /^Files by folder: applications 1, aura 7, classes 72, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, layouts 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 4, tabs 1, triggers 6, workflows 2$/m,
     );
     // The mock org hands out of a standard object what the project holds of it, and the file of the object, as the
     // Salesforce library writes a retrieve: of Account its seven custom fields, one a lookup, and its validation rule.
@@ -4036,7 +4036,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
         'Contact        no                  0                0              0                                0',
         'PersonAccount  no                  0                0              0                                0',
         'Files of standard fields of any object: 0. Of them, files that name a relationship (relationshipName): 0.',
-        'The child relationship Contacts of the standard field Contact.AccountId, as the whole text of an element of a file of metadata: in 0 files, of which 0 of the fixture project. Files by the element: none.',
+        'The child relationship Contacts of the standard field Contact.AccountId, as the whole text of an element of a file of metadata: in 1 file, of which 1 of the fixture project. Files by the element: masterLabel 1, relationship 1.',
         // The class of the fixture project that queries the contacts of an account.
         'The word Contacts in another file: in 1 file, of which 1 of the fixture project. Files by the first folder: classes 1.',
         '',
@@ -4077,7 +4077,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
       '- only OrgLens  CustomApplication:billing -> FlexiPage:invoice_record_page',
-      'References of the analysis of kinds the API does not report: 261 (standard-field (76), permission (41), name-in-text (36), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), other (3), controlling-field (2), credential (2), lookup (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 279 (standard-field (88), permission (41), name-in-text (36), custom-metadata (23), workflow-rule (18), standard-object (13), report-type (9), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), other (3), controlling-field (2), credential (2), lookup (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,
@@ -4181,7 +4181,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const section = lines.slice(head, next).join('\n');
     // The pairs of the key for these entries, and how many of them the rows are.
     expect(section).toContain(
-      'The answer key holds 208 pairs of a component and a component it refers to for these entries. The Dependency API reports 101 of them.',
+      'The answer key holds 226 pairs of a component and a component it refers to for these entries. The Dependency API reports 101 of them.',
     );
     // The two pairs of a flow and the class of its action have entries of Phase 3 as well: the method, and the
     // variable of the action that the flow sets.
@@ -4190,8 +4190,8 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     );
     expect(section).toMatch(/^Flow +CustomField +64 +49$/m);
     expect(section).toMatch(/^EmailTemplate +CustomField +9 +3$/m);
-    // What the API reports of a report type and a quick action was not measured, and the mock org reports nothing.
-    expect(section).toMatch(/^ReportType +CustomField +8 +0$/m);
+    // What the API reports of the report types and a quick action was not measured, and the mock org reports nothing.
+    expect(section).toMatch(/^ReportType +CustomField +22 +0$/m);
     expect(section).toMatch(/^QuickAction +CustomField +5 +0$/m);
     // Nor what it reports of an application, of which the mock org reports nothing (decision record 0160).
     expect(section).toMatch(/^CustomApplication +FlexiPage +1 +0$/m);
@@ -4204,13 +4204,13 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     // The fields the layout of an invoice shows, in its sections, its mini view and the columns of its related
     // lists, are 14 more. Of the pairs of a layout, the mock org reports the 9 that the test org reported in run 83:
     // the page and the custom fields, but not the columns of the related list (decision record 0228).
-    expect(section).toMatch(/^listed-field +53 +11$/m);
+    expect(section).toMatch(/^listed-field +64 +11$/m);
     expect(section).toMatch(/^related-list +2 +2$/m);
     expect(section).toMatch(/^related-record +1 +1$/m);
     expect(section).toMatch(/^layout-item +1 +1$/m);
     expect(section).toMatch(/^Layout +CustomField +15 +8$/m);
     expect(section).toMatch(/^Layout +ApexPage +1 +1$/m);
-    expect(section).toMatch(/^join +1 +0$/m);
+    expect(section).toMatch(/^join +5 +0$/m);
     expect(section).toMatch(/^action +13 +8$/m);
     // By the type that refers and the kind of reference: the subflow and the actions of flows that start Apex, which
     // the test org reports, and the fields the rules read, which it does not.
@@ -5093,8 +5093,8 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(log.failed).toBe(true);
     expect(output).toMatch(/Retrieves: 1 chunk, 0 stored, 0 failed, 1 not ended\./);
     expect(output).toMatch(/^ApexTrigger +0 +0 +failed$/m);
-    expect(output).toContain('- and 157 more components.');
-    expect(output).toContain('- and 199 more files that are not in the snapshot.');
+    expect(output).toContain('- and 160 more components.');
+    expect(output).toContain('- and 202 more files that are not in the snapshot.');
     expect(output).toContain(
       '- error LISTING_FAILED: 1 observation. Types: ApexTrigger. Codes of Salesforce: INVALID_TYPE (1)',
     );
@@ -5221,7 +5221,7 @@ describe('reading an org that holds more than the fixture project', () => {
     expect(output).toContain("- 1 time: Entity of type 'ApexClass' named '(a name)' cannot be found");
     expect(output).toMatch(/^ApexClass +37 +36 +ok$/m);
     expect(output).toMatch(/^Report +0 +0 +failed$/m);
-    expect(output).toContain('Fixture project: 177 components. Listed by the org: 177. Retrieved: 177.');
+    expect(output).toContain('Fixture project: 180 components. Listed by the org: 180. Retrieved: 180.');
     expectNothingForeign(output);
   });
 
@@ -5759,7 +5759,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'The rows with a component that is not of the fixture project, by type: ApexClass to CustomField 2, ApexClass to CustomObject 1, Flow to CustomField 1',
     );
     expect(output).toContain(
-      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
+      'The answer key holds 643 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
     );
     expect(output).toMatch(/^ApexClass +CustomField +\d+ +1$/m);
     expect(output).toMatch(/^ApexClass +CustomObject \(of Salesforce\) +\d+ +1$/m);
@@ -5775,7 +5775,7 @@ describe('asking the org what Salesforce knows about references', () => {
     // Every pair of the key has a line: the list is not cut off. The name of a layout holds a space.
     expect(
       output.split('\n').filter((line) => /^- (?:reported|by name|missing) {2,3}\S.* -> /.test(line)),
-    ).toHaveLength(625);
+    ).toHaveLength(643);
     expect(output).toContain('- missing   Layout:invoice__c-invoice layout -> ApexPage:invoicedetail  (layout-item)');
     // Two fields are named Status. The id says which one the row is about.
     expect(output).toContain('Pairs the Dependency API reports that the answer key does not hold: 3.');
@@ -6401,7 +6401,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'Different rows in all: 2037. 1 query was cut off or failed, so rows are missing, or may be.',
     );
     expect(output).toContain(
-      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
+      'The answer key holds 643 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
     );
     // The step does not fail for it, and says at its end that the answer is not whole.
     expect(output.split('\n').at(-1)).toMatch(/^::warning::What the Dependency API gave is not whole: /);
@@ -6855,7 +6855,7 @@ describe('a tool of the live-org workflow as a program', { timeout: 60_000 }, ()
       'Different rows in all: 0. No query was cut off or failed, and no answer shows that a row is missing.\n',
     );
     expect(probed.stdout).toContain(
-      'The answer key holds 625 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
+      'The answer key holds 643 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
     );
     expect(probed.stdout).toContain('Classes of the fixture project: 36. Found: 0. With a symbol table: 0.\n');
     expect(probed.code).toBe(0);

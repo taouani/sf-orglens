@@ -17,6 +17,7 @@ import type { InvocableAction, InvocableActions, InvocableVariable } from './inv
 import {
   CLASS_BY_ID,
   holdsText,
+  lookupFieldOf,
   PERSON_ACCOUNT_FIELD,
   walkPath,
   type FieldFacts,
@@ -25,7 +26,8 @@ import {
   type PathHint,
   type Target,
 } from './model.ts';
-import { geolocationField, isCustomName } from './names.ts';
+import { geolocationField, isCustomName, namespaceOf } from './names.ts';
+import { join, tableOf, type Table } from './report-joins.ts';
 import type { NameAt } from './values.ts';
 
 /**
@@ -297,6 +299,11 @@ export type RawReference = Raw &
          * said. An import of a field across relationships refers to each of them, as to the field at the end.
          */
         readonly through?: 'references';
+        /**
+         * The index of a name that the source only says to lead to an object. What stands after it is `probable` where
+         * the path is not less certain already.
+         */
+        readonly probableAfter?: number;
         readonly and?: 'writes';
         readonly value?: string;
         readonly silent?: number;
@@ -341,26 +348,25 @@ export type RawReference = Raw &
         readonly value?: string;
       }
     /**
-     * A child relationship that a report type joins, at `at`, of the object reached from `start` through the child
-     * relationships `joins`, which earlier joins of the same report type name. The reference is to the lookup
-     * field of the child object that defines the relationship.
+     * What a report type joins, at `at`, to the table reached from its object `start` through its earlier joins
+     * `joins`: a child relationship, or one of the other forms `report-joins.ts` knows. The reference is to the lookup
+     * field of the child object, or to that object where the field is not known.
+     */
+    | { readonly form: 'join'; readonly start: string; readonly joins: readonly string[]; readonly at: NameAt }
+    /**
+     * A name of a Visualforce template at `at` that is a child relationship of the object `start`, or a relationship
+     * to a parent: then `names` are the names of the path from `start` that it is. The path is followed where the name
+     * is no child relationship that is known and is a lookup field the snapshot holds or knows to be outside it.
      */
     | {
-        readonly form: 'join';
+        readonly form: 'child-or-path';
         readonly start: string;
-        readonly joins: readonly string[];
         readonly at: NameAt;
-        /**
-         * Where the name can be a relationship to a parent as well, as in a Visualforce template: the names of the
-         * path from `start` that it is then. The path is followed where the name is no child relationship that is
-         * known and is a lookup field the snapshot holds or knows to be outside it.
-         */
-        readonly orPath?: readonly (NameAt & PathHint)[];
+        readonly names: readonly (NameAt & PathHint)[];
       }
     /**
-     * A field that a report type lists: a path of names from the object reached from `start` through the child
-     * relationships `joins`, the table of the field. Every name before the last is a lookup field, and is read.
-     * The field at the end is referred to.
+     * A field that a report type lists: a path of names from the table reached from the object `start` through the
+     * joins `joins`. Every name before the last is a lookup field, and is read. The field at the end is referred to.
      */
     | {
         readonly form: 'column';
@@ -491,6 +497,16 @@ export const relationshipOf = (field: string): string =>
  * known, so nothing is missed where it is not, and no warning says it (decision record 0082).
  */
 const onlyId = (names: readonly NameAt[]): boolean => names.length === 1 && foldName(names[0]?.name ?? '') === 'id';
+
+/** Takes out of the list what stands in it a second time from the place `from` on, by what `said` gives of each. */
+function once<T>(list: T[], from: number, said: (one: T) => readonly unknown[]): void {
+  const seen = new Set<string>();
+  const kept = list.splice(from).filter((one) => {
+    const id = JSON.stringify(said(one));
+    return !seen.has(id) && seen.add(id);
+  });
+  list.push(...kept);
+}
 
 /** The component the names of a file are resolved for. */
 interface Owner {
@@ -745,17 +761,94 @@ export function resolveReferences(
   };
 
   /**
-   * Walks child relationships from an object, as the joins of a report type do. Gives the object at the end, or
-   * `null` where one of them is not known. Nothing is recorded: the reference of each join says what it found.
+   * The table behind the joins of a report type, from its object on, or `null` where it is not known where one of them
+   * leads. Nothing is recorded: the reference of each join says what it found.
    */
-  const children = (start: string, names: readonly string[]): string | null => {
-    let current: string = start;
-    for (const name of names) {
-      const child = model.childRelationship(current, name);
-      if (child === null) return null;
-      current = child.object;
-    }
+  const tableBehind = (start: string, joins: readonly string[]): Table | null => {
+    let current: Table | null = tableOf(start);
+    for (const name of joins) current = current === null ? null : join(model, current, name);
     return current;
+  };
+
+  /**
+   * The name of the field that a column alone names on an object. A lookup field of Salesforce is named by its
+   * relationship, also where only the object says that it has the field: `CampaignMemberRecordType` of a campaign.
+   */
+  const fieldOf = (object: string, { name, resolveAs }: NameAt & PathHint): string => {
+    if (resolveAs !== undefined || isCustomName(name) || model.fieldOn(object, name).is === 'defined') {
+      return resolveAs ?? name;
+    }
+    const lookup = lookupFieldOf(name);
+    return model.fieldOn(object, lookup).is === 'defined' ? lookup : name;
+  };
+
+  /**
+   * A field that a report type lists. A lookup field can say the object of the record it leads to, `WorkItem-Case`: the
+   * names after it are read on that object where it is one that is known, and are not followed otherwise.
+   */
+  const column = (one: Extract<RawReference, { form: 'column' }>): void => {
+    const table = tableBehind(one.start, one.joins);
+    const [object, ...others] = table?.objects ?? [];
+    const [first, ...rest] = one.names;
+    if (table === null || object === undefined || first === undefined) {
+      nothingSays(one.names, 'field');
+      return;
+    }
+    // A lookup field that is said to lead to an object that is not known ends what is followed.
+    const end = one.names.findIndex((at) => at.leadsTo !== undefined && !model.isObject(at.leadsTo));
+    const last = one.names[end];
+    const lookup = lookupFieldOf(last?.asRelationship ?? '');
+    const followed = last === undefined ? one.names : [...one.names.slice(0, end), { ...last, resolveAs: lookup }];
+    const kind = last === undefined ? 'references' : 'reads';
+    // That the lookup field leads to that object is no more than probable, and so is what is read on it.
+    const said = one.names.findIndex((at) => at.leadsTo !== undefined);
+    const probableAfter = said === -1 ? {} : { probableAfter: said };
+    /** The name of the field that the column, or a column through a lookup field, names on this object. */
+    const nameOn = (of: string): string =>
+      rest.length === 0 ? fieldOf(of, first) : lookupFieldOf(first.asRelationship ?? first.name);
+    /** The column as a field of this object. */
+    const on = (start: string, tier: 'confirmed' | 'probable' | 'possible'): void => {
+      const names = rest.length === 0 ? [{ ...first, resolveAs: nameOn(start) }] : followed;
+      const less = tier === 'confirmed' ? {} : { tier };
+      path({ form: 'path', start, names, kind, via: one.via, ...less, ...probableAfter });
+      if (last !== undefined) notFollowed(last, one.names.slice(end + 1), 'leads to', 'field');
+    };
+    const tier = table.guessed ? 'probable' : 'confirmed';
+    if (others.length === 0) {
+      on(object, tier);
+      return;
+    }
+
+    // A campaign history: the first name is a field of the campaign member or of the campaign.
+    if (onlyId(one.names)) return;
+    const having = table.objects.map((of) => ({ of, is: model.fieldOn(of, nameOn(of)).is }));
+    const defined = having.filter(({ is }) => is === 'defined');
+    // A field of a package that neither is known to have can be on either of them: no file of the snapshot has to hold
+    // it, and a description lacks what the user may not see. So can the record type, which every object can have.
+    const either = namespaceOf(first.name) !== null || foldName(nameOn(object)) === 'recordtypeid';
+    const can = defined.length === 0 && either ? having : defined;
+    const [only, ...more] = can;
+    if (only === undefined) {
+      // A custom field that neither of them has is not found, as on any other object.
+      if (isCustomName(first.name)) on(object, tier);
+      else nothingSays(one.names, 'field');
+    } else if (more.length === 0) {
+      // Where nothing says that the other one lacks the field, it is no more than probable.
+      const sure = having.every((of) => of === only || of.is === 'absent');
+      on(only.of, sure ? tier : 'probable');
+    } else {
+      // Both have it. What their paths have in common behind the first name is said once.
+      const before = [references.length, issues.length] as const;
+      for (const { of } of can) on(of, 'possible');
+      once(references, before[0], ({ to, toType, kind, location }) => [
+        to,
+        toType,
+        kind,
+        location?.line,
+        location?.column,
+      ]);
+      once(issues, before[1], ({ message }) => [message]);
+    }
   };
 
   /**
@@ -873,8 +966,10 @@ export function resolveReferences(
       const last = index === one.names.length - 1;
       if (last && foldName(at.name) === 'id') return;
       const value = last && one.value !== undefined ? { value: one.value } : {};
-      add(at, target, last ? one.kind : (one.through ?? 'reads'), one, { object: on, ...value });
-      if (last && one.and !== undefined) add(at, target, one.and, one, { object: on });
+      const less = one.tier === undefined && index > (one.probableAfter ?? index);
+      const raw = less ? { ...one, tier: 'probable' as const } : one;
+      add(at, target, last ? one.kind : (one.through ?? 'reads'), raw, { object: on, ...value });
+      if (last && one.and !== undefined) add(at, target, one.and, raw, { object: on });
     });
     const last = one.names[walk.steps.length - 1];
     // A path that stops within its silent names says so too: the reference that holds those names says that
@@ -1036,26 +1131,26 @@ export function resolveReferences(
       lookupTo(one);
     } else if (one.form === 'join') {
       // Where an earlier join was not followed, its own reference says so.
-      const object = children(one.start, one.joins);
-      const child = object === null ? null : model.childRelationship(object, one.at.name);
-      const lookup = object === null || one.orPath === undefined ? null : model.relationship(object, one.at.name).field;
+      const from = tableBehind(one.start, one.joins);
+      const to = from === null ? null : join(model, from, one.at.name);
+      if (to !== null) add(one.at, to.target, 'references', to.guessed ? { ...one, tier: 'probable' } : one);
+      else if (from !== null) unknownChild(one.at, from.objects.join(' or '));
+    } else if (one.form === 'child-or-path') {
+      const child = model.childRelationship(one.start, one.at.name);
       if (child !== null) add(one.at, child.field, 'references', one);
-      else if (one.orPath !== undefined && lookup !== null && lookup.resolution !== 'unresolved') {
-        const { orPath, start, tier } = one;
+      else if (model.relationship(one.start, one.at.name).field.resolution !== 'unresolved') {
+        const { names, start, tier } = one;
         path({
           form: 'path',
           start,
-          names: orPath,
+          names,
           kind: 'reads',
           via: one.via,
           ...(tier === undefined ? {} : { tier }),
         });
-      } else if (object !== null) unknownChild(one.at, object, one.orPath === undefined);
-    } else if (one.form === 'column') {
-      const object = children(one.start, one.joins);
-      if (object === null) nothingSays(one.names, 'field');
-      else path({ form: 'path', start: object, names: one.names, kind: 'references', via: one.via });
-    } else path(one);
+      } else unknownChild(one.at, one.start, false);
+    } else if (one.form === 'column') column(one);
+    else path(one);
   }
   return { references, issues };
 }
