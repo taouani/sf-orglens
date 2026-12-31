@@ -30,4 +30,5 @@ export const signsOf = ({ starts, outcomes, sets }: Signed): Signs => ({
 export const pointsOf = ({ byPerson, changesRecord }: Signs): number => Number(byPerson) + Number(changesRecord);
 
 /** Whether an entry stands in the first part of a draft: a person starts it, and that changes its record. */
-export const isFirst = (process: Signed): boolean => pointsOf(signsOf(process)) === 2;
+export const isFirst = (process: Signed & Pick<ListedProcess, 'first'>): boolean =>
+  process.first ?? pointsOf(signsOf(process)) === 2;

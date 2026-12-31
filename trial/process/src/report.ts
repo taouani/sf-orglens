@@ -10,7 +10,8 @@ import { checkedJson, type Checked } from './checked.ts';
 
 const REPORT_SCHEMA = 'process-report/0-trial';
 
-const FINDERS = ['flows', 'lifecycles'] as const;
+/** `model` is a language model whose draft was checked (`model/claims.ts`). */
+const FINDERS = ['flows', 'lifecycles', 'model'] as const;
 type Finder = (typeof FINDERS)[number];
 
 export const START_KINDS = ['screen-flow', 'component', 'page', 'api', 'record-change', 'button', 'schedule'] as const;
@@ -141,6 +142,8 @@ export interface ListedProcess {
    * flows writes it, and it is a sign of work and no result.
    */
   readonly sets?: readonly string[];
+  /** Whether it stands in the first part. Only a draft of a model says it itself, and the signs decide elsewhere. */
+  readonly first?: boolean;
   /**
    * How many of the outcomes something may lead on from, since a move does not say which state it leaves. Only the finder
    * from lifecycles writes it.
@@ -212,7 +215,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       'evidence',
       'unknowns',
     ],
-    ['links', 'stepsLeftOut', 'outcomesInDoubt', 'nameFrom', 'sets'],
+    ['links', 'stepsLeftOut', 'outcomesInDoubt', 'nameFrom', 'sets', 'first'],
   );
   const evidence = file.list(entry['evidence'], [...path, 'evidence'], (one, place) => readPlace(file, one, place));
   const at = (value: unknown, place: readonly (string | number)[]): number[] =>
@@ -335,6 +338,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
     ...(entry['sets'] === undefined
       ? {}
       : { sets: file.list(entry['sets'], [...path, 'sets'], (one, place) => file.text(one, place)) }),
+    ...(entry['first'] === undefined ? {} : { first: file.boolean(entry['first'], [...path, 'first']) }),
     ...(entry['outcomesInDoubt'] === undefined
       ? {}
       : { outcomesInDoubt: file.count(entry['outcomesInDoubt'], [...path, 'outcomesInDoubt']) }),
