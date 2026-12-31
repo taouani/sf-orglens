@@ -189,6 +189,10 @@ shown as results. It was not tried on the large org.
    once for each record, and unclear words and questions are replaced.
 3. **Conditions in Apex, as a small try-out** (WP6). The tool reads conditions that compare a field with a fixed value.
    The try-out ends if it does not at least halve the number of objects that an entry with a trigger seems to write.
+   **It ended there**, before anything was built. A count of the most that such conditions could take away, with
+   everything below any of them left out, gives 55 objects instead of 74 on the four known projects with triggers (26%
+   fewer), and 269 instead of 373 on two large public ones (28% fewer). Most of what stays has no such condition: it asks
+   whether a record exists already or whether a value has changed, or it creates settings and logs.
 4. **The language model** (WP8), by the rules of the section "The test of a language model": three runs on each of the
    four new projects and on the reference app.
 
@@ -218,6 +222,12 @@ a618c201028aaeafa7271c9068611d4fd19885fd44ba41775c1495b27fa2e71c  Apex, first pr
 - **The two projects of a kind are counted together**, so that one entry can no longer decide.
 - **The mark of the model stays** as the section "The test of a language model" has it, for each kind instead of each
   project.
+
+**How the model is counted** was fixed before its first run. For each kind, the two projects are added up, and the mean of
+the three runs is held against the draft by rules. "In processes found" is the share of mark B, and "in entries not
+recognised" is the share of the whole draft. The model reads the source without its documentation and a page of what the
+finder from flows knows, without the order, the signs and the questions of the draft. The runs are made by sub-agents with
+Claude Opus 5.6, each with nothing of the other runs.
 
 The floor and the counting by kind were chosen with the results of round 1 known, so only the four new projects can test
 them. The large org is reported and decides nothing, and no data of it goes into the test of the model. Each run on the
