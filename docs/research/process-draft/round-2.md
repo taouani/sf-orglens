@@ -15,8 +15,9 @@ as there.
   of its three runs, on both kinds.
 - **By the mark of the plan the model is worth a place** in the plan of the first stage of process discovery.
 - **Nearly every name and value that the model cites exists where it says.** The tool looked up each start, record and
-  result at the line that the model named, and dropped 4 of 727 on the new projects and none on the invented app. That
-  does not show that the model reads them rightly: half of its results stand only where the field is defined.
+  result at the line that the model named or in the path of that file, and dropped 4 of 727 on the new projects and none
+  on the invented app. That does not show that the model reads them rightly: half of its results stand only where the
+  field is defined.
 - **On Apex the gain is small in one way.** The model finds more processes there, and as a whole it finds hardly more than
   the rules: 5 or 6 of 13, where they find 5.
 - **Conditions in Apex are not worth reading for this.** At best they take away 28% of the objects, and 50% was asked.
@@ -82,7 +83,13 @@ three runs:
 and 14 of the 16 processes of flows where the rules find 5, and 9, 9 and 10 of 13 of Apex where they find 6. Its first mark
 also counts the variants of a process and asks for 80%. The rules reach 15% on flows and 19% on Apex, the model 39 to 42%
 and 28 to 31%. A draft of the model names no variants, so on the reference app the rules are ahead there, with 42% against
-27%. The second mark is the row "Not recognised in the whole draft".
+27%.
+
+**The second mark of the trial is stricter than the table.** It also refuses every entry that starts at something the
+key calls no process. The judge did not follow that rule for one entry in each run of the model on the second project of
+flows, and took it for a part of a process. With the rule, the model has 24% not recognised on flows instead of 20%, 11%
+in the first part instead of 5%, and 90% of the processes instead of 96%. So it misses the second mark there, which asks
+for at most 20%, and still meets every mark of the plan. The figures of the rules and those of Apex stay the same.
 
 **Two more figures of the plan.** Without the lists of English words, every mark of the rules is the same on all five
 projects. The judge found the name of 12 of 14 entries of the rules readable on flows and of 17 of 41 on Apex, and every
@@ -145,13 +152,14 @@ only another order. After the marks were counted, the maintainer also allowed on
 **The new sorting is worse there.** A start that sets a picklist or a checkbox of its record is a good sign on small projects,
 and on the large org upkeep seems to do the same `[my reading]`. The sorting of round 1 or a result of the start itself keeps
 the first part of the large org right, and leaves it nearly empty on new projects. So no simple sorting that was tried
-holds on both. The page has a third fewer words than in round 1, and every entry of its first part now shows a result or a
+holds on both. The page has 31% fewer words than in round 1, and every entry of its first part now shows a result or a
 field that it sets.
 
-**The model gives a shorter draft that says more.** It has fewer than half as many entries, and most of the results it shows
-belong to their process. Each of them is cited in another file than the one that defines its field. It misses mark A by three points. A third of its entries that were not recognised failed only by a
-strict rule of the judging: an entry is not recognised where the list of processes names one of its starts as no process.
-Without that rule mark A would be 12%.
+**The model gives a shorter draft that says more.** It has fewer than half as many entries, and most of the results it
+shows belong to their process. None of them is cited in the file that defines its field. It misses mark A by three
+points. A third of its entries that were not recognised failed only by a strict rule of the judging: an entry is not
+recognised where the list of processes names one of its starts as no process. The judging of the new projects did not
+follow that rule for every entry. Without it, mark A of the large org would be 12%.
 
 **It does not find more whole processes.** Counted as a whole it finds 36% of them, and the rules 39%. They are partly others:
 together they find 58%.

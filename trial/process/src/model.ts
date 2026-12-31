@@ -53,7 +53,7 @@ function main(): string {
     const snapshot = openSnapshot(manifest.workspace, manifest.source);
     try {
       const { written, left } = writeSource(snapshot.files, outputFolder(out));
-      return `Written: ${String(written)} files. Left out: ${String(left)} uploaded files and translations`;
+      return `Written: ${String(written)} files. Left out: ${String(left)}, nearly all uploads and translations`;
     } finally {
       snapshot.close();
     }

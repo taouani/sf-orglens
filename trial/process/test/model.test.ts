@@ -1,13 +1,13 @@
 /** The check of what a language model claims, and the sheets that hide who wrote a draft. */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { draftOf } from '../src/draft/draft.ts';
 import { InputError } from '../src/checked.ts';
 import { isFirst } from '../src/draft/order.ts';
 import { blindSheet, unblinded } from '../src/model/blind.ts';
-import { checkClaims, readClaims, type ClaimedEntry } from '../src/model/claims.ts';
+import { checkClaims, isOnlyDefined, readClaims, type ClaimedEntry } from '../src/model/claims.ts';
 import { factsPage, shortFactsPage } from '../src/model/facts-page.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
 import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
@@ -151,6 +151,7 @@ describe('the check of claims', () => {
     ['Flow:Waiver_Moves_On', 'Waiver_Moves_On.flow-meta.xml', 'record-change', ['api', 'schedule', 'screen-flow']],
     ['Flow:Waiver_Sweep', 'Waiver_Sweep.flow-meta.xml', 'schedule', ['api', 'record-change', 'screen-flow']],
     ['ApexClass:WaiverMoves', 'WaiverMoves.cls', null, ['api', 'schedule', 'component', 'page']],
+    ['ApexClass:LodgeADisputeController', 'LodgeADisputeController.cls', null, ['api', 'schedule', 'component']],
   ] as const)('takes %s only as what its file says starts it', (component, file, right, wrong) => {
     const kept = (kind: ClaimedEntry['starts'][number]['kind']): number => {
       const place = { path: cite(file, '').path, line: 1 };
@@ -158,6 +159,62 @@ describe('the check of claims', () => {
     };
     if (right !== null) expect(kept(right)).toBe(1);
     expect(wrong.map(kept)).toEqual(wrong.map(() => 0));
+  });
+
+  /** The snapshot with one file more, or with another text in one of its files. */
+  const withFile = (path: string, text: string): StoredSnapshot => ({
+    ...snapshot,
+    files: {
+      files: [...new Set([...snapshot.files.files, path])],
+      read: (one) => (one === path ? new TextEncoder().encode(text) : snapshot.files.read(one)),
+    },
+  });
+
+  it.each([
+    ['schedule', 'public class WaiverMoves implements Schedulable {}', 1],
+    ['api', 'public class WaiverMoves { @InvocableMethod public static void move() {} }', 1],
+    ['component', 'public class WaiverMoves { @AuraEnabled public static void move() {} }', 1],
+    ['schedule', '// Schedulable one day\npublic class WaiverMoves {}', 0],
+    ['api', '/* a webservice\n once */ public class WaiverMoves {}', 0],
+    ['api', 'global class WaiverMoves implements Database.Batchable<SObject> {}', 0],
+  ] as const)('reads in the code of a class whether it starts as %s: %s', (kind, text, kept) => {
+    const { path } = cite('WaiverMoves.cls', '');
+    const starts = [{ kind, component: 'ApexClass:WaiverMoves', path, line: 1 }];
+    expect(checkClaims([entry({ starts })], withFile(path, text)).report.processes).toHaveLength(kept);
+  });
+
+  it.each([
+    ['<x>Waiver__c</x>', 1],
+    ['<x>kiln__Waiver__c</x>', 1],
+    ['<x>Waiver__cs</x>', 1],
+    ['<x>My_Waiver__c</x>', 0],
+    ['<x>Waiver__c_Old</x>', 0],
+  ])('finds the object Waiver__c in %s: %i', (text, kept) => {
+    const record = { object: 'Waiver__c', path: 'notes.xml', line: 1 };
+    expect(checkClaims([entry({ record })], withFile('notes.xml', text)).report.processes).toHaveLength(kept);
+  });
+
+  it.each([
+    ['Waiver_Stage__c = Upheld', 'Upheld', 1],
+    ['Waiver_Stage__c = Upheld &amp; Settled', 'Upheld & Settled', 1],
+    ['Waiver_Stage__c = NotUpheld', 'Upheld', 0],
+    ['Waiver_Stage__c = Upheldish', 'Upheld', 0],
+  ])('finds in "%s" the value %s: %i', (text, value, kept) => {
+    const result = { ...lodged, value, path: 'notes.xml', line: 1 };
+    const { report } = checkClaims([entry({ results: [result] })], withFile('notes.xml', text));
+    expect(report.processes[0]?.outcomes).toHaveLength(kept);
+  });
+
+  it.each([
+    ['objects/a/fields/b.field-meta.xml', true],
+    ['objects/a/a.object-meta.xml', true],
+    ['objects/a/recordTypes/b.recordType-meta.xml', true],
+    ['globalValueSets/a.globalValueSet-meta.xml', true],
+    ['standardValueSets/a.standardValueSet-meta.xml', true],
+    ['flows/a.flow-meta.xml', false],
+    ['classes/a.cls', false],
+  ])('says of a result that is cited in %s whether it is only defined: %s', (path, only) => {
+    expect(isOnlyDefined({ at: [0] }, [{ component: 'Flow:a', path, line: 1 }])).toBe(only);
   });
 
   it('refuses a file of another form, with every fault', () => {
@@ -293,12 +350,14 @@ describe('the files of a snapshot', () => {
       'staticresources/x.js',
       'objectTranslations/A-de/A.xml',
       '../B.cls',
+      '../source-2/C.cls',
     ];
     const out = join(root, 'source');
     const tree = { files, read: (path: string) => new TextEncoder().encode(path) };
-    expect(writeSource(tree, out)).toEqual({ written: 1, left: 4 });
+    expect(writeSource(tree, out)).toEqual({ written: 1, left: 5 });
     expect(readFileSync(join(out, 'classes/A.cls'), 'utf8')).toBe('classes/A.cls');
-    expect([existsSync(join(root, 'B.cls')), existsSync(join(out, 'staticresources'))]).toEqual([false, false]);
+    expect([readdirSync(out), readdirSync(join(out, 'classes'))]).toEqual([['classes'], ['A.cls']]);
+    expect([existsSync(join(root, 'B.cls')), existsSync(join(root, 'source-2'))]).toEqual([false, false]);
   });
 });
 

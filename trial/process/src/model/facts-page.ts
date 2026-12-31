@@ -9,7 +9,7 @@ import type { ListedProcess, ProcessReport } from '../report.ts';
 
 /**
  * The same for a large org, whose long page no model can read as a whole: first how much each record has, and then each
- * entry with its starts, the records it writes and the states it sets, with one place for each. The long page has the
+ * entry with its starts and the states it sets, with one place for each, and the records it writes. The long page has the
  * rest under the same heading.
  */
 export function shortFactsPage({ processes }: ProcessReport): string {

@@ -237,7 +237,7 @@ maintainer's computer needs a new yes.
 
 ## The test of a language model
 
-The test shows what a model adds to the rules, on public projects and the invented app only. It is an exception to two rules, no model in the
+The test shows what a model adds to the rules, on public projects and the invented app only, and later on one draft of the large org (record 0258, point 6). It is an exception to two rules, no model in the
 trial and none before the gate, which the maintainer granted for this test on 30 December 2026.
 
 1. **Same task, same sealed answer.** The draft by rules and the draft by the model are held against the same keys. The

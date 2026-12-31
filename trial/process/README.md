@@ -1121,10 +1121,12 @@ The test of round 2 needs four things of the tool, and the model itself runs els
 | `model/claims.ts`       | The reader of what the model wrote, and the check of each claim.                                                                                                                                                           |
 | `model/blind.ts`        | The sheets that show all drafts of a project in one form, and the way back from the filled sheets.                                                                                                                         |
 
-**The check** looks up each start, record and result at the line that the model names, with six lines before and after it.
+**The check** looks up each start, record and result at the line that the model names, with six lines before and after it,
+and in the path of the file.
 The component, the object or the field has to exist in the snapshot, a component has to be one that starts in that way,
 and the name has to stand there as a whole, for a result with its value. A name may have the prefix of a package, and an
-object may stand in the plural, as in a related list. What fails is dropped and counted, and so is an entry that loses its
+object may stand in the plural, as in a related list. Capital letters make no difference, so the value `New` is also found
+in the `new` of a line of Apex. What fails is dropped and counted, and so is an entry that loses its
 record or all its starts. The check says that something stands there. It does not say that it means what the model makes of
 it, so it also counts the results that stand only where their field is defined. The page of the draft (`draft.ts`) says that
 a model wrote it, and marks each of those results.

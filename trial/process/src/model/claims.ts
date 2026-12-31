@@ -150,7 +150,7 @@ const SAID_IN_FILE: Readonly<Record<string, Readonly<Partial<Record<StartKind, R
     api: /<triggerType>PlatformEvent|^(?![\s\S]*<triggerType>)[\s\S]*<processType>AutoLaunchedFlow</,
   },
   ApexClass: {
-    api: /@(InvocableMethod|RestResource|HttpGet|HttpPost)\b|\b(webservice|global|InboundEmailHandler)\b/i,
+    api: /@(InvocableMethod|RestResource|HttpGet|HttpPost)\b|\b(webservice|InboundEmailHandler)\b/i,
     schedule: /\b(Schedulable|Batchable|Queueable)\b/i,
     component: /@AuraEnabled\b/i,
   },
@@ -158,7 +158,9 @@ const SAID_IN_FILE: Readonly<Record<string, Readonly<Partial<Record<StartKind, R
 
 /** Whether a result stands only where its field is defined, so that the value exists and nothing was seen to set it. */
 export const isOnlyDefined = ({ at }: Pick<Outcome, 'at'>, evidence: ListedProcess['evidence']): boolean =>
-  at.every((index) => /\.(field|object|standardValueSet)(-meta\.xml)?$/.test(evidence[index]?.path ?? ''));
+  at.every((index) =>
+    /\.(field|object|recordType|standardValueSet|globalValueSet)(-meta\.xml)?$/.test(evidence[index]?.path ?? ''),
+  );
 
 /** Whether a text holds a value as a whole, and not as a part of a longer one. Both are folded. */
 function holds(text: string, value: string, before = '', after = ''): boolean {
@@ -231,7 +233,10 @@ export function checkClaims(claims: readonly ClaimedEntry[], snapshot: StoredSna
     } else {
       // The code of a class stands beside the file with its settings, and a flow is one file.
       const file = paths.get(foldName(own ?? '')) ?? component.path;
-      if (file === null || said[start.kind]?.test(linesOf(file).join('\n')) !== true) return 'not started that way';
+      const text = file === null ? '' : linesOf(file).join('\n');
+      // A comment of a class says nothing of what starts it.
+      const code = type === 'ApexClass' ? text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ') : text;
+      if (said[start.kind]?.test(code) !== true) return 'not started that way';
     }
     const isOwn = own !== undefined && (place.path.startsWith(own) || posix.dirname(place.path) === posix.dirname(own));
     const last = name.split('.').at(-1) ?? name;
