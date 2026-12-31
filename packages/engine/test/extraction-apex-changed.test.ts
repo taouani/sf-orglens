@@ -273,7 +273,7 @@ describe('a text that a method changes', () => {
         "void use(Swatch__c s, String p) { s.get((p + kept).trim().removeEnd(' Red') + '__c'); }",
         "void go(Swatch__c s) { use(s, ''); }",
       ]),
-      // The variable holds the only text its class gives it (decision record 0258), so the call says it.
+      // The variable holds the only text its class gives it (decision record 0259), so the call says it.
     ).toEqual({ go: [NOT_KNOWN] });
   });
 

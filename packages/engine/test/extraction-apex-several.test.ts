@@ -1,6 +1,6 @@
 /**
  * What Apex reads after a relationship that leads to records of several objects, as `Owner.Name` of a case, whose owner
- * is a user or a queue (decision record 0259). Each class is written here, and the objects are those of Salesforce.
+ * is a user or a queue (decision record 0260). Each class is written here, and the objects are those of Salesforce.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';

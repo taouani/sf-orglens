@@ -2945,7 +2945,7 @@ describe('the resolver of Apex', () => {
     expect(said(analysis, TEXT)).toEqual([
       '5:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '5:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      // The method of the other class, which the code names, does nothing with the list (decision record 0258).
+      // The method of the other class, which the code names, does nothing with the list (decision record 0259).
       '6:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
       '8:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
       '12:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
@@ -4453,7 +4453,7 @@ describe('the resolver of Apex', () => {
     expect(byMember(analysis)).toEqual(['describer#method:go() 7:32 references CustomObject:invoice__c probable']);
   });
 
-  it('names an object that a text takes from the map of every object that a class keeps (decision record 0258)', () => {
+  it('names an object that a text takes from the map of every object that a class keeps (decision record 0259)', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Describer',
@@ -5324,7 +5324,7 @@ describe('the resolver of Apex', () => {
       // A field the code sets need not hold what a record holds: the variable holds no record of the snapshot.
       '45:59 references CustomMetadata:pairing.sums [Sums] text probable resolved',
       ...every('48:42', '48:66'),
-      // A method that is handed the record gives the field of the same one (decision record 0258).
+      // A method that is handed the record gives the field of the same one (decision record 0259).
       ...pairs('27:40', '27:66'),
       // A variable of the body of a `while` holds one record at each round. What the loop leaves goes with any record.
       ...pairs('63:42', '63:66'),
@@ -5452,7 +5452,7 @@ describe('the resolver of Apex', () => {
       'relay#method:send(id,string) 8:97 reads CustomObject:invoice__c probable',
       'relay#method:send(id,string) 8:97 references CustomField:invoice__c.account__c probable',
       'relay#method:send(id,string) 8:115 reads CustomField:invoice__c.status__c probable',
-      // The part that the loop builds holds each item of the list that a method gives back (decision record 0258).
+      // The part that the loop builds holds each item of the list that a method gives back (decision record 0259).
       'relay#method:send(id,string) 9:29 reads CustomField:user.name probable',
       'relay#method:send(id,string) 10:23 reads CustomField:account.ownerid probable',
       // The list of the account holds the field of the contact as an account shows it, where the joined text enters
@@ -5609,7 +5609,7 @@ describe('the resolver of Apex', () => {
       'kindle#method:held() 17:48 reads CustomObject:invoice__c possible',
       'kindle#method:held() 17:65 reads CustomObject:invoice__c probable',
       // A call on a value of a class that the code says, also on a variable named like the class, does what the method
-      // of the class does (decision record 0258).
+      // of the class does (decision record 0259).
       'kindle#method:onvalue() 25:45 reads CustomField:invoice__c.amount__c probable',
       'kindle#method:onvalue() 27:65 reads CustomObject:invoice__c probable',
       // A method that only reads the list keeps it.
@@ -5986,7 +5986,7 @@ describe('the resolver of Apex', () => {
     const sorted = (lines: string[]): string[] => [...lines].sort();
     // The list of each key holds the field of each record that names the key, and of no other: the text of a record
     // goes with the key the same record names. The two lists are in one query, and each of them is one text,
-    // whatever the number of records that a loop goes through (decision record 0258).
+    // whatever the number of records that a loop goes through (decision record 0259).
     expect(sorted(of('send(id)'))).toEqual(
       sorted([
         ...tally('7:51'),
@@ -6069,7 +6069,7 @@ describe('the resolver of Apex', () => {
     });
     const found = byMember(analysis);
     // Each field of both lists is read, the last as the first: a loop through the records leaves one list that holds the
-    // field of each (decision record 0258).
+    // field of each (decision record 0259).
     expect(found.filter((one) => one.includes('#method:lists()') && !one.includes(' null '))).toEqual([
       'trivet#method:lists() 9:61 reads CustomField:invoice__c.glow0__c probable',
       `trivet#method:lists() 9:61 reads CustomField:invoice__c.glow${last}__c probable`,

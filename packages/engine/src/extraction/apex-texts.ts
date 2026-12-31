@@ -39,12 +39,12 @@ export interface Condition {
    */
   readonly asked?: true;
   /**
-   * The parameter is a list, and one of its items is one of `values` (decision record 0258): conditions on two items do
+   * The parameter is a list, and one of its items is one of `values` (decision record 0259): conditions on two items do
    * not rule each other out.
    */
   readonly ofItem?: true;
   /**
-   * `values` are no texts that the parameter is, but what the code asks of its text (`isSo`, decision record 0258), as
+   * `values` are no texts that the parameter is, but what the code asks of its text (`isSo`, decision record 0259), as
    * `path.contains('.')` does.
    */
   readonly ofText?: true;
@@ -62,7 +62,7 @@ export interface Condition {
 }
 
 /**
- * What the code reaches an object through whose variables it reads (decision record 0258), as a number, and for an object
+ * What the code reaches an object through whose variables it reads (decision record 0259), as a number, and for an object
  * that a member makes and hands to nothing, the member: what other members give such an object it does not hold. Of an
  * object that the member makes, `made` is the place of the `new`: an object made elsewhere is another one.
  */
@@ -100,7 +100,7 @@ export interface Mark {
   readonly index: number;
   readonly at: Pos;
   readonly file: string;
-  /** A method gives the word back: every character of it stands at the call (decision record 0258). */
+  /** A method gives the word back: every character of it stands at the call (decision record 0259). */
   readonly given?: true;
 }
 
@@ -156,7 +156,7 @@ interface Cut {
 
 /**
  * What is taken of each entry of a map of texts that a list stands for (`entryOf`): its key or its value, of the entries
- * whose key can be `of` where that is known (decision record 0258). Where a call or a variable of a class says what the
+ * whose key can be `of` where that is known (decision record 0259). Where a call or a variable of a class says what the
  * key is, `at` holds the texts it can be, and the number of the condition that tells the entries apart (`valuesAt`).
  */
 interface Entry {
@@ -178,7 +178,7 @@ type Piece = (
       /** Characters that a field of a record of custom metadata holds (decision record 0093). */
       readonly held?: true;
       /**
-       * Characters of an item of a list that a loop goes through (`itemsOf`, decision record 0258): a text that a round
+       * Characters of an item of a list that a loop goes through (`itemsOf`, decision record 0259): a text that a round
        * makes of one item is of one form with those that other rounds make of the others.
        */
       readonly round?: true;
@@ -229,7 +229,7 @@ type Piece = (
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
       readonly others?: true;
       /**
-       * It stands for the text of a variable of a class that no code gives one (decision record 0258): the variable is
+       * It stands for the text of a variable of a class that no code gives one (decision record 0259): the variable is
        * `null`, and no text that holds it is one the code can run.
        */
       readonly nobody?: true;
@@ -241,7 +241,7 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
-      /** The call gives a text, of which `split` makes the list, by this pattern, once it was changed (record 0258). */
+      /** The call gives a text, of which `split` makes the list, by this pattern, once it was changed (record 0259). */
       readonly cut?: Cut;
       /** The list stands for a map of texts, and this for the keys or the values of its entries. */
       readonly entry?: Entry;
@@ -265,7 +265,7 @@ type Piece = (
       readonly variable?: number;
       /**
        * Of a variable of another object than the one the code is of, what the code reaches that object through (decision
-       * record 0258): the texts of two variables go together only where they are of one object.
+       * record 0259): the texts of two variables go together only where they are of one object.
        */
       readonly through?: ObjectReached;
       readonly of: HoleOf;
@@ -894,7 +894,7 @@ export function loopOf([piece, more]: Text): number | undefined {
 
 /**
  * What can stand for a part of a text that is the variable of a loop, `items`, under the conditions of the text on that
- * variable (`Condition.record`): the list of a key that a round takes goes with that key alone (decision record 0258).
+ * variable (`Condition.record`): the list of a key that a round takes goes with that key alone (decision record 0259).
  */
 function ofAskedRound(items: Texts, piece: Piece, text: Text): Texts {
   const loop = loopOf([piece]);
@@ -927,7 +927,7 @@ function alone(item: Text): Texts {
 
 /**
  * The ways of a list that the rounds of a loop leave, as one way that holds what each of them adds (decision record
- * 0258): `for (String name : names) fields.add(name)` puts the name of every round into the list. Two ways are one where
+ * 0259): `for (String name : names) fields.add(name)` puts the name of every round into the list. Two ways are one where
  * the list held the same items before the loop, one of `start`, and where they are made under the same conditions.
  */
 export function inOneList(ways: Texts, start: Texts): Texts {
@@ -983,7 +983,7 @@ function spreadOf(
 }
 
 /**
- * The names that the texts of a type hold (decision record 0258): the item of `List<Invoice__c>`, and `Invoice__c` of
+ * The names that the texts of a type hold (decision record 0259): the item of `List<Invoice__c>`, and `Invoice__c` of
  * `Schema.Invoice__c`.
  */
 export const ofNamedType = (texts: Texts): Texts =>
@@ -1001,7 +1001,7 @@ const MAPS_TO = '\u0001';
 
 /**
  * An entry of a map of texts to texts, as one text for each way it can be: a map is followed as the list of its entries
- * (decision record 0258).
+ * (decision record 0259).
  */
 export const entryOf = (key: Texts, value: Texts): Texts =>
   joined(joined(key, [[{ k: 'chars', text: MAPS_TO, at: undefined }]]), value);
@@ -1148,7 +1148,7 @@ function filledOf(texts: Texts, without: Without | undefined): Texts {
 
 /**
  * A text of a variable where a condition says that it is not empty, or that it is not blank: a part that a call or a
- * variable of a class gives remembers it until that is known (decision record 0258).
+ * variable of a class gives remembers it until that is known (decision record 0259).
  */
 export function notEmpty(text: Text, without: Without): Text {
   const [piece, more] = text;
@@ -1305,7 +1305,7 @@ export function piecesWith(text: Text, word: string): Text {
 export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
 
 /**
- * The first number of what one call of a constructor ties together (decision record 0258), each of the next one below it:
+ * The first number of what one call of a constructor ties together (decision record 0259), each of the next one below it:
  * the call that made an object, and each parameter of its constructor. The texts of two variables of the object go
  * together only where one call can have given both.
  */
@@ -1434,7 +1434,7 @@ export function objectHolds(
 
 /**
  * Whether the two texts of a pair are of values that nothing holds together: one of a variable of a class, the other of
- * another such variable or of a record of custom metadata, and no condition of the code is of both (decision record 0258).
+ * another such variable or of a record of custom metadata, and no condition of the code is of both (decision record 0259).
  * That one place makes the object of both is no such condition: it can make one for each record.
  */
 export function isCrossed([first, second]: readonly [Text, Text]): boolean {
@@ -1514,7 +1514,7 @@ const holdsOf = ({ is, values, folded }: Condition, value: string | undefined): 
 
 /**
  * The ways of the list of a variable of a class, one for each call of a constructor that gives an object its items, and
- * each record that the call is made for (decision record 0258): the items that the call gives with those that every
+ * each record that the call is made for (decision record 0259): the items that the call gives with those that every
  * object has, under what ties the call together (`OF_ONE_OBJECT`). So a name of the list goes together only with what
  * the same object holds in another variable.
  */
@@ -1969,7 +1969,7 @@ export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
 
 /**
  * Characters that metadata holds, as the text of a field of a record of a custom metadata type, or that an item of a
- * list holds which a loop goes through (decision record 0258).
+ * list holds which a loop goes through (decision record 0259).
  */
 const isHeld = (piece: Piece): boolean => piece.k === 'chars' && (piece.held === true || piece.round === true);
 
@@ -2881,7 +2881,7 @@ const isOfLoop = (piece: Piece, from: number): boolean =>
 /**
  * A way of a list to which a loop adds something of each item of a list that a call or a variable of a class gives, as
  * `for (String name : names) fields.add(prefix + name)` does: after the loop it holds that of every item (decision
- * record 0258). An item that is made of more than the characters of the code beside it stays as one round makes it.
+ * record 0259). An item that is made of more than the characters of the code beside it stays as one round makes it.
  */
 function ofRounds(text: Text, from: number): Text {
   if (!text.some(isItem)) return text;
@@ -3055,7 +3055,7 @@ const isRoundOf = (piece: Piece, loop: number): piece is Hole =>
 
 /**
  * A text of which several parts stand for the item of one round of a loop, as the key and the value of an entry of a map
- * (decision record 0258), as one text for each round, whose parts say which it is: so each item goes with itself alone.
+ * (decision record 0259), as one text for each round, whose parts say which it is: so each item goes with itself alone.
  */
 function byRound(text: Text, loop: number, list: Texts): Text[] {
   return list.flatMap((way, index) => {
@@ -3468,7 +3468,7 @@ function fitting(
     }
     fits.set(param, through);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
-    // The one text that the conditions let through is what the call gives here (decision record 0258): of the texts that
+    // The one text that the conditions let through is what the call gives here (decision record 0259): of the texts that
     // records hold in a field, only `null` can be missing.
     else if (ofWhole.length > 0 && through.length === 1 && through[0] !== undefined) {
       if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) caller.push(...conditionsOf(through[0]));
@@ -3691,7 +3691,7 @@ function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos):
 }
 
 /**
- * What a method of a text gives that is a part of it or has other characters (decision record 0258): of a text that is
+ * What a method of a text gives that is a part of it or has other characters (decision record 0259): of a text that is
  * known, whose characters keep their places where the method takes a part of it. A text that a call gives, or that a
  * variable of a class holds, is changed so once it is known, and any other text that is not known whole gives one that
  * is not known.
@@ -3729,7 +3729,7 @@ function partOfText(text: Text, what: PartOfText): Text {
 }
 
 /**
- * The list that `split` makes of a text, by a pattern (decision record 0258): the items of one that is known, and of one
+ * The list that `split` makes of a text, by a pattern (decision record 0259): the items of one that is known, and of one
  * that a call gives the list it is once the call says what it holds. Of any other text it is one item that is not known.
  */
 export function cutInto(texts: Texts, by: string): Texts {

@@ -44,7 +44,7 @@ export interface Put {
   readonly list: Texts;
   /**
    * The variable holds a text, and this is what it is where a member that gives it one ends: who calls the member can go
-   * on with it (decision record 0258).
+   * on with it (decision record 0259).
    */
   readonly own?: true;
 }
@@ -54,7 +54,7 @@ export interface PutsInto {
   readonly puts: readonly Put[];
   /** Whether the variable can hold something else too. */
   readonly open: boolean;
-  /** Whether it holds one text, which its items are the ways of (decision record 0258). */
+  /** Whether it holds one text, which its items are the ways of (decision record 0259). */
   readonly text?: true;
 }
 

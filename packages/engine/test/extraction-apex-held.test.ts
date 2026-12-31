@@ -100,7 +100,7 @@ describe('a list or a set that a variable of a class holds', () => {
         },
       ),
     ).toEqual({
-      // Another file gives it to an object that it is handed, which can be the one that reads it (decision record 0258).
+      // Another file gives it to an object that it is handed, which can be the one that reads it (decision record 0259).
       ofall: ['blue', 'red'],
       ofshared: ['blue', 'red'],
       ofsome: ['green'],
@@ -1056,7 +1056,7 @@ describe('a map of texts to lists that a variable of a class holds', () => {
         read('ofcut', "cut.get('warm')"),
         read('ofhelped', "helped.get('WARM')"),
         read('oflooped', "looped.get('grey')"),
-        // A key that the reading method changes itself is the one that its call gives, changed (decision record 0258).
+        // A key that the reading method changes itself is the one that its call gives, changed (decision record 0259).
         'void use(Swatch__c s, String key) { for (String f : lower.get(key.toLowerCase())) s.get(f); }',
         "void uses(Swatch__c s) { use(s, 'WARM'); }",
       ]),

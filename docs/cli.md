@@ -1198,7 +1198,7 @@ a class fills by the names of objects, as with `Schema.getGlobalDescribe()`, giv
 asked for, a map of texts the value of the key, and a method that gives a part of a text, such as `substringBefore` or
 `split`, that part. Where code that the snapshot does not hold can give the variable another value, a warning says so
 (decision record
-[0258](adr/0258-a-variable-of-a-class-holds-what-the-code-gives-it.md)). A field of a record of a custom metadata type that holds a text gives the texts
+[0259](adr/0259-a-variable-of-a-class-holds-what-the-code-gives-it.md)). A field of a record of a custom metadata type that holds a text gives the texts
 that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
 its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known
@@ -1220,7 +1220,7 @@ read on each object that has it and that the org's description of the lookup, or
 and of a queue, `possible`. Where none has it, one can have it unseen, or the relationship can lead to more than 10
 objects, as `What` of a task, the warning `PATH_NOT_FOLLOWED` says so. `Type` after such a relationship, but for the
 folder of an email template, is the name of the object of the record, and gives nothing (decision record
-[0259](adr/0259-a-relationship-to-several-objects-reads-the-field-of-each.md)). A name the model holds as a field of an object,
+[0260](adr/0260-a-relationship-to-several-objects-reads-the-field-of-each.md)). A name the model holds as a field of an object,
 and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
 text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers
 in like every analysed type (decision record

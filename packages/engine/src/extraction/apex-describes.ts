@@ -1,6 +1,6 @@
 /**
  * The variables of a class that keep what Salesforce says of objects, each under the name of its object (decision
- * record 0258): `Map<String, Schema.DescribeSObjectResult> describes`, which the code fills with
+ * record 0259): `Map<String, Schema.DescribeSObjectResult> describes`, which the code fills with
  * `describes.put(name, Schema.getGlobalDescribe().get(name).getDescribe())`. What such a map gives for a name is the
  * token, the describe or the map of the fields of the object of that name.
  *

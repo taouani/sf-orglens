@@ -1,4 +1,4 @@
-# 0258. A variable of a class holds what the code gives it
+# 0259. A variable of a class holds what the code gives it
 
 - Status: Accepted
 - Date: 2026-12-31

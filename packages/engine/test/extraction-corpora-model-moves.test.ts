@@ -56,7 +56,7 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * its own (Nebula Logger 3, decision record 0257). That record also added 34 `new` ones, each read by hand: the ids and
  * the fields that the tests of NPSP and Nebula Logger write into JSON, and the objects of two triggers of EDA.
  *
- * Decision record 0258 added 162 `new` ones and 6 of the kind `target`, names in texts that a class keeps, which were read
+ * Decision record 0259 added 162 `new` ones and 6 of the kind `target`, names in texts that a class keeps, which were read
  * by place (`docs/research/gate/model-moves.md`). The `target` ones, of NPSP, are a field of the items of a set of
  * duplicates beside that of the set (3), and an object whose records are read by more than one text (3).
  */
@@ -73,7 +73,7 @@ const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
 
 /**
  * The file of the move that was found wrong and is still made: the analysis does not tell the objects of one class apart
- * that the code hands on ("What stays" of decision record 0258).
+ * that the code hands on ("What stays" of decision record 0259).
  */
 const STILL_WRONG = 'src/classes/Telemetry_TEST.cls';
 
@@ -136,7 +136,7 @@ describe('what the model of the standard objects moves', () => {
     expect(drawn.filter((one) => one.verdict !== 'right' && one.verdict !== 'wrong')).toEqual([]);
     // A wrong move says why.
     expect(drawn.filter((one) => one.verdict === 'wrong' && one.note === '')).toEqual([]);
-    // The first reading found none wrong. Since decision record 0258 one is, which the note names.
+    // The first reading found none wrong. Since decision record 0259 one is, which the note names.
     expect(counted(drawn.map((one) => one.verdict))).toEqual({ right: MOVES_SIZE - 1, wrong: 1 });
     expect(drawn.filter((one) => one.verdict === 'wrong').map((one) => one.file)).toEqual([STILL_WRONG]);
   });

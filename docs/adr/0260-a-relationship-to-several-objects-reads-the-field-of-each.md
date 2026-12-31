@@ -1,4 +1,4 @@
-# 0259. A relationship to several objects reads the field of each
+# 0260. A relationship to several objects reads the field of each
 
 - Status: Accepted
 - Date: 2026-12-31
@@ -13,7 +13,7 @@
 A lookup of Salesforce can point at records of several objects. The owner of a case is a user or a queue, which is a
 `Group`, and the folder of an email template is a folder, a user or the organization. Of `Owner.Name`, code never says which
 of them it reads. The resolver of Apex stopped there with `PATH_NOT_FOLLOWED` wherever the org described the lookup, though
-the description names the objects: after records 0255 to 0258 this was one of the larger groups of such warnings that a
+the description names the objects: after records 0255 to 0259 this was one of the larger groups of such warnings that a
 snapshot can answer. An impact answer about `User.Email` did not hold a class that reads `Owner.Email`.
 
 In a repository, which holds no description, the short lists take an owner for a user, and still do.

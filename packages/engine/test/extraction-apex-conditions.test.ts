@@ -403,7 +403,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       added: EVERY,
       addedall: EVERY,
       addedlater: EVERY,
-      // Each assignment gives the variable the records of its own query (decision record 0258).
+      // Each assignment gives the variable the records of its own query (decision record 0259).
       assigned: ['blue__c', 'grey__c', 'red__c'],
       later: ['blue__c', 'grey__c'],
       handed: EVERY,
@@ -431,7 +431,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       batchadded: EVERY,
       // A variable the loop assigns is of the type it declares.
       loopassigned: EVERY,
-      // A constant that nothing changes holds what its query gives (decision record 0258).
+      // A constant that nothing changes holds what its query gives (decision record 0259).
       constant: ['blue__c', 'grey__c'],
       constantmap: EVERY,
       variable: EVERY,
@@ -476,7 +476,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       oneorany: EVERY,
       oneagain: EVERY,
       onelater: EVERY,
-      // The record that its call gives (decision record 0258).
+      // The record that its call gives (decision record 0259).
       oneof: ['blue__c'],
       onehanded: [],
       coalesced: EVERY,

@@ -9,4 +9,4 @@ Of `Owner.Name` of a case, whose owner is a user or a queue, a class now refers 
 since only a user has one. A repository takes the owner for a user, as before, and reads other lookups, such as `Who` of a
 task, by the model of the standard objects. The warning stays where no object has the name or one can have it unseen, and
 where a lookup can lead to more than 10 objects, such as `What` of a task. `Owner.Type` is the name of the object of the
-record, and no field any more (decision record 0259).
+record, and no field any more (decision record 0260).

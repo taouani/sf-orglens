@@ -231,7 +231,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `__r` name nothing defines is guessed as its lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list
   is a child relationship that is not followed. A name after a relationship that a description, or the model, says can
   lead to several objects, where the short lists take none of them, is read on each that has it, `possible`, or
-  `probable` where only one has it (`ofEachEnd`, decision record 0259). Where none has it, one can have it unseen or it
+  `probable` where only one has it (`ofEachEnd`, decision record 0260). Where none has it, one can have it unseen or it
   can lead to more than 10 objects, as `What` of a task, it leaves `PATH_NOT_FOLLOWED`, and so do a relationship of no
   known end and DML on records of no known object. `Type` after a relationship to several objects, but for `Folder.Type`,
   is the name of the object of the record and gives nothing. A record that is such a one or another is read as each
@@ -361,7 +361,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   another variable or by a method is found by `apex-shared-lists.ts`. A map of texts to texts is followed as the list of its entries
   (`entryOf`, `valuesAt`), and one that a class fills by the names of objects, also with `Schema.getGlobalDescribe()`,
   gives the object of the name (`apex-describes.ts`). The methods that give a part of a text are in
-  `apex-text-methods.ts` (decision record 0258). A field of a record of a custom metadata type that holds a text by its
+  `apex-text-methods.ts` (decision record 0259). A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
   the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that
   can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with a
@@ -409,7 +409,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the call that runs it. A query that a method runs from a text a call hands it takes, at the call, the mode its text,
   the method's call or a check of the method gives it, and a word of `WITH` the method writes is marked in its file. Two
   statements that run one text keep a reference each. A statement of which only some of the texts name a mode that a
-  method gives back is not marked (`inOneMode`, decision record 0258). A statement that is not marked runs in system
+  method gives back is not marked (`inOneMode`, decision record 0259). A statement that is not marked runs in system
   mode, or its mode is not known. Nothing is judged.
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with three readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,

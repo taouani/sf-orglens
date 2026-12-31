@@ -14,7 +14,7 @@
   the records too, and the records that a method gives back are those its queries give; and
   [0232](0232-a-loop-is-read-again-with-what-an-earlier-round-left.md), in point 5: a loop is no longer read as if it
   ran once, but what two of its rounds add stands in no text together, so the conditions are still not read
-- Changed by: [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md): a field that the file
+- Changed by: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md): a field that the file
   of a record names and leaves without a value is empty, and meets no condition that asks for a text
 
 ## Context
