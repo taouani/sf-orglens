@@ -5,6 +5,7 @@
  * and holds `Green__c`. `Warm` and `Mild` are warm, and `Cold` is cold.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { SourceAnalysis } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
 import { analysisOf, fieldsReadBy, NOT_KNOWN } from './helpers/fields-read.ts';
@@ -20,6 +21,14 @@ const READS = 's.get(rule.Aim__c);';
 /** The fields of `Swatch__c` that a method `find` with this body reads. */
 const found = (body: string, ...more: readonly string[]): string[] | undefined =>
   fieldsReadBy(reader, [`void find(Swatch__c s, Boolean b) { ${body} }`, ...more])['find'];
+
+/** What a method of the class names by texts, as the code writes it. */
+const namesReadBy = (analysis: SourceAnalysis, method: string): string[] =>
+  analysis.components
+    .filter(({ key }) => key.startsWith(`ApexClass:sorter#method:${method}(`))
+    .flatMap(({ references }) =>
+      references.flatMap(({ toNameRaw, attrs }) => (attrs?.['via'] === 'text' ? [toNameRaw] : [])),
+    );
 
 describe('a condition on a field of a record of custom metadata', () => {
   it('sorts the names that the records hold into the lists of two queries', () => {
@@ -62,6 +71,23 @@ describe('a condition on a field of a record of custom metadata', () => {
     expect(found(`${EACH} if (!rule.Hue__c.equals('COLD')) ${READS}`)).toEqual(['blue', ...warm]);
   });
 
+  it('sorts the records themselves into two lists, also by a value of `? :`', () => {
+    const lists =
+      'List<Tint_Rule__mdt> first = new List<Tint_Rule__mdt>(); List<Tint_Rule__mdt> second = first.clone();';
+    const ofTwo = lists.replace('first.clone()', 'new List<Tint_Rule__mdt>()');
+    const reads = "for (Tint_Rule__mdt one : first) s.get(one.Aim__c); for (Tint_Rule__mdt one : second) s.get('x');";
+    const chosen = "(rule.Hue__c == 'cold' ? first : second).add(rule);";
+    expect(
+      found(`${ofTwo} ${EACH} { if (rule.Hue__c == 'cold') first.add(rule); else second.add(rule); } ${reads}`),
+    ).toEqual(['blue']);
+    expect(found(`${ofTwo} ${EACH} { ${chosen} } ${reads}`)).toEqual(['blue']);
+    // Two lists that can be one are not told apart.
+    expect(found(`${lists} ${EACH} { ${chosen} } ${reads}`)).toEqual(['blue', 'green', 'red']);
+    const texts = 'List<String> first = new List<String>(); List<String> second = new List<String>();';
+    const ofTexts = "(rule.Hue__c == 'cold' ? first : second).add(rule.Aim__c);";
+    expect(found(`${texts} ${EACH} { ${ofTexts} } for (String one : second) s.get(one);`)).toEqual(['green', 'red']);
+  });
+
   it('goes together with others', () => {
     const both = "rule.Of__c == 'Swatch__c' && rule.Hue__c == 'warm'";
     const either = "rule.Of__c == 'Account' || rule.Hue__c == 'cold'";
@@ -86,8 +112,11 @@ describe('a condition on a field of a record of custom metadata', () => {
     const every = ['blue', 'green', 'red'];
     const other = `${EACH} { String hue = rule.Hue__c; if (b) hue = 'cold';`;
     expect(found(`${other} if (hue == 'cold') ${READS} }`)).toEqual(every);
-    // Where it is no `cold`, it is what the record holds.
-    expect(found(`${other} if (hue != 'cold') ${READS} }`)).toEqual(['green', 'red']);
+    // A variable that is given a value twice can be `null` too, which is no `cold`.
+    expect(found(`${other} if (hue != 'cold') ${READS} }`)).toEqual(every);
+    // So can one that is given what the record holds only sometimes.
+    expect(found(`${EACH} { String hue; if (b) hue = rule.Hue__c; if (hue != 'cold') ${READS} }`)).toEqual(every);
+    expect(found(`${EACH} { String hue = b ? rule.Hue__c : null; if (hue != 'cold') ${READS} }`)).toEqual(every);
     expect(found(`${EACH} switch on rule.Hue__c { when 'warm', null { ${READS} } }`)).toEqual(every);
     const again = "Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance('Warm');";
     expect(
@@ -101,6 +130,12 @@ describe('a condition on a field of a record of custom metadata', () => {
     expect(found(`${EACH} if (rule.Hue__c == 'mauve') ${inQuery}`)).toEqual([NOT_KNOWN]);
     // What the code writes itself stays, and what only such a record adds to a list or a text is not in it.
     expect(found(`${EACH} if (rule.Hue__c == 'mauve') s.get('Grey__c');`)).toEqual(['grey']);
+    const own = "if (rule.Hue__c == 'mauve') q += ', Grey__c';";
+    expect(found(`String q = 'Id'; ${EACH} { ${own} } Database.query('SELECT ' + q + ' FROM Swatch__c');`)).toEqual([
+      'grey',
+    ]);
+    const gives = "String aim(Tint_Rule__mdt one) { if (one.Hue__c == 'mauve') return 'Grey__c'; return 'Red__c'; }";
+    expect(found(`${EACH} s.get(aim(rule));`, gives)).toEqual(['grey', 'red']);
     const adds = "names.add('Grey__c'); if (rule.Hue__c == 'mauve') names.add(rule.Aim__c);";
     const list = `List<String> names = new List<String>(); ${EACH} { ${adds} }`;
     expect(found(`${list} Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c');`)).toEqual(['grey']);
@@ -122,6 +157,28 @@ describe('a condition on the variable of a loop through texts', () => {
   });
 });
 
+describe('a name that a round of a loop leaves for the next one', () => {
+  it('is in the list that the next round adds it to, however many ways the list can be', () => {
+    // Each round adds two names of four, so that the list is more ways than are followed after the first round.
+    const names = "'Red__c', 'Blue__c', 'Green__c', 'Id'";
+    const adds = "{ names.add(one); names.add(last); names.add(one); last = 'Grey__c'; }";
+    const body = `String last; List<String> names = new List<String>(); for (String one : new List<String>{ ${names} }) ${adds}`;
+    const every = ['blue', 'green', 'grey', 'red'];
+    expect(found(`${body} for (String name : names) s.get(name);`)).toEqual(every);
+    expect(found(`${body} Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c');`)).toEqual(every);
+  });
+
+  it('is no name where it is an ending alone', () => {
+    // No round of the code gives `__c` alone, which OrgLens does not see, and no field has that name.
+    const code =
+      "{ String code = '__c'; if (name != 'Id') code = name + code; Database.query('SELECT ' + code + ' FROM Swatch__c'); }";
+    const analysis = analysisOf(reader, [
+      `void find() { for (String name : new List<String>{ 'Red', 'Blue' }) ${code} }`,
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+});
+
 describe('an alias that a text gives a value in the list of a query', () => {
   const rows = (list: string): string => `for (Swatch__c row : Database.query('SELECT ${list} FROM Swatch__c'))`;
   const said = (members: readonly string[]): string[] => analysisOf(reader, members).issues.map(({ code }) => code);
@@ -138,16 +195,19 @@ describe('an alias that a text gives a value in the list of a query', () => {
     ).toEqual([]);
   });
 
+  it('is one of the object that the query is of', () => {
+    const query = "List<Swatch__c> rows() { return Database.query('SELECT toLabel(Red__c) Hue__x FROM Swatch__c'); }";
+    const read = (type: string): string[] =>
+      namesReadBy(analysisOf(reader, [query, `Object read(${type} row) { return row.get('Hue__x'); }`]), 'read');
+    expect(read('Swatch__c')).toEqual([]);
+    expect(read('Tint_Rule__mdt')).toEqual(['Hue__x']);
+  });
+
   it('is one of the class that holds the text, and not one that the object has as a field', () => {
     const analysis = analysisOf(reader, ["void one(Swatch__c row) { row.get('Hue__x'); row.get('Red__c'); }"], {
       Other: ["public class Other { void find() { Database.query('SELECT toLabel(Red__c) Hue__x FROM Swatch__c'); } }"],
     });
-    const names = analysis.components
-      .filter(({ key }) => key.startsWith('ApexClass:sorter#method:'))
-      .flatMap(({ references }) =>
-        references.flatMap(({ toNameRaw, attrs }) => (attrs?.['via'] === 'text' ? [toNameRaw] : [])),
-      );
-    expect(names).toEqual(['Hue__x', 'Red__c']);
+    expect(namesReadBy(analysis, 'one')).toEqual(['Hue__x', 'Red__c']);
     expect(fieldsReadBy(reader, [`void find() { ${rows('toLabel(Red__c) Blue__c')} row.get('Blue__c'); }`])).toEqual({
       find: ['blue', 'red'],
     });

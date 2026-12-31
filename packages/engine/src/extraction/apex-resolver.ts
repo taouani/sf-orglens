@@ -154,7 +154,13 @@ import {
   type Shown,
   type Text,
   type Texts,
-  unfolded,
+  isFolded,
+  OF_NO_RECORD,
+  isMadeWith,
+  joinedRight,
+  outsideBrackets,
+  partsToLeaveOut,
+  withParts,
 } from './apex-texts.ts';
 import type { Target } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
@@ -292,6 +298,11 @@ type Type =
        * the snapshot that can meet the conditions of its `WHERE`, where they leave some out (decision record 0223).
        */
       readonly names?: readonly (string | null)[];
+      /**
+       * Beside `names`, which holds `null` alone: the code runs here for no record of the snapshot, as a condition on
+       * the record says (`OF_NO_RECORD`, decision record 0255).
+       */
+      readonly isOfNone?: true;
       /**
        * Beside `names`: the conditions of the query that gives the record which compare a field with a parameter of the
        * method that is read, so that the call says which of the records it is (decision record 0230).
@@ -1116,6 +1127,19 @@ function isNullLiteral(expr: Expr): boolean {
   return expr.kind === 'literal' && foldName(expr.text) === 'null';
 }
 
+/** Whether an expression is a name, or a condition with a name on both ways. */
+const isOneOfNames = (expr: Expr | undefined): boolean =>
+  expr?.kind === 'name' || (expr?.kind === 'ternary' && isOneOfNames(expr.then) && isOneOfNames(expr.else));
+
+/** The condition that a variable holds the record of a name, by the number of the variable (`Local.subject`). */
+const isRecord = (subject: number, name: string): Condition => ({
+  param: subject,
+  record: true,
+  is: true,
+  values: [name],
+  folded: true,
+});
+
 /** Whether an expression names a variable of a folded name anywhere in it. */
 function mentions(expr: Expr | undefined, name: string): boolean {
   let found = false;
@@ -1337,9 +1361,10 @@ function listsLetGo(
         const named = target?.kind === 'name' ? foldName(target.name.text) : undefined;
         const onString = named === 'string';
         if (maps && mapUse(expr, method, how)) return;
-        // `names.add(item)` on a name alone: a cast or a condition around the list hides which list it adds to.
+        // `names.add(item)` on a name alone, or on one of two names that a condition chooses: a cast around the list
+        // hides which list it adds to.
         const follows =
-          adds && named !== undefined && (method === 'add' || method === 'addall') && expr.args.length === 1;
+          adds && isOneOfNames(target) && (method === 'add' || method === 'addall') && expr.args.length === 1;
         const reads =
           READS_A_LIST.has(method) ||
           (own !== undefined && named !== undefined && TAKES_OUT.has(method)) ||
@@ -1754,6 +1779,11 @@ interface Local {
    * condition on the record it holds names, so that the fields of one record it holds go together (decision record 0171).
    */
   readonly subject?: number;
+  /**
+   * Where the variable is never assigned again and is declared with a field of a record that such a number names: it
+   * holds that text of the record, and is `null` only where the record gives the field none (decision record 0255).
+   */
+  readonly ofField?: true;
   /** How many loops the variable is declared in, where it is declared in one. */
   readonly depth?: number;
   /**
@@ -1761,6 +1791,11 @@ interface Local {
    * (decision record 0180). It keeps them as texts of its own (`Value.list`).
    */
   readonly followed?: true;
+  /**
+   * Beside `followed`: the items are records of this custom metadata type, and the texts are their names (decision
+   * record 0255).
+   */
+  readonly ofRecords?: string;
   /** A map of texts to lists of texts whose lists the resolver follows (decision record 0217). */
   readonly map?: FollowedMap;
   /** Never assigned again and declared with a value that `Resolver.literal` takes: it holds that value. */
@@ -2237,7 +2272,7 @@ class Resolver implements ApexResolver {
   /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
   private aliases: Map<string, Set<string>> | undefined;
   /** Those of the queries that the code writes in texts, by the class around every other (`isAliasOfText`). */
-  private aliasesOfTexts: Map<ClassInfo, Set<string>> | undefined;
+  private aliasesOfTexts: Map<ClassInfo, Map<string, Set<string | undefined>>> | undefined;
   /** The numbers of the uses of texts (`useOf`). */
   private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
@@ -3121,25 +3156,31 @@ class Resolver implements ApexResolver {
    * Whether a name that `get` of a record of `object` reads is an alias that a text of the same class gives a value in
    * a list of a query, as `'SELECT toLabel(Status__c) StatusLabel FROM Invoice__c'` does, and no field of the object
    * (decision record 0255). A query that gives records takes an alias after `toLabel`, `FORMAT` and `convertCurrency`
-   * only. The texts are found at the first question, each as the code writes it, with what `+` puts beside it.
+   * only. The texts are found at the first question, each as the code writes it, with what `+` puts beside it, and one
+   * that names another object after `FROM` says nothing of `object`.
    */
   private isAliasOfText(object: string, name: string): boolean {
     if (this.aliasesOfTexts === undefined) {
-      const aliases = new Map<ClassInfo, Set<string>>();
+      const aliases = new Map<ClassInfo, Map<string, Set<string | undefined>>>();
       for (const member of this.members.values()) {
         const cls = Resolver.outermost(member.holder);
-        const known = aliases.get(cls) ?? new Set<string>();
+        const known = aliases.get(cls) ?? new Map<string, Set<string | undefined>>();
         for (const body of bodiesOf(member.part.syntax)) {
           eachExpr(body, (expr) => {
-            for (const alias of aliasesIn(writtenText(expr))) known.add(foldName(alias));
+            // What `+` joins is a part of what is read, too, and shows less of it.
+            for (const { alias, object: of } of aliasesIn(writtenText(expr))) {
+              const objects = known.get(foldName(alias)) ?? new Set();
+              known.set(foldName(alias), objects.add(of === undefined ? undefined : foldName(of)));
+            }
           });
         }
         aliases.set(cls, known);
       }
       this.aliasesOfTexts = aliases;
     }
-    const cls = Resolver.outermost(this.context.cls);
-    return this.aliasesOfTexts.get(cls)?.has(foldName(name)) === true && !this.schema.field(object, name).known;
+    const objects = this.aliasesOfTexts.get(Resolver.outermost(this.context.cls))?.get(foldName(name));
+    const isOf = objects?.has(undefined) === true || objects?.has(foldName(object)) === true;
+    return isOf && !this.schema.field(object, name).known;
   }
 
   /** The members whose code makes a call of a name, also in what a query binds. */
@@ -3528,8 +3569,15 @@ class Resolver implements ApexResolver {
     const depth = this.context.loops?.length ?? 0;
     // A list or a set that the member declares with a value and does nothing with that can change its items unseen
     // (decision record 0180).
+    // So is a list of records of custom metadata that starts with none: which of them the code adds is known by their
+    // names (decision record 0255).
+    const ofRecords =
+      init?.list?.length === 1 && init.list[0]?.length === 0 ? Resolver.metadataIn(declared) : undefined;
     const followed =
-      init !== undefined && !loop && Resolver.isListOfTexts(declared) && this.context.letGo?.has(folded) === false;
+      init !== undefined &&
+      !loop &&
+      (ofRecords !== undefined || Resolver.isListOfTexts(declared)) &&
+      this.context.letGo?.has(folded) === false;
     // A map of texts to lists of texts that the member declares with a value and uses only in ways that change no list
     // unseen (decision record 0217): a variable of its own for the list of each key.
     const pairs =
@@ -3555,6 +3603,7 @@ class Resolver implements ApexResolver {
       ...(numbered ? { subject: this.subjects } : {}),
       ...(depth > 0 ? { depth } : {}),
       ...(followed ? { followed } : {}),
+      ...(followed && ofRecords !== undefined ? { ofRecords } : {}),
       ...(map === undefined ? {} : { map }),
       ...(start !== undefined && once ? this.startsAs(start, declared) : {}),
     };
@@ -3575,11 +3624,28 @@ class Resolver implements ApexResolver {
   }
 
   /** What a variable that is never assigned again holds, of the value `start` it is declared with. */
-  private startsAs(start: Expr, declared: Type): Pick<Local, 'literal' | 'handed'> {
+  private startsAs(start: Expr, declared: Type): Pick<Local, 'literal' | 'handed' | 'ofField'> {
     if (this.literal(start)) return { literal: true };
+    if (this.isFieldOfRecord(start)) return { ofField: true };
     const type = declared.k === 'prim' && (declared.name === 'string' || declared.name === 'boolean');
     const handed = type && start.kind === 'name' ? this.paramOf(start, declared.name) : undefined;
     return handed === undefined ? {} : { handed };
+  }
+
+  /**
+   * Whether an expression is a field of a record that a variable with a number holds (`Local.subject`), also with white
+   * space or the case of its letters changed, which gives no `null` of a text.
+   */
+  private isFieldOfRecord(expr: Expr): boolean {
+    if (expr.kind === 'dot')
+      return expr.target.kind === 'name' && this.lookup(foldName(expr.target.name.text))?.subject !== undefined;
+    return (
+      expr.kind === 'call' &&
+      expr.target !== undefined &&
+      expr.args.length === 0 &&
+      ['trim', 'tolowercase', 'touppercase'].includes(foldName(expr.name.text)) &&
+      this.isFieldOfRecord(expr.target)
+    );
   }
 
   /** The variable of the list of a key of a map whose lists are followed, made where the map has none yet. */
@@ -4241,13 +4307,14 @@ class Resolver implements ApexResolver {
     // A record of a custom metadata type that is one of several named records, or any where the other way names none.
     if (a.k === 'record' && a.names !== undefined) {
       if (b.k !== 'record' || b.names === undefined) return { k: 'record', object: a.object };
-      const { asked, ...rest } = a;
+      const { asked, isOfNone, ...rest } = a;
       // A condition that both ways have holds of each record of either (decision record 0230).
       const others = new Set(b.asked?.map(askedKey));
       const both = asked?.filter((one) => others.has(askedKey(one))) ?? [];
       return {
         ...rest,
         names: [...new Set([...a.names, ...b.names])],
+        ...(isOfNone === true && b.isOfNone === true ? { isOfNone } : {}),
         ...(both.length === 0 ? {} : { asked: both }),
       };
     }
@@ -4325,6 +4392,13 @@ class Resolver implements ApexResolver {
     return type.k === 'list' && type.coll !== undefined && Resolver.holdsTexts(type.of);
   }
 
+  /** The custom metadata type of the records of a list or a set of this type, or `undefined` for any other. */
+  private static metadataIn(type: Type): string | undefined {
+    if (type.k !== 'list' || type.coll === undefined || type.of.k !== 'record') return undefined;
+    const { object } = type.of;
+    return object !== undefined && /__mdt$/i.test(object) ? object : undefined;
+  }
+
   /** Whether a type is of a map of texts to lists of texts, whose lists are followed (decision record 0217). */
   private static isMapOfLists(type: Type): type is Extract<Type, { k: 'map' }> {
     return (
@@ -4356,7 +4430,7 @@ class Resolver implements ApexResolver {
    */
   private madeHere(texts: Texts): Texts {
     const made = madeWhere(texts, this.context.under ?? []);
-    return made.length === 0 && texts.length > 0 ? NOT_KNOWN : made;
+    return made.length === 0 && texts.length > 0 ? OF_NO_RECORD : made;
   }
 
   /**
@@ -4573,7 +4647,8 @@ class Resolver implements ApexResolver {
   /**
    * Reads a loop. A variable the loop declares holds another record at each round, so a text that a variable declared
    * before the loop gets in it drops the conditions on the records of the loop's variables (`assignText`, decision
-   * record 0171).
+   * record 0171), and so does what it holds where a round ends, which a condition of the code on such a record tells
+   * apart until then (decision record 0255).
    *
    * The body is read again as long as a variable that it uses, or that it adds to what it gave it, starts a round with
    * more than the rounds before found, up to `MOST_ROUNDS` times (decision record 0232).
@@ -4594,7 +4669,8 @@ class Resolver implements ApexResolver {
       return made;
     };
     const does = inLoop(bodies);
-    ctx.loops = [...(around.loops ?? []), this.subjects + 1];
+    const from = this.subjects + 1;
+    ctx.loops = [...(around.loops ?? []), from];
     const loop: Loop = { ...does, of, rounds, later: false };
     ctx.building = [...(around.building ?? []), loop];
     const noted = ctx.stops?.length ?? 0;
@@ -4608,10 +4684,12 @@ class Resolver implements ApexResolver {
         for (const name of does.followed) {
           const locals = this.partsOfVariable(name).filter((local) => {
             if (!goesOn.texts.has(local)) return false;
-            const texts = goesOn.texts.get(local);
+            const ended = goesOn.texts.get(local);
             const known = start.has(local) || local.given !== undefined;
-            if (known && texts === before(local)) return false;
-            const more = of(local).rounds.after(texts, goesOn.under);
+            if (known && ended === before(local)) return false;
+            const texts = ended === undefined ? undefined : ofEveryRound(ended, from);
+            const under = goesOn.under.filter((condition) => condition.record !== true || condition.param < from);
+            const more = of(local).rounds.after(texts, under);
             return more !== undefined && (does.used.has(name) || (more === 'given' && does.regiven.has(name)));
           });
           if (locals.length > 0) more.set(name, locals);
@@ -4638,7 +4716,10 @@ class Resolver implements ApexResolver {
         else if (ended !== goesOn.texts) left.push(ended);
       }
       for (const [local, one] of rounds) {
-        if (ctx.texts.has(local)) ctx.texts.set(local, one.rounds.ends(ctx.texts.get(local)));
+        if (ctx.texts.has(local)) {
+          const texts = ctx.texts.get(local);
+          ctx.texts.set(local, one.rounds.ends(texts === undefined ? undefined : ofEveryRound(texts, from)));
+        }
         for (const texts of [ctx.texts, ...left]) texts.delete(one.kept);
         for (const { texts } of ctx.stops?.slice(noted) ?? []) {
           const [own, kept] = [texts.get(local), texts.get(one.kept)];
@@ -4957,36 +5038,34 @@ class Resolver implements ApexResolver {
       if (asked.has(folds ? text.toLowerCase() : text)) return true;
       return isAny && isPlain(text) && !loose.has(loosely(text)) ? false : undefined;
     };
-    const numberOf = (one: Expr): number | undefined =>
-      one.kind === 'name' ? this.lookup(foldName(one.name.text))?.subject : undefined;
-    const of =
+    const local = (one: Expr): Local | undefined =>
+      one.kind === 'name' ? this.lookup(foldName(one.name.text)) : undefined;
+    const said = saidOf(
+      texts,
+      test,
       expr.kind === 'dot'
-        ? { record: numberOf(expr.target), ...this.everyRecord(expr.target) }
-        : { item: numberOf(expr) };
-    const said = saidOf(texts, test, of);
+        ? { record: local(expr.target)?.subject }
+        : { item: local(expr)?.subject, always: local(expr)?.ofField === true },
+    );
     return said.yes.length === 0 && said.no.length === 0 ? undefined : said;
   }
 
-  /** The records of custom metadata that a variable can hold, where each is one of the snapshot. */
-  private everyRecord(expr: Expr): { readonly every?: readonly string[] } {
-    const type = expr.kind === 'name' ? this.lookup(foldName(expr.name.text))?.type : undefined;
-    if (type?.k !== 'record' || type.object === undefined) return {};
-    const names = type.names ?? this.schema.recordNames(type.object);
-    const every = names.filter((name) => name !== null);
-    return every.length === 0 || every.length < names.length ? {} : { every };
-  }
-
-  /** The texts of an expression that was read, which is not reported again. */
-  private textsAgain(expr: Expr): Texts | undefined {
-    let texts: Texts | undefined;
+  /** Reads an expression that was read, which is not reported again. */
+  private again<T>(read: () => T): T {
+    let made: T | undefined;
     this.keepingText(() => {
       this.outsideStatement(() => {
         this.ofQuery(undefined, () => {
-          texts = this.ev(expr).texts;
+          made = read();
         });
       });
     });
-    return texts;
+    return made as T;
+  }
+
+  /** The texts of an expression that was read. */
+  private textsAgain(expr: Expr): Texts | undefined {
+    return this.again(() => this.ev(expr).texts);
   }
 
   /**
@@ -5616,12 +5695,61 @@ class Resolver implements ApexResolver {
     return { ...local, texts: plain ? [OWN] : texts };
   }
 
+  /**
+   * A variable that holds a record of custom metadata, as one of the records that lead to the statement that is read: a
+   * condition of the code can say which (`saidOfRecord`, decision record 0255).
+   */
+  private recordHere(local: Local): Value {
+    const names = this.namesHere(local);
+    if (names === undefined || local.type.k !== 'record') return local;
+    return { ...local, type: { ...local.type, ...Resolver.leading(names) } };
+  }
+
+  /** The records that lead to the statement that is read. Where none does, it is one that the snapshot does not hold. */
+  private static leading(names: readonly (string | null)[]): Pick<RecordType, 'names' | 'isOfNone'> {
+    return names.length === 0 ? { names: [null], isOfNone: true } : { names };
+  }
+
+  /** The names of the records with which a variable leads here, or `undefined` where no condition says which. */
+  private namesHere({ type, subject }: Local): readonly (string | null)[] | undefined {
+    const conditions = (this.context.under ?? []).filter((one) => one.record === true && one.param === subject);
+    if (type.k !== 'record' || type.object === undefined || subject === undefined || conditions.length === 0)
+      return undefined;
+    const names = type.names ?? this.schema.recordNames(type.object);
+    const here = names.filter((name) => name === null || canHold([...conditions, isRecord(subject, name)]));
+    return here.length === names.length ? undefined : here;
+  }
+
+  /** A list of records of custom metadata that is followed, with the records it can hold where it is read. */
+  private recordsIn(local: Local, object: string, list: Texts): Value {
+    const names = madeWhere(itemsOf(list), this.context.under ?? []).map(known);
+    const isKnown = names.every((name) => name !== undefined);
+    const of: Type = { k: 'record', object, ...(isKnown ? Resolver.leading(names) : {}) };
+    return { ...local, type: { ...local.type, k: 'list', of } };
+  }
+
+  /** The names of the records that an item of such a list can be, each under the condition that it is that record. */
+  private recordsAsTexts(type: Type, expr: Expr): Texts {
+    if (type.k !== 'record' || type.object === undefined) return NOT_KNOWN;
+    const subject = expr.kind === 'name' ? this.lookup(foldName(expr.name.text))?.subject : undefined;
+    if (type.isOfNone === true) return OF_NO_RECORD;
+    return (type.names ?? this.schema.recordNames(type.object)).flatMap((name): Texts =>
+      name === null
+        ? NOT_KNOWN
+        : under(
+            [[{ k: 'chars', text: name, at: undefined, held: true }]],
+            subject === undefined ? [] : [isRecord(subject, name)],
+          ),
+    );
+  }
+
   private name(name: Name, access: Access): Value {
     const folded = foldName(name.text);
     const local = this.lookup(folded);
     if (local !== undefined) {
       const texts = this.held(local);
-      if (texts === undefined) return local;
+      if (texts === undefined) return this.recordHere(local);
+      if (local.ofRecords !== undefined) return { ...this.recordsIn(local, local.ofRecords, texts), list: texts };
       // The texts of a list that is followed are its items (decision record 0180).
       return local.followed === true ? { ...local, list: texts } : { ...local, texts };
     }
@@ -6167,7 +6295,9 @@ class Resolver implements ApexResolver {
           const item = this.given(this.ev(args[0]), type.of);
           const texts = Resolver.isText(item)
             ? this.textsOf(item, args[0])
-            : [holeText(undefined, Resolver.holeOf(item.type))];
+            : Resolver.metadataIn(type) !== undefined
+              ? this.recordsAsTexts(item.type, args[0])
+              : [holeText(undefined, Resolver.holeOf(item.type))];
           this.addToList(expr.target, texts, false, target);
         } else rest(0);
         if (method === 'get' || method === 'remove') {
@@ -6466,7 +6596,7 @@ class Resolver implements ApexResolver {
       const can = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
       const ways = madeWhere(can, this.context.under ?? []);
       // An item of no record that leads here is added by none (decision record 0255).
-      if (ways.length === 0 && can.length > 0) return;
+      if (ways.length === 0 && more !== undefined && more.length > 0) return;
       const from = this.context.loops?.[local.depth ?? 0];
       const item = from === undefined ? ways : ofEveryRound(ways, from);
       const made = this.added(name, local, list, joined([OWN], items ? asLists(item) : asItem(loosened(item))));
@@ -6479,6 +6609,15 @@ class Resolver implements ApexResolver {
         return;
       }
       for (const one of inMap.lists) add(one.local, one.under, inMap.lists.length === 1 && one.under.length === 0);
+      return;
+    }
+    if (target.kind === 'ternary') {
+      // `(isOpen ? first : second).add(item)` adds to one of the two (decision record 0255).
+      const { yes, no } = this.again(() => this.condition(target.cond));
+      const to = (one: Expr) => (): void => {
+        this.addToList(one, more, items, VALUE);
+      };
+      this.branches([to(target.then), to(target.else)], [yes, no]);
       return;
     }
     if (target.kind !== 'name') return;
@@ -7592,6 +7731,11 @@ class Resolver implements ApexResolver {
   private heldIn(record: RecordType, name: Name, value: Value, subject?: number): Value {
     const held = record.object === undefined ? undefined : this.schema.held(record.object, name.text, record.names);
     if (held === undefined) return value;
+    // Where the code runs for no record of the snapshot, what the field holds is not known.
+    if (record.isOfNone === true) {
+      const texts = placed(OF_NO_RECORD, name.at);
+      return held.byFile ? { type: prim('string'), texts } : { ...value, texts, byRecords: true };
+    }
     const askedOf = this.askedOf(record);
     const texts = held.texts.map((text, index) => {
       const records = held.records[index];
@@ -7971,13 +8115,7 @@ class Resolver implements ApexResolver {
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
-    // A text that stands for others which lack parts of it is read as a whole, and as some of the others where it is no
-    // query as a whole (decision record 0255).
-    const texts = all.flatMap((text) => {
-      const parsed = this.parsedText(text, kind);
-      const others = parsed.read === undefined ? unfolded(text) : [];
-      return others.length === 0 ? [parsed] : others.map((one) => this.parsedText(one, kind));
-    });
+    const texts = all.flatMap((text) => this.parsedTexts(text, kind));
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
     for (const one of texts) {
@@ -7991,6 +8129,47 @@ class Resolver implements ApexResolver {
     }
     if (read !== undefined) this.namesNotRead(texts, kind, sink);
     return type;
+  }
+
+  /**
+   * A text of a query or a search, read. One that stands for others which lack parts of it (decision record 0255) is
+   * read as a whole, and where it is no query so, as some of the others: the one without any part, and one with each of
+   * them, as far as each is a query. A part can need another one beside it, as `DESC` needs the `ORDER BY` before it: it
+   * is read with those that are made wherever it is, then with the one before it, then with all that were read. Where
+   * a part is in none that is read, the whole text stays beside the others, for what it holds that they do not.
+   */
+  private parsedTexts(text: Text, kind: 'soql' | 'sosl'): readonly ParsedText[] {
+    const whole = this.parsedText(text, kind);
+    if (whole.read !== undefined || !isFolded(text)) return [whole];
+    const read = (one: Text | undefined): ParsedText | undefined => {
+      if (one === undefined) return undefined;
+      const parsed = this.parsedText(one, kind);
+      if (parsed.read !== undefined) return parsed;
+      const right = joinedRight(one);
+      const again = right === one ? parsed : this.parsedText(right, kind);
+      return again.read === undefined ? undefined : again;
+    };
+    const right = read(joinedRight(text));
+    if (right !== undefined) return [right];
+    const parts = partsToLeaveOut(text);
+    const taken: (typeof parts)[number][] = [];
+    const none = read(withParts(text, []));
+    const made = none === undefined ? [] : [none];
+    let isWhole = none !== undefined || parts.length > 0;
+    for (const [index, part] of parts.entries()) {
+      const needed = parts.filter((one) => one !== part && isMadeWith(one, part));
+      const before = parts.slice(Math.max(index - 1, 0), index);
+      const found =
+        read(withParts(text, [...needed, part])) ??
+        (before.length === 0 ? undefined : read(withParts(text, [...new Set([...needed, ...before, part])]))) ??
+        (taken.length === 0 ? undefined : read(withParts(text, [...new Set([...needed, ...taken, part])])));
+      if (found === undefined) isWhole = false;
+      else {
+        made.push(found);
+        taken.push(part);
+      }
+    }
+    return isWhole ? made : [...made, whole];
   }
 
   /**
@@ -9398,8 +9577,9 @@ class Resolver implements ApexResolver {
   private fieldPath(object: string, path: FieldPath): Value {
     let value: Value = { type: { k: 'record', object } };
     for (const [index, name] of path.entries()) {
-      if (this.isHole(name)) {
-        // `'SELECT Account__r.' + field + ' FROM Invoice__c'`: a field of the object the path leads to.
+      // `'SELECT Account__r.' + field + ' FROM Invoice__c'`: a field of the object the path leads to. An ending alone,
+      // as `__c` where `name + '__c'` has no name, is no name of a field either (decision record 0255).
+      if (this.isHole(name) || name.text.startsWith('__')) {
         const { type } = value;
         if (type.k === 'record' && type.object !== undefined) this.possible(name.at, 'reads', type.object);
         else this.nameNotKnown(name.at, name, 'field');
@@ -9662,16 +9842,24 @@ function writtenText(expr: Expr): string {
   if (expr.kind !== 'binary' || expr.op.trim() !== '+') return '';
   const side = (one: Expr): string => {
     const text = writtenText(one);
-    return text === '' && one.kind !== 'string' ? 'x' : text;
+    return text === '' && one.kind !== 'string' ? ANY_WORD : text;
   };
   return side(expr.left) + side(expr.right);
 }
 
-/** The aliases that a text of a query gives what the functions make that a query of records takes in its list. */
-const aliasesIn = (text: string): string[] =>
-  [...text.matchAll(/\b(?:toLabel|format|convertCurrency)\s*\([\w.\s(]*\)[)\s]*?\s([a-z]\w*)/gi)].flatMap(
-    ({ 1: alias = '' }) => (/^from$/i.test(alias) ? [] : [alias]),
-  );
+/**
+ * The aliases that a text of a query gives what the functions make that a query of records takes in its list, each with
+ * the object that the text names after them, or none where it does not.
+ */
+const aliasesIn = (text: string): { readonly alias: string; readonly object: string | undefined }[] =>
+  [...text.matchAll(/\b(?:toLabel|format|convertCurrency)\s*\([\w.\s(]*\)[)\s]*?\s([a-z]\w*)/gi)].flatMap((match) => {
+    const { 0: all, 1: alias = '', index } = match;
+    if (/^from$/i.test(alias)) return [];
+    const [, object] = /\bfrom\s+(\w+)/i.exec(outsideBrackets(text.slice(index + all.length))) ?? [];
+    return [{ alias, object: object === ANY_WORD ? undefined : object }];
+  });
+/** What `writtenText` writes for a value that is no literal. */
+const ANY_WORD = 'x';
 
 /** Calls `visit` for a statement and every one inside it. */
 function eachStmt(node: Stmt | Expr | undefined, visit: (stmt: Stmt) => void): void {

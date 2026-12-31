@@ -18,6 +18,8 @@
   [0235](0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md), in point 9, and
   [0238](0238-a-field-of-a-describe-is-one-of-the-object-that-a-call-names.md), in point 7: a loop through `keySet()` is
   followed
+- Changed by: [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in what stands for the ways of a list
+  that another way holds: what the code adds to them later is in the list
 
 ## Context
 
