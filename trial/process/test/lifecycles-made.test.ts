@@ -636,7 +636,7 @@ describe('a state field that gives no lifecycle', () => {
       ...objectFiles('Waiver__c', { Waiver_Answer__c: answers }, { enableHistory: true }),
     });
     expect([apartOf(again), again.processes.map(endsOf)]).toEqual([apartOf(report), report.processes.map(endsOf)]);
-    // With one move of its own it has a life of its own.
+    // With one move of its own it has a life of its own, which the one entry of the record tells with the other one.
     const apart = await lifecyclesOf({
       ...files,
       [flow('Waiver_Gets_An_Answer')]: writing([setTo('Waiver_Answer__c', 'Against')], {
@@ -644,7 +644,7 @@ describe('a state field that gives no lifecycle', () => {
         filters: filter('Waiver_Answer__c', 'For'),
       }),
     });
-    expect([keysOf(apart), apartOf(apart)]).toEqual([['CustomField:waiver__c.waiver_answer__c', STAGE], []]);
+    expect([keysOf(apart), apartOf(apart)]).toEqual([[STAGE], ['waiver__c.waiver_answer__c told-with-another-field']]);
   });
 
   it('is one of a detail that only the automation of its master moves', async () => {

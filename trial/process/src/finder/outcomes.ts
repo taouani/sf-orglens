@@ -21,6 +21,8 @@ export interface FoundOutcome {
   readonly value: string | null;
   readonly tier: ConfidenceTier;
   readonly places: readonly Place[];
+  /** Whether only something that the process sets off through a record comes to it, and not the start itself. */
+  readonly setOff: boolean;
 }
 
 /** A value that an act gives a field of the main record. */
@@ -184,6 +186,7 @@ export function outcomesOf({ chain, mainRecord }: Process, facts: ProjectFacts, 
       value,
       // The surest of the ways to it counts.
       tier: before === undefined || weakest(before.tier, tier) === before.tier ? tier : before.tier,
+      setOff: before?.setOff !== false && set.taken.depth > 0,
       places: [...(before?.places ?? []), ...(before?.places.includes(place) === true ? [] : [place])],
     });
   }

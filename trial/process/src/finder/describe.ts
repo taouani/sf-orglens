@@ -8,6 +8,7 @@ import { conditionText } from '../facts/conditions.ts';
 import type { ProjectFacts } from '../facts/facts.ts';
 import { canonical } from '../facts/links.ts';
 import { fieldOf, keyOf, nameIn, weakest, type FieldWrite, type Place } from '../facts/model.ts';
+import { isOnlyName, labelToOpen } from '../facts/openers.ts';
 import { whoCan } from '../facts/people.ts';
 import { UNKNOWN_KINDS, type ListedProcess, type ProcessReport, type Start } from '../report.ts';
 import type { Piece } from './acts.ts';
@@ -127,6 +128,7 @@ export function reportOf(facts: ProjectFacts, found: Processes, walker: Walker):
     housekeeping: found.housekeeping.map(({ place }) => place),
     withoutRecord: found.withoutRecord.map(({ place }) => place),
     notStarted: found.notStarted.map(({ place }) => place),
+    unreachable: found.unreachable.map(({ place }) => place),
     unknowns: unknownsOf(rested, facts, false),
     labels: labels.all(),
     coverage: coverageOf(facts, listed),
@@ -176,10 +178,7 @@ function listedProcess(
     waits.has(piece.key) ? 3 : later.has(piece.key) ? 1 : depth === 0 ? 0 : 2;
   const visits = [0, 1, 2, 3].flatMap((turn) => chain.visits.filter((one) => turnOf(one) === turn));
   const taken = visits.flatMap(({ acts }) => [...acts.values()]);
-  const starts = process.starts.map(({ kind, piece }): Start => {
-    labels.component(piece.key);
-    return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
-  });
+  const starts = process.starts.map((one) => startOf(one, facts, evidence, labels));
 
   const { listed: shown, left } = nearest(chain);
   const steps = new Map<string, Step>();
@@ -187,8 +186,9 @@ function listedProcess(
   const written = new Map<string, Map<string, NonNullable<Step['writes']>[number]>>();
   for (const one of taken) {
     if (!shown.has(one.piece)) continue;
-    const step = stepOf(one, facts, evidence, labels);
-    if (step === null) continue;
+    const plain = stepOf(one, facts, evidence, labels);
+    if (plain === null) continue;
+    const step = one.depth === 0 ? plain : leftToOthers(plain);
     // A flow that is called twice has its steps once, and so has a method that many triggers reach.
     const key = `${step.key} ${step.kind}`;
     const before = steps.get(key);
@@ -213,13 +213,14 @@ function listedProcess(
 
   labels.object(mainRecord);
   if (field !== null) labels.field(field);
-  const outcomes = outcomesOf(process, facts, walker).map(({ field: set, value, tier, places }) => {
+  const outcomes = outcomesOf(process, facts, walker).map(({ field: set, value, tier, places, setOff }) => {
     labels.field(set, value);
     return {
       object: objects.nameOf(mainRecord),
       field: objects.field(set).name,
       value,
       checkable: value !== null,
+      ...(setOff ? { setOff: true as const } : {}),
       tier,
       at: evidence.at(places),
     };
@@ -232,7 +233,7 @@ function listedProcess(
   const parts = partsOf(process, rowsOf);
   const listed: ListedProcess = {
     key: process.key,
-    name: nameOf(process, facts),
+    ...nameOf(process, facts),
     mainRecord: objects.nameOf(mainRecord),
     starts,
     steps: [...steps.values()],
@@ -278,17 +279,47 @@ function nearest({ visits }: Process['chain']): { readonly listed: ReadonlySet<P
   return { listed, left: [...others].filter((one) => !names.has(one)).length };
 }
 
-function nameOf({ starts, mainRecord, field }: Process, { objects }: ProjectFacts): string {
+/**
+ * What a process is called, and where the name comes from: from a label of its own, from that of the button, the action
+ * or the tab that opens it (`opener`), or, where nobody wrote one, from the name of a component.
+ */
+function nameOf(
+  { starts, mainRecord, field }: Process,
+  { objects, openers }: ProjectFacts,
+): Pick<ListedProcess, 'name' | 'nameFrom'> {
   const [first] = starts;
   const isRecordChange = starts.every(({ kind }) => kind === 'record-change' || kind === 'schedule');
-  if (first !== undefined && !isRecordChange) return first.piece.label ?? nameIn(first.piece.key);
-  const object = objects.objects.get(mainRecord)?.label ?? objects.nameOf(mainRecord);
-  if (field === null) return object;
+  if (first !== undefined && !isRecordChange) {
+    const { key, label } = first.piece;
+    if (label !== null && !isOnlyName(label, key)) return { name: label, nameFrom: 'label' };
+    const opener = labelToOpen(openers.get(key) ?? []);
+    if (opener !== null) return { name: opener, nameFrom: 'opener' };
+    return { name: label ?? nameIn(key), nameFrom: 'component' };
+  }
+  const own = objects.objects.get(mainRecord)?.label ?? null;
+  const object = own ?? objects.nameOf(mainRecord);
+  if (field === null) return { name: object, nameFrom: own === null ? 'component' : 'label' };
   const { label, name } = objects.field(field);
-  return `${object}: ${label ?? name}`;
+  return { name: `${object}: ${label ?? name}`, nameFrom: own === null || label === null ? 'component' : 'label' };
 }
 
-export function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
+export function startOf(
+  { kind, piece }: Process['starts'][number],
+  facts: ProjectFacts,
+  evidence: Evidence,
+  labels: Labels,
+): Start {
+  labels.component(piece.key);
+  return {
+    kind,
+    component: piece.key,
+    ...(piece.byName === true ? { byName: true as const } : {}),
+    who: whoOf(kind, piece, facts),
+    at: evidence.at([piece.place]),
+  };
+}
+
+function whoOf(kind: Start['kind'], piece: Piece, { people, apex }: ProjectFacts): Start['who'] {
   if (kind === 'schedule') return {};
   if (kind === 'page' || kind === 'component') return apex.screens.get(piece.key)?.who ?? {};
   if (kind === 'screen-flow' || piece.object === null) return whoCan(people, piece.key);
@@ -322,11 +353,13 @@ export function stepOf(
   for (const one of approvers) labels.approver(one);
   labels.component(key);
   const asks = kind === 'screen' ? (step?.asks ?? []).filter(({ type }) => !SHOWS_ONLY.has(type ?? '')) : [];
+  if (effect?.object != null) labels.object(effect.object);
   const writes = effect?.object == null ? [] : writesOf(effect.object, effect.fields, facts, labels);
   return {
     key,
     kind,
     ...(label === null || label.trim() === '' ? {} : { label: label.trim() }),
+    ...(effect?.object == null ? {} : { object: facts.objects.nameOf(effect.object) }),
     ...(asks.length === 0
       ? {}
       : {
@@ -347,12 +380,19 @@ export function stepOf(
   };
 }
 
+/** A step that the start does not come to itself: something that it sets off through a record does. */
+const leftToOthers = ({ tier, at, ...rest }: Step): Step => ({ ...rest, setOff: true, tier, at });
+
 /** One step that stands in a chain twice, as that of a flow with two callers. `writes` is what both write. */
 export function together(one: Step, other: Step, writes: NonNullable<Step['writes']>): Step {
+  const { setOff, tier, at, ...rest } = one;
   return {
-    ...one,
+    ...rest,
     ...(writes.length === 0 ? {} : { writes }),
-    tier: weakest(one.tier, other.tier) === one.tier ? other.tier : one.tier,
+    // What the start comes to itself is no more left to others where they come to it as well.
+    ...(setOff === true && other.setOff === true ? { setOff } : {}),
+    tier: weakest(tier, other.tier) === tier ? other.tier : tier,
+    at,
   };
 }
 

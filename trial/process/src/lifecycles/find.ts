@@ -70,7 +70,7 @@ const byText = (one: string, other: string): number => (one < other ? -1 : one >
 const nameOfOrigin = ({ kind, piece }: Origin): string => `${piece.key} ${kind}`;
 
 /** Which of two state fields says more of a record: one with a path, with more values written, that more asks for. */
-const strengthOf = (one: StateField, other: StateField): number =>
+export const strengthOf = (one: StateField, other: StateField): number =>
   Number(other.paths.length > 0) - Number(one.paths.length > 0) ||
   other.written.length - one.written.length ||
   other.testedBy.length - one.testedBy.length ||
