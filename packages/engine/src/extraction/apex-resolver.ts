@@ -177,6 +177,7 @@ import {
   isCrossed,
   ofObject,
   ANY_OBJECT,
+  madeAnywhere,
   madeAt,
   givenBy,
   objectHolds,
@@ -10959,6 +10960,11 @@ class Resolver implements ApexResolver {
         process.stderr.write(
           `DBG query ${String(this.context.from)} ${one.map((p) => (p.k === 'chars' ? p.text : `<${p.of}${p.others ? ' others' : ''}>`)).join('')} ## ${JSON.stringify(conditionsOf(one).map((c) => [c.param, c.is, c.values]))}\n`,
         );
+    if (process.env['DBG'])
+      for (const one of all)
+        process.stderr.write(
+          `DBG query ${String(this.context.from)} ${one.map((p) => (p.k === 'chars' ? p.text : `<${p.of}${p.others ? ' others' : ''}>`)).join('')} ## ${JSON.stringify(conditionsOf(one).map((c) => [c.param, c.is, c.values]))}\n`,
+        );
     const parsed = this.ofFittingEntries(withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind)));
     const texts = inOneMode(kind === 'soql' ? this.heldTogether(parsed, sink) : parsed);
     // The parts that are not known of the texts that are read as a query.
@@ -12696,7 +12702,9 @@ class Resolver implements ApexResolver {
     const made = isOwn ? undefined : through.made;
     const by = givenBy(this.context.from, id, made);
     const given = isOwn || texts === undefined ? texts : this.handedTo(through, texts);
-    return asLists(under(given ?? NOT_KNOWN, made === undefined ? [by] : [by, madeAt(this.tieNumber('made'), made)]));
+    if (isOwn) return asLists(under(given ?? NOT_KNOWN, [by]));
+    const place = this.tieNumber('made');
+    return asLists(under(given ?? NOT_KNOWN, [by, made === undefined ? madeAnywhere(place) : madeAt(place, made)]));
   }
 
   /**

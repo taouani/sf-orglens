@@ -1482,8 +1482,16 @@ export const madeAt = (param: number, made: string): Condition => ({
   folded: false,
 });
 
-/** Whether a condition says where the code makes an object (`madeAt`). */
-const isPlace = ({ values }: Condition): boolean => values[0]?.startsWith(ON) === true;
+/** The condition that nothing says where the code makes an object: it holds for any place (`madeAt`). */
+export const madeAnywhere = (param: number): Condition => ({
+  ...{ param, record: true, is: false, values: [], folded: false },
+});
+
+const isAnywhere = ({ is, values }: Condition): boolean => !is && values.length === 0;
+
+/** Whether a condition says where the code makes an object (`madeAt`), or that nothing says it. */
+const isPlace = (condition: Condition): boolean =>
+  condition.values[0]?.startsWith(ON) === true || isAnywhere(condition);
 
 /**
  * The condition that the member `by` gives an object something that it is not of, or with `''` that nothing here says who
@@ -1565,7 +1573,9 @@ export function waysOfObjects(items: Texts): Texts {
       const without = values.filter((value) => others?.values.includes(value) !== true);
       return [
         ...[...cells.values()].map((cell) => ({ tie: tie(true, cell.values), items: cell.items })),
-        ...(rest.length === 0 ? [] : [{ tie: without.length === 0 ? way.tie : tie(false, without), items: rest }]),
+        ...(rest.length === 0
+          ? []
+          : [{ tie: without.length === 0 && !own.some(isAnywhere) ? way.tie : tie(false, without), items: rest }]),
       ];
     });
     const count = split.reduce((sum, way) => sum + way.items.length, 0);

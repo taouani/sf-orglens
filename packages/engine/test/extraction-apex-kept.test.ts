@@ -101,6 +101,11 @@ describe('an object that is given what it holds by its methods, kept in a variab
     expect(runOf(`Reel reel { ${get} }`, "void go() { reel.add('Red__c').run(); }")).toEqual(BOTH);
   });
 
+  it('reads the fields that each object has where a method is handed it and gives it more', () => {
+    const go = "void go() { Reel reel = new Reel().of('Swatch__c'); fill(reel); reel.run(); }";
+    expect(runOf("void fill(Reel some) { some.add('Red__c').add('Gone__c'); }", go)).toEqual(['! gone', ...BOTH]);
+  });
+
   it('reads the fields that each object has where the variable can hold another one', () => {
     const go = `void go() { reel.${SWATCH}; reel.run(); }`;
     expect(runOf('Reel reel = new Reel();', 'void turn() { reel = new Reel(); }', go)).toEqual(BOTH);

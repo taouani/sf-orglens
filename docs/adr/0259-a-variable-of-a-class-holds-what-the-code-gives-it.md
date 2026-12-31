@@ -40,9 +40,12 @@ with that value, and any other member reads every value that the code of the sna
    gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do not give
    `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An object that a
    member makes, and hands to nothing, holds what that member gives it alone, and one that a method makes, fills and gives
-   back holds what it was given there. Any other object of the class can hold what any object of it does. Where the values of two variables come from different code, and
-   the snapshot knows a field on some of the objects only, it is a field of those; of a name that it knows on none, or
-   where there are more pairs than are followed, one warning says that nothing says which object it is of.
+   back holds what it was given there. It counts no less where the class stands in a file of its own, and where a variable
+   of another class keeps the object, as `Query query = new Query();` does, if one `new` makes all that the variable holds.
+   Any other object of the class can hold what any object of it does. Where the values of two variables come from different
+   code, and the snapshot knows a field on some of the objects only, it is a field of those, and the other names of the text
+   stay; of a name that it knows on none, or where there are more pairs than are followed, one warning says that nothing says
+   which object it is of.
 3. **When it is not known.** The variable has a value that is not known as well where code that the snapshot does not hold can
    give it one: a `global` or `webservice` variable, a public property of a text, one with an annotation but `@TestVisible`, a
    variable of a class that JSON or a request fills (point 3 of record 0235), and one that a call gives a value that is not
@@ -80,8 +83,11 @@ with that value, and any other member reads every value that the code of the sna
 10. **What a comparison says.** A text of which nothing is known is, in `if (name == 'Invoice__c')`, that text, and a part of a
     query that the code adds only `if (filter != '')` is not empty there. `(isRed ? reds : others).add(name)` puts the name into
     each list under its condition. A query or a search that only the choice of the ways leaves without a part, with `AND`
-    right behind `SELECT` or `WHERE`, or `( ORDER BY`, is none that runs, and names nothing by those words.
-
+    right behind `SELECT` or `WHERE`, or `( ORDER BY`, is none that runs, and names nothing by those words. What the code asks
+    of a text before it takes it apart is kept for the calls that say what the text is: whether it holds, starts or ends with
+    another one, `path.indexOf('.') > 0`, and `path.split(':').size() > 1`, also of the variable that holds the parts. And a
+    condition on a variable that only the constructors of its class set stays with that variable, so
+    `field = object == 'Invoice__c' ? 'Status__c' : 'Name'` gives each object its own field.
 11. **How a query runs.** A builder adds `WITH SECURITY_ENFORCED` or `WITH USER_MODE` only where it is asked to, and whether
     a call asked for it is not followed. So where a method gives the word back, with only some of the texts that one
     statement runs on an object, how the statement runs is not known, and its references say nothing of it. A word that
@@ -90,22 +96,22 @@ with that value, and any other member reads every value that the code of the sna
 **What stays.** A name that only the running code knows is not followed: what a page or JSON gives, and the object of an id. The
 order in which the members of a class run is not known, so a member reads every value that another leaves in a variable. A text
 that a member gives a variable right before it throws an exception, and replaces otherwise, is lost to the member that catches
-it elsewhere. Two objects of one class whose makers hand them on are not told apart, so a query that a builder class puts
-together can be given the objects of another use of it, or a field on such an object. Where an object hands a set of names
-that it holds to another object, the names are not known there, and a `possible` reference says so. Where a constructor calls a
-method that chooses the field by a condition on a variable that the constructor set before (`if (kind == 'Invoice__c') field =
-…`), the condition is not read, so each field goes with each object, and one that lacks it is told as `unresolved`. So is a
-field that a map gives under a key that only the running code knows, on an object of which the snapshot knows no field at all.
-A condition with `startsWith`, `endsWith` or `contains` chooses no way: code that changes a
-name one way or another by it gives both names. A field set of the object of a record is not followed, nor what a method that
+it elsewhere. Two objects that one `new` makes, as in a loop, are not told apart where nothing else tells them, nor are those
+that a variable can hold in turn, so a query that a builder class puts together can be given the objects of another use of
+it, or a field on such an object. Where an object hands a set of names that it holds to another object, the names are not
+known there, and a `possible` reference says so. Where a method can give the class another object after its constructor read
+the fields of the first one, each field goes with each object, and one that lacks it is told as `unresolved`. So is a field
+that a map gives under a key that only the running code knows, on an object of which the snapshot knows no field at all. A
+condition with `startsWith` or `endsWith` on a key of a map that a call hands to the method chooses no way: code that puts
+the name on one record or another by it gives both. A field set of the object of a record is not followed, nor what a method that
 returns records leaves out of them, nor `IN :list` in a query of custom metadata. A record that a method takes from a map by a key
 that no call says is any of them. A class such as the query builder of NPSP, whose texts have more optional parts than are
 followed, names fewer fields than before at the calls that run them, with a `possible` reference and a warning in their place.
 
 ## Consequences
 
-- `extraction-apex-class-texts.test.ts`, `extraction-apex-class-records.test.ts`, `extraction-apex-rule-records.test.ts` and
-  `extraction-apex-text-methods.test.ts` hold the points.
+- `extraction-apex-class-texts.test.ts`, `extraction-apex-class-records.test.ts`, `extraction-apex-rule-records.test.ts`,
+  `extraction-apex-text-methods.test.ts` and `extraction-apex-kept.test.ts` hold the points.
 - On the eight public codebases the analysis finds about 8,600 references it did not find before, at about 1,900 places,
   most of them in NPSP (163,000 to 170,345), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED` fall
   from 3,397 to 1,964. Of the references of before, 129 are gone: 92 are `possible` ones whose names are now known, and most
