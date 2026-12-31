@@ -1,0 +1,21 @@
+# The two fresh public projects that decided round 1 of the process draft (docs/plans/process-draft.md).
+#
+# Nothing of them is stored in this repository. `pnpm run corpora:fetch --from trial/process/measured/fresh/projects.toml`
+# downloads each one at the commit pinned here into the folder .corpora, which Git ignores. The keys have the meaning
+# they have in fixtures/corpora.toml.
+
+[[corpus]]
+name = "crm-ips"
+url = "https://github.com/navikt/crm-ips.git"
+commit = "caa84a92f0355d619574df3b183e8d09e7fe2f61"
+licence = "MIT"
+paths = ["force-app"]
+use = "The fresh project of flows. Read from Git, never deployed."
+
+[[corpus]]
+name = "traction-thrive"
+url = "https://github.com/SFDO-Community/TractionThrive-archived-.git"
+commit = "f2e3b8bb768fd5e7738179ead9a7fa252d44ffe3"
+licence = "BSD-3-Clause"
+paths = ["force-app"]
+use = "The fresh project of Apex. Read from Git, never deployed."

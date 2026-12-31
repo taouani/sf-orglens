@@ -16,7 +16,8 @@ record. What both finders gave on six public projects and on an invented app is 
 **A second part writes a first draft for somebody who does not know the org**
 ([docs/plans/process-draft.md](../../docs/plans/process-draft.md), record
 [0251](../../docs/adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). Of it, round 1 is
-built: the draft by rules. The section "The draft" says what it is, and what changed in the finders for it stands with
+built, the draft by rules. On two fresh public projects it misses its marks
+([results](../../docs/research/process-draft/README.md)), and round 2 is being planned. The section "The draft" says what it is, and what changed in the finders for it stands with
 each of them. The numbers of the first part can be measured again only at the commit that its results name.
 
 ## What is here
@@ -37,6 +38,7 @@ each of them. The numbers of the first part can be measured again only at the co
 | `src/lifecycles/`            | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
 | `src/draft/`                 | The draft of a report, its questions and answers, and its marks. The section "The draft" says more.  |
 | `judged/`                    | What a judge said of the entries of both finders, before round 1 of the second part.                 |
+| `measured/`                  | What the first part was measured with, and in `fresh/` the two fresh projects of the second one.     |
 | `src/run.ts`                 | The command that runs a finder and writes the folder of the run.                                     |
 | `src/draft.ts`               | The command that writes the draft of a run and the file with its questions.                          |
 | `src/marks.ts`               | The command that prints the marks of the second part for some runs.                                  |
@@ -1090,7 +1092,8 @@ Mark C counts a result where the key names its field and value. One that the key
 | Entries with a name a newcomer can read | Not counted    | 45 of 65, 69% |
 
 The rules were made with these projects in view, so the table shows that they do no harm there and nothing more. Two
-fresh projects decide, whose keys are sealed. A run without the word lists gives the same marks.
+fresh projects decided, and round 1 missed its marks on them
+([results](../../docs/research/process-draft/README.md)). A run without the word lists gives the same marks.
 
 **What it does not do.**
 

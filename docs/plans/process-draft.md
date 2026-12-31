@@ -1,7 +1,8 @@
 # Plan of the second part of the process discovery trial: a first draft for a newcomer
 
-Status: **approved** by the maintainer on 30 December 2026. Round 1 started on that day. Whether round 2 starts is
-decided with the numbers of round 1.
+Status: **round 1 is measured and misses its marks** ([results](../research/process-draft/README.md)). The maintainer
+approved the plan on 30 December 2026. By the first stop rule below the trial would end with round 1. The maintainer
+lifted that rule on 31 December 2026, so round 2 goes on, with a changed plan that the maintainer approves first.
 
 - Follows: the [plan of the trial](process-trial.md), which ended without a pass, and its
   [results](../research/process-trial/README.md)
@@ -214,6 +215,8 @@ The two keys were sealed on 30 December 2026 at 22:23 UTC, before any rule of th
 
 Both projects are needed unseen in round 2 as well. So their names, the rule by which they were chosen and the keys come into the repository with the results of round 2, or with those of round 1 where the trial ends there. Until then the author of the finder gets numbers and kinds of misses, and no name. Before round 1 the author knows only how much they hold: 86 flows and 81 classes with 17 processes and
 15 variants, and 2 flows, 71 classes and 3 triggers with 11 processes and 2 variants.
+
+The author of the finder has seen both since round 1 was measured, so they prove nothing in round 2: [names, rule, keys and verdicts](../../trial/process/measured/fresh/SEALED.md).
 
 ## Order, effort and the gate
 
