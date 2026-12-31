@@ -14,7 +14,7 @@ import { UNKNOWN_KINDS, type ListedProcess, type ProcessReport, type Start } fro
 import type { Piece } from './acts.ts';
 import type { Taken, Walker } from './chain.ts';
 import type { Process, Processes } from './entries.ts';
-import { outcomesOf } from './outcomes.ts';
+import { outcomesOf, setByStart } from './outcomes.ts';
 import { variantsOf } from './variants.ts';
 
 export type Step = ListedProcess['steps'][number];
@@ -225,6 +225,10 @@ function listedProcess(
       at: evidence.at(places),
     };
   });
+  const sets = setByStart(process, facts).map((set) => {
+    labels.field(set);
+    return objects.field(set).name;
+  });
   const { variants, rowsOf } = variantsOf(process, facts);
   const links = linksOf(process, rowsOf);
   const startsInApex = process.starts.some(
@@ -240,6 +244,7 @@ function listedProcess(
     ...(left === 0 ? {} : { stepsLeftOut: left }),
     branches: [...branches.values()],
     outcomes,
+    ...(sets.length === 0 ? {} : { sets }),
     variants: variants.map(({ key, selects, path, from, places }) => {
       for (const [name, value] of selects) labels.selecting(mainRecord, name, value);
       for (const one of path) labels.approver(one);

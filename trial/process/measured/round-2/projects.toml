@@ -1,0 +1,37 @@
+# The four new public projects that decided round 2 of the process draft (docs/plans/process-draft.md).
+#
+# Nothing of them is stored in this repository. `pnpm run corpora:fetch --from trial/process/measured/round-2/projects.toml`
+# downloads each one at the commit pinned here into the folder .corpora, which Git ignores. The keys have the meaning
+# they have in fixtures/corpora.toml.
+
+[[corpus]]
+name = "r2-flows-1"
+url = "https://github.com/SalesforceLabs/AIGovAppRepo.git"
+commit = "c0185a9439b149bbac306cfc7f075b550c6b2a77"
+licence = "BSD-3-Clause"
+paths = ["force-app"]
+use = "The first project of flows of round 2. Read from Git, never deployed."
+
+[[corpus]]
+name = "r2-flows-2"
+url = "https://github.com/bcgov/hlth-ivf.git"
+commit = "7f4e6f4f4bf07ad6a023181be7bd2b6f50fd2fb1"
+licence = "Apache-2.0"
+paths = ["IVF Portal App/force-app"]
+use = "The second project of flows of round 2. Read from Git, never deployed."
+
+[[corpus]]
+name = "r2-apex-1"
+url = "https://github.com/haribaskarvr/SignZero.git"
+commit = "8e9e5fb0f19e3702fd0f54380ac51ac7ab914a3f"
+licence = "Apache-2.0"
+paths = ["force-app"]
+use = "The first project of Apex of round 2. Read from Git, never deployed."
+
+[[corpus]]
+name = "r2-apex-2"
+url = "https://github.com/milindhg/RestaurantManagement.git"
+commit = "84cc6796d29495c33b2debef85030e49875fd31b"
+licence = "GPL-2.0"
+paths = ["RestaurantManagement/src"]
+use = "The second project of Apex of round 2. Read from Git, never deployed."

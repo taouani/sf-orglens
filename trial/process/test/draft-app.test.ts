@@ -61,13 +61,13 @@ describe('the reference app', () => {
     expect(marksOf('flows', '--no-words')).toEqual(marks);
     expect(marks).toMatchInlineSnapshot(`
       {
-        "A": "0/6 0.0%",
+        "A": "1/9 11.1%",
         "B": "7/7 100.0%",
         "C": "9/17 52.9%",
         "entries": "16 (0 not judged)",
         "main record": "12/15 80.0%",
         "of the start itself": "9/16 56.3%",
-        "processes first": "4/7 57.1%",
+        "processes first": "5/7 71.4%",
         "readable": "15/16 93.8%",
         "whole": "1/16 6.3%",
       }
@@ -126,11 +126,16 @@ describe('the reference app', () => {
         "### Case",
         "#### Answer Complaint",
         "#### Take Fault Call",
+        "### Machine Loan",
+        "#### Loan decision",
+        "#### Loan machine picker",
         "### Price Request",
         "#### Ask Special Price",
         "#### Take Back Price Request",
         "### Limit Request",
         "#### Limit Raise Approval",
+        "### Price Path",
+        "#### Set Up Price Path",
         "### Price Step",
         "#### Price Step Decide",
       ]
