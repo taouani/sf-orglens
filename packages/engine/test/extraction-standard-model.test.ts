@@ -236,8 +236,10 @@ describe('the code of Apex against the model of the standard objects', () => {
     expect(said(analysis)).toEqual([
       '3:22 reads CustomField:case.ownerid [Owner] confirmed external',
       '3:28 reads CustomField:user.email [Email] probable external',
-      // The short lists take the attachment for its parent, which the model does not name: it is not followed.
+      // The short lists take the attachment for its parent, which the model does not name. Of the objects it names, the
+      // field is read on the one the snapshot knows to have it, and the others are said (decision record 0259).
       '4:24 reads CustomField:attachment.parentid [Parent] confirmed external',
+      '4:31 reads CustomField:account.name [Name] possible external',
       '5:28 reads CustomField:case.ownerid [Owner] confirmed external',
       '5:34 reads CustomField:user.email [Email] probable external',
       '5:45 reads CustomObject:case [Case] confirmed external',

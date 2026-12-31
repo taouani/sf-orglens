@@ -51,7 +51,9 @@ In a repository, which holds no description, the short lists take an owner for a
 6. **The text of the warning.** Where the objects of the relationship are known, the warning says that not every one of them
    is known to have the name, and not that the object is not known.
 
-**What stays.** `TYPEOF` in a query names the object of each way itself, and is read as before. A `put` of a field writes it on
+**What stays.** `TYPEOF` in a query names the object of each way itself, and is read as before. What a query says of the
+record elsewhere does not narrow what it is of: after `TYPEOF Related WHEN UserRole …`, `one.Related.Name` is read on each
+object that has the field, and so is `Folder.Name` beside a condition on `Folder.ParentId`, which only a folder has. A `put` of a field writes it on
 each object that has it, as an assignment does. A statement of DML on such a record is not followed, and where the short lists
 take one object for it, that one is written, as before. The other readers, of formulas, flows and email templates, take the
 object that their text or the short lists say (record 0141).
