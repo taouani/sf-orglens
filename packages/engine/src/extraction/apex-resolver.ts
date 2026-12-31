@@ -48,9 +48,11 @@ import { cut, type AnalysisIssue } from './analysed.ts';
 import { MOST_NAMES_SHOWN } from './raw-references.ts';
 import { forName, type ApexPart, type ApexTypes } from './apex.ts';
 import { compares, isCounted, isSo, isTextMethod, saysIsSo } from './apex-text-methods.ts';
-import type { ApexSchema, Asking, Checked, HeldTexts } from './apex-schema.ts';
+import type { ApexSchema, Asking, Checked, HeldTexts, Shape } from './apex-schema.ts';
+import { shapeOfLike } from './apex-schema.ts';
 import type {
   ApexReader,
+  BoundCondition,
   Condition as QueryCondition,
   Declared,
   Expr,
@@ -495,12 +497,15 @@ interface Asked {
  * What an expression gives, where that is known (decision record 0230): the texts it can be, or `true` and `false` in
  * small letters where `ofBoolean`, or a parameter of the method that is read, as it is handed in.
  */
-type Bound = { readonly ofBoolean: boolean } & (
-  | { readonly values: readonly string[] }
-  | { readonly param: number }
-  /** The number of a variable of a class that keeps one text while its object is there (`isKeptAsMade`). */
-  | { readonly variable: number }
-);
+type Bound = { readonly ofBoolean: boolean } &
+  /** With texts known in part as well (`Asking.shapes`), of a value that the field is to hold (decision record 0259). */
+  (
+    | { readonly values: readonly string[]; readonly shapes?: readonly Shape[] }
+    /** The parameter is a list of the values, where `ofItem`. */
+    | { readonly param: number; readonly ofItem?: true }
+    /** The number of a variable of a class that keeps one text while its object is there (`isKeptAsMade`). */
+    | { readonly variable: number }
+  );
 
 /** What the calls of a member give a parameter of a method (`Resolver.valuesGiven`, decision record 0230). */
 interface GivenTo {
@@ -7259,6 +7264,57 @@ class Resolver implements ApexResolver {
     return type.name === 'boolean' ? { ofBoolean: true, values } : undefined;
   }
 
+  /**
+   * What the expression of a condition of a query on a field gives (decision record 0259): what `bound` says of it, or
+   * the texts it can be, also where they are known in part, as `'Tint_' + name`. Of a list (`IN`) they are those of its
+   * items, or the parameter that the list is. A field that is to hold none of the items is one that holds none of
+   * those that are sure to be there.
+   */
+  private boundBy(bind: Expr, holds: boolean, by?: BoundCondition['by']): Bound | undefined {
+    const to = by === undefined ? this.bound(bind) : undefined;
+    if (to !== undefined) return to;
+    if (by === undefined && !holds) return undefined;
+    const value = this.again(() => this.asList(this.ev(bind)));
+    if (by === 'in') {
+      const { list } = value;
+      if (list === undefined || list.length === 0) return undefined;
+      const param = handedOn(list, 'list');
+      if (param !== undefined) return holds ? { ofBoolean: false, param, ofItem: true } : undefined;
+      if (holds) return Resolver.boundTexts(this.madeHere(itemsOf(list)));
+      const [only, more] = list;
+      if (only === undefined || more !== undefined || only.some((piece) => piece.only !== undefined)) return undefined;
+      const values = itemsOf(list).flatMap((item) => known(item) ?? []);
+      return values.length === 0 ? undefined : { ofBoolean: false, values };
+    }
+    if (value.type.k !== 'prim' || value.type.name !== 'string' || value.texts === undefined) return undefined;
+    const given = Resolver.boundTexts(this.madeHere(value.texts), by === 'like');
+    // The text of a variable can be `null` all the same, for which a query gives the records that leave the field empty.
+    return given === undefined ? undefined : { ...given, shapes: [...given.shapes, ['']] };
+  }
+
+  /** Texts that the field of a condition is to hold one of, or `undefined` where one of them can be any text. */
+  private static boundTexts(
+    texts: Texts,
+    like = false,
+  ): { readonly ofBoolean: false; readonly values: readonly string[]; readonly shapes: readonly Shape[] } | undefined {
+    const values: string[] = [];
+    const shapes: Shape[] = [];
+    for (const text of texts) {
+      const whole = known(text);
+      if (whole !== undefined && !like) {
+        values.push(whole);
+        continue;
+      }
+      const shape = text.flatMap((piece): Shape => {
+        if (piece.k === 'hole' || piece.only !== undefined || piece.off === true) return [null];
+        return like ? shapeOfLike(piece.text) : [piece.text];
+      });
+      if (!shape.some((part) => part !== null && part.trim() !== '')) return undefined;
+      shapes.push(shape);
+    }
+    return texts.length === 0 ? undefined : { ofBoolean: false, values, shapes };
+  }
+
   /** A literal text, `true` or `false`, and `+` and `? :` of such literals. */
   private static literalOnly(expr: Expr): boolean {
     switch (expr.kind) {
@@ -10370,13 +10426,18 @@ class Resolver implements ApexResolver {
   private chosen(
     object: string,
     written: readonly QueryCondition[],
-    bound: readonly { readonly field: string; readonly holds: boolean; readonly to: Bound | undefined }[],
+    bound: readonly {
+      readonly field: string;
+      readonly holds: boolean;
+      readonly to: Bound | undefined;
+      readonly by?: BoundCondition['by'];
+    }[],
     among?: readonly (string | null)[],
   ): Pick<RecordType, 'names' | 'asked' | 'from'> {
     const conditions: Asking[] = [...written];
     const asked: Asked[] = [];
     const ofVariables: ((name: string) => Condition | undefined)[] = [];
-    for (const { field, holds, to } of bound) {
+    for (const { field, holds, to, by } of bound) {
       if (to === undefined) continue;
       const { ofBoolean } = to;
       if ('variable' in to) {
@@ -10389,14 +10450,18 @@ class Resolver implements ApexResolver {
         });
         continue;
       }
-      const params = 'param' in to ? { field, holds, ofBoolean, param: to.param } : undefined;
+      const params =
+        'param' in to
+          ? { ...{ field, holds, ofBoolean, param: to.param }, ...(to.ofItem === true ? { ofItem: to.ofItem } : {}) }
+          : undefined;
       if (params !== undefined && this.schema.letting(object, { field: { text: field }, holds, ofBoolean })) {
         asked.push(params);
       }
       const { values, all } = 'param' in to ? this.valuesOfParam(to.param) : { values: to.values, all: true };
-      // A record that holds one of several values meets `!=` with another of them.
-      if (all && (holds || new Set(values).size === 1)) {
-        conditions.push({ field: { text: field }, holds, values, ofBoolean });
+      const shapes = 'values' in to && to.shapes !== undefined ? { shapes: to.shapes } : {};
+      // A record that holds one of several values meets `!=` with another of them, and `NOT IN` with none.
+      if (all && (holds || by === 'in' || new Set(values).size === 1)) {
+        conditions.push({ field: { text: field }, holds, values, ofBoolean, ...shapes });
       }
     }
     const names = this.schema.meeting(object, conditions);
@@ -10522,8 +10587,14 @@ class Resolver implements ApexResolver {
       const type = this.paramType(method, index);
       const taken = type.k === 'prim' ? type.name : '';
       const arg = args?.[index];
-      const to = arg === undefined || !['string', 'boolean'].includes(taken) ? undefined : this.bound(arg);
-      if (to === undefined || 'variable' in to) one.unknown = true;
+      const isList = type.k === 'list' && Resolver.holdsTexts(type.of);
+      const to =
+        arg === undefined || !(isList || ['string', 'boolean'].includes(taken))
+          ? undefined
+          : isList
+            ? this.boundBy(arg, true, 'in')
+            : this.bound(arg);
+      if (to === undefined || 'variable' in to || ('shapes' in to && to.shapes.length > 0)) one.unknown = true;
       else if ('param' in to) one.params.add(to.param);
       else for (const value of to.values) one.values.add(value);
     });
@@ -10554,9 +10625,10 @@ class Resolver implements ApexResolver {
       if (records === undefined || record?.k !== 'record' || record.object === undefined) return type;
       if (this.looping.has(one.key) || (one.open && Resolver.globalAround(one.owner))) return type;
       const { asked = [], ...rest } = record;
-      const bound = asked.map(({ field, holds, param }) => {
+      const bound = asked.map(({ field, holds, param, ofItem }) => {
         const arg = args[param];
-        return { field, holds, to: arg === undefined ? undefined : this.bound(arg) };
+        const by = ofItem === true ? 'in' : undefined;
+        return { field, holds, to: arg === undefined ? undefined : this.boundBy(arg, holds, by) };
       });
       const given: Type = { ...rest, ...this.chosen(record.object, [], bound, record.names) };
       const found: Type = records.k === 'list' ? { ...records, of: given } : given;
@@ -13732,7 +13804,10 @@ class Resolver implements ApexResolver {
     const bound =
       this.schema.recordNames(object.text).length === 0
         ? []
-        : query.bound.map(({ field, holds, bind }) => ({ field: field.text, holds, to: this.bound(bind) }));
+        : query.bound.map(({ field, holds, bind, by }) => ({
+            ...{ field: field.text, holds, to: this.boundBy(bind, holds, by) },
+            ...(by === undefined ? {} : { by }),
+          }));
     const records: Type = this.schema.isObject(object.text)
       ? {
           k: 'record',

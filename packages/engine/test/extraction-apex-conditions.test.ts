@@ -332,7 +332,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       loop('inside', "WHERE (Hue__c = 'warm' AND Lit__c = true) OR DeveloperName = 'Cold'"),
       loop('bound', 'WHERE Hue__c = :hue', ', String hue'),
       loop('boundlist', 'WHERE Hue__c IN :hues', ', List<String> hues'),
-      loop('alike', "WHERE Hue__c LIKE 'w%'"),
+      loop('alike', "WHERE Hue__c LIKE 'w\\'%'"),
       loop('empty', 'WHERE Hue__c = null'),
       loop('number', 'WHERE Depth__c = 1'),
       loop('greater', "WHERE Hue__c > 'cold'"),
@@ -678,7 +678,8 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
           by('gone', "DeveloperName = :'Gone'"),
           by('notgone', "DeveloperName != :'Gone'"),
           by('beside', "Hue__c = :hue AND Lit__c = true AND Tone__c LIKE 'x%'", `String hue = 'warm';`),
-          // The value is not known, or can be `null`, or is none of the kind of the field.
+          // The value is one of the texts a variable can be (decision record 0259), is not known, or is none of the kind
+          // of the field.
           by('again', 'Hue__c = :hue', `String hue = 'cold'; hue = 'warm';`),
           by('later', 'Hue__c = :hue', `String hue; hue = 'cold';`),
           by('nothing', 'Hue__c = :hue', `String hue = null;`),
@@ -722,23 +723,23 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       named: ['blue__c'],
       gone: [NOT_KNOWN],
       notgone: EVERY,
-      beside: ['grey__c', 'red__c'],
-      again: EVERY,
-      later: EVERY,
+      beside: ['grey__c'],
+      again: ['green__c', 'grey__c', 'red__c'],
+      later: ['blue__c', 'grey__c'],
       nothing: EVERY,
       fetched: EVERY,
       ofobject: EVERY,
       ofid: EVERY,
-      member: EVERY,
-      called: EVERY,
+      member: ['blue__c', 'grey__c'],
+      called: ['blue__c', 'grey__c'],
       lookup: EVERY,
       wrongtext: EVERY,
       wrongflag: EVERY,
       number: EVERY,
       nofile: EVERY,
-      list: EVERY,
-      setof: EVERY,
-      like: EVERY,
+      list: ['blue__c', 'grey__c'],
+      setof: ['blue__c', 'grey__c'],
+      like: ['blue__c', 'grey__c'],
       either: EVERY,
       not: EVERY,
       intext: EVERY,
@@ -1327,6 +1328,130 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       notcold: ['black__c', ...EVERY],
       notwarm: ['black__c', 'blue__c', 'grey__c'],
     });
+  });
+});
+
+// Decision record 0259. `Bare` leaves the hue out, so it can meet each condition on it.
+describe('a condition with a list of values or a text known in part', () => {
+  const by = (name: string, where: string, value = '', params = ''): string =>
+    `void ${name}(Swatch__c s${params}) { ${value} for (Tint_Rule__mdt rule : [${SELECT} WHERE ${where}]) s.get(rule.Aim__c); }`;
+
+  it('chooses the records that hold one of the values of the list', () => {
+    expect(
+      fieldsRead([
+        `static final Set<String> COLD = new Set<String>{ 'cold', 'none' };`,
+        `static final Map<String, String> BY_HUE = new Map<String, String>{ 'cold' => 'a', 'none' => 'b' };`,
+        by('constant', 'Hue__c IN :COLD'),
+        by('keys', 'Hue__c IN :BY_HUE.keySet()'),
+        by('filled', 'Hue__c IN :hues', `List<String> hues = new List<String>(); hues.add('cold');`),
+        by('part', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'co' + part };`, ', String part'),
+        by('names', "DeveloperName IN :new List<String>{ 'Mild', 'Gone' }"),
+        by(
+          'either',
+          'Hue__c IN :hues',
+          `List<String> hues = new List<String>{ 'cold' }; if (s == null) hues.add('warm');`,
+        ),
+        // An item that is not known, a list that the code hands on or empties, and one without an item.
+        by('unknown', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'cold', hue };`, ', String hue'),
+        by('handed', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'cold' }; Elsewhere.fill(hues);`),
+        by('empty', 'Hue__c IN :hues', `List<String> hues = new List<String>();`),
+      ]),
+    ).toEqual({
+      constant: ['blue__c', 'grey__c'],
+      keys: ['blue__c', 'grey__c'],
+      filled: ['blue__c', 'grey__c'],
+      part: ['blue__c', 'grey__c'],
+      names: [NOT_KNOWN, 'green__c'],
+      either: EVERY,
+      unknown: EVERY,
+      handed: EVERY,
+      empty: EVERY,
+    });
+  });
+
+  it('leaves out the records that hold a value that is sure to be in the list, after NOT IN', () => {
+    expect(
+      fieldsRead([
+        by('sure', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold' };`),
+        by('beside', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold', hue };`, ', String hue'),
+        by(
+          'one',
+          'Hue__c NOT IN :hues',
+          `Set<String> hues = new Set<String>{ 'cold' }; if (s == null) hues.add('warm');`,
+        ),
+        by('taken', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold' }; hues.remove('cold');`),
+        by('part', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'co' + part };`, ', String part'),
+        `void handed(Swatch__c s, Set<String> hues) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c NOT IN :hues]) s.get(rule.Aim__c); }`,
+      ]),
+    ).toEqual({
+      sure: ['green__c', 'grey__c', 'red__c'],
+      beside: ['green__c', 'grey__c', 'red__c'],
+      one: EVERY,
+      taken: EVERY,
+      part: EVERY,
+      handed: EVERY,
+    });
+  });
+
+  it('chooses the records whose text a pattern or a text known in part can be', () => {
+    expect(
+      fieldsRead([
+        by('starts', "Hue__c LIKE 'WA%'"),
+        by('ends', "Hue__c LIKE '%ld'"),
+        by('holds', "Hue__c LIKE '%ol%'"),
+        by('whole', "Hue__c LIKE 'cold'"),
+        by('one', "Hue__c LIKE '_old'"),
+        by('signs', "Hue__c LIKE 'c.l(%'"),
+        by('bound', 'Hue__c LIKE :hue', `String hue = 'c' + part + '%';`, ', String part'),
+        by('any', "Hue__c LIKE :('%' + part + '%')", '', ', String part'),
+        by('part', 'Hue__c = :hue', `String hue = 'co' + part;`, ', String part'),
+        by('name', "DeveloperName = :('Co' + part)", '', ', String part'),
+        by('noname', "DeveloperName LIKE 'Gone%'"),
+        by('unequal', "Hue__c != :('co' + part)", '', ', String part'),
+      ]),
+    ).toEqual({
+      starts: ['green__c', 'grey__c', 'red__c'],
+      ends: ['blue__c', 'grey__c'],
+      holds: ['blue__c', 'grey__c'],
+      whole: ['blue__c', 'grey__c'],
+      one: ['blue__c', 'grey__c'],
+      signs: ['grey__c'],
+      bound: ['blue__c', 'grey__c'],
+      any: EVERY,
+      part: ['blue__c', 'grey__c'],
+      name: ['blue__c'],
+      noname: [NOT_KNOWN],
+      unequal: EVERY,
+    });
+  });
+
+  it('keeps the records that leave the field empty where the variable can be null', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: null });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const members = [
+      by('sure', 'Hue__c = :hue', `String hue = 'cold';`),
+      by('open', 'Hue__c = :hue', `String hue; if (s == null) hue = 'cold';`),
+    ];
+    expect(fieldsRead(members, more)).toEqual({
+      sure: ['blue__c', 'grey__c'],
+      open: ['black__c', 'blue__c', 'grey__c'],
+    });
+  });
+
+  it('asks a list that a method is handed at each call of the method that gives the records back', () => {
+    const loops = (name: string, hues: string): string =>
+      `void ${name}(Swatch__c s) { for (Tint_Rule__mdt rule : ofHues(${hues})) s.get(rule.Aim__c); }`;
+    expect(
+      fieldsRead([
+        loops('cold', `new Set<String>{ 'cold' }`),
+        loops('both', `new Set<String>{ 'cold', 'warm' }`),
+        `List<Tint_Rule__mdt> ofHues(Set<String> hues) { return [${SELECT} WHERE Hue__c IN :hues]; }`,
+        `void reads(Swatch__c s, List<String> hues) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c IN :hues]) s.get(rule.Aim__c); }`,
+        `void calls(Swatch__c s) { reads(s, new List<String>{ 'cold' }); }`,
+      ]),
+    ).toEqual({ cold: ['blue__c', 'grey__c'], both: EVERY, ofhues: [], reads: ['blue__c', 'grey__c'], calls: [] });
   });
 });
 

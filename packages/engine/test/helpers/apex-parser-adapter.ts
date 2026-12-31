@@ -535,7 +535,16 @@ function conditionOf(ctx: FieldExpressionContext): Condition | BoundCondition | 
     const text = literalText(value);
     return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
   }
+  if (operator === 'like') {
+    const bind = one(value, BoundExpressionContext);
+    if (bind !== undefined) return { field, holds: true, bind: expression(one(bind, ExpressionContext)), by: 'like' };
+    const text = literalText(value);
+    return text === undefined ? undefined : { field, holds: true, values: [text], ofBoolean: false, like: true };
+  }
   if (operator === 'in' || operator === 'notin') {
+    const bind = one(value, BoundExpressionContext);
+    if (bind !== undefined)
+      return { field, holds: operator === 'in', bind: expression(one(bind, ExpressionContext)), by: 'in' };
     const items = all(one(value, ValueListContext), ValueContext);
     const values = items.flatMap((item) => {
       const text = literalText(item);

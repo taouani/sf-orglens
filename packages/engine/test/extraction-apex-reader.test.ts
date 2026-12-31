@@ -350,7 +350,7 @@ describe('the reader of Apex', () => {
         .parseQuery(`SELECT Id FROM Rule__mdt WHERE ${where}`)
         ?.conditions.map(
           (one) =>
-            `${one.field.text} ${one.holds ? 'is' : 'is not'} ${one.ofBoolean ? 'the flag ' : ''}${JSON.stringify(one.values)}`,
+            `${one.field.text} ${one.holds ? 'is' : 'is not'} ${one.ofBoolean ? 'the flag ' : ''}${one.like === true ? 'like ' : ''}${JSON.stringify(one.values)}`,
         );
     // The only condition, or those joined with `AND`: a text or a flag by `=`, `!=` or `<>`, a list of texts by `IN` or
     // `NOT IN`. A text is as it stands between its quotes, and a flag in small letters.
@@ -371,10 +371,15 @@ describe('the reader of Apex', () => {
       'Kind__c is ["a"]',
       'Lit__c is the flag ["true"]',
     ]);
+    // The pattern of a `LIKE` is kept as it is written (record 0259).
+    expect(read("Kind__c LIKE 'a%' AND Kind__c like '_b'")).toEqual([
+      'Kind__c is like ["a%"]',
+      'Kind__c is like ["_b"]',
+    ]);
     // A condition that is not read is left out, and the others stay: every record still meets them.
     expect(
       read(
-        "Kind__c = :kind AND Kind__c IN :kinds AND Kind__c LIKE 'a%' AND Kind__c = null AND Step__c = 1 AND Kind__c > 'a' " +
+        "Kind__c = :kind AND Kind__c IN :kinds AND Kind__c LIKE 'a\\'%' AND Kind__c = null AND Step__c = 1 AND Kind__c > 'a' " +
           "AND Kind__c IN ('a', :kind) AND Kind__c IN (SELECT Name FROM Account) AND Kind__c = 'it\\'s' AND " +
           "Day__c = TODAY AND toLabel(Kind__c) = 'a' AND Kinds__c INCLUDES ('a') AND r.Kind__c = 'a' AND " +
           "Parent__r.Kind__c = 'a' AND Lit__c IN (true) AND (Kind__c = 'a' OR Lit__c = true) AND " +
@@ -420,10 +425,18 @@ describe('the reader of Apex', () => {
       ['kind', 32],
       ['call', 70],
     ]);
+    // A list of values and the pattern of a `LIKE` are told apart from a value (record 0259).
+    const by = query('Kind__c IN :kinds AND Kind__c NOT IN :kinds AND Kind__c LIKE :kind AND Kind__c = :kind');
+    expect(by?.bound.map((one) => [one.holds, one.by])).toEqual([
+      [true, 'in'],
+      [false, 'in'],
+      [true, 'like'],
+      [true, undefined],
+    ]);
     // Any other comparison with a bind, a field that is not named alone, and what `OR` or `NOT` joins give none.
     expect(
       read(
-        'Kind__c IN :kinds AND Kind__c NOT IN :kinds AND Kind__c LIKE :kind AND Step__c > :step AND ' +
+        'Step__c > :step AND ' +
           'Kind__c IN (:kind) AND toLabel(Kind__c) = :kind AND r.Kind__c = :kind AND Parent__r.Kind__c = :kind AND ' +
           '(Kind__c = :kind OR Lit__c = :lit) AND (Kind__c = :kind AND Lit__c = :lit) AND (NOT Kind__c = :kind)',
       ),

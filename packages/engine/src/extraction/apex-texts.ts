@@ -3590,11 +3590,16 @@ function partAt(conditions: readonly Condition[], args: readonly (Given | undefi
   return { only };
 }
 
-/** The parameter of the caller whose text is the only text of an argument, and not an item of the list it is. */
-export function handedOn(given: Texts): number | undefined {
+/**
+ * The parameter of the caller whose text is the only text of an argument, and not an item of the list it is, or, where
+ * `as` is `list`, the parameter whose items are those of a list, each as it is.
+ */
+export function handedOn(given: Texts, as?: 'list'): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-  if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== undefined) return undefined;
+  if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== as) return undefined;
+  if (as === 'list' && (piece.wraps !== undefined || piece.without !== undefined || piece.only !== undefined))
+    return undefined;
   return piece.param ?? piece.arg;
 }
 
