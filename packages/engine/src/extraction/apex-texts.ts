@@ -12,7 +12,7 @@
  * pieces in all at most (decision record 0220).
  */
 import type { Pos } from './apex-syntax.ts';
-import { splitBy, textOf, type PartOfText, type TextMethod } from './apex-text-methods.ts';
+import { isSo, splitBy, textOf, type PartOfText, type TextMethod } from './apex-text-methods.ts';
 
 /**
  * What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. `object` is the name
@@ -43,6 +43,11 @@ export interface Condition {
    * not rule each other out.
    */
   readonly ofItem?: true;
+  /**
+   * `values` are no texts that the parameter is, but what the code asks of its text (`isSo`, decision record 0258), as
+   * `path.contains('.')` does.
+   */
+  readonly ofText?: true;
   /** The text is the value that a map holds under one of `values`, and which key the code asks for is not known. */
   readonly ofEntry?: true;
   /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
@@ -1305,7 +1310,8 @@ export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? [])
  * together only where one call can have given both.
  */
 export const OF_ONE_OBJECT = -2_000_000;
-const isOfOneObject = (condition: Condition): boolean => condition.record === true && condition.param <= OF_ONE_OBJECT;
+export const isOfOneObject = (condition: Condition): boolean =>
+  condition.record === true && condition.param <= OF_ONE_OBJECT;
 /** The ties of what a variable holds as the objects have them whose variable was read, by the number of the object. */
 const OF_OBJECTS = new WeakMap<Condition, Map<number, Condition>>();
 /** How far apart the numbers of two ties of an object are (`objectHolds`): more than there are objects. */
@@ -1343,19 +1349,37 @@ export function ofObject(texts: Texts, place: Pos, at: Pos, of: number): Texts {
   return TOLD_APART.has(texts) ? alike(moved) : moved;
 }
 
+/** What stands beside the values of the condition that a variable of a class holds one of some texts, for any other text. */
+const ANY_TEXT = '*';
+
+/** The values of the condition that a variable of a class holds a text (`objectHolds`): one not known can be any. */
+function valuesOfHeld(item: Text): readonly string[] {
+  const whole = known(item);
+  return whole === undefined ? [textKey(item), ANY_TEXT] : [heldKey(whole)];
+}
+
+const heldKey = (whole: string): string => textKey([{ k: 'chars', text: whole, at: undefined }]);
+
+/** The condition that a variable of a class, by its number, holds one of some texts, in any case of the letters. */
+export const holdsOneOf = (variable: number, values: readonly string[]): Condition => ({
+  param: variable,
+  record: true,
+  is: true,
+  values: [...values.map(heldKey), ANY_TEXT],
+  folded: true,
+});
+
 /**
  * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
  * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
  * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
- * and each text is a way of its own, under the condition that the variable holds it. Where nothing says who made the
- * object, `counts` says which members' items count, and `holds` which items the object can hold. `undefined` where
- * nothing is left.
+ * and each text is a way of its own, under the condition that the variable holds it. `holds` says which items the object
+ * can hold. `undefined` where nothing is left.
  */
 export function objectHolds(
   list: Texts,
   through: ObjectReached | undefined,
   variable?: number,
-  counts: (member: string) => boolean = () => true,
   holds: (item: Text) => boolean = () => true,
 ): Texts | undefined {
   const told = (condition: Condition): Condition => {
@@ -1375,13 +1399,13 @@ export function objectHolds(
       if (putBy !== true) return false;
       const [member = '', place] = giver.split(ON);
       if (made !== undefined && place !== undefined && place !== made) return true;
-      return maker === undefined ? !counts(member) : member !== maker;
+      return maker !== undefined && member !== maker;
     };
     if (conditions.some(isOfOther) || !holds(item)) return undefined;
     const by =
       variable === undefined
         ? []
-        : [{ param: variable, record: true, is: true, values: [textKey(item)], folded: false } as const];
+        : [{ param: variable, record: true, is: true, values: valuesOfHeld(item), folded: false } as const];
     const free = conditions.some(isOfOneObject)
       ? item.map((piece) => {
           const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
@@ -1583,8 +1607,9 @@ const CONDITION_KEYS = new WeakMap<Condition, string>();
 export function conditionKey(condition: Condition): string {
   const written = CONDITION_KEYS.get(condition);
   if (written !== undefined) return written;
-  const { param, record, is, values, folded, asked, ofItem } = condition;
-  const key = JSON.stringify([param, record === true, is, values, folded, asked === true, ofItem === true]);
+  const { param, record, is, values, folded, asked, ofItem, ofText } = condition;
+  const kind = ofText === true ? 'text' : ofItem === true ? 'item' : '';
+  const key = JSON.stringify([param, record === true, is, values, folded, asked === true, kind]);
   CONDITION_KEYS.set(condition, key);
   return key;
 }
@@ -1600,6 +1625,7 @@ type Left = Pick<Condition, 'is' | 'values' | 'folded'>;
 function leftOf([first, ...more]: readonly Condition[]): Left | undefined {
   if (first === undefined || first.asked === true || first.ofItem === true) return undefined;
   const { folded } = first;
+  if ([first, ...more].some((one) => one.ofText === true)) return undefined;
   if (more.some((one) => one.asked === true || one.folded !== folded)) return undefined;
   const valuesIn = (one: Condition): readonly string[] => (folded ? one.values.map(lower) : one.values);
   let left: Left = { is: first.is, values: valuesIn(first), folded };
@@ -1784,9 +1810,12 @@ export function canHold(conditions: readonly Condition[]): boolean {
     if (others === undefined) bySubject.set(condition.param, [condition]);
     else others.push(condition);
   }
-  for (const all of [...ofParams.values(), ...ofRecords.values()]) {
+  for (const each of [...ofParams.values(), ...ofRecords.values()]) {
     // One condition alone holds for each of its values.
-    if (all.length === 1 && all[0]?.values.length !== 0) continue;
+    if (each.length === 1 && each[0]?.values.length !== 0) continue;
+    const ofText = each.filter((condition) => condition.ofText === true);
+    const all = ofText.length === 0 ? each : each.filter((condition) => condition.ofText !== true);
+    if (ofText.some((one) => !one.is && ofText.some((other) => other.is && sameValues(one, other)))) return false;
     const ins = all.filter((condition) => condition.is);
     const [first] = ins;
     if (first === undefined) continue;
@@ -1795,6 +1824,8 @@ export function canHold(conditions: readonly Condition[]): boolean {
     const asked = ins.some((condition) => condition.asked === true);
     const fits = first.values.some((value) => {
       const folded = lower(value);
+      // In which case the text is written is not known where the comparison does not count it.
+      if (exact && !ofText.every((condition) => holdsFor(condition, value))) return false;
       return all.every((condition) => {
         const among = valuesOf(condition.values);
         if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
@@ -1912,8 +1943,13 @@ function holds(condition: Condition, text: Text): boolean {
   return value === undefined || holdsFor(condition, value);
 }
 
+/** Whether two conditions ask the same. */
+const sameValues = ({ values }: Condition, { values: others }: Condition): boolean =>
+  values.length === others.length && values.every((value, index) => value === others[index]);
+
 /** Whether a condition can hold where a call gives its parameter a value. */
 function holdsFor(condition: Condition, value: string): boolean {
+  if (condition.ofText === true) return isSo(value, condition.values) !== !condition.is;
   const same =
     condition.asked === true
       ? canEqual(value, condition.values)
@@ -1922,7 +1958,8 @@ function holdsFor(condition: Condition, value: string): boolean {
 }
 
 /** Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`). */
-const holdsForNull = (condition: Condition): boolean => condition.is === condition.values.includes(NO_TEXT);
+const holdsForNull = (condition: Condition): boolean =>
+  condition.ofText !== true && condition.is === condition.values.includes(NO_TEXT);
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];

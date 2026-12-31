@@ -100,8 +100,8 @@ describe('a list or a set that a variable of a class holds', () => {
         },
       ),
     ).toEqual({
-      // Another file gives it to an object of its own, which can be another one than the object that reads it.
-      ofall: ['(a field that is not known)', 'red'],
+      // Another file gives it to an object that it is handed, which can be the one that reads it (decision record 0258).
+      ofall: ['blue', 'red'],
       ofshared: ['blue', 'red'],
       ofsome: ['green'],
       ofcopied: ['grey'],

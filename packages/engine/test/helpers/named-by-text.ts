@@ -19,13 +19,15 @@ const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined):
  * with `dml` what DML writes: `insert swatch`.
  *
  * `Tint_Rule__mdt` has two records, `Warm` of `Swatch__c` with the coat `Paint` and `Edge` of `Tile__c` with the coat
- * `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them.
+ * `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them, and
+ * `classes` more classes, each in a file of its own.
  */
 export const namedByText = (
   reader: ApexReader,
   members: readonly string[],
   beside?: 'place' | 'step' | 'dml',
   records: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {},
+  classes: Readonly<Record<string, readonly string[]>> = {},
 ): Record<string, string[]> => {
   const source = new ApexSource();
   for (const [object, fields] of Object.entries({
@@ -73,6 +75,7 @@ export const namedByText = (
   source.metadataRecord('Tint_Rule', 'Edge', { Of__c: 'Tile__c', Aim__c: 'Brim__c', ...edge });
   for (const [name, values] of Object.entries(records)) source.metadataRecord('Tint_Rule', name, values);
   source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
+  for (const [name, lines] of Object.entries(classes)) source.apexClass(name, [...lines, ''].join('\n'));
   const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
   const named: Record<string, string[]> = {};
   const add = (key: string, what: string, at: string, step = ''): void => {
