@@ -111,8 +111,25 @@ describe('a loop through the keys of a map', () => {
       only: ALL,
       asked: ['swatch', 'swatch.blue', 'swatch.red', 'tile', 'tile.brim', 'tile.crest'],
     });
-    expect({ after, handed, assigned, field }).toEqual({
-      ...{ after: ['! ?'], handed: ['! ?'], assigned: ['! ?'], field: ['! ?'] },
+    // The names of the fields are known, and the object is not.
+    const some = ['! red, blue, crest'];
+    expect({ after, handed, assigned, field }).toEqual({ after: some, handed: some, assigned: some, field: some });
+  });
+
+  it('gives each round the list or the text of its own key, where a call gives the keys', () => {
+    const run = "void run() { use(new List<String>{ 'Tile__c', 'Swatch__c' }); }";
+    const use = (map: string, what: string): string =>
+      `void use(List<String> names) { ${map} for (String key : names) Database.query('SELECT ' + ${what} + ' FROM ' + key); }`;
+    const lists = `${MAP} own = new ${MAP}{ 'Tile__c' => new List<String>{ 'Brim__c' } };`;
+    // The round of the other key joins no list, and makes no query.
+    expect(namedBy([use(lists, "String.join(own.get(key), ', ')"), run])).toEqual({
+      run: ['tile', 'tile.brim'],
+      use: ['! ?'],
+    });
+    const TEXTS = 'Map<String, String>';
+    const texts = `${TEXTS} own = new ${TEXTS}{ 'Tile__c' => 'Brim__c', 'Swatch__c' => 'Red__c' };`;
+    expect(namedBy([use(texts, 'own.get(key)'), run])).toEqual({
+      run: ['swatch', 'swatch.red', 'tile', 'tile.brim'],
     });
   });
 
@@ -401,7 +418,10 @@ describe('a text that no call can give a method', () => {
         "'Red__c'",
       ],
     ] as const) {
-      expect(namedBy([...members, `void go() { use(${go}); }`]), members[1]).toEqual({ use: ['swatch', 'swatch.?'] });
+      expect(namedBy([...members, `void go() { use(${go}); }`]), members[1]).toEqual(
+        // The map of the last one holds under the key of the class what the call gives.
+        go === "'Red__c'" ? { use: ['swatch'], go: ['swatch.red'] } : { use: ['swatch', 'swatch.?'] },
+      );
     }
   });
 
@@ -526,7 +546,8 @@ describe('a text that no call can give a method', () => {
     ]) {
       const called = body.startsWith('read') ? [READ] : [];
       expect(namedBy([...members, ...called, use(body)]), body).toEqual({
-        go: ['swatch', 'swatch.?'],
+        // The fields of a map that the method makes are known when it is read.
+        go: body.startsWith(MAP) ? ['none.brim', 'swatch'] : ['swatch', 'swatch.?'],
         use: ['tile', 'tile.brim'],
       });
     }

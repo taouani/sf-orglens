@@ -72,6 +72,7 @@ import {
   appended,
   asItem,
   inLoopOf,
+  loopOf,
   isItem,
   isOfRound,
   noneText,
@@ -8568,12 +8569,14 @@ class Resolver implements ApexResolver {
   ): Texts | undefined {
     const able = lists.filter(({ key }) => asked === undefined || asked.some((text) => couldBe(text, key)));
     if (able.length === 0) return undefined;
+    // The key of a round is told by the variable of the loop.
+    const round = asked?.length === 1 ? loopOf(asked[0] ?? []) : undefined;
+    const which = (key: string): Condition =>
+      round === undefined
+        ? { param: subject, record: true, is: true, values: [key], folded: false, ofEntry: true }
+        : { param: round, record: true, is: true, values: [key], folded: true };
     const subject = this.numbered();
-    return eitherText(
-      able.map(({ key, list }) =>
-        under(list, [{ param: subject, record: true, is: true, values: [key], folded: false, ofEntry: true }]),
-      ),
-    );
+    return eitherText(able.map(({ key, list }) => under(list, [which(key)])));
   }
 
   /**
@@ -12469,7 +12472,12 @@ class Resolver implements ApexResolver {
     key: string,
     all: Leaves,
   ): readonly KeyWay[] | null {
-    if (ways === null || !('lists' in all.what) || ways.every((way) => map.keys.has(way.key))) return ways;
+    // A map that is a parameter can hold any key.
+    if (ways === null || map.start !== undefined || !('lists' in all.what)) return ways;
+    if (ways.every((way) => map.keys.has(way.key))) return ways;
+    // A key that is a parameter can be any other one.
+    if ([...map.keys.keys()].some((one) => paramOfKey(one) !== undefined)) return ways;
+    if (map.keys.size > 0 && ways.some((way) => paramOfKey(way.key) !== undefined)) return ways;
     const given = this.putInto(all.what, key, at, null, all);
     return ways.filter(
       (way) => map.keys.has(way.key) || under(given, way.under).some((text) => canHold(conditionsOf(text))),

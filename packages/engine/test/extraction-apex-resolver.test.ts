@@ -5324,8 +5324,8 @@ describe('the resolver of Apex', () => {
       // A field the code sets need not hold what a record holds: the variable holds no record of the snapshot.
       '45:59 references CustomMetadata:pairing.sums [Sums] text probable resolved',
       ...every('48:42', '48:66'),
-      // A call drops what a text remembers of the variables of the method it calls.
-      ...every('27:40', '27:66'),
+      // A method that is handed the record gives the field of the same one (decision record 0258).
+      ...pairs('27:40', '27:66'),
       // A variable of the body of a `while` holds one record at each round. What the loop leaves goes with any record.
       ...pairs('63:42', '63:66'),
       ...every('64:19', '68:57'),
@@ -6602,7 +6602,7 @@ describe('the resolver of Apex', () => {
       'branches#method:m(invoice__c,boolean,pkg.provider) 13:23 reads CustomField:invoice__c.status__c probable',
       // A picklist holds no text that is read, and a type the snapshot holds no record of gives none.
       'branches#method:m(invoice__c,boolean,pkg.provider) 15:40 references CustomMetadata:rule.late probable',
-      'branches#method:m(invoice__c,boolean,pkg.provider) 15:47 reads CustomObject:invoice__c possible',
+      'branches#method:m(invoice__c,boolean,pkg.provider) 15:47 reads CustomField:invoice__c.status__c probable',
       'branches#method:m(invoice__c,boolean,pkg.provider) 16:41 references null probable',
       'branches#method:m(invoice__c,boolean,pkg.provider) 16:47 reads CustomObject:invoice__c possible',
       // The map of `getAll()` is a map of records by their names, and that of field sets a map of field sets.

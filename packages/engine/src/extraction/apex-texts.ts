@@ -872,6 +872,29 @@ export const isOfRound = (text: Text): boolean => text.some((piece) => piece.k =
 export const inLoopOf = (text: Text, subject: number): Text =>
   text.map((piece) => (piece.k === 'hole' && piece.spread === 'each' ? { ...piece, loop: subject } : piece));
 
+/** The number of the variable of a loop that a text is, as a round holds it and without a change (`inLoopOf`). */
+export function loopOf([piece, more]: Text): number | undefined {
+  if (more !== undefined || piece?.k !== 'hole' || piece.spread !== 'each' || piece.nth !== undefined) return undefined;
+  const isChanged = [piece.changed, piece.cut, piece.wraps, piece.entry].some((change) => change !== undefined);
+  return isChanged ? undefined : piece.loop;
+}
+
+/**
+ * What can stand for a part of a text that is the variable of a loop, `items`, under the conditions of the text on that
+ * variable (`Condition.record`): the list of a key that a round takes goes with that key alone (decision record 0258).
+ */
+function ofAskedRound(items: Texts, piece: Piece, text: Text): Texts {
+  const loop = loopOf([piece]);
+  if (loop === undefined || items.length < 2) return items;
+  const asked = conditionsOf(text).filter((one) => one.record === true && one.param === loop);
+  if (asked.length === 0) return items;
+  return items.filter((item) => {
+    const round = known(item);
+    if (round === undefined) return true;
+    return canHold([...asked, { param: loop, record: true, is: true, values: [round], folded: true }]);
+  });
+}
+
 /** An item as the variable of a loop holds it in one round. */
 export const ofRound = (item: Text): Text =>
   item.map((piece) => (piece.k === 'chars' && piece.round === undefined ? { ...piece, round: true } : piece));
@@ -1014,7 +1037,7 @@ export function entriesOf(map: Texts, entry: Entry): Texts {
  * What `get` gives of a map of texts for a key: of each entry whose key can be the key, its value. The value of a round
  * of a loop through the keys of the same map is that of the entry of the round, and where the key is not known, the value
  * is one of any entry, under the condition that says which (`Condition.ofEntry`), with the number `subject`, or on the
- * parameter that the key is. A key that the map does not hold gives `null`, as Apex does.
+ * parameter or the variable of a loop that the key is. A key that the map does not hold gives `null`, as Apex does.
  */
 export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
   const all: Text[] = [];
@@ -1030,6 +1053,7 @@ export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
     const [first = [], more] = some;
     const name = more === undefined ? known(first) : undefined;
     const param = more === undefined ? handedOn([first]) : undefined;
+    const loop = more === undefined ? loopOf(first) : undefined;
     const [only] = first;
     const round = more === undefined && only?.k === 'hole' && isRound(first) ? only : undefined;
     const isGiven = some.some((key) =>
@@ -1067,7 +1091,16 @@ export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
         const which: Condition =
           param !== undefined && own !== undefined
             ? { param, is: true, values: [own], folded: false, ofEntry: true }
-            : { param: subject, record: true, is: true, values: [own ?? String(index)], folded: false, ofEntry: true };
+            : loop !== undefined && own !== undefined
+              ? { param: loop, record: true, is: true, values: [own], folded: true }
+              : {
+                  param: subject,
+                  record: true,
+                  is: true,
+                  values: [own ?? String(index)],
+                  folded: false,
+                  ofEntry: true,
+                };
         const made = under([value], sure ? both : [...both, which]);
         all.push(...made.filter((text) => canHold(conditionsOf(text))));
       });
@@ -1215,7 +1248,7 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
           : atRound(list, asked, nth);
     // What a variable holds is of no round of a loop any more: an item can be made of the items of its own list, and
     // would grow at every turn.
-    const kept = piece.spread === 'each' ? distinct(fill.map(ofNoRound)) : fill;
+    const kept = piece.spread === 'each' ? distinct(ofAskedRound(fill, piece, text).map(ofNoRound)) : fill;
     made = joined(made, under(madeLater(kept, piece.changed), piece.under ?? []));
   }
   return trimmedBeside(made);
@@ -3022,7 +3055,7 @@ function usedWith(
         const keys = withGiven(entry.at.keys);
         return fillOf({ ...piece, entry: { ...entry, at: { ...entry.at, keys } } }, fill, text);
       }
-      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text);
+      if (typeof piece.spread !== 'object') return ofAskedRound(fillOf(piece, fill, text), piece, text);
       // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
       return fillOf({ ...piece, spread: { between: withGiven(piece.spread.between) } }, fill, text);
     };

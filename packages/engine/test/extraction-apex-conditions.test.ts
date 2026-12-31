@@ -250,9 +250,9 @@ describe('the conditions of a query of a custom metadata type', () => {
         ]);
       },
     );
-    // The four records of every test, `Faint` and `Pale` give `Span__c` no value. `Twin` gives it the same value twice,
+    // The file of `Faint` leaves `Span__c` empty. The four records of every test and `Pale` leave it out. `Twin` gives it the same value twice,
     // which is one.
-    expect(read['area']).toEqual(['black__c', 'blue__c', 'green__c', 'grey__c', 'plum__c', 'red__c', 'teal__c']);
+    expect(read['area']).toEqual(['black__c', 'blue__c', 'green__c', 'grey__c', 'plum__c', 'red__c']);
     expect(read['lit']).toEqual(['black__c', 'grey__c', 'pink__c', 'plum__c', 'red__c', 'teal__c', 'white__c']);
     expect(read['unlit']).toEqual(['blue__c', 'green__c', 'grey__c', 'pink__c', 'plum__c', 'teal__c']);
     // `Twin` gives `Hue__c` two values, and `Faint` and `Pale` a value and none, so no condition on it leaves one of
@@ -421,7 +421,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       arrayadded: EVERY,
       copyadded: EVERY,
       // A set or a list that is made of the list is of the type it declares.
-      setkept: EVERY,
+      setkept: ['blue__c', 'grey__c'],
       setadded: EVERY,
       cloned: EVERY,
       sorted: EVERY,
@@ -430,7 +430,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       batchadded: EVERY,
       // A variable the loop assigns is of the type it declares.
       loopassigned: EVERY,
-      constant: EVERY,
+      // A constant that nothing changes holds what its query gives (decision record 0258).
+      constant: ['blue__c', 'grey__c'],
       constantmap: EVERY,
       variable: EVERY,
     });
@@ -474,7 +475,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       oneorany: EVERY,
       oneagain: EVERY,
       onelater: EVERY,
-      oneof: EVERY,
+      // The record that its call gives (decision record 0258).
+      oneof: ['blue__c'],
       onehanded: [],
       coalesced: EVERY,
       coalescedboth: ['blue__c', 'grey__c', 'red__c'],
@@ -1547,7 +1549,7 @@ describe('a field of a custom metadata type that no file of the snapshot defines
           `void kept${String(index)}(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt]) s.get(rule.Path__c.${call}); }`,
       ),
       // A method that a text has and that keeps no name, and one that nothing known has.
-      `void cut(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.substring(1)); }`,
+      `void cut(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.reverse()); }`,
       `void other(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.shade()); }`,
     ];
     const mapping = (source: ApexSource): void => {

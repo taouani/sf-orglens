@@ -1056,11 +1056,11 @@ describe('a map of texts to lists that a variable of a class holds', () => {
         read('ofcut', "cut.get('warm')"),
         read('ofhelped', "helped.get('WARM')"),
         read('oflooped', "looped.get('grey')"),
-        // Of a key that the reading method changes itself, it says that it is not known.
+        // A key that the reading method changes itself is the one that its call gives, changed (decision record 0258).
         'void use(Swatch__c s, String key) { for (String f : lower.get(key.toLowerCase())) s.get(f); }',
         "void uses(Swatch__c s) { use(s, 'WARM'); }",
       ]),
-    ).toEqual({ oflower: ['red'], ofcut: ['blue'], ofhelped: ['green'], oflooped: ['grey'], use: [NOT_KNOWN] });
+    ).toEqual({ oflower: ['red'], ofcut: ['blue'], ofhelped: ['green'], oflooped: ['grey'], use: ['red'] });
   });
 
   it('says that an item is not known where the key is a parameter that is no text', () => {

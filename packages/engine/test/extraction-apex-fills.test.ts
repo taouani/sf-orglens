@@ -358,8 +358,9 @@ describe('a method that adds to a list it is handed', () => {
             .replace('into.add', "into.get('a').add"),
         ),
         map('key', 'put(lists);'),
+        map('fewer', "lists.put('a', new List<String>()); more5(lists);"),
       ]),
-    ).toEqual({ few: ['red'], many: [NOT_KNOWN], key: [NOT_KNOWN] });
+    ).toEqual({ few: ['red'], many: [NOT_KNOWN], key: [NOT_KNOWN], fewer: ['red'] });
   });
 
   it('is not followed among methods that call each other', () => {
