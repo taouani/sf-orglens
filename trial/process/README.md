@@ -1062,7 +1062,7 @@ first. What the finder does not list as a process stands at the end, with its pl
 whose record is not known, flows that nothing starts, and upkeep.
 
 **What an entry shows.** Its starts with the number of profiles and permission sets that may use them, its results or else
-the fields that it sets, what it does to which records, the kinds of case, and the files of its starts with the line. What
+the fields that it sets, what it does to which records, what it goes different ways for, and the files of its starts with the line. What
 saving a record may set off, and what was not read, is said once for each record and not in every entry. "Does" names
 every record that the start itself writes, which matters more than it seems: the right main record is among them far more
 often than any rule picks it.
@@ -1080,7 +1080,7 @@ often than any rule picks it.
 answer for an entry counts more than one for its record, and one for a record is used where it was asked: `record` in the
 second part, `same` in the first. A later snapshot can add entries to a record, and an answer for the record holds for
 them too. `yes` puts an entry into the first part, `no` below "Left out by an answer",
-`part` and `one` below the entry it belongs to. A question that was answered is not asked again as long as its entry stays, and an answer about something that is gone stays in the file. Where one entry becomes two, with two records or two kinds of case, each of them is asked about anew. A file with a mistake is refused with the line of each.
+`part` and `one` below the entry it belongs to. A question that was answered is not asked again as long as its entry stays, and an answer about something that is gone stays in the file. Where one entry becomes two, with two records or two ways, each of them is asked about anew. A file with a mistake is refused with the line of each.
 
 **The marks** need a verdict for each entry. `judged/flows.csv` and `judged/lifecycles.csv` have those of the first part of
 the trial, for the six public projects and the reference app. An entry of a changed finder takes over the verdict of the
@@ -1122,9 +1122,10 @@ The test of round 2 needs three things of the tool, and the model itself runs el
 
 **The check** looks up each start, record and result at the line that the model names, with six lines before and after it.
 The component, the object or the field has to exist in the snapshot, a component has to be one that starts in that way,
-and the name has to stand there, for a result with its value. What fails is dropped and counted, and so is an entry that
-loses its record or all its starts. The check says that something stands there. It does not say that it means what the
-model makes of it.
+and the name has to stand there as a whole, for a result with its value. A name may have the prefix of a package, and an
+object may stand in the plural, as in a related list. What fails is dropped and counted, and so is an entry that loses its
+record or all its starts. The check says that something stands there. It does not say that it means what the model makes of
+it, so it also counts the results that stand only where their field is defined.
 
 ```sh
 node trial/process/src/model.ts facts <folder of a run> --out <facts.md>

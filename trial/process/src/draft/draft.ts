@@ -9,7 +9,7 @@ import { labelKey } from '../names.ts';
 import type { ListedProcess, ProcessReport, Start } from '../report.ts';
 import { answerKey, ASKS, type Answer, type Asks } from './answers.ts';
 import { isReadable } from './marks.ts';
-import { pointsOf, signsOf, type Signs } from './order.ts';
+import { isFirst as isSure, pointsOf, signsOf, type Signs } from './order.ts';
 
 export interface DraftEntry {
   readonly process: ListedProcess;
@@ -113,8 +113,8 @@ export function draftOf(report: ProcessReport, answers: readonly Answer[] = []):
    * asked of the second part only: it says nothing of what a person starts and what changes its record.
    */
   const saidOf = (one: DraftEntry): string | null =>
-    answerOf('entry', one) ?? (pointsOf(one.signs) === 2 ? null : answerTo('record', recordOf(one.process)));
-  const isWork = (one: DraftEntry): boolean => saidOf(one) === 'yes' || pointsOf(one.signs) === 2;
+    answerOf('entry', one) ?? (isSure(one.process) ? null : answerTo('record', recordOf(one.process)));
+  const isWork = (one: DraftEntry): boolean => saidOf(one) === 'yes' || isSure(one.process);
 
   const leftOut = entries.filter((one) => saidOf(one) === 'no');
   const kept = entries.filter((one) => !leftOut.includes(one));

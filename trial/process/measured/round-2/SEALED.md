@@ -30,5 +30,12 @@ documentation gives only three processes, one is the project of round 1, and two
 - `drafts/`: what the model wrote, three runs for each project.
 - `judged/`: the verdicts, for the draft by rules and for each run of the model.
 
-**The drafts and verdicts of `r2-apex-2` are left out**, since some of its pages carry the first names of people. Its counts
-stand in the [results](../../../../docs/research/process-draft/round-2.md).
+**The drafts and verdicts of `r2-apex-2` are left out**, since some of its pages carry the first names of people. So the
+marks of Apex can't be counted again from this repository. These are the counts of that project:
+
+| Draft       | Entries | A, not recognised | A, processes | B      | C      | Whole draft, not recognised | Main record |
+| ----------- | ------- | ----------------- | ------------ | ------ | ------ | --------------------------- | ----------- |
+| Rules       | 34      | 1 of 22           | 4 of 8       | 6 of 8 | None   | 8 of 34                     | 17 of 26    |
+| Model, 1    | 12      | 0 of 10           | 7 of 8       | 8 of 8 | 7 of 8 | 0 of 12                     | 8 of 12     |
+| Model, 2    | 10      | 0 of 9            | 7 of 8       | 8 of 8 | 7 of 8 | 0 of 10                     | 8 of 10     |
+| Model, 3    | 9       | 0 of 9            | 7 of 8       | 7 of 8 | 7 of 8 | 0 of 9                      | 7 of 9      |

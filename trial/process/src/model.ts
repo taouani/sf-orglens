@@ -79,10 +79,17 @@ function main(): string {
     const folder = outputFolder(out);
     mkdirSync(folder, { recursive: true });
     for (const [index, { letter, run }] of said.runs.entries()) {
-      const { report, record } = readRun(run);
+      const { report, record, scored } = readRun(run);
+      if (scored === null) throw new InputError(`${run} was run without a key.`);
       const { entries } = blindSheet(letter, report, said.seed);
       const sheet = join(judged, `${letter}.csv`);
-      const text = unblinded(sheet, readFileSync(sheet, 'utf8'), record.project, entries);
+      const text = unblinded(
+        sheet,
+        readFileSync(sheet, 'utf8'),
+        record.project,
+        entries,
+        scored.key.processes.map(({ id }) => id),
+      );
       writeFileSync(join(folder, `${String(index + 1)}.csv`), text);
     }
     return said.runs.map(({ run }, index) => `${String(index + 1)}.csv is of ${run}`).join('\n');

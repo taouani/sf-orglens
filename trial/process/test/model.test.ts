@@ -1,5 +1,9 @@
 /** The check of what a language model claims, and the sheets that hide who wrote a draft. */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { draftOf } from '../src/draft/draft.ts';
 import { InputError } from '../src/checked.ts';
 import { isFirst } from '../src/draft/order.ts';
 import { blindSheet, unblinded } from '../src/model/blind.ts';
@@ -7,7 +11,7 @@ import { checkClaims, readClaims, type ClaimedEntry } from '../src/model/claims.
 import { factsPage } from '../src/model/facts-page.ts';
 import { readReport, type ListedProcess, type ProcessReport } from '../src/report.ts';
 import { openSnapshot, type StoredSnapshot } from '../src/snapshot.ts';
-import { developmentWorkspace, listed, remove, start } from './helpers.ts';
+import { developmentWorkspace, keyPath, listed, remove, start } from './helpers.ts';
 
 let root = '';
 let snapshot: StoredSnapshot;
@@ -86,6 +90,75 @@ describe('the check of claims', () => {
     expect(report.processes[0]?.outcomes).toEqual([]);
   });
 
+  const stage = (): { path: string; line: number } => cite('Ask_For_A_Waiver.flow-meta.xml', 'Lodged</stringValue>');
+  const lodged = { object: 'Waiver__c', field: 'Waiver_Stage__c', value: 'Lodged' };
+
+  it('counts apart a result that stands only where its field is defined', () => {
+    const defined = cite('Waiver_Stage__c.field-meta.xml', 'Lodged</fullName>');
+    const { results, resultsOnlyDefined, report } = checkClaims(
+      [
+        entry({
+          results: [
+            { ...lodged, ...stage() },
+            { ...lodged, ...defined },
+          ],
+        }),
+      ],
+      snapshot,
+    );
+    expect(results).toEqual({ claimed: 2, dropped: {} });
+    expect(resultsOnlyDefined).toBe(1);
+    expect(report.processes[0]?.outcomes).toMatchObject([{ value: 'Lodged' }, { value: 'Lodged' }]);
+  });
+
+  it.each([
+    ['a value that is a part of a longer one', { value: 'Lodge' }, 0],
+    ['a value whose field stands elsewhere', { field: 'Step_Answer__c' }, 0],
+    ['a place of the same file that is too far away', {}, -40],
+  ])('drops %s', (_, wrong, moved) => {
+    const { path, line } = stage();
+    const { results } = checkClaims(
+      [entry({ results: [{ ...lodged, ...wrong, path, line: line + moved }] })],
+      snapshot,
+    );
+    expect(results.dropped).toEqual({ 'not at that place': 1 });
+  });
+
+  it('drops a record that is no object, and one that does not stand where it is said to', () => {
+    const elsewhere = cite('WaiverMoves.cls-meta.xml', '<ApexClass');
+    const { records, entriesDropped } = checkClaims(
+      [
+        entry({ record: { ...elsewhere, object: 'Nobody__c' } }),
+        entry({ record: { object: 'Waiver__c', ...elsewhere } }),
+      ],
+      snapshot,
+    );
+    expect(records.dropped).toEqual({ 'no such object': 1, 'not at that place': 1 });
+    expect(entriesDropped).toBe(2);
+  });
+
+  it('drops a start that does not stand where it is said to', () => {
+    const elsewhere = cite('WaiverMoves.cls-meta.xml', '<ApexClass');
+    const { starts } = checkClaims(
+      [entry({ starts: [{ kind: 'screen-flow', component: 'Flow:Ask_For_A_Waiver', ...elsewhere }] })],
+      snapshot,
+    );
+    expect(starts.dropped).toEqual({ 'not at that place': 1 });
+  });
+
+  it.each([
+    ['Flow:Waiver_Moves_On', 'Waiver_Moves_On.flow-meta.xml', 'record-change', ['api', 'schedule', 'screen-flow']],
+    ['Flow:Waiver_Sweep', 'Waiver_Sweep.flow-meta.xml', 'schedule', ['api', 'record-change', 'screen-flow']],
+    ['ApexClass:WaiverMoves', 'WaiverMoves.cls', null, ['api', 'schedule', 'component', 'page']],
+  ] as const)('takes %s only as what its file says starts it', (component, file, right, wrong) => {
+    const kept = (kind: ClaimedEntry['starts'][number]['kind']): number => {
+      const place = { path: cite(file, '').path, line: 1 };
+      return checkClaims([entry({ starts: [{ kind, component, ...place }] })], snapshot).report.processes.length;
+    };
+    if (right !== null) expect(kept(right)).toBe(1);
+    expect(wrong.map(kept)).toEqual(wrong.map(() => 0));
+  });
+
   it('refuses a file of another form, with every fault', () => {
     expect(() => readClaims('it', '{"schema":"process-model/0-trial","entries":[{"title":"x"}]}')).toThrow(InputError);
     expect(readClaims('it', JSON.stringify({ schema: 'process-model/0-trial', entries: [entry()] }))).toHaveLength(1);
@@ -106,6 +179,11 @@ describe('a draft of a model', () => {
     expect([isFirst(process), isFirst({ ...process, first: true })]).toEqual([false, true]);
     const signed = { ...process, starts: [start('page', 'ApexPage:a')], sets: ['A__c'] };
     expect([isFirst(signed), isFirst({ ...signed, first: false })]).toEqual([true, false]);
+    // The page has the same first part as the marks.
+    const { first, others } = draftOf(reportOf({ ...process, first: true }, { ...signed, key: 'two', first: false }));
+    const keysIn = (groups: typeof first): string[] =>
+      groups.flatMap(({ entries }) => entries.map(({ process: { key } }) => key));
+    expect([keysIn(first), keysIn(others)]).toEqual([['one'], ['two']]);
   });
 });
 
@@ -128,17 +206,38 @@ describe('the blind sheets', () => {
     expect(page).not.toMatch(/Kind__c|first|flows|model/i);
   });
 
+  it('show no result that something else sets off, and shuffle the entries by draft', () => {
+    const [outcome] = report.processes[0]?.outcomes ?? [];
+    if (outcome === undefined) throw new Error('There is no outcome.');
+    const setOff = reportOf(listed({ key: 'one', mainRecord: 'Waiver__c' }));
+    const off = { ...setOff, processes: [{ ...setOff.processes[0], outcomes: [{ ...outcome, setOff: true }] }] };
+    expect(blindSheet('A', off as ProcessReport, 'seed').page).toContain('- Results: none shown');
+    const many = reportOf(
+      ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((key) => listed({ key, mainRecord: 'Case' })),
+    );
+    const order = (letter: string): string =>
+      [...blindSheet(letter, many, 'seed').entries.values()].map(({ key }) => key).join('');
+    expect(new Set(['abcdefghij', order('A'), order('B')]).size).toBe(3);
+  });
+
   it('come back with the verdicts at the entries they are of', () => {
     const { entries } = blindSheet('B', report, 'seed');
     const rows = [...entries.keys()].map((name) => `${name},partly recognised,p1`);
-    const text = unblinded('it', ['entry,verdict,process', ...rows].join('\n'), 'waiver-sfdx', entries);
+    const text = unblinded('it', ['entry,verdict,process', ...rows].join('\n'), 'waiver-sfdx', entries, ['p1']);
     expect(text).toContain('waiver-sfdx,one,page ApexPage:a,partly recognised,p1');
     expect(text).toContain('waiver-sfdx,two,button QuickAction:b,partly recognised,p1');
   });
 
   it('are refused where a verdict is missing', () => {
     const { entries } = blindSheet('B', report, 'seed');
-    expect(() => unblinded('it', 'entry,verdict,process\nB-01,,\n', 'x', entries)).toThrow(/1 rows .* 1 are missing/);
+    const refused = (...rows: string[]): (() => string) => {
+      const text = ['entry,verdict,process', ...rows].join('\n');
+      return () => unblinded('it', text, 'x', entries, ['p1']);
+    };
+    expect(refused('B-01,,')).toThrow(/1 rows .* 1 are missing/);
+    expect(refused('B-01,recognised,p1', 'B-01,recognised,p1')).toThrow(/two rows/);
+    expect(refused('B-01,recognised,p1', 'B-02,recognised,p2')).toThrow(/no process "p2"/);
+    expect(refused('B-01,recognised,p1', 'B-02,recognised,p1', 'B-03,recognised,p1')).toThrow(/no entry "B-03"/);
   });
 });
 
@@ -152,5 +251,61 @@ describe('the page of facts', () => {
     );
     expect(page.indexOf('## one')).toBeLessThan(page.indexOf('## two'));
     expect(page).not.toContain('Kind__c');
+  });
+
+  it('says of a step that only a record leads to it', () => {
+    const step = { key: 'Flow:a#element:b', kind: 'create', object: 'Task', tier: 'probable', at: [] } as const;
+    const page = factsPage(
+      reportOf(listed({ key: 'one', mainRecord: 'Case', steps: [step, { ...step, object: 'Case', setOff: true }] })),
+    );
+    expect(page.match(/^does: .*$/gm)).toEqual([
+      'does: create Task Flow:a#element:b ()',
+      'does: create Case Flow:a#element:b () [only through a record, if at all]',
+    ]);
+  });
+});
+
+describe('the command', () => {
+  const run = (name: string, ...given: string[]): { status: number | null; said: string } => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, '../src', name), ...given],
+      {
+        encoding: 'utf8',
+      },
+    );
+    return { status, said: stdout + stderr };
+  };
+
+  it('goes the whole way, from the facts to the marks of both sides', () => {
+    const at = (name: string): string => join(root, 'model', name);
+    const manifest = join(root, 'model.yaml');
+    writeFileSync(
+      manifest,
+      `version: "1"\nproject: waiver-sfdx\nworkspace: ${JSON.stringify(root)}\nsource: waiver-sfdx\nkey: ${JSON.stringify(keyPath('waiver-sfdx'))}\n`,
+    );
+    const claims = join(root, 'claims.json');
+    writeFileSync(claims, JSON.stringify({ schema: 'process-model/0-trial', entries: [entry()] }));
+    expect(run('run.ts', manifest, '--finder', 'flows', '--out', at('rules')).status).toBe(0);
+    expect(run('model.ts', 'facts', at('rules'), '--out', at('facts.md')).status).toBe(0);
+    expect(readFileSync(at('facts.md'), 'utf8')).toContain('Flow:ask_for_a_waiver');
+    const checked = run('model.ts', 'check', manifest, '--claims', claims, '--out', at('run-1'));
+    expect(checked).toMatchObject({ status: 0, said: expect.stringMatching(/^1 entries kept/) as string });
+
+    const which = at('which.json');
+    expect(
+      run('model.ts', 'blind', at('rules'), at('run-1'), '--seed', 'x', '--out', at('sheets'), '--which', which).status,
+    ).toBe(0);
+    const { runs } = JSON.parse(readFileSync(which, 'utf8')) as { runs: { letter: string; run: string }[] };
+    for (const { letter } of runs) {
+      const sheet = join(at('sheets'), `${letter}.csv`);
+      writeFileSync(sheet, readFileSync(sheet, 'utf8').replaceAll(/,,/g, ',not recognised,'));
+    }
+    const opened = run('model.ts', 'open', '--which', which, '--judged', at('sheets'), '--out', at('judged'));
+    expect(opened.status).toBe(0);
+    const own = String(runs.findIndex(({ run: folder }) => folder.endsWith('run-1')) + 1);
+    const marks = run('marks.ts', '--judged', join(at('judged'), `${own}.csv`), at('run-1'));
+    expect(marks.said).toContain('entries 1 (0 not judged) | A 1/1 100.0%');
+    expect(run('model.ts', 'blind').status).toBe(1);
   });
 });

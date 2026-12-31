@@ -130,7 +130,7 @@ All six packages are built in `trial/process`, and its README describes them. Th
 | Mark C, results shown for a process that belong to it    | 24 of 56 (43%) | 26 of 58 (45%) |
 | The same, without what only something else would set off | Not counted    | 23 of 50 (46%) |
 
-These are the projects on which the rules were made, so the figures say that nothing got worse. They do not say how good the rules are elsewhere: that is what the two fresh projects are for. Every figure is the same without the lists of words. The finder from lifecycles lists 13 entries where it listed 14.
+These are the projects on which the rules were made, so the figures only show what the change does to them. They do not say how good the rules are elsewhere: that is what the two fresh projects are for. Every figure is the same without the lists of words. The finder from lifecycles lists 13 entries where it listed 14.
 
 What differs from the packages above:
 
@@ -224,7 +224,7 @@ a618c201028aaeafa7271c9068611d4fd19885fd44ba41775c1495b27fa2e71c  Apex, first pr
 - **The mark of the model stays** as the section "The test of a language model" has it, for each kind instead of each
   project.
 
-**How the model is counted** was fixed before its first run. For each kind, the two projects are added up, and the mean of
+**How the model is counted** was fixed before its runs on the new projects. For each kind, the two projects are added up, and the mean of
 the three runs is held against the draft by rules. "In processes found" is the share of mark B, and "in entries not
 recognised" is the share of the whole draft. The model reads the source without its documentation and a page of what the
 finder from flows knows, without the order, the signs and the questions of the draft. The runs are made by sub-agents with

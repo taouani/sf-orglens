@@ -14,8 +14,11 @@ as there.
 - **The rules miss their marks again**, although their first part is no longer empty. The model meets every mark, in each
   of its three runs, on both kinds.
 - **By the mark of the plan the model is worth a place** in the plan of the first stage of process discovery.
-- **Almost nothing that the model claims is made up.** The tool looked up each start, record and result at the line that
-  the model named. It dropped 3 of 727 on the new projects, and none on the invented app.
+- **Nearly every name and value that the model cites exists where it says.** The tool looked up each start, record and
+  result at the line that the model named, and dropped 4 of 727 on the new projects and none on the invented app. That
+  does not show that the model reads them rightly: half of its results stand only where the field is defined.
+- **On Apex the gain is small in one way.** The model finds more processes there, and as a whole it finds hardly more than
+  the rules: 5 or 6 of 13, where they find 5.
 - **Conditions in Apex are not worth reading for this.** At best they take away 28% of the objects, and 50% was asked.
 - **All of this was shown on small projects only**, with at most 38 classes and triggers or 19 flows. Nobody has tried
   the model on a large org.
@@ -27,7 +30,7 @@ as there.
 | Two new projects of flows | 30 flows, 18 classes and 1 trigger, 16 processes                  | Decide                           |
 | Two new projects of Apex  | 1 flow, 60 classes and 7 triggers, 13 processes                   | Decide                           |
 | The reference app         | Invented for the first part of the trial, 7 processes             | No model can know it from before |
-| Nine known projects       | The seven older ones and the two of round 1, 68 processes         | Show that nothing got worse      |
+| Nine known projects       | The seven older ones and the two of round 1, 68 processes         | Show what the new sorting changes |
 
 - **The new projects were unseen.** Separate agents chose them and sealed their keys before any code was changed
   ([how](../../../trial/process/measured/round-2/SEALED.md)). The author opened them after the marks were counted.
@@ -53,7 +56,32 @@ The model has the mean of three runs, with the lowest and the highest in bracket
 | Entries in the draft                                 | Reported          | 14            | 24 to 26       | 41            | 15 to 17      |
 
 The mark of the model asks for ten points in processes found or in entries not recognised, and no loss in the other. It
-wins 65 and 30 points on flows, and 13 and 19 on Apex.
+wins 65 and 30 points on flows, and 13 and 19 on Apex. The plan counts by kind. Taken alone, three of the four projects
+meet it as well. The first project of flows does not: the model finds all 9 processes there instead of 3, and lists one
+entry in each run that is not recognised, where the rules list none.
+
+**A good entry may be only a part of its process.** Counted as a whole, the model finds 12 to 13 of the 16 processes of
+flows and the rules 2. On Apex it is 5 to 6 of 13, and 5.
+
+**By project**, processes with a good entry anywhere, and entries not recognised in the whole draft. The model has its
+three runs:
+
+| Project      | Processes, rules | Processes, model | Not recognised, rules | Not recognised, model     |
+| ------------ | ---------------- | ---------------- | --------------------- | ------------------------- |
+| `r2-flows-1` | 3 of 9           | 9, 9 and 9       | 0 of 5                | 1 of 11, 1 of 13, 1 of 12 |
+| `r2-flows-2` | 2 of 7           | 6, 6 and 7       | 7 of 9                | 4 of 13 in each run       |
+| `r2-apex-1`  | 4 of 5           | 4, 4 and 4       | 3 of 7                | 1 of 5, 1 of 5, 2 of 8    |
+| `r2-apex-2`  | 6 of 8           | 8, 8 and 7       | 8 of 34               | 0 of 12, 0 of 10, 0 of 9  |
+
+**By the match rule of the first part of the trial**, which is code and asks no judge, the model finds more as well: 13, 13
+and 14 of the 16 processes of flows where the rules find 5, and 9, 9 and 10 of 13 of Apex where they find 6. Its first mark
+also counts the variants of a process and asks for 80%. The rules reach 15% on flows and 19% on Apex, the model 39 to 42%
+and 28 to 31%. A draft of the model names no variants, so on the reference app the rules are ahead there, with 42% against
+27%. The second mark is the row "Not recognised in the whole draft".
+
+**Two more figures of the plan.** Without the lists of English words, every mark of the rules is the same on all five
+projects. The judge found the name of 12 of 14 entries of the rules readable on flows and of 17 of 41 on Apex, and every
+name that the model gave.
 
 **On the reference app** the model finds all 7 processes in each run, with no entry that is not recognised. The rules find
 all 7 as well, in 16 entries of which 2 are not recognised. So here the model gives the same work in fewer and whole
@@ -97,10 +125,31 @@ creates settings and logs.
 
 The rules were to run once more on the large org. The result was not there when this was written.
 
+## What the check of claims shows
+
+- **It shows that a name or a value stands at the cited place**, and that a component can start in the way the model says.
+  It does not show that the process comes to it.
+- **81 of the 158 results claimed on the new projects stand only where the field is defined**: 42 of 46 and 15 of 60 on
+  flows, 20 of 28 and 4 of 24 on Apex. There the value exists, and nothing shows what sets it. The rules show a result only
+  where they saw it set, so mark C compares two different things.
+- **Three of the four claims dropped were true.** They are one claim, made in each run: a flow sets a field of the
+  account that the tool does not know, since the snapshot has no file for it. The fourth is a record that is written,
+  cited where only the name of an action holds it.
+- **The check was made stricter after the review of this work.** It now asks for whole names and values, and for the mark of
+  the start in the file of a class. In the measured runs 3 claims were dropped, and the stricter check drops the fourth. No
+  entry, no result and no mark changes by it.
+
 ## What limits this result
 
+- **The model was told what the judge asks.** Both briefs say in the same words what a process is: something of which people
+  would say "yes, that is a thing we do". The rules can't use such a sentence.
+- **On one project of Apex the model gains nothing in processes found.** The gain of that kind comes from the other one,
+  and in the third run it is a single process.
+- **The rules are the finder from flows alone.** The older finder from lifecycles lists 1 and 4 entries on the projects of
+  flows and none on those of Apex. They were not judged.
 - **The judge is a model as well**, of the same family as the writer of the drafts and of the keys. They may share a taste.
-  The maintainer agreed with all verdicts of a sample in round 1, and has not looked at one of round 2.
+  The maintainer agreed with all verdicts of a sample in round 1, and has not looked at one of round 2. Two judgings of
+  the same 16 entries of the reference app differ in one verdict.
 - **The judges guessed which draft came from the rules**, since its titles are names of components. The letters hid only
   which run of the model was which.
 - **The model may know the public projects** from its training. The invented app speaks against that as the reason, but it
@@ -119,8 +168,8 @@ Its plan is written after the correctness gate and approved on its own. For it, 
 
 1. **The rules find and prove, and a model writes the draft** `[my reading]`. The rules are fast, cost nothing and know every
    start, record and line. They are poor at saying what belongs together and what a person would call it.
-2. **Every claim is checked by the tool.** The check exists in the trial (`src/model/claims.ts`), and a draft shows for each
-   claim where it stands.
+2. **The tool looks up every claim, and says what that shows.** The check exists in the trial (`src/model/claims.ts`). A
+   draft has to say of each result whether something was seen to set it, or whether only its value exists.
 3. **It has to work without a model, too.** Then the draft is a list to work through and must not promise to be sorted by
    trust.
 4. **Starts on standard pages belong into the facts.** Without a model, that is the largest gap of the rules on two of the

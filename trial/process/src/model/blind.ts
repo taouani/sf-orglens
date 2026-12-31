@@ -100,8 +100,16 @@ export function unblinded(
   text: string,
   project: string,
   entries: ReadonlyMap<string, Pick<ListedProcess, 'key' | 'starts'>>,
+  /** The ids of the processes of the key. */
+  known: readonly string[],
 ): string {
   const { rows } = readCsv(name, text);
+  const named = rows.map(({ values }) => values['entry'] ?? '');
+  const twice = named.find((entry, index) => named.indexOf(entry) !== index);
+  if (twice !== undefined) throw new InputError(`${name}: the entry "${twice}" has two rows.`);
+  const strange = rows.find(({ values }) => !['', ...known].includes(values['process'] ?? ''));
+  if (strange !== undefined)
+    throw new InputError(`${name}: the key has no process "${strange.values['process'] ?? ''}".`);
   const wrong = rows.filter(({ values }) => !VERDICTS.some((one) => one === values['verdict']));
   const missing = [...entries.keys()].filter((entry) => !rows.some(({ values }) => values['entry'] === entry));
   if (wrong.length + missing.length > 0)
