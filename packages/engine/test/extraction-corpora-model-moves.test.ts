@@ -51,15 +51,17 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * The moves of each codebase by kind. The `target` moves were each read by hand: the overloads of a call that the type
  * of an object now tells apart (Nebula Logger 5, NPSP 5), the parent of a field permission, which the model leads to a
  * permission set (NPSP 3), a text of a flow definition view that the short lists took for a relationship (Nebula
- * Logger 1), and a column of a report type that names a lookup field without its `Id`, which the model knows as one
- * (V4S 1, decision record 0252).
+ * Logger 1), a column of a report type that names a lookup field without its `Id`, which the model knows as one
+ * (V4S 1, decision record 0252), and a list that holds records of an object the project does not define beside one of
+ * its own (Nebula Logger 3, decision record 0257). That record also added 34 `new` ones, each read by hand: the ids and
+ * the fields that the tests of NPSP and Nebula Logger write into JSON, and the objects of two triggers of EDA.
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },
   'coral-cloud': { new: 28, tier: 69 },
-  eda: { new: 119, tier: 4675 },
-  'nebula-logger': { new: 399, target: 6, tier: 806 },
-  npsp: { new: 528, target: 8, tier: 12_108 },
+  eda: { new: 123, tier: 4675 },
+  'nebula-logger': { new: 422, target: 9, tier: 806 },
+  npsp: { new: 535, target: 8, tier: 12_108 },
   'outbound-funds': { new: 142, tier: 83 },
   pmm: { new: 32, tier: 225 },
   'volunteers-for-salesforce': { new: 113, target: 1, tier: 784 },

@@ -516,10 +516,11 @@ describe('the save that a field goes with', () => {
     expect(saves('WaiverJson')).toEqual(['waiver__c update: Step_Answer__c=serialize, Waiver_Stage__c=Waived?']);
   });
 
-  it('creates what is new and updates what is stored, where one statement does both', () => {
+  it('creates and updates each object that a call hands to one statement that does both', () => {
+    // The analysis names both objects at the call (decision record 0257).
     expect(saves('WaiverStored')).toEqual([
-      'dispute__c create?: Dispute_Status__c=Lodged',
-      'waiver__c update?: Waiver_Stage__c=Waived',
+      'dispute__c create+update: Dispute_Status__c=Lodged',
+      'waiver__c create+update: Waiver_Stage__c=Waived',
     ]);
   });
 

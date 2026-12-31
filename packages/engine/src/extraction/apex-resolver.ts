@@ -1640,6 +1640,11 @@ const isNewList = (expr: Expr | undefined): boolean =>
   ((expr.kind === 'new' && expr.args.length <= 1 && isList(expr.type)) ||
     (expr.kind === 'collection' && expr.pairs.length === 0));
 
+/** `new List<Rule__mdt>()` and `new Rule__mdt[]{}`: a new list or set without an item. */
+const isNewAndEmpty = (expr: Expr): boolean =>
+  (expr.kind === 'new' && expr.args.length === 0 && isList(expr.type)) ||
+  (expr.kind === 'collection' && expr.elements.length === 0 && expr.pairs.length === 0);
+
 /**
  * The names of a body that it uses as a list or a set in a way that can change its items unseen (decision record 0180),
  * by folded name: any use but by a method that only reads it, as the list `String.join` is given, the list a loop goes
@@ -2672,6 +2677,8 @@ class Resolver implements ApexResolver {
   private keptDescribes: Set<ComponentKey> | undefined;
   /** What the variables of the classes of each file keep by the names of objects (`keptByName`). */
   private readonly keptNames = new Map<UnitInfo, ReadonlyMap<VarInfo, GivenByName>>();
+  /** Whether nothing but a test gives a variable of a class records of a custom metadata type (`isLeftEmpty`). */
+  private readonly leftEmpty = new Map<ComponentKey, boolean>();
   private readonly schema: ApexSchema;
   private readonly types: ApexTypes;
   private ctx: Context | undefined;
@@ -5154,7 +5161,10 @@ class Resolver implements ApexResolver {
     at?: { readonly a: Expr; readonly b: Expr },
     conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
   ): Value {
-    const type = this.eitherType(a.type, b.type, conditions);
+    const type =
+      at === undefined
+        ? this.eitherType(a.type, b.type, conditions)
+        : this.eitherType(Resolver.emptied(a.type, at.a), Resolver.emptied(b.type, at.b), conditions);
     // A text where either is one: what the other is not known of stands where it is. Each is made under the conditions
     // of its way (decision record 0170).
     const texts =
@@ -5200,17 +5210,21 @@ class Resolver implements ApexResolver {
       const objects = [under(namesOfObject(one), conditions[0]), under(namesOfObject(other), conditions[1])];
       return ofObjects(a, eitherText(objects));
     }
+    // A way that gives no record, as an empty list, adds none to those of the other (decision record 0257).
+    if (a.k === 'record' && b.k === 'record' && a.object === b.object) {
+      if (a.isOfNone === true) return b;
+      if (b.isOfNone === true) return a;
+    }
     // A record of a custom metadata type that is one of several named records, or any where the other way names none.
     if (a.k === 'record' && a.names !== undefined) {
       if (b.k !== 'record' || b.names === undefined) return { k: 'record', object: a.object };
-      const { asked, isOfNone, ...rest } = a;
+      const { asked, ...rest } = a;
       // A condition that both ways have holds of each record of either (decision record 0230).
       const others = new Set(b.asked?.map(askedKey));
       const both = asked?.filter((one) => others.has(askedKey(one))) ?? [];
       return {
         ...rest,
         names: [...new Set([...a.names, ...b.names])],
-        ...(isOfNone === true && b.isOfNone === true ? { isOfNone } : {}),
         ...(both.length === 0 ? {} : { asked: both }),
       };
     }
@@ -6424,7 +6438,7 @@ class Resolver implements ApexResolver {
         const value = this.given(this.ev(stmt.expr), this.context.returns);
         const { gives } = this.context;
         if (gives !== undefined) {
-          this.giveRecords(gives, value.type);
+          this.giveRecords(gives, Resolver.emptied(value.type, stmt.expr));
           const objects = isNullLiteral(stmt.expr) ? [] : [...Resolver.objectsOf(value), ...this.withOthers(value)];
           gives.objects.push(under(objects, this.context.under ?? []));
           const texts = Resolver.isText(value) ? this.textsOf(value, stmt.expr) : undefined;
@@ -6935,6 +6949,7 @@ class Resolver implements ApexResolver {
     const gives = declared.k === 'map' ? this.keptByName(member) : undefined;
     if (gives !== undefined) return { type: { k: 'describes', gives }, declared };
     if (!member.constant || member.init === undefined) {
+      if (Resolver.ofMetadata(declared) && this.isLeftEmpty(member)) return { type: Resolver.withoutRecords(declared) };
       return { type: declared };
     }
     if (member.value === undefined) {
@@ -8852,6 +8867,54 @@ class Resolver implements ApexResolver {
       } else if (known(text) === undefined) any = true;
     }
     return any ? undefined : names;
+  }
+
+  /** The type of a list of records of a custom metadata type that holds none, or of a record that is `null`. */
+  private static withoutRecords(type: Type): Type {
+    if (type.k === 'list') return { ...type, of: Resolver.withoutRecords(type.of) };
+    return type.k === 'record' ? { ...type, ...Resolver.leading([]) } : type;
+  }
+
+  /**
+   * The type of `expr`, which is one of two values, or one that a method gives back: a new list of records of a custom
+   * metadata type without any adds none to those of the other way (decision record 0257).
+   */
+  private static emptied(type: Type, expr: Expr): Type {
+    return Resolver.ofMetadata(type) && isNewAndEmpty(expr) ? Resolver.withoutRecords(type) : type;
+  }
+
+  /**
+   * Whether no code but that of tests gives a variable of a class records of a custom metadata type: a private one that
+   * starts as `null` or as a new list, and that the code of its file assigns nothing else, puts nothing into and hands
+   * to no method (decision record 0257). So a class has it that lets its tests choose the records.
+   */
+  private isLeftEmpty(member: VarInfo): boolean {
+    const known = this.leftEmpty.get(member.key);
+    if (known !== undefined) return known;
+    const { field, init, owner } = member;
+    const isOpen = field?.modifiers.some((one) => ['global', 'protected', 'public', 'webservice'].includes(one));
+    const isNone = (expr: Expr | undefined): boolean =>
+      expr === undefined || isNullLiteral(expr) || isNewAndEmpty(expr);
+    let empty = isOpen === false && isNone(init) && (field?.static === true || !this.isOfJson(owner));
+    for (const key of empty ? this.membersOf(owner.unit) : []) {
+      const one = this.members.get(key);
+      if (one === undefined) continue;
+      const { syntax } = one.part;
+      const params = new Set(
+        syntax.kind === 'method' ? syntax.member.params.map(({ name }) => foldName(name.text)) : [],
+      );
+      const visit = (expr: Expr, locals: ReadonlySet<string>): void => {
+        const isIt = (left: Expr | undefined): boolean =>
+          left !== undefined && this.assignedVariable(left, one.holder, locals) === member;
+        if (expr.kind === 'assign' && isIt(expr.left) && !isNone(expr.right)) empty = false;
+        if (expr.kind === 'new' && expr.args.some(isIt)) empty = false;
+        if (expr.kind !== 'call') return;
+        if (expr.args.some(isIt) || (isIt(expr.target) && !READS_A_LIST.has(foldName(expr.name.text)))) empty = false;
+      };
+      for (const body of bodiesOf(syntax)) eachExprWithLocals(body, params, visit);
+    }
+    this.leftEmpty.set(member.key, empty);
+    return empty;
   }
 
   /** Whether a type is of a record of a custom metadata type, or of a list of them. */

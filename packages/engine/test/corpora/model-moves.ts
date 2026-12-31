@@ -282,7 +282,9 @@ export function tierChanges(one: Move): string[] {
  */
 export function movedALackingField(one: Move, ofModel: ReadonlySet<string>): boolean {
   if (one.move === 'new') return false;
-  return fieldsOf(one.move === 'gone' ? one.before : one.after).some((to) => !ofModel.has(to));
+  // A field that the reference names with and without the model has not moved, where another one joins it.
+  const before = new Set(one.move === 'target' ? fieldsOf(one.before) : []);
+  return fieldsOf(one.move === 'gone' ? one.before : one.after).some((to) => !ofModel.has(to) && !before.has(to));
 }
 
 /** Whether a move is a new reference to a field the model lacks, at one of its ends. */
