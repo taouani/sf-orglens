@@ -5,6 +5,7 @@
 - Decisions: M4
 - Changed by: [0034](0034-dependency-api-is-the-cross-check.md), which takes compiler symbol data out: level 2 is cross-checked against the Dependency API only
 - Changed by: [0035](0035-gate-where-salesforce-confirms-nothing.md), which adds a second half to the gate, for what Salesforce cannot confirm
+- Changed by: [0251](0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md), for the trial of process discovery only: causes in general words and shares in percent of its run on one real org may enter the repository, once the maintainer has read them
 - Followed by: [0146](0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md), which counts the "10,000 or more" of level 3 as the org lists them, and [0147](0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md), with which level 2 is cross-checked on scratch orgs
 
 ## Context

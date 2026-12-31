@@ -244,6 +244,18 @@ The trial ran on 25 December 2026 and does not pass its marks. The maintainer de
 | Process discovery | In no phase of this plan. An engine for it is planned after the gate, with the numbers of the trial. | Still in none. The numbers are there, and the plan of its first stage is written after the gate and approved on its own. The results recommend to cut it around one process that a person picks and the tool grounds in the org, which is not decided. |
 | `trial/process` | Being built | Stays as it was measured, with the answer keys and the reference app. It is no part of the engine and is not shipped. |
 
+### With the approval of the second part of the trial of process discovery, 30 December 2026
+
+The maintainer ran the trial on a large real org and approved a [second part](process-draft.md) with what that showed. It drafts the processes of an org for someone who does not know it, sorted by how sure each entry is.
+
+| What | Before | Now |
+| --- | --- | --- |
+| What starts before the gate has passed | One trial, of process discovery, which has ended | A second part of it, in two rounds, in the same folder, as code that changes nothing in the engine and ships nothing (record [0251](../adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). The maintainer decides between the rounds. |
+| A language model before the gate | None | One test in the second round, beside the rules, on public projects and the invented app only |
+| What of a real org enters the repository | Nothing | The same, but for causes in general words and shares in percent of the trial on one real org, once the maintainer has read them |
+| `trial/process` | Stays as it was measured | The finders change. The keys, the reference app and the results of the trial stay, and the results name the commit they were measured at. |
+| Process discovery in the product | In no phase of this plan. The plan of its first stage is written after the gate. | The same |
+
 ## Goal statement
 
 Confirmed on 11 November 2026.
