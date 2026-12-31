@@ -455,7 +455,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1354, RELATIONSHIP_GUESSED: 330 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1352, RELATIONSHIP_GUESSED: 330 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
