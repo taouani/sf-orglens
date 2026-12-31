@@ -44,6 +44,17 @@ export interface Condition {
   readonly is: boolean;
   readonly values: readonly string[];
   readonly folded: boolean;
+  /** Of a text that a variable of a class holds: `values` name the member that gives it to an object it is not of. */
+  readonly putBy?: true;
+}
+
+/**
+ * What the code reaches an object through whose variables it reads (decision record 0258), as a number, and for an object
+ * that a member makes and hands to nothing, the member: what other members give such an object it does not hold.
+ */
+export interface ObjectReached {
+  readonly of: number;
+  readonly by?: string;
 }
 
 /**
@@ -160,6 +171,11 @@ type Piece = (
       readonly own?: true;
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
       readonly others?: true;
+      /**
+       * It stands for the text of a variable of a class that no code gives one (decision record 0258): the variable is
+       * `null`, and no text that holds it is one the code can run.
+       */
+      readonly nobody?: true;
       /** It stands for ways of a list whose items other ways of it hold as well (`FEWER`, decision record 0239). */
       readonly fewer?: true;
       /**
@@ -178,6 +194,11 @@ type Piece = (
        * callers (decision record 0235): what it holds is known once every member that fills it was worked out.
        */
       readonly variable?: number;
+      /**
+       * Of a variable of another object than the one the code is of, what the code reaches that object through (decision
+       * record 0258): the texts of two variables go together only where they are of one object.
+       */
+      readonly through?: ObjectReached;
       readonly of: HoleOf;
     }
 ) & {
@@ -339,8 +360,16 @@ export const argList = (arg: number, key?: string): Text => [
 ];
 
 /** The list that a variable of a class holds, or the list of a key of a map that it holds (`Piece.variable`). */
-export const heldList = (variable: number, key?: string): Text => [
-  { k: 'hole', at: undefined, of: 'text', variable, spread: 'list', ...(key === undefined ? {} : { key }) },
+export const heldList = (variable: number, key?: string, through?: ObjectReached): Text => [
+  {
+    k: 'hole',
+    at: undefined,
+    of: 'text',
+    variable,
+    spread: 'list',
+    ...(key === undefined ? {} : { key }),
+    ...(through === undefined ? {} : { through }),
+  },
 ];
 
 /**
@@ -353,6 +382,7 @@ export type HeldLists = (
   key: string | undefined,
   given: ArgOf,
   at: Pos | undefined,
+  through?: ObjectReached,
 ) => Texts | null | undefined;
 
 /**
@@ -818,12 +848,27 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
       made = made.map((start) => [...start, piece]);
       continue;
     }
-    const list = heldLists(piece.variable, piece.key, () => undefined, undefined);
+    const list = heldLists(piece.variable, piece.key, () => undefined, undefined, piece.through);
     if (list === null) return [];
     const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece.spread);
     made = joined(made, madeLater(fill, piece.changed));
   }
   return trimmedBeside(made);
+}
+
+/** The text of a variable of a class that no code gives one (`nobody`). */
+export const GIVEN_BY_NONE: Text = [{ k: 'hole', at: undefined, of: 'text', nobody: true }];
+
+/** Of the texts of one value, those that hold no variable that no code gives a text (`nobody`), where some do not. */
+export function withoutNobody(texts: Texts): Texts {
+  const left = texts.filter((text) => !text.some((piece) => piece.k === 'hole' && piece.nobody === true));
+  return left.length === 0 ? texts : left;
+}
+
+/** Whether a word stands in the characters of a text, and the pieces that hold it. */
+export function piecesWith(text: Text, word: string): Text {
+  const asWord = new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`, 'i');
+  return text.filter((piece) => piece.k === 'chars' && asWord.test(piece.text));
 }
 
 /** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
@@ -836,6 +881,96 @@ export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? [])
  */
 export const OF_ONE_OBJECT = -2_000_000;
 const isOfOneObject = (condition: Condition): boolean => condition.record === true && condition.param <= OF_ONE_OBJECT;
+
+/**
+ * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
+ * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
+ * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
+ * and each text is a way of its own, under the condition that the variable holds it. Where nothing says who made the
+ * object, `counts` says which members' items count. `undefined` where nothing is left.
+ */
+export function objectHolds(
+  list: Texts,
+  through: ObjectReached | undefined,
+  variable?: number,
+  counts: (member: string) => boolean = () => true,
+): Texts | undefined {
+  const told = (condition: Condition): Condition => {
+    if (through === undefined || !isOfOneObject(condition)) return condition;
+    // The number is the same for the same two numbers, and stays exact.
+    const param = OF_ONE_OBJECT - ((OF_ONE_OBJECT - condition.param) % 1e9) * 1_000_003 - through.of - 1;
+    return { ...condition, param };
+  };
+  const kept = (item: Text): Text | undefined => {
+    const conditions = conditionsOf(item);
+    const { by: maker } = through ?? {};
+    const isOfOther = ({ putBy, values: [member = ''] }: Condition): boolean =>
+      putBy === true && (maker === undefined ? !counts(member) : member !== maker);
+    if (conditions.some(isOfOther)) return undefined;
+    const by =
+      variable === undefined
+        ? []
+        : [{ param: variable, record: true, is: true, values: [textKey(item)], folded: false } as const];
+    const free = conditions.some(isOfOneObject)
+      ? item.map((piece) => {
+          const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
+          return under.length === 0 ? unconditioned(piece) : { ...piece, under };
+        })
+      : item;
+    return under([free], by)[0]?.map((piece) =>
+      piece.under === undefined || through === undefined ? piece : { ...piece, under: piece.under.map(told) },
+    );
+  };
+  const ways = list.map((way) => {
+    const { before, items } = partsOf(way);
+    return {
+      before,
+      items: items.flatMap((item) => [kept(item)].filter((one) => one !== undefined)),
+      had: items.length,
+    };
+  });
+  if (ways.every(({ before, items, had }) => before.length === 0 && items.length === 0 && had > 0))
+    return variable === undefined ? undefined : [GIVEN_BY_NONE];
+  if (variable === undefined) return ways.map(({ before, items }) => [...before, ...listOf(items)]);
+  return distinct(
+    ways.flatMap(({ before, items }) => [...(before.length === 0 ? [] : [before]), ...items]).map(asItems),
+  );
+}
+
+/**
+ * Whether the two texts of a pair are of values that nothing holds together: one of a variable of a class, the other of
+ * another such variable or of a record of custom metadata, and no condition of the code is of both (decision record 0258).
+ */
+export function isCrossed([first, second]: readonly [Text, Text]): boolean {
+  const [a, b] = [conditionsOf(first), conditionsOf(second)];
+  const isChosen = (all: readonly Condition[]): boolean => all.some((one) => one.record === true);
+  if (!isChosen(a) || !isChosen(b) || !(a.some(isOfOneObject) || b.some(isOfOneObject))) return false;
+  return !a.some((one) => b.some((other) => one.param === other.param && one.record === other.record));
+}
+
+/** The first number of who gives the variables of an object what they hold (`Condition.putBy`), one for each variable. */
+const GIVEN_BY = -4e15;
+
+/**
+ * The condition that the member `by` gives an object something that it is not of, or with `''` that nothing here says who
+ * does (`Condition.putBy`).
+ */
+export const givenBy = (by: string, variable = 0): Condition => ({
+  // Two variables of an object can be given what they hold by two members.
+  param: GIVEN_BY - variable,
+  record: true,
+  is: true,
+  values: [by],
+  folded: false,
+  putBy: true,
+});
+
+/** An item as a list of a variable of a class keeps it: without its conditions, but with who gives it. */
+export const freedOfAll = (item: Text): Text => {
+  const free = freed(item);
+  const by = conditionsOf(item).filter((condition) => condition.putBy === true);
+  return by.length === 0 ? free : (under([free], by)[0] ?? free);
+};
 
 /** A text as a variable of a class keeps it: as a list keeps an item, but with what one object ties together. */
 export const freedOfPlace = (text: Text): Text =>
@@ -2260,10 +2395,10 @@ function usedWith(
   };
   const lists = new Map<string, Texts | null | undefined>();
   /** The list of a variable of a class (decision record 0235), worked out once where the call has no say in the key. */
-  const heldBy = (variable: number, key: string | undefined, argOf: ArgOf) => {
-    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
-    const id = JSON.stringify([variable, key]);
-    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at));
+  const heldBy = (variable: number, { key, through }: Extract<Piece, { readonly k: 'hole' }>, argOf: ArgOf) => {
+    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at, through);
+    const id = JSON.stringify([variable, key, through]);
+    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at, through));
     return lists.get(id);
   };
   /** What the call makes of a text: nothing where it cannot make the text. */
@@ -2285,7 +2420,7 @@ function usedWith(
       if (piece.k !== 'hole' || (piece.param === undefined && piece.variable === undefined)) return undefined;
       const from =
         piece.variable !== undefined
-          ? heldBy(piece.variable, piece.key, argOf)
+          ? heldBy(piece.variable, piece, argOf)
           : piece.param === undefined
             ? undefined
             : listGiven(piece.param, piece.key);

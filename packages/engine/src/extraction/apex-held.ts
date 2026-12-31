@@ -11,11 +11,15 @@ import {
   besideOthers,
   EVERY_KEY,
   freed,
+  freedOfAll,
   freedOfPlace,
+  givenBy,
+  objectHolds,
   type HeldLists,
   holdsVariable,
   holeText,
   itemKey,
+  under,
   keyText,
   known,
   listOf,
@@ -27,6 +31,7 @@ import {
   variableAlone,
   variablesIn,
   withHeld,
+  GIVEN_BY_NONE,
 } from './apex-texts.ts';
 
 /** What a member puts into a variable of a class. */
@@ -106,7 +111,8 @@ export class HeldVariables {
     const { open } = holds;
     const items = itemsOfKey(holds, key);
     if (items === undefined && key !== undefined && !open) return null;
-    if (items === undefined || items.size === 0) return undefined;
+    if (items === undefined || items.size === 0)
+      return this.putsOf(variable).text === true && !open ? [GIVEN_BY_NONE] : undefined;
     const kept: Text[] = [];
     let pieces = 0;
     for (const item of items.values()) {
@@ -115,7 +121,9 @@ export class HeldVariables {
       kept.push(item);
     }
     const whole = kept.length === items.size && !open;
-    return [listOf(whole ? kept : [...kept, NOT_KNOWN])];
+    // What code that is not known gives an object, it gives none that a member of the snapshot makes and keeps.
+    const others = kept.length === items.size ? under([NOT_KNOWN], [givenBy('')]) : [NOT_KNOWN];
+    return [listOf(whole ? kept : [...kept, ...others])];
   }
 
   private solved(variable: number): Holds {
@@ -187,8 +195,8 @@ export class HeldVariables {
       holds.lists.set(name, items);
       const isText = this.putsOf(variable).text === true;
       const add = (item: Text): void => {
-        const free = isText ? freedOfPlace(item) : freed(item);
-        const id = isText ? itemKey(free) : textKey(free);
+        const free = isText ? freedOfPlace(item) : freedOfAll(item);
+        const id = itemKey(free);
         if (!items.has(id)) items.set(id, free);
       };
       for (const way of list) {
@@ -229,10 +237,11 @@ export class HeldVariables {
       const none = items.size === 0 && !group.has(alone.variable);
       return madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
     }
-    const heldLists: HeldLists = (variable, key) => {
-      if (!group.has(variable)) return this.list(variable, key);
-      const items = before?.get(variable) ?? [];
-      return items.length === 0 ? undefined : [listOf(items)];
+    const heldLists: HeldLists = (variable, key, _given, _at, through) => {
+      const items = group.has(variable) ? (before?.get(variable) ?? []) : undefined;
+      if (items?.length === 0) return undefined;
+      const list = items === undefined ? this.list(variable, key) : [listOf(items)];
+      return list === undefined || list === null || through === undefined ? list : objectHolds(list, through);
     };
     return withHeld(item, heldLists);
   }
