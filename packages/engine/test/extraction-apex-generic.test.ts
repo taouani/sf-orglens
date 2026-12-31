@@ -214,7 +214,7 @@ describe('a list for records of any object that other code can change', () => {
   ])('holds records of no known object too where %s can put one into it', (_, code) => {
     expect(
       namedBy(
-        'List<SObject> kept; void more(SObject one) { kept.add(one); }',
+        'List<SObject> kept; void more(SObject one) { List<SObject> other = kept; other.add(one); }',
         `void go(List<Swatch__c> some) { List<SObject> all = new List<SObject>(some); ${code} insert all; }`,
       )['go'],
     ).toContain('! ?');

@@ -117,6 +117,43 @@ describe('a list or a map of records that a variable of a class holds', () => {
     ).toEqual({ run: ['swatch.blue', 'swatch.red', 'update swatch'] });
   });
 
+  it.each([
+    ['by its index', 'void go() { kept[0] = new Tile__c(); }'],
+    ['by another variable', 'void go() { List<SObject> other = kept; other.add(new Tile__c()); }'],
+    [
+      'by a method that is handed it',
+      'void fill(List<SObject> some) { some.add(new Tile__c()); } void go() { fill(kept); }',
+    ],
+  ])('is also of the object of a record that the code puts into it %s', (_, code) => {
+    expect(
+      namedBy('List<SObject> kept = new List<SObject>{ new Swatch__c() };', code, 'void run() { insert kept; }')['run'],
+    ).toEqual(['insert swatch', 'insert tile']);
+  });
+
+  it('is not known where the code puts a record into what a method gives back of it', () => {
+    expect(
+      namedBy(
+        'List<SObject> kept = new List<SObject>{ new Swatch__c() };',
+        'List<SObject> all() { return kept; }',
+        'void go() { all().add(new Tile__c()); }',
+        'void run() { insert kept; }',
+      ),
+    ).toEqual({ run: ['! ?', 'insert swatch'] });
+  });
+
+  it('is also of the object of a record that the code puts into a list of a map, or into the map by another variable', () => {
+    expect(
+      namedBy(
+        "Map<String, List<SObject>> lists = new Map<String, List<SObject>>{ 'a' => new List<SObject>{ new Swatch__c() } };",
+        "void first() { List<SObject> inner = lists.get('a'); inner.add(new Tile__c()); }",
+        "void run() { insert lists.get('a'); }",
+        'Map<Id, SObject> kept = new Map<Id, SObject>{ null => new Swatch__c() };',
+        'void second(Id key) { Map<Id, SObject> other = this.kept; other.put(key, new Tile__c()); }',
+        'void go() { insert kept.values(); }',
+      ),
+    ).toEqual({ go: ['insert swatch', 'insert tile'], run: ['insert swatch', 'insert tile'] });
+  });
+
   it('is not known where other code can add to it', () => {
     expect(
       namedBy(

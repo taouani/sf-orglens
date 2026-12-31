@@ -240,8 +240,13 @@ export class HeldVariables {
       const none = items.size === 0 && !group.has(alone.variable);
       const made = madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
       if (group.has(alone.variable)) return made.map(freed);
+      // What an object is given of what another one holds is not tied together as that one is (`Piece.through`).
+      const given =
+        alone.through === undefined
+          ? made
+          : (objectHolds([listOf(made)], alone.through) ?? []).flatMap((way) => listParts(way).items);
       // Who gives the item is who gives it of each text of the variable.
-      return under(made, conditionsOf(item));
+      return under(given, conditionsOf(item));
     }
     const heldLists: HeldLists = (variable, key, _given, _at, through) => {
       const items = group.has(variable) ? (before?.get(variable) ?? []) : undefined;
