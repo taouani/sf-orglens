@@ -339,13 +339,11 @@ describe('a relationship to records of several objects', () => {
       { descriptions },
     );
     expect(go).toEqual(['swatch__c.createdbyid probable']);
-    const { notes } = readsOf(
-      [
-        "void notes(Task one, Swatch__c two, Boolean is) { SObject it = is ? two : one.What; it.getSObjects('Notes'); }",
-      ],
+    const { mine } = readsOf(
+      ["void mine(Task one, Swatch__c two, Boolean is) { SObject it = is ? two : one.What; it.getSObjects('Notes'); }"],
       { descriptions, kind: 'references' },
     );
-    expect(notes).toEqual(['note.parentid probable', 'PATH_NOT_FOLLOWED ["What",["Notes"]]']);
+    expect(mine).toEqual(['note.parentid probable', 'PATH_NOT_FOLLOWED ["What",["Notes"]]']);
   });
 
   it('keeps the names after one that a record behind a condition can have unseen in the warning', () => {
@@ -363,7 +361,7 @@ describe('a relationship to records of several objects', () => {
   });
 
   it('keeps a reference to a name that nothing holds, where the org knows a child relationship of it', () => {
-    const { notes = [] } = readsOf(['void notes(Case one) { Object text = one.Source__r.Notes; }'], {
+    const { mine = [] } = readsOf(['void mine(Case one) { Object text = one.Source__r.Notes; }'], {
       descriptions: [
         described('Case', field('Source__c', 'reference', ['Contact', 'Lead'], 'Source__r')),
         { ...described('Contact', field('Notes')), childRelationships: [NOTES] },
@@ -371,8 +369,8 @@ describe('a relationship to records of several objects', () => {
         described('Note'),
       ],
     });
-    expect(notes.join()).not.toContain('FAILED');
-    expect(notes[0]).toBe('case.source__c confirmed');
+    expect(mine.join()).not.toContain('FAILED');
+    expect(mine[0]).toBe('case.source__c confirmed');
   });
 
   it('writes the field of each object that code puts a value in', () => {
