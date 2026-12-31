@@ -32,7 +32,14 @@ import type { Reference, ReferenceOrigin } from '../core/references.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
 import { byCodeUnit, pathDetails, type SourceTree } from '../sources/tree.ts';
-import { cut, type AnalysedComponent, type AnalysisIssue, type OriginWork, type TextWork } from './analysed.ts';
+import {
+  cut,
+  HIDDEN_CODE,
+  type AnalysedComponent,
+  type AnalysisIssue,
+  type OriginWork,
+  type TextWork,
+} from './analysed.ts';
 import {
   buildApexTypes,
   readApexUnit,
@@ -200,11 +207,6 @@ const isMarkupType = (type: string): type is keyof typeof MARKUP_READERS => Obje
 export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
   listed.some((component) => APEX_KINDS.has(component.type));
 
-/**
- * The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package, and
- * for a file of a Lightning web component of a managed package (decision record 0189).
- */
-export const HIDDEN_CODE = '(hidden)';
 /** True for a text that holds `(hidden)` and nothing else but white space around it, and a byte order mark before. */
 const holdsOnlyHidden = (document: TextDocument | null): boolean => document?.text.trim() === HIDDEN_CODE;
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */

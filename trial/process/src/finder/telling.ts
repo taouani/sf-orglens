@@ -6,10 +6,10 @@ import type { ComponentKey } from '../../../../packages/engine/src/core/keys.ts'
 import { testedPaths, type Condition } from '../facts/conditions.ts';
 import { fieldOf, type Listener } from '../facts/model.ts';
 import type { Variants } from './read-rows.ts';
-import { wordsIn } from './words.ts';
+import { WordList, wordsIn } from './words.ts';
 
 /** The words that name how far a record has come. A `state` is as often a part of a country, so it is none of them. */
-const OF_A_STATE: ReadonlySet<string> = new Set(wordsIn('phase stage status'));
+const OF_A_STATE = new WordList(wordsIn('phase stage status'));
 /** Whether a field, by its name, holds the state of its record. */
 export const namesState = (field: string): boolean => wordsIn(field).some((one) => OF_A_STATE.has(one));
 
@@ -32,13 +32,13 @@ export function fieldsComeTo(listeners: readonly Listener[]): ReadonlySet<Compon
 }
 
 const isNumber = (text: string): boolean => /^[-+]?\d+([.,]\d+)?$/.test(text.trim());
-const YES_OR_NO: ReadonlySet<string> = new Set(['true', 'false', 'yes', 'no', 'y', 'n']);
+const YES_OR_NO = new WordList(['true', 'false', 'yes', 'no', 'y', 'n']);
 /** Whether a text names a kind of something. Yes, no and a number do not. */
 export const namesKind = (text: string): boolean =>
   text.trim() !== '' && !isNumber(text) && !YES_OR_NO.has(text.trim().toLowerCase());
 
 /** The words of a question about how the work goes on, and of the answer that ends it. */
-const OF_THE_COURSE: ReadonlySet<string> = new Set(
+const OF_THE_COURSE = new WordList(
   wordsIn('accept again approve approved back continue done existing finish later new next now reject rejected skip'),
 );
 /**

@@ -113,6 +113,30 @@ The effects were counted on the lists that the finders had written before round 
 component or class. On the six public projects and the app it is 26%, 17 of 65. So WP1 also takes the label of the button, tab or action that opens an entry. In the public files that gives 7 of those 17 a readable name. For the large org it is counted
 in WP0. An entry that still has no label is marked, and its name becomes a question.
 
+### Round 1 as it was built
+
+All six packages are built in `trial/process`, and its README describes them. The finder from flows on the six public projects and the reference app, 65 entries before and after:
+
+| What is counted                                          | Before round 1 | Round 1        |
+| -------------------------------------------------------- | -------------- | -------------- |
+| Mark A, not recognised in the first part                 | 1 of 19 (5%)   | 1 of 21 (5%)   |
+| Not recognised in the whole list                         | 14 of 65 (22%) | 14 of 65 (22%) |
+| Mark B, processes with a good entry anywhere             | 33 of 40 (83%) | 33 of 40 (83%) |
+| Processes with a good entry in the first part            | 13 of 40 (33%) | 14 of 40 (35%) |
+| Good entries whose main record is the right one          | 37 of 51 (73%) | 39 of 51 (76%) |
+| Mark C, results shown for a process that belong to it    | 24 of 56 (43%) | 26 of 58 (45%) |
+| The same, without what only something else would set off | Not counted    | 23 of 50 (46%) |
+
+These are the projects on which the rules were made, so the figures say that nothing got worse. They do not say how good the rules are elsewhere: that is what the two fresh projects are for. Every figure is the same without the lists of words. The finder from lifecycles lists 13 entries where it listed 14.
+
+What differs from the packages above:
+
+- **WP1.** Of the 17 entries with only a technical name, 7 now have the label of what opens them, as was expected. The command `marks.ts` counts more names as technical, among them those of standard records in one word (`GiftTransaction`), and finds 45 of 65 readable (69%).
+- **WP2.** The gain is small, as the correction above says. The entry shows up to six records that the start writes.
+- **WP3.** A class that data names is no start by a person, so its entry stands in the second part. A class for which no written record is found is listed apart. None of the seven judged projects has such a class, so the package is tested on made-up projects. Two other public ones, EDA and NPSP, get one entry each from their classes, and nobody has judged these.
+- **WP4.** Two lifecycles of one record are one entry only where they are about the same record types.
+- **Proved unreachable** is a narrow claim: a component that is not exposed, that no other file names, in a project where no script opens components by a name that it does not write out.
+
 ### Round 2: what is open
 
 | Package                      | What changes                                                                                                                                | What is known                                                                                                                                                                      |

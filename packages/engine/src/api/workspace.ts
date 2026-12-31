@@ -32,10 +32,12 @@ import { analyseStored, isAnalysisFailure } from './analysis.ts';
 import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
-import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
-import { listOf, type ListQuery, type ListReport } from './list.ts';
-import { showOf, type ShowQuery, type ShowReport } from './show.ts';
-import { compareOf, type CompareQuery, type CompareSide, type ComparisonReport } from './compare.ts';
+// The modules that answer a question, and the one that takes a snapshot of an org, are loaded by the function that needs
+// them, not here: every command loads this module, and most need none of them (decision record 0134).
+import type { AccessQuery, AccessReport } from './access.ts';
+import type { ListQuery, ListReport } from './list.ts';
+import type { ShowQuery, ShowReport } from './show.ts';
+import type { CompareQuery, CompareSide, ComparisonReport } from './compare.ts';
 import { systemCode } from '../sources/tree.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
 import {
@@ -50,17 +52,10 @@ import {
   type SnapshotRemovalQuery,
 } from './removal.ts';
 import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
-import { changesOf, type ChangesQuery, type ChangesReport } from './changes.ts';
-import {
-  analysedSnapshot,
-  checkImpactQuery,
-  finishedSnapshot,
-  impactOf,
-  type ImpactQuery,
-  type ImpactReport,
-} from './impact.ts';
+import type { ChangesQuery, ChangesReport } from './changes.ts';
+import type { ImpactQuery, ImpactReport } from './impact.ts';
 import { definitionsWanted, type DefinitionsWanted } from './org-definitions.ts';
-import { takeOrgSnapshot, type SnapshotProgress } from './org-snapshot.ts';
+import type { SnapshotProgress } from './org-snapshot.ts';
 import {
   coverageOf,
   noSnapshot,
@@ -702,7 +697,9 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               })
             : {
                 unchanged: false,
-                ...(await takeOrgSnapshot({
+                ...(await (
+                  await import('./org-snapshot.ts')
+                ).takeOrgSnapshot({
                   paths,
                   source,
                   linked: config.logins[name],
@@ -838,6 +835,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       analyse: (name, options = {}) =>
         boundary(async () => {
           const definitions = definitionsWanted(declared(name));
+          const { finishedSnapshot } = await import('./impact.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, options.snapshot);
           const store = openStore({ path: paths.databaseFile, driver });
@@ -866,6 +864,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       impact: (name, component, query = {}) =>
         boundary(async () => {
           declared(name);
+          const { impactOf } = await import('./impact.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
@@ -878,6 +877,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       access: (name, component, query = {}) =>
         boundary(async () => {
           declared(name);
+          const { accessOf } = await import('./access.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
@@ -890,6 +890,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       show: (name, component, query = {}) =>
         boundary(async () => {
           declared(name);
+          const { showOf } = await import('./show.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
@@ -902,6 +903,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       list: (name, type, query = {}) =>
         boundary(async () => {
           declared(name);
+          const { listOf } = await import('./list.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
@@ -934,6 +936,8 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               },
             );
           }
+          const { analysedSnapshot, checkImpactQuery } = await import('./impact.ts');
+          const { changesOf } = await import('./changes.ts');
           checkImpactQuery(query);
           const driver = await resolveDriver(config.store.driver);
           // The two commits and the snapshot of the other source are found first, so that a name Git does not know or
@@ -1002,6 +1006,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         boundary(async () => {
           declared(first.source);
           declared(second.source);
+          const { compareOf } = await import('./compare.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(first.source, first.snapshot);
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });

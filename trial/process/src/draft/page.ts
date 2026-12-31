@@ -1,0 +1,240 @@
+/**
+ * Writes a draft as Markdown, for somebody who does not know the org: what people do, record by record, and below each
+ * entry what starts it, where it ends, what it does and what the tool could not read.
+ */
+import { labelKey, wholeComponent } from '../names.ts';
+import type { ListedProcess, Outcome, ProcessReport, Start } from '../report.ts';
+import { CHOICES } from './answers.ts';
+import { asWritten, objectLabel, spelledOut, type Draft, type DraftEntry, type RecordGroup } from './draft.ts';
+
+type Step = ListedProcess['steps'][number];
+
+/** The most of anything that one line names. A longer line is no help to somebody who reads the entry first. */
+const MOST = 6;
+
+const plural = (count: number, one: string, more = `${one}s`): string => `${String(count)} ${count === 1 ? one : more}`;
+/** A text of the org within Markdown: no sign in it means anything there, and it starts no list. */
+const plain = (text: string): string =>
+  text
+    .replaceAll(/\s+/g, ' ')
+    .replaceAll(/[\\`*_[\]<>|#~&]/g, '\\$&')
+    .replace(/^ ?(\d*)([-+.)])(?= |$)/, '$1\\$2');
+/** A name or a path as code, which ends at the next sign of it. */
+const code = (text: string): string => `\`${text.replaceAll(/\s+/g, ' ').replaceAll('`', "'")}\``;
+const some = (all: readonly string[]): string => {
+  const each = [...new Set(all)];
+  const more = each.length - MOST;
+  return each.slice(0, MOST).join(', ') + (more > 0 ? ` and ${String(more)} more` : '');
+};
+
+const STARTS: Readonly<Record<Start['kind'], string>> = {
+  'screen-flow': 'a person runs the screen flow',
+  component: 'a person uses the component',
+  page: 'a person opens the page',
+  api: 'another system or a tool calls',
+  'record-change': 'a record is saved, which runs',
+  button: 'a person submits a record for approval with',
+  schedule: 'the clock runs',
+};
+
+const NOT_READ: Readonly<Record<ListedProcess['unknowns'][number]['kind'], string>> = {
+  'apex-condition-not-read': 'conditions in Apex',
+  'apex-value-no-literal': 'values that Apex works out',
+  'page-script-not-read': 'scripts of pages',
+  'managed-package': 'calls into a managed package',
+  'element-not-read': 'other parts of the files',
+};
+
+/** What steps of a kind do to records of an object, or with what they send, call or show. */
+const DOES: Readonly<Record<Step['kind'], string>> = {
+  screen: 'shows',
+  create: 'creates',
+  update: 'updates',
+  delete: 'deletes',
+  submit: 'submits for approval',
+  approve: 'asks for an answer in',
+  send: 'sends',
+  call: 'calls',
+};
+
+export function draftPage(draft: Draft, report: ProcessReport): string {
+  const { labels } = report;
+  const nameOf = (component: string): string => {
+    const key = wholeComponent(component);
+    return labels?.[component] ?? labels?.[key] ?? key.slice(key.indexOf(':') + 1);
+  };
+  const object = (name: string): string => plain(objectLabel(labels, name));
+  const count = (groups: readonly RecordGroup[]): number => groups.reduce((sum, one) => sum + one.entries.length, 0);
+
+  const outcome = ({ object: of, field, value }: Outcome): string => {
+    const name = labels?.[labelKey('CustomField', `${of}.${field}`)] ?? spelledOut(field);
+    const said =
+      value === null ? 'a value that is not written out' : (labels?.[valueKey(`${of}.${field}`, value)] ?? value);
+    return `${plain(name)} = ${plain(said)}`;
+  };
+  /** What tells one kind of case from another. A yes or no says nothing without its field. */
+  const selected = (main: string, name: string, value: string): string => {
+    if (/^RecordType/i.test(name))
+      return plain(labels?.[labelKey('RecordType', `${main}.${value}`)] ?? spelledOut(value));
+    const field = name.includes('.') ? name : `${main}.${name}`;
+    const label = labels?.[labelKey('CustomField', field)] ?? spelledOut(field.slice(field.lastIndexOf('.') + 1));
+    if (/^(true|false)$/i.test(value)) return `${plain(label)}: ${/^true$/i.test(value) ? 'yes' : 'no'}`;
+    return plain(labels?.[valueKey(field, value)] ?? value);
+  };
+  const startLine = (start: Start, process: ListedProcess): string => {
+    const { kind, component, who } = start;
+    const may = [
+      ...(who.profiles ? [plural(who.profiles, 'profile')] : []),
+      ...(who.permissionSets ? [plural(who.permissionSets, 'permission set')] : []),
+    ];
+    const how = start.byName === true ? 'other code makes, by a name that it finds in data, the class' : STARTS[kind];
+    return `${how} ${code(asWritten(nameOf(component), start, process))}${may.length === 0 ? '' : ` (${may.join(' and ')} may)`}`;
+  };
+  /** What steps do, one text for each kind with all its records: "creates Dispute, Task; updates Case". */
+  const doing = (steps: readonly Step[]): string =>
+    [...Map.groupBy(steps, ({ kind }) => kind)]
+      .map(([kind, own]) => {
+        // Code that saves what it is handed does not say of which object the records are.
+        const isSave = kind === 'create' || kind === 'update' || kind === 'delete';
+        const known = own.flatMap((step) =>
+          step.object !== undefined ? object(step.object) : isSave ? [] : plain(step.label ?? nameOf(step.key)),
+        );
+        const what = known.length === 0 ? ['records of an object that is not known'] : known;
+        return `${DOES[kind]} ${some(what)}`;
+      })
+      .join('; ');
+
+  /** The files of the starts, each with its line. */
+  const filesOf = ({ starts, evidence }: ListedProcess): string =>
+    some(starts.flatMap(({ at }) => at.flatMap((index) => evidence[index] ?? [])).map(fileOf));
+  const entry = (one: DraftEntry, level: string): string[] => {
+    const { process, title, isNamed, parts } = one;
+    const own = process.steps.filter(({ setOff }) => setOff !== true);
+    const others = process.steps.filter(({ setOff }) => setOff === true);
+    const results = process.outcomes.filter(({ setOff }) => setOff !== true);
+    const later = process.outcomes.filter(({ setOff }) => setOff === true);
+    const kinds = [
+      ...new Set(
+        process.variants.map(({ selects }) => {
+          const by = Object.entries(selects).filter(([, value]) => value !== '');
+          return by.length === 0
+            ? 'any other'
+            : by.map(([field, value]) => selected(process.mainRecord, field, value)).join(' and ');
+        }),
+      ),
+    ];
+    const lines: [string, string][] = [
+      ['Starts', some(process.starts.map((start) => startLine(start, process)))],
+      ['Ends in', some(results.map(outcome))],
+      ['Does', doing(own)],
+      ['Kinds of case', kinds.length === 0 ? '' : `${String(kinds.length)}: ${some(kinds)}`],
+      [
+        'May also set off',
+        [doing(others), ...(later.length === 0 ? [] : [`ends in ${some(later.map(outcome))}`])]
+          .filter((text) => text !== '')
+          .join('; '),
+      ],
+      ['Not read', some(process.unknowns.map(({ kind, count: many }) => `${NOT_READ[kind]} (${String(many)})`))],
+      ['Files', filesOf(process)],
+    ];
+    return [
+      `${level} ${plain(title)}${isNamed ? '' : ' (technical name)'}`,
+      '',
+      ...lines.filter(([, text]) => text !== '').map(([name, text]) => `- **${name}:** ${text}`),
+      ...(parts.length === 0
+        ? []
+        : [
+            '- **Parts, by an answer:**',
+            ...parts.map(({ title: name, process: part }) => {
+              const ends = some(part.outcomes.filter(({ setOff }) => setOff !== true).map(outcome));
+              const says = [
+                some(part.starts.map((start) => startLine(start, part))),
+                ...(ends === '' ? [] : [`ends in ${ends}`]),
+                filesOf(part),
+              ];
+              return `  - ${plain(name)}: ${says.join('; ')}`;
+            }),
+          ]),
+      '',
+    ];
+  };
+  const groups = (all: readonly RecordGroup[]): string[] =>
+    all.flatMap(({ label, entries }) => [`### ${plain(label)}`, '', ...entries.flatMap((one) => entry(one, '####'))]);
+
+  const open = draft.questions.filter(({ answer }) => answer === null);
+  const glance = draft.first.map(({ label, entries }) => {
+    const [first, ...more] = entries;
+    return `| ${plain(label)} | ${plain(first?.title ?? '')} | ${some(more.map(({ title }) => plain(title)))} |`;
+  });
+  const places = (all: ProcessReport['housekeeping']): string[] =>
+    all.map((place) => `- ${code(nameOf(place.component))} in ${fileOf(place)}`);
+  const section = (title: string, about: string, lines: readonly string[]): string[] =>
+    lines.length === 0 ? [] : [`## ${title}`, '', about, '', ...lines, ''];
+
+  return [
+    '# What people do in this org: a first draft',
+    '',
+    'A tool made this draft from the metadata and the code of the org. It shows what the org is built to do, and not ' +
+      'whether people do it. A person has to confirm it.',
+    '',
+    `- **${plural(count(draft.first), 'entry', 'entries')} in the first part:** a person starts the work, and the tool sees where it ends.`,
+    `- **${plural(count(draft.others), 'entry', 'entries')} in the second part:** one of the two is missing, so look twice.`,
+    `- **${plural(open.length, 'question')}** at the end, the most useful first.`,
+    '',
+    ...section('At a glance', 'The first part, one line for each kind of record.', [
+      ...(glance.length === 0 ? [] : ['| Record | Work | More work on it |', '| --- | --- | --- |', ...glance]),
+    ]),
+    ...section('First part', 'A person starts it, and it ends in a result.', groups(draft.first)),
+    ...section('Second part', 'No person starts it, or the tool sees no result.', groups(draft.others)),
+    ...section(
+      'Left out by an answer',
+      'Somebody who knows the org said that this is no work.',
+      draft.leftOut.map(({ title, process }) => `- ${plain(title)} (${object(process.mainRecord)})`),
+    ),
+    ...section(
+      'Starts that nothing leads to',
+      'These flows could run, and nothing in the snapshot starts them.',
+      places(report.notStarted ?? []),
+    ),
+    ...section(
+      'Starts that nobody can open',
+      'Their own files keep them from being put on a page, and nothing in the snapshot names them.',
+      places(report.unreachable ?? []),
+    ),
+    ...section(
+      'Starts whose record is not known',
+      'They do something, and the tool does not see to which record.',
+      places(report.withoutRecord ?? []),
+    ),
+    ...section(
+      'Upkeep',
+      'Automation that nobody starts and that leaves no work to anybody, as far as the tool sees.',
+      places(report.housekeeping),
+    ),
+    ...section(
+      'Questions',
+      'Answer them in the file `answers.yaml`, and the next draft uses the answers.',
+      open.map(
+        ({ asks, question }, index) =>
+          `${String(index + 1)}. ${plain(question)}${CHOICES[asks].length === 0 ? '' : ` (${CHOICES[asks].join(' / ')})`}`,
+      ),
+    ),
+  ]
+    .join('\n')
+    .replaceAll(/\n{3,}/g, '\n\n')
+    .trimEnd()
+    .concat('\n');
+}
+
+/** What nothing that was read gives a place has an empty path. */
+const fileOf = ({ path, line }: ListedProcess['evidence'][number]): string =>
+  path === '' ? 'a file that is not known' : code(`${path}:${String(line)}`);
+
+const valueKey = (field: string, value: string): string => {
+  try {
+    return labelKey('CustomField', field, value);
+  } catch {
+    // The engine makes no key of a value with a line end, and such a value has no label.
+    return '';
+  }
+};

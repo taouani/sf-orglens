@@ -8,7 +8,7 @@
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import type { ComponentKey } from '../core/keys.ts';
 import { namesSecret, REDACTED } from '../core/redact.ts';
-import { HIDDEN_CODE } from '../extraction/analyse.ts';
+import { HIDDEN_CODE } from '../extraction/analysed.ts';
 import { textOf } from '../extraction/values.ts';
 import {
   attributeOf,

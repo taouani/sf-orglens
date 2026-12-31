@@ -4,6 +4,27 @@
  * Names are compared by their words. `Waiver_Errand__c`, `WaiverErrand` and "Waiver errands" have the same two.
  */
 
+/**
+ * Words of a language that hint at something. No rule rests on such a list alone, and a run with all of them turned off
+ * (`turnOff`) shows how much of its result does: an org can have its names in any language.
+ */
+export class WordList {
+  static #isOff = false;
+  readonly #words: ReadonlySet<string>;
+
+  constructor(words: Iterable<string>) {
+    this.#words = new Set(words);
+  }
+
+  static turnOff(isOff: boolean): void {
+    WordList.#isOff = isOff;
+  }
+
+  has(word: string): boolean {
+    return !WordList.#isOff && this.#words.has(word);
+  }
+}
+
 /** A word without the ending of its plural, as far as English has a rule for it. */
 const singular = (word: string): string =>
   word.length < 4 || word.endsWith('ss')
@@ -35,7 +56,7 @@ export interface StartName {
 export const NO_NAME: StartName = { words: new Set(), verbs: new Set() };
 
 /** What stands behind a verb at the start of a name, and never behind a noun there. */
-const AFTER_A_VERB: ReadonlySet<string> = new Set(['a', 'an', 'the', 'my', 'our', 'your', 'me', 'us']);
+const AFTER_A_VERB = new WordList(['a', 'an', 'the', 'my', 'our', 'your', 'me', 'us']);
 
 /** What some texts say that name one start, such as its label and the name of its component. */
 export function nameOfStart(texts: readonly string[]): StartName {
@@ -54,7 +75,7 @@ export const speaksOf = ({ words, verbs }: StartName, own: readonly string[]): b
  * The words that name what a program did or what went wrong in it. "Audit" and "exception" are none of them: an audit
  * of a site and an exception from a discount are work that people do.
  */
-const OF_A_LOG: ReadonlySet<string> = new Set(['debug', 'error', 'log', 'logger', 'logging']);
+const OF_A_LOG = new WordList(['debug', 'error', 'log', 'logger', 'logging']);
 
 /** Whether an object is named as one that keeps what programs did. */
 export const isLog = (name: string): boolean => wordsIn(name).some((one) => OF_A_LOG.has(one));

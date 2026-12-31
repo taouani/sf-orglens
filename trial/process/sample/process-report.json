@@ -6,6 +6,7 @@
     {
       "key": "ApexPage:lodge_a_dispute>CustomObject:dispute__c",
       "name": "Lodge a dispute",
+      "nameFrom": "label",
       "mainRecord": "Dispute__c",
       "starts": [
         {
@@ -23,6 +24,7 @@
         {
           "key": "ApexClass:lodgeadisputecontroller#method:lodge()",
           "kind": "create",
+          "object": "Dispute__c",
           "writes": [
             {
               "field": "Dispute__c.Dispute_Status__c",
@@ -38,6 +40,7 @@
           "key": "ApprovalProcess:dispute__c.dispute_desk",
           "kind": "submit",
           "label": "Dispute Desk",
+          "setOff": true,
           "tier": "probable",
           "at": [
             2
@@ -47,12 +50,14 @@
           "key": "WorkflowFieldUpdate:dispute__c.dispute_reaches_desk",
           "kind": "update",
           "label": "Dispute Reaches Desk",
+          "object": "Dispute__c",
           "writes": [
             {
               "field": "Dispute__c.Dispute_Status__c",
               "value": "Under_Assessment"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             3
@@ -65,6 +70,7 @@
           "approvers": [
             "Invoice_Desk"
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             4
@@ -74,12 +80,14 @@
           "key": "WorkflowFieldUpdate:dispute__c.dispute_is_upheld",
           "kind": "update",
           "label": "Dispute Is Upheld",
+          "object": "Dispute__c",
           "writes": [
             {
               "field": "Dispute__c.Dispute_Status__c",
               "value": "Upheld"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             5
@@ -89,6 +97,7 @@
           "key": "WorkflowTask:dispute__c.tell_the_customer",
           "kind": "update",
           "label": "Tell the customer",
+          "object": "Task",
           "writes": [
             {
               "field": "Task.Status",
@@ -99,6 +108,7 @@
               "value": "Normal"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             6
@@ -108,6 +118,7 @@
           "key": "WorkflowTask:dispute__c.tell_the_customer",
           "kind": "create",
           "label": "Tell the customer",
+          "setOff": true,
           "tier": "probable",
           "at": [
             6
@@ -117,12 +128,14 @@
           "key": "WorkflowFieldUpdate:dispute__c.dispute_is_dismissed",
           "kind": "update",
           "label": "Dispute Is Dismissed",
+          "object": "Dispute__c",
           "writes": [
             {
               "field": "Dispute__c.Dispute_Status__c",
               "value": "Dismissed"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             7
@@ -136,6 +149,7 @@
           "field": "Dispute_Status__c",
           "value": "Upheld",
           "checkable": true,
+          "setOff": true,
           "tier": "probable",
           "at": [
             5
@@ -146,6 +160,7 @@
           "field": "Dispute_Status__c",
           "value": "Dismissed",
           "checkable": true,
+          "setOff": true,
           "tier": "probable",
           "at": [
             7
@@ -208,6 +223,7 @@
     {
       "key": "Flow:ask_for_a_waiver>CustomObject:waiver__c",
       "name": "Ask for a waiver",
+      "nameFrom": "label",
       "mainRecord": "Waiver__c",
       "starts": [
         {
@@ -251,6 +267,7 @@
           "key": "Flow:ask_for_a_waiver#element:lodge_the_waiver",
           "kind": "create",
           "label": "Lodge the waiver",
+          "object": "Waiver__c",
           "writes": [
             {
               "field": "Waiver__c.Amount_Band__c",
@@ -294,12 +311,14 @@
         {
           "key": "ApexTrigger:waiver_has_arrived",
           "kind": "update",
+          "object": "Waiver__c",
           "writes": [
             {
               "field": "Waiver__c.Waiver_Stage__c",
               "value": "Lodged"
             }
           ],
+          "setOff": true,
           "tier": "possible",
           "at": [
             4
@@ -309,12 +328,14 @@
           "key": "Flow:waiver_moves_on#element:turn_it_down",
           "kind": "update",
           "label": "Turn it down",
+          "object": "Waiver__c",
           "writes": [
             {
               "field": "Waiver__c.Waiver_Stage__c",
               "value": "Turned_Down"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             5
@@ -324,6 +345,7 @@
           "key": "Flow:waiver_moves_on#element:move_it_on",
           "kind": "update",
           "label": "Move it on",
+          "object": "Waiver__c",
           "writes": [
             {
               "field": "Waiver__c.Approver_Role__c",
@@ -342,6 +364,7 @@
               "value": "Under_Assessment"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             6
@@ -351,12 +374,14 @@
           "key": "Flow:waiver_moves_on#element:uphold_it",
           "kind": "update",
           "label": "Uphold it",
+          "object": "Waiver__c",
           "writes": [
             {
               "field": "Waiver__c.Waiver_Stage__c",
               "value": "Upheld"
             }
           ],
+          "setOff": true,
           "tier": "probable",
           "at": [
             7
@@ -366,6 +391,7 @@
           "key": "Flow:waiver_moves_on#element:tell_the_requester",
           "kind": "send",
           "label": "Tell the requester",
+          "setOff": true,
           "tier": "confirmed",
           "at": [
             8
@@ -394,6 +420,7 @@
           "field": "Waiver_Stage__c",
           "value": "Turned_Down",
           "checkable": true,
+          "setOff": true,
           "tier": "probable",
           "at": [
             5
@@ -404,6 +431,7 @@
           "field": "Waiver_Stage__c",
           "value": "Upheld",
           "checkable": true,
+          "setOff": true,
           "tier": "probable",
           "at": [
             7
@@ -630,6 +658,7 @@
   ],
   "withoutRecord": [],
   "notStarted": [],
+  "unreachable": [],
   "unknowns": [],
   "labels": {
     "ApexPage:lodge_a_dispute": "Lodge a dispute",
