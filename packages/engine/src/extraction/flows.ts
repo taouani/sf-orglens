@@ -12,7 +12,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import { cut } from './analysed.ts';
-import { relationshipIn, type MergeStart } from './formula-names.ts';
+import { listNamed, relationshipIn, type MergeStart } from './formula-names.ts';
 import {
   readFormulaOfMergeFields,
   readMergeFields,
@@ -263,6 +263,8 @@ const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
 const OF_SERVICE: MergeStart = { object: null, service: true };
+/** A value of a class of Apex, or a list of them. */
+const OF_CLASS: MergeStart = { ...OUTPUTS, ofClass: true };
 /** The Apex classes that Salesforce makes of the types of an external service, which hold no record. */
 const CLASS_OF_SERVICE = /^ExternalService__/i;
 
@@ -394,8 +396,16 @@ function resourcesOf(root: XmlElement): StartOf {
       const type = textOf(childOf(element, 'dataType'));
       const isOfService = type === 'Apex' && CLASS_OF_SERVICE.test(textOf(childOf(element, 'apexClass')) ?? '');
       const holds =
-        type === 'SObject' ? record(textOf(childOf(element, 'objectType'))) : type === 'Apex' ? OUTPUTS : HOLDS_NOTHING;
-      set(name, fixed(isOfService ? OF_SERVICE : group === 'transforms' && type !== 'SObject' ? OUTPUTS : holds));
+        type === 'SObject'
+          ? record(textOf(childOf(element, 'objectType')))
+          : isOfService
+            ? OF_SERVICE
+            : type === 'Apex'
+              ? OF_CLASS
+              : group === 'transforms'
+                ? OUTPUTS
+                : HOLDS_NOTHING;
+      set(name, fixed(holds));
     } else if (group === 'recordLookups') {
       set(name, fixed(record(textOf(childOf(element, 'object')))));
     } else if (group === 'loops' || group === 'collectionProcessors') {
@@ -665,7 +675,7 @@ class Reader {
     const [first, ...rest] = parts;
     if (first === undefined || rest.length < 2) return;
     if (fold(rest.at(-1) ?? '') !== 'developername' || fold(rest.at(-2) ?? '') !== 'recordtype') return;
-    const start = this.#startOf(first);
+    const start = this.#startOf(listNamed(first));
     // The first name after a component of a screen that gives back records of an object is such a record (decision
     // record 0197).
     const held = heldBy(start, rest[0]);
@@ -1031,9 +1041,14 @@ export function readFlow(document: XmlDocument): FlowReading {
     if (actionType !== null) attrs['actionType'] = actionType;
 
     // The record an element writes as a whole was read above, with what the element does to it.
-    const rest = OPS.has(group)
-      ? { ...element, children: element.children.filter((child) => child.local !== 'inputReference') }
-      : element;
+    // A step that sorts what an external service gives back sorts it by a name of the service (decision record 0256).
+    const list = group === 'collectionProcessors' ? textOf(childOf(element, 'collectionReference')) : null;
+    const ofService = list !== null && startOf(listNamed(list.split('.')[0] ?? ''))?.service === true;
+    const readElsewhere = OPS.has(group) ? 'inputReference' : ofService ? 'sortOptions' : undefined;
+    const rest =
+      readElsewhere === undefined
+        ? element
+        : { ...element, children: element.children.filter((child) => child.local !== readElsewhere) };
     reader.inside(sink, rest, of, tier);
     if (name !== null) elements.push({ name, element, reading: sink.reading({ ...attrs, ...active }) });
   }

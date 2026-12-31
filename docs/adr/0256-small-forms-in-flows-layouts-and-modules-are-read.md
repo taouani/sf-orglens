@@ -39,18 +39,23 @@ $Record.Paid__c}`, a whole formula in one pair of braces. Record 0059 had read n
 
 1. **What an external service gives a flow holds no record.** An action of the type `externalService`, and a variable or a
    transform of a class that Salesforce makes of a type of the service, whose name starts with `ExternalService__`, hold
-   only values of the service. The names after them, among them the codes of its responses such as `2XX`, and what a loop
-   through a list of them holds, give no reference and no warning.
+   only values of the service. The names after them, among them the codes of its responses such as `2XX`, what a loop
+   through a list of them holds, and the names by which a step sorts such a list give no reference and no warning.
 2. **`[$EachItem]` after a name says one item of a list.** After the first name it changes nothing of what is known of
    the list: a lookup of records holds records of its object, also for one item. So the names after it are read, in a
-   path, in a text and in a formula. After the first name behind an action or another resource with values of its own
-   it changes nothing either. Anywhere else a name with it is still not read.
+   path, in a text, in a formula where it stands alone in its braces, and before `RecordType.DeveloperName` in a
+   condition. An item of a resource that gives back values under names of its own, such as a lookup of data, is a record
+   of no known object, so the names after it are not followed, with the warning. After the first name behind an action
+   or another such resource the mark changes nothing. Anywhere else a name with it is still not read.
 3. **A name of a variable outside braces is read in a formula of a flow**, as if it stood in braces: `$Record`, `$User`
    and any other name that starts with `$`. A name outside braces without that sign is still not read, and a warning
    says so.
 4. **The braces of a merge field in a formula can hold a formula.** What stands in them is a name where it is built like
    one, and is otherwise read as a formula whose names are all names of the flow, if it is one that is read as a whole
-   and names something. Else it is what it was, a name that is not read.
+   and names something. Else it is what it was, a name that is not read. The braces hold the formula together as
+   brackets do. So `orglens compare`, which compares a formula by its tokens (record
+   [0117](0117-what-run-40-changes-in-the-comparison.md)), takes `{!A - B}` and `({!A} - {!B})` for the same formula, no
+   longer sees a difference in the white space within such braces, and sees one in the case of a text within them.
 5. **A custom column of a related list of Salesforce is read on the object in the name of the list**, `probable`, where a
    file or a description defines a field of that name there: `RelatedCampaignMemberList` shows campaign members, and
    `RelatedContactList` contacts. Where nothing defines it there, the warning `PATH_NOT_FOLLOWED` stays, so a list whose
@@ -60,11 +65,16 @@ $Record.Paid__c}`, a whole formula in one pair of braces. Record 0059 had read n
    component has such a name.
 7. **The modules `lightningsnapin/`, `commerce/` and `experience/` are of Salesforce**, as `lightning/` is, and an import
    of one gives nothing.
-8. **`toExternalForm()` gives a text that begins with `http`.** So an address that begins with it names no named
-   credential, and nothing is said of it. The rest of the text is not known, as before.
+8. **`toExternalForm()` of a `URL` gives a text that begins with `http`.** So an address that begins with it names no
+   named credential, and nothing is said of it. The rest of the text is not known, as before. It is so for a value the
+   code declares as a `URL` and for what `getOrgDomainUrl`, `getSalesforceBaseUrl` and `getCurrentRequestUrl` of that
+   class give. A method of that name of any other value can be one of a class of the snapshot, and keeps its warning.
 9. **The event of a transaction security policy is the record its condition is given.** Where the policies that name a
-   class as their condition are all of one event, the parameter of the method `evaluate` of the class holds a record of
-   it, declared as an `SObject`. A field that the code reads with `get` is a field of the event. The type
+   class, or a class that extends it, as their condition are all of one event, the parameter of the method `evaluate` of
+   the class holds a record of it, declared as an `SObject`. A field that the code reads with `get` is a field of the
+   event. It is not so where the method asks its parameter for its kind, with `instanceof` or a `switch`: such code is
+   written for several events. Nor is it where the file of a policy of the class names nothing built like an event
+   (`...Event` or `...EventStore`), or where a file of any policy cannot be read, since it could name the class. The type
    `TransactionSecurityPolicy` is still not analysed: nothing else of its file is read, a policy has no reference to its
    class, and a file of one that cannot be read is no issue.
 
@@ -85,7 +95,11 @@ $Record.Paid__c}`, a whole formula in one pair of braces. Record 0059 had read n
 - The fixture project holds none of the forms, and no entry of the answer key changes.
 - Two probes of `fixtures/merge-field-probes.yaml` say something else than before, as points 3 and 4 have it, and five are
   new.
-- A snapshot that is there is read the new way by `orglens analyse <source>`.
+- A snapshot that is there is read the new way by `orglens analyse <source>`. A comparison reads the formulas of flows
+  the new way at once, as point 4 says.
+- A review of the change found that three of its first rules hid something: `toExternalForm()` of any value, the event of a
+  policy in code that is written for several events, and `[$EachItem]` after a lookup of data. The rules above are the
+  corrected ones, each with a test.
 
 ## What is not known
 

@@ -984,21 +984,26 @@ export function analyseSource(
   };
 
   /** The events of the transaction security policies whose condition is a class, by the folded name of the class. */
-  const eventsOf = new Map<string, Map<string, string>>();
+  const eventsOf = new Map<string, string[]>();
+  /** The files of policies that could not be read, so that it is not known which classes are their conditions. */
+  const policiesNotRead: string[] = [];
   /**
    * What a transaction security policy says of the class that is its condition: the event that Salesforce gives it
    * (decision record 0256). The type is not analysed, so nothing else of the policy is read, and a file that cannot be
-   * read is no issue.
+   * read is no issue: then nothing is known of the event of any class.
    */
-  const policy = (contents: readonly { readonly bytes: Uint8Array | null }[]): void => {
-    for (const { bytes } of contents) {
+  const policy = (contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[]): void => {
+    for (const { file, bytes } of contents) {
       const root = bytes === null ? undefined : readXml(bytes).document?.root;
-      if (root === undefined) continue;
+      if (root?.local !== 'TransactionSecurityPolicy') {
+        policiesNotRead.push(file);
+        continue;
+      }
       const cls = foldName(text(childOf(root, 'apexClass')));
+      if (cls === '') continue;
       const event = text(childOf(root, 'eventName'));
-      if (cls === '' || !/^[A-Za-z]\w*$/.test(event)) continue;
-      const events = eventsOf.get(cls) ?? new Map<string, string>();
-      eventsOf.set(cls, events.set(foldName(event), event));
+      // `ReportEvent` and `FileEventStore`: every event a policy can watch is named so.
+      eventsOf.set(cls, [...(eventsOf.get(cls) ?? []), /^[A-Za-z]+Event(?:Store)?$/i.test(event) ? event : '']);
     }
   };
 
@@ -1186,9 +1191,8 @@ export function analyseSource(
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);
     }
   }
-  // A class that is the condition of policies of several events is given a record of any of them.
-  const events = new Map([...eventsOf].flatMap(([cls, [first, other]]) => (first && !other ? [[cls, first[1]]] : [])));
-  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets, events }, standard);
+  const events = policiesNotRead.length > 0 ? {} : { events: eventsOf };
+  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets, ...events }, standard);
   const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
   // The other readers walk a relationship that the description of its object names with one object to that object,
   // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.

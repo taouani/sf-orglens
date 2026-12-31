@@ -286,6 +286,28 @@ describe('the address of a request of Apex', () => {
     expect(first?.details).toMatchObject({ origin: 'parser:apex' });
   });
 
+  it('is not known where another class than `URL` gives it by `toExternalForm()` (decision record 0256)', () => {
+    const source = project();
+    source.apexClass(
+      'Spool',
+      "public class Spool extends pkg.Reel { public override String toExternalForm() { return 'callout:Billing/x'; } }\n",
+    );
+    source.apexClass(
+      'C',
+      body(
+        'C',
+        calls('reel(pkg.Reel r)', 'r.toExternalForm()'),
+        calls('made()', 'pkg.Reels.make().toExternalForm()'),
+        calls('own(Spool s)', 's.toExternalForm()'),
+        calls('system()', "System.URL.getCurrentRequestUrl().toExternalForm() + '/x'"),
+        calls('named(System.Url u)', 'u.toExternalForm()'),
+      ),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(warned(analysis).map((one) => one.split(' ')[1])).toEqual(['method:reel(pkg.reel)', 'method:made()']);
+    expect(said(analysis)).toEqual([expect.stringContaining('NamedCredential:billing')]);
+  });
+
   it('is read again at each call of a method that is handed it, as every text a method is handed', () => {
     const source = project();
     source.apexClass(

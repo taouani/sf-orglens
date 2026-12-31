@@ -108,10 +108,10 @@ export interface HeldNames {
    */
   readonly fieldSets: ReadonlyMap<string, readonly string[]>;
   /**
-   * The event of the transaction security policies whose condition is a class, by the folded name of the class, where
-   * they are all of one event (decision record 0256).
+   * The events of the transaction security policies whose condition is a class, by the folded name of the class, with an
+   * empty name for one that is not known (decision record 0256).
    */
-  readonly events?: ReadonlyMap<string, string>;
+  readonly events?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** The texts the field of records of a custom metadata type holds, where the snapshot says something of them. */
@@ -189,8 +189,8 @@ export interface ApexSchema {
    * the snapshot holds no record of the type.
    */
   meeting(type: string, conditions: readonly Asking[]): readonly (string | null)[] | undefined;
-  /** The event that Salesforce gives the condition of a transaction security policy, by the name of its class. */
-  eventOf(cls: string): string | undefined;
+  /** The events that Salesforce gives the conditions of transaction security policies (`HeldNames.events`). */
+  policyEvents(): ReadonlyMap<string, readonly string[]>;
   /** The names of the records of the custom metadata type `type` that the snapshot holds. */
   recordNames(type: string): readonly string[];
   /**
@@ -602,7 +602,7 @@ export function buildApexSchema(
       const members = held.fieldSets.get(`${foldName(object)}.${foldName(name)}`);
       return members === undefined ? { checked } : { checked, members };
     },
-    eventOf: (cls) => held.events?.get(foldName(cls)),
+    policyEvents: () => held.events ?? new Map(),
   };
 }
 

@@ -102,11 +102,11 @@ export const namesTakenFor = (name: string): string[] =>
 /** What a transform of a flow writes after a list for one item of it: `Get_Lines[$EachItem].Name`. */
 const EACH_ITEM = '[$EachItem]';
 
+/** The name of a list whose item a part of a path is, or the part as it is. */
+export const listNamed = (part: string): string => (part.endsWith(EACH_ITEM) ? part.slice(0, -EACH_ITEM.length) : part);
+
 /** A part of a name without the mark of an item of a list. */
-const ofList = ({ text, from }: Segment): Segment => ({
-  text: text.endsWith(EACH_ITEM) ? text.slice(0, -EACH_ITEM.length) : text,
-  from,
-});
+const ofList = ({ text, from }: Segment): Segment => ({ text: listNamed(text), from });
 
 /** One name between two dots, and where it starts in the whole name. */
 interface Segment {
@@ -238,7 +238,8 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  *   which: a field alone after it is that of each of them that defines it (decision record 0167).
  * - `{ object: null, notKnown: 'outputs' }`: something that gives values back under names of its own, such as
  *   an action or a subflow of a flow. One name after it is such a value, and gives no reference. More names are
- *   a path from a record of which nothing says the object: they are not followed.
+ *   a path from a record of which nothing says the object: they are not followed. An item of it (`[$EachItem]`) is such
+ *   a record itself, and with `ofClass`, a value of a class, whose names are those of the class.
  * - `{ object: null, service: true }`: what an external service gives a flow or takes from it. The names after it are
  *   those of the service, also a code of a response such as `2XX`, and never a field (decision record 0256).
  * - `{ object: null, notKnown: 'outputs', action }`: an Apex action of a flow. The name after it is a result of
@@ -253,6 +254,7 @@ export interface MergeStart {
   readonly ifObject?: true;
   readonly notKnown?: 'record' | 'outputs';
   readonly service?: true;
+  readonly ofClass?: true;
   readonly action?: ApexAction;
   readonly holds?: ReadonlyMap<string, string>;
   readonly oneOf?: readonly string[];
@@ -288,9 +290,11 @@ export function usesOfMergeField(
   if (after.length === 0) return [];
   if (start.object !== null) return plain(start.object, after, start.ifObject === true ? first : undefined);
   if (start.service === true) return after.every((one) => NAME_OF_SERVICE.test(ofList(one).text)) ? [] : null;
-  // What gives values back under names of its own can give a list under one of them.
+  // An item of what gives values back under names of its own is a record of which nothing says the object.
+  const isItem = first !== written && first.text !== written?.text && start.ofClass !== true;
+  // What gives values back so can also give a list under one of its names.
   return usesOfOutput(
-    start,
+    isItem && start.notKnown === 'outputs' ? { object: null, notKnown: 'record' } : start,
     first,
     after.map((one, index) => (index === 0 ? ofList(one) : one)),
   );

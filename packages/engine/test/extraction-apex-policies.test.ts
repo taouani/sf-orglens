@@ -24,17 +24,19 @@ const CONDITION = [
   '',
 ].join('\n');
 
+/** Adds the policy whose condition is the class `cls`, or that has no class where the name is empty. */
+const policy = (source: ApexSource, cls: string, event: string): void => {
+  const name = `Policy_${String(source.listed.length)}`;
+  const file = source.file(
+    `transactionSecurityPolicies/${name}.transactionSecurityPolicy-meta.xml`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<TransactionSecurityPolicy xmlns="http://soap.sforce.com/2006/04/metadata">${cls === '' ? '' : `<apexClass>${cls}</apexClass>`}<eventName>${event}</eventName><type>CustomApexPolicy</type></TransactionSecurityPolicy>\n`,
+  );
+  source.listed.push({ type: 'TransactionSecurityPolicy', fullName: name, files: [file] });
+};
 const analysed = (...policies: readonly (readonly [cls: string, event: string])[]): SourceAnalysis => {
   const source = new ApexSource();
   source.apexClass('DownloadLimit', CONDITION);
-  policies.forEach(([cls, event], index) => {
-    const name = `Policy_${String(index + 1)}`;
-    const file = source.file(
-      `transactionSecurityPolicies/${name}.transactionSecurityPolicy-meta.xml`,
-      `<?xml version="1.0" encoding="UTF-8"?>\n<TransactionSecurityPolicy xmlns="http://soap.sforce.com/2006/04/metadata">${cls === '' ? '' : `<apexClass>${cls}</apexClass>`}<eventName>${event}</eventName><type>CustomApexPolicy</type></TransactionSecurityPolicy>\n`,
-    );
-    source.listed.push({ type: 'TransactionSecurityPolicy', fullName: name, files: [file] });
-  });
+  for (const [cls, event] of policies) policy(source, cls, event);
   // The org lists the event, so a method can declare a parameter of it.
   return analyseSource(source.tree, source.listed, { apex: reader, objects: ['ReportEvent'] });
 };
@@ -60,8 +62,60 @@ describe('the condition of a transaction security policy', () => {
     expect(codes(analysed(['DownloadLimit', 'ReportEvent'], ['DownloadLimit', 'reportevent']).issues)).toHaveLength(2);
   });
 
-  it('leaves a policy that cannot be read alone, as a file of a type that is not analysed', () => {
-    const analysis = analysed(['Download<Limit', 'ReportEvent'], ['DownloadLimit', 'a b']);
-    expect(codes(analysis.issues).filter((one) => !one.endsWith('PATH_NOT_FOLLOWED'))).toEqual([]);
+  it('is given a record of no known object where a policy of it, or any policy, is not known whole', () => {
+    // The name of no event, and a file that ends in the middle: it could name any class.
+    for (const other of [
+      ['DownloadLimit', 'a b'],
+      ['DownloadLimit', 'Invoice__c'],
+      ['Elsewhere<', 'ReportEvent'],
+    ] as const) {
+      const analysis = analysed(['DownloadLimit', 'ReportEvent'], other);
+      expect(codes(analysis.issues), other.join(' ')).toEqual(Array(3).fill('warning PATH_NOT_FOLLOWED'));
+    }
+  });
+
+  /** What a class `Watch` with this method reads, and its issues, where a policy gives it the event `ReportEvent`. */
+  const read = (method: string, ...more: readonly (readonly [cls: string, event: string])[]): string[] => {
+    const source = new ApexSource();
+    source.apexClass('Watch', `global virtual class Watch {\n    ${method}\n}\n`);
+    source.apexClass('Watch_All', 'global class Watch_All extends Watch {}\n');
+    for (const [cls, event] of [['Watch', 'ReportEvent'] as const, ...more]) policy(source, cls, event);
+    const analysis = analyseSource(source.tree, source.listed, {
+      apex: reader,
+      objects: ['ReportEvent', 'LoginEvent'],
+    });
+    return [...told(analysis).filter((one) => !one.includes(' extends ')), ...codes(analysis.issues)];
+  };
+
+  it('says itself what it is given where it asks for the kind of the record', () => {
+    const plain = read("global Boolean evaluate(SObject event) { return event.get('RowsProcessed') != null; }");
+    expect(plain).toEqual(['2:64 reads CustomField:reportevent.rowsprocessed [RowsProcessed] external text']);
+    expect(
+      read(
+        "global Boolean evaluate(SObject event) { if (event instanceof LoginEvent) { return event.get('Browser') != null; } return false; }",
+      ),
+    ).toContain('warning PATH_NOT_FOLLOWED');
+    expect(
+      read(
+        "global Boolean evaluate(SObject event) { switch on event { when ReportEvent r { return r.RowsProcessed > 1; } when else { return event.get('Browser') != null; } } }",
+      ),
+    ).toContain('warning PATH_NOT_FOLLOWED');
+    // Another record that the code puts into the parameter, and a method with one parameter more.
+    expect(
+      read(
+        "global Boolean evaluate(SObject event) { event = other(); return event.get('Browser') != null; } SObject other() { return null; }",
+      ),
+    ).toContain('warning PATH_NOT_FOLLOWED');
+    expect(
+      read("global Boolean evaluate(SObject event, Integer most) { return event.get('Browser') != null; }"),
+    ).toEqual(['warning PATH_NOT_FOLLOWED']);
+  });
+
+  it('is also the method that a condition has from a class it extends', () => {
+    const method = "global Boolean evaluate(SObject event) { return event.get('RowsProcessed') != null; }";
+    expect(read(method, ['Watch_All', 'ReportEvent'])).toEqual([
+      '2:64 reads CustomField:reportevent.rowsprocessed [RowsProcessed] external text',
+    ]);
+    expect(read(method, ['Watch_All', 'LoginEvent'])).toEqual(['warning PATH_NOT_FOLLOWED']);
   });
 });

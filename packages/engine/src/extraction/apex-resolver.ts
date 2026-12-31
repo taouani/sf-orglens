@@ -42,7 +42,7 @@
  * 0130). Nothing is judged.
  */
 import type { JsonValue } from '../core/errors.ts';
-import { foldName, parseKey, type ComponentKey } from '../core/keys.ts';
+import { foldName, type ComponentKey } from '../core/keys.ts';
 import { CONFIDENCE_TIERS, validateReference, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { MOST_NAMES_SHOWN } from './raw-references.ts';
@@ -688,6 +688,13 @@ const REQUEST = 'httprequest';
 
 /** The methods of `String` that give a text, beside `valueOf`, which every primitive type has. */
 const TEXT_METHODS: ReadonlySet<string> = new Set(['escapesinglequotes', 'format', 'join']);
+/** The methods of `URL` that give a `URL`, folded. */
+const URLS: ReadonlySet<string> = new Set(['getcurrentrequesturl', 'getorgdomainurl', 'getsalesforcebaseurl']);
+/** Whether an expression is the class `URL` of Salesforce, `URL` or `System.URL`, where no other class hides it. */
+const isUrlClass = (expr: Expr): boolean =>
+  (expr.kind === 'name' ||
+    (expr.kind === 'dot' && expr.target.kind === 'name' && foldName(expr.target.name.text) === 'system')) &&
+  foldName(expr.name.text) === 'url';
 
 /**
  * The methods of a text that give the text changed in a way that keeps its names (`Resolver.ofText`). Of the types of
@@ -1156,6 +1163,19 @@ function anchor(expr: Expr | undefined): Name | undefined {
   if (expr.kind === 'dot' || expr.kind === 'call') return expr.name;
   if (expr.kind === 'cast') return anchor(expr.expr);
   return undefined;
+}
+
+/** Whether a body asks a variable for the kind of its record, with `instanceof` or with a `switch` on it. */
+function asksForItsKind(body: Stmt | undefined, variable: string): boolean {
+  const isIt = (expr: Expr): boolean => expr.kind === 'name' && foldName(expr.name.text) === foldName(variable);
+  let asks = false;
+  eachExpr(body, (expr) => {
+    if (expr.kind === 'instanceof' && isIt(expr.expr)) asks = true;
+  });
+  eachStmt(body, (stmt) => {
+    if (stmt.kind === 'switch' && isIt(stmt.on)) asks = true;
+  });
+  return asks;
 }
 
 /** How often a body assigns to each name, by folded name. A local variable that is never assigned keeps its value. */
@@ -2155,6 +2175,8 @@ class Resolver implements ApexResolver {
   private readonly all: ClassInfo[] = [];
   /** The classes and interfaces that extend or implement each, worked out at the first call that needs them. */
   private subtypes: Map<ClassInfo, ClassInfo[]> | undefined;
+  /** The events that Salesforce gives the conditions of transaction security policies, by folded name (`eventFor`). */
+  private events: Map<ClassInfo, Map<string, string>> | undefined;
   /**
    * The names, folded, of the types that classes of the snapshot extend or implement, whole and by their last word, and
    * of every class of the snapshot, also an inner one, worked out at the first call that needs them.
@@ -2921,13 +2943,30 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The event of the transaction security policies whose condition the class of a method is, where the method is the one
-   * that Salesforce gives the event, `evaluate(SObject event)` (decision record 0256).
+   * The event that Salesforce gives a method, where it is `evaluate(SObject event)` of the condition of transaction
+   * security policies, or of a class that such a condition extends, and the policies are all of one event (decision
+   * record 0256). A method that asks its parameter for its kind, with `instanceof` or a `switch`, is written for
+   * several events: it says itself which record it reads.
    */
   private eventFor({ part: { syntax }, holder }: MemberInfo): string | undefined {
-    if (syntax.kind !== 'method' || syntax.member.params.length !== 1 || holder.outer !== undefined) return undefined;
-    if (foldName(syntax.member.name.text) !== 'evaluate') return undefined;
-    return this.schema.eventOf(parseKey(holder.key).name);
+    if (syntax.kind !== 'method' || foldName(syntax.member.name.text) !== 'evaluate') return undefined;
+    const [param, ...more] = syntax.member.params;
+    if (param === undefined || more.length > 0) return undefined;
+    if (this.events === undefined) {
+      this.events = new Map();
+      for (const [name, events] of this.schema.policyEvents()) {
+        const condition = this.classes.get(name);
+        for (const cls of condition === undefined ? [] : this.ancestors(condition)) {
+          const all = this.events.get(cls) ?? new Map<string, string>();
+          for (const event of events) all.set(foldName(event), event);
+          this.events.set(cls, all);
+        }
+      }
+    }
+    const [event, other] = [...(this.events.get(holder)?.values() ?? [])];
+    // An empty name is that of an event that is not known.
+    if (event === undefined || event === '' || other !== undefined) return undefined;
+    return asksForItsKind(syntax.member.body, param.name.text) ? undefined : event;
   }
 
   /**
@@ -6516,13 +6555,15 @@ class Resolver implements ApexResolver {
           rest(1);
           return VALUE;
         }
-        // `URL.getOrgDomainUrl().toExternalForm()`: the text of an address begins with its protocol, so it names no
-        // named credential (decision record 0256).
-        if (method === 'toexternalform' && args.length === 0 && (type.k === 'other' || type.k === 'named')) {
-          return {
-            type: prim('string'),
-            texts: [[{ k: 'chars', text: 'http', at: undefined }, ...holeText(expr.name.at, 'text')]],
-          };
+        // `URL.getOrgDomainUrl()` gives a `URL`, and `toExternalForm()` of one its text, which begins with its protocol:
+        // it names no named credential (decision record 0256). A method of that name of any other value can be one of a
+        // class of the snapshot.
+        if (type.k === 'other' && isUrlClass(expr.target) && URLS.has(method)) {
+          return { type: { k: 'named', name: 'URL' } };
+        }
+        if (type.k === 'named' && /^(?:system\.)?url$/i.test(type.name) && method === 'toexternalform') {
+          const text: Text = [{ k: 'chars', text: 'http', at: undefined }, ...holeText(expr.name.at, 'text')];
+          return { type: prim('string'), texts: [text] };
         }
         // `request.setEndpoint(address)`: the address can go through a named credential.
         const [address] = args;

@@ -490,6 +490,30 @@ describe('small flows that are written here', () => {
       expect(codes(typed('TideAnswer').issues)).toEqual(['warning PATH_NOT_FOLLOWED', 'warning PATH_NOT_FOLLOWED']);
     });
 
+    it('neither do a transform that makes such values and a step that sorts them', () => {
+      const analysis = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...service,
+        ...group(
+          'transforms',
+          'Shape',
+          '<apexClass>ExternalService__Tides_getTides_IN_body</apexClass>',
+          '<dataType>Apex</dataType>',
+        ),
+        ...takes('Take_Shape', 'Shape.owner.name'),
+        ...group(
+          'collectionProcessors',
+          'Sort_Tides',
+          '<collectionProcessorType>SortCollectionProcessor</collectionProcessorType>',
+          '<collectionReference>Ask_Tides.2XX.results</collectionReference>',
+          '<sortOptions><sortField>height</sortField><sortOrder>Asc</sortOrder></sortOptions>',
+        ),
+      ]);
+      expect(messages(analysis)).toEqual([]);
+      expect(ofFlows(analysis).flatMap((one) => one.references)).toEqual([]);
+    });
+
     it('still says so where what stands after a service is built like no names, and of any other action', () => {
       const other = service.map((line) => line.replace('externalService', 'invocableStep'));
       expect(
@@ -545,6 +569,56 @@ describe('small flows that are written here', () => {
       ]);
       expect(messages(joined)).toEqual([
         'flows/F.flow-meta.xml, line 17: it is not known which object "Joined" holds, so "Spool.Quantity__c" after it was not followed.',
+      ]);
+    });
+
+    it('an item of a list names a record type, and is a record of no known object behind a list of none', () => {
+      const lookup = group('recordLookups', 'Get_Lines', '<object>Invoice_Line__c</object>');
+      const analysis = analysed(
+        [
+          ACTIVE,
+          ...lookup,
+          ...group(
+            'decisions',
+            'Check',
+            '<rules>',
+            '    <name>Big</name>',
+            ...condition(
+              'Get_Lines[$EachItem].RecordType.DeveloperName',
+              '<operator>EqualTo</operator>',
+              '<rightValue><stringValue>Heap</stringValue></rightValue>',
+            ),
+            '</rules>',
+          ),
+        ],
+        (source) => {
+          const type = source.file('objects/Invoice_Line__c/recordTypes/Heap.recordType-meta.xml', xml('RecordType'));
+          source.listed.push({ type: 'RecordType', fullName: 'Invoice_Line__c.Heap', files: [type] });
+        },
+      );
+      expect(from(analysis, 'check').filter((one) => one.includes('RecordType:'))).toEqual([
+        expect.stringContaining('references RecordType:invoice_line__c.heap [Heap]'),
+      ]);
+      const other = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...group('dataLookups', 'Get_Data', '<object>Invoice_Line__c</object>'),
+        ...group('actionCalls', 'Carve', '<actionName>carve</actionName>', '<actionType>invocableStep</actionType>'),
+        ...group(
+          'variables',
+          'varRows',
+          '<apexClass>Tide</apexClass>',
+          '<dataType>Apex</dataType>',
+          '<isCollection>true</isCollection>',
+        ),
+        ...takes('Take_Item', 'Get_Data[$EachItem].Quantity__c'),
+        ...takes('Take_Given', 'Carve.lines[$EachItem].Quantity__c'),
+        // The names of a class are not those of fields.
+        ...takes('Take_Value', 'varRows[$EachItem].height'),
+      ]);
+      expect(messages(other).map((one) => one.replace(/^.*?: /, ''))).toEqual([
+        'it is not known which object "Get_Data" holds, so "Quantity__c" after it was not followed.',
+        'it is not known which object "Carve" holds, so "lines.Quantity__c" after it was not followed.',
       ]);
     });
 

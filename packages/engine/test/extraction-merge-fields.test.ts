@@ -311,6 +311,7 @@ describe('a formula as a flow writes it', () => {
     expect(names('NOT {!NOT}')).toEqual(['NOT']);
     expect(names('{!a.b + 1} * 2')).toEqual(['a.b']);
     expect(names('{!MAX(a.b, NULL) - c} * d')).toEqual(['a.b', 'c', 'd (bare)']);
+    expect(names('NOT {!a && b.c}')).toEqual(['a', 'b.c']);
     // What holds no name or is no formula is a name that nothing reads.
     expect(names('{!1 + 2}')).toEqual(['1 + 2']);
     expect(names('{!a # b}')).toEqual(['a # b']);

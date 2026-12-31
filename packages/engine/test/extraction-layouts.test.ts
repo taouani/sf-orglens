@@ -347,6 +347,15 @@ describe('the related lists of a layout', () => {
     ]);
     const layout = analysis.components.find((one) => one.key.startsWith('Layout:'));
     expect(layout?.references.map((one) => one.confidence)).toEqual(['probable']);
+    // The description of an org says it as a file does.
+    const alone = written('Campaign-Campaign Layout', list('RelatedCampaignMemberList', 'Absent__c'));
+    const absent = { name: 'Absent__c', type: 'string', referenceTo: [], relationshipName: null };
+    const descriptions = [{ name: 'CampaignMember', fields: [absent], childRelationships: [] }];
+    const described = analyseSource(alone.tree, alone.listed, { descriptions });
+    expect(told(described, 'Campaign-Campaign Layout')).toEqual([
+      'reads CustomField:campaignmember.absent__c listed-field 3 external',
+    ]);
+    expect(described.issues).toEqual([]);
     // A field the object is not known to have, and the campaigns of a person, whose columns can be of either object.
     expect(issues(analysis)).toEqual([
       'PATH_NOT_FOLLOWED: line 3: it is not known which object "RelatedCampaignMemberList" holds, so "Absent__c" after it was not followed.',

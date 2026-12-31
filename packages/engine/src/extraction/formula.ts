@@ -25,7 +25,8 @@ interface Span {
 export type FormulaToken = Span &
   /**
    * A name. `mergeField` is set for what stands between the braces of a merge field, which is the name then:
-   * the token starts and ends with it, and the braces are part of no token.
+   * the token starts and ends with it, and the braces are part of no token. Braces that hold a formula of names are the
+   * marks `(` and `)` around its tokens (decision record 0256).
    */
   (
     | { readonly kind: 'name'; readonly text: string; readonly mergeField?: true }
@@ -229,7 +230,10 @@ function tokensOf(text: string, mergeFields: boolean): { tokens: FormulaToken[];
         continue;
       }
       const inside = insideOfMergeField(text, at, close);
-      const within = tokens.at(-1)?.kind === 'name' ? null : formulaIn(inside.text);
+      // After a name the brackets would make a call of it. NOT is a sign.
+      const last = tokens.at(-1);
+      const isCall = last?.kind === 'name' && (last.mergeField === true || last.text.toUpperCase() !== 'NOT');
+      const within = isCall ? null : formulaIn(inside.text);
       if (within === null) {
         const end = inside.start + inside.text.length;
         tokens.push({ kind: 'name', text: inside.text, start: inside.start, end, mergeField: true });

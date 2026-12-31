@@ -371,8 +371,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the code of the snapshot, and no file, description or short list knows a field of that name: it gives nothing
   (`isAlias`, decision record 0140), and so does one that a text of the same class gives to what `toLabel`, `FORMAT` or
   `convertCurrency` makes in a query of the object (`isAliasOfText`, decision record 0255). The method
-  `evaluate(SObject event)` of a class that transaction security policies name as their condition is given a record of
-  their event, where it is one (`eventOf` of the schema, decision record 0256); nothing else of such a policy is read. `ApexClass` and
+  `evaluate(SObject event)` of a class that transaction security policies name as their condition, or that such a class
+  extends, is given a record of their event, where it is one and the method does not ask for the kind of the record
+  itself (`eventFor`, decision record 0256); nothing else of such a policy is read. `ApexClass` and
   `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
@@ -631,7 +632,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of a field or a rule, the formula of a flow, which has a merge field `{!Resource.Path}` where the other has a
   name, and a text with merge fields, where only what stands in the braces is read. In the formula of a flow a name of a
   variable outside braces, `PRIORVALUE($Record.Status__c)`, is read as one in braces, and the braces can hold a formula
-  (decision record 0256). The caller says what the first name of a merge field is. `fixtures/merge-field-probes.yaml` must be read as each probe says.
+  (decision record 0256), also where two snapshots are compared. The caller says what the first name of a merge field is. `fixtures/merge-field-probes.yaml` must be read as each probe says.
 - A flow is read by `extraction/flows.ts`, from its file alone (decision record 0061). The flow is a component, and each
   of its elements and resources is a component below it (`Flow:<flow>#element:<name>`), which a reference starts at.
   `resourcesOf` says what each resource holds: a record of an object, something that holds no record, or something of
@@ -703,7 +704,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   one whose field of the list has no file, as that of a package in a repository, or to a user, a group or a record type,
   is `possible`. Where the files name every field of a custom child object and no master-detail field leads there, a
   `PATH_NOT_FOLLOWED` names its other fields that lead to an object, with the child object in `details.object` and the
-  other in `details.leadsTo`. Every other reference of a layout is `confirmed`. A related list of Salesforce,
+  other in `details.leadsTo`. Any other reference of a layout, but the one named next, is `confirmed`. A related list of Salesforce,
   `RelatedContactList`, has only a name that says which object it shows: a custom column of it is read on the object in
   that name, `probable`, where a file or a description defines the field there, and is `PATH_NOT_FOLLOWED` otherwise and
   for `RelatedCampaignList` (`OBJECT_IN_LIST`, decision record 0256), a custom button of it is `NAME_NOT_READ`, and a column that Salesforce names by a code in capitals,
