@@ -351,8 +351,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   it are read. An item that is `null` is none of a list (decision record 0242).
   A variable of a class holds the texts, the records of any object, the tokens and describes and the records of custom
   metadata that the code gives it, with what one call of a constructor gives several variables tied together
-  (`HeldVar`, `textsInto`, `apex-held.ts`, `OF_ONE_OBJECT`). The member that gives it a value goes on with that value, and
-  any other member reads each that a member leaves in it. What puts something into a list a class keeps by its index, by
+  (`HeldVar`, `textsInto`, `apex-held.ts`, `OF_ONE_OBJECT`). The member that gives it a value goes on with that value, or
+  with any that other code gives it while a method that the member calls runs (`othersGive`, `holdsAnother`), and any
+  other member reads each that a member leaves in it. What puts something into a list a class keeps by its index, by
   another variable or by a method is found by `apex-shared-lists.ts`. A map of texts to texts is followed as the list of its entries
   (`entryOf`, `valuesAt`), and one that a class fills by the names of objects, also with `Schema.getGlobalDescribe()`,
   gives the object of the name (`apex-describes.ts`). The methods that give a part of a text are in

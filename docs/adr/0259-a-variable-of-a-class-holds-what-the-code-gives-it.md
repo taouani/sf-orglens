@@ -169,12 +169,12 @@ with that value, and any other member reads every value that the code of the sna
 - `extraction-apex-class-texts.test.ts`, `extraction-apex-class-records.test.ts`, `extraction-apex-rule-records.test.ts`,
   `extraction-apex-text-methods.test.ts`, `extraction-apex-kept.test.ts`, `extraction-apex-objects.test.ts`,
   `extraction-apex-keyed-maps.test.ts` and `extraction-apex-conditions.test.ts` hold the points.
-- On the eight public codebases the analysis finds about 8,700 references it did not find before, at about 2,000 places,
-  most of them in NPSP (163,000 to 170,512), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED` fall
-  from 3,397 to 1,898. Of the references of before, 163 are gone: 96 are `possible` ones whose names are now known, 30 are
-  fields that Nebula Logger was read with on every object of its settings (`unresolved`), where each call names the record, and
-  most of the others are fields that NPSP's query builder was read with, a part of them on the wrong object. Each that went
-  was looked at.
+- On the eight public codebases the analysis finds about 8,800 references it did not find before, at about 2,000 places,
+  most of them in NPSP (163,000 to 170,583), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED`
+  fall from 3,397 to 1,895. Of the references of before, 163 are gone: 96 are `possible` ones whose names are now known,
+  30 are fields that Nebula Logger was read with on every object of its settings (`unresolved`), where each call names
+  the record, and most of the others are fields that NPSP's query builder was read with, a part of them on the wrong
+  object. Each that went was looked at.
 - 160 of the new references name a field or an object that the snapshot does not define (`unresolved`), 57 of them at one place
   of NPSP, where a key that only the running code knows chooses the fields. There are 38 new warnings `RELATIONSHIP_GUESSED` in
   NPSP, where a lookup is put on each object that its rollups are made for.
