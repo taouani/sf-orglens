@@ -313,7 +313,8 @@ export function isGivenFirst(
   params: ReadonlySet<string>,
   is: (expr: Expr, locals: ReadonlySet<string>) => boolean,
 ): boolean | undefined {
-  let isWrong = false;
+  // An object, so that what the functions below set is seen after them.
+  const seen = { wrong: false };
   const locals = new Set(params);
   /** Whether a part of the code gives the variable a value, and whether it can read it. */
   const does = (node: Stmt | Expr | undefined): { readonly gives: boolean; readonly reads: boolean } => {
@@ -340,20 +341,20 @@ export function isGivenFirst(
   };
   /** What the variable is given and read where a statement ends, from what it was where it starts. */
   const after = (stmt: Stmt | undefined, before: { gives: boolean; reads: boolean }): typeof before => {
-    if (stmt === undefined || isWrong) return before;
+    if (stmt === undefined || seen.wrong) return before;
     if (stmt.kind === 'block') return stmt.stmts.reduce((at, one) => after(one, at), before);
     if (stmt.kind === 'if') {
       const cond = does(stmt.cond);
       const at = { gives: before.gives || cond.gives, reads: before.reads || cond.reads };
-      if (cond.gives) isWrong = true;
+      if (cond.gives) seen.wrong = true;
       const [then, other] = [after(stmt.then, at), after(stmt.else, at)];
       return { gives: then.gives || other.gives, reads: then.reads || other.reads };
     }
     if (stmt.kind === 'local') for (const { name } of stmt.vars) locals.add(foldName(name.text));
     const now = does(stmt);
-    if (now.gives && (stmt.kind !== 'expr' || before.gives || before.reads || now.reads)) isWrong = true;
+    if (now.gives && (stmt.kind !== 'expr' || before.gives || before.reads || now.reads)) seen.wrong = true;
     return { gives: before.gives || now.gives, reads: before.reads || now.reads };
   };
   const { gives } = after(body, { gives: false, reads: false });
-  return isWrong ? false : gives ? true : undefined;
+  return seen.wrong ? false : gives ? true : undefined;
 }

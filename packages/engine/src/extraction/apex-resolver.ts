@@ -69,6 +69,7 @@ import type {
 } from './apex-syntax.ts';
 import { type GivenByName, givenByName, keptByName } from './apex-describes.ts';
 import { HeldVariables, MOST_PIECES_OF_A_LIST, type Put, type PutsInto } from './apex-held.ts';
+import { KeyedMaps, type MapVariable } from './apex-keyed-maps.ts';
 import { anew, grown, Rounds } from './apex-loops.ts';
 import {
   appended,
@@ -3006,6 +3007,8 @@ class Resolver implements ApexResolver {
   private users: Map<string, readonly ComponentKey[]> | undefined;
   /** Whether nothing but a test gives a variable of a class records of a custom metadata type (`isLeftEmpty`). */
   private readonly leftEmpty = new Map<ComponentKey, boolean>();
+  /** The methods by name, once one was asked for (`methodsByName`). */
+  private methodNames: Map<string, MethodInfo[]> | undefined;
   private readonly schema: ApexSchema;
   private readonly types: ApexTypes;
   private ctx: Context | undefined;
@@ -8591,6 +8594,22 @@ class Resolver implements ApexResolver {
         }
         return method === 'clone' || method === 'deepclone' ? copyOf(target) : VALUE;
       case 'map':
+        if (method === 'get' && args.length === 1 && args[0] !== undefined && type.value.k === 'record') {
+          const field = this.keyFieldOf(expr.target, type.value);
+          const by = field === undefined ? undefined : this.boundBy(args[0], true);
+          if (field !== undefined && by !== undefined) {
+            const key = this.ev(args[0]);
+            const of = Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
+            const texts = Resolver.isText(key) ? { texts: this.textsOf(key, args[0]) } : {};
+            // The entries of the map, where they are known, say what the key of a loop through its keys gives.
+            const { list } = target;
+            const entry =
+              list === undefined
+                ? undefined
+                : this.ofMapOfTexts({ ...target, type, list }, method, { ...VALUE, ...texts });
+            return this.takenBy(field, by, entry ?? of);
+          }
+        }
         if (method === 'get' && args.length === 1 && args[0] !== undefined && type.key.k === 'objectToken') {
           // `describes.get(record.getSObjectType())`: what is kept by the token of an object is of that object.
           const token = this.ev(args[0]);
@@ -8760,6 +8779,7 @@ class Resolver implements ApexResolver {
           return this.recordByName(args[0], type.object, expr.name);
         }
         rest(0);
+        if (method === 'clone' || method === 'deepclone') return copyOf(target);
         return method === 'values'
           ? { type: { k: 'list', of: { k: 'record', object: type.object }, coll: 'list' } }
           : VALUE;
@@ -10318,8 +10338,107 @@ class Resolver implements ApexResolver {
     const texts = this.textsOf(this.ev(arg), arg);
     this.atSink({ k: 'record', object }, sink, [texts]);
     const names = this.namedRecords(texts, object, sink);
-    return { type: names === undefined ? { k: 'record', object } : { k: 'record', object, names } };
+    if (names === undefined)
+      return this.takenBy('DeveloperName', this.boundBy(arg, true), { type: { k: 'record', object } });
+    return { type: { k: 'record', object, names } };
   }
+
+  /**
+   * A record of a custom metadata type that the code takes from others by a key, `value`: one that holds the key, `to`,
+   * in the field, as a query with that condition gives it (`chosen`), so that a call that gives the key says which.
+   */
+  private takenBy(field: string, to: Bound | undefined, value: Value): Value {
+    const { type } = value;
+    if (type.k !== 'record' || type.object === undefined) return value;
+    const { asked = [], from } = type;
+    const by = this.chosen(type.object, [], [{ field, holds: true, to }], type.names);
+    const all = [...asked, ...(by.asked ?? [])];
+    // The record is of a name under what it was kept under, and under what the key says of it.
+    const both =
+      from === undefined || by.from === undefined
+        ? (by.from ?? from)
+        : new Map(
+            [...by.from].map(([name, ways]) => [
+              name,
+              ways.flatMap((way) => (from.get(name) ?? [[]]).map((before) => [...before, ...way])),
+            ]),
+          );
+    return {
+      ...value,
+      type: {
+        ...type,
+        ...(by.names === undefined ? {} : { names: by.names }),
+        ...(all.length === 0 ? {} : { asked: all }),
+        ...(both === undefined ? {} : { from: both }),
+      },
+    };
+  }
+
+  /** The field by whose value a map of records of custom metadata holds them, where the code says so (`KeyedMaps`). */
+  private keyFieldOf(map: Expr, record: Type): string | undefined {
+    if (!Resolver.ofMetadata(record)) return undefined;
+    const { scope, from } = this.context;
+    const locals = new Set<string>();
+    for (let at: Scope | undefined = scope; at !== undefined; at = at.parent)
+      for (const name of at.vars.keys()) locals.add(name);
+    return this.keyedMaps.fieldOf(map, from, locals);
+  }
+
+  private asMapVariable(member: VarInfo): MapVariable {
+    const { key, owner, field, property, init } = member;
+    const declared = field ?? property;
+    const isOpen =
+      declared?.modifiers.some((one) => ['global', 'webservice'].includes(one)) === true ||
+      (declared?.static !== true && this.isOfJson(owner));
+    return { key, name: foldName(this.shortName(member)), init, isOpen };
+  }
+
+  /** The methods of the snapshot by their folded names. */
+  private methodsByName(name: string): readonly MethodInfo[] {
+    if (this.methodNames === undefined) {
+      this.methodNames = new Map();
+      for (const one of this.methods.values())
+        this.methodNames.set(one.name, [...(this.methodNames.get(one.name) ?? []), one]);
+    }
+    return this.methodNames.get(name) ?? [];
+  }
+
+  /** The code of the snapshot, as `KeyedMaps` asks for it. */
+  private readonly keyedMaps = new KeyedMaps({
+    bodiesOf: (key) => {
+      const syntax = this.members.get(key)?.part.syntax;
+      if (syntax === undefined) return { bodies: [], params: [] };
+      const params = syntax.kind === 'method' ? syntax.member.params.map((one) => foldName(one.name.text)) : [];
+      return { bodies: bodiesOf(syntax), params: syntax.kind === 'property' ? ['value'] : params };
+    },
+    variableAt: (key) => {
+      const member = this.members.get(key);
+      if (member?.part.syntax.kind !== 'var') return undefined;
+      const found = [...member.holder.vars.values()].find((one) => one.key === key);
+      return found === undefined ? undefined : this.asMapVariable(found);
+    },
+    variableOf: (expr, key, locals) => {
+      const holder = this.members.get(key)?.holder;
+      const found = holder === undefined ? undefined : this.assignedVariable(expr, holder, locals);
+      return found === undefined ? undefined : this.asMapVariable(found);
+    },
+    canBe: (expr, variable, key, locals) => {
+      if ((expr.kind !== 'name' && expr.kind !== 'dot') || foldName(expr.name.text) !== variable.name) return false;
+      const member = this.members.get(key);
+      const found = member === undefined ? undefined : this.assignedVariable(expr, member.holder, locals);
+      if (found !== undefined) return found.key === variable.key;
+      // `other.rules` of a value whose class is not looked for here, and a variable of a class that the class extends.
+      return expr.kind === 'dot' || !locals.has(variable.name);
+    },
+    usersOf: (name, of) => {
+      const unit = this.members.get(of)?.holder.unit;
+      const all = this.usersOf(name);
+      return unit !== undefined && this.isOfTests(unit) ? all : all.filter((key) => !this.isTest(key));
+    },
+    methodsOf: (name, count) =>
+      this.methodsByName(name).flatMap((one) => (one.params.length === count ? [one.key] : [])),
+    nameOf: (key) => foldName(nameOfKey(key).replace(/\(.*$/s, '')),
+  });
 
   /**
    * The record of the custom metadata type `type` each text names, with a reference to it. `undefined` where a text
@@ -14284,7 +14403,6 @@ export function buildApexResolver(
   return new Resolver(units, schema, types, reader);
 }
 
-/** A place as a key of a set. */
 /** What the first of the calls in a row is made on, as `new Query()` in `new Query().from('Case').build()`. */
 const rootOfCalls = (expr: Expr): Expr => {
   let at = expr;
@@ -14292,6 +14410,7 @@ const rootOfCalls = (expr: Expr): Expr => {
   return at;
 };
 
+/** A place as a key of a set. */
 const placeKey = (at: Pos): string => `${String(at.line)}:${String(at.column)}`;
 
 const isPos = (value: unknown): value is Pos =>
@@ -14315,4 +14434,3 @@ function relocated(node: unknown, place: (at: Pos, length: number) => Pos): unkn
   }
   return moved;
 }
-

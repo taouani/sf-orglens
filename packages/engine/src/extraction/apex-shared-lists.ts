@@ -146,22 +146,27 @@ export interface DoneWith {
   /** Whether it can change what is in it, itself or because the code hands it on. */
   readonly isChanged: boolean;
   readonly isGivenBack: boolean;
+  /** Where the code names it, also by a local variable that is given it. */
+  readonly found: ReadonlySet<Expr>;
 }
 
 /**
  * What the code of a member does with a list or a record, which `isIt` tells: its items and its fields are read, it is
  * compared, or given nothing but what `isNone` says holds none. A local variable that is given it is followed. Anything
- * else counts as a change, as an argument does, or an item of another list.
+ * else counts as a change, as an argument does, or an item of another list. `leaves` says of a call or an assignment
+ * which parts of it are no change all the same.
  */
 export function doesWith(
   bodies: readonly (Stmt | Expr | undefined)[],
   params: ReadonlySet<string>,
   isIt: (expr: Expr, locals: ReadonlySet<string>) => boolean,
   isNone: (expr: Expr) => boolean,
+  leaves: (expr: Expr) => readonly Expr[] = () => [],
 ): DoneWith {
   const locals = new Set<string>();
-  let [before, isChanged, isGivenBack] = [0, false, false];
-  do {
+  const found = new Set<Expr>();
+  let [before, isChanged, isGivenBack] = [-1, false, false];
+  while (!isChanged && locals.size > before) {
     before = locals.size;
     // The places where it is only read, those where an item is given, and those from which it goes on to a local variable
     // or, `null`, out of the member.
@@ -171,9 +176,9 @@ export function doesWith(
     const passes = (expr: Expr | undefined, to: string | null | undefined): void => {
       if (expr === undefined) return;
       if (expr.kind === 'cast') passes(expr.expr, to);
-      else if (expr.kind === 'ternary') [expr.then, expr.else].forEach((one) => passes(one, to));
+      else if (expr.kind === 'ternary') for (const one of [expr.then, expr.else]) passes(one, to);
       else if (expr.kind === 'binary' && expr.op.trim() === '??')
-        [expr.left, expr.right].forEach((one) => passes(one, to));
+        for (const one of [expr.left, expr.right]) passes(one, to);
       else if (to === undefined) read.add(expr);
       else goesTo.set(expr, to);
     };
@@ -187,6 +192,7 @@ export function doesWith(
       }
       eachExprWithLocals(body, params, (expr, scope) => {
         const { kind } = expr;
+        for (const one of leaves(expr)) passes(one, undefined);
         if (kind === 'dot' || kind === 'index') passes(expr.target, undefined);
         if (kind === 'call' && READS_A_LIST.has(foldName(expr.name.text))) passes(expr.target, undefined);
         if (kind === 'binary' && /^[!=]==?$/.test(expr.op.trim()))
@@ -201,12 +207,13 @@ export function doesWith(
           if (local !== undefined || isNone(right)) read.add(left);
         }
         if (!isIt(expr, scope) && (kind !== 'name' || !locals.has(foldName(expr.name.text)))) return;
+        found.add(expr);
         const to = goesTo.get(expr);
         if (given.has(expr) || (to === undefined && !read.has(expr))) isChanged = true;
         else if (to === null) isGivenBack = true;
         else if (to !== undefined) locals.add(to);
       });
     }
-  } while (!isChanged && locals.size > before);
-  return { isChanged, isGivenBack };
+  }
+  return { isChanged, isGivenBack, found };
 }

@@ -6417,7 +6417,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {
+  it('reads a record that a method is handed the name of at each call, and what a method gives of the record', () => {
     const analysis = analysed((source) => {
       rules(source);
       source.fieldSet('Invoice__c', 'Summary', ['Amount__c']);
@@ -6474,8 +6474,7 @@ describe('the resolver of Apex', () => {
       'lookupcaller#method:m(invoice__c) 3:22 references CustomMetadata:rule.late probable',
       'lookupcaller#method:m(invoice__c) 4:26 reads CustomField:invoice__c.amount__c probable',
       'lookupcaller#method:m(invoice__c) 4:26 references FieldSet:invoice__c.summary probable',
-      // What a method gives back of a record it is handed the name of is what any record of the type holds.
-      'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.amount__c probable',
+      // What a method gives back of a record it is handed the name of is what the record that the call names holds.
       'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.status__c probable',
       'lookupcaller#method:m(invoice__c) 5:33 references CustomMetadata:rule.open probable',
       'lookupcaller#method:m(invoice__c) 6:24 references CustomMetadata:rule.open probable',

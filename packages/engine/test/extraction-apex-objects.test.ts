@@ -274,6 +274,18 @@ describe('a list that a loop reads by a number', () => {
   });
 });
 
+describe('a text that a class keeps and hands to a method', () => {
+  it('stays what it is, whatever the method does with it', () => {
+    const uses = [
+      "static String object = 'Swatch__c';",
+      'static String path(String name) { name = name.toLowerCase(); return name; }',
+      "void run() { path(object); Database.query('SELECT Id FROM ' + object); }",
+    ];
+    expect(namedBy(uses)).toEqual({ run: ['swatch'] });
+    expect(namedBy(["private String object = 'Tile__c';", ...uses.slice(1)])).toEqual({ run: ['tile'] });
+  });
+});
+
 describe('a text of which a call gives null', () => {
   it('takes the way where the condition does not hold, with ?. before the method', () => {
     const go = "void go() { use(null, 'Swatch__c'); use('Tile__c.Brim__c', 'Tile__c'); }";
