@@ -19,7 +19,7 @@ stood a number of small forms that the readers refused or did not follow, althou
 found on a copy of the snapshots of the maintainer, by its form, and then looked for in public repositories with the
 search of GitHub. This record holds only forms that public repositories hold too.
 
-- **A flow that calls an external service** reads its answer by the code of the response, `Ask_Rates.2XX.results`. A
+- **A flow that calls an external service** reads its answer by the code of the response, `Ask_Tides.2XX.results`. A
   name that starts with a digit was refused, and a loop through such a list was a record of no known object, so every
   name after it was a warning. An external service gives no record of the org.
 - **A transform of a flow** names each item of a list, `Get_Lines[$EachItem].Quantity__c`. The bracket was refused, and

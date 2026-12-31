@@ -444,8 +444,8 @@ describe('small flows that are written here', () => {
       );
     const service = group(
       'actionCalls',
-      'Ask_Rates',
-      '<actionName>Rates.getRates</actionName>',
+      'Ask_Tides',
+      '<actionName>Tides.getTides</actionName>',
       '<actionType>externalService</actionType>',
     );
 
@@ -454,21 +454,21 @@ describe('small flows that are written here', () => {
         ACTIVE,
         ...variable('varText', 'String'),
         ...service,
-        ...takes('Take_Code', 'Ask_Rates.responseCode'),
-        ...takes('Take_Text', 'Ask_Rates.2XX.content[$EachItem].text'),
-        ...takes('Take_Fault', 'Ask_Rates.default.message'),
+        ...takes('Take_Code', 'Ask_Tides.responseCode'),
+        ...takes('Take_Text', 'Ask_Tides.2XX.content[$EachItem].text'),
+        ...takes('Take_Fault', 'Ask_Tides.default.message'),
         ...group(
           'loops',
-          'Each_Rate',
-          '<collectionReference>Ask_Rates.2XX.results</collectionReference>',
+          'Each_Tide',
+          '<collectionReference>Ask_Tides.2XX.results</collectionReference>',
           '<iterationOrder>Asc</iterationOrder>',
         ),
-        ...takes('Take_Rate', 'Each_Rate.currency.code'),
+        ...takes('Take_Tide', 'Each_Tide.currency.code'),
         ...group(
           'formulas',
           'Is_Fine',
           '<dataType>Boolean</dataType>',
-          '<expression>{!Ask_Rates.2XX.count} &gt; 0</expression>',
+          '<expression>{!Ask_Tides.2XX.count} &gt; 0</expression>',
         ),
       ]);
       expect(messages(analysis)).toEqual([]);
@@ -485,21 +485,21 @@ describe('small flows that are written here', () => {
           ...group('loops', 'Each_Part', '<collectionReference>varAnswer.parts</collectionReference>'),
           ...takes('Take_Part', 'Each_Part.owner.name'),
         ]);
-      expect(messages(typed('ExternalService__Rates_getRates_OUT_2XX'))).toEqual([]);
+      expect(messages(typed('ExternalService__Tides_getTides_OUT_2XX'))).toEqual([]);
       // A class of another name can hold a record.
-      expect(codes(typed('RateAnswer').issues)).toEqual(['warning PATH_NOT_FOLLOWED', 'warning PATH_NOT_FOLLOWED']);
+      expect(codes(typed('TideAnswer').issues)).toEqual(['warning PATH_NOT_FOLLOWED', 'warning PATH_NOT_FOLLOWED']);
     });
 
     it('still says so where what stands after a service is built like no names, and of any other action', () => {
       const other = service.map((line) => line.replace('externalService', 'invocableStep'));
       expect(
         issuesOf(
-          analysed([ACTIVE, ...variable('varText', 'String'), ...other, ...takes('Take_It', 'Ask_Rates.2XX.count')]),
+          analysed([ACTIVE, ...variable('varText', 'String'), ...other, ...takes('Take_It', 'Ask_Tides.2XX.count')]),
         ),
       ).toEqual(['warning NAME_NOT_READ take_it 18:38']);
       expect(
         issuesOf(
-          analysed([ACTIVE, ...variable('varText', 'String'), ...service, ...takes('Take_It', 'Ask_Rates.a-b')]),
+          analysed([ACTIVE, ...variable('varText', 'String'), ...service, ...takes('Take_It', 'Ask_Tides.a-b')]),
         ),
       ).toEqual(['warning NAME_NOT_READ take_it 18:38']);
     });
@@ -541,10 +541,10 @@ describe('small flows that are written here', () => {
         ACTIVE,
         ...variable('varText', 'String'),
         ...group('transforms', 'Joined', '<dataType>Apex</dataType>'),
-        ...takes('Take_It', 'Joined[$EachItem].Left.Quantity__c'),
+        ...takes('Take_It', 'Joined[$EachItem].Spool.Quantity__c'),
       ]);
       expect(messages(joined)).toEqual([
-        'flows/F.flow-meta.xml, line 17: it is not known which object "Joined" holds, so "Left.Quantity__c" after it was not followed.',
+        'flows/F.flow-meta.xml, line 17: it is not known which object "Joined" holds, so "Spool.Quantity__c" after it was not followed.',
       ]);
     });
 
