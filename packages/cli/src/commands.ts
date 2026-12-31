@@ -598,7 +598,7 @@ function analysisLines(report: CoverageReport): string[] {
       analysis.complete ? '' : ' The analysis is incomplete: the errors below say what was not analysed.'
     }`,
     ...definitionsLines(analysis.definitionsFrom),
-    // The source asks for the definitions of an org that has no snapshot (decision record 0253).
+    // The source asks for the definitions of an org that has no snapshot (decision record 0254).
     ...report.issues.filter((issue) => issue.code === 'ORG_DEFINITIONS_NOT_FOUND').map((issue) => issue.message),
   ];
   if (analysis.origins.length > 0) {
@@ -655,7 +655,7 @@ function analysisLines(report: CoverageReport): string[] {
   return lines;
 }
 
-/** Names the snapshot of an org that a repository takes definitions from (decision record 0253). */
+/** Names the snapshot of an org that a repository takes definitions from (decision record 0254). */
 const definitionsText = ({ snapshot, source }: DefinitionsFrom): string =>
   `snapshot #${String(snapshot)} of "${source}"`;
 
@@ -684,7 +684,7 @@ const perType = (counted: readonly { readonly type: string; readonly count: numb
   return named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1) ?? ''}`;
 };
 
-/** The lines about what nobody can make OrgLens read, which is no warning (decision record 0252). */
+/** The lines about what nobody can make OrgLens read, which is no warning (decision record 0253). */
 function outOfReachLines({ outOfReach }: CoverageReport): string[] {
   const lines: string[] = [];
   const { hiddenCode, unknownTypes } = outOfReach;
@@ -762,7 +762,7 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
   if (shown.length < types.length) {
     lines.push('', `${count(types.length - shown.length, 'more type has', 'more types have')} no components.`);
   }
-  // What nobody can change has lines of its own (decision record 0252).
+  // What nobody can change has lines of its own (decision record 0253).
   const rows = readIssueRows(
     issues.filter((issue) => !(issue.severity === 'info' && IS_NOTE_OF_REACH.has(issue.code))),
   );
@@ -777,7 +777,7 @@ function coverageLines(report: CoverageReport, headline: string): string[] {
   return lines;
 }
 
-/** Codes of the reading that are a note only where they are about a file of an unknown type (decision record 0252). */
+/** Codes of the reading that are a note only where they are about a file of an unknown type (decision record 0253). */
 const IS_NOTE_OF_REACH: ReadonlySet<string> = new Set(['NOT_RETRIEVED', 'RESOLVE_FAILED']);
 
 /** Codes of the reading that come once for each flow they are about. An org can have hundreds of flows. */
@@ -1358,7 +1358,7 @@ const SNAPSHOT_VERDICT: Readonly<Record<CoverageReport['snapshot']['status'], st
 const lacksOtherTypes = (report: CoverageReport): boolean =>
   report.snapshot.status === 'complete' && (report.outOfReach.unknownTypes.length > 0 || warnsOfOtherTypes(report));
 
-/** What says what is missing of other types: warnings, the lines about unknown types (decision record 0252), or both. */
+/** What says what is missing of other types: warnings, the lines about unknown types (decision record 0253), or both. */
 const whereItSays = (report: CoverageReport): string =>
   [
     ...(warnsOfOtherTypes(report) ? ['warnings'] : []),
@@ -1709,7 +1709,7 @@ function gapReasons(gaps: ImpactGaps): string[] {
         : `${count(gaps.analysisWarnings, 'warning', 'warnings')} of the analysis ${bear} on the answer`,
     );
   }
-  // Nothing can be corrected for code that Salesforce hides, so it is none of the warnings (decision record 0252).
+  // Nothing can be corrected for code that Salesforce hides, so it is none of the warnings (decision record 0253).
   const hidden = hiddenCodeIn(gaps);
   if (hidden > 0) {
     reasons.push(

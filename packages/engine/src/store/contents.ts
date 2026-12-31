@@ -52,7 +52,7 @@ export interface SnapshotContents {
   readonly files: ReadonlyMap<string, number>;
   /** The version of the engine that analysed the snapshot. `null` where it was not analysed. */
   readonly analysedBy: string | null;
-  /** The snapshot of an org its analysis took missing definitions from, or `null` (decision record 0253). */
+  /** The snapshot of an org its analysis took missing definitions from, or `null` (decision record 0254). */
   readonly definitionsFrom: DefinitionsFrom | null;
   /** The components the analysis holds, by key. Empty where the snapshot was not analysed. */
   readonly components: ReadonlyMap<ComponentKey, HeldComponent>;

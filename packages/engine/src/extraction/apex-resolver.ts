@@ -3120,7 +3120,7 @@ class Resolver implements ApexResolver {
   /**
    * Whether a name that `get` of a record of `object` reads is an alias that a text of the same class gives a value in
    * a list of a query, as `'SELECT toLabel(Status__c) StatusLabel FROM Invoice__c'` does, and no field of the object
-   * (decision record 0254). A query that gives records takes an alias after `toLabel`, `FORMAT` and `convertCurrency`
+   * (decision record 0255). A query that gives records takes an alias after `toLabel`, `FORMAT` and `convertCurrency`
    * only. The texts are found at the first question, each as the code writes it, with what `+` puts beside it.
    */
   private isAliasOfText(object: string, name: string): boolean {
@@ -4351,7 +4351,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The texts that a value can be where the statement that is read runs (`madeWhere`, decision record 0254). Where it
+   * The texts that a value can be where the statement that is read runs (`madeWhere`, decision record 0255). Where it
    * can be none of them, no record of the snapshot leads here, and what the value is here is not known.
    */
   private madeHere(texts: Texts): Texts {
@@ -4924,7 +4924,7 @@ class Resolver implements ApexResolver {
 
   /**
    * What a comparison of a field of a record of custom metadata, or of the variable of a loop through texts, with a text
-   * the code knows says of the record or of the round (decision record 0254): `rule.Of__c == 'Invoice__c'` holds for the
+   * the code knows says of the record or of the round (decision record 0255): `rule.Of__c == 'Invoice__c'` holds for the
    * records whose file gives the field that text, and does not for those whose file gives it another. `undefined` where
    * the value is no such one.
    */
@@ -5046,7 +5046,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The same of a `switch` on a field of a record of custom metadata, or on the variable of a loop through texts
-   * (`saidOfRecord`, decision record 0254). Whether a `switch` counts the case is not taken as known here either.
+   * (`saidOfRecord`, decision record 0255). Whether a `switch` counts the case is not taken as known here either.
    */
   private whensOfRecord(on: Expr, value: Value, whens: readonly When[]): (readonly Condition[])[] | undefined {
     if ((on.kind !== 'name' && on.kind !== 'dot') || whens.some((when) => when.binding !== undefined)) return undefined;
@@ -6465,7 +6465,7 @@ class Resolver implements ApexResolver {
       // Of a key of a map that the code can give another key, the item goes with that key only (decision record 0217).
       const can = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
       const ways = madeWhere(can, this.context.under ?? []);
-      // An item of no record that leads here is added by none (decision record 0254).
+      // An item of no record that leads here is added by none (decision record 0255).
       if (ways.length === 0 && can.length > 0) return;
       const from = this.context.loops?.[local.depth ?? 0];
       const item = from === undefined ? ways : ofEveryRound(ways, from);
@@ -7972,7 +7972,7 @@ class Resolver implements ApexResolver {
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
     // A text that stands for others which lack parts of it is read as a whole, and as some of the others where it is no
-    // query as a whole (decision record 0254).
+    // query as a whole (decision record 0255).
     const texts = all.flatMap((text) => {
       const parsed = this.parsedText(text, kind);
       const others = parsed.read === undefined ? unfolded(text) : [];
@@ -9118,7 +9118,7 @@ class Resolver implements ApexResolver {
       const left = open.find((one) => !one.given) ?? open.find((one) => one.at !== undefined && !this.silent(one.at));
       if (object !== undefined) {
         this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
-        // Where the whole text is known, the names in it are lost, and nothing else says so (decision record 0254). What
+        // Where the whole text is known, the names in it are lost, and nothing else says so (decision record 0255). What
         // a text holds that no other text of the value does is said by `namesNotRead`.
         if (read === undefined && put.filled.every((one) => one.none)) this.textNotRead(first, sink, kind, false);
       } else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
@@ -9136,7 +9136,7 @@ class Resolver implements ApexResolver {
     const out: Pos = { ...sink.at };
     const place = (at: Pos, length: number): Pos => {
       const offset = at.column - 1;
-      // A name of a part that the code left out of the text is none of it (decision record 0254).
+      // A name of a part that the code left out of the text is none of it (decision record 0255).
       if (isLeftOut(put, offset, length)) return out;
       const isIn = (index: number): boolean => {
         const one = put.filled[index];

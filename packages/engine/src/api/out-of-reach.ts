@@ -1,6 +1,6 @@
 /**
  * What a snapshot does not hold or does not show, and what no change of the org, of the source or of its configuration
- * would make OrgLens read (decision record 0252): the code that Salesforce hides because it is of a managed package, and
+ * would make OrgLens read (decision record 0253): the code that Salesforce hides because it is of a managed package, and
  * the files of types that the Salesforce library does not know. The store keeps a warning for each. The report of a
  * snapshot counts them here and shows their issues as notes, since a warning is for somebody to look at.
  */

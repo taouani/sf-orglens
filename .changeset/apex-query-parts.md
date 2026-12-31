@@ -11,4 +11,4 @@ query of a text gives, as `toLabel(Status__c) StatusLabel`, is no field where th
 with a date such as `2026-10-12T16:25:11.000+0000`, with an empty list or with a value of which only the start is known is
 read. A query whose text is known and cannot be read leaves the warning `PATH_NOT_FOLLOWED`, where only its object was
 named before. Many warnings `FIELD_NOT_DESCRIBED` and `RELATIONSHIP_GUESSED` of a large org came from such wrong readings
-(decision record 0254).
+(decision record 0255).

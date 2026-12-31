@@ -23,7 +23,7 @@ export interface Target {
    */
   readonly resolution: 'resolved' | 'unresolved' | 'external';
   /**
-   * The component is `external`, and a file of the org that the repository tracks defines it (decision record 0253).
+   * The component is `external`, and a file of the org that the repository tracks defines it (decision record 0254).
    */
   readonly byOrg?: true;
 }
@@ -128,7 +128,7 @@ export interface ObjectModel {
 
 /**
  * What the files of the org that a repository tracks define, for the names that no file of the repository defines
- * (decision record 0253).
+ * (decision record 0254).
  */
 export interface OrgFiles {
   /** The names of the objects that the snapshot of the org has a component for, defined or not. */
@@ -160,7 +160,7 @@ export interface ModelInput {
    */
   readonly classIds?: ReadonlyMap<string, string> | undefined;
   /**
-   * The files of the org that the repository tracks, where the analysis is given them (decision record 0253). What a
+   * The files of the org that the repository tracks, where the analysis is given them (decision record 0254). What a
    * file of the snapshot defines is never looked up in them, and they never deny a name: one they lack is as it would
    * be without them.
    */
@@ -413,7 +413,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     const keys = [key, shown, wholeKey].filter((one) => one !== null);
     const own = keys.find((one) => defined.has(one));
     if (own !== undefined) return resolved(own, 'CustomField');
-    // The files of the repository come first, whichever of the names they define (decision record 0253).
+    // The files of the repository come first, whichever of the names they define (decision record 0254).
     const known = keys.find((one) => org.defined.has(one));
     if (known !== undefined) return byOrg(known, 'CustomField');
 
@@ -505,7 +505,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     if (children !== undefined) return children;
     children = childrenIn(fields, resolved);
     // A relationship that a field of the snapshot defines is that of the field, whatever the tracked org says of it, as
-    // where the repository gives the lookup field another name (decision record 0253).
+    // where the repository gives the lookup field another name (decision record 0254).
     for (const [id, child] of childrenIn(orgFields(), byOrg)) {
       const [parent = '', relationship = ''] = id.split('\n');
       if (!children.has(id) && !definesLookup(parent, relationship)) children.set(id, child);

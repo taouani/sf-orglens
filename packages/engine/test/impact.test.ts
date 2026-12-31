@@ -443,7 +443,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and 17: the profile behind the layout, in the answers about the layout, 14 fields and two objects that did not
       // hold it before. The three report types whose joins are a lookup field with its object, the activities and the
       // campaign history added 16 and 23: themselves and 13 fields and objects only they name, and each report type in
-      // the answers about the 14 fields it lists or joins by and about the objects they are of (decision record 0251).
+      // the answers about the 14 fields it lists or joins by and about the objects they are of (decision record 0252).
       expect(asked.size).toBe(435);
       expect(results).toBe(2214);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
@@ -701,7 +701,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       mkdirSync(classes, { recursive: true });
       const meta = xml('ApexClass', '    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n');
       // A class whose code Salesforce hides, as it does for a managed package: what it refers to is not known. The
-      // answer counts it apart from the warnings (decision record 0252).
+      // answer counts it apart from the warnings (decision record 0253).
       writeFileSync(join(classes, 'Ship.cls'), '(hidden)');
       writeFileSync(join(classes, 'Ship.cls-meta.xml'), meta);
       await workspace.snapshot('work');
@@ -887,7 +887,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect([taken.snapshot.status, taken.analysis?.complete]).toEqual(['complete', true]);
       const hiddenCode = [{ type: 'ApexClass', components: 1 }];
       // The report counts the class, and its issue is a note: nobody can make Salesforce show the code (decision
-      // record 0252).
+      // record 0253).
       expect(taken.outOfReach).toEqual({ hiddenCode, unknownTypes: [] });
       expect(taken.issues.filter((one) => one.component === CLASS)).toMatchObject([
         { severity: 'info', code: 'APEX_NO_CODE', stage: 'analysis' },

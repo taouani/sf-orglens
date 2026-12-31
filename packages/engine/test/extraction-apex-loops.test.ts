@@ -510,7 +510,7 @@ describe('a query text that a loop builds', () => {
       return fieldsReadBy(reader, [`void go() { run('k19'); }`, `static void run(String kind) { ${body} }`]);
     };
     expect(run((kind) => `q += ${kind} ? ', Red__c' : ', Blue__c';`)).toEqual({ run: [NOT_KNOWN, 'blue', 'red'] });
-    // Parts that the text can be without are all in one text (decision record 0254).
+    // Parts that the text can be without are all in one text (decision record 0255).
     expect(run((kind) => `if (${kind}) q += ', Red__c';`)).toEqual({ run: ['red'] });
   });
 

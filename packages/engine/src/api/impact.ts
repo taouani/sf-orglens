@@ -106,7 +106,7 @@ export interface ImpactReport {
     readonly analysedBy: string;
     /**
      * Of a repository: the snapshot of the org it tracks that what no file of the repository defines was looked up in
-     * (decision record 0253). `null` where there was none.
+     * (decision record 0254). `null` where there was none.
      */
     readonly definitionsFrom: DefinitionsFrom | null;
   };
@@ -543,7 +543,7 @@ export function impactOf(
   // The types of which Salesforce may report more such components than the reading holds.
   const ofTypes = thatBear.flatMap(({ notListed: from }) => (from?.name === null ? [from.type] : []));
   const notListedCutOff = [...new Set(ofTypes)].sort(byCodeUnit);
-  // What Salesforce hides is counted apart: nothing can be corrected for it (decision record 0252).
+  // What Salesforce hides is counted apart: nothing can be corrected for it (decision record 0253).
   const hidden = thatBear.filter((warning) => warning.hidesCode === true);
   const ofAnalysis = thatBear.length - reported.length - ofTypes.length - hidden.length;
   const issues = {

@@ -1,4 +1,4 @@
-# 0254. A name stays with the query that the code puts it in
+# 0255. A name stays with the query that the code puts it in
 
 - Status: Accepted
 - Date: 2026-12-30

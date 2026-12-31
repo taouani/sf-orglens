@@ -23,7 +23,7 @@
   not known is said beside a reference to the object at the same place; and
   [0240](0240-a-name-in-a-map-of-fields-of-no-known-object-is-said.md), in rule 1: `get` of a map of fields names a
   field also where nothing says which object the map is of; and
-  [0254](0254-a-name-stays-with-the-query-that-the-code-puts-it-in.md): a text that is known as a whole and
+  [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md): a text that is known as a whole and
   that is no query leaves a warning, also where its object is known
 
 ## Context

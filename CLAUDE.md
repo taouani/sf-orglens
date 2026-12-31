@@ -204,7 +204,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   type a class of the snapshot or an object. A name of Salesforce that is no object gives nothing, and a `new` of a
   class is a call, which the resolver reads. A test class, its members and a test method carry `test` in their
   attributes. A class whose code is `(hidden)`, or that has no file of code, is not analysed, with the warning
-  `APEX_NO_CODE`, which a report shows as a note where the code is hidden (decision record 0252).
+  `APEX_NO_CODE`, which a report shows as a note where the code is hidden (decision record 0253).
 - What the code of a member reads and writes is read by the resolver of Apex (`extraction/apex-resolver.ts`, decision
   record 0087), once every class and trigger was read: the fields of records, also through relationships, the variables
   and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`. A name is a local
@@ -357,13 +357,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the variable of a loop through texts which rounds do (`saidOf`), and a text that the code cannot make where it stands
   is left out (`madeWhere`). A query is read again with a date such as `...+0000`, a list without a value or a value
   known in part in another form (`withValues`), and a text that is known as a whole and is no query leaves
-  `PATH_NOT_FOLLOWED`, also where its object is known (decision record 0254). Each name in a text says in `attrs.step` which step of decision
+  `PATH_NOT_FOLLOWED`, also where its object is known (decision record 0255). Each name in a text says in `attrs.step` which step of decision
   record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text leads to has `details.via`
   `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093). A name that `get` of a record
   reads is no field where it is an alias of the select list of a query in brackets that gives records of the object, in
   the code of the snapshot, and no file, description or short list knows a field of that name: it gives nothing
   (`isAlias`, decision record 0140), and so does one that a text of the same class gives to what `toLabel`, `FORMAT` or
-  `convertCurrency` makes (`isAliasOfText`, decision record 0254). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
+  `convertCurrency` makes (`isAliasOfText`, decision record 0255). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
   misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
@@ -736,7 +736,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and stays `PATH_NOT_FOLLOWED` where none does or one may have it unseen (`fieldOn` of the model, decision record
   0167). A merge field `{!...}` that holds more than a name is read as a formula. A report type refers to its object, to the lookup field behind each child relationship
   it joins (`childRelationship` of the model) and to each field it lists. Where a join leads is said in
-  `extraction/report-joins.ts` (decision record 0251): `Case$OwnerId` is the cases by that lookup field, `Activities` the
+  `extraction/report-joins.ts` (decision record 0252): `Case$OwnerId` is the cases by that lookup field, `Activities` the
   object `Activity`, and the name of an object that is no relationship is that object, `probable`. A column behind
   `CampaignMembers` of a contact, a lead or an account is a field of the campaign member or of the campaign, whichever has it, and
   `possible` on both where both have it. In a column, `WorkItem-Case` is the lookup field `WorkItemId` taken as a case. A quick action refers to the object and
@@ -772,7 +772,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   report, with `unchanged: true`, and `--full` takes one all the same (`sameAsLatest` of `api/snapshot.ts`, decision
   record 0215). An analysis that fails as a whole never loses the snapshot.
 - A Git source with `org_definitions = true` beside `tracks` looks up what no file of the repository defines in the latest
-  snapshot of the org it tracks that ended (`api/org-definitions.ts`, decision record 0253): the files of its objects and
+  snapshot of the org it tracks that ended (`api/org-definitions.ts`, decision record 0254): the files of its objects and
   fields (`extraction/org-definitions.ts`), its descriptions and its list of objects, and nothing else of it. The files
   of the repository come first, the org never denies a name, and what refers to a definition of the org is `external`,
   with `byOrg` on the target inside the extraction, so `isDefined` and not `resolution` says whether a file defines a
@@ -796,7 +796,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   followed, where its names can be in the answer (`engines/warnings.ts`, decision record 0074). A component whose code
   Salesforce hides (`hidesCode` of `store/snapshots.ts`: `CODE_HIDDEN`, `FLOW_NO_CONTENT`, and `APEX_NO_CODE` about a
   file of code) counts by the same rule and apart from the warnings, per type (`notCovered.hiddenCode`, decision record
-  0252): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
+  0253): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
   `warning` for these, and for the files of a type outside the logic tier that the org describes and the Salesforce
   library does not know. The report of a snapshot (`api/out-of-reach.ts`) shows both with the severity `info` and counts
   them in `outOfReach`, as nobody can change them, and shows the `NOT_RETRIEVED` of such a type so where a file of each

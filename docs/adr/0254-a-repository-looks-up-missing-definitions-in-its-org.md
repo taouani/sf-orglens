@@ -1,4 +1,4 @@
-# 0253. A repository looks up what its files do not define in a snapshot of its org, where the setting asks for it
+# 0254. A repository looks up what its files do not define in a snapshot of its org, where the setting asks for it
 
 - Status: Accepted
 - Date: 2026-12-30

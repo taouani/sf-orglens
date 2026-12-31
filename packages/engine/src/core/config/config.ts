@@ -80,7 +80,7 @@ export interface GitSource extends SourceBase {
   readonly tracks: string | null;
   /**
    * True where what the files of the repository do not define is looked up in the latest snapshot of the source it
-   * tracks (`org_definitions`, decision record 0253).
+   * tracks (`org_definitions`, decision record 0254).
    */
   readonly orgDefinitions: boolean;
 }

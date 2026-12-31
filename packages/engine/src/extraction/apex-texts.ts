@@ -178,7 +178,7 @@ type Piece = (
 } & Part;
 
 /**
- * Of a text that stands for others as well, which lack some of its parts (`folded`, decision record 0254): the text is
+ * Of a text that stands for others as well, which lack some of its parts (`folded`, decision record 0255): the text is
  * read as a whole, and a name that stands in a part that the code left out is not reported.
  */
 interface Part {
@@ -1030,7 +1030,7 @@ export function canHold(conditions: readonly Condition[]): boolean {
 }
 
 /**
- * The texts that can be made where the code runs under `conditions` (decision record 0254): a text of a record goes with
+ * The texts that can be made where the code runs under `conditions` (decision record 0255): a text of a record goes with
  * no statement that the code runs for other records, and one that a value of a parameter makes with none that another
  * value rules out.
  */
@@ -1052,7 +1052,7 @@ export interface Holding {
 }
 
 /**
- * What a comparison of a text says of the variable that the text goes with (`Condition.record`, decision record 0254):
+ * What a comparison of a text says of the variable that the text goes with (`Condition.record`, decision record 0255):
  * of the record that holds it, or of the round of a loop. `test` says whether the comparison holds of a text, or nothing
  * where that is not sure. `of` is the number of the variable that is compared (`item`), or of the one whose field is, so
  * that a record or a round has one text: a variable that code gives a text of a record can hold another as well. `every`
@@ -1319,7 +1319,7 @@ const MOST_FOLDED = MOST_TEXTS * MOST_TEXTS;
 
 /**
  * The texts of a value that is more than is followed, where a text that is another one without some of its parts goes
- * with it (decision record 0254): `if (a != null) query += ' AND Red__c = :a'` for each of several parameters makes a
+ * with it (decision record 0255): `if (a != null) query += ' AND Red__c = :a'` for each of several parameters makes a
  * text for every choice of them, and all of them are the one with every part, of which each can be left out. Each part
  * keeps the conditions it is made under (`Part.only`), and the text those that hold for all of them.
  *
@@ -1367,7 +1367,7 @@ const MOST_BETWEEN = 16;
  * A text with the right word between two parts of a query, where the code puts the word alone and chooses it by what the
  * text holds already, as `query += query.contains('WHERE') ? ' AND ' : ' WHERE '` does. Which one the code chose is not
  * known, and of all the choices a query has one: no `AND` and no comma right after a word that starts a list or a
- * condition, `WHERE` first, and `AND` from then on (decision record 0254).
+ * condition, `WHERE` first, and `AND` from then on (decision record 0255).
  */
 function joinedRight(text: Text): Text {
   if (!text.some((piece) => joins(piece) !== undefined)) return text;
@@ -1440,7 +1440,7 @@ function holdsAsParts(all: Numbers, some: Numbers): boolean {
 }
 
 /**
- * A text that stands for others, as some of them (decision record 0254): the one without any part that can be left out,
+ * A text that stands for others, as some of them (decision record 0255): the one without any part that can be left out,
  * and one with each of them alone. They hold every name of it, where the text as a whole cannot be read, since two parts
  * of it are never made together.
  */
@@ -1959,7 +1959,7 @@ export const withoutNull = (texts: Texts): Texts => without(texts, isOfNull);
 export function eitherUnder(ways: readonly { readonly texts: Texts; readonly under: readonly Condition[] }[]): Texts {
   const hasNull = ways.some((way) => way.texts.length === 0);
   const made = ways.map((way) => under(way.texts, hasNull ? besideNull(way.under) : way.under));
-  // A text that a way cannot have, as one of a record that the code goes another way for (decision record 0254). Where
+  // A text that a way cannot have, as one of a record that the code goes another way for (decision record 0255). Where
   // nothing would be left, the code does not come here as far as is known, and nothing is told apart.
   const able = made.map((texts, index) => (ways[index]?.under.length === 0 ? texts : texts.filter(canBe)));
   return either(able.every((texts) => texts.length === 0) ? made : able);
@@ -2160,7 +2160,7 @@ function usedWith(
     }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
     if (!isFolded(text)) return { text, fills, under: fits.under, makes };
-    // The parts of the text that the call leaves out, and those it can leave out (decision record 0254).
+    // The parts of the text that the call leaves out, and those it can leave out (decision record 0255).
     const lists = new Map<readonly Condition[], Part>();
     const parts = text.map((piece): Part => {
       if (piece.only === undefined) return partOf(piece);
@@ -2384,7 +2384,7 @@ function fitting(
 
 /**
  * What a call that gives `args` makes of a part that a method can leave out of a text (`Part.only`, decision record
- * 0254): the part is off where the call gives a parameter a value that a condition of the part rules out, as `fitting`
+ * 0255): the part is off where the call gives a parameter a value that a condition of the part rules out, as `fitting`
  * says of a text. It stays one that can be left out where the call gives a parameter of the caller as it is, and where it
  * gives one of several texts, of which the condition lets some through: the part goes with those (`tiedArgs`).
  */
@@ -2441,7 +2441,7 @@ export function asCalled(texts: Texts, given: (param: number) => GivenValues): T
   };
   const made = texts.filter((text) => conditionsOf(text).every(isMet));
   if (!made.some(isFolded)) return made;
-  // A part that no call makes is left out of the text (decision record 0254).
+  // A part that no call makes is left out of the text (decision record 0255).
   return made.map((text) => text.map((piece) => (piece.only?.every(isMet) === false ? turnedOff(piece) : piece)));
 }
 
@@ -2820,7 +2820,7 @@ export interface Composed {
   readonly filled: readonly Filled[];
   /** The words of a mode that a method wrote whose text is read at a call, by the character of the text each starts at. */
   readonly marks: ReadonlyMap<number, Mark>;
-  /** Where the parts stand that the code left out of the text: a name in them is none of it (decision record 0254). */
+  /** Where the parts stand that the code left out of the text: a name in them is none of it (decision record 0255). */
   readonly off: readonly { readonly start: number; readonly end: number }[];
 }
 
@@ -2964,7 +2964,7 @@ const STARTS_A_VALUE = /^(?:(?:this|last|next)_(?:n_[a-z_]*:?)?|[a-z]{3}|\d{4}-[
 
 /**
  * A text of a query that the reader does not know, with some values written in a form that it does (decision record
- * 0254): a date with an offset without a colon, a list without a value, and a value of which the code shows a part, such
+ * 0255): a date with an offset without a colon, a list without a value, and a value of which the code shows a part, such
  * as `THIS_` or the time after a date. No character moves, and no name stands in what is written anew.
  */
 export function withValues(put: Composed): Composed {

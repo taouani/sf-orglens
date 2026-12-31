@@ -1,4 +1,4 @@
-# 0252. What nobody can change is counted on its own, and is no warning
+# 0253. What nobody can change is counted on its own, and is no warning
 
 - Status: Accepted
 - Date: 2026-12-30

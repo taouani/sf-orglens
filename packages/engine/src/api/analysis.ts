@@ -90,7 +90,7 @@ export interface AnalysisReport {
   readonly complete: boolean;
   /**
    * The snapshot of the org or the sandbox that a repository tracks, where what no file of the repository defines was
-   * looked up in it (`org_definitions`, decision record 0253). It can have been deleted since. `null` for a snapshot of
+   * looked up in it (`org_definitions`, decision record 0254). It can have been deleted since. `null` for a snapshot of
    * an org, for a repository whose source does not ask for it, and where the org had no snapshot.
    */
   readonly definitionsFrom: DefinitionsFrom | null;
@@ -107,7 +107,7 @@ interface Analysable {
   readonly kind: 'org' | 'sandbox' | 'git';
   /** `null` for the standard layout, which a snapshot of an org always has. */
   readonly layout: ProjectLayout | null;
-  /** Where what the files of a repository do not define is looked up (decision record 0253). */
+  /** Where what the files of a repository do not define is looked up (decision record 0254). */
   readonly definitions?: DefinitionsWanted | undefined;
 }
 
@@ -142,7 +142,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       : { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects },
   );
   // What no file of a repository defines is looked up in a snapshot of the org it tracks, where its source says so
-  // (decision record 0253).
+  // (decision record 0254).
   const wanted = snapshot.kind === 'git' ? snapshot.definitions : undefined;
   const org = wanted === undefined ? null : await readOrgDefinitions(store, wanted);
   // The components the org listed, with their ids: a class that Salesforce names by its id is found by it (decision

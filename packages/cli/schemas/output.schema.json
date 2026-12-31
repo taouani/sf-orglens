@@ -799,7 +799,7 @@
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/descriptions" }]
         },
         "outOfReach": {
-          "description": "What the snapshot does not hold or does not show and no change of the source or of its configuration would make OrgLens read (decision record 0252). Each has an issue of the severity `info` in `issues`, and none is a warning. A component that the org lists of an unknown type is counted by an issue `NOT_RETRIEVED` of the type, which is an `info` where a file of each came back.",
+          "description": "What the snapshot does not hold or does not show and no change of the source or of its configuration would make OrgLens read (decision record 0253). Each has an issue of the severity `info` in `issues`, and none is a warning. A component that the org lists of an unknown type is counted by an issue `NOT_RETRIEVED` of the type, which is an `info` where a file of each came back.",
           "type": "object",
           "required": ["hiddenCode", "unknownTypes"],
           "additionalProperties": false,
@@ -1241,7 +1241,7 @@
               "minimum": 0
             },
             "hiddenCode": {
-              "description": "The components of managed packages of which Salesforce hides the code or a file and that count for the answer as a warning of the analysis about them would, per type and sorted by type (decision record 0252). What such a component refers to is not known, or only in part. They are not in `analysisWarnings`, as nothing can be corrected for them. One entry makes `complete` false and leaves `mayMiss` as it is.",
+              "description": "The components of managed packages of which Salesforce hides the code or a file and that count for the answer as a warning of the analysis about them would, per type and sorted by type (decision record 0253). What such a component refers to is not known, or only in part. They are not in `analysisWarnings`, as nothing can be corrected for them. One entry makes `complete` false and leaves `mayMiss` as it is.",
               "type": "array",
               "items": { "$ref": "#/$defs/hiddenCode" }
             },

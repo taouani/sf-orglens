@@ -1,5 +1,5 @@
 /**
- * Queries that the code puts together of many parts it can leave out (decision record 0254): the texts that lack some of
+ * Queries that the code puts together of many parts it can leave out (decision record 0255): the texts that lack some of
  * them are read as one text, so that each name stays with the object of its query, however many parts there are.
  */
 import { beforeAll, describe, expect, it } from 'vitest';

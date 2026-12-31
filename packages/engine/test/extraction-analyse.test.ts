@@ -74,7 +74,7 @@ describe('the analysis of the fixture project', () => {
   beforeAll(async () => {
     tree = readFolders(project, ['force-app']).tree;
     listed = (await resolveComponents(tree, ['force-app'])).components;
-    // The model says which columns of the campaign history of a contact are of the campaign (decision record 0251).
+    // The model says which columns of the campaign history of a contact are of the campaign (decision record 0252).
     analysis = analyseSource(tree, listed, { standard: STANDARD });
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web

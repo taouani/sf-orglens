@@ -6,7 +6,7 @@
  * it, and holds each reference against those at its place: a move is `tier` where only the tier moved, `target` where a
  * target or a resolution did, `new` and `gone`. In the fixture project the model moves the tiers of the 16 entries of
  * key v5 that name a field of a standard object, and adds four of a report type over the campaign history, of which
- * nothing else says which object has a column (decision record 0251): the test runs without the codebases. In the
+ * nothing else says which object has a column (decision record 0252): the test runs without the codebases. In the
  * codebases it moves many more, and `docs/research/gate/model-moves.tsv` holds 50 of the kinds `target` and `new`, drawn
  * with a fixed seed from the codebases at the commits the file pins, each read by hand on 13 December 2026, with its
  * verdict (`docs/research/gate/model-moves.md`).
@@ -52,7 +52,7 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * of an object now tells apart (Nebula Logger 5, NPSP 5), the parent of a field permission, which the model leads to a
  * permission set (NPSP 3), a text of a flow definition view that the short lists took for a relationship (Nebula
  * Logger 1), and a column of a report type that names a lookup field without its `Id`, which the model knows as one
- * (V4S 1, decision record 0251).
+ * (V4S 1, decision record 0252).
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },

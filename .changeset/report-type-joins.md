@@ -3,7 +3,7 @@
 'sf-orglens': patch
 ---
 
-The analysis reads more of what report types write (decision record 0251). A join that names an object and its lookup
+The analysis reads more of what report types write (decision record 0252). A join that names an object and its lookup
 field, `Case$OwnerId`, refers to that field, and the columns behind it are read. The join `Activities` leads to the
 object `Activity`, and a join with the name of an object that is no known child relationship leads to that object,
 `probable`. A column that says what a lookup field leads to, `WorkItem-Case.Subject`, is read. These were the warnings

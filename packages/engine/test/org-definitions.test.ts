@@ -1,5 +1,5 @@
 /**
- * A repository that takes missing definitions from the org it tracks (`org_definitions`, decision record 0253): which
+ * A repository that takes missing definitions from the org it tracks (`org_definitions`, decision record 0254): which
  * snapshot of the org an analysis uses, that every answer names it, and that two commits are compared with the same one.
  *
  * What the readers make of the definitions is held by `extraction-org-definitions.test.ts`. Here the snapshots of the

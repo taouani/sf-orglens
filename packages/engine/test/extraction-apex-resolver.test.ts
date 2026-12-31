@@ -3216,7 +3216,7 @@ describe('the resolver of Apex', () => {
       // The object of a query, the child relationship of a subquery and a whole query that are not known.
       'PATH_NOT_FOLLOWED 8:69 {"notFollowed":["Amount__c","Status__c"],"endsAt":"object","origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 9:74 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
-      // A text that is known and no query, also where its object is known (decision record 0254).
+      // A text that is known and no query, also where its object is known (decision record 0255).
       'PATH_NOT_FOLLOWED 10:43 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
       'PATH_NOT_FOLLOWED 11:42 {"notFollowed":[],"origin":"parser:apex","via":"text"}',
     ]);

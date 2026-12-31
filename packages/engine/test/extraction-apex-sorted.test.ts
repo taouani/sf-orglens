@@ -1,6 +1,6 @@
 /**
  * Conditions that the code itself puts on a record of custom metadata or on the variable of a loop through texts
- * (decision record 0254): a name goes with the ways of the code that its record or its round can take, and with no other.
+ * (decision record 0255): a name goes with the ways of the code that its record or its round can take, and with no other.
  * `Warm` is of `Swatch__c` and holds `Red__c`, `Cold` is of `Swatch__c` and holds `Blue__c`, and `Mild` is of `Account`
  * and holds `Green__c`. `Warm` and `Mild` are warm, and `Cold` is cold.
  */

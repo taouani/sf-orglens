@@ -137,7 +137,7 @@ export interface AnalysisOptions {
   readonly standard?: readonly ObjectDescription[];
   /**
    * What the org that a repository tracks defines, for the names that no file of the repository defines (decision
-   * record 0253). Its descriptions come before the model of the standard objects, and its files before both.
+   * record 0254). Its descriptions come before the model of the standard objects, and its files before both.
    */
   readonly org?: OrgDefinitions | undefined;
   /**
@@ -1124,7 +1124,7 @@ export function analyseSource(
     namedObjects,
     fields,
     // An object of the model of the standard objects counts as one the org lists (decision record 0187), and so does
-    // one that the tracked org lists or described (decision record 0253).
+    // one that the tracked org lists or described (decision record 0254).
     listed: [
       ...(options.objects ?? []),
       ...(org?.listed ?? []),
@@ -1134,7 +1134,7 @@ export function analyseSource(
     ...(options.classIds === undefined ? {} : { classIds: options.classIds }),
   });
   // The objects of the model of the standard objects that the analysis is given (decision record 0187), with what the
-  // tracked org said of its objects before them (decision record 0253).
+  // tracked org said of its objects before them (decision record 0254).
   const standard = descriptionsWith(org?.descriptions ?? [], options.standard ?? [], fromFiles);
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({
