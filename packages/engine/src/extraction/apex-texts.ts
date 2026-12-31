@@ -1159,12 +1159,77 @@ export const givenBy = (by: string, variable = 0): Condition => ({
   putBy: true,
 });
 
-/** An item as a list of a variable of a class keeps it: without its conditions, but with who gives it. */
+/**
+ * An item as a list of a variable of a class keeps it: without its conditions, but with who gives it and what ties it to
+ * the call that made the object (`waysOfObjects`).
+ */
 export const freedOfAll = (item: Text): Text => {
   const free = freed(item);
-  const by = conditionsOf(item).filter((condition) => condition.putBy === true);
+  const by = conditionsOf(item).filter((condition) => condition.putBy === true || isOfOneObject(condition));
   return by.length === 0 ? free : (under([free], by)[0] ?? free);
 };
+
+/** The most ways of the list of a variable of a class, one for each object that a call makes for a record. */
+const MOST_OBJECTS = 1024;
+
+/** Whether a condition ties what one object holds together, and says not only who gives it (`Condition.putBy`). */
+const isTied = (condition: Condition): boolean => isOfOneObject(condition) && condition.putBy !== true;
+
+/** Whether a condition holds where what it is on is `value`, or where that is none of the values that are known. */
+const holdsOf = ({ is, values, folded }: Condition, value: string | undefined): boolean =>
+  is === (value !== undefined && values.some((one) => (folded ? lower(one) === lower(value) : one === value)));
+
+/**
+ * The ways of the list of a variable of a class, one for each call of a constructor that gives an object its items, and
+ * each record that the call is made for (decision record 0258): the items that the call gives with those that every
+ * object has, under what ties the call together (`OF_ONE_OBJECT`). So a name of the list goes together only with what
+ * the same object holds in another variable.
+ */
+export function waysOfObjects(items: Texts): Texts {
+  const ties = new Map(items.map((item) => [item, conditionsOf(item).filter(isTied)]));
+  const subjects = [...new Set([...ties.values()].flatMap((own) => own.map(({ param }) => param)))].sort(
+    (a, b) => b - a,
+  );
+  if (subjects.length === 0) return [listOf(items)];
+  let ways: { readonly tie: readonly Condition[]; readonly items: Texts }[] = [{ tie: [], items }];
+  for (const param of subjects) {
+    const split = ways.flatMap((way) => {
+      const of = new Map(way.items.map((item) => [item, (ties.get(item) ?? []).filter((one) => one.param === param)]));
+      const own = [...of.values()].flat();
+      if (own.length === 0) return [way];
+      const folded = own.some((one) => one.folded);
+      const values = [...new Set(own.flatMap((one) => (folded ? one.values.map(lower) : one.values)))];
+      const cells = new Map<string, { readonly values: string[]; readonly items: Texts }>();
+      const has = (value: string | undefined): Texts =>
+        way.items.filter((item) => of.get(item)?.every((one) => holdsOf({ ...one, folded }, value)) === true);
+      const rest = has(undefined);
+      const numbers = new Map(way.items.map((item, index) => [item, index]));
+      const keyOf = (some: Texts): string => some.map((item) => numbers.get(item)).join(' ');
+      for (const value of values) {
+        const some = has(value);
+        const cell = cells.get(keyOf(some)) ?? { values: [], items: some };
+        cell.values.push(value);
+        cells.set(keyOf(some), cell);
+      }
+      const others = cells.get(keyOf(rest));
+      cells.delete(keyOf(rest));
+      const tie = (is: boolean, some: readonly string[]): readonly Condition[] => [
+        ...way.tie,
+        { param, record: true, is, values: some, folded },
+      ];
+      const without = values.filter((value) => others?.values.includes(value) !== true);
+      return [
+        ...[...cells.values()].map((cell) => ({ tie: tie(true, cell.values), items: cell.items })),
+        ...(rest.length === 0 ? [] : [{ tie: without.length === 0 ? way.tie : tie(false, without), items: rest }]),
+      ];
+    });
+    if (split.length <= MOST_OBJECTS) ways = split;
+  }
+  return ways.flatMap(({ tie, items: own }) => {
+    const free = new Map(own.map((item) => textWithout(item, isTied)).map((item) => [itemKey(item), item]));
+    return under([listOf([...free.values()])], tie);
+  });
+}
 
 /** A text as a variable of a class keeps it: as a list keeps an item, but with what one object ties together. */
 export const freedOfPlace = (text: Text): Text =>
@@ -1546,7 +1611,18 @@ const formOf = (text: Text, key: string): string =>
 
 /** The form of a text by those of its pieces. */
 function formBy(text: Text, formOfPiece: (piece: Piece) => string | number): string {
-  const form = (pieces: Text): string => pieces.map(formOfPiece).join(' ');
+  const form = (pieces: Text): string => {
+    const forms: (string | number)[] = [];
+    pieces.forEach((piece, index) => {
+      forms.push(formOfPiece(piece));
+      // The names of a list that one after another are put into one text are of one form however many they are.
+      const [a, b, c, d] = forms.slice(-4);
+      const before = pieces[index - 1];
+      if (d !== undefined && a === c && b === d && (isHeld(piece) || (before !== undefined && isHeld(before))))
+        forms.splice(-2);
+    });
+    return forms.join(' ');
+  };
   if (!text.some(isItem)) return form(text);
   const { before, items } = partsOf(text);
   return [form(before), ...new Set(items.map(form))].join(' | ');
@@ -2947,12 +3023,18 @@ function fitting(
     }
     fits.set(param, through);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
-    // The one text that the conditions let through is what the call gives here (decision record 0258).
-    else if (ofWhole.length > 0 && sure && through.length === 1 && through[0] !== undefined)
-      caller.push(...conditionsOf(through[0]));
+    // The one text that the conditions let through is what the call gives here (decision record 0258): of the texts that
+    // records hold in a field, only `null` can be missing.
+    else if (ofWhole.length > 0 && through.length === 1 && through[0] !== undefined) {
+      if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) caller.push(...conditionsOf(through[0]));
+    }
   }
   return { args: fits, under: caller };
 }
+
+/** Whether a text is one that a variable of the caller holds which is a record of a custom metadata type. */
+const isOfRecord = (text: Text): boolean =>
+  conditionsOf(text).some(({ record, is, param }) => record === true && is && param > 0);
 
 /**
  * What a call that gives `args` makes of a part that a method can leave out of a text (`Part.only`, decision record

@@ -30,6 +30,7 @@ import {
   type Texts,
   variableAlone,
   variablesIn,
+  waysOfObjects,
   withHeld,
   GIVEN_BY_NONE,
 } from './apex-texts.ts';
@@ -126,7 +127,8 @@ export class HeldVariables {
     const whole = kept.length === items.size && !open;
     // What code that is not known gives an object, it gives none that a member of the snapshot makes and keeps.
     const others = kept.length === items.size ? under([NOT_KNOWN], [givenBy('')]) : [NOT_KNOWN];
-    return [listOf(whole ? kept : [...kept, ...others])];
+    const all = whole ? kept : [...kept, ...others];
+    return this.putsOf(variable).text === true ? [listOf(all)] : waysOfObjects(all);
   }
 
   private solved(variable: number): Holds {

@@ -3019,7 +3019,7 @@ class Resolver implements ApexResolver {
       }
       const holder = byPath.get(pathOf(part.subs.slice(0, -1)));
       if (holder === undefined) continue;
-      this.members.set(key, { part, holder });
+      this.members.set(key, { part: { ...part, syntax: withEachWay(syntax) }, holder });
       if (syntax.kind === 'var') {
         const { member, declarator } = syntax;
         holder.vars.set(foldName(declarator.name.text), {
@@ -10462,9 +10462,15 @@ class Resolver implements ApexResolver {
       for (const use of uses) {
         // What a method puts into a variable of a class refers to nothing.
         if (use.sink.k === 'put' && ctx.uses === undefined) continue;
-        const made = use.slots.map((slot) => {
+        const heldBy = use.sink.k === 'put' ? this.heldById[use.sink.variable] : undefined;
+        const makes =
+          heldBy !== undefined && one.name === '<init>' && through !== 'this' && !Resolver.isStatic(heldBy.member);
+        const made = use.slots.map((slot, index) => {
           if (slot === undefined) return undefined;
-          const texts = usedAt(Resolver.callsPart(use, slot), at.at, given, shown, stands, lists, places);
+          const part = Resolver.callsPart(use, slot);
+          const isList = makes && index === 1;
+          const texts = usedAt(isList ? this.tiedList(one, part) : part, at.at, given, shown, stands, lists, places);
+          if (isList) return this.tiedCall(one, texts, at.at);
           // The member that is reported makes a text only where one of its own calls does (decision record 0170).
           return ctx.uses === undefined ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param))) : texts;
         });
@@ -11386,9 +11392,45 @@ class Resolver implements ApexResolver {
     );
   }
 
-  /** The number by which the calls of a method, or what each gives a parameter of it, are told apart. */
+  /**
+   * What a call of `method` gives a variable of another object, tied to what it gives the others of that object: by the
+   * place of the call, and by the records that the variables of the member hold where it makes the call (decision record
+   * 0258).
+   */
+  private tiedCall(method: MethodInfo, texts: Texts, at: Pos): Texts {
+    const tie = this.tieOfCall(method, at);
+    return texts.flatMap((text) => {
+      const records = conditionsOf(text).filter((one) => one.record === true && one.param > 0);
+      return under(
+        [text],
+        [tie, ...records.map((one) => ({ ...one, param: this.tieOf(method, `by ${String(one.param)}`) }))],
+      );
+    });
+  }
+
+  /** The condition that what a method gives is what the call at `at` gives. */
+  private tieOfCall(method: MethodInfo, at: Pos): Condition {
+    const call = `${this.context.unit.file} ${placeKey(at)}`;
+    return { param: this.tieOf(method), record: true, is: true, values: [call], folded: false };
+  }
+
+  /** What the constructor of an object gives a list of it, tied to what its calls give its parameters (`tied`). */
+  private tiedList(method: MethodInfo, list: Texts): Texts {
+    const items = (text: Text): Texts => {
+      const ties = conditionsOf(text)
+        .filter(({ record, asked, param }) => asked !== true && record !== true && param >= 0)
+        .map((one) => ({ ...one, param: this.tieOf(method, String(one.param)), record: true as const }));
+      return under([text], ties);
+    };
+    return list.flatMap(items);
+  }
+
+  /**
+   * The number by which the calls of a method, or what each gives a parameter of it, are told apart. An object is made
+   * by one call of one constructor of its class, whichever it is.
+   */
   private tieOf(method: MethodInfo, param = ''): number {
-    return this.tieNumber(`${method.key} ${param}`);
+    return this.tieNumber(method.name === '<init>' && param === '' ? 'new' : `${method.key} ${param}`);
   }
 
   private tieNumber(id: string): number {
@@ -11588,10 +11630,8 @@ class Resolver implements ApexResolver {
               : [listOf(before)];
         const tied = all.size < 2 ? leaves : this.tied(one, leaves, held);
         if (tied === leaves) return usedAt(leaves, at.at, given, shown, stands, lists, places);
-        const call = `${this.context.unit.file} ${placeKey(at.at)}`;
-        return under(usedAt(tied, at.at, given, shown, stands, lists, places), [
-          { param: this.tieOf(one), record: true, is: true, values: [call], folded: false },
-        ]);
+        const texts = usedAt(tied, at.at, given, shown, stands, lists, places);
+        return local === undefined ? this.tiedCall(one, texts, at.at) : under(texts, [this.tieOfCall(one, at.at)]);
       });
       const made = ways.includes(undefined) ? undefined : eitherText(ways.map((one) => one ?? NOT_KNOWN));
       if (local !== undefined) texts.set(local, made);
@@ -12745,6 +12785,25 @@ function takesItems(type: Type, expr: Expr): boolean {
   };
   const found = at(expr);
   return found?.k === 'list' || found?.k === 'map';
+}
+
+/**
+ * The code of a member in which each statement that calls a method on one of two expressions, as
+ * `(isRed ? reds : others).add(name)` does, is the `if` that says the same (decision record 0258): each way is followed
+ * under its condition, and what the call gives a list goes into that list.
+ */
+function withEachWay(syntax: ApexPart['syntax']): ApexPart['syntax'] {
+  const by = new Map<unknown, unknown>();
+  for (const body of bodiesOf(syntax)) {
+    eachStmt(body, (stmt) => {
+      if (stmt.kind !== 'expr' || stmt.expr.kind !== 'call' || stmt.expr.target?.kind !== 'ternary') return;
+      const { expr } = stmt;
+      const { cond, then, else: other } = stmt.expr.target;
+      const on = (target: Expr): Stmt => ({ kind: 'expr', expr: { ...expr, target } });
+      by.set(stmt, { kind: 'if', cond, then: on(then), else: on(other) } satisfies Stmt);
+    });
+  }
+  return by.size === 0 ? syntax : replaced(syntax, by);
 }
 
 /** The code of a member: the body of a trigger, a method or an initialiser, the accessors of a property, a value. */
