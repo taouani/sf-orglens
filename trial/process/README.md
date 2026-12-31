@@ -1083,7 +1083,7 @@ often than any rule picks it.
 answer for an entry counts more than one for its record, and one for a record is used where it was asked: `record` in the
 second part, `same` in the first. A later snapshot can add entries to a record, and an answer for the record holds for
 them too. `yes` puts an entry into the first part, `no` below "Left out by an answer",
-`part` and `one` below the entry it belongs to. A question that was answered is not asked again as long as its entry stays, and an answer about something that is gone stays in the file. Where one entry becomes two, with two records or two ways, each of them is asked about anew. A file with a mistake is refused with the line of each.
+`part` and `one` below the entry it belongs to. One fault is known and not mended: where the answer for a record says `one`, an entry of that record that was answered `yes` is joined below another one all the same ([results of round 2](../../docs/research/process-draft/round-2.md#the-large-org)). A question that was answered is not asked again as long as its entry stays, and an answer about something that is gone stays in the file. Where one entry becomes two, with two records or two ways, each of them is asked about anew. A file with a mistake is refused with the line of each.
 
 **The marks** need a verdict for each entry. `judged/flows.csv` and `judged/lifecycles.csv` have those of the first part of
 the trial, for the six public projects and the reference app. An entry of a changed finder takes over the verdict of the

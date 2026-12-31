@@ -149,9 +149,10 @@ The questions of the draft and the file of answers were not measured anywhere.
 ## Can a newcomer use the draft?
 
 The maintainer was asked to read the draft of the large org as a consultant in the first week would. The answer was not
-there when this was written.
+there when this was written, and none came on this draft later. The maintainer read the one that a language model wrote
+in round 2: [the results of round 2](round-2.md#the-large-org) say what the maintainer finds of it.
 
-What I see in that draft, which has more than the wrong order against it:
+What I see in the draft of round 1, which has more than the wrong order against it:
 
 - Half of its text is two lines that come back in nearly every entry: what triggers may also set off, and what was not
   read.

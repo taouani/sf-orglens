@@ -23,7 +23,8 @@ as there.
 - **Conditions in Apex are not worth reading for this.** At best they take away 28% of the objects, and 50% was asked.
 - **On a large org the model is better than the rules, and it misses one mark.** In the first part of its one draft, 23% of
   the entries are not recognised, and at most 20% was asked. The rules have 31% there. The part holds 81% of the processes,
-  against 53%.
+  against 53%. The maintainer, who knows the org, read that draft and says that it will be difficult for a consultant to
+  use in full, and that it could tell them where to look.
 - **What decides was shown on small projects only**, with at most 38 classes and triggers or 19 flows. The large org is one
   draft, by one judge.
 
@@ -169,8 +170,39 @@ of its own ([the brief](../../../trial/process/measured/round-2/brief-of-the-mod
 set-up, logs, calculated figures, and most of the code that runs on a schedule. It took 46 minutes and about 345,000 tokens.
 The tool dropped 5% of the starts that it claimed and 1% of the results, and no entry was lost.
 
-**What limits this.** It is one run. Its judge was another one than that of the rules, with the same written rules. The
-maintainer has not read the draft yet.
+**What the maintainer says of it.** The maintainer knows the org, read the model's draft after these results were
+published, and answered every question at its end. The maintainer knew the marks by then. Whether the maintainer had
+looked at single verdicts of the judge is not known. The maintainer says that it will be difficult for a consultant to
+use the draft in full, and that it could tell them where to look to understand the org and its business processes. The
+maintainer did not say what it lacks. The answers say three things:
+
+- **By the maintainer's answers, the model also writes several entries for one process.** For every record with more than
+  one entry in the first part, the maintainer says that its entries are one process. With these answers alone, the tool
+  puts 47% of the entries of the draft below another one. With all answers it is 53%, and the first part is about half
+  as long. The verdicts of the judge fit that: of the entries of those records in the first part, it recognised 77% in
+  part only. A verdict "in part" does not say that the entries of one record belong to one process, and that was not
+  counted. A question names at most six entries of its record and counts the others, and the answer holds for all of them.
+- **Nothing in the second part is "no work" for the maintainer.** A little more than half of its entries are work of its
+  own, and the others are a part of other work. The judge did not recognise a little more than half of the entries of
+  that part, and nearly all that the maintainer calls work of its own are among them. The judge took those for look-ups,
+  documents, upkeep or a single small act. The two were not asked in the same words: the judge holds an entry against the
+  list of processes, and the draft asks whether it is work of its own, a part of other work, or no work. So a look-up can
+  be work for the one and no process for the other. These are few entries.
+- **The answers say nothing of mark A.** In this draft the questions about the first part ask only whether entries are one
+  process or several, and none asks whether an entry is work. 22% of the entries of the first part are the only one of
+  their record, so the draft asks nothing about them. Mark A, the 23%, rests on the judge alone.
+
+The questions and the file of answers work from end to end `[my reading]`: the tool took every answer, and one question
+is open afterwards, a new one that the answers themselves raise. Nobody has read the draft as the answers leave it, and
+the judge has not seen it. Held against the verdicts that the judge gave before, at least 31% of its first part would not
+be recognised, where it was 23%. That is the same disagreement once more: the answers move in entries that the maintainer
+calls work and the judge did not recognise. One fault of the tool showed, and it is not mended: an entry that the
+maintainer calls work of its own is joined below another one all the same, where the answer for its record says that its
+entries are one process. The tool's own rule is that an answer for an entry counts more
+([the draft](../../../trial/process/README.md#the-draft)).
+
+**What limits this.** It is one run. One person read it, who knows the org and is no newcomer. Its judge was another one
+than that of the rules, with the same written rules.
 
 ## What the check of claims shows
 
@@ -195,8 +227,11 @@ maintainer has not read the draft yet.
 - **The rules are the finder from flows alone.** The older finder from lifecycles lists 1 and 4 entries on the projects of
   flows and none on those of Apex. They were not judged.
 - **The judge is a model as well**, of the same family as the writer of the drafts and of the keys. They may share a taste.
-  The maintainer agreed with all verdicts of a sample in round 1, and has not looked at one of round 2. Two judgings of
-  the same 16 entries of the reference app differ in one verdict.
+  The maintainer agreed with all verdicts of a sample in round 1, and checked no verdict of round 2. The maintainer did
+  answer the questions of the model's draft of the large org. Only the second part of that draft lets the two be held
+  against each other, on few entries and in other words than the judge was asked: there the maintainer calls work what the
+  judge mostly did not recognise ([the large org](#the-large-org)). That says nothing of the first part, where mark A is
+  counted. Two judgings of the same 16 entries of the reference app differ in one verdict.
 - **The judges guessed which draft came from the rules**, since its titles are names of components. The letters hid only
   which run of the model was which.
 - **The model may know the public projects** from its training. The invented app speaks against that as the reason, but it
@@ -223,3 +258,9 @@ Its plan is written after the correctness gate and approved on its own. For it, 
    four new projects.
 5. **A large org needs its own work**: more than one run, a check of what the model left aside, and a sorting that keeps the
    first part right.
+6. **On a large org the model's draft is a guide to where to look** `[my reading]`. The one person who knows the large
+   org says that it could tell a consultant where to look, and that it will be difficult to use in full. That person also
+   calls the entries of every record with several entries in the first part one process. So the first stage should test
+   whether such entries are better shown as one, with the question beside them. One org and one person do not show it:
+   held against the lists of processes, joining by record was right in 69% of the cases on the large org and in 11 of 22
+   on the public projects ([plan](../../plans/process-draft.md)). What else a newcomer needs was not asked.
