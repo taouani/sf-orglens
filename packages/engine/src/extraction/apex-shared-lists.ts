@@ -4,7 +4,7 @@
  */
 import { foldName } from '../core/keys.ts';
 import type { Expr, Stmt, TypeRef } from './apex-syntax.ts';
-import { eachExpr, eachStmt, isExpr } from './apex-walk.ts';
+import { eachExpr, eachExprWithLocals, eachStmt, isExpr } from './apex-walk.ts';
 
 /** The methods that give a list, a set or a map what it is handed. */
 export const GIVES_A_LIST: ReadonlySet<string> = new Set(['add', 'addall', 'put', 'putall', 'set']);
@@ -124,4 +124,89 @@ export function givenMore(expr: Expr | undefined, names: SecondNames, steps = 0)
 export function givesMore(expr: Expr): Expr | undefined {
   if (expr.kind === 'assign') return expr.left.kind === 'index' ? expr.left.target : undefined;
   return expr.kind === 'call' && GIVES_A_LIST.has(foldName(expr.name.text)) ? expr.target : undefined;
+}
+
+/** The methods of a list or a set that only read it. */
+export const READS_A_LIST: ReadonlySet<string> = new Set([
+  'contains',
+  'containsall',
+  'get',
+  'indexof',
+  'isempty',
+  'size',
+]);
+
+/** `System.debug(records)` and `JSON.serialize(records)`, which only read what they are handed. */
+const isWritten = ({ target, name }: Extract<Expr, { kind: 'call' }>): boolean =>
+  target?.kind === 'name' &&
+  ['system.debug', 'json.serialize', 'json.serializepretty'].includes(foldName(`${target.name.text}.${name.text}`));
+
+/** What the code of a member does with a list or a record that a variable holds or a method gives, besides reading it. */
+export interface DoneWith {
+  /** Whether it can change what is in it, itself or because the code hands it on. */
+  readonly isChanged: boolean;
+  readonly isGivenBack: boolean;
+}
+
+/**
+ * What the code of a member does with a list or a record, which `isIt` tells: its items and its fields are read, it is
+ * compared, or given nothing but what `isNone` says holds none. A local variable that is given it is followed. Anything
+ * else counts as a change, as an argument does, or an item of another list.
+ */
+export function doesWith(
+  bodies: readonly (Stmt | Expr | undefined)[],
+  params: ReadonlySet<string>,
+  isIt: (expr: Expr, locals: ReadonlySet<string>) => boolean,
+  isNone: (expr: Expr) => boolean,
+): DoneWith {
+  const locals = new Set<string>();
+  let [before, isChanged, isGivenBack] = [0, false, false];
+  do {
+    before = locals.size;
+    // The places where it is only read, those where an item is given, and those from which it goes on to a local variable
+    // or, `null`, out of the member.
+    const read = new Set<Expr>();
+    const given = new Set<Expr>();
+    const goesTo = new Map<Expr, string | null>();
+    const passes = (expr: Expr | undefined, to: string | null | undefined): void => {
+      if (expr === undefined) return;
+      if (expr.kind === 'cast') passes(expr.expr, to);
+      else if (expr.kind === 'ternary') [expr.then, expr.else].forEach((one) => passes(one, to));
+      else if (expr.kind === 'binary' && expr.op.trim() === '??')
+        [expr.left, expr.right].forEach((one) => passes(one, to));
+      else if (to === undefined) read.add(expr);
+      else goesTo.set(expr, to);
+    };
+    for (const body of bodies) {
+      if (body !== undefined && !isExpr(body)) {
+        eachStmt(body, (stmt) => {
+          if (stmt.kind === 'local') for (const { name, init } of stmt.vars) passes(init, foldName(name.text));
+          if (stmt.kind === 'foreach') passes(stmt.iterable, undefined);
+          if (stmt.kind === 'return') passes(stmt.expr, null);
+        });
+      }
+      eachExprWithLocals(body, params, (expr, scope) => {
+        const { kind } = expr;
+        if (kind === 'dot' || kind === 'index') passes(expr.target, undefined);
+        if (kind === 'call' && READS_A_LIST.has(foldName(expr.name.text))) passes(expr.target, undefined);
+        if (kind === 'binary' && /^[!=]==?$/.test(expr.op.trim()))
+          [expr.left, expr.right].forEach((one) => read.add(one));
+        if (kind === 'call' && isWritten(expr)) expr.args.forEach((one) => read.add(one));
+        if (kind === 'assign') {
+          const { left, right } = expr;
+          const local =
+            left.kind === 'name' && scope.has(foldName(left.name.text)) ? foldName(left.name.text) : undefined;
+          if (left.kind === 'index') given.add(left.target);
+          if (local !== undefined) passes(right, local);
+          if (local !== undefined || isNone(right)) read.add(left);
+        }
+        if (!isIt(expr, scope) && (kind !== 'name' || !locals.has(foldName(expr.name.text)))) return;
+        const to = goesTo.get(expr);
+        if (given.has(expr) || (to === undefined && !read.has(expr))) isChanged = true;
+        else if (to === null) isGivenBack = true;
+        else if (to !== undefined) locals.add(to);
+      });
+    }
+  } while (!isChanged && locals.size > before);
+  return { isChanged, isGivenBack };
 }

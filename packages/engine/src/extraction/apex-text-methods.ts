@@ -184,16 +184,22 @@ export const compares = (op: string): boolean => COMPARES.has(op);
 /**
  * Whether what the code asks of a text is so (decision record 0259). `asked` is a method and the text it is given, as in
  * `path.contains('.')`, and of one that gives a number how and with what the code compares it, as in
- * `path.split(':').size() > 1`. `undefined` where that is not told here.
+ * `path.split(':').size() > 1`. `undefined` where that is not told here, also where the case of the letters decides: the
+ * name that a token gives is written as its file declares it, which can be in another case than the code names it.
  */
 export function isSo(
   text: string,
   [name = '', one = '', op = '', number = '']: readonly string[],
 ): boolean | undefined {
-  const flag = IS_SO.get(name);
-  if (flag !== undefined) return flag(text, one);
-  const count = COUNTS.get(name)?.(text, one);
-  return count === undefined ? undefined : COMPARES.get(op)?.(count, Number(number));
+  const answer = (of: string, sign: string): boolean | undefined => {
+    const flag = IS_SO.get(name);
+    if (flag !== undefined) return flag(of, sign);
+    const count = COUNTS.get(name)?.(of, sign);
+    return count === undefined ? undefined : COMPARES.get(op)?.(count, Number(number));
+  };
+  const is = answer(text, one);
+  // What `split` is given is a pattern, in which the case of a letter can say what it stands for.
+  return is === answer(text.toLowerCase(), name === 'split' ? one : one.toLowerCase()) ? is : undefined;
 }
 
 /** What a call of such a method gives of a text that is known: a part of it, or another text. */

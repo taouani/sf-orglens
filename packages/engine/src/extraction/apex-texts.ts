@@ -1378,6 +1378,36 @@ export const holdsNoneOf = (variable: number, values: readonly string[], folds: 
   folded: folds,
 });
 
+/** What one object ties together, told from the same of another object that the code reaches through something else. */
+function tieThrough(condition: Condition, { of }: ObjectReached): Condition {
+  if (!isOfOneObject(condition)) return condition;
+  const known = OF_OBJECTS.get(condition)?.get(of);
+  if (known !== undefined) return known;
+  // The number is the same for the same two numbers, and stays exact.
+  const param = OF_ONE_OBJECT - ((OF_ONE_OBJECT - condition.param) % 1e9) * OF_EACH_OBJECT - of - 1;
+  const made = { ...condition, param };
+  OF_OBJECTS.set(condition, (OF_OBJECTS.get(condition) ?? new Map<number, Condition>()).set(of, made));
+  return made;
+}
+
+/**
+ * The texts of a method, as it says them of its own object, as they are of the object that a call reaches through
+ * something: a condition on what a variable of the object holds is on the variable of that object.
+ */
+export function textsThrough(texts: Texts, through: ObjectReached): Texts {
+  const isTied = (piece: Piece): boolean => [...(piece.under ?? []), ...(piece.only ?? [])].some(isOfOneObject);
+  if (!texts.some((text) => text.some(isTied))) return texts;
+  const told = (conditions: readonly Condition[]): readonly Condition[] =>
+    conditions.map((one) => tieThrough(one, through));
+  return texts.map((text) =>
+    text.map((piece) => ({
+      ...piece,
+      ...(piece.under === undefined ? {} : { under: told(piece.under) }),
+      ...(piece.only === undefined ? {} : { only: told(piece.only) }),
+    })),
+  );
+}
+
 /**
  * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
  * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
@@ -1391,16 +1421,6 @@ export function objectHolds(
   variable?: number,
   holds: (item: Text) => boolean = () => true,
 ): Texts | undefined {
-  const told = (condition: Condition): Condition => {
-    if (through === undefined || !isOfOneObject(condition)) return condition;
-    const known = OF_OBJECTS.get(condition)?.get(through.of);
-    if (known !== undefined) return known;
-    // The number is the same for the same two numbers, and stays exact.
-    const param = OF_ONE_OBJECT - ((OF_ONE_OBJECT - condition.param) % 1e9) * OF_EACH_OBJECT - through.of - 1;
-    const made = { ...condition, param };
-    OF_OBJECTS.set(condition, (OF_OBJECTS.get(condition) ?? new Map<number, Condition>()).set(through.of, made));
-    return made;
-  };
   const kept = (item: Text): Text | undefined => {
     const conditions = conditionsOf(item);
     const { by: maker, made } = through ?? {};
@@ -1422,7 +1442,9 @@ export function objectHolds(
         })
       : item;
     return under([free], by)[0]?.map((piece) =>
-      piece.under === undefined || through === undefined ? piece : { ...piece, under: piece.under.map(told) },
+      piece.under === undefined || through === undefined
+        ? piece
+        : { ...piece, under: piece.under.map((one) => tieThrough(one, through)) },
     );
   };
   const ways = list.map((way) => {
@@ -1976,9 +1998,12 @@ function holdsFor(condition: Condition, value: string): boolean {
   return condition.is === same;
 }
 
-/** Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`). */
+/**
+ * Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`), of which nothing is so that code asks of
+ * a text, as in `path?.indexOf('.') > 0`.
+ */
 const holdsForNull = (condition: Condition): boolean =>
-  condition.ofText !== true && condition.is === condition.values.includes(NO_TEXT);
+  condition.ofText === true ? !condition.is : condition.is === condition.values.includes(NO_TEXT);
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];

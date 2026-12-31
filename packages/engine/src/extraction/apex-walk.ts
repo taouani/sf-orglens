@@ -302,3 +302,58 @@ export function replaced<T>(node: T, by: ReadonlyMap<unknown, unknown>): T {
   if (parts.every(({ part, made }) => made === part)) return node;
   return Object.fromEntries(parts.map(({ name, made }) => [name, made])) as T;
 }
+
+/**
+ * Whether a constructor gives a variable of its object a value once, on each way through it, and before its code can
+ * have read the variable: `undefined` where it gives it none, and `false` where it can give it a second one, or gives it
+ * one after it called a method of the object or handed the object on. `is` says whether an expression is the variable.
+ */
+export function isGivenFirst(
+  body: Stmt | undefined,
+  params: ReadonlySet<string>,
+  is: (expr: Expr, locals: ReadonlySet<string>) => boolean,
+): boolean | undefined {
+  let isWrong = false;
+  const locals = new Set(params);
+  /** Whether a part of the code gives the variable a value, and whether it can read it. */
+  const does = (node: Stmt | Expr | undefined): { readonly gives: boolean; readonly reads: boolean } => {
+    let [gives, reads] = [false, false];
+    const left = new Set<Expr>();
+    eachExprWithLocals(node, locals, (expr, scope) => {
+      if (expr.kind === 'assign' && is(expr.left, scope)) {
+        gives = true;
+        if (expr.op.trim() === '=') left.add(expr.left);
+      }
+      if (is(expr, scope) && !left.has(expr)) reads = true;
+      // A method of the object, or one that the object is handed to, can read what it holds.
+      const args = expr.kind === 'call' || expr.kind === 'new' ? expr.args : [];
+      const isOwn =
+        expr.kind === 'call' &&
+        (expr.target === undefined
+          ? foldName(expr.name.text) !== 'super'
+          : expr.target.kind === 'this' || expr.target.kind === 'super');
+      if (isOwn || args.some((arg) => arg.kind === 'this')) reads = true;
+      const binds = expr.kind === 'soql' ? bindsOf(expr.query) : expr.kind === 'sosl' ? expr.search.binds : [];
+      for (const bind of binds) eachExpr(bind, (one) => (reads ||= is(one, scope)));
+    });
+    return { gives, reads };
+  };
+  /** What the variable is given and read where a statement ends, from what it was where it starts. */
+  const after = (stmt: Stmt | undefined, before: { gives: boolean; reads: boolean }): typeof before => {
+    if (stmt === undefined || isWrong) return before;
+    if (stmt.kind === 'block') return stmt.stmts.reduce((at, one) => after(one, at), before);
+    if (stmt.kind === 'if') {
+      const cond = does(stmt.cond);
+      const at = { gives: before.gives || cond.gives, reads: before.reads || cond.reads };
+      if (cond.gives) isWrong = true;
+      const [then, other] = [after(stmt.then, at), after(stmt.else, at)];
+      return { gives: then.gives || other.gives, reads: then.reads || other.reads };
+    }
+    if (stmt.kind === 'local') for (const { name } of stmt.vars) locals.add(foldName(name.text));
+    const now = does(stmt);
+    if (now.gives && (stmt.kind !== 'expr' || before.gives || before.reads || now.reads)) isWrong = true;
+    return { gives: before.gives || now.gives, reads: before.reads || now.reads };
+  };
+  const { gives } = after(body, { gives: false, reads: false });
+  return isWrong ? false : gives ? true : undefined;
+}

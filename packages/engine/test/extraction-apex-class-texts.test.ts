@@ -280,7 +280,7 @@ describe('a text that a variable of a class holds', () => {
         (kind, filter) => `filtered(new Kept('${kind}'), '${filter}')`,
         'Kept filtered(Kept one, String filter) { return one.with(filter); }',
       ),
-    ).toEqual({ run: ['! ?', '! red, blue, brim, crest', '.?', 'swatch', 'tile'] });
+    ).toEqual({ run: ['', '! ?', '! red, blue, brim, crest', 'swatch', 'tile'] });
     // Where the code gives it the filter where it makes it, the two go together.
     expect(named((kind, filter) => `new Kept('${kind}').with('${filter}')`)).toEqual({
       run: ['', 'swatch', 'swatch.blue', 'swatch.red', 'tile', 'tile.brim', 'tile.crest'],
