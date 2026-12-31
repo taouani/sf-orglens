@@ -182,6 +182,7 @@ import {
   madeAnywhere,
   madeAt,
   givenBy,
+  isMadeElsewhere,
   objectHolds,
   type ObjectReached,
   textsThrough,
@@ -2627,6 +2628,8 @@ interface Context {
    * parameters, and its calls of no known class.
    */
   readonly calls?: Map<MethodInfo, GivenTo[]>;
+  /** Where a member is worked out for its callers: the objects that it calls each method on (`Worked.reached`). */
+  readonly reached?: Map<MethodInfo, Set<string | undefined>>;
   readonly unknownCalls?: Set<string>;
   /** Where a member is worked out for its callers: the places in `uses` of those of one text (`Resolver.keep`). */
   readonly kept?: Map<string, readonly number[]>;
@@ -2851,6 +2854,11 @@ interface Worked {
   readonly added: ReadonlyMap<number, Texts>;
   /** The methods and constructors of the snapshot that its calls can run, with what the calls give each parameter. */
   readonly calls: ReadonlyMap<MethodInfo, readonly GivenTo[]>;
+  /**
+   * The objects that its calls run each method on (decision record 0259): the place where the code makes one
+   * (`ObjectReached.made`), `this` for its own, and `undefined` for one that is not known.
+   */
+  readonly reached: ReadonlyMap<MethodInfo, ReadonlySet<string | undefined>>;
   /**
    * The name and the number of arguments of each call it makes of no class known here (`name/2`), and with a dot in
    * front (`.name/2`) where the call is made on a value, which can run no static method (`unknownCall`).
@@ -3146,6 +3154,10 @@ class Resolver implements ApexResolver {
   private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
+  /** The class of the objects that the code makes at a place (`ObjectReached.made`). */
+  private readonly classAt = new Map<string, ClassInfo>();
+  /** Where the code makes the objects that a member can run on (`placesOf`). */
+  private readonly places = new Map<ComponentKey, ReadonlySet<string> | undefined>();
   /**
    * The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`), with
    * whether every call gives one, and the parameters that were asked about for them.
@@ -3647,6 +3659,7 @@ class Resolver implements ApexResolver {
       >,
       uses: [] as Use[],
       calls: new Map<MethodInfo, GivenTo[]>(),
+      reached: new Map<MethodInfo, Set<string | undefined>>(),
       unknownCalls: new Set<string>(),
       kept: new Map<string, readonly number[]>(),
       fills: new Map<number, Left>(),
@@ -3670,6 +3683,7 @@ class Resolver implements ApexResolver {
       added: working.added,
       uses: working.uses,
       calls: working.calls,
+      reached: working.reached,
       unknownCalls: working.unknownCalls,
       fills: working.fills,
       puts: working.puts,
@@ -8419,6 +8433,7 @@ class Resolver implements ApexResolver {
     // A `new` of a class calls the constructor its arguments choose, or the class where it declares none.
     const constructors = this.constructorsOf(type.cls);
     const made = { of: this.numbered(), by: this.context.from, made: `${this.context.unit.file} ${placeKey(at.at)}` };
+    this.classAt.set(made.made, type.cls);
     if (constructors.length === 0) {
       this.addCall(at, Resolver.targetOf(type.cls), 'confirmed', 'new');
       // With more arguments than a class that declares no constructor takes (decision record 0153).
@@ -9454,7 +9469,12 @@ class Resolver implements ApexResolver {
       });
       if (lists) this.asList(value);
     });
-    for (const one of run) if (one.builtin !== true) this.noteCall(one, args, values);
+    for (const one of run) {
+      if (one.builtin === true) continue;
+      this.noteCall(one, args, values);
+      const reached = this.context.reached?.get(one) ?? new Set();
+      this.context.reached?.set(one, reached.add(through === 'this' ? through : through.made));
+    }
     if (args !== undefined) {
       this.replay(at, run, values, args, through);
       this.fill(at, run, values, args);
@@ -12182,11 +12202,59 @@ class Resolver implements ApexResolver {
     return texts === undefined ? undefined : placed(texts, at);
   }
 
-  /** Whether the object that the member is of can hold an item: one that only an object of another class has, it cannot. */
+  /**
+   * Whether the object that the member is of can hold an item: one that only an object of another class has, or one that
+   * the code makes where it never runs the member on it (`placesOf`), it cannot.
+   */
   private ofThis(held: HeldVar | undefined, through: ObjectReached | undefined): ((item: Text) => boolean) | undefined {
-    if (held?.text !== true || through !== undefined) return undefined;
-    const isThis = this.givenToThis(held);
-    return isThis === undefined ? undefined : (item) => canHold([isThis, ...conditionsOf(item)]);
+    if (held === undefined || through !== undefined || Resolver.isStatic(held.member)) return undefined;
+    const isThis = held.text === true ? this.givenToThis(held) : undefined;
+    const places = this.placesOf(this.context.from);
+    if (isThis === undefined && places === undefined) return undefined;
+    return (item) =>
+      (places === undefined || !isMadeElsewhere(item, places)) &&
+      (isThis === undefined || canHold([isThis, ...conditionsOf(item)]));
+  }
+
+  /**
+   * The places where the code makes the objects that a member can run on (decision record 0259): those that the calls of
+   * the method are made on, and for a call on the object of the calling method those that this can run on, of the classes
+   * that have both. `undefined` where a call can be made on an object of no known place, or is not known here.
+   */
+  private placesOf(member: ComponentKey): ReadonlySet<string> | undefined {
+    if (this.gathering) return undefined;
+    if (!this.places.has(member)) this.places.set(member, this.findPlaces(member));
+    return this.places.get(member);
+  }
+
+  /** Works out `placesOf`. */
+  private findPlaces(member: ComponentKey): ReadonlySet<string> | undefined {
+    const start = this.methods.get(member);
+    if (start === undefined) return undefined;
+    const tests = this.isOfTests(start.owner.unit);
+    const places = new Set<string>();
+    const met = new Set<string>();
+    const queue = [{ method: start, cls: start.owner }];
+    for (const { method, cls } of queue) {
+      const id = `${method.key} ${cls.key}`;
+      if (met.has(id)) continue;
+      met.add(id);
+      const callers = !method.static && this.covered(method) ? this.callersIn(method, tests) : [];
+      if (callers.length === 0) return undefined;
+      for (const key of callers) {
+        const caller = this.methods.get(key);
+        for (const place of this.work(key)?.reached.get(method) ?? [undefined]) {
+          if (place === undefined || (place === 'this' && caller === undefined)) return undefined;
+          if (place === 'this' && caller !== undefined) {
+            queue.push({ method: caller, cls: this.isKindOf(caller.owner, cls) ? caller.owner : cls });
+            continue;
+          }
+          const made = this.classAt.get(place);
+          if (made === undefined || this.isKindOf(made, cls)) places.add(place);
+        }
+      }
+    }
+    return places;
   }
 
   /** What a call of a method of another object is given for what the variables of that object hold (`heldLists`). */

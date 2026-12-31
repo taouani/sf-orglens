@@ -1550,6 +1550,13 @@ export const givenBy = (by: string, variable = 0, made?: string): Condition => (
   putBy: true,
 });
 
+/** Whether an object is given an item where the code makes it at none of some places (`givenBy`). */
+export const isMadeElsewhere = (item: Text, places: ReadonlySet<string>): boolean =>
+  conditionsOf(item).some(({ putBy, values: [giver = ''] }) => {
+    const place = putBy === true ? giver.split(ON)[1] : undefined;
+    return place !== undefined && !places.has(place);
+  });
+
 /**
  * An item as a list of a variable of a class keeps it: without its conditions, but with who gives it and what ties it to
  * the call that made the object (`waysOfObjects`).
