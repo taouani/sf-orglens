@@ -438,6 +438,79 @@ describe('the ways of a method that asks for the object of a record', () => {
   });
 });
 
+describe('a relationship that a method asks a record for, whose object it asks for too', () => {
+  const lookup = (name: string, relationshipName: string): ObjectDescription['fields'][number] => ({
+    name,
+    type: 'reference',
+    referenceTo: ['User'],
+    relationshipName,
+  });
+  const text = (name: string): ObjectDescription['fields'][number] => ({
+    name,
+    type: 'string',
+    referenceTo: [],
+    relationshipName: null,
+  });
+  const CREATED = lookup('CreatedById', 'CreatedBy');
+  /** What an org describes: only a swatch has a lookup of its own and notes, and only a tile has a rim. */
+  const OF_AN_ORG: readonly ObjectDescription[] = [
+    { name: 'Account', fields: [CREATED], childRelationships: [] },
+    {
+      name: 'Swatch__c',
+      fields: [CREATED, lookup('Of__c', 'Of__r')],
+      childRelationships: [{ childSObject: 'Note', field: 'ParentId', relationshipName: 'Notes' }],
+    },
+    { name: 'Tile__c', fields: [CREATED, text('Brim__c')], childRelationships: [] },
+  ];
+  /** The fields that the calls of `use` name, and the warnings, of an org or of files alone. */
+  const named = (code: string, descriptions?: readonly ObjectDescription[]): string[] => {
+    const source = new ApexSource();
+    for (const [name, field] of Object.entries({ Swatch__c: 'Of__c', Tile__c: 'Brim__c' })) {
+      source.object(name, '<label>Label</label>');
+      const type = field === 'Of__c' ? '<type>Lookup</type><referenceTo>User</referenceTo>' : '<type>Text</type>';
+      source.field(name, field, type);
+    }
+    source.apexClass(
+      'Sorter',
+      [
+        'public class Sorter {',
+        `void use(SObject one) { if (one instanceof Account) { System.debug(1); } ${code} }`,
+        'void go() { use(new Swatch__c()); }',
+        'void end() { use(new Tile__c()); }',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const { components, issues } = analyseSource(source.tree, source.listed, {
+      apex: reader,
+      duplicates: [],
+      ...(descriptions === undefined ? {} : { descriptions }),
+    });
+    const fields = components
+      .filter(({ key }) => key.startsWith('ApexClass:'))
+      .flatMap(({ references }) => references.map(({ to }) => to ?? ''))
+      .filter((to) => to.startsWith('CustomField:'))
+      .map((to) => to.replace('CustomField:', ''));
+    return [...fields, ...issues.map((one) => one.code)].sort();
+  };
+
+  it('is the lookup behind it, of each object that has one', () => {
+    const [created, of] = ["one.getSObject('CreatedBy');", "one.getSObject('Of__r');"];
+    for (const org of [OF_AN_ORG, undefined])
+      expect(named(created, org)).toEqual(['swatch__c.createdbyid', 'tile__c.createdbyid']);
+    for (const org of [OF_AN_ORG, undefined]) expect(named(of, org)).toEqual(['swatch__c.of__c']);
+    expect(named("one.putSObject('Of__r', null);", OF_AN_ORG)).toEqual(['swatch__c.of__c']);
+  });
+
+  it('is the lookup behind a list of other records, of each object that has them', () => {
+    expect(named("one.getSObjects('Notes');", OF_AN_ORG)).toEqual(['note.parentid']);
+  });
+
+  it('is no field of an object that surely lacks it', () => {
+    expect(named("one.get('Brim__c');", OF_AN_ORG)).toEqual(['tile__c.brim__c']);
+  });
+});
+
 describe('a record of no known object', () => {
   it('is said once, by the method, where a call gives one', () => {
     expect(

@@ -234,7 +234,7 @@ import {
   isGivenFirst,
   replaced,
 } from './apex-walk.ts';
-import { isOfNoCustomObject, type Target } from './model.ts';
+import { isOfNoCustomObject, lookupFieldOf, type Target } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
 
 /** The type of the script of a DataWeave resource, which Salesforce makes for each: `DataWeaveScriptResource.Name`. */
@@ -10843,9 +10843,11 @@ class Resolver implements ApexResolver {
    * and where the use can be one that is never made on a record of the object (`asks`), those of an object that lacks it
    * (decision record 0257). That the org described an object without the field is enough, and so is a name that no custom
    * object can have, such as `Amount`. That no file defines a custom field, where one defines its object, is enough only
-   * where another of the objects has it, or with `asks` where a file defines a field of the name on another object.
+   * where another of the objects has it, or with `asks` where a file defines a field of the name on another object. A name
+   * that is taken as a relationship (`step`) is asked for as the lookup field behind it, and one of a child relationship
+   * (`children`) is lacking only where the org described the object without it.
    */
-  private lacking(pairs: Texts, { kind, asks }: ReadOfObject): ReadonlySet<string> {
+  private lacking(pairs: Texts, { kind, asks, step, children }: ReadOfObject): ReadonlySet<string> {
     const lacking = new Set<string>();
     if (kind === undefined) return lacking;
     const byField = new Map<string, { readonly key: string; readonly known: boolean; readonly lacks: Lacks }[]>();
@@ -10854,12 +10856,22 @@ class Resolver implements ApexResolver {
       const field = nameIn(second);
       if (!('name' in object) || !('name' in field)) continue;
       const name = foldName(field.name.text);
-      const { known, notDescribed } = this.schema.field(object.name.text, field.name.text);
-      const noFile = name.endsWith('__c') && this.schema.object(object.name.text).known;
-      const isSure = notDescribed || isOfNoCustomObject(object.name.text, name);
+      const key = `${foldName(object.name.text)}.${name}`;
+      if (children === true) {
+        const known = this.schema.child(object.name.text, field.name.text) !== null;
+        const lacks = known || !this.schema.described(object.name.text) ? 'no' : 'sure';
+        byField.set(name, [...(byField.get(name) ?? []), { key, known, lacks }]);
+        continue;
+      }
+      const behind = step === true ? foldName(lookupFieldOf(field.name.text)) : name;
+      const { known, notDescribed } =
+        step === true
+          ? this.schema.relationship(object.name.text, field.name.text).field
+          : this.schema.field(object.name.text, field.name.text);
+      const noFile = behind.endsWith('__c') && this.schema.object(object.name.text).known;
+      const isSure = notDescribed || isOfNoCustomObject(object.name.text, behind);
       const lacks = known ? 'no' : isSure ? 'sure' : noFile ? 'files' : 'no';
-      const one = { key: `${foldName(object.name.text)}.${name}`, known, lacks } as const;
-      byField.set(name, [...(byField.get(name) ?? []), one]);
+      byField.set(behind, [...(byField.get(behind) ?? []), { key, known, lacks }]);
     }
     for (const [name, objects] of byField) {
       const isKnown = objects.some((one) => one.known) || (asks === true && this.schema.isFieldName(name));

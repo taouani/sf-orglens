@@ -470,7 +470,7 @@ record says which were, and a separate review read more. The 20 references that 
 
 Record 0259 follows what a class keeps in its variables. It adds 8,821 references to the eight codebases, and they are
 held apart from the draws as those of record 0257 are, by their hashes in [since-the-samples.txt](since-the-samples.txt)
-`[run]`. They were not read one by one either: the record says which were. It also takes references away, 48 of them of
+`[run]`. They were not read one by one either: the record says which were. It also takes references away, 50 of them of
 those that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv). A script looked for what stands
 in place of each `[run]`: the names of the fields, at the same place, where the code writes the names or at the call that
 hands them over, a `possible` reference to the same object at another line of the member, or, for two calls of a
