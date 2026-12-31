@@ -691,7 +691,10 @@ record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-a
 transform that makes a record refer to the object they declare (decision record
 [0196](adr/0196-a-record-variable-of-a-flow-names-its-object.md)), and the rows a user selected in a data table of a
 screen are records of the object of its type (decision record
-[0197](adr/0197-the-rows-a-data-table-of-a-screen-gives-back.md)). It reads workflow rules:
+[0197](adr/0197-the-rows-a-data-table-of-a-screen-gives-back.md)). What an external service gives a flow holds no record,
+so the names of its answer give nothing, and an item of a list, `Get_Lines[$EachItem].Quantity__c`, is a record of the
+object of the list (decision record [0256](adr/0256-small-forms-in-flows-layouts-and-modules-are-read.md)). It
+reads workflow rules:
 each rule, field update, email alert, outbound message and task of a file of workflow rules is a component that the file
 contains, with the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time
 triggers count from, the field an update writes, also on the parent of the record, the fields in its formula, the fields
@@ -1253,7 +1256,8 @@ is judged `unknown`. The import of a message channel writes `__c` after its name
 `@salesforce/messageChannel/Name__c`, and refers to the channel `Name` (decision record
 [0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)). A channel of Salesforce, imported as
 `@salesforce/messageChannel/lightning__Name` without `__c`, gives nothing (decision record
-[0204](adr/0204-a-message-channel-of-salesforce-gives-nothing.md)). Of its file of metadata, only the data
+[0204](adr/0204-a-message-channel-of-salesforce-gives-nothing.md)), and neither does a module of Salesforce, whose name
+starts with `lightning/`, `lightningsnapin/`, `commerce/` or `experience/`. Of its file of metadata, only the data
 source of a property and the objects of the targets are read: `datasource="apex://Name"` refers to the Apex class that
 gives the values of the property, with the origin `parser:xml` and the `via` `datasource` (decision record
 [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)), and an object that a target names in `objects`
@@ -1430,13 +1434,16 @@ of, and one that leads to a user, a group or a record type, where a field of Sal
 too. Where the files name every field of a custom child object and no master-detail field leads to the object, the list
 can show the column through another field, as through the object a master-detail field leads to: the warning
 `PATH_NOT_FOLLOWED` names the other fields of the child object that lead to an object (`details.notFollowed`). A related
-list of Salesforce, such as `RelatedContactList`, does not say which object it shows, and the object is not guessed: a
-custom field among its columns is the warning `PATH_NOT_FOLLOWED`, and a custom button of it the warning
-`NAME_NOT_READ`. The layout refers to each custom button and link, of its object or of the child object of a related
+list of Salesforce, such as `RelatedContactList`, says which object it shows only in its name: a custom field among its
+columns is a field of that object, `probable`, where a file or a description defines it there (decision record
+[0256](adr/0256-small-forms-in-flows-layouts-and-modules-are-read.md)), and the warning
+`PATH_NOT_FOLLOWED` otherwise, as every custom column of `RelatedCampaignList` is, and a custom button of it is the
+warning `NAME_NOT_READ`. The layout refers to each custom button and link, of its object or of the child object of a related
 list, with the `via` `button`, to the quick actions of its two lists of actions (`action`), and to a Visualforce page,
 an s-control or a canvas app that it holds in an item, beside its feed or in a console (`layout-item`). An action of the
 feed, such as `FeedItem.TextPost`, is one that Salesforce provides, and is a reference only where a file of the snapshot
-defines a quick action of that name. A standard button and the card and the panels of the social accounts give nothing.
+defines a quick action of that name. A standard button, an action of Salesforce whose name starts with an underscore after its object, such as
+`EmailMessage._Reply`, and the card and the panels of the social accounts give nothing.
 A Lightning component in an item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a
 type that is not known are not read, and the warning `NAME_NOT_READ` says so. The layout of the global actions shows no
 record: its actions are read, and a field or a button of it is not followed, with a warning. Whether a user may edit a
@@ -3442,7 +3449,8 @@ added or removed. A component that both define is changed where:
   compared as XML: entities, comments, white space around a text and the order of elements of different names mean
   nothing, and a list whose order Salesforce does not keep is compared as a set. A formula, such as that of a field, a
   validation rule, a workflow rule, a field update or a flow, is compared by its tokens: comments, white space and the
-  case of names mean nothing. Apex, JavaScript, markup and styles are compared as text, without the line ends at the
+  case of names mean nothing, and in a flow braces that hold a formula of names, `{!$Record.A__c - $Record.B__c}`, are
+  brackets around it. Apex, JavaScript, markup and styles are compared as text, without the line ends at the
   end. Any other file is compared by its bytes. Where both files have the same content, neither is read;
 - a file is on one side only;
 - a part inside its file, such as a label of the file of the labels or a rule of a file of workflow rules, is added,

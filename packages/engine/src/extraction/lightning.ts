@@ -52,6 +52,12 @@ const NAMING_NOTHING: ReadonlySet<string> = new Set([
   '@salesforce/userPermission',
 ]);
 
+/**
+ * The namespaces of the modules that Salesforce provides beside its base components, for pages of a chat, a store or a
+ * site: `lightningsnapin/baseChatMessage`, `commerce/cartApi` (decision record 0256). Such a module names no component.
+ */
+const PROVIDED: ReadonlySet<string> = new Set(['lightning', 'lightningsnapin', 'commerce', 'experience']);
+
 /** The prefixes of the modules of Salesforce whose names are read. */
 const APEX = ['@salesforce/apex/', '@salesforce/apexContinuation/'];
 const SCHEMA = '@salesforce/schema/';
@@ -142,7 +148,7 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
     const parts = (from: string): { name: string; start: number }[] =>
       partsOf(specifier.slice(from.length), start + from.length);
     const wrong = (all: readonly { name: string }[]): boolean => all.some((part) => !ONE_NAME.test(part.name));
-    if (specifier === 'lwc' || specifier.startsWith('lightning/') || specifier.startsWith('.')) continue;
+    if (specifier === 'lwc' || (slash !== -1 && PROVIDED.has(module)) || specifier.startsWith('.')) continue;
     if (specifier === '@salesforce/apex' || NAMING_NOTHING.has(module)) continue;
     if (prefix !== undefined) {
       const named = parts(prefix);

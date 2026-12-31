@@ -10,6 +10,7 @@
   its author: an import of a message channel or an asset file refers to it
 - Changed by: [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md), in point 6, as a choice of
   its author: a style sheet of a bundle is read for the style sheets it imports
+- Changed by: [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md), in point 2, as a choice of its author: the modules `lightningsnapin/`, `commerce/` and `experience/` are of Salesforce, as `lightning/` is
 
 ## Context
 

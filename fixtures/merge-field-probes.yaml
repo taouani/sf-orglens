@@ -23,7 +23,8 @@
 #   formula    the formula, as the text of the element, with no entities of XML.
 #   names      every name of the formula that is not the name of a call and not TRUE, FALSE, NULL or NOT, in the
 #              order they stand: what stands in a merge field, and a name outside braces as it is written.
-#   bare       those of `names` that stand outside braces. A flow has no such name, and it is not read.
+#   bare       those of `names` that stand outside braces. One of a variable is read as if it stood in braces, and any
+#              other is not read.
 #   unread     those of `names` in braces that are not read as a name. None if it is left out.
 #   problem    true for a formula that is not read as a whole. Its names are the names among its tokens.
 
@@ -59,6 +60,7 @@ texts:
   - { covers: "a resource without a path", text: "{!Confirmation}", fields: [Confirmation] }
   - { covers: "a record as a whole", text: "{!varInvoice}", fields: [varInvoice] }
   - { covers: "a path across a relationship", text: "{!varInvoice.Account__r.Name}", fields: [varInvoice.Account__r.Name] }
+  - { covers: "an item of a list", text: "{!varInvoice[$EachItem].Name}", fields: ["varInvoice[$EachItem].Name"] }
   - { covers: "a relationship taken as a kind of record", text: "{!varInvoice.Owner:User.Email}", fields: ["varInvoice.Owner:User.Email"] }
   - { covers: "the record that starts the flow", text: "{!$Record.Amount__c}", fields: [$Record.Amount__c] }
   - { covers: "the record as it was", text: "{!$Record__Prior.Status__c}", fields: [$Record__Prior.Status__c] }
@@ -118,7 +120,8 @@ formulas:
   - { covers: "a merge field in a text", formula: "\"{!$Record.Amount__c}\" & {!$Record.Name}", names: [$Record.Name], note: "A text is a text. Whether a flow fills a merge field in a text of a formula is not verified." }
   - { covers: "a merge field in a comment", formula: "/* {!$Record.Paid_Date__c} */ {!$Record.Amount__c}", names: [$Record.Amount__c] }
   - { covers: "a name outside braces", formula: "{!$Record.Amount__c} * Tax_Rate__c", names: [$Record.Amount__c, Tax_Rate__c], bare: [Tax_Rate__c], note: "Whether a flow accepts a name outside braces is not verified." }
-  - { covers: "a variable outside braces", formula: "$Record.Amount__c > 0", names: [$Record.Amount__c], bare: [$Record.Amount__c], note: "Whether a flow accepts a name outside braces is not verified." }
+  - { covers: "a variable outside braces", formula: "$Record.Amount__c > 0", names: [$Record.Amount__c], bare: [$Record.Amount__c], note: "Flows that Salesforce took hold such names." }
+  - { covers: "a variable outside braces in a call", formula: "{!$Record.Amount__c} - PRIORVALUE($Record.Amount__c)", names: [$Record.Amount__c, $Record.Amount__c], bare: [$Record.Amount__c] }
 
   # ---------------------------------------------------------------- formulas that are not read as a whole
   - { covers: "a merge field that is not closed in a formula", formula: "{!$Record.Amount__c * 2", names: [$Record.Amount__c], problem: true }
@@ -126,6 +129,9 @@ formulas:
   - { covers: "not closed at the end of a formula", formula: "1 + {!", names: [], problem: true }
   - { covers: "two merge fields without an operator", formula: "{!$Record.Amount__c}{!$Record.Tax_Rate__c}", names: [$Record.Amount__c, $Record.Tax_Rate__c], problem: true }
   - { covers: "a merge field before a bracket", formula: "{!varCount}(1)", names: [varCount], problem: true, note: "A merge field is never the name of a call." }
-  - { covers: "a brace without a mark in a formula", formula: "{$Record.Amount__c} + 1", names: [$Record.Amount__c], bare: [$Record.Amount__c], problem: true, note: "Whether a flow accepts a name outside braces is not verified." }
+  - { covers: "a brace without a mark in a formula", formula: "{$Record.Amount__c} + 1", names: [$Record.Amount__c], bare: [$Record.Amount__c], problem: true, note: "Whether a flow accepts it is not verified." }
   - { covers: "a closing brace alone in a formula", formula: "{!$Record.Amount__c}} + 1", names: [$Record.Amount__c], problem: true }
-  - { covers: "an operator in the braces", formula: "{!$Record.Amount__c + 1}", names: ["$Record.Amount__c + 1"], unread: ["$Record.Amount__c + 1"], note: "The formula is read as a whole. What stands in the braces is not a name." }
+  - { covers: "an operator in the braces", formula: "{!$Record.Amount__c + 1}", names: [$Record.Amount__c], note: "What stands in the braces is a formula." }
+  - { covers: "two names in the braces", formula: "IF({!$Record.Is_Mine__c}, {!$Record.Amount__c - varInvoice.Amount__c}, 0)", names: [$Record.Is_Mine__c, $Record.Amount__c, varInvoice.Amount__c], note: "Flows that Salesforce took hold such braces." }
+  - { covers: "a formula in the braces that is none", formula: "{!$Record.Amount__c ? 1} + 1", names: ["$Record.Amount__c ? 1"], unread: ["$Record.Amount__c ? 1"] }
+  - { covers: "an item of a list in a formula", formula: "{!varInvoice[$EachItem].Amount__c} * 2", names: ["varInvoice[$EachItem].Amount__c"], note: "As a transform names each item of a list." }

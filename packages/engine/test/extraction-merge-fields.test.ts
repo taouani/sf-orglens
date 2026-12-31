@@ -300,7 +300,7 @@ describe('a formula as a flow writes it', () => {
     ]);
   });
 
-  it('takes a merge field for a name whatever it holds: no word, no sign and no call', () => {
+  it('takes a merge field for a name, also a word of the language, or for a formula of names', () => {
     const names = (formula: string): string[] => {
       const { tree, problem } = parseFormula(formula, { mergeFields: true });
       if (tree === null) return [`not read: ${String(problem?.message)}`];
@@ -309,7 +309,16 @@ describe('a formula as a flow writes it', () => {
     expect(names('IF({!TRUE}, {!null}, FALSE)')).toEqual(['TRUE', 'null']);
     expect(names('{!NOT} + 1')).toEqual(['NOT']);
     expect(names('NOT {!NOT}')).toEqual(['NOT']);
-    expect(names('{!a.b + 1} * 2')).toEqual(['a.b + 1']);
+    expect(names('{!a.b + 1} * 2')).toEqual(['a.b']);
+    expect(names('{!MAX(a.b, NULL) - c} * d')).toEqual(['a.b', 'c', 'd (bare)']);
+    expect(names('NOT {!a && b.c}')).toEqual(['a', 'b.c']);
+    // What holds no name or is no formula is a name that nothing reads.
+    expect(names('{!1 + 2}')).toEqual(['1 + 2']);
+    expect(names('{!a # b}')).toEqual(['a # b']);
+    // A bracket after a name would make a call of it.
+    expect(names('a{!b + c}')).toEqual([
+      'not read: "b + c" stands where an operator or the end of the formula is expected.',
+    ]);
     expect(names('{!} + 1')).toEqual(['']);
     expect(names('{!f}(1)')).toEqual(['not read: "(" stands where an operator or the end of the formula is expected.']);
     // A name outside braces is read as a name, and is not marked.
@@ -555,8 +564,8 @@ describe('the merge-field probes', () => {
   it('cover each thing once, and what the plan of the phase asks for', () => {
     const covers = [...root.texts, ...root.formulas].map((probe) => probe.covers);
     expect(new Set(covers).size).toBe(covers.length);
-    expect(root.texts).toHaveLength(41);
-    expect(root.formulas).toHaveLength(33);
+    expect(root.texts).toHaveLength(42);
+    expect(root.formulas).toHaveLength(37);
     for (const asked of [
       'at the start',
       'at the end',
@@ -623,14 +632,18 @@ describe('the merge-field probes', () => {
         .filter((name) => name.mergeField === true && usesOfMergeField(name.text, startOf) === null)
         .map((name) => name.text);
       if (!same(unread, probe.unread ?? [])) wrong.push(`${probe.covers}: not read ${JSON.stringify(unread)}`);
-      // The reading does not read a name outside braces, and says so with the others it does not read.
+      // The reading does not read a name outside braces but one of a variable, and says so with the others it does
+      // not read.
       const reading = readFormulaOfMergeFields(probe.formula, startOf, 'expression', (from, to) => ({
         name: probe.formula.slice(from, to),
         line: 1,
         column: from + 1,
       }));
       const expected = names
-        .filter((name) => name.mergeField !== true || usesOfMergeField(name.text, startOf) === null)
+        .filter(
+          ({ mergeField, text }) =>
+            (mergeField !== true && !text.startsWith('$')) || usesOfMergeField(text, startOf) === null,
+        )
         .map((name) => name.text);
       if (
         !same(
@@ -801,16 +814,17 @@ describe('the names of a text in a file', () => {
     expect(references.at(-1)?.attrs).toEqual({ via: 'formula', object: 'Billing_Settings__c' });
   });
 
-  it('does not read a name outside braces in a formula of a flow, and says where it stands', () => {
+  it('reads a name outside braces in a formula of a flow only where it is of a variable, and says so', () => {
     const { document, element, text } = documentWith('expression', '{!$Record.Amount__c} * Tax_Rate__c + $User.Id');
     const value = valueOf(element);
     if (value === null) throw new Error('The element holds nothing.');
     const reading = readFormulaOfMergeFields(value.value, startOf, element.local, placesIn(document, value));
     expect(reading.problem).toBeNull();
-    expect(reading.references).toHaveLength(1);
+    expect(
+      reading.references.map((one) => (one.form === 'path' ? `${one.start}.${one.names[0]?.name ?? ''}` : '')),
+    ).toEqual(['Invoice__c.Amount__c', 'User.Id']);
     expect(reading.unread.map((one) => `${String(one.line)}:${String(one.column)} ${one.text}`)).toEqual([
       `${placeOf(text, 'Tax_Rate__c')} Tax_Rate__c`,
-      `${placeOf(text, '$User')} $User.Id`,
     ]);
   });
 

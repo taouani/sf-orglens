@@ -430,6 +430,224 @@ describe('small flows that are written here', () => {
   const attrsOf = (analysis: SourceAnalysis, name: string): unknown =>
     analysis.components.find((one) => one.key === element(name))?.attrs;
 
+  describe('the forms of decision record 0256', () => {
+    /** An assignment to `varText` of the resource and path `from`. */
+    const takes = (name: string, from: string): string[] =>
+      group(
+        'assignments',
+        name,
+        '<assignmentItems>',
+        '    <assignToReference>varText</assignToReference>',
+        '    <operator>Assign</operator>',
+        `    <value><elementReference>${from}</elementReference></value>`,
+        '</assignmentItems>',
+      );
+    const service = group(
+      'actionCalls',
+      'Ask_Tides',
+      '<actionName>Tides.getTides</actionName>',
+      '<actionType>externalService</actionType>',
+    );
+
+    it('what an external service gives back holds no record, whatever the names of its answer', () => {
+      const analysis = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...service,
+        ...takes('Take_Code', 'Ask_Tides.responseCode'),
+        ...takes('Take_Text', 'Ask_Tides.2XX.content[$EachItem].text'),
+        ...takes('Take_Fault', 'Ask_Tides.default.message'),
+        ...group(
+          'loops',
+          'Each_Tide',
+          '<collectionReference>Ask_Tides.2XX.results</collectionReference>',
+          '<iterationOrder>Asc</iterationOrder>',
+        ),
+        ...takes('Take_Tide', 'Each_Tide.currency.code'),
+        ...group(
+          'formulas',
+          'Is_Fine',
+          '<dataType>Boolean</dataType>',
+          '<expression>{!Ask_Tides.2XX.count} &gt; 0</expression>',
+        ),
+      ]);
+      expect(messages(analysis)).toEqual([]);
+      expect(ofFlows(analysis).flatMap((one) => one.references)).toEqual([]);
+    });
+
+    it('neither does a value of a class that Salesforce makes of a type of the service', () => {
+      const typed = (cls: string): SourceAnalysis =>
+        analysed([
+          ACTIVE,
+          ...variable('varText', 'String'),
+          ...group('variables', 'varAnswer', '<apexClass>' + cls + '</apexClass>', '<dataType>Apex</dataType>'),
+          ...takes('Take_Name', 'varAnswer.owner.name'),
+          ...group('loops', 'Each_Part', '<collectionReference>varAnswer.parts</collectionReference>'),
+          ...takes('Take_Part', 'Each_Part.owner.name'),
+        ]);
+      expect(messages(typed('ExternalService__Tides_getTides_OUT_2XX'))).toEqual([]);
+      // A class of another name can hold a record.
+      expect(codes(typed('TideAnswer').issues)).toEqual(['warning PATH_NOT_FOLLOWED', 'warning PATH_NOT_FOLLOWED']);
+    });
+
+    it('neither do a transform that makes such values and a step that sorts them', () => {
+      const analysis = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...service,
+        ...group(
+          'transforms',
+          'Shape',
+          '<apexClass>ExternalService__Tides_getTides_IN_body</apexClass>',
+          '<dataType>Apex</dataType>',
+        ),
+        ...takes('Take_Shape', 'Shape.owner.name'),
+        ...group(
+          'collectionProcessors',
+          'Sort_Tides',
+          '<collectionProcessorType>SortCollectionProcessor</collectionProcessorType>',
+          '<collectionReference>Ask_Tides.2XX.results</collectionReference>',
+          '<sortOptions><sortField>height</sortField><sortOrder>Asc</sortOrder></sortOptions>',
+        ),
+      ]);
+      expect(messages(analysis)).toEqual([]);
+      expect(ofFlows(analysis).flatMap((one) => one.references)).toEqual([]);
+    });
+
+    it('still says so where what stands after a service is built like no names, and of any other action', () => {
+      const other = service.map((line) => line.replace('externalService', 'invocableStep'));
+      expect(
+        issuesOf(
+          analysed([ACTIVE, ...variable('varText', 'String'), ...other, ...takes('Take_It', 'Ask_Tides.2XX.count')]),
+        ),
+      ).toEqual(['warning NAME_NOT_READ take_it 18:38']);
+      expect(
+        issuesOf(
+          analysed([ACTIVE, ...variable('varText', 'String'), ...service, ...takes('Take_It', 'Ask_Tides.a-b')]),
+        ),
+      ).toEqual(['warning NAME_NOT_READ take_it 18:38']);
+    });
+
+    it('an item of a list is of the object the list is of', () => {
+      const lookup = group(
+        'recordLookups',
+        'Get_Lines',
+        '<object>Invoice_Line__c</object>',
+        '<getFirstRecordOnly>false</getFirstRecordOnly>',
+      );
+      const analysis = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...lookup,
+        ...takes('Take_Field', 'Get_Lines[$EachItem].Quantity__c'),
+        ...takes('Take_Path', 'Get_Lines[$EachItem].Invoice__r.Amount__c'),
+        ...takes('Take_Id', 'Get_Lines[$EachItem].Id'),
+        ...group('formulas', 'Twice', '<expression>{!Get_Lines[$EachItem].Quantity__c} * 2</expression>'),
+        ...group('textTemplates', 'Note', '<text>{!Get_Lines[$EachItem].Quantity__c}</text>'),
+      ]);
+      const targets = (name: string): string[] => from(analysis, name).map((one) => one.replace(/^\d+:\d+ /, ''));
+      expect(targets('take_field')).toEqual([
+        'reads CustomField:invoice_line__c.quantity__c [Quantity__c] path confirmed',
+      ]);
+      expect(targets('take_path')).toEqual([
+        'reads CustomField:invoice_line__c.invoice__c [Invoice__r] path confirmed',
+        'reads CustomField:invoice__c.amount__c [Amount__c] path confirmed',
+      ]);
+      expect(targets('twice')).toEqual([
+        'reads CustomField:invoice_line__c.quantity__c [Quantity__c] formula confirmed',
+      ]);
+      expect(targets('note')).toEqual([
+        'reads CustomField:invoice_line__c.quantity__c [Quantity__c] merge-field confirmed',
+      ]);
+      expect(messages(analysis)).toEqual([]);
+      // The rows of a transform that joins two lists hold a record under a name each, of no known object.
+      const joined = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...group('transforms', 'Joined', '<dataType>Apex</dataType>'),
+        ...takes('Take_It', 'Joined[$EachItem].Spool.Quantity__c'),
+      ]);
+      expect(messages(joined)).toEqual([
+        'flows/F.flow-meta.xml, line 17: it is not known which object "Joined" holds, so "Spool.Quantity__c" after it was not followed.',
+      ]);
+    });
+
+    it('an item of a list names a record type, and is a record of no known object behind a list of none', () => {
+      const lookup = group('recordLookups', 'Get_Lines', '<object>Invoice_Line__c</object>');
+      const analysis = analysed(
+        [
+          ACTIVE,
+          ...lookup,
+          ...group(
+            'decisions',
+            'Check',
+            '<rules>',
+            '    <name>Big</name>',
+            ...condition(
+              'Get_Lines[$EachItem].RecordType.DeveloperName',
+              '<operator>EqualTo</operator>',
+              '<rightValue><stringValue>Heap</stringValue></rightValue>',
+            ),
+            '</rules>',
+          ),
+        ],
+        (source) => {
+          const type = source.file('objects/Invoice_Line__c/recordTypes/Heap.recordType-meta.xml', xml('RecordType'));
+          source.listed.push({ type: 'RecordType', fullName: 'Invoice_Line__c.Heap', files: [type] });
+        },
+      );
+      expect(from(analysis, 'check').filter((one) => one.includes('RecordType:'))).toEqual([
+        expect.stringContaining('references RecordType:invoice_line__c.heap [Heap]'),
+      ]);
+      const other = analysed([
+        ACTIVE,
+        ...variable('varText', 'String'),
+        ...group('dataLookups', 'Get_Data', '<object>Invoice_Line__c</object>'),
+        ...group('actionCalls', 'Carve', '<actionName>carve</actionName>', '<actionType>invocableStep</actionType>'),
+        ...group(
+          'variables',
+          'varRows',
+          '<apexClass>Tide</apexClass>',
+          '<dataType>Apex</dataType>',
+          '<isCollection>true</isCollection>',
+        ),
+        ...takes('Take_Item', 'Get_Data[$EachItem].Quantity__c'),
+        ...takes('Take_Given', 'Carve.lines[$EachItem].Quantity__c'),
+        // The names of a class are not those of fields.
+        ...takes('Take_Value', 'varRows[$EachItem].height'),
+      ]);
+      expect(messages(other).map((one) => one.replace(/^.*?: /, ''))).toEqual([
+        'it is not known which object "Get_Data" holds, so "Quantity__c" after it was not followed.',
+        'it is not known which object "Carve" holds, so "lines.Quantity__c" after it was not followed.',
+      ]);
+    });
+
+    it('a formula reads the record without braces, and a formula in one pair of braces', () => {
+      const analysis = analysed([
+        ACTIVE,
+        ...ON_INVOICE,
+        ...group(
+          'formulas',
+          'Bare',
+          '<expression>PRIORVALUE($Record.Amount__c) &lt;&gt; {!$Record.Amount__c}</expression>',
+        ),
+        ...group('formulas', 'Whole', '<expression>{!$Record.Amount__c - $Record.Account__r.Tier__c}</expression>'),
+        ...group('formulas', 'Plain', '<expression>Amount__c + 1</expression>'),
+      ]);
+      expect(from(analysis, 'bare')).toEqual([
+        '10:40 reads CustomField:invoice__c.amount__c [Amount__c] formula confirmed',
+        '10:70 reads CustomField:invoice__c.amount__c [Amount__c] formula confirmed',
+      ]);
+      expect(from(analysis, 'whole')).toEqual([
+        '14:31 reads CustomField:invoice__c.amount__c [Amount__c] formula confirmed',
+        '14:51 reads CustomField:invoice__c.account__c [Account__r] formula confirmed',
+        '14:62 reads CustomField:account.tier__c [Tier__c] formula confirmed',
+      ]);
+      // A name without braces that is of no variable is still not read.
+      expect(issuesOf(analysis)).toEqual(['warning NAME_NOT_READ plain 18:21']);
+    });
+  });
+
   it('say of every element of a flow that is not active that it is not', () => {
     const analysis = analysed([
       '<status>Draft</status>',

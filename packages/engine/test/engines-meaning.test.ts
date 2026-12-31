@@ -560,6 +560,12 @@ describe('a formula', () => {
     expect(briefly(compare('flows/F.flow-meta.xml', expression('{!Amount} * 2'), expression('Amount * 2')))).toEqual([
       'Flow formulas[F]/expression changed',
     ]);
+    // Braces that hold a formula hold it together as brackets do (decision record 0256).
+    const flow = (first: string, second: string): string[] =>
+      briefly(compare('flows/F.flow-meta.xml', expression(first), expression(second)));
+    expect(flow('{!$Record.Amount__c - Paid}', '{!$Record.Amount__c  -  paid}')).toEqual([]);
+    expect(flow('{!$Record.Amount__c - Paid}', '({!$Record.Amount__c} - {!Paid})')).toEqual([]);
+    expect(flow('{!Name &amp; "X"}', '{!Name &amp; "x"}')).toEqual(['Flow formulas[F]/expression changed']);
     expect(FORMULAS.map((line) => `${line.type} ${line.element}`)).toEqual([
       'CustomField formula',
       'CustomField defaultValue',

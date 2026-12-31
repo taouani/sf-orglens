@@ -370,7 +370,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reads is no field where it is an alias of the select list of a query in brackets that gives records of the object, in
   the code of the snapshot, and no file, description or short list knows a field of that name: it gives nothing
   (`isAlias`, decision record 0140), and so does one that a text of the same class gives to what `toLabel`, `FORMAT` or
-  `convertCurrency` makes in a query of the object (`isAliasOfText`, decision record 0255). `ApexClass` and
+  `convertCurrency` makes in a query of the object (`isAliasOfText`, decision record 0255). The method
+  `evaluate(SObject event)` of a class that transaction security policies name as their condition, or that such a class
+  extends, is given a record of their event, where it is one and the method does not ask for the kind of the record
+  itself (`eventFor`, decision record 0256); nothing else of such a policy is read. `ApexClass` and
   `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
@@ -393,7 +396,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `@AuraEnabled` one of its name where some are, an import of an object, a field, also across relationships, a label, a
   custom permission, a static resource, a message channel, by its name without the `__c` of the import, an asset file
   and a component of the project (`c/name`) refers to it, with the origin `parser:javascript` and the `via` `import`
-  (decision record 0191), but a message channel of Salesforce, `lightning__Name`, gives nothing (decision record 0204).
+  (decision record 0191), but a message channel of Salesforce, `lightning__Name`, gives nothing (decision record 0204),
+  and neither does a module of the namespaces `lightning`, `lightningsnapin`, `commerce` and `experience` (`PROVIDED`,
+  decision record 0256).
   Of the file of metadata only the attribute `datasource` of a property and the objects of the targets are read:
   `apex://Name` refers to the class, with the origin `parser:xml` and the `via` `datasource`, and an object of a target
   to the object, with the `via` `target` (`readLightningMeta`, decision records 0183 and 0191). A tag `<c-name>` refers
@@ -468,7 +473,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   record 0097). The text that `setEndpoint` of an `HttpRequest` is given is an address. Where it begins with
   `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via` `credential`
   and its step, and the name ends at the first character that is none of a name or at a part that is not known. An
-  address that begins with something else gives nothing. One whose beginning, or the start of whose name, is not
+  address that begins with something else gives nothing, as one that `toExternalForm()` gives (decision record 0256). One whose beginning, or the start of whose name, is not
   known is a `PATH_NOT_FOLLOWED` with `details.endsAt` `credential`, which bears only on an answer that holds a named
   credential (`engines/warnings.ts`). The address is a text as any other: it is followed through constants, methods
   and records of custom metadata, and read again at each call of a method that is handed it. A call reports the name
@@ -625,13 +630,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   written, each with its place (`extraction/raw-references.ts`), and `resolveReferences` resolves them when
   every file was read. `extraction/names-in-text.ts` reads the three ways a name stands in a text: the formula
   of a field or a rule, the formula of a flow, which has a merge field `{!Resource.Path}` where the other has a
-  name, and a text with merge fields, where only what stands in the braces is read. The caller says what the
-  first name of a merge field is. `fixtures/merge-field-probes.yaml` must be read as each probe says.
+  name, and a text with merge fields, where only what stands in the braces is read. In the formula of a flow a name of a
+  variable outside braces, `PRIORVALUE($Record.Status__c)`, is read as one in braces, and the braces can hold a formula
+  (decision record 0256), also where two snapshots are compared. The caller says what the first name of a merge field is. `fixtures/merge-field-probes.yaml` must be read as each probe says.
 - A flow is read by `extraction/flows.ts`, from its file alone (decision record 0061). The flow is a component, and each
   of its elements and resources is a component below it (`Flow:<flow>#element:<name>`), which a reference starts at.
   `resourcesOf` says what each resource holds: a record of an object, something that holds no record, or something of
   which that is not known, and then a path from it is not followed and a warning says so, unless only `Id` stands after
-  it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
+  it, which gives no reference anyway (decision record 0082). What an external service gives back, and a value of a class
+  `ExternalService__...`, holds no record (`service` of `MergeStart`), and `[$EachItem]` after a list says one item of it
+  (decision record 0256). An element of a kind the reader does not know is kept,
   with a warning and its names as `probable`. A record variable and a transform that makes a record refer to the object
   they declare (decision record 0196). The first row a user selected in a data table of a screen
   (`flowruntime:datatable`), and all the rows a user selected, are records of the object its type stands for
@@ -696,14 +704,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   one whose field of the list has no file, as that of a package in a repository, or to a user, a group or a record type,
   is `possible`. Where the files name every field of a custom child object and no master-detail field leads there, a
   `PATH_NOT_FOLLOWED` names its other fields that lead to an object, with the child object in `details.object` and the
-  other in `details.leadsTo`. Every other reference of a layout is `confirmed`. A related list of Salesforce,
-  `RelatedContactList`, does not say which object it shows, and the object is never guessed: a custom column of it is
-  `PATH_NOT_FOLLOWED`, a custom button of it `NAME_NOT_READ`, and a column that Salesforce names by a code in capitals,
+  other in `details.leadsTo`. Any other reference of a layout, but the one named next, is `confirmed`. A related list of Salesforce,
+  `RelatedContactList`, has only a name that says which object it shows: a custom column of it is read on the object in
+  that name, `probable`, where a file or a description defines the field there, and is `PATH_NOT_FOLLOWED` otherwise and
+  for `RelatedCampaignList` (`OBJECT_IN_LIST`, decision record 0256), a custom button of it is `NAME_NOT_READ`, and a column that Salesforce names by a code in capitals,
   `NAME` or `OPPORTUNITY.AMOUNT`, gives nothing. The layout refers to the custom buttons and links of its object or of
   the child object of a list (`button`, a `WebLink`), to the quick actions of its two lists of actions (`action`), and
   to a Visualforce page, an s-control or a canvas app it holds in an item, beside its feed or in a console
   (`layout-item`). An action of the feed, `FeedItem.TextPost`, is a reference only where a file of the snapshot defines
-  it, and a standard button and the card and the panels of the social accounts give nothing. A Lightning component in an
+  it, and a standard button, an action of Salesforce such as `EmailMessage._Reply` and the card and the panels of the
+  social accounts give nothing. A Lightning component in an
   item, the chart of a report, an asset of Analytics, a filter of the feed and an action of a type not known are
   `NAME_NOT_READ`. `Layout` is in `analysis.types` and of the logic tier. A delete of a field that a layout shows, sorts
   a list by, makes a related list of or shows the record of is `reached`, and so is a change of type of a field it

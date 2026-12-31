@@ -12,7 +12,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import { cut } from './analysed.ts';
-import { relationshipIn, type MergeStart } from './formula-names.ts';
+import { listNamed, relationshipIn, type MergeStart } from './formula-names.ts';
 import {
   readFormulaOfMergeFields,
   readMergeFields,
@@ -262,6 +262,11 @@ function objectOfList(startOf: StartOf, list: string): string | null {
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
+const OF_SERVICE: MergeStart = { object: null, service: true };
+/** A value of a class of Apex, or a list of them. */
+const OF_CLASS: MergeStart = { ...OUTPUTS, ofClass: true };
+/** The Apex classes that Salesforce makes of the types of an external service, which hold no record. */
+const CLASS_OF_SERVICE = /^ExternalService__/i;
 
 const isLeaf = (element: XmlElement): boolean => element.children.length === 0;
 const fold = (name: string): string => name.toLowerCase();
@@ -289,7 +294,9 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * `$Record` and `$Record__Prior` are a record of the object of the start. A record variable is one of the
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
- * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
+ * What an external service gives back holds no record, and neither does a value of the classes that Salesforce makes of
+ * the types of the service (decision record 0256).
+ * What another action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
  * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds. The rows a data table
  * of a screen gives back are records of the object of its type (decision record 0197).
  */
@@ -315,8 +322,10 @@ function resourcesOf(root: XmlElement): StartOf {
     try {
       const [head = '', output, ...beyond] = list.split('.');
       if (output !== undefined) {
+        const start = resources.get(fold(head))?.();
+        if (start?.service === true) return start;
         // A list that a component of a screen gives back, of the object of its generic type (decision record 0197).
-        const held = beyond.length === 0 ? heldBy(resources.get(fold(head))?.(), output) : undefined;
+        const held = beyond.length === 0 ? heldBy(start, output) : undefined;
         return held === undefined ? SOME_RECORD : { object: held };
       }
       return resources.get(fold(list))?.() ?? SOME_RECORD;
@@ -385,9 +394,18 @@ function resourcesOf(root: XmlElement): StartOf {
     const name = textOf(childOf(element, 'name'));
     if (group === 'variables' || group === 'transforms') {
       const type = textOf(childOf(element, 'dataType'));
+      const isOfService = type === 'Apex' && CLASS_OF_SERVICE.test(textOf(childOf(element, 'apexClass')) ?? '');
       const holds =
-        type === 'SObject' ? record(textOf(childOf(element, 'objectType'))) : type === 'Apex' ? OUTPUTS : HOLDS_NOTHING;
-      set(name, fixed(group === 'transforms' && type !== 'SObject' ? OUTPUTS : holds));
+        type === 'SObject'
+          ? record(textOf(childOf(element, 'objectType')))
+          : isOfService
+            ? OF_SERVICE
+            : type === 'Apex'
+              ? OF_CLASS
+              : group === 'transforms'
+                ? OUTPUTS
+                : HOLDS_NOTHING;
+      set(name, fixed(holds));
     } else if (group === 'recordLookups') {
       set(name, fixed(record(textOf(childOf(element, 'object')))));
     } else if (group === 'loops' || group === 'collectionProcessors') {
@@ -404,7 +422,7 @@ function resourcesOf(root: XmlElement): StartOf {
         fixed(action === null ? OUTPUTS : { ...OUTPUTS, action: { name: action, objects: outputObjects(element) } }),
       );
     } else if (group === 'actionCalls' || group === 'apexPluginCalls' || group === 'subflows') {
-      set(name, fixed(OUTPUTS));
+      set(name, fixed(textOf(childOf(element, 'actionType')) === 'externalService' ? OF_SERVICE : OUTPUTS));
     } else if (group === 'orchestratedStages' || group === 'dataLookups' || group === 'collectionFilterCriteria') {
       set(name, fixed(OUTPUTS));
       for (const step of childrenOf(element, 'stageSteps')) set(textOf(childOf(step, 'name')), fixed(OUTPUTS));
@@ -657,7 +675,7 @@ class Reader {
     const [first, ...rest] = parts;
     if (first === undefined || rest.length < 2) return;
     if (fold(rest.at(-1) ?? '') !== 'developername' || fold(rest.at(-2) ?? '') !== 'recordtype') return;
-    const start = this.#startOf(first);
+    const start = this.#startOf(listNamed(first));
     // The first name after a component of a screen that gives back records of an object is such a record (decision
     // record 0197).
     const held = heldBy(start, rest[0]);
@@ -1023,9 +1041,14 @@ export function readFlow(document: XmlDocument): FlowReading {
     if (actionType !== null) attrs['actionType'] = actionType;
 
     // The record an element writes as a whole was read above, with what the element does to it.
-    const rest = OPS.has(group)
-      ? { ...element, children: element.children.filter((child) => child.local !== 'inputReference') }
-      : element;
+    // A step that sorts what an external service gives back sorts it by a name of the service (decision record 0256).
+    const list = group === 'collectionProcessors' ? textOf(childOf(element, 'collectionReference')) : null;
+    const ofService = list !== null && startOf(listNamed(list.split('.')[0] ?? ''))?.service === true;
+    const readElsewhere = OPS.has(group) ? 'inputReference' : ofService ? 'sortOptions' : undefined;
+    const rest =
+      readElsewhere === undefined
+        ? element
+        : { ...element, children: element.children.filter((child) => child.local !== readElsewhere) };
     reader.inside(sink, rest, of, tier);
     if (name !== null) elements.push({ name, element, reading: sink.reading({ ...attrs, ...active }) });
   }

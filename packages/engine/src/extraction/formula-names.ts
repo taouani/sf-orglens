@@ -99,6 +99,15 @@ export function relationshipIn(text: string): { readonly name: string; readonly 
 export const namesTakenFor = (name: string): string[] =>
   [...TAKEN_AS.values()].flatMap(({ fields }) => fields.get(name.toLowerCase()) ?? []);
 
+/** What a transform of a flow writes after a list for one item of it: `Get_Lines[$EachItem].Name`. */
+const EACH_ITEM = '[$EachItem]';
+
+/** The name of a list whose item a part of a path is, or the part as it is. */
+export const listNamed = (part: string): string => (part.endsWith(EACH_ITEM) ? part.slice(0, -EACH_ITEM.length) : part);
+
+/** A part of a name without the mark of an item of a list. */
+const ofList = ({ text, from }: Segment): Segment => ({ text: listNamed(text), from });
+
 /** One name between two dots, and where it starts in the whole name. */
 interface Segment {
   readonly text: string;
@@ -229,7 +238,10 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  *   which: a field alone after it is that of each of them that defines it (decision record 0167).
  * - `{ object: null, notKnown: 'outputs' }`: something that gives values back under names of its own, such as
  *   an action or a subflow of a flow. One name after it is such a value, and gives no reference. More names are
- *   a path from a record of which nothing says the object: they are not followed.
+ *   a path from a record of which nothing says the object: they are not followed. An item of it (`[$EachItem]`) is such
+ *   a record itself, and with `ofClass`, a value of a class, whose names are those of the class.
+ * - `{ object: null, service: true }`: what an external service gives a flow or takes from it. The names after it are
+ *   those of the service, also a code of a response such as `2XX`, and never a field (decision record 0256).
  * - `{ object: null, notKnown: 'outputs', action }`: an Apex action of a flow. The name after it is a result of
  *   the action, which the analysis of its class can know, and so can it know the object of the record it holds.
  * - `{ object: null, notKnown: 'outputs', holds }`: a component of a screen of a flow that gives back records of the
@@ -241,6 +253,8 @@ export interface MergeStart {
   readonly object: string | null;
   readonly ifObject?: true;
   readonly notKnown?: 'record' | 'outputs';
+  readonly service?: true;
+  readonly ofClass?: true;
   readonly action?: ApexAction;
   readonly holds?: ReadonlyMap<string, string>;
   readonly oneOf?: readonly string[];
@@ -248,6 +262,8 @@ export interface MergeStart {
 
 /** A name after a dot, where nothing is known of what it names. */
 const PLAIN_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+/** A name of an external service, which can start with a digit: `2XX` and `default` are its responses. */
+const NAME_OF_SERVICE = /^[A-Za-z0-9_]+$/;
 
 /**
  * What the name of a merge field stands for: what stands between `{!` and `}`. `startOf` says what the first
@@ -263,38 +279,52 @@ export function usesOfMergeField(
   name: string,
   startOf: (first: string) => MergeStart | undefined,
 ): readonly NameUse[] | null {
-  const [first, ...rest] = segmentsOf(name);
+  const [written, ...after] = segmentsOf(name);
+  // An item of a list is of the object that the list is of (decision record 0256).
+  const first = written === undefined ? undefined : ofList(written);
   // A first name that is not built like one is not asked about: nothing can be known of it.
   if (first === undefined || !/^\$?[A-Za-z][A-Za-z0-9_]*$/.test(first.text)) return null;
   const start = startOf(first.text);
-  if (start !== undefined) {
-    if (rest.length === 0) return [];
-    if (start.object !== null) return plain(start.object, rest, start.ifObject === true ? first : undefined);
-    const [variable, ...after] = rest;
-    // A record that a component of a screen gives back is read as any record of a known object.
-    const held =
-      variable !== undefined && PLAIN_NAME.test(variable.text)
-        ? start.holds?.get(variable.text.toLowerCase())
-        : undefined;
-    if (held !== undefined) return after.length === 0 ? [] : plain(held, after);
-    // What stands after a name that holds no record gives no reference, as long as it is built like names.
-    if (!rest.every((segment) => PLAIN_NAME.test(segment.text))) return null;
-    if (start.action !== undefined && variable !== undefined) {
-      const part = (segment: { text: string; from: number }): NamePart => ({ name: segment.text, from: segment.from });
-      return [
-        {
-          form: 'action-output',
-          action: start.action,
-          after: part(first),
-          variable: part(variable),
-          parts: after.map(part),
-        },
-      ];
-    }
-    if (start.notKnown === undefined || (start.notKnown === 'outputs' && rest.length === 1)) return [];
-    const parts = rest.map((segment): NamePart => ({ name: segment.text, from: segment.from }));
-    const oneOf = start.oneOf === undefined ? {} : { oneOf: start.oneOf };
-    return [{ form: 'unfollowed', after: { name: first.text, from: first.from }, parts, ...oneOf }];
+  if (start === undefined)
+    return first.text.startsWith('$') ? usesOfVariable(first.text.toLowerCase(), after, null) : null;
+  if (after.length === 0) return [];
+  if (start.object !== null) return plain(start.object, after, start.ifObject === true ? first : undefined);
+  if (start.service === true) return after.every((one) => NAME_OF_SERVICE.test(ofList(one).text)) ? [] : null;
+  // An item of what gives values back under names of its own is a record of which nothing says the object.
+  const isItem = first !== written && first.text !== written?.text && start.ofClass !== true;
+  // What gives values back so can also give a list under one of its names.
+  return usesOfOutput(
+    isItem && start.notKnown === 'outputs' ? { object: null, notKnown: 'record' } : start,
+    first,
+    after.map((one, index) => (index === 0 ? ofList(one) : one)),
+  );
+}
+
+/** What the names after something of a flow that holds no record itself stand for: `rest`, after `first`. */
+function usesOfOutput(start: MergeStart, first: Segment, rest: readonly Segment[]): readonly NameUse[] | null {
+  const [variable, ...after] = rest;
+  // A record that a component of a screen gives back is read as any record of a known object.
+  const held =
+    variable !== undefined && PLAIN_NAME.test(variable.text)
+      ? start.holds?.get(variable.text.toLowerCase())
+      : undefined;
+  if (held !== undefined) return after.length === 0 ? [] : plain(held, after);
+  // What stands after a name that holds no record gives no reference, as long as it is built like names.
+  if (!rest.every((segment) => PLAIN_NAME.test(segment.text))) return null;
+  if (start.action !== undefined && variable !== undefined) {
+    const part = (segment: { text: string; from: number }): NamePart => ({ name: segment.text, from: segment.from });
+    return [
+      {
+        form: 'action-output',
+        action: start.action,
+        after: part(first),
+        variable: part(variable),
+        parts: after.map(part),
+      },
+    ];
   }
-  return first.text.startsWith('$') ? usesOfVariable(first.text.toLowerCase(), rest, null) : null;
+  if (start.notKnown === undefined || (start.notKnown === 'outputs' && rest.length === 1)) return [];
+  const parts = rest.map((segment): NamePart => ({ name: segment.text, from: segment.from }));
+  const oneOf = start.oneOf === undefined ? {} : { oneOf: start.oneOf };
+  return [{ form: 'unfollowed', after: { name: first.text, from: first.from }, parts, ...oneOf }];
 }

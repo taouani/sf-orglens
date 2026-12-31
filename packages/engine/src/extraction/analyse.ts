@@ -985,6 +985,30 @@ export function analyseSource(
     return kept;
   };
 
+  /** The events of the transaction security policies whose condition is a class, by the folded name of the class. */
+  const eventsOf = new Map<string, string[]>();
+  /** The files of policies that could not be read, so that it is not known which classes are their conditions. */
+  const policiesNotRead: string[] = [];
+  /**
+   * What a transaction security policy says of the class that is its condition: the event that Salesforce gives it
+   * (decision record 0256). The type is not analysed, so nothing else of the policy is read, and a file that cannot be
+   * read is no issue: then nothing is known of the event of any class.
+   */
+  const policy = (contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[]): void => {
+    for (const { file, bytes } of contents) {
+      const root = bytes === null ? undefined : readXml(bytes).document?.root;
+      if (root?.local !== 'TransactionSecurityPolicy') {
+        policiesNotRead.push(file);
+        continue;
+      }
+      const cls = foldName(text(childOf(root, 'apexClass')));
+      if (cls === '') continue;
+      const event = text(childOf(root, 'eventName'));
+      // `ReportEvent` and `FileEventStore`: every event a policy can watch is named so.
+      eventsOf.set(cls, [...(eventsOf.get(cls) ?? []), /^[A-Za-z]+Event(?:Store)?$/i.test(event) ? event : '']);
+    }
+  };
+
   const add = (component: ResolvedComponent, key: ComponentKey): void => {
     const { type, fullName: name, files, within } = component;
 
@@ -1026,6 +1050,7 @@ export function analyseSource(
       entries.push({ key, type, name, definition, readings: [], bundle });
       return;
     }
+    if (type === 'TransactionSecurityPolicy' && apex !== undefined) policy(contents);
     if (APEX_KINDS.has(type) && apex !== undefined) {
       const parsed = parseApex(apex, key, type, contents);
       if (parsed === null) entries.push({ key, type, name, definition, readings: [] });
@@ -1168,7 +1193,8 @@ export function analyseSource(
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);
     }
   }
-  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets }, standard);
+  const events = policiesNotRead.length > 0 ? {} : { events: eventsOf };
+  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets, ...events }, standard);
   const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
   // The other readers walk a relationship that the description of its object names with one object to that object,
   // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.

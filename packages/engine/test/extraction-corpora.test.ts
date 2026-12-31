@@ -239,7 +239,8 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * 0097). Of the 18 calls of `setEndpoint` in the folders this test reads, the one of Coral Cloud gives the reference
  * with the `via` `credential`, to the named credential of the codebase, which counts as a name in a text that was
  * built, and 7 give the 8 warnings `PATH_NOT_FOLLOWED` of an address that is not known: 1 of Apex Recipes, 1 of
- * Nebula Logger and 6 of NPSP. The other 10 begin with `https://`. Each of the 18 was read by hand. Each named
+ * Nebula Logger and 6 of NPSP. The other 10 begin with `https://`. Each of the 18 was read by hand. Since 31 December
+ * 2026 one of the 6 is known to begin with `http`, as `toExternalForm()` gives it (decision record 0256). Each named
  * credential is a component read as XML: those of Apex Recipes and Coral Cloud are of the older kind and refer to
  * nothing.
  *
@@ -439,7 +440,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2288, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2287, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -623,7 +624,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       field: 20_566,
       formula: 76,
       import: 401,
-      'listed-field': 685,
+      'listed-field': 689,
       lookup: 69,
       // One is a label in an expression of a Visualforce page (decision record 0208).
       'merge-field': 188,
@@ -640,9 +641,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 1757,
       type: 12_949,
     },
-    // Four `PATH_NOT_FOLLOWED` are custom columns of a related list of Salesforce in a page layout (decision record
-    // 0228).
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 567 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 563 },
   },
 };
 
@@ -1187,7 +1186,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 542 },
   'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 91 },
-  npsp: { written: 507, metadata: 74, built: 1131, possible: 274, pathsNotFollowed: 1878 },
+  npsp: { written: 507, metadata: 74, built: 1131, possible: 274, pathsNotFollowed: 1877 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 74 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 46, pathsNotFollowed: 347 },
@@ -1626,6 +1625,8 @@ const COLUMN_CODE = /^[A-Z0-9_.]+$/;
 interface AroundALayout {
   /** Whether a file of the snapshot defines the quick action of this name. */
   readonly definesAction: (name: string) => boolean;
+  /** Whether a file of the snapshot defines this field of this object. */
+  readonly definesField: (object: string, name: string) => boolean;
   /**
    * The fields of an object whose files say that they lead to another object, each with the objects it names in
    * `referenceTo` and whether its type is `MasterDetail`, read from the files of the fields with regular expressions.
@@ -1707,8 +1708,12 @@ function namedBySecondOpinionOfALayout(text: string, file: string, around: Aroun
           if (!COLUMN_CODE.test(after)) found.push(fieldOf(way, first, after));
           if (ofLookup) others.add(first.toLowerCase());
         } else if (ofLookup) found.push(fieldOf(way, child, written));
-        // A custom field of an object that the name of a list of Salesforce does not tell.
-        else if (written.includes('__')) found.push('PATH_NOT_FOLLOWED');
+        else if (written.includes('__')) {
+          // A custom field in a list of Salesforce, whose name says the object where that has the field (decision
+          // record 0256).
+          const shown = /^Related(\w+)List$/.exec(child ?? '')?.[1] ?? '';
+          found.push(around.definesField(shown, written) ? fieldOf(way, shown, written) : 'PATH_NOT_FOLLOWED');
+        }
       }
     }
     if (ofLookup) {
@@ -1805,9 +1810,9 @@ function namedBySecondOpinionOfALayout(text: string, file: string, around: Aroun
  *   Salesforce: both give nothing. No layout of the codebases holds a Visualforce page, an s-control, a canvas app,
  *   another component, a chart of a report, a filter of the feed of its own, the actions of a related list or the
  *   components of a console: those are held by the tests of the reader alone (`extraction-layouts.test.ts`).
- * - `issues`: the 3 `NAME_NOT_READ` of NPSP are custom buttons of a related list of Salesforce, and the 4
- *   `PATH_NOT_FOLLOWED` of EDA custom columns of one: the name of such a list does not say which object it shows, so
- *   neither is followed. The 5 `PATH_NOT_FOLLOWED` of NPSP are columns of an account in the related list of an object
+ * - `issues`: the 3 `NAME_NOT_READ` of NPSP are custom buttons of a related list of Salesforce, which are not
+ *   followed. The 4 custom columns of such lists in EDA, `RelatedContactList`, are fields of the contact, `probable`
+ *   (decision record 0256). The 5 `PATH_NOT_FOLLOWED` of NPSP are columns of an account in the related list of an object
  *   whose fields lead to a contact and to an opportunity only: the account is two steps away.
  *
  * The second opinion gives, for every file, each name with the way of its reference and the folded key of what it
@@ -1913,11 +1918,12 @@ const LAYOUTS: Readonly<Record<string, ExpectedLayouts>> = {
     references: {
       'listed-field CustomField external': 186,
       'listed-field CustomField resolved': 467,
+      'listed-field CustomField resolved probable': 4,
       'related-list CustomField resolved': 38,
       'related-record CustomField external': 6,
       'sort CustomField resolved': 1,
     },
-    issues: { PATH_NOT_FOLLOWED: 4 },
+    issues: {},
   },
 };
 
@@ -2055,6 +2061,10 @@ describe('the analysis of the public codebases', () => {
         );
         const around: AroundALayout = {
           definesAction: (action) => actionsDefined.has(`quickaction:${action.toLowerCase()}`),
+          definesField: (object, field) =>
+            [...filesOfFields].some((path) =>
+              path.toLowerCase().endsWith(`/objects/${object}/fields/${field}.field-meta.xml`.toLowerCase()),
+            ),
           lookupsOf: (object) => lookups.get(object.toLowerCase()) ?? [],
         };
         for (const one of layouts) {
@@ -2086,13 +2096,15 @@ describe('the analysis of the public codebases', () => {
           issues: counted(layouts.flatMap(issuesOf)),
         }).toEqual(LAYOUTS[name]);
         // Only the field through which a related list shows another object is less than confirmed: the layout names
-        // the object, and the files of the fields say which field leads there.
+        // the object, and the files of the fields say which field leads there. So is a custom column of a list of
+        // Salesforce, whose name says the object: `LAYOUTS` counts them.
         expect(
           layouts
             .flatMap((one) => one.references)
             .filter(
               (one) =>
-                one.origin !== 'parser:xml' || (one.confidence !== 'confirmed' && viaOf(one) !== 'related-record'),
+                one.origin !== 'parser:xml' ||
+                (one.confidence !== 'confirmed' && !['related-record', 'listed-field'].includes(viaOf(one))),
             ),
         ).toEqual([]);
         expect([analysis.work[4]?.components, analysis.work[5]?.components]).toEqual([
