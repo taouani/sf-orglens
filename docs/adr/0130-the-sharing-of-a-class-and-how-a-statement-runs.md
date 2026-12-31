@@ -9,6 +9,8 @@
 - Changed by: [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in point 7: a word of `WITH` that the
   method writes is marked in its file also where the method cannot read the query without what the call gives; and where
   only the call gives the mode, the call names what the query reads again with the mode
+- Changed by: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in point 11: where a method
+  gives back a word such as `USER_MODE` with only some of its texts, how the statement runs is not known
 
 ## Context
 

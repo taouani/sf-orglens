@@ -531,10 +531,14 @@ describe('the save that a field goes with', () => {
   });
 
   it('is told apart in a unit of work: new records are created, stored ones updated, those of a job later', () => {
+    // The analysis names the objects of the lists that the unit keeps, of every unit of the snapshot (decision record
+    // 0259). The unit of the job stores a dispute, so the start is told with an update of disputes at once as well, which
+    // sets no field: the statement is one, whichever unit runs it.
     expect(saves('WaiverUnitStart')).toEqual([
-      'dispute__c create?: Dispute_Status__c=Lodged?',
-      'dispute__c update later?: Dispute_Status__c=Settled?',
-      'waiver__c update?: Waiver_Stage__c=Waived?',
+      'dispute__c create: Dispute_Status__c=Lodged?',
+      'dispute__c update later: Dispute_Status__c=Settled?',
+      'dispute__c update: ',
+      'waiver__c update: Waiver_Stage__c=Waived?',
     ]);
   });
 

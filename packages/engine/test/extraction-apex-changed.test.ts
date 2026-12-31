@@ -273,7 +273,8 @@ describe('a text that a method changes', () => {
         "void use(Swatch__c s, String p) { s.get((p + kept).trim().removeEnd(' Red') + '__c'); }",
         "void go(Swatch__c s) { use(s, ''); }",
       ]),
-    ).toEqual({ use: [NOT_KNOWN], go: [NOT_KNOWN] });
+      // The variable holds the only text its class gives it (decision record 0259), so the call says it.
+    ).toEqual({ go: [NOT_KNOWN] });
   });
 
   it('is not known where nothing is left of a part, and the end that is taken away starts with white space', () => {

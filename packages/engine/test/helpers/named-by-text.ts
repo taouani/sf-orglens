@@ -17,25 +17,66 @@ const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined):
  * `swatch.?` a field of it that is not known, `none.pale` a field that the object lacks, and after `!` what was not
  * followed: the names, or `?` where none is known. `beside` adds the place where it stands, or the step that finds it, or
  * with `dml` what DML writes: `insert swatch`.
+ *
+ * `Tint_Rule__mdt` has two records, `Warm` of `Swatch__c` with the coat `Paint` and `Edge` of `Tile__c` with the coat
+ * `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them, and
+ * `classes` more classes, each in a file of its own. `objects` says which fields the two objects have.
  */
 export const namedByText = (
   reader: ApexReader,
   members: readonly string[],
   beside?: 'place' | 'step' | 'dml',
-): Record<string, string[]> => {
-  const source = new ApexSource();
-  for (const [object, fields] of Object.entries({
+  records: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {},
+  classes: Readonly<Record<string, readonly string[]>> = {},
+  objects: Readonly<Record<string, readonly string[]>> = {
     Swatch__c: ['Red__c', 'Blue__c'],
     Tile__c: ['Brim__c', 'Crest__c'],
-  })) {
+  },
+): Record<string, string[]> => {
+  const source = new ApexSource();
+  for (const [object, fields] of Object.entries(objects)) {
     source.object(object, '<label>Label</label>');
     for (const field of fields) source.field(object, field, '<type>Text</type>');
   }
   source.object('Tint_Rule__mdt', '<label>Tint Rule</label>');
-  for (const field of ['Of__c', 'Aim__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
-  source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c' });
-  source.metadataRecord('Tint_Rule', 'Edge', { Of__c: 'Tile__c', Aim__c: 'Brim__c' });
+  for (const field of ['Of__c', 'Aim__c', 'Coat__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
+  source.field('Tint_Rule__mdt', 'Gloss__c', '<type>Picklist</type>');
+  const lookup = (field: string, to: string, ...more: readonly string[]): void => {
+    source.field(
+      'Tint_Rule__mdt',
+      field,
+      ...more,
+      `<referenceTo>${to}</referenceTo>`,
+      '<type>MetadataRelationship</type>',
+    );
+  };
+  lookup('Goal__c', 'EntityDefinition');
+  const by = '<metadataRelationshipControllingField>Tint_Rule__mdt.Goal__c</metadataRelationshipControllingField>';
+  lookup('Aspect__c', 'FieldDefinition', by);
+  lookup('Group__c', 'Tint_Group__mdt');
+  source.object('Tint_Group__mdt', '<label>Tint Group</label>');
+  source.field('Tint_Group__mdt', 'Into__c', '<type>Text</type>');
+  source.metadataRecord('Tint_Group', 'Paints', { Into__c: 'Swatch__c' });
+  source.metadataRecord('Tint_Group', 'Floors', { Into__c: 'Tile__c' });
+  const warm = {
+    Goal__c: 'Swatch__c',
+    Aspect__c: 'Blue__c',
+    Group__c: 'Paints',
+    Coat__c: 'Paint',
+    Gloss__c: 'Blue__c',
+  };
+  const edge = {
+    Goal__c: 'Tile__c',
+    Aspect__c: 'Crest__c',
+    Group__c: 'Floors',
+    Coat__c: 'Floor',
+    Gloss__c: 'Crest__c',
+  };
+  source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c', ...warm });
+  source.metadataRecord('Tint_Rule', 'Edge', { Of__c: 'Tile__c', Aim__c: 'Brim__c', ...edge });
+  for (const [name, values] of Object.entries(records)) source.metadataRecord('Tint_Rule', name, values);
   source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
+  for (const [name, lines] of Object.entries(classes)) source.apexClass(name, [...lines, ''].join('\n'));
   const analysis = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
   const named: Record<string, string[]> = {};
   const add = (key: string, what: string, at: string, step = ''): void => {
@@ -43,6 +84,8 @@ export const namedByText = (
     (named[method] ??= []).push(beside === 'place' ? `${what} at ${at}` : beside === 'step' ? `${what} ${step}` : what);
   };
   for (const { key, references } of analysis.components) {
+    // The file of a record names what its lookups lead to.
+    if (!key.startsWith('ApexClass:')) continue;
     for (const { to, toNameRaw, attrs, confidence, location } of references) {
       const op = beside === 'dml' && attrs?.['via'] === 'dml' ? `${attrs['op'] as string} ` : undefined;
       if (attrs?.['via'] !== 'text' && op === undefined) continue;

@@ -2918,7 +2918,7 @@ describe('the resolver of Apex', () => {
     expect(warned(analysis.issues)).toEqual([]);
   });
 
-  it('does not follow a list that a cast, another class or a second name can change unseen (decision record 0180)', () => {
+  it('does not follow a list that a cast or a second name can change unseen (decision record 0180)', () => {
     const analysis = analysed((source) => {
       source.apexClass('Brim', code('public class Brim {', '    public void addAll(List<String> x) { }', '}'));
       source.apexClass(
@@ -2945,7 +2945,8 @@ describe('the resolver of Apex', () => {
     expect(said(analysis, TEXT)).toEqual([
       '5:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '5:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
-      '8:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      // The method of the other class, which the code names, does nothing with the list (decision record 0259).
+      '6:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
       '8:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
       '12:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '12:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
@@ -4433,7 +4434,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('names an object once in a warning, also where the code looks for it in small letters too', () => {
+  it('names an object once, also where the code looks for it in small letters too', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Describer',
@@ -4449,10 +4450,10 @@ describe('the resolver of Apex', () => {
         ),
       );
     });
-    expect(byMember(analysis)).toEqual(['describer#method:go() PATH_NOT_FOLLOWED 7:32 ["Invoice__c"]']);
+    expect(byMember(analysis)).toEqual(['describer#method:go() 7:32 references CustomObject:invoice__c probable']);
   });
 
-  it('warns where a text names an object of the map of every object that a class keeps', () => {
+  it('names an object that a text takes from the map of every object that a class keeps (decision record 0259)', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Describer',
@@ -4496,38 +4497,31 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A variable that a constant holds, and a local, are the map itself: the text names the object.
+      // A constant, a local variable and a variable that the class fills with it, in its value or in a method, are the
+      // map itself: the text names the object.
       'describer#method:constant() 17:55 references CustomObject:invoice__c probable',
+      'describer#method:direct() 15:52 references CustomObject:invoice__c probable',
       'describer#method:local() 20:23 references CustomObject:invoice__c probable',
-      // A variable that the class fills with it, in its value or in a method, keeps it: the object is not followed.
-      'describer#method:direct() PATH_NOT_FOLLOWED 15:52 ["Invoice__c"]',
       // The calls report what they hand the method, where their characters stand, and the method nothing.
-      // The method that is handed the name puts it in lower case.
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["invoice__c"]',
-      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["invoice__c"]',
+      'describercaller#method:m(string) 3:26 references CustomObject:invoice__c probable',
+      'describercaller#method:m(string) 4:26 references CustomObject:invoice__c probable',
       // A text that is not known is not known here either.
       'describercaller#method:m(string) PATH_NOT_FOLLOWED 5:25 []',
     ]);
-    const [first] = analysis.issues.filter((one) => one.componentKey === 'ApexClass:describercaller#method:m(string)');
-    expect(first?.message).toBe(
-      'classes/DescriberCaller.cls, line 3: the object "invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
-    );
-    // A text that is not known names no object.
-    expect(
-      analysis.issues.find((one) => one.componentKey === first?.componentKey && one.details?.['line'] === 5)?.message,
-    ).toBe(
-      'classes/DescriberCaller.cls, line 5: an object that a text names is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
-    );
-    expect(first?.details).toEqual({
-      path: 'classes/DescriberCaller.cls',
-      line: 3,
-      column: 26,
-      notFollowed: ['invoice__c'],
-      endsAt: 'object',
-      keptIn: 'ApexClass:describer#var:gd',
-      origin: 'parser:apex',
-      via: 'text',
-    });
+    expect(analysis.issues.map((one) => [one.message, one.details])).toEqual([
+      [
+        'classes/DescriberCaller.cls, line 5: the name of the object is a text that is not known here, so it was not followed.',
+        {
+          path: 'classes/DescriberCaller.cls',
+          line: 5,
+          column: 25,
+          notFollowed: [],
+          endsAt: 'object',
+          origin: 'parser:apex',
+          via: 'text',
+        },
+      ],
+    ]);
   });
 
   it('knows where code fills a variable with the map of every object, and names every object of one place', () => {
@@ -4587,30 +4581,19 @@ describe('the resolver of Apex', () => {
     expect(byMember(analysis)).toEqual([
       // A cast, a choice and `??` fill the variable, and so does `this.byThis` beside a parameter of that name, and
       // `Keeper.byOther` in another class. A parameter or a local of the name hides the variable, a local only in its
-      // block. Each object is not followed.
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 27:25 ["Invoice__c"]',
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 27:53 ["Invoice__c"]',
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 27:82 ["Invoice__c"]',
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 28:91 ["Invoice__c"]',
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 29:26 ["Invoice__c"]',
-      // The two texts a method gives back stand at its call: one warning names both.
-      'keeper#method:use(boolean) PATH_NOT_FOLLOWED 29:51 ["Invoice__c","Account"]',
-      'keeper#method:viathis() PATH_NOT_FOLLOWED 32:43 ["Invoice__c"]',
-      'keeper#inner:inner/method:one() PATH_NOT_FOLLOWED 36:39 ["Invoice__c"]',
+      // block (28:27 and 28:58).
+      'keeper#inner:inner/method:one() 36:39 references CustomObject:invoice__c probable',
+      'keeper#method:use(boolean) 27:25 references CustomObject:invoice__c probable',
+      'keeper#method:use(boolean) 27:53 references CustomObject:invoice__c probable',
+      'keeper#method:use(boolean) 27:82 references CustomObject:invoice__c probable',
+      'keeper#method:use(boolean) 28:91 references CustomObject:invoice__c probable',
+      'keeper#method:use(boolean) 29:26 references CustomObject:invoice__c probable',
+      // The two texts a method gives back stand at its call.
+      'keeper#method:use(boolean) 29:51 references CustomObject:account probable',
+      'keeper#method:use(boolean) 29:51 references CustomObject:invoice__c probable',
+      'keeper#method:viathis() 32:43 references CustomObject:invoice__c probable',
     ]);
-    const message = (line: number, column: number): string | undefined =>
-      analysis.issues.find(
-        (one) => one.code === 'PATH_NOT_FOLLOWED' && one.details?.['line'] === line && one.details['column'] === column,
-      )?.message;
-    expect(message(29, 26)).toBe(
-      'classes/Keeper.cls, line 29: the object "Invoice__c" is taken from the map of every object that the class keeps in "Keeper.byOther", so it was not followed.',
-    );
-    expect(message(29, 51)).toBe(
-      'classes/Keeper.cls, line 29: the objects "Invoice__c" and "Account" are taken from the map of every object that the class keeps in "Keeper.byCast", so they were not followed.',
-    );
-    expect(message(36, 39)).toBe(
-      'classes/Keeper.cls, line 36: the object "Invoice__c" is taken from the map of every object that the class keeps in "Keeper.Inner.gd", so it was not followed.',
-    );
+    expect(analysis.issues).toEqual([]);
   });
 
   it('leaves to a method what it names and warns about itself, and gives the caller what its text makes of it', () => {
@@ -4814,10 +4797,10 @@ describe('the resolver of Apex', () => {
       // does not follow.
       'mut#method:a(invoice__c,string,boolean) 4:24 reads CustomObject:invoice__c possible',
       'mut#method:b(invoice__c,string) 6:70 reads CustomObject:invoice__c possible',
-      // A method that calls itself reads again what it does at its own call, and says what it does not know there.
+      // A method that calls itself reads again what it does at its own call, and says what it does not know there. The
+      // call gives a text that does not end as the method asks, so the method does not read it as it is.
       'rec#method:read(invoice__c,string) 3:50 reads CustomObject:invoice__c possible',
       'rec#method:read(invoice__c,string) 4:24 reads CustomObject:invoice__c possible',
-      'reccaller#method:m(invoice__c) 2:45 reads CustomField:invoice__c.amount probable',
       // Three methods in a ring are one group, whichever of them closes it.
       'tri#method:a(invoice__c,string,integer) 3:34 reads CustomObject:invoice__c possible',
       'tri#method:a(invoice__c,string,integer) 4:24 reads CustomObject:invoice__c possible',
@@ -5329,8 +5312,8 @@ describe('the resolver of Apex', () => {
       // A variable of the body of a loop that an inner loop sets keeps the record of the round of the outer one.
       ...pairs('55:42', '54:51').slice(2),
       ...pairs('55:42', '54:51').slice(0, 2),
-      // A record of a list is any record, at each read.
-      ...every('35:50', '35:86'),
+      // A record that the code reads twice by its place in a list is the same one (decision record 0259).
+      ...pairs('35:50', '35:86'),
       // A variable that the code assigns again holds another record after it, and its texts go with any other.
       '11:52 references CustomMetadata:pairing.sums [Sums] text probable resolved',
       ...every('12:22', '').slice(0, 4),
@@ -5341,8 +5324,8 @@ describe('the resolver of Apex', () => {
       // A field the code sets need not hold what a record holds: the variable holds no record of the snapshot.
       '45:59 references CustomMetadata:pairing.sums [Sums] text probable resolved',
       ...every('48:42', '48:66'),
-      // A call drops what a text remembers of the variables of the method it calls.
-      ...every('27:40', '27:66'),
+      // A method that is handed the record gives the field of the same one (decision record 0259).
+      ...pairs('27:40', '27:66'),
       // A variable of the body of a `while` holds one record at each round. What the loop leaves goes with any record.
       ...pairs('63:42', '63:66'),
       ...every('64:19', '68:57'),
@@ -5469,9 +5452,9 @@ describe('the resolver of Apex', () => {
       'relay#method:send(id,string) 8:97 reads CustomObject:invoice__c probable',
       'relay#method:send(id,string) 8:97 references CustomField:invoice__c.account__c probable',
       'relay#method:send(id,string) 8:115 reads CustomField:invoice__c.status__c probable',
-      // What the list a method gives holds is not followed: the part that the loop builds is not known.
+      // The part that the loop builds holds each item of the list that a method gives back (decision record 0259).
+      'relay#method:send(id,string) 9:29 reads CustomField:user.name probable',
       'relay#method:send(id,string) 10:23 reads CustomField:account.ownerid probable',
-      'relay#method:send(id,string) 10:33 reads CustomObject:user possible',
       // The list of the account holds the field of the contact as an account shows it, where the joined text enters
       // the query.
       'relay#method:send(id,string) 11:58 reads CustomField:contact.glow__c probable',
@@ -5575,7 +5558,7 @@ describe('the resolver of Apex', () => {
           '    static void swap(List<String> fields) { fields = new List<String>(); }',
           "    void check(List<String> fields) { System.debug(String.join(fields, ',')); }",
           '    static void read(List<String> fields) { System.debug(fields.size()); }',
-          '    static void print(List<String> fields) { System.debug(fields); }',
+          '    static void print(List<String> fields) { Outside.show(fields); }',
           '    static void added() {',
           "        List<String> f = new List<String>{ 'Amount__c' };",
           '        more(f);',
@@ -5621,20 +5604,21 @@ describe('the resolver of Apex', () => {
       'kindle#method:added() 10:45 reads CustomField:invoice__c.amount__c probable',
       'kindle#method:added() 12:48 reads CustomField:invoice__c.status__c probable',
       'kindle#method:added() 12:65 reads CustomObject:invoice__c probable',
-      // A method that keeps the list or assigns to its parameter lets it go, and so does a call on a value, also on a
-      // variable named like the class: what the list holds is then not known, and the query reads its object
-      // `possible`.
+      // A method that keeps the list or assigns to its parameter lets it go: what the list holds is then not known, and
+      // the query reads its object `possible`.
       'kindle#method:held() 17:48 reads CustomObject:invoice__c possible',
       'kindle#method:held() 17:65 reads CustomObject:invoice__c probable',
-      'kindle#method:onvalue() 27:48 reads CustomObject:invoice__c possible',
+      // A call on a value of a class that the code says, also on a variable named like the class, does what the method
+      // of the class does (decision record 0259).
+      'kindle#method:onvalue() 25:45 reads CustomField:invoice__c.amount__c probable',
       'kindle#method:onvalue() 27:65 reads CustomObject:invoice__c probable',
       // A method that only reads the list keeps it.
       'kindle#method:outside() 36:45 reads CustomField:invoice__c.amount__c probable',
       'kindle#method:outside() 38:65 reads CustomObject:invoice__c probable',
-      // A method that hands the list to something the snapshot does not hold, here System.debug, lets it go too.
+      // A method that hands the list to something the snapshot does not hold lets it go too.
       'kindle#method:printed() 43:48 reads CustomObject:invoice__c possible',
       'kindle#method:printed() 43:65 reads CustomObject:invoice__c probable',
-      'kindle#method:shadowed() 33:48 reads CustomObject:invoice__c possible',
+      'kindle#method:shadowed() 30:45 reads CustomField:invoice__c.amount__c probable',
       'kindle#method:shadowed() 33:65 reads CustomObject:invoice__c probable',
       'kindle#method:swapped() 22:48 reads CustomObject:invoice__c possible',
       'kindle#method:swapped() 22:65 reads CustomObject:invoice__c probable',
@@ -5741,7 +5725,7 @@ describe('the resolver of Apex', () => {
           '    }',
           '    static void printed(Invoice__c rec) {',
           "        List<String> fs = new List<String>{ 'Amount__c' };",
-          '        System.debug(fs);',
+          '        Outside.show(fs);',
           '        changed(rec, fs);',
           '    }',
           '    static void made() {',
@@ -5831,14 +5815,14 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
-      'ash#ctor:(list<string>) 3:90 reads CustomObject:invoice__c possible',
       // A copy of a list that a loop around the loop adds to: a later round goes through its items too.
       'ash#method:copied() 29:46 reads CustomField:invoice__c.amount__c probable',
       'ash#method:copied() 32:21 reads CustomField:invoice__c.status__c probable',
       // A list the caller does not follow, or lets go before the call, is a part that is not known where the call
       // gives it, which the caller reports. A list the call gives as `null` holds no item: `none` reports nothing.
       'ash#method:described(invoice__c) 10:22 reads CustomObject:invoice__c possible',
+      // A constructor is read again at its calls, as a method is (decision record 0259).
+      'ash#method:made() 18:46 reads CustomField:invoice__c.amount__c probable',
       'ash#method:printed(invoice__c) 15:22 reads CustomObject:invoice__c possible',
       // A call in a loop that adds to the list after it hands on in a later round what the loop added by then.
       'ash#method:rounds(invoice__c) 22:46 reads CustomField:invoice__c.amount__c probable',
@@ -6001,17 +5985,14 @@ describe('the resolver of Apex', () => {
       numbered(tallies).map((index) => `${at} reads CustomField:invoice__c.tally${index}__c probable`);
     const sorted = (lines: string[]): string[] => [...lines].sort();
     // The list of each key holds the field of each record that names the key, and of no other: the text of a record
-    // goes with the key the same record names. The two lists are in one query, which makes more pairs than are held
-    // each against each: each field is read in a text all the same, beside a part that is not known where the list of
-    // the other key enters the text, which is a `possible` reference to the object it is read of.
+    // goes with the key the same record names. The two lists are in one query, and each of them is one text,
+    // whatever the number of records that a loop goes through (decision record 0259).
     expect(sorted(of('send(id)'))).toEqual(
       sorted([
         ...tally('7:51'),
-        '7:51 reads CustomObject:invoice__c possible',
         '7:66 reads CustomObject:invoice__c probable',
         '7:66 references CustomField:invoice__c.account__c probable',
         ...glow('7:103'),
-        '7:103 reads CustomObject:account possible',
         '7:133 reads CustomObject:account probable',
       ]),
     );
@@ -6032,19 +6013,14 @@ describe('the resolver of Apex', () => {
     );
     // A field of a record beside a long list that no record ties it to, in a query of the object the same record
     // names: the field is read on the object of its record alone, and each field of the list on each of the objects,
-    // where a file defines it there. Where the field or the list enters the text, a part that is not known stands for
-    // the pairs that are not made.
+    // where a file defines it there.
     expect(sorted(of('own()'))).toEqual(
       sorted([
         ...glow('26:57'),
         ...tally('26:57'),
-        '26:57 reads CustomObject:account possible',
-        '26:57 reads CustomObject:invoice__c possible',
         ...glow('26:86'),
         ...tally('26:86'),
         ...numbered(glows + tallies).map(() => '26:86 reads null probable'),
-        '26:86 reads CustomObject:account possible',
-        '26:86 reads CustomObject:invoice__c possible',
         '26:116 reads CustomObject:account probable',
         '26:116 reads CustomObject:invoice__c probable',
       ]),
@@ -6092,15 +6068,13 @@ describe('the resolver of Apex', () => {
       );
     });
     const found = byMember(analysis);
-    // Each field of both lists is read, the last as the first, beside a part that is not known where the other list
-    // enters the text, which is a `possible` reference to the object of the query.
+    // Each field of both lists is read, the last as the first: a loop through the records leaves one list that holds the
+    // field of each (decision record 0259).
     expect(found.filter((one) => one.includes('#method:lists()') && !one.includes(' null '))).toEqual([
       'trivet#method:lists() 9:61 reads CustomField:invoice__c.glow0__c probable',
       `trivet#method:lists() 9:61 reads CustomField:invoice__c.glow${last}__c probable`,
-      'trivet#method:lists() 9:61 reads CustomObject:invoice__c possible',
       'trivet#method:lists() 9:93 reads CustomField:invoice__c.tally0__c probable',
       `trivet#method:lists() 9:93 reads CustomField:invoice__c.tally${last}__c probable`,
-      'trivet#method:lists() 9:93 reads CustomObject:invoice__c possible',
       'trivet#method:lists() 9:115 reads CustomObject:invoice__c probable',
     ]);
     // Two fields of one record are more pairs than are held each against each too: they go together by record
@@ -6145,10 +6119,10 @@ describe('the resolver of Apex', () => {
           code(
             'public class Sconce {',
             '    static void each() {',
-            '        List<String> names = new List<String>();',
-            '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) names.add(row.Field__c);',
+            '        String name;',
+            '        for (Beacon__mdt row : Beacon__mdt.getAll().values()) name = row.Field__c;',
             '        for (Beacon__mdt row : Beacon__mdt.getAll().values())',
-            "            System.debug(Database.query('SELECT ' + String.join(names, ',') + ',' + row.Field__c + ' FROM ' + row.Home__c));",
+            "            System.debug(Database.query('SELECT ' + name + ',' + row.Field__c + ' FROM ' + row.Home__c));",
             '    }',
             '}',
           ),
@@ -6163,15 +6137,15 @@ describe('the resolver of Apex', () => {
     // another, so nothing is read on the object of the record that holds nothing in the field.
     const few = read(5);
     expect(named(few)).toEqual([
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow4__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow4__c probable',
-      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 4:74 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 4:74 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:70 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:70 reads CustomField:invoice__c.glow4__c probable',
+      'sconce#method:each() 6:96 reads CustomObject:invoice__c probable',
     ]);
     expect(notResolved(few)).toEqual([
-      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:65'),
-      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:89'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 4:74'),
+      ...Array.from({ length: 3 }, () => 'sconce#method:each() 6:70'),
     ]);
     // More pairs than are held each against each: each text of the list goes beside what stands for the texts of the
     // field, which is under no condition on the record, and so with the object of the record that holds nothing in
@@ -6180,21 +6154,21 @@ describe('the resolver of Apex', () => {
     // stands.
     const many = read(40);
     expect(named(many)).toEqual([
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomField:invoice__c.glow39__c probable',
-      'sconce#method:each() 6:65 reads CustomField:wick__c.glow0__c probable',
-      'sconce#method:each() 6:65 reads CustomObject:invoice__c possible',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow0__c probable',
-      'sconce#method:each() 6:89 reads CustomField:invoice__c.glow39__c probable',
-      'sconce#method:each() 6:89 reads CustomObject:invoice__c possible',
-      'sconce#method:each() 6:89 reads CustomObject:wick__c possible',
-      'sconce#method:each() 6:115 reads CustomObject:invoice__c probable',
-      'sconce#method:each() 6:115 reads CustomObject:wick__c probable',
+      'sconce#method:each() 4:74 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 4:74 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 4:74 reads CustomField:wick__c.glow0__c probable',
+      'sconce#method:each() 4:74 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:70 reads CustomField:invoice__c.glow0__c probable',
+      'sconce#method:each() 6:70 reads CustomField:invoice__c.glow39__c probable',
+      'sconce#method:each() 6:70 reads CustomObject:invoice__c possible',
+      'sconce#method:each() 6:70 reads CustomObject:wick__c possible',
+      'sconce#method:each() 6:96 reads CustomObject:invoice__c probable',
+      'sconce#method:each() 6:96 reads CustomObject:wick__c probable',
     ]);
     // The fields no file defines: those of the list on either object, and those of the field on the first.
     expect(notResolved(many)).toEqual([
-      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 6:65'),
-      ...Array.from({ length: 38 }, () => 'sconce#method:each() 6:89'),
+      ...Array.from({ length: 38 + 39 }, () => 'sconce#method:each() 4:74'),
+      ...Array.from({ length: 38 }, () => 'sconce#method:each() 6:70'),
     ]);
   });
 
@@ -6443,7 +6417,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {
+  it('reads a record that a method is handed the name of at each call, and what a method gives of the record', () => {
     const analysis = analysed((source) => {
       rules(source);
       source.fieldSet('Invoice__c', 'Summary', ['Amount__c']);
@@ -6500,8 +6474,7 @@ describe('the resolver of Apex', () => {
       'lookupcaller#method:m(invoice__c) 3:22 references CustomMetadata:rule.late probable',
       'lookupcaller#method:m(invoice__c) 4:26 reads CustomField:invoice__c.amount__c probable',
       'lookupcaller#method:m(invoice__c) 4:26 references FieldSet:invoice__c.summary probable',
-      // What a method gives back of a record it is handed the name of is what any record of the type holds.
-      'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.amount__c probable',
+      // What a method gives back of a record it is handed the name of is what the record that the call names holds.
       'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.status__c probable',
       'lookupcaller#method:m(invoice__c) 5:33 references CustomMetadata:rule.open probable',
       'lookupcaller#method:m(invoice__c) 6:24 references CustomMetadata:rule.open probable',
@@ -6628,7 +6601,7 @@ describe('the resolver of Apex', () => {
       'branches#method:m(invoice__c,boolean,pkg.provider) 13:23 reads CustomField:invoice__c.status__c probable',
       // A picklist holds no text that is read, and a type the snapshot holds no record of gives none.
       'branches#method:m(invoice__c,boolean,pkg.provider) 15:40 references CustomMetadata:rule.late probable',
-      'branches#method:m(invoice__c,boolean,pkg.provider) 15:47 reads CustomObject:invoice__c possible',
+      'branches#method:m(invoice__c,boolean,pkg.provider) 15:47 reads CustomField:invoice__c.status__c probable',
       'branches#method:m(invoice__c,boolean,pkg.provider) 16:41 references null probable',
       'branches#method:m(invoice__c,boolean,pkg.provider) 16:47 reads CustomObject:invoice__c possible',
       // The map of `getAll()` is a map of records by their names, and that of field sets a map of field sets.

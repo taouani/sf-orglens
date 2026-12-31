@@ -135,6 +135,8 @@ function invalid(message: string, details: Record<string, string>): EngineError 
   return new EngineError('KEY_INVALID', message, { details });
 }
 
+const NOT_ASCII = /\P{ASCII}/u;
+
 /**
  * Folds a name the way keys do: Unicode NFC and lower case, independent of
  * the locale. Folding a folded name changes nothing.
@@ -145,6 +147,8 @@ function invalid(message: string, details: Record<string, string>): EngineError 
  * here, so that a name folds the same way alone and as part of a longer name.
  */
 export function foldName(name: string): string {
+  // Of ASCII nothing is left to do but the lower case, and an analysis folds millions of such names.
+  if (!NOT_ASCII.test(name)) return name.toLowerCase();
   return name.normalize('NFC').toLowerCase().replaceAll('\u03C2', '\u03C3').normalize('NFC');
 }
 

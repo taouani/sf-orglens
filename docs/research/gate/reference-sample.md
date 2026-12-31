@@ -10,11 +10,11 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 
 ## In short
 
-- **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 29,302
-  that the analysis reports for the eight codebases of `fixtures/corpora.toml`, were read one by one against the source:
-  300 are right, 191 of them at `confirmed`, 103 at `probable` and 6 at `possible` `[read]`. At least three are less
-  precise than they could be: the analysis says that a member reads or refers to some field of an object, where the code
-  names the field through `String.valueOf` of its token or `replace` of a text, which record 0091 does not follow.
+- **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 29,272
+  that the analysis reports for the eight codebases of `fixtures/corpora.toml`, without those that records 0257 and 0259
+  added, were read one by one against the source: 300 are right, 190 of them at `confirmed`, 107 at `probable` and 3 at
+  `possible` `[read]`. Three of the sample as it was before record 0259 were less precise than they could be, and are not
+  reported any more: the analysis names the fields in their place (section "Record 0259").
 - **Two kinds are rare in the codebases, and the sample holds all of them.** The eight codebases hold one reference from
   a validation rule that is not active and 11 from lookup filters `[run]`. The other five kinds have 64 or 65 references
   each in the sample.
@@ -27,7 +27,7 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
   listed below with a link to the line at the pinned commit. Nobody has read them yet.
 - **With the model of the standard objects (records 0187 and 0188), 38 of the 300 go from `probable` to `confirmed`**,
   all standard fields of standard objects read or named in Apex, and nothing else of the sample moves `[run]`. The draw
-  stays as it was made, without the model. Of the 30 for the second reader, numbers 5, 19, 147, 150 and 250 move, and the
+  stays as it was made, without the model. Of the 30 for the second reader, numbers 4, 18, 149, 151 and 250 move, and the
   table gives the tier of each with the model. Section "With the model of the standard objects" lists them.
 - **Record 0209 moved one reference of the sample**, a reference of Apex, for one of a Visualforce page that starts an
   Aura application. Both are right, and the 30 for the second reader stay the same references, 9 of them one number
@@ -43,6 +43,10 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 - **Record 0235 moved one reference of the sample**, a standard field that a text names, for another of that kind. Both
   are right. The 30 for the second reader stay the same references, 18 of them one number lower (section "Record
   0235") `[run]`.
+- **Record 0259 moved four references of the sample**: three `possible` references to an object, whose fields the
+  analysis names now, and one of a permission set went out, and four names in texts came in. All eight are right. One of
+  the 30 for the second reader went out and another of the sample came in, and 12 of the 30 have another number (section
+  "Record 0259") `[run]`.
 - **The check of the sample of Phase 3 had fallen behind.** Record 0180 added 13 references that its draw did not hold,
   and its test failed where the codebases are downloaded, which CI does not do. They are listed in the test now, each
   read and right, and the test passes again, as do the counts of NPSP in the test of the codebases, which they moved
@@ -90,16 +94,16 @@ and 50 in a method `[run]`.
 
 | Kind | Apex Recipes | Nebula Logger | NPSP | PMM | V4S | Outbound Funds | Coral Cloud | EDA | All |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `standard-field` | 805 | 1,393 | 14,811 | 852 | 1,631 | 213 | 222 | 5,696 | 25,623 |
-| `name-in-text` | 54 | 106 | 2,124 | 52 | 205 | 4 | 9 | 661 | 3,215 |
+| `standard-field` | 805 | 1,393 | 14,815 | 862 | 1,631 | 213 | 222 | 5,699 | 25,640 |
+| `name-in-text` | 54 | 105 | 2,090 | 62 | 199 | 4 | 9 | 662 | 3,185 |
 | `lookup` | 8 | 17 | 77 | 26 | 10 | 15 | 6 | 69 | 228 |
 | `roll-up-summary` | 0 | 23 | 6 | 0 | 29 | 9 | 7 | 0 | 74 |
 | `inactive-rule` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | `lookup-filter` | 0 | 0 | 5 | 4 | 2 | 0 | 0 | 0 | 11 |
 | `field-token` | 5 | 249 | 1,243 | 291 | 29 | 40 | 1 | 27 | 1,885 |
-| Of any kind | 837 | 1,741 | 17,038 | 1,159 | 1,854 | 265 | 243 | 6,165 | 29,302 |
+| Of any kind | 837 | 1,740 | 17,004 | 1,169 | 1,848 | 265 | 243 | 6,166 | 29,272 |
 
-One of the 29,302 stands twice at its place with the same target and is drawn once. The one inactive rule is
+One of the 29,272 stands twice at its place with the same target and is drawn once. The one inactive rule is
 `Plugins_are_not_supported` of the custom metadata type `LoggerPlugin__mdt` of Nebula Logger.
 
 ## The draw
@@ -124,20 +128,20 @@ verdicts taken over and 210 empty `[run]`.
 
 | Kind | `confirmed` | `probable` | `possible` | In the sample | In the codebases |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `standard-field` | 4 | 60 | 0 | 64 | 25,623 |
-| `name-in-text` | 0 | 58 | 6 | 64 | 3,215 |
+| `standard-field` | 3 | 61 | 0 | 64 | 25,640 |
+| `name-in-text` | 0 | 62 | 3 | 65 | 3,185 |
 | `lookup` | 65 | 0 | 0 | 65 | 228 |
 | `roll-up-summary` | 65 | 0 | 0 | 65 | 74 |
 | `inactive-rule` | 1 | 0 | 0 | 1 | 1 |
 | `lookup-filter` | 11 | 0 | 0 | 11 | 11 |
 | `field-token` | 46 | 19 | 0 | 65 | 1,885 |
-| References | 191 | 103 | 6 | 300 | 29,302 |
+| References | 190 | 107 | 3 | 300 | 29,272 |
 
-35 references are of two kinds: 17 standard fields in a text, 17 tokens of a standard field and one standard field of a
-lookup filter. By codebase: NPSP 127, EDA 41, Nebula Logger 40, V4S 40, PMM 23, Outbound Funds 14, Coral Cloud 9 and
-Apex Recipes 6. By reader: 149 of Apex, 145 of XML, 5 of JavaScript and 1 of markup. By resolution: 182 `resolved`, 114
+36 references are of two kinds: 18 standard fields in a text, 17 tokens of a standard field and one standard field of a
+lookup filter. By codebase: NPSP 128, EDA 42, V4S 40, Nebula Logger 39, PMM 23, Outbound Funds 14, Coral Cloud 9 and
+Apex Recipes 5. By reader: 149 of Apex, 144 of XML, 6 of JavaScript and 1 of markup. By resolution: 183 `resolved`, 113
 `external` (a name of Salesforce or of a package that no file defines) and 4 `unresolved`. By way: 65 `lookup`, 65
-`token`, 64 `text`, 50 `summary`, 26 `filter`, 15 `field`, 11 `soql`, 2 `permission`, 1 `display-field` and 1
+`token`, 65 `text`, 50 `summary`, 26 `filter`, 15 `field`, 11 `soql`, 1 `permission`, 1 `display-field` and 1
 `listed-field`.
 
 ## How it was read
@@ -152,20 +156,11 @@ reference says, at that place, to that target, and the tier is one the decision 
 
 ## The verdicts
 
-**All 300 are right** `[read]`. At least three of them are less precise than they could be:
+**All 300 are right** `[read]`. Three that the sample held before record 0259, right as well, were less precise than they
+could be: each was a `possible` reference to an object where the code names a field through `String.valueOf` of its
+token or `replace` of a text. The analysis names those fields now (section "Record 0259").
 
-- Number 61, Nebula Logger, `RelatedLogEntriesController.getOrderByClause`: the default of the field to sort by is the
-  constant `String.valueOf(Schema.LogEntry__c.Timestamp__c)`, and the method takes the field out of the map of fields of
-  the describe of `LogEntry__c`. The analysis gives a `possible` reference to `LogEntry__c` where the constant stands, as
-  for a part of a text it does not know (record 0091, point 4).
-- Number 155, NPSP, `RD2_ChangeLog.getPlannedInstallmentsChange`: `String.valueOf` of two tokens of fields of
-  `RecurringDonationChangeLog__c` is handed to a method that reads `this.record.get(newField)`. The analysis gives a
-  `possible` read of the object at each argument.
-- Number 149, NPSP, `OPP_OpportunityContactRoles_TDTM.updateHonoreeNotificationFields`: the method reads and writes
-  `newOpp.get(nameField)`, where `nameField` is `field.replace('Contact','Name')` of each of two constants that name
-  fields of `Opportunity`. The analysis does not follow `replace` and gives a `possible` read of `Opportunity`.
-
-The review of the pull request found number 149, which the author had read as right without a note, so other such
+The review of the pull request found one of the three, which the author had read as right without a note, so other such
 references may stand among the 300 `[my reading]`. The file notes seven others: number 109 is at the call that gives the
 start of a name whose rest is a field of a custom setting (record 0091); numbers 115, 116, 173 and 174 are of
 `PerfLog__c`, which no file of NPSP defines, so they are `unresolved`, and the tests run their query only where the
@@ -174,9 +169,9 @@ object exists; number 255 is a field of a lookup filter that is not active, whic
 
 What the sample says and does not say:
 
-- With 103 references at `probable` and 6 at `possible`, a share of 0 wrong rests on few references. A kind that is rare
-  in the codebases is over-represented on purpose, so the sample does not say how the 29,302 divide.
-- The draw gives a share to each kind, not to a reader or a way. 60 of the 64 standard fields are of Apex at `probable`.
+- With 107 references at `probable` and 3 at `possible`, a share of 0 wrong rests on few references. A kind that is rare
+  in the codebases is over-represented on purpose, so the sample does not say how the 29,272 divide.
+- The draw gives a share to each kind, not to a reader or a way. 61 of the 64 standard fields are of Apex at `probable`.
   The sample holds no reference of a formula (65 standard fields in the codebases) or of a flow (15), one of the 842 of
   a page layout, one of the 27 of markup and 5 of JavaScript.
 - A reference the analysis does not report cannot be drawn: the search below is for those.
@@ -193,31 +188,30 @@ a name that the file writes in its place is `confirmed`, also where no file of t
 the lookups to `Opportunity` and `Case` below are. Where the two readers differ, this note gives both readings, and the
 verdict is decided with the maintainer (record 0148).
 
-Of the 30, 16 are of XML and 14 of Apex; 20 are `confirmed`, 9 `probable` and one, number 155, `possible`, which is one
-of the less precise ones above. By kind: 10 roll-up summaries, 7 standard fields, 7 tokens of fields, 6 lookups and 4
+Of the 30, 16 are of XML and 14 of Apex; 20 are `confirmed` and 10 `probable`. By kind: 10 roll-up summaries, 7 standard fields, 7 tokens of fields, 6 lookups and 4
 names in texts, and none of a rule that is not active or of a lookup filter, which the seed did not draw.
 
 | n | Where | From | Says | To | Tier | Way | Kinds | With the model |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 5 | apex-recipes, [InvocableMethodRecipes_Tests.cls:61:42](https://github.com/trailheadapps/apex-recipes/blob/5d31e01c2b09b0c07e520e96706b562c7425a936/force-app/tests/Invocable%20Recipes/InvocableMethodRecipes_Tests.cls#L61) | `ApexClass:invocablemethodrecipes_tests#method:endtoendinvocablemethodtesttaskpositive()` | writes | `CustomField:task.subject` | probable | field | standard-field | confirmed |
-| 19 | eda, [ACCT_AdministrativeNameRefresh_BATCH.cls:79:61](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/classes/ACCT_AdministrativeNameRefresh_BATCH.cls#L79) | `ApexClass:acct_administrativenamerefresh_batch#method:finish(database.batchablecontext)` | reads | `CustomField:asyncapexjob.completeddate` | probable | soql | standard-field | confirmed |
+| 4 | apex-recipes, [InvocableMethodRecipes_Tests.cls:61:42](https://github.com/trailheadapps/apex-recipes/blob/5d31e01c2b09b0c07e520e96706b562c7425a936/force-app/tests/Invocable%20Recipes/InvocableMethodRecipes_Tests.cls#L61) | `ApexClass:invocablemethodrecipes_tests#method:endtoendinvocablemethodtesttaskpositive()` | writes | `CustomField:task.subject` | probable | field | standard-field | confirmed |
+| 18 | eda, [ACCT_AdministrativeNameRefresh_BATCH.cls:79:61](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/classes/ACCT_AdministrativeNameRefresh_BATCH.cls#L79) | `ApexClass:acct_administrativenamerefresh_batch#method:finish(database.batchablecontext)` | reads | `CustomField:asyncapexjob.completeddate` | probable | soql | standard-field | confirmed |
 | 25 | eda, [ADDR_Contact_TDTM.cls:459:33](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/classes/ADDR_Contact_TDTM.cls#L459) | `ApexClass:addr_contact_tdtm#method:propagateaddrinfodelete(list<contact>,dmlwrapper)` | reads | `CustomField:contact.current_address__c` | probable | text | name-in-text | probable |
 | 30 | eda, [CCON_Faculty_TDTM.cls:170:37](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/classes/CCON_Faculty_TDTM.cls#L170) | `ApexClass:ccon_faculty_tdtm#method:run(list<sobject>,list<sobject>,tdtm_runnable.action,schema.describesobjectresult)` | reads | `CustomField:course_enrollment__c.recordtypeid` | probable | text | standard-field, name-in-text | probable |
 | 45 | eda, [Course_Offering__c.field-meta.xml:9:18](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/objects/Course_Offering_Schedule__c/fields/Course_Offering__c.field-meta.xml#L9) | `CustomField:course_offering_schedule__c.course_offering__c` | references | `CustomObject:course_offering__c` | confirmed | lookup | lookup | confirmed |
 | 49 | eda, [Plan_Requirement__c.field-meta.xml:9:18](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/objects/Plan_Requirement__c/fields/Plan_Requirement__c.field-meta.xml#L9) | `CustomField:plan_requirement__c.plan_requirement__c` | references | `CustomObject:plan_requirement__c` | confirmed | lookup | lookup | confirmed |
 | 54 | eda, [Test__c.field-meta.xml:9:18](https://github.com/SalesforceFoundation/EDA/blob/b311845eb082fc6b8fafdbcebdbe03cc570df3a6/force-app/main/default/objects/Test_Score__c/fields/Test__c.field-meta.xml#L9) | `CustomField:test_score__c.test__c` | references | `CustomObject:test__c` | confirmed | lookup | lookup | confirmed |
 | 58 | nebula-logger, [TargetSObjectType__c.field-meta.xml:7:18](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/configuration/objects/LoggerFieldMapping__mdt/fields/TargetSObjectType__c.field-meta.xml#L7) | `CustomField:loggerfieldmapping__mdt.targetsobjecttype__c` | references | `CustomObject:entitydefinition` | confirmed | lookup | lookup | confirmed |
-| 70 | nebula-logger, [StartTime__c.field-meta.xml:9:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/StartTime__c.field-meta.xml#L9) | `CustomField:log__c.starttime__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
-| 72 | nebula-logger, [TotalDEBUGLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalDEBUGLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totaldebuglogentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
-| 74 | nebula-logger, [TotalERRORLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalERRORLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totalerrorlogentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
-| 81 | nebula-logger, [TotalINFOLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalINFOLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totalinfologentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
-| 83 | nebula-logger, [TotalLimitsCpuTimeUsed__c.field-meta.xml:9:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalLimitsCpuTimeUsed__c.field-meta.xml#L9) | `CustomField:log__c.totallimitscputimeused__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
-| 93 | nebula-logger, [LogEntryEventBuilder_Tests.cls:2455:77](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/tests/logger-engine/classes/LogEntryEventBuilder_Tests.cls#L2455) | `ApexClass:logentryeventbuilder_tests#method:it_should_truncate_rest_response_body_field_when_string_is_too_long()` | references | `CustomField:logentryevent__e.restresponsebody__c` | confirmed | token | field-token | confirmed |
-| 123 | npsp, [BGE_DataImportBatchEntry_CTRL_TEST.cls:523:31](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/BGE_DataImportBatchEntry_CTRL_TEST.cls#L523) | `ApexClass:bge_dataimportbatchentry_ctrl_test#method:givenactivefieldisunmappedwhenloadedthencolumnnotincludedonbgeform(bge_dataimportbatchentry_ctrl_test.bdifieldmappingmock)` | references | `CustomField:dataimport__c.payment_check_reference_number__c` | confirmed | token | field-token | confirmed |
-| 135 | npsp, [DeceasedBatch.cls:45:53](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/DeceasedBatch.cls#L45) | `ApexClass:deceasedbatch#method:start(database.batchablecontext)` | reads | `CustomField:account.all_members_deceased__c` | probable | text | name-in-text | probable |
-| 147 | npsp, [MTCH_FindGifts_CTRL.cls:485:51](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/MTCH_FindGifts_CTRL.cls#L485) | `ApexClass:mtch_findgifts_ctrl#method:getcurrentuserhasaccess()` | references | `CustomField:opportunitycontactrole.isprimary` | probable | token | standard-field, field-token | confirmed |
-| 150 | npsp, [PMT_PaymentCreator_TEST.cls:1125:13](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/PMT_PaymentCreator_TEST.cls#L1125) | `ApexClass:pmt_paymentcreator_test#method:testopportunityautoclosingwithoutmulticurrency()` | writes | `CustomField:opportunity.name` | probable | field | standard-field | confirmed |
-| 155 | npsp, [RD2_ChangeLog.cls:153:58](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/RD2_ChangeLog.cls#L153) | `ApexClass:rd2_changelog#method:getplannedinstallmentschange()` | reads | `CustomObject:recurringdonationchangelog__c` | possible | text | name-in-text | possible |
+| 69 | nebula-logger, [StartTime__c.field-meta.xml:9:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/StartTime__c.field-meta.xml#L9) | `CustomField:log__c.starttime__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
+| 71 | nebula-logger, [TotalDEBUGLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalDEBUGLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totaldebuglogentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
+| 73 | nebula-logger, [TotalERRORLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalERRORLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totalerrorlogentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
+| 80 | nebula-logger, [TotalINFOLogEntries__c.field-meta.xml:15:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalINFOLogEntries__c.field-meta.xml#L15) | `CustomField:log__c.totalinfologentries__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
+| 82 | nebula-logger, [TotalLimitsCpuTimeUsed__c.field-meta.xml:9:36](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/main/log-management/objects/Log__c/fields/TotalLimitsCpuTimeUsed__c.field-meta.xml#L9) | `CustomField:log__c.totallimitscputimeused__c` | references | `CustomField:logentry__c.log__c` | confirmed | summary | roll-up-summary | confirmed |
+| 92 | nebula-logger, [LogEntryEventBuilder_Tests.cls:2455:77](https://github.com/jongpie/NebulaLogger/blob/b792ac8d8b4eb31b14a164a24951c3cb4125a616/nebula-logger/core/tests/logger-engine/classes/LogEntryEventBuilder_Tests.cls#L2455) | `ApexClass:logentryeventbuilder_tests#method:it_should_truncate_rest_response_body_field_when_string_is_too_long()` | references | `CustomField:logentryevent__e.restresponsebody__c` | confirmed | token | field-token | confirmed |
+| 120 | npsp, [BGE_DataImportBatchEntry_CTRL.cls:213:34](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/BGE_DataImportBatchEntry_CTRL.cls#L213) | `ApexClass:bge_dataimportbatchentry_ctrl#method:getopportunitieswithopppayments(id)` | reads | `CustomField:opportunity.primary_contact__c` | probable | text | name-in-text | probable |
+| 124 | npsp, [BGE_DataImportBatchEntry_CTRL_TEST.cls:523:31](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/BGE_DataImportBatchEntry_CTRL_TEST.cls#L523) | `ApexClass:bge_dataimportbatchentry_ctrl_test#method:givenactivefieldisunmappedwhenloadedthencolumnnotincludedonbgeform(bge_dataimportbatchentry_ctrl_test.bdifieldmappingmock)` | references | `CustomField:dataimport__c.payment_check_reference_number__c` | confirmed | token | field-token | confirmed |
+| 137 | npsp, [DeceasedBatch.cls:45:53](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/DeceasedBatch.cls#L45) | `ApexClass:deceasedbatch#method:start(database.batchablecontext)` | reads | `CustomField:account.all_members_deceased__c` | probable | text | name-in-text | probable |
+| 149 | npsp, [MTCH_FindGifts_CTRL.cls:485:51](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/MTCH_FindGifts_CTRL.cls#L485) | `ApexClass:mtch_findgifts_ctrl#method:getcurrentuserhasaccess()` | references | `CustomField:opportunitycontactrole.isprimary` | probable | token | standard-field, field-token | confirmed |
+| 151 | npsp, [PMT_PaymentCreator_TEST.cls:1125:13](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/PMT_PaymentCreator_TEST.cls#L1125) | `ApexClass:pmt_paymentcreator_test#method:testopportunityautoclosingwithoutmulticurrency()` | writes | `CustomField:opportunity.name` | probable | field | standard-field | confirmed |
 | 157 | npsp, [RD2_ChangeLogService.cls:171:47](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/classes/RD2_ChangeLogService.cls#L171) | `ApexClass:rd2_changelogservice#inner:changelogcomparer/var:rd2changelogfields` | references | `CustomField:recurringdonationchangelog__c.previousinstallmentperiod__c` | confirmed | token | field-token | confirmed |
 | 178 | npsp, [Opportunity__c.field-meta.xml:8:18](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/objects/Account_Soft_Credit__c/fields/Opportunity__c.field-meta.xml#L8) | `CustomField:account_soft_credit__c.opportunity__c` | references | `CustomObject:opportunity` | confirmed | lookup | lookup | confirmed |
 | 200 | npsp, [Case__c.field-meta.xml:7:18](https://github.com/SalesforceFoundation/NPSP/blob/f5072b44781e7f31cb396c6919cfa7d0ead0ec6a/force-app/main/default/objects/Engagement_Plan__c/fields/Case__c.field-meta.xml#L7) | `CustomField:engagement_plan__c.case__c` | references | `CustomObject:case` | confirmed | lookup | lookup | confirmed |
@@ -321,11 +315,11 @@ its place, its ends, its kind, reader and way, with its resolution, its kinds an
 without the model, as the sample was drawn, so that they print what this note records.
 
 `[run]` With the model, 38 references go from `probable` to `confirmed`, all of the kind `standard-field`, 15 of them
-tokens of fields: numbers 5, 19, 20, 27, 28, 31, 32, 34, 62, 90, 97, 111, 121, 126, 129, 137, 147, 150, 153, 160, 163,
+tokens of fields: numbers 4, 18, 20, 27, 28, 31, 32, 34, 61, 89, 96, 111, 122, 127, 130, 139, 149, 151, 154, 160, 163,
 168, 171, 175, 176, 214 to 216, 222, 223, 238 to 241, 250, 261, 268 and 269. Nothing else of the sample moves, and
 each stays right: a field the model holds keeps the tier of its syntax, as a field a file defines does `[read]`. Of the
-30 for the second reader, 5 (`Task.Subject`), 19 (`AsyncApexJob.CompletedDate`), 147 (a token of
-`OpportunityContactRole.IsPrimary`), 150 (`Opportunity.Name`) and 250 (a token of `Contact.Email`) move.
+30 for the second reader, 4 (`Task.Subject`), 18 (`AsyncApexJob.CompletedDate`), 149 (a token of
+`OpportunityContactRole.IsPrimary`), 151 (`Opportunity.Name`) and 250 (a token of `Contact.Email`) move.
 
 The plan expected 41 of the 61 references of Apex of the kind `standard-field` at `probable` to move, those on standard
 objects outside texts, and 6 of the 7 of that kind among the 30. 39 and 5 did. One of the 39 went out of the sample
@@ -441,7 +435,7 @@ the last reference that its two kinds took, so it came into the sample and that 
   give the numbers of their time.
 - **The second reader.** The 30 stay the same references, and eighteen of them have a number one lower: 26, 31, 46, 50,
   55, 59, 71, 73, 75, 82, 84, 94, 124, 136, 148, 151, 156 and 158 are 25, 30, 45, 49, 54, 58, 70, 72, 74, 81, 83, 93,
-  123, 135, 147, 150, 155 and 157. The table above gives the 30 of now.
+  123, 135, 147, 150, 155 and 157. Record 0259 moved numbers again, and the table above gives the 30 of now.
 - **The sample of Phase 3 loses one reference**: its number 304, the `possible` read of `npe4__Relationship__c` at line
   190 of the same class, whose fields the analysis names now. `extraction-corpora-sample.test.ts` asks that it is not
   reported any more, and puts it back for the draw.
@@ -471,6 +465,46 @@ the analysis without them: [since-the-samples.txt](since-the-samples.txt) has a 
 `pnpm run corpora:proof added`, and the tests check that each is still reported. They were not read one by one. The
 record says which were, and a separate review read more. The 20 references that the record took away are in
 [since-the-draw.tsv](../phase-3/since-the-draw.tsv).
+
+## Record 0259 (31 December 2026)
+
+Record 0259 follows what a class keeps in its variables. It adds 8,826 references to the eight codebases, and they are
+held apart from the draws as those of record 0257 are, by their hashes in [since-the-samples.txt](since-the-samples.txt)
+`[run]`. They were not read one by one either: the record says which were. It also takes references away, 50 of them of
+those that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv). A script looked for what stands
+in place of each `[run]`: the names of the fields, at the same place, where the code writes the names or at the call that
+hands them over, a `possible` reference to the same object at another line of the member, or, for two calls of a
+constructor of which the types did not tell which, the `confirmed` call of one. Without the references that the two
+records added, the codebases hold 29,272 of the seven kinds, 25,640 of them standard fields and 3,185 names in texts
+`[run]`. Three of the references that went stood in the sample, so it was drawn again: four references went out, and four
+came in.
+
+- **Out went the three less precise ones**, which the analysis does not report any more: it names the fields in their
+  place, `probable`, at the same places `[run]`. The earlier number 61, Nebula Logger,
+  `RelatedLogEntriesController.cls:100:78`, was a `possible` reference to `LogEntry__c`, and is `Timestamp__c` of it
+  now. Number 149, NPSP, `OPP_OpportunityContactRoles_TDTM.cls:202:40`, was a `possible` read of `Opportunity`, and is
+  `Honoree_Name__c` and `Notification_Recipient_Name__c` now. Number 155, NPSP, `RD2_ChangeLog.cls:153:58`, was a
+  `possible` read of `RecurringDonationChangeLog__c`, and is `PreviousPlannedInstallments__c` now. The four names are
+  right `[read]`.
+- **Out went the earlier number 4 too**, Apex Recipes, `Apex_Recipes.permissionset-meta.xml:365:24`, a grant of
+  `Contact.MobilePhone`, which was right. The analysis still reports it `[run]`.
+- **In came number 19**, EDA, `ACCT_IndividualAccounts_TDTM.cls:188:67`, a read of `Contact.OtherCountryCode`,
+  `probable`, `external`. The sample held it before record 0235. The method adds the name to the text of its query in a
+  branch that the settings of the org decide: it is right `[read]`.
+- **In came number 99**, NPSP, `BGE_BatchGiftEntryTabHelper.js:164:21`, a reference of the Aura component to
+  `modalFooter`, `probable`. The sample held it before record 0219. `$A.createComponents` is given `'c:modalFooter'`: it
+  is right `[read]`.
+- **In came number 120**, NPSP, `BGE_DataImportBatchEntry_CTRL.cls:213:34`, a read of `Opportunity.Primary_Contact__c`,
+  `probable`. The sample held it before record 0219. The method puts one of two names into the `WHERE` of its query
+  `FROM Opportunity`, this one where the id it is given is of a contact: it is right `[read]`.
+- **In came number 136**, NPSP, `CallableDispatchService_ERR_TEST.cls:218:53`, a use of the class `Callable_API`,
+  `probable`. `Type.forName('Callable_API')` names it: it is right `[read]`.
+- **The numbers of the earlier file.** 5 to 19 are 4 to 18 now, 62 to 99 are 61 to 98, 120 to 134 are 121 to 135, 135 to
+  148 are 137 to 150, and 150 to 154 are 151 to 155. The sections above give the numbers of their time.
+- **The second reader.** The earlier number 155 was one of the 30, so the second seed draws number 120 in its place.
+  Twelve of the others have another number: 5, 19, 70, 72, 74, 81, 83, 93, 123, 135, 147 and 150 are 4, 18, 69, 71, 73,
+  80, 82, 92, 124, 137, 149 and 151 now.
+- **With the model of the standard objects**, the same 38 references go from `probable` to `confirmed` as before.
 
 ## Not done
 

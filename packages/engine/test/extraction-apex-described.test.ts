@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { MOST_HELD } from '../src/extraction/apex-texts.ts';
 import { namedByText } from './helpers/named-by-text.ts';
 import { ApexSource } from './helpers/written-source.ts';
 
@@ -300,7 +301,7 @@ describe('what is not known of the object or of the field', () => {
   });
 
   it('are the objects beyond the first of many', () => {
-    const names = Array.from({ length: 20 }, (_, index) => `'Swatch${String(index)}__c'`).join(', ');
+    const names = Array.from({ length: MOST_HELD }, (_, index) => `'Swatch${String(index)}__c'`).join(', ');
     expect(
       namedBy([`void go() { for (String o : new List<String>{ 'Swatch__c', ${names} }) ${MAP}.get('Red__c'); }`])['go'],
     ).toEqual(expect.arrayContaining(['! ?', '! red', 'swatch', 'swatch.red']));
@@ -417,13 +418,23 @@ describe('a field that a text names in a map of fields of which nothing says the
   it.each([
     ['given after its declaration', [`void go() { ${FIELDS} all; all = ${OF_SWATCH}; all.get('Red__c'); }`]],
     ['that a method gives back', [`${FIELDS} all() { return ${OF_SWATCH}; }`, "void go() { all().get('Red__c'); }"]],
-    ['that a variable of the class keeps', [`${FIELDS} all = ${OF_SWATCH};`, "void go() { all.get('Red__c'); }"]],
     ['in another map', [`Map<String, ${FIELDS}> all;`, "void go() { all.get('Swatch__c').get('Red__c'); }"]],
     ['of describes', ['Map<String, Schema.DescribeFieldResult> all;', "void go() { all.get('Red__c').getLabel(); }"]],
     ['from objects', ['Map<Object, Schema.SObjectField> all;', "void go() { all.get('Red__c'); }"]],
     ['of a parameter', [`void go(${FIELDS} all, Swatch__c s) { s.get(all.get('Red__c')); }`]],
   ])('is said not to be followed: a map %s', (_, members) => {
     expect(namedBy(members)).toEqual({ go: ['! red'] });
+  });
+
+  it('is one of the object where a variable of the class keeps it, and of others too where the code can put them in', () => {
+    const kept = [`${FIELDS} all = ${OF_SWATCH};`, "void go() { all.get('Red__c'); }"];
+    expect(namedBy(kept)).toEqual({ go: ['swatch.red'] });
+    for (const more of [
+      "void more(Schema.SObjectField one) { all.put('Brim__c', one); }",
+      'void more(Schema.SObjectType one) { all = one.getDescribe().fields.getMap(); }',
+    ]) {
+      expect(namedBy([...kept, more])).toEqual({ go: ['! red', 'swatch.red'] });
+    }
   });
 
   it('is said where the call gives the name, and to be not known where nothing gives it', () => {
@@ -445,13 +456,13 @@ describe('a field that a text names in a map of fields of which nothing says the
       expect(
         namedBy([`void go() { Schema.getGlobalDescribe().${copy}().get('Swatch__c').newSObject().get('Red__c'); }`]),
       ).toEqual({ go: ['swatch', 'swatch.red'] });
-      // A variable of a class that keeps a copy is one that keeps the map (decision record 0112).
+      // A variable of a class that keeps a copy is one that keeps the map (decision records 0112 and 0259).
       expect(
         namedBy([
           `Map<String, Schema.SObjectType> all = Schema.getGlobalDescribe().${copy}();`,
           "void go() { all.get('Swatch__c'); }",
         ]),
-      ).toEqual({ go: ['! swatch'] });
+      ).toEqual({ go: ['swatch'] });
     }
   });
 

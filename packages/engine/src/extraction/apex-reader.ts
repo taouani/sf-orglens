@@ -212,11 +212,15 @@ function expression(node: Node | undefined): Expr {
     case 'array_creation_expression': {
       const type = typeRef(field(node, 'type'));
       const sized = [...all(node, 'dimensions_expr'), ...all(node, 'dimensions')];
-      const elements = [
-        ...sized.flatMap((dimension) => expressions(kids(dimension))),
-        ...expressions(kids(field(node, 'value'))),
-      ];
-      return { kind: 'collection', type: sized.length > 0 ? { ...type, array: 1 } : type, elements, pairs: [] };
+      const sizes = sized.flatMap((dimension) => expressions(kids(dimension)));
+      const elements = expressions(kids(field(node, 'value')));
+      return {
+        kind: 'collection',
+        type: sized.length > 0 ? { ...type, array: 1 } : type,
+        elements,
+        ...(sizes.length > 0 ? { sizes } : {}),
+        pairs: [],
+      };
     }
     case 'map_creation_expression': {
       const pairs = all(field(node, 'value'), 'map_key_initializer').map((pair) => {
@@ -392,7 +396,15 @@ function conditionOf(node: Node): Condition | BoundCondition | undefined {
     const text = right.type === 'string_literal' ? literalText(right) : undefined;
     return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
   }
+  if (word.type === 'value_comparison_operator' && operator === 'like') {
+    if (right.type === 'bound_apex_expression')
+      return { field, holds: true, bind: expression(kids(right)[0]), by: 'like' };
+    const text = right.type === 'string_literal' ? literalText(right) : undefined;
+    return text === undefined ? undefined : { field, holds: true, values: [text], ofBoolean: false, like: true };
+  }
   if (word.type === 'set_comparison_operator' && (operator === 'in' || operator === 'notin')) {
+    if (right.type === 'bound_apex_expression')
+      return { field, holds: operator === 'in', bind: expression(kids(right)[0]), by: 'in' };
     const items = right.type === 'comparable_list' ? kids(right) : [];
     const values = items.flatMap((item) => {
       const text = item.type === 'string_literal' ? literalText(item) : undefined;

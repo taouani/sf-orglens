@@ -77,6 +77,7 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     }
   }
   for (const field of empty) if (record.has(field)) twice.add(field);
+  const none = new Set([...empty].filter((field) => !record.has(field)));
   return {
     attrs: {},
     facts: null,
@@ -85,6 +86,7 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     formulas: [],
     values: record,
     ...(twice.size === 0 ? {} : { twice }),
+    ...(none.size === 0 ? {} : { none }),
     ...(asText.size === 0 ? {} : { asText }),
     ...(noType.size === 0 ? {} : { noType }),
   };

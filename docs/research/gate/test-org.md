@@ -900,3 +900,22 @@ component, and warns of them otherwise.
 
 **The dates** `[run 83]`. The dates of change moved as in run 63: for each type of the 29 changed components but the
 global value set, whose date did not move, and the types to which the org gives no date.
+
+## 22. Run 89: the report types of the project, and the work of the last two weeks (records 0252 to 0257)
+
+The maintainer started this run on 31 December 2026 on `main` (`f06b24e`), with the steps that deploy the project and read
+the org. It passed. It is the first one since three report types joined the project, and since the reports, the hidden
+code, the wrong objects, the small forms and the records of any object changed (decision records 0252 to 0257).
+
+**The deploy** `[run 89]`. Salesforce counted 180 components, deployed 180 and found no errors: 3 are new in the org, 40
+changed, and 137 were as they are. So Salesforce takes the three report types as they are written, with the join of a
+contact to its campaigns, the activities of an account, and the cases that a user owns.
+
+**What came back** `[run 89]`. One of the 222 files of the project differs where the table of defaults does not explain it:
+the text of the template `Invoice_Lines_Summary`, only in white space, as before. So the report types come back as they are
+written.
+
+**The cross-check** `[run 89]`. 476 rows were compared, which are 474 pairs, as many as in run 83, and the analysis missed
+0. Another 712 rows are of other versions of flows. The Dependency API still reports no pair of a report type, so the new
+readings of report types are held by the key alone. The snapshot is partial for the same reasons as in run 83.
+Of the kinds of warnings of run 83 one is gone, `NAME_NOT_READ`, which had 4 observations there.

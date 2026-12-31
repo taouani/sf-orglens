@@ -355,6 +355,9 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
 - **How a record came about** decides too. A new one is only created and a stored one only updated. One that is given an
   `Id` is stored, and a list is of the records it is made from. A statement that stores records of no known object, as a
   unit of work does, is one effect for each object whose fields it holds, `possible` unless the same member sets them.
+  Where the analysis names the objects of the lists that such a class keeps (decision record 0259), the statement is an
+  effect for each of them, as sure as the analysis is, also for a start whose own unit stores no record of the object:
+  the statement is one, whichever unit runs it.
 - **A trigger that runs before the save** sets fields of its own records with no statement: that is one effect with
   `save: 'before'` and `ofTrigger`, `probable` where the code takes the record from `Trigger.new` itself and `possible`
   where a method is handed it. A field set on a record that nothing on the way stores is in `unstored` and is no effect.

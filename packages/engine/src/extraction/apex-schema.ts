@@ -86,6 +86,8 @@ export interface MetadataRecord {
    * known here.
    */
   readonly twice?: ReadonlySet<string>;
+  /** The fields its file names and gives no value, folded: they are empty in the org (decision record 0259). */
+  readonly none?: ReadonlySet<string>;
   /** The fields whose value its file gives the type `xsd:string`, folded (decision record 0224). */
   readonly asText?: ReadonlySet<string>;
   /** The fields whose value its file gives no type, folded (decision record 0224). */
@@ -115,7 +117,7 @@ export interface HeldNames {
 }
 
 /** The texts the field of records of a custom metadata type holds, where the snapshot says something of them. */
-interface HeldTexts {
+export interface HeldTexts {
   /** Each text once, in the order of the records. */
   readonly texts: readonly string[];
   /** The names of the records that hold each text, in the order of `texts` (decision record 0171). */
@@ -184,6 +186,11 @@ export interface ApexSchema {
    */
   held(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
   /**
+   * What a lookup field of the records of a custom metadata type names, as `held` gives a text (decision record 0259):
+   * the names of records of another custom metadata type, of objects or of fields. `undefined` for any other field.
+   */
+  looksUp(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
+  /**
    * The names of the records of the custom metadata type `type` that can meet every condition of a query (decision
    * record 0223): each record of the snapshot but those whose file shows that they do not meet one, and `null`, a
    * record that is none of the snapshot, where a condition asks for a record by a `DeveloperName` that no record of
@@ -193,6 +200,8 @@ export interface ApexSchema {
   meeting(type: string, conditions: readonly Asking[]): readonly (string | null)[] | undefined;
   /** The events that Salesforce gives the conditions of transaction security policies (`HeldNames.events`). */
   policyEvents(): ReadonlyMap<string, readonly string[]>;
+  /** Of the records of the custom metadata type `type` with these names, or of all: those that leave `field` empty. */
+  empty(type: string, field: string, names?: readonly (string | null)[]): readonly string[];
   /** The names of the records of the custom metadata type `type` that the snapshot holds. */
   recordNames(type: string): readonly string[];
   /**
@@ -213,7 +222,12 @@ export interface ApexSchema {
 /** What a condition of a query asks of a field: a condition of the query, or one with the value the code gives it. */
 export interface Asking extends Omit<Condition, 'field'> {
   readonly field: Pick<Condition['field'], 'text'>;
+  /** Texts known in part that the field can hold as well, where it is to hold one of some (decision record 0259). */
+  readonly shapes?: readonly Shape[];
 }
+
+/** A text known in part: its known parts, and `null` for each that can be any text. */
+export type Shape = readonly (string | null)[];
 
 interface Described {
   readonly name: string;
@@ -235,6 +249,12 @@ function keyOf(type: 'CustomObject' | 'CustomField', fullName: string): Target['
     return null;
   }
 }
+
+/** Whether a field of a custom metadata type is a picklist, whose value the code reads as a text (decision record 0259). */
+const isPicklist = (facts: FieldFacts): boolean => foldName(facts.type ?? '') === 'picklist';
+
+/** Whether a field of a custom metadata type is a lookup, to records of another one or to an object or a field. */
+const looksUp = (facts: FieldFacts): boolean => foldName(facts.type ?? '') === 'metadatarelationship';
 
 const NOTHING_HELD: HeldNames = { records: new Map(), fieldSets: new Map() };
 
@@ -298,8 +318,9 @@ function developerNames(name: string): readonly string[] {
  * What the field of a condition of a query holds of a record, as the query sees it, and any other way to write it, or
  * `undefined` for a condition that is not read: one on a field whose file does not say that it is a text, a picklist
  * or a checkbox, with a value of another kind than the field, or on a field of Salesforce other than `DeveloperName`.
- * Nothing for a record whose file gives the field no value, two values that differ, or a value and none, and for one
- * that the source defines in a second place, but of its name: what the field holds in the org is not known here.
+ * Nothing for a record whose file leaves the field out or gives it two values that differ, or a value and none, and for
+ * one that the source defines in a second place, but of its name: what the field holds in the org is not known here. A
+ * field that the file names and gives no value is empty, which a query takes for an empty text.
  */
 function holding(
   condition: Omit<Asking, 'values'>,
@@ -309,7 +330,9 @@ function holding(
   const kind = foldName(type ?? '');
   const valueOf = (record: MetadataRecord): readonly string[] => {
     const unsure = record.elsewhere === true || record.twice?.has(field) === true;
-    const value = unsure ? undefined : record.values.get(field);
+    const value = unsure
+      ? undefined
+      : (record.values.get(field) ?? (record.none?.has(field) === true ? '' : undefined));
     return value === undefined ? [] : [value];
   };
   if (condition.ofBoolean) {
@@ -321,6 +344,32 @@ function holding(
 }
 
 /**
+ * The parts of the pattern of a `LIKE`: `%` stands for any text, and `_`, which is one character, is taken for one. `\_`
+ * and `\%` are the characters themselves, and what else begins with a backslash is any text.
+ */
+export const shapeOfLike = (pattern: string): Shape =>
+  (pattern.match(/\\[\s\S]?|[%_]|[^\\%_]+/g) ?? ['']).map((part) =>
+    /^\\[%_]$/.test(part) ? part.slice(1) : /^[\\%_]/.test(part) ? null : part,
+  );
+
+/** What a text known in part can be, compared as loosely as a query may compare texts. */
+function canBe(shape: Shape): (text: string) => boolean {
+  const parts = shape.map((part) =>
+    part === null || !isPlain(part)
+      ? '.*'
+      : part.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replace(/\s+/g, String.raw`\s+`),
+  );
+  const form = new RegExp(String.raw`^\s*${parts.join('')}\s*$`, 'is');
+  return (text) => form.test(text);
+}
+
+/** The texts known in part of a condition, with the pattern of a `LIKE`. */
+const shapesOf = (condition: Asking): readonly Shape[] => [
+  ...(condition.shapes ?? []),
+  ...(condition.like === true ? condition.values.map(shapeOfLike) : []),
+];
+
+/**
  * Whether a record can meet a condition of a query (decision record 0223), as far as its file says (`holding`), or
  * `undefined` for a condition that is not read. A record is left out only where it is sure: where the field is to hold
  * a text, a record that holds another one however loosely it is compared, and where it is to hold none of some texts,
@@ -329,23 +378,29 @@ function holding(
 function canMeet(condition: Asking, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
   const heldBy = holding(condition, type);
   if (heldBy === undefined) return undefined;
-  const plain = condition.values.every(isPlain);
-  const wanted = new Set(condition.values.map(loosely));
+  const values = condition.like === true ? [] : condition.values;
+  const plain = values.every(isPlain);
+  const wanted = new Set(values.map(loosely));
+  const shapes = shapesOf(condition).map(canBe);
   return (record) => {
     const held = heldBy(record);
     const [first] = held;
     if (first === undefined) return true;
-    if (!condition.holds) return !condition.values.includes(first);
+    if (!condition.holds) return !values.includes(first);
     if (!plain) return true;
-    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
+    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)) || shapes.some((can) => can(one)));
   };
 }
 
 /** Whether a condition asks for a record by a `DeveloperName` that none of the records has. */
 function namesALackingRecord(condition: Asking, records: readonly MetadataRecord[]): boolean {
   if (!condition.holds || condition.ofBoolean || foldName(condition.field.text) !== 'developername') return false;
-  const names = new Set(records.flatMap((record) => developerNames(record.name).map(loosely)));
-  return condition.values.some((value) => isPlain(value) && !names.has(loosely(value)));
+  const held = records.flatMap((record) => developerNames(record.name));
+  const names = new Set(held.map(loosely));
+  const values = condition.like === true ? [] : condition.values;
+  // An empty text is that of a variable or an item that can be `null`, and names nothing.
+  if (values.some((value) => value !== '' && isPlain(value) && !names.has(loosely(value)))) return true;
+  return shapesOf(condition).some((shape) => shape.some((part) => part !== '') && !held.some(canBe(shape)));
 }
 
 /**
@@ -527,6 +582,45 @@ export function buildApexSchema(
     };
   };
 
+  /**
+   * The values that records of a custom metadata type give a field that its file says to be one of `isOne`, with the
+   * records that hold each (`held`).
+   */
+  const valuesOf = (
+    type: string,
+    field: string,
+    names: readonly (string | null)[] | undefined,
+    isOne: (facts: FieldFacts) => boolean,
+  ): HeldTexts | undefined => {
+    const records = held.records.get(foldName(type));
+    if (records === undefined) return undefined;
+    const folded = foldName(field);
+    const facts = model.facts(type, field);
+    // A field that no file that was read defines, as in a repository that holds the records of a type and not
+    // each of its fields, is read by what the file of each record says of its value (decision record 0224).
+    const ofText = (one: MetadataRecord): boolean => facts !== undefined || one.asText?.has(folded) === true;
+    if (facts === undefined ? !records.some(ofText) : !isOne(facts)) return undefined;
+    // The code names no record that can be: it gets none, whose field names nothing.
+    const byFile = facts !== undefined;
+    if (names?.length === 0) return { texts: [], records: [], unknown: false, byFile };
+    // A record the code makes is named so that no record of the snapshot is it.
+    const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
+    const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
+    const texts = new Map<string, string[]>();
+    // A value of no type, of a field that no file defines: nothing says whether it is a text, so it is not read,
+    // and the field can hold a text that is not known.
+    let loose = false;
+    for (const one of read) {
+      if (!byFile && one.noType?.has(folded) === true) loose = true;
+      const value = ofText(one) ? one.values.get(folded) : undefined;
+      if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
+    }
+    // A record the code names that the snapshot does not hold, or makes, can hold any text.
+    const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
+    const unknown = missing || loose || texts.size === 0;
+    return { texts: [...texts.keys()], records: [...texts.values()], unknown, byFile };
+  };
+
   return {
     isObject: (name) => model.isObject(name) || describedOf(name) !== undefined,
     listedOnly: (name) => model.listedOnly(name),
@@ -547,35 +641,8 @@ export function buildApexSchema(
     label: (name) => componentOf(model, 'CustomLabel', name),
     page: (name) => componentOf(model, 'ApexPage', name),
     component: (type, name) => componentOf(model, type, name),
-    held: (type, field, names) => {
-      const records = held.records.get(foldName(type));
-      if (records === undefined) return undefined;
-      const folded = foldName(field);
-      const facts = model.facts(type, field);
-      // A field that no file that was read defines, as in a repository that holds the records of a type and not
-      // each of its fields, is read by what the file of each record says of its value (decision record 0224).
-      const ofText = (one: MetadataRecord): boolean => facts !== undefined || one.asText?.has(folded) === true;
-      if (facts === undefined ? !records.some(ofText) : !holdsText(facts)) return undefined;
-      // The code names no record that can be: it gets none, whose field names nothing.
-      const byFile = facts !== undefined;
-      if (names?.length === 0) return { texts: [], records: [], unknown: false, byFile };
-      // A record the code makes is named so that no record of the snapshot is it.
-      const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
-      const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
-      const texts = new Map<string, string[]>();
-      // A value of no type, of a field that no file defines: nothing says whether it is a text, so it is not read,
-      // and the field can hold a text that is not known.
-      let loose = false;
-      for (const one of read) {
-        if (!byFile && one.noType?.has(folded) === true) loose = true;
-        const value = ofText(one) ? one.values.get(folded) : undefined;
-        if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
-      }
-      // A record the code names that the snapshot does not hold, or makes, can hold any text.
-      const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
-      const unknown = missing || loose || texts.size === 0;
-      return { texts: [...texts.keys()], records: [...texts.values()], unknown, byFile };
-    },
+    held: (type, field, names) => valuesOf(type, field, names, (facts) => holdsText(facts) || isPicklist(facts)),
+    looksUp: (type, field, names) => valuesOf(type, field, names, looksUp),
     meeting: (type, conditions) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || conditions.length === 0) return undefined;
@@ -589,6 +656,13 @@ export function buildApexSchema(
       const lacking = conditions.some((condition) => namesALackingRecord(condition, records));
       if (left.length === records.length && !lacking) return undefined;
       return [...left.map((record) => record.name), ...(lacking ? [null] : [])];
+    },
+    empty: (type, field, names) => {
+      const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
+      return (held.records.get(foldName(type)) ?? [])
+        .filter((one) => one.elsewhere !== true && one.none?.has(foldName(field)) === true)
+        .filter((one) => wanted === undefined || wanted.has(foldName(one.name)))
+        .map((one) => one.name);
     },
     recordNames: (type) => (held.records.get(foldName(type)) ?? []).map((record) => record.name),
     letting: (type, condition) => {

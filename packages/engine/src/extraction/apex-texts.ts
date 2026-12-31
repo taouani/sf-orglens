@@ -12,6 +12,7 @@
  * pieces in all at most (decision record 0220).
  */
 import type { Pos } from './apex-syntax.ts';
+import { isSo, splitBy, textOf, type PartOfText, type TextMethod } from './apex-text-methods.ts';
 
 /**
  * What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. `object` is the name
@@ -37,6 +38,18 @@ export interface Condition {
    * the parameter names and the snapshot does not hold: it is made only where the parameter is known to be such a name.
    */
   readonly asked?: true;
+  /**
+   * The parameter is a list, and one of its items is one of `values` (decision record 0259): conditions on two items do
+   * not rule each other out.
+   */
+  readonly ofItem?: true;
+  /**
+   * `values` are no texts that the parameter is, but what the code asks of its text (`isSo`, decision record 0259), as
+   * `path.contains('.')` does.
+   */
+  readonly ofText?: true;
+  /** The text is the value that a map holds under one of `values`, and which key the code asks for is not known. */
+  readonly ofEntry?: true;
   /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
   readonly param: number;
   /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
@@ -44,6 +57,21 @@ export interface Condition {
   readonly is: boolean;
   readonly values: readonly string[];
   readonly folded: boolean;
+  /** Of a text that a variable of a class holds: `values` name the member that gives it to an object it is not of. */
+  readonly putBy?: true;
+  /** The variable of a class, by its number, holds the text: of a list, which holds several, that is no condition. */
+  readonly ofHeld?: true;
+}
+
+/**
+ * What the code reaches an object through whose variables it reads (decision record 0259), as a number, and for an object
+ * that a member makes and hands to nothing, the member: what other members give such an object it does not hold. Of an
+ * object that the member makes, `made` is the place of the `new`: an object made elsewhere is another one.
+ */
+export interface ObjectReached {
+  readonly of: number;
+  readonly by?: string;
+  readonly made?: string;
 }
 
 /**
@@ -74,6 +102,8 @@ export interface Mark {
   readonly index: number;
   readonly at: Pos;
   readonly file: string;
+  /** A method gives the word back: every character of it stands at the call (decision record 0259). */
+  readonly given?: true;
 }
 
 /**
@@ -87,7 +117,9 @@ export type Change =
   | 'trimmed-start'
   | 'trimmed-end'
   | { readonly start: string }
-  | { readonly end: string };
+  | { readonly end: string }
+  /** A part of the text, or one with other characters (`apex-text-methods.ts`): nothing is told of a text not known whole. */
+  | { readonly made: TextMethod };
 
 /** A change of a part of a text, made once the text of the part is known (`changedLater`). */
 export interface Later {
@@ -104,6 +136,39 @@ export interface Later {
   readonly over?: true | 'taken';
 }
 
+/**
+ * Which texts a condition of the code rules out for a part that is not known yet, as `if (where != '')` and
+ * `if (String.isNotBlank(where))` do: the empty text, or that and one of white space alone.
+ */
+export type Without = 'empty' | 'blank';
+
+/** What the rounds of a loop make of an item: they change it, and put characters around it. */
+interface Wrap {
+  readonly without?: Without | undefined;
+  readonly changed?: readonly Later[] | undefined;
+  readonly before: Text;
+  readonly after: Text;
+}
+
+/** How `split` makes a list of the text that a call gives: its pattern, and what the method changes in the text before. */
+interface Cut {
+  readonly by: string;
+  readonly changed?: readonly Later[];
+}
+
+/**
+ * What is taken of each entry of a map of texts that a list stands for (`entryOf`): its key or its value, of the entries
+ * whose key can be `of` where that is known (decision record 0259). Where a call or a variable of a class says what the
+ * key is, `at` holds the texts it can be, and the number of the condition that tells the entries apart (`valuesAt`).
+ */
+interface Entry {
+  readonly part: 'key' | 'value';
+  readonly of?: string;
+  readonly at?: { readonly keys: Texts; readonly subject: number };
+}
+
+type Hole = Extract<Piece, { k: 'hole' }>;
+
 type Piece = (
   | {
       readonly k: 'chars';
@@ -114,6 +179,11 @@ type Piece = (
       readonly columns?: readonly number[];
       /** Characters that a field of a record of custom metadata holds (decision record 0093). */
       readonly held?: true;
+      /**
+       * Characters of an item of a list that a loop goes through (`itemsOf`, decision record 0259): a text that a round
+       * makes of one item is of one form with those that other rounds make of the others.
+       */
+      readonly round?: true;
       /**
        * The word `null`, which Apex puts into a longer text for a value that is `null` (decision record 0242). A name
        * that holds it is no name of the org.
@@ -151,6 +221,8 @@ type Piece = (
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /** Beside `item`: where the item is in its list is not known, only that some code puts it there (`ofNoPlaces`). */
+      readonly isSomewhere?: true;
       /**
        * Nothing is left of a part whose white space is taken away at its start, its end or both, and there may be more to
        * take away beside it, behind the part or in front of it (`trimmedBeside`).
@@ -160,6 +232,11 @@ type Piece = (
       readonly own?: true;
       /** It stands for the texts of a value beyond the first of them (`OTHERS`, decision record 0233). */
       readonly others?: true;
+      /**
+       * It stands for the text of a variable of a class that no code gives one (decision record 0259): the variable is
+       * `null`, and no text that holds it is one the code can run.
+       */
+      readonly nobody?: true;
       /** It stands for ways of a list whose items other ways of it hold as well (`FEWER`, decision record 0239). */
       readonly fewer?: true;
       /**
@@ -168,6 +245,18 @@ type Piece = (
        * between two items.
        */
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
+      /** The call gives a text, of which `split` makes the list, by this pattern, once it was changed (record 0259). */
+      readonly cut?: Cut;
+      /** The list stands for a map of texts, and this for the keys or the values of its entries. */
+      readonly entry?: Entry;
+      /** The texts that a condition of the code rules out for the part (`notEmpty`). */
+      readonly without?: Without;
+      /** What a loop made of each item of the list, which it put into another (`ofRounds`), in this order. */
+      readonly wraps?: readonly Wrap[];
+      /** Beside `each`: the number of the variable of the loop that goes through the list. */
+      readonly loop?: number;
+      /** Beside `loop`: the round of the loop, as the way of the list and the place of the item in it (`byRound`). */
+      readonly nth?: readonly [number, number];
       /**
        * Of a parameter that is a map of texts to lists of texts: the key whose list it is (decision record 0231). So of
        * a variable of a class (`variable`), where the key can be a parameter of the member as well.
@@ -178,6 +267,11 @@ type Piece = (
        * callers (decision record 0235): what it holds is known once every member that fills it was worked out.
        */
       readonly variable?: number;
+      /**
+       * Of a variable of another object than the one the code is of, what the code reaches that object through (decision
+       * record 0259): the texts of two variables go together only where they are of one object.
+       */
+      readonly through?: ObjectReached;
       readonly of: HoleOf;
     }
 ) & {
@@ -282,6 +376,10 @@ export function wordText(at: Pos, word: string): Text {
   ];
 }
 
+/** Whether the member that is read writes a text itself, each character of it: only these stand each at its own place. */
+export const isWrittenHere = (text: Text): boolean =>
+  text.length > 0 && text.every((piece) => piece.k === 'chars' && piece.columns !== undefined);
+
 /** What stands in a longer text for a value that is `null` (`Piece.none`), at the place where the call gives it. */
 export const noneText = (at: Pos | undefined): Text => [{ k: 'chars', text: 'null', at, none: true }];
 const isNone = (piece: Piece): boolean => piece.k === 'chars' && piece.none === true;
@@ -339,8 +437,16 @@ export const argList = (arg: number, key?: string): Text => [
 ];
 
 /** The list that a variable of a class holds, or the list of a key of a map that it holds (`Piece.variable`). */
-export const heldList = (variable: number, key?: string): Text => [
-  { k: 'hole', at: undefined, of: 'text', variable, spread: 'list', ...(key === undefined ? {} : { key }) },
+export const heldList = (variable: number, key?: string, through?: ObjectReached): Text => [
+  {
+    k: 'hole',
+    at: undefined,
+    of: 'text',
+    variable,
+    spread: 'list',
+    ...(key === undefined ? {} : { key }),
+    ...(through === undefined ? {} : { through }),
+  },
 ];
 
 /**
@@ -353,6 +459,7 @@ export type HeldLists = (
   key: string | undefined,
   given: ArgOf,
   at: Pos | undefined,
+  through?: ObjectReached,
 ) => Texts | null | undefined;
 
 /**
@@ -361,7 +468,9 @@ export type HeldLists = (
  * 0239).
  */
 export function startsAsGiven([first]: Text, param: number, key?: string): boolean {
-  return first?.k === 'hole' && first.spread === 'list' && first.param === param && first.key === key;
+  if (first?.k !== 'hole' || first.spread !== 'list' || first.cut !== undefined || first.entry !== undefined)
+    return false;
+  return first.param === param && first.key === key;
 }
 
 /**
@@ -441,6 +550,7 @@ export function partsLeft(texts: Texts): { readonly params: ReadonlySet<number>;
       const key = piece.key === undefined ? undefined : paramOfKey(piece.key);
       if (key !== undefined) params.add(key);
       if (typeof piece.spread === 'object') piece.spread.between.forEach(visit);
+      piece.entry?.at?.keys.forEach(visit);
     }
   };
   texts.forEach(visit);
@@ -527,7 +637,11 @@ export function marked(texts: Texts, file: string): Texts {
       if (piece?.k !== 'chars' || piece.marks !== undefined) continue;
       const within = index - (starts[of] ?? 0);
       const at = placeIn(piece, within);
-      if (at !== undefined) marks.set(of, [...(marks.get(of) ?? []), { index: within, at, file }]);
+      if (at === undefined) continue;
+      const next = placeIn(piece, within + 1);
+      const isGiven = next?.line === at.line && next.column === at.column;
+      const mark = { index: within, at, file, ...(isGiven ? { given: true as const } : {}) };
+      marks.set(of, [...(marks.get(of) ?? []), mark]);
     }
     if (marks.size === 0) return text;
     return text.map((piece, index) => {
@@ -575,7 +689,25 @@ export function loosened(texts: Texts, all = false): Texts {
 
 /** What stands before each item of a list of texts (decision record 0180). */
 const ITEM: Piece = { k: 'hole', at: undefined, of: 'text', item: true };
-const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && piece.item === true;
+export const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && piece.item === true;
+export const isSomewhere = (piece: Piece): boolean => piece.k === 'hole' && piece.isSomewhere === true;
+
+/** The lists that `ofNoPlaces` gave, by the ones that it was given: a variable of a class is read at many places. */
+const OF_NO_PLACES = new WeakMap<Texts, Texts>();
+
+/**
+ * A list that holds each item that any code adds to a variable of a class, each once, in an order that says nothing: the
+ * items of two such lists do not go together by their places (decision record 0259).
+ */
+export function ofNoPlaces(list: Texts): Texts {
+  const known = OF_NO_PLACES.get(list);
+  if (known !== undefined) return known;
+  const made = list.map((text) =>
+    text.map((piece) => (isItem(piece) ? { ...piece, isSomewhere: true as const } : piece)),
+  );
+  OF_NO_PLACES.set(list, made);
+  return made;
+}
 
 /**
  * A list of texts with `item` after its items (decision record 0180). A list is kept as one text each way it can be,
@@ -666,7 +798,8 @@ export function itemKey(text: Text): string {
 export function textKey(text: Text): string {
   const written = TEXT_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = JSON.stringify(bare(text));
+  // As `JSON.stringify` writes the text without its conditions. Texts are made of the same pieces for the most part.
+  const key = `[${text.map(pieceKey).join(',')}]`;
   TEXT_KEYS.set(text, key);
   return key;
 }
@@ -699,7 +832,9 @@ function spreadAs(piece: Piece, how: 'each' | { readonly between: Texts }): Piec
   if (piece.k !== 'hole') return piece;
   const { spread, ...rest } = piece;
   if (spread !== 'list') return piece;
-  return piece.param === undefined && piece.variable === undefined ? rest : { ...rest, spread: how };
+  if (piece.param !== undefined || piece.variable !== undefined) return { ...rest, spread: how };
+  const { wraps, ...hole } = rest;
+  return wraps === undefined ? rest : hole;
 }
 
 /**
@@ -741,19 +876,85 @@ export function separated(list: Texts, between: Texts): Texts {
 /**
  * The texts the variable of a loop through a list of texts is given, one for each item of each way of the list
  * (decision record 0219), and one that is not known for a list of which nothing is known. A list with no item gives
- * none.
+ * none. `counter` is the number of the variable by which the code takes the item of a place (decision record 0259): each
+ * goes with what the code takes by it from another list, where the places are known, here or where a call or a variable
+ * of a class says what the list holds.
  */
-export function itemsOf(list: Texts): Texts {
+export const itemsOf = (list: Texts, counter?: number): Texts => distinct(eachItem(list, ofRound, counter));
+
+/** The items of a list, each as `held` gives it, and what the list holds that is not known item by item. */
+function eachItem(list: Texts, held: (item: Text) => Text, counter?: number): Text[] {
   const all: Text[] = [];
+  const isAt = counter !== undefined && list.every((text) => text[0]?.k === 'hole' && text[0].item && !isFolded(text));
   for (const text of distinct(list)) {
     const own = besideOthers(text);
     if (own === undefined) continue;
     const { before, items } = partsOf(own);
-    if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
-    all.push(...items.flatMap((item) => alone(spreadItem(item, 'each'))));
+    if (before.length > 0) {
+      const each = before.map((piece) => spreadAs(piece, 'each'));
+      all.push(counter === undefined ? each : inLoopOf(each, counter));
+    }
+    items.forEach((item, place) => {
+      const made = alone(spreadItem(item, 'each')).map(held);
+      all.push(...(isAt ? under(made, [atPlace(counter, place)]) : made));
+    });
   }
-  return distinct(all);
+  return all;
 }
+
+/** The condition that a loop which counts is at a place of a list. */
+const atPlace = (counter: number, place: number): Condition => ({
+  ...{ param: counter, record: true, is: true, values: [String(place)], folded: false },
+});
+
+/**
+ * The texts that a variable of a class can be, which are kept as a list (`HeldVariables`): what code puts there is one of
+ * several texts, as at any other place, and no item of a loop.
+ */
+export const textsOfOne = (list: Texts): Texts => distinct(eachItem(list, (item) => item).map(ofNoRound));
+
+function ofNoRound(item: Text): Text {
+  if (!item.some(isRound)) return item;
+  return item.map((piece) => {
+    if (!isRound(piece)) return piece;
+    const { under: conditions } = piece;
+    return { ...unconditioned(piece), ...(conditions === undefined ? {} : { under: conditions }) };
+  });
+}
+
+/** Whether a text holds an item of a list that a loop goes through. */
+export const isOfRound = (text: Text): boolean => text.some((piece) => piece.k === 'chars' && piece.round === true);
+
+/** What the variable of a loop, `subject`, holds in one round, where it is each item of a list (`Piece.loop`). */
+export const inLoopOf = (text: Text, subject: number): Text =>
+  text.map((piece) => (piece.k === 'hole' && piece.spread === 'each' ? { ...piece, loop: subject } : piece));
+
+/** The number of the variable of a loop that a text is, as a round holds it and without a change (`inLoopOf`). */
+export function loopOf([piece, more]: Text): number | undefined {
+  if (more !== undefined || piece?.k !== 'hole' || piece.spread !== 'each' || piece.nth !== undefined) return undefined;
+  const isChanged = [piece.changed, piece.cut, piece.wraps, piece.entry].some((change) => change !== undefined);
+  return isChanged ? undefined : piece.loop;
+}
+
+/**
+ * What can stand for a part of a text that is the variable of a loop, `items`, under the conditions of the text on that
+ * variable (`Condition.record`): the list of a key that a round takes goes with that key alone (decision record 0259).
+ */
+function ofAskedRound(items: Texts, piece: Piece, text: Text): Texts {
+  const loop = loopOf([piece]);
+  if (loop === undefined || items.length < 2) return items;
+  const asked = conditionsOf(text).filter((one) => one.record === true && one.param === loop);
+  if (asked.length === 0) return items;
+  return items.filter((item) => {
+    const round = known(item);
+    if (round === undefined) return true;
+    return canHold([...asked, { param: loop, record: true, is: true, values: [round], folded: true }]);
+  });
+}
+
+/** An item as the variable of a loop holds it in one round. */
+export const ofRound = (item: Text): Text =>
+  item.map((piece) => (piece.k === 'chars' && piece.round === undefined ? { ...piece, round: true } : piece));
 
 /**
  * An item of a list as a text of its own: one that the code can leave out of the list is made under the conditions it is
@@ -768,10 +969,263 @@ function alone(item: Text): Texts {
   return under([item.map(inWhole)], conditions);
 }
 
-/** What stands for a list in a text: the list, each of its items, or the text that `String.join` makes of it. */
-function spreadOf(list: Texts, spread: 'list' | 'each' | { readonly between: Texts } | undefined): Texts {
-  if (spread === undefined || spread === 'list') return list;
-  return spread === 'each' ? itemsOf(list) : separated(list, spread.between);
+/**
+ * The ways of a list that the rounds of a loop leave, as one way that holds what each of them adds (decision record
+ * 0259): `for (String name : names) fields.add(name)` puts the name of every round into the list. Two ways are one where
+ * the list held the same items before the loop, one of `start`, and where they are made under the same conditions.
+ */
+export function inOneList(ways: Texts, start: Texts): Texts {
+  if (ways.length < 2) return ways;
+  const keysOf = (way: Text): readonly string[] => {
+    const { before, items } = partsOf(way);
+    return [before, ...items].map(textKey);
+  };
+  const begins = start.map(keysOf).sort((a, b) => b.length - a.length);
+  const made = new Map<string, Text>();
+  const added = new Map<string, Set<string>>();
+  for (const way of ways) {
+    const keys = keysOf(way);
+    const begin = isOpenEnded(way) ? undefined : begins.find((all) => all.every((key, index) => key === keys[index]));
+    const isMore = begin !== undefined && keys.length > begin.length;
+    const group = isMore ? JSON.stringify([begin, conditionsOf(way).map(conditionKey).sort()]) : itemKey(way);
+    const known = made.get(group);
+    const seen = added.get(group) ?? new Set<string>();
+    if (isMore) {
+      const more = partsOf(way).items.filter((_, index) => {
+        const key = keys[index + 1];
+        return index + 1 >= begin.length && key !== undefined && !seen.has(key);
+      });
+      if (known !== undefined) made.set(group, [...known, ...listOf(more)]);
+      for (const key of keys.slice(begin.length)) seen.add(key);
+      added.set(group, seen);
+    }
+    if (known === undefined) made.set(group, way);
+  }
+  return made.size === ways.length ? ways : distinct([...made.values()]);
+}
+
+/** Whether a way of a list stands for others, of which it does not say what they hold. */
+const isOpenEnded = (way: Text): boolean =>
+  way.some((piece) => piece.k === 'hole' && (piece.others === true || piece.fewer === true));
+
+/**
+ * What stands for a list in a text: the list, each of its items, or the text that `String.join` makes of it, once a loop
+ * made of each item what it did (`Piece.wraps`).
+ */
+function spreadOf(
+  text: Texts,
+  { spread, cut, entry, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'entry' | 'wraps' | 'loop' | 'without'>,
+): Texts {
+  if (entry?.at !== undefined) return filledOf(valuesAt(text, entry.at.keys, entry.at.subject), without);
+  const taken = entry === undefined ? text : entriesOf(text, entry);
+  const given = cut === undefined ? taken : cutInto(madeLater(taken, cut.changed), cut.by);
+  const list = wraps === undefined ? given : given.flatMap((way) => wrapped(way, wraps));
+  if (spread === undefined) return filledOf(list, without);
+  if (spread === 'list') return list;
+  if (spread !== 'each') return separated(list, spread.between);
+  return filledOf(loop === undefined ? textsOfOne(list) : itemsOf(list), without);
+}
+
+/**
+ * The names that the texts of a type hold (decision record 0259): the item of `List<Invoice__c>`, and `Invoice__c` of
+ * `Schema.Invoice__c`.
+ */
+export const ofNamedType = (texts: Texts): Texts =>
+  texts.flatMap((text) => {
+    const [first] = text;
+    const [all = '', list] =
+      (first?.k === 'chars' ? /^(?:((?:list|set)<))?(?:schema\.)?/i.exec(first.text) : null) ?? [];
+    if (all === '') return [text];
+    const start: Later = { change: { start: all } };
+    return madeLater([text], list === undefined ? [start] : [start, { change: { end: '>' } }]);
+  });
+
+/** What stands between the key and the value of an entry of a map (`entryOf`), which no text of Apex holds. */
+const MAPS_TO = '\u0001';
+
+/**
+ * An entry of a map of texts to texts, as one text for each way it can be: a map is followed as the list of its entries
+ * (decision record 0259).
+ */
+export const entryOf = (key: Texts, value: Texts): Texts =>
+  joined(joined(key, [[{ k: 'chars', text: MAPS_TO, at: undefined }]]), value);
+
+/** The key and the value of an entry (`entryOf`), and nothing of a text that is no entry. */
+function partsOfEntry(entry: Text): readonly [Text, Text] | undefined {
+  const index = entry.findIndex((piece) => piece.k === 'chars' && piece.text === MAPS_TO);
+  return index < 0 ? undefined : [entry.slice(0, index), entry.slice(index + 1)];
+}
+
+/** Whether a piece stands for the entries of a map that a call or a variable of a class gives. */
+const isMapGiven = (piece: Piece | undefined): piece is Hole =>
+  piece?.k === 'hole' && piece.spread === 'list' && piece.entry === undefined;
+
+/** Whether a text of which parts are not known could be one that is known. */
+export function couldBe(text: Text, whole: string): boolean {
+  const one = known(text);
+  if (one !== undefined) return one === whole;
+  const parts = text.map((piece) => (piece.k === 'chars' ? piece.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '[^]*'));
+  return new RegExp(`^${parts.join('')}$`).test(whole);
+}
+
+/** The keys or the values of the entries of a map, as a list of each way that the map can be (`Entry`). */
+export function entriesOf(map: Texts, entry: Entry): Texts {
+  return distinct(
+    map.map((way) => {
+      const { before, items } = partsOf(way);
+      const of = (item: Text): Text[] => {
+        const [only, more] = item;
+        if (more === undefined && isMapGiven(only)) return [[{ ...only, entry }]];
+        const parts = partsOfEntry(item);
+        if (parts === undefined) return [item];
+        const [key, value] = parts;
+        const name = known(key);
+        if (entry.of !== undefined && name !== undefined && name !== entry.of) return [];
+        return under([entry.part === 'key' ? key : value], conditionsOf(item)).map((one): Text => one);
+      };
+      const start = before.map((piece): Piece => (isMapGiven(piece) ? { ...piece, entry } : piece));
+      const all = new Map(items.flatMap(of).map((item) => [itemKey(item), item]));
+      return [...start, ...listOf([...all.values()])];
+    }),
+  );
+}
+
+/**
+ * What `get` gives of a map of texts for a key: of each entry whose key can be the key, its value. The value of a round
+ * of a loop through the keys of the same map is that of the entry of the round, and where the key is not known, the value
+ * is one of any entry, under the condition that says which (`Condition.ofEntry`), with the number `subject`, or on the
+ * parameter or the variable of a loop that the key is. A key that the map does not hold gives `null`, as Apex does.
+ */
+export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
+  const all: Text[] = [];
+  const isRound = (key: Text): boolean =>
+    key.length === 1 && key.every((piece) => piece.k === 'hole' && isKeyOf(piece));
+  // What the map gives for a key that is not known is the same for each of them.
+  const [told, others] = [[] as Text[], [] as Text[]];
+  for (const key of keys)
+    (known(key) !== undefined || handedOn([key]) !== undefined || isRound(key) ? told : others).push(key);
+  const asked = [...told.map((key) => ({ keys: [key], under: conditionsOf(key) }))];
+  if (others.length > 0) asked.push({ keys: others, under: [] });
+  for (const { keys: some, under: conditions } of asked) {
+    const [first = [], more] = some;
+    const name = more === undefined ? known(first) : undefined;
+    const param = more === undefined ? handedOn([first]) : undefined;
+    const loop = more === undefined ? loopOf(first) : undefined;
+    const [only] = first;
+    const round = more === undefined && only?.k === 'hole' && isRound(first) ? only : undefined;
+    const isGiven = some.some((key) =>
+      key.some((piece) => piece.k === 'hole' && (piece.param ?? piece.variable) !== undefined),
+    );
+    const given = (piece: Hole): Text => {
+      const isSame =
+        round?.spread === 'each' &&
+        round.loop !== undefined &&
+        round.changed === undefined &&
+        round.wraps === undefined &&
+        round.param === piece.param &&
+        round.variable === piece.variable &&
+        round.key === piece.key;
+      const at = isGiven && !isSame ? { at: { keys: some, subject } } : {};
+      const entry: Entry = { part: 'value', ...(name === undefined ? at : { of: name }) };
+      return [{ ...piece, spread: 'each', entry, ...(isSame ? { loop: round.loop } : {}) }];
+    };
+    for (const way of map) {
+      const { before, items } = partsOf(way);
+      const [start] = before;
+      if (isMapGiven(start)) all.push(...under([given(start)], conditions));
+      else if (start !== undefined) all.push([{ k: 'hole', at: undefined, of: 'text' }]);
+      items.forEach((item, index) => {
+        const [one, other] = item;
+        if (other === undefined && isMapGiven(one)) {
+          all.push(...under([given(one)], conditions));
+          return;
+        }
+        const parts = partsOfEntry(item);
+        // What stands for a map that is not known, as `putAll` gives one, can be of any key.
+        const own = parts === undefined ? undefined : known(parts[0]);
+        const value = parts === undefined ? item : parts[1];
+        const sure = name !== undefined && own !== undefined;
+        if (own !== undefined && !some.some((key) => couldBe(key, own))) return;
+        const both = [...conditionsOf(item), ...conditions];
+        const which: Condition =
+          param !== undefined && own !== undefined
+            ? { param, is: true, values: [own], folded: false, ofEntry: true }
+            : loop !== undefined && own !== undefined
+              ? { param: loop, record: true, is: true, values: [own], folded: true }
+              : {
+                  param: subject,
+                  record: true,
+                  is: true,
+                  values: [own ?? String(index)],
+                  folded: false,
+                  ofEntry: true,
+                };
+        const made = under([value], sure ? both : [...both, which]);
+        all.push(...made.filter((text) => canHold(conditionsOf(text))));
+      });
+    }
+  }
+  return all.length === 0 ? [noneText(undefined)] : distinct(all);
+}
+
+/** Whether a part of a text is the key of an entry of a map that a call or a variable of a class gives. */
+const isKeyOf = (piece: Hole): boolean => piece.entry?.part === 'key';
+
+/** Whether a value that a map gives is `null` (`noneText`). */
+export const isNullText = (text: Text): boolean => isNull(text);
+
+/** Whether a text is the value of an entry of a map of which the key is not known here (`valuesAt`). */
+export const isOfSomeEntry = (text: Text): boolean => holdsOne(text, (condition) => condition.ofEntry === true);
+
+/** Whether a text is one that a condition rules out, as far as that is known. */
+function isWithout(text: Text, without: Without | undefined): boolean {
+  const whole = without === undefined ? undefined : known(text);
+  return whole !== undefined && (without === 'blank' ? whole.trim() : whole) === '';
+}
+
+/** Of several texts those that a condition does not rule out, and all of them where it rules out every one. */
+function filledOf(texts: Texts, without: Without | undefined): Texts {
+  if (without === undefined) return texts;
+  const left = texts.filter((text) => !isWithout(text, without));
+  return left.length === 0 ? texts : left;
+}
+
+/**
+ * A text of a variable where a condition says that it is not empty, or that it is not blank: a part that a call or a
+ * variable of a class gives remembers it until that is known (decision record 0259).
+ */
+export function notEmpty(text: Text, without: Without): Text {
+  const [piece, more] = text;
+  if (more !== undefined || piece?.k !== 'hole' || piece.changed !== undefined || piece.wraps !== undefined)
+    return text;
+  if (piece.param === undefined && piece.variable === undefined) return text;
+  if (piece.spread !== undefined && piece.spread !== 'each') return text;
+  return piece.without === without || piece.without === 'blank' ? text : [{ ...piece, without }];
+}
+
+/** A way of a list with what a loop makes of each of its items. */
+function wrapped(way: Text, wraps: readonly Wrap[]): Texts {
+  const isList = ([only, more]: Text): boolean =>
+    only?.k === 'hole' && only.spread === 'list' && only.changed === undefined && more === undefined;
+  const { before, items } = partsOf(way);
+  const asWhole = (text: Text): Text =>
+    text.map((piece) => (piece.k === 'hole' ? { ...piece, wraps: [...(piece.wraps ?? []), ...wraps] } : piece));
+  let made: Texts = [isList(before) ? asWhole(before) : before];
+  for (const item of items) {
+    const [first] = item;
+    let all: Texts = [isList(item) ? asWhole(item) : item];
+    if (!isList(item)) {
+      const kept = first === undefined ? {} : keptOf(first);
+      const beside = (text: Text): Text => text.map((piece) => ({ ...piece, ...kept }));
+      for (const wrap of wraps)
+        all = madeLater(
+          all.filter((text) => !isWithout(text, wrap.without)),
+          wrap.changed,
+        ).map((text) => [...beside(wrap.before), ...text, ...beside(wrap.after)]);
+    }
+    if (all.length > 0) made = joined(made, all.map(asItems));
+  }
+  return made;
 }
 
 /** Whether a text holds the list of a variable of a class (`Piece.variable`). */
@@ -782,15 +1236,24 @@ export const holdsVariable = (text: Text): boolean =>
 export const holdsGap = (text: Text): boolean =>
   text.some((piece) => piece.k === 'hole' && piece.param === undefined && piece.variable === undefined);
 
+/** Whether nothing is known of a text, and neither a call nor a variable of a class gives it. */
+export const isGapAlone = (text: Text): boolean => {
+  const [piece, more] = text;
+  if (more !== undefined || piece?.k !== 'hole' || piece.spread !== undefined || piece.changed !== undefined)
+    return false;
+  return (piece.param ?? piece.variable) === undefined && piece.others !== true && piece.nobody !== true;
+};
+
 /** The variables of classes that a text holds lists of. */
 export const variablesIn = (text: Text): number[] =>
   text.flatMap((piece) => (piece.k === 'hole' && piece.variable !== undefined ? [piece.variable] : []));
 
 /** The list of a variable of a class, and what methods of a text make of each of its items. */
-interface AloneVariable {
+export interface AloneVariable {
   readonly variable: number;
   readonly key: string | undefined;
   readonly changed: readonly Later[] | undefined;
+  readonly through: ObjectReached | undefined;
 }
 
 /**
@@ -800,8 +1263,9 @@ interface AloneVariable {
 export function variableAlone(text: Text): AloneVariable | undefined {
   const [piece, more] = text;
   if (more !== undefined || piece?.k !== 'hole' || piece.variable === undefined) return undefined;
-  const { variable, key, spread, changed } = piece;
-  return spread === 'list' || spread === 'each' ? { variable, key, changed } : undefined;
+  const { variable, key, spread, cut, entry, changed, wraps, through } = piece;
+  if (wraps !== undefined || cut !== undefined || entry !== undefined) return undefined;
+  return spread === 'list' || spread === 'each' ? { variable, key, changed, through } : undefined;
 }
 
 /** A way of a list, as what stands before its first item and its items (`partsOf`). */
@@ -812,35 +1276,495 @@ export const listOf = (items: readonly Text[]): Text => items.flatMap((item) => 
 
 /** A text with what the variables of classes hold where it holds their lists, and every other part as it is. */
 export function withHeld(text: Text, heldLists: HeldLists): Texts {
+  for (const loop of roundsIn(text)) {
+    const parts = text.flatMap((piece) => (isRoundOf(piece, loop) ? [piece] : []));
+    const lists = parts.map(({ variable, key, through }) =>
+      variable === undefined ? undefined : heldLists(variable, key, () => undefined, undefined, through),
+    );
+    if (lists.includes(null)) return [];
+    const [list] = lists;
+    if (list === undefined || list === null) continue;
+    return byRound(text, loop, isOfOnePlace(parts, lists) ? list : undefined).flatMap((one) =>
+      withHeld(one, heldLists),
+    );
+  }
   let made: Texts = [[]];
   for (const piece of text) {
     if (piece.k !== 'hole' || piece.variable === undefined) {
       made = made.map((start) => [...start, piece]);
       continue;
     }
-    const list = heldLists(piece.variable, piece.key, () => undefined, undefined);
+    const list = heldLists(piece.variable, piece.key, () => undefined, undefined, piece.through);
     if (list === null) return [];
-    const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece.spread);
-    made = joined(made, madeLater(fill, piece.changed));
+    const { entry } = piece;
+    const asked =
+      entry?.at === undefined
+        ? piece
+        : {
+            ...piece,
+            entry: { ...entry, at: { ...entry.at, keys: entry.at.keys.flatMap((key) => withHeld(key, heldLists)) } },
+          };
+    const { nth } = piece;
+    const fill =
+      list === undefined
+        ? [holeText(undefined, piece.of)]
+        : nth === undefined
+          ? spreadOf(list, asked)
+          : atRound(list, asked, nth);
+    // What a variable holds is of no round of a loop any more: an item can be made of the items of its own list, and
+    // would grow at every turn.
+    const kept = piece.spread === 'each' ? distinct(ofAskedRound(fill, piece, text).map(ofNoRound)) : fill;
+    made = joined(made, under(madeLater(kept, piece.changed), piece.under ?? []));
   }
   return trimmedBeside(made);
+}
+
+/** The text of a variable of a class that no code gives one (`nobody`). */
+export const GIVEN_BY_NONE: Text = [{ k: 'hole', at: undefined, of: 'text', nobody: true }];
+
+/** Whether a text is that of a variable of a class that no code gives one. */
+export const isGivenByNone = ([only, more]: Text): boolean =>
+  only?.k === 'hole' && only.nobody === true && more === undefined;
+
+/**
+ * Of the texts of one value, those that hold no variable that no code gives a text (`nobody`), where some do not. A part
+ * that can be left out (`Part.only`) and holds such a variable is left out.
+ */
+export function withoutNobody(all: readonly Text[]): readonly Text[] {
+  const isOfNobody = (piece: Piece): boolean => piece.k === 'hole' && piece.nobody === true;
+  if (!all.some((text) => text.some(isOfNobody))) return all;
+  const texts = all.map((text): Text => {
+    const off = new Set(text.filter(isOfNobody).flatMap(({ only }) => (only === undefined ? [] : [only])));
+    if (off.size === 0) return text;
+    return text.map((piece) => (piece.only !== undefined && off.has(piece.only) ? turnedOff(piece) : piece));
+  });
+  const holds = (text: Text): boolean =>
+    text.some((piece) => isOfNobody(piece) && piece.off !== true) && !text.some(isItem);
+  const left = texts.filter((text) => !holds(text));
+  return left.length === 0 ? texts : left;
+}
+
+/** Whether a word stands in the characters of a text, and the pieces that hold it. */
+export function piecesWith(text: Text, word: string): Text {
+  const asWord = new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`, 'i');
+  return text.filter((piece) => piece.k === 'chars' && asWord.test(piece.text));
 }
 
 /** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
 export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
 
+/**
+ * The first number of what one call of a constructor ties together (decision record 0259), each of the next one below it:
+ * the call that made an object, and each parameter of its constructor. The texts of two variables of the object go
+ * together only where one call can have given both.
+ */
+export const OF_ONE_OBJECT = -2_000_000;
+export const isOfOneObject = (condition: Condition): boolean =>
+  condition.record === true && condition.param <= OF_ONE_OBJECT;
+/** The ties of what a variable holds as the objects have them whose variable was read, by the number of the object. */
+const OF_OBJECTS = new WeakMap<Condition, Map<number, Condition>>();
+/** How far apart the numbers of two ties of an object are (`objectHolds`): more than there are objects. */
+const OF_EACH_OBJECT = 1_000_003;
+
+/** The number of an object that nothing else has, for texts that are made once for every object (`ofObject`). */
+export const ANY_OBJECT = OF_EACH_OBJECT - 2;
+
+/** The number of an object as a tie holds it. Objects so far apart that they have the same one are in no text together. */
+const inTie = (of: number): number => (of === ANY_OBJECT ? of : of % ANY_OBJECT);
+
+/**
+ * Texts that were made at `place` of what the object `ANY_OBJECT` holds (`objectHolds`), as they are at `at` of the
+ * object with the number `of`: a builder of queries holds many, and is asked for them at many places.
+ */
+export function ofObject(texts: Texts, place: Pos, at: Pos, of: number): Texts {
+  const lists = new Map<readonly Condition[], readonly Condition[]>();
+  const isOfAny = ({ param }: Condition): boolean =>
+    OF_ONE_OBJECT - param > ANY_OBJECT && (OF_ONE_OBJECT - param - 1) % OF_EACH_OBJECT === ANY_OBJECT;
+  const told = (conditions: readonly Condition[]): readonly Condition[] => {
+    const known =
+      lists.get(conditions) ??
+      conditions.map((one) =>
+        isOfOneObject(one) && isOfAny(one) ? { ...one, param: one.param + ANY_OBJECT - inTie(of) } : one,
+      );
+    lists.set(conditions, known);
+    return known;
+  };
+  const moved = texts.map((text) =>
+    text.map((piece) => ({
+      ...piece,
+      ...(piece.at === place ? { at } : {}),
+      ...(piece.under === undefined ? {} : { under: told(piece.under) }),
+      ...(piece.only === undefined ? {} : { only: told(piece.only) }),
+    })),
+  );
+  // Another place and another object make no two texts the same.
+  return TOLD_APART.has(texts) ? alike(moved) : moved;
+}
+
+/** What stands beside the values of the condition that a variable of a class holds one of some texts, for any other text. */
+const ANY_TEXT = '*';
+
+/** The values of the condition that a variable of a class holds a text (`objectHolds`): one not known can be any. */
+function valuesOfHeld(item: Text): readonly string[] {
+  const whole = known(item);
+  return whole === undefined ? [textKey(item), ANY_TEXT] : [heldKey(whole)];
+}
+
+const heldKey = (whole: string): string => textKey([{ k: 'chars', text: whole, at: undefined }]);
+
+/** The condition that a variable of a class, by its number, holds one of some texts, in any case of the letters. */
+export const holdsOneOf = (variable: number, values: readonly string[]): Condition => ({
+  param: variable,
+  record: true,
+  is: true,
+  values: [...values.map(heldKey), ANY_TEXT],
+  folded: true,
+});
+
+/** The condition that it holds none of them, in the case of the letters that is written unless `folds`. */
+export const holdsNoneOf = (variable: number, values: readonly string[], folds: boolean): Condition => ({
+  param: variable,
+  record: true,
+  is: false,
+  values: values.map(heldKey),
+  folded: folds,
+});
+
+/** What one object ties together, told from the same of another object that the code reaches through something else. */
+function tieThrough(condition: Condition, { of }: ObjectReached): Condition {
+  if (!isOfOneObject(condition)) return condition;
+  const known = OF_OBJECTS.get(condition)?.get(of);
+  if (known !== undefined) return known;
+  // The number is the same for the same two numbers, stays exact and is none that an object has of itself.
+  const param = OF_ONE_OBJECT - (((OF_ONE_OBJECT - condition.param) % 1e9) + 1) * OF_EACH_OBJECT - inTie(of) - 1;
+  const made = { ...condition, param };
+  OF_OBJECTS.set(condition, (OF_OBJECTS.get(condition) ?? new Map<number, Condition>()).set(of, made));
+  return made;
+}
+
+/**
+ * The texts of a method, as it says them of its own object, as they are of the object that a call reaches through
+ * something: a condition on what a variable of the object holds is on the variable of that object.
+ */
+export function textsThrough(texts: Texts, through: ObjectReached): Texts {
+  const isTied = (piece: Piece): boolean => [...(piece.under ?? []), ...(piece.only ?? [])].some(isOfOneObject);
+  if (!texts.some((text) => text.some(isTied))) return texts;
+  const told = (conditions: readonly Condition[]): readonly Condition[] =>
+    conditions.map((one) => tieThrough(one, through));
+  return withConditions(texts, told);
+}
+
+/** Texts as `textsThrough` gives them, for the object itself to hold: a condition on the object is on its own again. */
+export function textsWithin(texts: Texts, { of }: ObjectReached): Texts {
+  const isOfIt = ({ param }: Condition): boolean =>
+    OF_ONE_OBJECT - param > OF_EACH_OBJECT && (OF_ONE_OBJECT - param - 1) % OF_EACH_OBJECT === inTie(of);
+  const isTied = (piece: Piece): boolean =>
+    [...(piece.under ?? []), ...(piece.only ?? [])].some((one) => isOfOneObject(one) && isOfIt(one));
+  if (!texts.some((text) => text.some(isTied))) return texts;
+  return withConditions(texts, (conditions) =>
+    conditions.map((one) =>
+      isOfOneObject(one) && isOfIt(one)
+        ? { ...one, param: OF_ONE_OBJECT + 1 - Math.floor((OF_ONE_OBJECT - one.param - 1) / OF_EACH_OBJECT) }
+        : one,
+    ),
+  );
+}
+
+/** Texts whose conditions are told anew, those of their optional parts too. */
+function withConditions(texts: Texts, told: (conditions: readonly Condition[]) => readonly Condition[]): Texts {
+  return texts.map((text) =>
+    text.map((piece) => ({
+      ...piece,
+      ...(piece.under === undefined ? {} : { under: told(piece.under) }),
+      ...(piece.only === undefined ? {} : { only: told(piece.only) }),
+    })),
+  );
+}
+
+/** What gives an object an item: the member, and the place where the object is made, where that is known. */
+interface Giver {
+  readonly member: string;
+  readonly place: string | undefined;
+}
+
+/** The items of a variable of a class, each as an object holds it (`objectHolds`), whichever object that is. */
+interface WayHeld {
+  readonly before: Text;
+  readonly items: readonly { readonly item: Text; readonly givers: readonly Giver[]; readonly held: Text }[];
+}
+
+/** The items of the lists that were asked for: many places ask what an object of one class holds. */
+const WAYS_HELD = new WeakMap<Texts, Map<number | undefined, readonly WayHeld[]>>();
+
+function waysHeld(list: Texts, variable: number | undefined): readonly WayHeld[] {
+  const known = WAYS_HELD.get(list)?.get(variable);
+  if (known !== undefined) return known;
+  const heldOf = (item: Text): Text => {
+    const by =
+      variable === undefined
+        ? []
+        : [
+            {
+              param: variable,
+              record: true,
+              is: true,
+              values: valuesOfHeld(item),
+              folded: false,
+              ofHeld: true,
+            } as const,
+          ];
+    const free = conditionsOf(item).some(isOfOneObject)
+      ? item.map((piece) => {
+          const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
+          return under.length === 0 ? unconditioned(piece) : { ...piece, under };
+        })
+      : item;
+    return under([free], by)[0] ?? free;
+  };
+  const giversOf = (item: Text): readonly Giver[] =>
+    conditionsOf(item).flatMap(({ putBy, values: [giver = ''] }) => {
+      if (putBy !== true) return [];
+      const [member = '', place] = giver.split(ON);
+      return [{ member, place }];
+    });
+  const ways = list.map((way): WayHeld => {
+    const { before, items } = partsOf(way);
+    return { before, items: items.map((item) => ({ item, givers: giversOf(item), held: heldOf(item) })) };
+  });
+  WAYS_HELD.set(list, (WAYS_HELD.get(list) ?? new Map<number | undefined, readonly WayHeld[]>()).set(variable, ways));
+  return ways;
+}
+
+/**
+ * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
+ * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
+ * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
+ * and each text is a way of its own, under the condition that the variable holds it. `holds` says which items the object
+ * can hold. `undefined` where nothing is left.
+ */
+export function objectHolds(
+  list: Texts,
+  through: ObjectReached | undefined,
+  variable?: number,
+  holds: (item: Text) => boolean = () => true,
+): Texts | undefined {
+  const { by: maker, made } = through ?? {};
+  const isOfOther = ({ member, place }: Giver): boolean =>
+    (made !== undefined && place !== undefined && place !== made) || (maker !== undefined && member !== maker);
+  // The pieces of the items share their conditions for the most part, and do so for the object.
+  const told = new Map<readonly Condition[], readonly Condition[]>();
+  const ofObject = (piece: Piece): Piece => {
+    if (piece.under === undefined || through === undefined) return piece;
+    const under = told.get(piece.under) ?? piece.under.map((one) => tieThrough(one, through));
+    told.set(piece.under, under);
+    return writtenAs(piece, { ...piece, under });
+  };
+  const ways = waysHeld(list, variable).map(({ before, items }) => ({
+    before,
+    items: items.flatMap(({ item, givers, held }) =>
+      givers.some(isOfOther) || !holds(item) ? [] : [held.map(ofObject)],
+    ),
+    had: items.length,
+  }));
+  if (ways.every(({ before, items, had }) => before.length === 0 && items.length === 0 && had > 0))
+    return variable === undefined ? undefined : [GIVEN_BY_NONE];
+  if (variable === undefined) return ways.map(({ before, items }) => [...before, ...listOf(items)]);
+  return distinct(
+    ways.flatMap(({ before, items }) => [...(before.length === 0 ? [] : [before]), ...items]).map(asItems),
+  );
+}
+
+/**
+ * Whether the two texts of a pair are of values that nothing holds together: one of a variable of a class, the other of
+ * another such variable or of a record of custom metadata, and no condition of the code is of both (decision record 0259).
+ * That one place makes the object of both is no such condition: it can make one for each record.
+ */
+export function isCrossed([first, second]: readonly [Text, Text]): boolean {
+  const [a, b] = [conditionsOf(first), conditionsOf(second)];
+  const isChosen = (all: readonly Condition[]): boolean => all.some((one) => one.record === true);
+  if (!isChosen(a) || !isChosen(b) || !(a.some(isOfOneObject) || b.some(isOfOneObject))) return false;
+  return !a.some((one) => !isPlace(one) && b.some((other) => one.param === other.param && one.record === other.record));
+}
+
+/**
+ * What chooses each text of a pair, as a key: the variables and the records that its conditions are on. Of an optional
+ * part of a text (`Piece.only`), only its own conditions count.
+ */
+export function chosenBy(pair: readonly [Text, Text]): string {
+  const keys = pair.map((text) => {
+    const own = text.flatMap((piece) => piece.only ?? piece.under ?? []);
+    return [...new Set(own.map(subjectOf))].sort().join(' ');
+  });
+  return keys.join(' | ');
+}
+
+/** The first number of who gives the variables of an object what they hold (`Condition.putBy`), one for each variable. */
+const GIVEN_BY = -4e15;
+/** What stands between the member that gives an object something and the place where the object is made (`givenBy`). */
+const ON = '\n';
+
+/**
+ * The condition, with the number `param`, that an object is one that the code makes at the place `made`. Its value tells it
+ * from any other condition, since no other begins so.
+ */
+export const madeAt = (param: number, made: string): Condition => ({
+  param,
+  record: true,
+  is: true,
+  values: [`${ON}${made}`],
+  folded: false,
+});
+
+/** The condition that nothing says where the code makes an object: it holds for any place (`madeAt`). */
+export const madeAnywhere = (param: number): Condition => ({
+  ...{ param, record: true, is: false, values: [], folded: false },
+});
+
+const isAnywhere = ({ is, values }: Condition): boolean => !is && values.length === 0;
+
+/** Whether a condition says where the code makes an object (`madeAt`), or that nothing says it. */
+export const isPlace = (condition: Condition): boolean =>
+  condition.values[0]?.startsWith(ON) === true || isAnywhere(condition);
+
+/**
+ * The condition that the member `by` gives an object something that it is not of, or with `''` that nothing here says who
+ * does (`Condition.putBy`): an object that the code makes at the place `made`, where that is known.
+ */
+export const givenBy = (by: string, variable = 0, made?: string): Condition => ({
+  // Two variables of an object can be given what they hold by two members.
+  param: GIVEN_BY - variable,
+  record: true,
+  is: true,
+  values: [made === undefined ? by : `${by}${ON}${made}`],
+  folded: false,
+  putBy: true,
+});
+
+/** Where the code makes the object that a condition says who gives something (`givenBy`), where that is known. */
+const placeGiven = ({ putBy, values: [giver = ''] }: Condition): string | undefined =>
+  putBy === true ? giver.split(ON)[1] : undefined;
+
+/** Whether an object is given an item where the code makes it at none of some places (`givenBy`). */
+export const isMadeElsewhere = (item: Text, places: ReadonlySet<string>): boolean =>
+  conditionsOf(item).some((condition) => {
+    const place = placeGiven(condition);
+    return place !== undefined && !places.has(place);
+  });
+
+/** Where the code makes the object that is given an item, or `''` where nothing says it. */
+export function placeOfItem(item: Text): string {
+  for (const condition of conditionsOf(item)) {
+    const place = placeGiven(condition);
+    if (place !== undefined) return place;
+  }
+  return '';
+}
+
+/**
+ * An item as a list of a variable of a class keeps it: without its conditions, but with who gives it and what ties it to
+ * the call that made the object (`waysOfObjects`).
+ */
+export const freedOfAll = (item: Text): Text => {
+  const free = freed(item);
+  const by = conditionsOf(item).filter((condition) => condition.putBy === true || isOfOneObject(condition));
+  return by.length === 0 ? free : (under([free], by)[0] ?? free);
+};
+
+/** The most ways of the list of a variable of a class, one for each object that a call makes for a record. */
+const MOST_OBJECTS = 1024;
+/** The most items of all these ways: what every object has stands in each of them. */
+const MOST_ITEMS_OF_OBJECTS = 8 * 1024;
+
+/** Whether a condition ties what one object holds together, and says not only who gives it (`Condition.putBy`). */
+const isTied = (condition: Condition): boolean => isOfOneObject(condition) && condition.putBy !== true;
+
+/** Whether a condition holds where what it is on is `value`, or where that is none of the values that are known. */
+const holdsOf = ({ is, values, folded }: Condition, value: string | undefined): boolean =>
+  is === (value !== undefined && values.some((one) => (folded ? lower(one) === lower(value) : one === value)));
+
+/**
+ * The ways of the list of a variable of a class, one for each call of a constructor that gives an object its items, and
+ * each record that the call is made for (decision record 0259): the items that the call gives with those that every
+ * object has, under what ties the call together (`OF_ONE_OBJECT`). So a name of the list goes together only with what
+ * the same object holds in another variable.
+ */
+export function waysOfObjects(items: Texts): Texts {
+  const ties = new Map(items.map((item) => [item, conditionsOf(item).filter(isTied)]));
+  const all = [...ties.values()].flat();
+  // The place where an object is made says the least: one can make an object for each record.
+  const places = new Set(all.filter(isPlace).map(({ param }) => param));
+  const subjects = [...new Set(all.map(({ param }) => param))].sort(
+    (a, b) => Number(places.has(a)) - Number(places.has(b)) || b - a,
+  );
+  if (subjects.length === 0) return [listOf(items)];
+  let ways: { readonly tie: readonly Condition[]; readonly items: Texts }[] = [{ tie: [], items }];
+  for (const param of subjects) {
+    const split = ways.flatMap((way) => {
+      const of = new Map(way.items.map((item) => [item, (ties.get(item) ?? []).filter((one) => one.param === param)]));
+      const own = [...of.values()].flat();
+      if (own.length === 0) return [way];
+      const folded = own.some((one) => one.folded);
+      const values = [...new Set(own.flatMap((one) => (folded ? one.values.map(lower) : one.values)))];
+      const cells = new Map<string, { readonly values: string[]; readonly items: Texts }>();
+      const has = (value: string | undefined): Texts =>
+        way.items.filter((item) => of.get(item)?.every((one) => holdsOf({ ...one, folded }, value)) === true);
+      const rest = has(undefined);
+      const numbers = new Map(way.items.map((item, index) => [item, index]));
+      const keyOf = (some: Texts): string => some.map((item) => numbers.get(item)).join(' ');
+      for (const value of values) {
+        const some = has(value);
+        const cell = cells.get(keyOf(some)) ?? { values: [], items: some };
+        cell.values.push(value);
+        cells.set(keyOf(some), cell);
+      }
+      const others = cells.get(keyOf(rest));
+      cells.delete(keyOf(rest));
+      const tie = (is: boolean, some: readonly string[]): readonly Condition[] => [
+        ...way.tie,
+        { param, record: true, is, values: some, folded },
+      ];
+      const without = values.filter((value) => others?.values.includes(value) !== true);
+      return [
+        ...[...cells.values()].map((cell) => ({ tie: tie(true, cell.values), items: cell.items })),
+        ...(rest.length === 0
+          ? []
+          : [{ tie: without.length === 0 && !own.some(isAnywhere) ? way.tie : tie(false, without), items: rest }]),
+      ];
+    });
+    const count = split.reduce((sum, way) => sum + way.items.length, 0);
+    if (split.length <= MOST_OBJECTS && count <= MOST_ITEMS_OF_OBJECTS) ways = split;
+  }
+  return ways.flatMap(({ tie, items: own }) => {
+    const free = new Map(own.map((item) => textWithout(item, isTied)).map((item) => [itemKey(item), item]));
+    return under([listOf([...free.values()])], tie);
+  });
+}
+
+/** A text as a variable of a class keeps it: as a list keeps an item, but with what one object ties together. */
+export const freedOfPlace = (text: Text): Text =>
+  textWithout(loosened([text], true)[0] ?? [], (condition) => !isOfOneObject(condition));
+
 /** A piece without the conditions it is made under. */
 function unconditioned(piece: Piece): Piece {
   const { under: conditions, ...rest } = piece;
-  return conditions === undefined ? piece : rest;
+  if (conditions === undefined && !isRound(piece)) return piece;
+  if (rest.k === 'hole') {
+    const { loop, ...hole } = rest;
+    return loop === undefined ? rest : hole;
+  }
+  const { round, ...chars } = rest;
+  return round === undefined ? rest : chars;
 }
+
+/** What a loop holds in one round, which is told from nothing else that is the same (`Piece.round`, `Piece.loop`). */
+const isRound = (piece: Piece): boolean => (piece.k === 'chars' ? piece.round === true : piece.loop !== undefined);
 
 /** The texts without the conditions of their pieces that were asked for: a value that is cut again asks for them again. */
 const BARE = new WeakMap<Text, Text>();
 
 /** A text without the conditions of its pieces. */
-function bare(text: Text): Text {
-  if (text.every((piece) => piece.under === undefined)) return text;
+export function bare(text: Text): Text {
+  if (text.every((piece) => piece.under === undefined && !isRound(piece))) return text;
   const known = BARE.get(text);
   if (known !== undefined) return known;
   const without = text.map(unconditioned);
@@ -855,8 +1779,9 @@ const CONDITION_KEYS = new WeakMap<Condition, string>();
 export function conditionKey(condition: Condition): string {
   const written = CONDITION_KEYS.get(condition);
   if (written !== undefined) return written;
-  const { param, record, is, values, folded, asked } = condition;
-  const key = JSON.stringify([param, record === true, is, values, folded, asked === true]);
+  const { param, record, is, values, folded, asked, ofItem, ofText } = condition;
+  const kind = ofText === true ? 'text' : ofItem === true ? 'item' : '';
+  const key = JSON.stringify([param, record === true, is, values, folded, asked === true, kind]);
   CONDITION_KEYS.set(condition, key);
   return key;
 }
@@ -870,8 +1795,9 @@ type Left = Pick<Condition, 'is' | 'values' | 'folded'>;
 
 /** What conditions on one parameter or variable leave of it together, or `undefined` where they are not of one kind. */
 function leftOf([first, ...more]: readonly Condition[]): Left | undefined {
-  if (first === undefined || first.asked === true) return undefined;
+  if (first === undefined || first.asked === true || first.ofItem === true) return undefined;
   const { folded } = first;
+  if ([first, ...more].some((one) => one.ofText === true)) return undefined;
   if (more.some((one) => one.asked === true || one.folded !== folded)) return undefined;
   const valuesIn = (one: Condition): readonly string[] => (folded ? one.values.map(lower) : one.values);
   let left: Left = { is: first.is, values: valuesIn(first), folded };
@@ -937,9 +1863,17 @@ function bySubject(conditions: readonly Condition[], kept: ReadonlySet<string>):
  * piece keeps what is so in both (`eitherConditions`), so that it can be made where either can.
  */
 function eitherWay(a: Text, b: Text): Text {
+  // The pieces of a text mostly share one list of conditions: what is left of two lists is worked out once.
+  const left = new Map<readonly Condition[], Map<readonly Condition[], readonly Condition[]>>();
+  const eitherOf = (one: readonly Condition[], other: readonly Condition[]): readonly Condition[] => {
+    if (one === other) return one;
+    const known = left.get(one)?.get(other) ?? eitherConditions(one, other);
+    left.set(one, (left.get(one) ?? new Map<readonly Condition[], readonly Condition[]>()).set(other, known));
+    return known;
+  };
   return a.map((piece, index) => {
     if (piece.under === undefined) return piece;
-    const under = eitherConditions(piece.under, b[index]?.under ?? []);
+    const under = eitherOf(piece.under, b[index]?.under ?? NONE_OF_THEM);
     if (under === piece.under) return piece;
     const rest = unconditioned(piece);
     return under.length === 0 ? rest : { ...rest, under };
@@ -954,8 +1888,16 @@ function once(conditions: readonly Condition[]): Condition[] {
 }
 
 /** The conditions of the pieces of a text, each once. */
-export function conditionsOf(text: Text): Condition[] {
-  return once(text.flatMap((piece) => piece.under ?? []));
+export function conditionsOf(text: Text): readonly Condition[] {
+  const known = CONDITIONS.get(text);
+  if (known !== undefined) return known;
+  // The pieces of a text mostly share one list.
+  const lists = [...new Set(text.map((piece) => piece.under))].filter((list) => list !== undefined);
+  const [only = NONE_OF_THEM, more] = lists;
+  const conditions = (more === undefined ? EACH_ONCE.get(only) : undefined) ?? once(lists.flat());
+  if (more === undefined) EACH_ONCE.set(only, conditions);
+  CONDITIONS.set(text, conditions);
+  return conditions;
 }
 
 /**
@@ -964,8 +1906,14 @@ export function conditionsOf(text: Text): Condition[] {
  */
 export function under(texts: Texts, conditions: readonly Condition[]): Texts {
   if (conditions.length === 0) return texts;
+  const both = new Map<readonly Condition[] | undefined, readonly Condition[]>();
+  const withBoth = (own: readonly Condition[] | undefined): readonly Condition[] => {
+    const known = both.get(own) ?? once([...(own ?? []), ...conditions]);
+    both.set(own, known);
+    return known;
+  };
   return texts.map((text) =>
-    settled(text.map((piece) => ({ ...piece, under: once([...(piece.under ?? []), ...conditions]) }))),
+    settled(text.map((piece) => writtenAs(piece, { ...piece, under: withBoth(piece.under) }))),
   );
 }
 
@@ -973,14 +1921,14 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
  * A text without the parts that the conditions it is made under rule out (`Part`): a part that is made under another
  * condition than the rest of the text is off where the two cannot hold at once.
  */
-function settled(text: Text): Text {
+function settled(text: Text, of?: readonly (readonly Condition[])[]): Text {
   if (!text.some((piece) => piece.only !== undefined)) return text;
-  const conditions = conditionsOf(text);
-  if (conditions.length === 0) return text;
+  const conditions = of ?? [conditionsOf(text)];
+  if (conditions.every((some) => some.length === 0)) return text;
   const isOut = new Map<readonly Condition[], boolean>();
   return text.map((piece) => {
     if (piece.only === undefined) return piece;
-    const out = isOut.get(piece.only) ?? !canHold([...conditions, ...piece.only]);
+    const out = isOut.get(piece.only) ?? !canHoldWith(conditions, piece.only);
     isOut.set(piece.only, out);
     return out ? turnedOff(piece) : piece;
   });
@@ -993,6 +1941,12 @@ function turnedOff(piece: Piece): Piece {
 }
 
 const lower = (text: string): string => text.toLowerCase();
+
+/** The conditions of the texts that were asked about: a text is read again in each pair it is part of. */
+const CONDITIONS = new WeakMap<Text, readonly Condition[]>();
+/** The conditions of lists of them, each once. */
+const EACH_ONCE = new WeakMap<readonly Condition[], readonly Condition[]>();
+const NONE_OF_THEM: readonly Condition[] = [];
 
 interface Among {
   readonly folded: ReadonlySet<string>;
@@ -1021,31 +1975,76 @@ function valuesOf(values: readonly string[]): Among {
  * that another does not give, in any case of the letters. Two values that differ only in case rule each other out
  * only where every comparison they meet counts the case.
  */
-export function canHold(conditions: readonly Condition[]): boolean {
-  const bySubject = new Map<string, Condition[]>();
+export const canHold = (conditions: readonly Condition[]): boolean => canHoldAlone(sortedOut(conditions));
+
+/** Conditions by what each is on, a parameter or a variable that holds a record. */
+interface Sorted {
+  readonly of: ReadonlyMap<number, readonly Condition[]>;
+  /** Whether the conditions can hold at once, once it was asked. */
+  can?: boolean;
+}
+
+/** The conditions of the texts that were put together, by what each is on: a text is put together with many others. */
+const SORTED = new WeakMap<readonly Condition[], Sorted>();
+
+function sortedOut(conditions: readonly Condition[]): Sorted {
+  const known = SORTED.get(conditions);
+  if (known !== undefined) return known;
+  const of = new Map<number, Condition[]>();
   for (const condition of conditions) {
-    const subject = subjectOf(condition);
-    bySubject.set(subject, [...(bySubject.get(subject) ?? []), condition]);
+    if (condition.ofItem === true) continue;
+    const subject = condition.param * 2 + (condition.record === true ? 1 : 0);
+    const others = of.get(subject);
+    if (others === undefined) of.set(subject, [condition]);
+    else others.push(condition);
   }
-  for (const all of bySubject.values()) {
-    const ins = all.filter((condition) => condition.is);
-    const [first] = ins;
-    if (first === undefined) continue;
-    const exact = ins.every((condition) => !condition.folded);
-    // A value a query compares can be another as it takes two texts for one (decision record 0230).
-    const asked = ins.some((condition) => condition.asked === true);
-    const fits = first.values.some((value) => {
-      const folded = lower(value);
-      return all.every((condition) => {
-        const among = valuesOf(condition.values);
-        if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
-        const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
-        return !same;
-      });
-    });
-    if (!fits) return false;
+  const sorted: Sorted = { of };
+  SORTED.set(conditions, sorted);
+  return sorted;
+}
+
+const canHoldAlone = (sorted: Sorted): boolean => (sorted.can ??= [...sorted.of.values()].every(canHoldOfOne));
+
+/**
+ * Whether conditions can hold together with each of `lists` (`canHold`). Those of each list are read once, and what is
+ * asked for each pair of texts is only what they say of the same parameter or variable.
+ */
+function canHoldWith(lists: readonly (readonly Condition[])[], more: readonly Condition[]): boolean {
+  const all = lists.map(sortedOut);
+  const own = sortedOut(more);
+  if (![...all, own].every(canHoldAlone)) return false;
+  for (const [subject, conditions] of own.of) {
+    const others = all.flatMap(({ of }) => of.get(subject) ?? []);
+    if (others.length > 0 && !canHoldOfOne([...others, ...conditions])) return false;
   }
   return true;
+}
+
+/** Whether conditions on one parameter or variable can hold at once (`canHold`). */
+function canHoldOfOne(each: readonly Condition[]): boolean {
+  const [one] = each;
+  // One condition alone holds for each of its values.
+  if (one !== undefined && one.values.length > 0 && each.every((condition) => condition === one)) return true;
+  const ofText = each.filter((condition) => condition.ofText === true);
+  const all = ofText.length === 0 ? each : each.filter((condition) => condition.ofText !== true);
+  if (ofText.some((some) => !some.is && ofText.some((other) => other.is && sameValues(some, other)))) return false;
+  const ins = all.filter((condition) => condition.is);
+  const [first] = ins;
+  if (first === undefined) return true;
+  const exact = ins.every((condition) => !condition.folded);
+  // A value a query compares can be another as it takes two texts for one (decision record 0230).
+  const asked = ins.some((condition) => condition.asked === true);
+  return first.values.some((value) => {
+    const folded = lower(value);
+    // In which case the text is written is not known where the comparison does not count it.
+    if (exact && !ofText.every((condition) => holdsFor(condition, value))) return false;
+    return all.every((condition) => {
+      const among = valuesOf(condition.values);
+      if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
+      const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
+      return !same;
+    });
+  });
 }
 
 /**
@@ -1153,8 +2152,13 @@ function holds(condition: Condition, text: Text): boolean {
   return value === undefined || holdsFor(condition, value);
 }
 
+/** Whether two conditions ask the same. */
+const sameValues = ({ values }: Condition, { values: others }: Condition): boolean =>
+  values.length === others.length && values.every((value, index) => value === others[index]);
+
 /** Whether a condition can hold where a call gives its parameter a value. */
 function holdsFor(condition: Condition, value: string): boolean {
+  if (condition.ofText === true) return isSo(value, condition.values) !== !condition.is;
   const same =
     condition.asked === true
       ? canEqual(value, condition.values)
@@ -1162,8 +2166,12 @@ function holdsFor(condition: Condition, value: string): boolean {
   return condition.is === same;
 }
 
-/** Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`). */
-const holdsForNull = (condition: Condition): boolean => condition.is === condition.values.includes(NO_TEXT);
+/**
+ * Whether a condition holds where a call gives its parameter `null` (`NO_TEXT`), of which nothing is so that code asks of
+ * a text, as in `path?.indexOf('.') > 0`.
+ */
+const holdsForNull = (condition: Condition): boolean =>
+  condition.ofText === true ? !condition.is : condition.is === condition.values.includes(NO_TEXT);
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: true }];
@@ -1171,8 +2179,15 @@ export const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', others: tru
 /** Whether the texts are the first of more than are followed. */
 export const isCutShort = (texts: Texts): boolean => texts.at(-1) === OTHERS;
 
-/** Characters that metadata holds, as the text of a field of a record of a custom metadata type. */
-const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === true;
+/**
+ * Characters that metadata holds, as the text of a field of a record of a custom metadata type, or that an item of a
+ * list holds which a loop goes through (decision record 0259).
+ */
+const isHeld = (piece: Piece): boolean => piece.k === 'chars' && (piece.held === true || piece.round === true);
+
+/** What stands for such characters in a form: those that metadata holds are told apart by where the code reads them. */
+const heldForm = (piece: Piece): Pick<Piece, 'k' | 'at'> | { readonly k: 'round' } =>
+  isRound(piece) ? { k: 'round' } : { k: piece.k, at: piece.at };
 
 /**
  * What tells the forms of texts apart (decision record 0220): the pieces of a text without the characters that
@@ -1183,12 +2198,23 @@ const isHeld = (piece: Piece): boolean => piece.k === 'chars' && piece.held === 
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
-    ? formBy(text, (piece) => JSON.stringify(isHeld(piece) ? { k: 'held', at: piece.at } : unconditioned(piece)))
+    ? formBy(text, (piece) => (isHeld(piece) ? JSON.stringify({ held: heldForm(piece) }) : pieceKey(piece)))
     : key;
 
 /** The form of a text by those of its pieces. */
 function formBy(text: Text, formOfPiece: (piece: Piece) => string | number): string {
-  const form = (pieces: Text): string => pieces.map(formOfPiece).join(' ');
+  const form = (pieces: Text): string => {
+    const forms: (string | number)[] = [];
+    pieces.forEach((piece, index) => {
+      forms.push(formOfPiece(piece));
+      // The names of a list that one after another are put into one text are of one form however many they are.
+      const [a, b, c, d] = forms.slice(-4);
+      const before = pieces[index - 1];
+      if (d !== undefined && a === c && b === d && (isHeld(piece) || (before !== undefined && isHeld(before))))
+        forms.splice(-2);
+    });
+    return forms.join(' ');
+  };
   if (!text.some(isItem)) return form(text);
   const { before, items } = partsOf(text);
   return [form(before), ...new Set(items.map(form))].join(' | ');
@@ -1229,7 +2255,7 @@ class Numbered implements Telling {
   private pieceOf(piece: Piece): number {
     const known = this.pieces.get(piece);
     if (known !== undefined) return known;
-    const number = this.numberOf(JSON.stringify(unconditioned(piece)));
+    const number = this.numberOf(pieceKey(piece));
     this.pieces.set(piece, number);
     return number;
   }
@@ -1237,7 +2263,7 @@ class Numbered implements Telling {
   private placeOf(piece: Piece): number {
     const known = this.places.get(piece);
     if (known !== undefined) return known;
-    const number = this.numberOf(JSON.stringify({ k: 'held', at: piece.at }));
+    const number = this.numberOf(JSON.stringify({ held: heldForm(piece) }));
     this.places.set(piece, number);
     return number;
   }
@@ -1246,6 +2272,24 @@ class Numbered implements Telling {
 
   readonly formOf = (text: Text, key: string): string =>
     text.some(isHeld) ? formBy(text, (piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
+}
+
+/** What tells the pieces apart that were read, whatever the conditions they are made under. */
+const PIECE_KEYS = new WeakMap<Piece, string>();
+
+/** A copy of a piece that differs from it only in its conditions: what was written of the piece holds of it as well. */
+function writtenAs(piece: Piece, copy: Piece): Piece {
+  const key = PIECE_KEYS.get(piece);
+  if (key !== undefined) PIECE_KEYS.set(copy, key);
+  return copy;
+}
+
+function pieceKey(piece: Piece): string {
+  const known = PIECE_KEYS.get(piece);
+  if (known !== undefined) return known;
+  const key = JSON.stringify(unconditioned(piece));
+  PIECE_KEYS.set(piece, key);
+  return key;
 }
 
 /** What tells `count` texts of a value apart. */
@@ -1304,7 +2348,8 @@ function formsOf(listed: ReadonlyMap<string, Text>, formIn: Telling['formOf'], o
   return { texts, forms, most };
 }
 
-function toldApart(texts: readonly Text[], cut = false): Texts {
+function toldApart(all: readonly Text[], cut = false): Texts {
+  const texts = withoutNobody(all);
   const { keyOf: keyIn, formOf: formIn } = tellingOf(texts.length);
   const others = keyIn(OTHERS);
   const seen = new Map<string, Text>();
@@ -1408,32 +2453,54 @@ function folded(texts: readonly Text[]): readonly Text[] {
     // What a word alone puts beside is what follows it: `', '` before one name is another piece than before another.
     let after = -1;
     for (const piece of text.toReversed()) {
-      const word = wordOf(piece);
-      if (word?.rest === '') {
-        made.push(numberOf(`${word.joins} ${String(after)}`));
+      const { joins, key } = partKey(piece);
+      if (joins !== undefined) {
+        made.push(numberOf(`${joins} ${String(after)}`));
         continue;
       }
-      after = numberOf(
-        word === undefined ? JSON.stringify(inWhole(unconditioned(piece))) : `${word.joins} ${word.rest}`,
-      );
+      after = numberOf(key);
       made.push(after);
     }
     return made.reverse();
   };
-  const all = texts.map((text, place) => ({ text, place, numbers: numbersOf(text) }));
+  const numbered = texts.map(numbersOf);
+  const times = new Map<number, number>();
+  for (const own of numbered) for (const number of new Set(own)) times.set(number, (times.get(number) ?? 0) + 1);
+  const all = texts.map((text, place) => {
+    const own = numbered[place] ?? [];
+    // What not every text holds tells most of them apart, and is little of each.
+    const apart = new Set(own.filter((number) => (times.get(number) ?? 0) < texts.length));
+    return { text, place, numbers: own, apart, isAlone: text.some(isMark) };
+  });
   const kept: typeof all = [];
   for (const one of [...all].sort((a, b) => b.text.length - a.text.length || a.place - b.place)) {
-    const index = one.text.some(isMark)
+    const index = one.isAlone
       ? -1
-      : kept.findIndex((other) => !other.text.some(isMark) && holdsAsParts(other, one));
+      : kept.findIndex((other) => !other.isAlone && isWithin(one.apart, other.apart) && holdsAsParts(other, one));
     const other = kept[index];
     if (other === undefined) kept.push(one);
-    else {
-      const place = Math.min(one.place, other.place);
-      kept[index] = { text: foldedInto(other, one), place, numbers: other.numbers };
-    }
+    else kept[index] = { ...other, text: foldedInto(other, one), place: Math.min(one.place, other.place) };
   }
   return kept.sort((a, b) => a.place - b.place).map(({ text }) => text);
+}
+
+/** What tells a part of a text apart, whether or not the code can leave it out, and what it joins where it does no more. */
+interface PartKey {
+  readonly joins: string | undefined;
+  readonly key: string;
+}
+
+/** The keys of the pieces that were read: the texts of a value are made of the same pieces for the most part. */
+const PART_KEYS = new WeakMap<Piece, PartKey>();
+
+function partKey(piece: Piece): PartKey {
+  const known = PART_KEYS.get(piece);
+  if (known !== undefined) return known;
+  const word = wordOf(piece);
+  const key = word === undefined ? JSON.stringify(inWhole(unconditioned(piece))) : `${word.joins} ${word.rest}`;
+  const made = { joins: word?.rest === '' ? word.joins : undefined, key };
+  PART_KEYS.set(piece, made);
+  return made;
 }
 
 /**
@@ -1450,7 +2517,7 @@ interface Word {
 }
 
 function wordOf(piece: Piece): Word | undefined {
-  if (piece.k !== 'chars' || piece.held === true) return undefined;
+  if (piece.k !== 'chars' || isHeld(piece)) return undefined;
   const [all, found] = /^\s*(,|(?:and|or|where)\b)\s*/i.exec(piece.text) ?? [];
   if (all === undefined || found === undefined) return undefined;
   const rest = piece.text.slice(all.length);
@@ -1690,7 +2757,7 @@ function foldedInto(all: Numbers, some: Numbers): Text {
 }
 
 /** Whether every value of one set is in the other. */
-const isWithin = (values: ReadonlySet<string>, others: ReadonlySet<string>): boolean =>
+const isWithin = <T>(values: ReadonlySet<T>, others: ReadonlySet<T>): boolean =>
   values.size <= others.size && [...values].every((value) => others.has(value));
 
 /** The most texts of a value among which the lists that another one holds are looked for (`fullest`). */
@@ -1770,15 +2837,22 @@ class Made {
  */
 export function joined(a: Texts, b: Texts): Texts {
   const [first, second] = [distinct(a), distinct(b)];
-  // One text before or after each of many: texts that differ stay texts that differ, of no more forms, so they are
+  // One text before or after each of several: texts that differ stay texts that differ, of no more forms, so they are
   // not told apart again (decision record 0220).
-  const one = (first.length > MOST_TEXTS && second.length === 1) || (second.length > MOST_TEXTS && first.length === 1);
+  const one = first.length === 1 || second.length === 1;
   if (!one && first.length * second.length > MOST_PAIRS) return paired(first, second);
   const made = new Made();
   for (const start of first) {
+    const before = conditionsOf(start);
     for (const end of second) {
-      const text: Text = [...start, ...end];
-      if (canBe(text)) made.add(settled(text));
+      const after = conditionsOf(end);
+      if (canHoldWith([before], after)) {
+        const text = settled([...start, ...end], [before, after]);
+        // A text that a loop puts together is asked for its conditions again at each part: here they are known.
+        if (after.length === 0 || after === before) CONDITIONS.set(text, before);
+        else if (before.length === 0) CONDITIONS.set(text, after);
+        made.add(text);
+      }
       if (made.full()) return cutShort(made.texts);
     }
   }
@@ -2039,7 +3113,45 @@ function paired(first: Texts, second: Texts): Texts {
  * stays, whatever its number.
  */
 export function ofEveryRound(texts: Texts, from: number): Texts {
-  return without(texts, (condition) => condition.record === true && condition.param >= from);
+  const all = without(texts, (condition) => condition.record === true && condition.param >= from);
+  return all.some((text) => text.some((piece) => isOfLoop(piece, from)))
+    ? distinct(all.map((text) => ofRounds(text, from)))
+    : all;
+}
+
+/** Whether a piece stands for each item of a list that a loop goes through, whose variable has a number `from` on. */
+const isOfLoop = (piece: Piece, from: number): boolean =>
+  piece.k === 'hole' && piece.loop !== undefined && piece.loop >= from;
+
+/**
+ * A way of a list to which a loop adds something of each item of a list that a call or a variable of a class gives, as
+ * `for (String name : names) fields.add(prefix + name)` does: after the loop it holds that of every item (decision
+ * record 0259). An item that is made of more than the characters of the code beside it stays as one round makes it.
+ */
+function ofRounds(text: Text, from: number): Text {
+  if (!text.some(isItem)) return text;
+  const { before, items } = partsOf(text);
+  const itemOf = (item: Text): Text => {
+    const at = item.findIndex((piece) => isOfLoop(piece, from));
+    const piece = item[at];
+    if (piece?.k !== 'hole' || piece.spread !== 'each') return item;
+    const isBeside = (one: Piece): boolean =>
+      one === piece || (one.k === 'chars' && one.only === piece.only && one.off === piece.off);
+    if (!item.every(isBeside)) return item;
+    const { loop, changed, without, wraps = [], ...hole } = piece;
+    if (loop === undefined) return item;
+    const plain = (pieces: Text): Text => pieces.map((one) => inWhole(unconditioned(one)));
+    const wrap: Wrap = {
+      ...(without === undefined ? {} : { without }),
+      ...(changed === undefined ? {} : { changed }),
+      before: plain(item.slice(0, at)),
+      after: plain(item.slice(at + 1)),
+    };
+    const isPlain = item.length === 1 && changed === undefined && without === undefined;
+    const all = isPlain ? wraps : [...wraps, wrap];
+    return [{ ...hole, spread: 'list', ...(all.length === 0 ? {} : { wraps: all }) }];
+  };
+  return [...before, ...listOf(items.map(itemOf))];
 }
 
 /** The texts without the conditions that are `own`. */
@@ -2165,13 +3277,79 @@ export function usedAt(
   const tied = tiedArgs(texts, args);
   const made = usedWith(texts, at, tied ?? args, shown, stands, heldLists, places);
   // A part that goes with one of several texts of an argument that stands once is tied too (`partAt`).
-  return tied === undefined && !made.some(isFolded) ? made : without(made, isTie);
+  const isUntied = tied === undefined && !made.some(isFolded);
+  return isUntied ? made : without(made, isTie);
+}
+
+/** The loops of which more than one part of a text stands for the item of a round (`Piece.loop`). */
+function roundsIn(text: Text): ReadonlySet<number> {
+  let once: Set<number> | undefined;
+  let more: Set<number> | undefined;
+  for (const piece of text) {
+    if (piece.k !== 'hole' || piece.loop === undefined || !isRoundOf(piece, piece.loop)) continue;
+    if (once?.has(piece.loop) === true) more = (more ?? new Set()).add(piece.loop);
+    once = (once ?? new Set()).add(piece.loop);
+  }
+  return more ?? NO_LOOPS;
+}
+const NO_LOOPS: ReadonlySet<number> = new Set();
+
+/** Whether a part of a text stands for the item of a round of a loop, and which round is not said yet. */
+const isRoundOf = (piece: Piece, loop: number): piece is Hole =>
+  piece.k === 'hole' && piece.loop === loop && piece.spread === 'each' && piece.nth === undefined;
+
+/**
+ * A text of which several parts stand for the item of one round of a loop, as the key and the value of an entry of a map
+ * (decision record 0259), as one text for each round, whose parts say which it is: so each item goes with itself alone.
+ * Without a list, nothing says which items of the parts go together.
+ */
+function byRound(text: Text, loop: number, list: Texts | undefined): Text[] {
+  if (list === undefined) return [text.map((piece) => (isRoundOf(piece, loop) ? outOfLoop(piece) : piece))];
+  return list.flatMap((way, index) => {
+    const { before, items } = partsOf(way);
+    const rounds = [...(before.length === 0 ? [] : [-1]), ...items.keys()];
+    return rounds.map((round) =>
+      text.map((piece): Piece => (isRoundOf(piece, loop) ? { ...piece, nth: [index, round] as const } : piece)),
+    );
+  });
+}
+
+/** A part that stands for each item of a list, and not for that of a round (`inLoopOf`). */
+function outOfLoop(piece: Hole): Piece {
+  const { loop, ...rest } = piece;
+  return loop === undefined ? piece : rest;
+}
+
+/**
+ * Whether the items that several parts of a text stand for in one round are of one place: they are of one list, or of
+ * lists with as many items each, all of them known, which the code goes through by one number (`counterOf`).
+ */
+function isOfOnePlace(parts: readonly Hole[], lists: readonly (Texts | null | undefined)[]): boolean {
+  const [first, ...others] = parts;
+  const isSame = ({ param, variable, key, through }: Hole): boolean =>
+    param === first?.param && variable === first?.variable && key === first?.key && through === first?.through;
+  if (others.every(isSame)) return true;
+  const sizes = lists.map((list) => {
+    const [way, more] = list ?? [];
+    const isPlaced = way !== undefined && more === undefined && !isFolded(way) && !way.some(isSomewhere);
+    const items = isPlaced ? partsOf(way) : undefined;
+    return items === undefined || items.before.length > 0 ? undefined : items.items.length;
+  });
+  return sizes.every((size) => size !== undefined && size === sizes[0]);
+}
+
+/** What stands for a part of a text at the round of a loop that it is of (`byRound`). */
+function atRound(list: Texts, piece: Hole, [index, round]: readonly [number, number]): Texts {
+  const { before, items } = partsOf(list[index] ?? []);
+  const one = round < 0 ? before : [ITEM, ...(items[round] ?? [])];
+  const { loop = 0 } = piece;
+  return spreadOf([one], piece).map((item) => inLoopOf(item, loop));
 }
 
 /** The number of the variable that a condition ties the texts of an argument by (`tiedArgs`): no variable has it. */
 const tieOf = (param: number): number => -1 - param;
 const isTie = (condition: Condition): boolean =>
-  condition.record === true && condition.param < 0 && condition.param !== NOBODY;
+  condition.record === true && condition.param < 0 && condition.param > NOBODY;
 
 /**
  * The arguments, where a text of the method uses a parameter more than once, as `'SELECT ' + String.join(fields.get(name),
@@ -2188,7 +3366,10 @@ function tiedArgs(texts: Texts, args: readonly (Given | undefined)[]): readonly 
       const count = before + (piece.only?.some((one) => one.record !== true && one.param === param) === true ? 1 : 0);
       if (piece.k !== 'hole') return count;
       const isKey = piece.key !== undefined && paramOfKey(piece.key) === param;
-      const between = typeof piece.spread === 'object' ? piece.spread.between : [];
+      const between = [
+        ...(typeof piece.spread === 'object' ? piece.spread.between : []),
+        ...(piece.entry?.at?.keys ?? []),
+      ];
       return between.reduce(
         (sum, one) => sum + timesIn(one, param),
         count + (piece.param === param ? 1 : 0) + (isKey ? 1 : 0),
@@ -2221,7 +3402,7 @@ function usedWith(
   const fitted = new Map<string, ReturnType<typeof fitting>>();
   const given = new Map<Texts | undefined, Map<string, Texts>>();
   const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined, text: Text): Texts => {
-    const { spread, changed } = piece;
+    const { spread, changed, wraps, nth, without = '' } = piece;
     const param = paramFor(piece);
     const place = param === undefined ? undefined : places[param];
     // What a change takes from the text a call gives, once the list of a variable of the class gives less than the change
@@ -2229,7 +3410,7 @@ function usedWith(
     const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
     // A value that is `null` leaves the rest of the text as it is: Apex puts the word in its place (decision record 0242).
     const isPart = from?.length === 0 && spread === undefined && text.length > 1;
-    const how = `${String(isPart)} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${changed === undefined ? '' : JSON.stringify(changed)}`;
+    const how = `${String(isPart)} ${without} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${wraps === undefined ? '' : JSON.stringify({ wraps })}${piece.cut === undefined ? '' : JSON.stringify({ cut: piece.cut })}${piece.entry === undefined ? '' : JSON.stringify(piece.entry)}${nth === undefined ? '' : `round ${nth.join(' ')} of ${String(piece.loop)}`}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
@@ -2238,7 +3419,7 @@ function usedWith(
       from === undefined
         ? [holeText(at, piece.of)]
         : madeLater(
-            isPart ? [noneText(undefined)] : spreadOf(from, spread),
+            isPart ? [noneText(undefined)] : nth === undefined ? spreadOf(from, piece) : atRound(from, piece, nth),
             changed,
             edge === undefined ? undefined : places[edge],
           );
@@ -2248,18 +3429,28 @@ function usedWith(
   };
   const lists = new Map<string, Texts | null | undefined>();
   /** The list of a variable of a class (decision record 0235), worked out once where the call has no say in the key. */
-  const heldBy = (variable: number, key: string | undefined, argOf: ArgOf) => {
-    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at);
-    const id = JSON.stringify([variable, key]);
-    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at));
+  const heldBy = (variable: number, { key, through }: Extract<Piece, { readonly k: 'hole' }>, argOf: ArgOf) => {
+    if (key !== undefined && paramOfKey(key) !== undefined) return heldLists(variable, key, argOf, at, through);
+    const id = JSON.stringify([variable, key, through]);
+    if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at, through));
     return lists.get(id);
   };
+  // The texts of a method mostly share the parts that a call can leave out, and what the call gives there.
+  const parts = new Map<readonly Condition[], Part>();
+  const inParts = new Map<Texts, Map<readonly Condition[], Texts>>();
+  const inPart = (fill: Texts, only: readonly Condition[]): Texts => {
+    const known = inParts.get(fill)?.get(only);
+    if (known !== undefined) return known;
+    const made = fill.map((one) => one.map((piece) => ({ ...piece, only })));
+    inParts.set(fill, (inParts.get(fill) ?? new Map<readonly Condition[], Texts>()).set(only, made));
+    return made;
+  };
   /** What the call makes of a text: nothing where it cannot make the text. */
-  const useOf = (text: Text): Use | undefined => {
+  const useOf = (text: Text): readonly Use[] => {
     const conditions = onParameters(text);
     if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
-    if (fits === null) return undefined;
+    if (fits === null) return [];
     const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
     const listGiven = (param: number, key: string | undefined): Texts | null | undefined => {
       const arg = argOf(param);
@@ -2269,34 +3460,48 @@ function usedWith(
      * What stands for a piece at the call: `undefined` where the piece is no parameter and no variable of a class, and
      * `null` for a list that a map lacks.
      */
+    const givenTo = (piece: Hole): Texts | null | undefined =>
+      piece.variable !== undefined
+        ? heldBy(piece.variable, piece, argOf)
+        : piece.param === undefined
+          ? undefined
+          : listGiven(piece.param, piece.key);
+    for (const loop of roundsIn(text)) {
+      const rounds = text.flatMap((piece) => (isRoundOf(piece, loop) ? [piece] : []));
+      const own = rounds.map(givenTo);
+      const [list] = own;
+      if (list === undefined || list === null) continue;
+      return byRound(text, loop, isOfOnePlace(rounds, own) ? list : undefined).flatMap(useOf);
+    }
     const fillAt = (piece: Piece): Texts | null | undefined => {
       if (piece.k !== 'hole' || (piece.param === undefined && piece.variable === undefined)) return undefined;
-      const from =
-        piece.variable !== undefined
-          ? heldBy(piece.variable, piece.key, argOf)
-          : piece.param === undefined
-            ? undefined
-            : listGiven(piece.param, piece.key);
+      const from = givenTo(piece);
       // The map holds no list of the key: `get` gives `null`, on which the method does nothing.
       if (from === null) return null;
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
       const enters = piece.param === undefined || stands === undefined || stands[piece.param] === true;
       const fill = enters ? from : undefined;
-      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text);
+      const withGiven = (within: Texts): Texts =>
+        within.flatMap((one) =>
+          filled(
+            one,
+            one.map((part) => fillAt(part) ?? undefined),
+            at,
+          ),
+        );
+      const { entry } = piece;
+      if (entry?.at !== undefined) {
+        const keys = withGiven(entry.at.keys);
+        return fillOf({ ...piece, entry: { ...entry, at: { ...entry.at, keys } } }, fill, text);
+      }
+      if (typeof piece.spread !== 'object') return ofAskedRound(fillOf(piece, fill, text), piece, text);
       // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
-      const between = piece.spread.between.flatMap((one) =>
-        filled(
-          one,
-          one.map((part) => fillAt(part) ?? undefined),
-          at,
-        ),
-      );
-      return fillOf({ ...piece, spread: { between } }, fill, text);
+      return fillOf({ ...piece, spread: { between: withGiven(piece.spread.between) } }, fill, text);
     };
     const fills: (Texts | undefined)[] = [];
     for (const piece of text) {
       const fill = fillAt(piece);
-      if (fill === null) return undefined;
+      if (fill === null) return [];
       fills.push(fill);
     }
     // An item of a list that is `null` is none, as where the method itself puts it into the list (`asItem`).
@@ -2308,27 +3513,29 @@ function usedWith(
       fills[index + 1] = [[]];
     }
     const makes = fills.reduce((count, fill) => count * (fill?.length ?? 1), 1);
-    if (!isFolded(text)) return { text, fills, under: fits.under, makes };
+    // What one call of a constructor ties together stays so wherever a text of it is used (`OF_ONE_OBJECT`).
+    const together = conditionsOf(text).filter(isOfOneObject);
+    const kept = together.length === 0 ? fits.under : [...fits.under, ...together];
+    if (!isFolded(text)) return [{ text, fills, under: kept, makes }];
     // The parts of the text that the call leaves out, and those it can leave out (decision record 0255).
-    const lists = new Map<readonly Condition[], Part>();
-    const parts = text.map((piece): Part => {
+    const partsIn = text.map((piece): Part => {
       if (piece.only === undefined) return partOf(piece);
-      const part = lists.get(piece.only) ?? partAt(piece.only, args, shown);
-      lists.set(piece.only, part);
+      const part = parts.get(piece.only) ?? partAt(piece.only, args, shown);
+      parts.set(piece.only, part);
       return part;
     });
     const filledAt = fills.map((fill, index) => {
-      const part = parts[index] ?? {};
+      const part = partsIn[index] ?? {};
       if (fill === undefined) return undefined;
       if (part.off === true) return [holeText(at, 'text').map((one) => ({ ...one, ...part }))];
-      return part.only === undefined ? fill : fill.map((one) => one.map((piece) => ({ ...piece, ...part })));
+      return part.only === undefined ? fill : inPart(fill, part.only);
     });
     const own = text.map((piece, index): Piece => {
-      return { ...inWhole(piece), ...parts[index] };
+      return { ...inWhole(piece), ...partsIn[index] };
     });
-    return { text: own, fills: filledAt, under: fits.under, makes };
+    return [{ text: own, fills: filledAt, under: kept, makes }];
   };
-  const uses = texts.flatMap((text) => useOf(text) ?? []);
+  const uses = texts.flatMap(useOf);
   const all = new Made();
   const add = (use: Use, made: Texts): void => {
     for (const text of under(made, use.under)) all.add(text);
@@ -2399,8 +3606,8 @@ function usedWith(
         ),
       );
     }
-    const stood = whole ? undefined : useOf(standIn(of.map((use) => use.text)));
-    if (stood !== undefined) add(stood, filled(stood.text, stood.fills, at));
+    for (const stood of whole ? [] : useOf(standIn(of.map((use) => use.text))))
+      add(stood, filled(stood.text, stood.fills, at));
   }
   return distinct(all.texts);
 }
@@ -2427,9 +3634,19 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
     const piece = text[index];
     return isItem(text[index - 1]) && piece?.k === 'hole' && piece.spread === 'list' && fills[index] !== undefined;
   };
+  // The pieces that no fill stands for are put behind the texts together, not one after the other.
+  let moving: Piece[] = [];
+  const moveOn = (): void => {
+    if (moving.length === 0) return;
+    const [behind, isTold] = [moving, TOLD_APART.has(made)];
+    const longer = made.map((start) => [...start, ...behind]);
+    made = isTold ? alike(longer) : longer;
+    moving = [];
+  };
   text.forEach((piece, index) => {
     const fill = fills[index];
     if (fill !== undefined) {
+      moveOn();
       made = joined(made, isAmongItems(index) ? fill.map(asItems) : fill);
       return;
     }
@@ -2439,6 +3656,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
         ? {
             ...{ k: 'chars', text: piece.text, at },
             ...(piece.held === undefined ? {} : { held: piece.held }),
+            ...(piece.round === undefined ? {} : { round: piece.round }),
             ...(piece.none === undefined ? {} : { none: piece.none }),
             ...(piece.ofType === undefined ? {} : { ofType: piece.ofType }),
             ...(piece.marks === undefined ? {} : { marks: piece.marks }),
@@ -2447,8 +3665,9 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
         : isItem(piece)
           ? { ...ITEM, ...partOf(piece) }
           : { k: 'hole', at, of: piece.of, ...(piece.fewer === true ? { fewer: true } : {}), ...partOf(piece) };
-    made = made.map((start) => [...start, moved]);
+    moving.push(moved);
   });
+  moveOn();
   return trimmedBeside(made);
 }
 
@@ -2518,19 +3737,49 @@ function fitting(
       continue;
     }
     if (lacking && !sure && of === undefined) return null;
-    const through = given.filter((one) => all.every((condition) => holds(condition, one)));
+    // An item of a list (`ofItem`): each condition is on one of its own, and the text is made with every item.
+    const ofItems = all.filter((condition) => condition.ofItem === true);
+    if (sure && !ofItems.every((condition) => given.some((one) => holds(condition, one)))) return null;
+    const ofWhole = all.filter((condition) => condition.ofItem !== true);
+    const through = given.filter((one) => ofWhole.every((condition) => holds(condition, one)));
     if (through.length === 0) {
       // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
       // nothing out: the text is made with a text that is not known for the parameter.
-      if (sure) return null;
+      if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) return null;
       fits.set(param, undefined);
       continue;
     }
     fits.set(param, through);
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
+    // What the conditions let through is what the call gives here (decision record 0259): of the texts that records hold
+    // in a field, or that a loop goes through, only `null` can be missing.
+    else if (ofWhole.length > 0 && (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))))
+      caller.push(...eitherOf(through));
   }
   return { args: fits, under: caller };
 }
+
+/** What the conditions of some texts, of which one is made, leave of each variable together. */
+function eitherOf([first = [], ...more]: Texts): readonly Condition[] {
+  const all = more.map(conditionsOf);
+  if (all.length === 0) return conditionsOf(first);
+  return conditionsOf(first).flatMap((condition) => {
+    const { param, record, is, folded, asked, ofItem, ofText } = condition;
+    if (!is || asked === true || ofItem === true || ofText === true) return [];
+    const others = all.map((conditions) =>
+      conditions.filter((one) => one.param === param && one.record === record && one.is && one.folded === folded),
+    );
+    if (others.some((some) => some.length !== 1)) return [];
+    return [{ ...condition, values: [...new Set([condition, ...others.flat()].flatMap((one) => one.values))] }];
+  });
+}
+
+/**
+ * Whether a text is one of a variable of the caller that holds a record of a custom metadata type, or an item of a list
+ * that a loop goes through.
+ */
+const isOfRecord = (text: Text): boolean =>
+  conditionsOf(text).some(({ record, is, param }) => record === true && is && param > 0);
 
 /**
  * What a call that gives `args` makes of a part that a method can leave out of a text (`Part.only`, decision record
@@ -2559,11 +3808,16 @@ function partAt(conditions: readonly Condition[], args: readonly (Given | undefi
   return { only };
 }
 
-/** The parameter of the caller whose text is the only text of an argument, and not an item of the list it is. */
-export function handedOn(given: Texts): number | undefined {
+/**
+ * The parameter of the caller whose text is the only text of an argument, and not an item of the list it is, or, where
+ * `as` is `list`, the parameter whose items are those of a list, each as it is.
+ */
+export function handedOn(given: Texts, as?: 'list'): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-  if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== undefined) return undefined;
+  if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== as) return undefined;
+  if (as === 'list' && (piece.wraps !== undefined || piece.without !== undefined || piece.only !== undefined))
+    return undefined;
   return piece.param ?? piece.arg;
 }
 
@@ -2615,6 +3869,7 @@ function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece
       at,
       ...(columns === undefined ? {} : { columns }),
       ...(piece.held === undefined ? {} : { held: piece.held }),
+      ...(piece.round === undefined ? {} : { round: piece.round }),
       ...(piece.none === undefined ? {} : { none: piece.none }),
       ...keptOf(piece),
     },
@@ -2680,6 +3935,7 @@ function goesOver(whole: string | undefined, others: Text, atStart: boolean, mor
  * text is less than it takes away: a part that is not known, at `place`, takes the place of the text then.
  */
 function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos): Text {
+  if (typeof change === 'object' && 'made' in change) return madeBy(text, change.made);
   switch (change) {
     case 'lower':
       return mapped(text, (chars) => chars.toLowerCase()).map((piece) => changedLater(piece, { change }));
@@ -2740,6 +3996,86 @@ function changedBy(text: Text, { change, back = '', over }: Later, place?: Pos):
 }
 
 /**
+ * What a method of a text gives that is a part of it or has other characters (decision record 0259): of a text that is
+ * known, whose characters keep their places where the method takes a part of it. A text that a call gives, or that a
+ * variable of a class holds, is changed so once it is known, and any other text that is not known whole gives one that
+ * is not known.
+ */
+function madeBy(text: Text, made: TextMethod): Text {
+  const [first, more] = text;
+  if (first?.k === 'hole' && more === undefined && first.wraps === undefined)
+    return [changedLater(first, { change: { made } })];
+  const whole = known(text);
+  const what = whole === undefined ? undefined : textOf(whole, made);
+  if (what === undefined) {
+    const at = text.find((piece) => piece.k === 'hole')?.at ?? first?.at;
+    return under([[{ k: 'hole', at, of: 'text' }]], conditionsOf(text))[0] ?? [];
+  }
+  if (typeof what === 'string') {
+    // Other characters stand where the text starts.
+    const held = text.some((piece) => piece.k === 'chars' && piece.held !== undefined) ? { held: true as const } : {};
+    return under([[{ k: 'chars', text: what, at: first?.at, ...held }]], conditionsOf(text))[0] ?? [];
+  }
+  return partOfText(text, what);
+}
+
+/** The characters of a text that is known from one place up to another, each at its place. */
+function partOfText(text: Text, what: PartOfText): Text {
+  const part: Piece[] = [];
+  let at = 0;
+  for (const piece of text) {
+    if (piece.k !== 'chars') continue;
+    const from = Math.max(what.from - at, 0);
+    part.push(...slice(piece, from, Math.min(what.to - at, piece.text.length)));
+    at += piece.text.length;
+  }
+  if (part.length > 0) return part;
+  return under([[{ k: 'chars', text: '', at: text[0]?.at }]], conditionsOf(text))[0] ?? [];
+}
+
+/**
+ * The list that `split` makes of a text, by a pattern (decision record 0259): the items of one that is known, and of one
+ * that a call gives the list it is once the call says what it holds. Of any other text it is one item that is not known.
+ */
+export function cutInto(texts: Texts, by: string): Texts {
+  return texts.map((text) => {
+    const [first, more] = text;
+    if (first?.k === 'hole' && (first.param ?? first.arg) !== undefined && more === undefined) {
+      const { spread, wraps, changed, ...hole } = first;
+      if (spread === undefined && wraps === undefined)
+        return [{ ...hole, spread: 'list', cut: { by, ...(changed === undefined ? {} : { changed }) } }];
+    }
+    const whole = known(text);
+    const parts = whole === undefined ? undefined : splitBy(whole, by);
+    if (parts !== undefined) return listOf(parts.map((part) => partOfText(text, part)));
+    const at = text.find((piece) => piece.k === 'hole')?.at ?? first?.at;
+    return under([[ITEM, { k: 'hole', at, of: 'text' }]], conditionsOf(text))[0] ?? [];
+  });
+}
+
+/** The texts of the item of a list at a place, `undefined` where that is not known of each way of the list. */
+export function itemAt(list: Texts, index: number): Texts | undefined {
+  const all: Text[] = [];
+  for (const text of list) {
+    const { before, items } = partsOf(text);
+    const [only, more] = before;
+    if (only?.k === 'hole' && more === undefined) {
+      const { cut, spread, ...hole } = only;
+      if (cut !== undefined && spread === 'list') {
+        if (items.length > 0) return undefined;
+        const { by, changed = [] } = cut;
+        all.push([{ ...hole, changed: [...changed, { change: { made: { name: 'split', args: [by, index] } } }] }]);
+        continue;
+      }
+    }
+    const item = items[index];
+    if (before.length > 0 || item === undefined || items.slice(0, index + 1).some(isFolded)) return undefined;
+    all.push(item);
+  }
+  return all.length === 0 ? undefined : distinct(all);
+}
+
+/**
  * A text of which characters were taken away at its start or its end. A part that nothing but white space stands beside
  * now may have had to take white space from what is gone, where `trim` left nothing of the part itself (`Later.over`).
  * Where what is gone, `whole`, held white space on the side of the parts, each part may have had to, since any number of
@@ -2781,7 +4117,8 @@ export const madeLater = (texts: Texts, changed: readonly Later[] = [], place?: 
         for (const later of changed) {
           const before = made;
           made = changedBy(before, isGone && later.over === true ? { ...later, over: 'taken' } : later, place);
-          if (typeof later.change === 'object' && isBlank(made) && known(before) !== known(made)) {
+          const isEdge = typeof later.change === 'object' && !('made' in later.change);
+          if (isEdge && isBlank(made) && known(before) !== known(made)) {
             isGone ||= 'end' in later.change ? /^\s/.test(later.change.end) : /\s$/.test(later.change.start);
           }
         }

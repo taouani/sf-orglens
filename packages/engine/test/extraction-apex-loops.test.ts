@@ -179,12 +179,12 @@ describe('a later round of a loop', () => {
         'static void addAllTo(List<String> into, List<String> more) { into.addAll(more); }',
       ),
     ).toEqual({ called: [NOT_KNOWN] });
-    // What a query binds goes into what it gives: a later round can choose another record.
+    // What a query binds goes into what it gives: a round after those that are read can choose another record.
     expect(
       fieldsRead({
         bound: `String f = 'Red__c'; String a = 'warm'; String b = 'warm'; String c = 'warm'; for (Integer i = 0; i < 9; i++) { s.get(f); f = [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = 'Swatch__c' AND Hue__c = :a LIMIT 1].Aim__c; a = b; b = c; c = 'cold'; }`,
       }),
-    ).toEqual({ bound: [NOT_KNOWN, 'blue', 'red'] });
+    ).toEqual({ bound: [NOT_KNOWN, 'red'] });
   });
 
   it('finds in a list and in a map what the rounds before it added', () => {
@@ -207,7 +207,7 @@ describe('a later round of a loop', () => {
         },
         'static void addThis(List<String> into, String name) { into.add(name); }',
         `static void show(Swatch__c s, List<String> of) { ${each('of')} }`,
-        'static List<String> names() { return null; }',
+        'static List<String> names() { return Elsewhere.names(); }',
       ),
     ).toEqual({
       unknown: [NOT_KNOWN, 'blue'],
@@ -369,7 +369,7 @@ describe('a query text that a loop builds', () => {
       const { issues } = analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]);
       expect(issues.map(({ code }) => code)).toContain('PATH_NOT_FOLLOWED');
     }
-    // Nor of what two rounds add to a list, with `add` or by a method.
+    // What two rounds add to a list, with `add` or by a method, is in one list after the loop (decision record 0259).
     const added = (add: string): string =>
       `List<String> all = new List<String>(); for (String p : ${list('SELECT Red__c', 'FROM Swatch__c')}) ${add} Database.query(String.join(all, ' '));`;
     expect(
@@ -377,7 +377,7 @@ describe('a query text that a loop builds', () => {
         { list: added('all.add(p);'), called: added('addThis(all, p);') },
         'static void addThis(List<String> into, String name) { into.add(name); }',
       ),
-    ).toEqual({ list: [NOT_KNOWN], called: [NOT_KNOWN] });
+    ).toEqual({ list: ['red'], called: ['red'] });
     // Two names without anything between them are no name.
     expect(
       fieldsRead({
@@ -487,7 +487,7 @@ describe('a query text that a loop builds', () => {
     }
   });
 
-  it('says so where it has more ways than are followed', () => {
+  it('is followed with every name of a list, however many ways the names make of it', () => {
     const others = ['Aim__c', 'Of__c', 'Hue__c', 'Low__c', 'High__c', 'Id'].map((name) => `'${name}'`).join(', ');
     expect(
       fieldsRead({
@@ -498,8 +498,8 @@ describe('a query text that a loop builds', () => {
       }),
     ).toEqual({
       lone: FOUR,
-      part: [NOT_KNOWN, 'blue', 'red'],
-      cut: [NOT_KNOWN, ...FOUR],
+      part: ['blue', 'red'],
+      cut: FOUR,
     });
   });
 

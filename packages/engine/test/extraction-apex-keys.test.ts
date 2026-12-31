@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { MOST_HELD } from '../src/extraction/apex-texts.ts';
 import { namedByText } from './helpers/named-by-text.ts';
 import { ApexSource } from './helpers/written-source.ts';
 
@@ -110,8 +111,25 @@ describe('a loop through the keys of a map', () => {
       only: ALL,
       asked: ['swatch', 'swatch.blue', 'swatch.red', 'tile', 'tile.brim', 'tile.crest'],
     });
-    expect({ after, handed, assigned, field }).toEqual({
-      ...{ after: ['! ?'], handed: ['! ?'], assigned: ['! ?'], field: ['! ?'] },
+    // The names of the fields are known, and the object is not.
+    const some = ['! red, blue, crest'];
+    expect({ after, handed, assigned, field }).toEqual({ after: some, handed: some, assigned: some, field: some });
+  });
+
+  it('gives each round the list or the text of its own key, where a call gives the keys', () => {
+    const run = "void run() { use(new List<String>{ 'Tile__c', 'Swatch__c' }); }";
+    const use = (map: string, what: string): string =>
+      `void use(List<String> names) { ${map} for (String key : names) Database.query('SELECT ' + ${what} + ' FROM ' + key); }`;
+    const lists = `${MAP} own = new ${MAP}{ 'Tile__c' => new List<String>{ 'Brim__c' } };`;
+    // The round of the other key joins no list, and makes no query.
+    expect(namedBy([use(lists, "String.join(own.get(key), ', ')"), run])).toEqual({
+      run: ['tile', 'tile.brim'],
+      use: ['! ?'],
+    });
+    const TEXTS = 'Map<String, String>';
+    const texts = `${TEXTS} own = new ${TEXTS}{ 'Tile__c' => 'Brim__c', 'Swatch__c' => 'Red__c' };`;
+    expect(namedBy([use(texts, 'own.get(key)'), run])).toEqual({
+      run: ['swatch', 'swatch.red', 'tile', 'tile.brim'],
     });
   });
 
@@ -184,7 +202,10 @@ describe('a loop through the keys of a map', () => {
 describe('a key of which only some are known', () => {
   it('gives the lists of those, and says that others can be there', () => {
     const own = FIELDS.replace('fields', 'own');
-    const many = Array.from({ length: 20 }, (_, index) => `'Shade${String(index)}__c' => new List<String>{ 'Red__c' }`);
+    const many = Array.from(
+      { length: MOST_HELD },
+      (_, index) => `'Shade${String(index)}__c' => new List<String>{ 'Red__c' }`,
+    );
     const {
       some,
       held,
@@ -397,7 +418,10 @@ describe('a text that no call can give a method', () => {
         "'Red__c'",
       ],
     ] as const) {
-      expect(namedBy([...members, `void go() { use(${go}); }`]), members[1]).toEqual({ use: ['swatch', 'swatch.?'] });
+      expect(namedBy([...members, `void go() { use(${go}); }`]), members[1]).toEqual(
+        // The map of the last one holds under the key of the class what the call gives.
+        go === "'Red__c'" ? { use: ['swatch'], go: ['swatch.red'] } : { use: ['swatch', 'swatch.?'] },
+      );
     }
   });
 
@@ -522,7 +546,8 @@ describe('a text that no call can give a method', () => {
     ]) {
       const called = body.startsWith('read') ? [READ] : [];
       expect(namedBy([...members, ...called, use(body)]), body).toEqual({
-        go: ['swatch', 'swatch.?'],
+        // The fields of a map that the method makes are known when it is read.
+        go: body.startsWith(MAP) ? ['none.brim', 'swatch'] : ['swatch', 'swatch.?'],
         use: ['tile', 'tile.brim'],
       });
     }
@@ -772,7 +797,7 @@ describe('a map of many keys', () => {
     namedWith(1, count, ...members);
 
   it('gives each key with its list, up to as many keys as the code writes and a text is followed with', () => {
-    for (const count of [9, 16]) {
+    for (const count of [9, 17]) {
       expect(namedOf(count, `void go() { ${MAP} own = ${many(count)}; ${each('own')} }`)).toEqual([count, 0, 0]);
       // A loop that adds an item to each list makes two ways of each.
       const add = each('own', "own.get(name).add('Id');");
@@ -788,8 +813,9 @@ describe('a map of many keys', () => {
   });
 
   it('says that it does not know the others beyond that, and gives no key the list of another', () => {
-    const [own, other, said] = namedOf(17, `void go() { ${MAP} own = ${many(17)}; ${each('own')} }`);
-    expect(own).toBeLessThan(17);
+    const count = MOST_HELD + 1;
+    const [own, other, said] = namedOf(count, `void go() { ${MAP} own = ${many(count)}; ${each('own')} }`);
+    expect(own).toBeLessThan(count);
     expect([other, said > 0]).toEqual([0, true]);
   });
 

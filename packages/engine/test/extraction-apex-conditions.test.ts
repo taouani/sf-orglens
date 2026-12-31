@@ -2,7 +2,7 @@
  * The conditions of a query of a custom metadata type choose the records whose texts the resolver of Apex follows
  * (decision record 0223). Every test asks which fields of `Swatch__c` a method reads by the names that the records of
  * `Tint_Rule__mdt` hold in `Aim__c`: `Warm` holds `Red__c`, `Cold` holds `Blue__c`, `Mild` holds `Green__c`, and
- * `Bare`, which gives no other field a value, holds `Grey__c`. Then come the conditions that compare a field with what
+ * `Bare`, whose file leaves out every other field, holds `Grey__c`. Then come the conditions that compare a field with what
  * the code gives (decision record 0230). The last tests are of a field of the type that no file defines, which is read
  * by what the file of each record says of its value (decision record 0224).
  */
@@ -103,8 +103,8 @@ const written = (): ApexSource => {
     Of__c: 'Account',
     Loose__c: 'y',
   });
-  record(source, 'Mild', { Aim__c: 'Green__c', Hue__c: 'warm', Tone__c: null, Lit__c: '0' });
-  record(source, 'Bare', { Aim__c: 'Grey__c', Hue__c: null });
+  record(source, 'Mild', { Aim__c: 'Green__c', Hue__c: 'warm', Lit__c: '0' });
+  record(source, 'Bare', { Aim__c: 'Grey__c' });
   return source;
 };
 
@@ -161,7 +161,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       ]),
     ).toEqual({
       none: EVERY,
-      // `Bare` gives the field no value: what it holds in the org is not known here, so it is kept.
+      // The file of `Bare` leaves the field out: what it holds in the org is not known here, so it is kept.
       equal: ['green__c', 'grey__c', 'red__c'],
       loosely: ['green__c', 'grey__c', 'red__c'],
       unequal: ['blue__c', 'grey__c'],
@@ -170,7 +170,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       unequalcase: EVERY,
       listed: ['blue__c', 'grey__c'],
       unlisted: ['green__c', 'grey__c', 'red__c'],
-      // `Mild` holds no value of the picklist either.
+      // The file of `Mild` leaves the picklist out as well.
       picked: ['blue__c', 'green__c', 'grey__c'],
       ordered: ['blue__c', 'grey__c'],
       // No record of the snapshot can meet all four: the loop reads nothing.
@@ -250,9 +250,9 @@ describe('the conditions of a query of a custom metadata type', () => {
         ]);
       },
     );
-    // The four records of every test, `Faint` and `Pale` give `Span__c` no value. `Twin` gives it the same value twice,
+    // The file of `Faint` leaves `Span__c` empty. The four records of every test and `Pale` leave it out. `Twin` gives it the same value twice,
     // which is one.
-    expect(read['area']).toEqual(['black__c', 'blue__c', 'green__c', 'grey__c', 'plum__c', 'red__c', 'teal__c']);
+    expect(read['area']).toEqual(['black__c', 'blue__c', 'green__c', 'grey__c', 'plum__c', 'red__c']);
     expect(read['lit']).toEqual(['black__c', 'grey__c', 'pink__c', 'plum__c', 'red__c', 'teal__c', 'white__c']);
     expect(read['unlit']).toEqual(['blue__c', 'green__c', 'grey__c', 'pink__c', 'plum__c', 'teal__c']);
     // `Twin` gives `Hue__c` two values, and `Faint` and `Pale` a value and none, so no condition on it leaves one of
@@ -332,7 +332,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       loop('inside', "WHERE (Hue__c = 'warm' AND Lit__c = true) OR DeveloperName = 'Cold'"),
       loop('bound', 'WHERE Hue__c = :hue', ', String hue'),
       loop('boundlist', 'WHERE Hue__c IN :hues', ', List<String> hues'),
-      loop('alike', "WHERE Hue__c LIKE 'w%'"),
+      loop('alike', "WHERE Hue__c LIKE 'w\\'%'"),
       loop('empty', 'WHERE Hue__c = null'),
       loop('number', 'WHERE Depth__c = 1'),
       loop('greater', "WHERE Hue__c > 'cold'"),
@@ -403,8 +403,9 @@ describe('the conditions of a query of a custom metadata type', () => {
       added: EVERY,
       addedall: EVERY,
       addedlater: EVERY,
-      assigned: EVERY,
-      later: EVERY,
+      // Each assignment gives the variable the records of its own query (decision record 0259).
+      assigned: ['blue__c', 'grey__c', 'red__c'],
+      later: ['blue__c', 'grey__c'],
       handed: EVERY,
       fill: [],
       aliased: EVERY,
@@ -421,7 +422,7 @@ describe('the conditions of a query of a custom metadata type', () => {
       arrayadded: EVERY,
       copyadded: EVERY,
       // A set or a list that is made of the list is of the type it declares.
-      setkept: EVERY,
+      setkept: ['blue__c', 'grey__c'],
       setadded: EVERY,
       cloned: EVERY,
       sorted: EVERY,
@@ -430,7 +431,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       batchadded: EVERY,
       // A variable the loop assigns is of the type it declares.
       loopassigned: EVERY,
-      constant: EVERY,
+      // A constant that nothing changes holds what its query gives (decision record 0259).
+      constant: ['blue__c', 'grey__c'],
       constantmap: EVERY,
       variable: EVERY,
     });
@@ -474,7 +476,8 @@ describe('the conditions of a query of a custom metadata type', () => {
       oneorany: EVERY,
       oneagain: EVERY,
       onelater: EVERY,
-      oneof: EVERY,
+      // The record that its call gives (decision record 0259).
+      oneof: ['blue__c'],
       onehanded: [],
       coalesced: EVERY,
       coalescedboth: ['blue__c', 'grey__c', 'red__c'],
@@ -675,7 +678,8 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
           by('gone', "DeveloperName = :'Gone'"),
           by('notgone', "DeveloperName != :'Gone'"),
           by('beside', "Hue__c = :hue AND Lit__c = true AND Tone__c LIKE 'x%'", `String hue = 'warm';`),
-          // The value is not known, or can be `null`, or is none of the kind of the field.
+          // The value is one of the texts a variable can be (decision record 0259), is not known, or is none of the kind
+          // of the field.
           by('again', 'Hue__c = :hue', `String hue = 'cold'; hue = 'warm';`),
           by('later', 'Hue__c = :hue', `String hue; hue = 'cold';`),
           by('nothing', 'Hue__c = :hue', `String hue = null;`),
@@ -719,23 +723,23 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       named: ['blue__c'],
       gone: [NOT_KNOWN],
       notgone: EVERY,
-      beside: ['grey__c', 'red__c'],
-      again: EVERY,
-      later: EVERY,
+      beside: ['grey__c'],
+      again: ['green__c', 'grey__c', 'red__c'],
+      later: ['blue__c', 'grey__c'],
       nothing: EVERY,
       fetched: EVERY,
       ofobject: EVERY,
       ofid: EVERY,
-      member: EVERY,
-      called: EVERY,
+      member: ['blue__c', 'grey__c'],
+      called: ['blue__c', 'grey__c'],
       lookup: EVERY,
       wrongtext: EVERY,
       wrongflag: EVERY,
       number: EVERY,
       nofile: EVERY,
-      list: EVERY,
-      setof: EVERY,
-      like: EVERY,
+      list: ['blue__c', 'grey__c'],
+      setof: ['blue__c', 'grey__c'],
+      like: ['blue__c', 'grey__c'],
       either: EVERY,
       not: EVERY,
       intext: EVERY,
@@ -1327,6 +1331,189 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
   });
 });
 
+// Decision record 0259. `Bare` leaves the hue out, so it can meet each condition on it.
+describe('a condition with a list of values or a text known in part', () => {
+  const by = (name: string, where: string, value = '', params = ''): string =>
+    `void ${name}(Swatch__c s${params}) { ${value} for (Tint_Rule__mdt rule : [${SELECT} WHERE ${where}]) s.get(rule.Aim__c); }`;
+
+  it('chooses the records that hold one of the values of the list', () => {
+    expect(
+      fieldsRead([
+        `static final Set<String> COLD = new Set<String>{ 'cold', 'none' };`,
+        `static final Map<String, String> BY_HUE = new Map<String, String>{ 'cold' => 'a', 'none' => 'b' };`,
+        by('constant', 'Hue__c IN :COLD'),
+        by('keys', 'Hue__c IN :BY_HUE.keySet()'),
+        by('filled', 'Hue__c IN :hues', `List<String> hues = new List<String>(); hues.add('cold');`),
+        by('part', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'co' + part };`, ', String part'),
+        by('names', "DeveloperName IN :new List<String>{ 'Mild', 'Gone' }"),
+        by(
+          'either',
+          'Hue__c IN :hues',
+          `List<String> hues = new List<String>{ 'cold' }; if (s == null) hues.add('warm');`,
+        ),
+        // An item that is not known, a list that the code hands on or empties, and one without an item.
+        by('unknown', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'cold', hue };`, ', String hue'),
+        by('handed', 'Hue__c IN :hues', `List<String> hues = new List<String>{ 'cold' }; Elsewhere.fill(hues);`),
+        by('empty', 'Hue__c IN :hues', `List<String> hues = new List<String>();`),
+      ]),
+    ).toEqual({
+      constant: ['blue__c', 'grey__c'],
+      keys: ['blue__c', 'grey__c'],
+      filled: ['blue__c', 'grey__c'],
+      part: ['blue__c', 'grey__c'],
+      names: [NOT_KNOWN, 'green__c'],
+      either: EVERY,
+      unknown: EVERY,
+      handed: EVERY,
+      empty: EVERY,
+    });
+  });
+
+  it('leaves out the records that hold a value that is sure to be in the list, after NOT IN', () => {
+    expect(
+      fieldsRead([
+        by('sure', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold' };`),
+        by('beside', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold', hue };`, ', String hue'),
+        by(
+          'one',
+          'Hue__c NOT IN :hues',
+          `Set<String> hues = new Set<String>{ 'cold' }; if (s == null) hues.add('warm');`,
+        ),
+        by('taken', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'cold' }; hues.remove('cold');`),
+        by('part', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ 'co' + part };`, ', String part'),
+        `void handed(Swatch__c s, Set<String> hues) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c NOT IN :hues]) s.get(rule.Aim__c); }`,
+      ]),
+    ).toEqual({
+      sure: ['green__c', 'grey__c', 'red__c'],
+      beside: ['green__c', 'grey__c', 'red__c'],
+      one: EVERY,
+      taken: EVERY,
+      part: EVERY,
+      handed: EVERY,
+    });
+  });
+
+  it('counts of a list of a class only what no code can take out again, after NOT IN', () => {
+    const own = (list: string, more = ''): string[] => [
+      `${list} = new Set<String>{ 'cold' };`,
+      by('own', 'Hue__c NOT IN :kept'),
+      ...(more === '' ? [] : [`void more(Set<String> given) { ${more} }`]),
+    ];
+    const LEFT = { own: ['green__c', 'grey__c', 'red__c'] };
+    expect(fieldsRead(own('static final Set<String> kept'))).toMatchObject(LEFT);
+    expect(fieldsRead(own('static final Set<String> kept', "if (kept.contains('warm')) given.clear();"))).toMatchObject(
+      LEFT,
+    );
+    expect(fieldsRead(own('static final Set<String> kept', 'kept.clear();'))).toMatchObject({ own: EVERY });
+    expect(fieldsRead(own('Set<String> kept', 'kept = given;'))).toMatchObject({ own: EVERY });
+    // What a list of the member holds of a variable of the class is as little sure.
+    const copied = (value: string): string[] => [
+      "String hue = 'cold';",
+      'void more() { hue = null; }',
+      by('own', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ ${value} };`),
+    ];
+    expect(fieldsRead(copied('hue'))).toMatchObject({ own: EVERY });
+    expect(fieldsRead(copied("'' + hue"))).toMatchObject({ own: EVERY });
+  });
+
+  it('chooses the records that leave the field empty where an item of the list can be null', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: null });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const members = [
+      by('one', 'Hue__c IN :hues', `List<String> hues = new List<String>{ null, 'cold' };`),
+      by('way', 'Hue__c IN :hues', `List<String> hues = new List<String>{ s == null ? 'cold' : null };`),
+      `void calls(Swatch__c s) { handed(s, new List<String>{ null, 'cold' }); }`,
+      `void handed(Swatch__c s, List<String> hues) { for (Tint_Rule__mdt rule : ofHues(hues)) s.get(rule.Aim__c); }`,
+      `List<Tint_Rule__mdt> ofHues(List<String> hues) { return [${SELECT} WHERE Hue__c IN :hues]; }`,
+    ];
+    const COLD = ['black__c', 'blue__c', 'grey__c'];
+    expect(fieldsRead(members, more)).toMatchObject({ one: COLD, way: COLD, handed: COLD });
+  });
+
+  it('chooses the records whose text a pattern or a text known in part can be', () => {
+    expect(
+      fieldsRead([
+        by('starts', "Hue__c LIKE 'WA%'"),
+        by('ends', "Hue__c LIKE '%ld'"),
+        by('holds', "Hue__c LIKE '%ol%'"),
+        by('whole', "Hue__c LIKE 'cold'"),
+        by('one', "Hue__c LIKE '_old'"),
+        by('signs', "Hue__c LIKE 'c.l(%'"),
+        by('bound', 'Hue__c LIKE :hue', `String hue = 'c' + part + '%';`, ', String part'),
+        by('any', "Hue__c LIKE :('%' + part + '%')", '', ', String part'),
+        by('part', 'Hue__c = :hue', `String hue = 'co' + part;`, ', String part'),
+        by('name', "DeveloperName = :('Co' + part)", '', ', String part'),
+        by('noname', "DeveloperName LIKE 'Gone%'"),
+        by('unequal', "Hue__c != :('co' + part)", '', ', String part'),
+        // What one round adds does not say what a text is that a loop puts together.
+        by('built', 'Hue__c = :hue', `String hue = ''; for (String one : new List<String>{ 'co', 'ld' }) hue += one;`),
+        by('beside', 'Hue__c = :hue', `String hue = 'cold'; for (Integer i = 0; i < 2; i++) System.debug(hue);`),
+      ]),
+    ).toEqual({
+      starts: ['green__c', 'grey__c', 'red__c'],
+      ends: ['blue__c', 'grey__c'],
+      holds: ['blue__c', 'grey__c'],
+      whole: ['blue__c', 'grey__c'],
+      one: ['blue__c', 'grey__c'],
+      signs: ['grey__c'],
+      bound: ['blue__c', 'grey__c'],
+      any: EVERY,
+      part: ['blue__c', 'grey__c'],
+      name: ['blue__c'],
+      noname: [NOT_KNOWN],
+      unequal: EVERY,
+      built: EVERY,
+      beside: ['blue__c', 'grey__c'],
+    });
+  });
+
+  it('takes a character of a pattern that stands after a backslash as itself', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: 'co_d' });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const like = (name: string, pattern: string): string =>
+      by(name, 'Hue__c LIKE :hue', `String hue = s == null ? '${pattern}' : 'none';`);
+    const members = [like('itself', String.raw`co\\_%`), like('any', 'co_%'), like('other', String.raw`co\\x%`)];
+    expect(fieldsRead(members, more)).toEqual({
+      itself: ['black__c', 'grey__c'],
+      any: ['black__c', 'blue__c', 'grey__c'],
+      other: ['black__c', 'blue__c', 'grey__c'],
+    });
+  });
+
+  it('keeps the records that leave the field empty where the variable can be null', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: null });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const members = [
+      by('sure', 'Hue__c = :hue', `String hue = 'cold';`),
+      by('open', 'Hue__c = :hue', `String hue; if (s == null) hue = 'cold';`),
+    ];
+    expect(fieldsRead(members, more)).toEqual({
+      sure: ['blue__c', 'grey__c'],
+      open: ['black__c', 'blue__c', 'grey__c'],
+    });
+  });
+
+  it('asks a list that a method is handed at each call of the method that gives the records back', () => {
+    const loops = (name: string, hues: string): string =>
+      `void ${name}(Swatch__c s) { for (Tint_Rule__mdt rule : ofHues(${hues})) s.get(rule.Aim__c); }`;
+    expect(
+      fieldsRead([
+        loops('cold', `new Set<String>{ 'cold' }`),
+        loops('both', `new Set<String>{ 'cold', 'warm' }`),
+        `List<Tint_Rule__mdt> ofHues(Set<String> hues) { return [${SELECT} WHERE Hue__c IN :hues]; }`,
+        `void reads(Swatch__c s, List<String> hues) { for (Tint_Rule__mdt rule : [${SELECT} WHERE Hue__c IN :hues]) s.get(rule.Aim__c); }`,
+        `void calls(Swatch__c s) { reads(s, new List<String>{ 'cold' }); }`,
+      ]),
+    ).toEqual({ cold: ['blue__c', 'grey__c'], both: EVERY, ofhues: [], reads: ['blue__c', 'grey__c'], calls: [] });
+  });
+});
+
 describe('a field of a custom metadata type that no file of the snapshot defines', () => {
   /**
    * What each method of `Sorter` reads by a name in a text: a field of `Swatch__c`, with the tier and the step, or the
@@ -1547,7 +1734,7 @@ describe('a field of a custom metadata type that no file of the snapshot defines
           `void kept${String(index)}(Swatch__c s) { for (Tint_Rule__mdt rule : [SELECT Path__c FROM Tint_Rule__mdt]) s.get(rule.Path__c.${call}); }`,
       ),
       // A method that a text has and that keeps no name, and one that nothing known has.
-      `void cut(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.substring(1)); }`,
+      `void cut(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.reverse()); }`,
       `void other(Swatch__c s) { s.get(Tint_Rule__mdt.getInstance('Lone').Path__c.shade()); }`,
     ];
     const mapping = (source: ApexSource): void => {

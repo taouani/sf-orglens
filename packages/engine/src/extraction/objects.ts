@@ -45,6 +45,8 @@ export interface ElementReading {
    * the first value, and a condition of a query says nothing of the record by such a field (decision record 0223).
    */
   readonly twice?: ReadonlySet<string>;
+  /** Of such a record: the fields its file names and gives no value, folded: they are empty in the org. */
+  readonly none?: ReadonlySet<string>;
   /**
    * Of such a record: the fields whose value its file gives the type `xsd:string`, folded. The resolver of Apex reads
    * such a value as a text where no file that was read defines the field (decision record 0224).

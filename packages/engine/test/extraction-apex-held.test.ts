@@ -100,8 +100,8 @@ describe('a list or a set that a variable of a class holds', () => {
         },
       ),
     ).toEqual({
-      // Another file gives it to an object of its own, which can be another one than the object that reads it.
-      ofall: ['(a field that is not known)', 'red'],
+      // Another file gives it to an object that it is handed, which can be the one that reads it (decision record 0259).
+      ofall: ['blue', 'red'],
       ofshared: ['blue', 'red'],
       ofsome: ['green'],
       ofcopied: ['grey'],
@@ -1056,11 +1056,11 @@ describe('a map of texts to lists that a variable of a class holds', () => {
         read('ofcut', "cut.get('warm')"),
         read('ofhelped', "helped.get('WARM')"),
         read('oflooped', "looped.get('grey')"),
-        // Of a key that the reading method changes itself, it says that it is not known.
+        // A key that the reading method changes itself is the one that its call gives, changed (decision record 0259).
         'void use(Swatch__c s, String key) { for (String f : lower.get(key.toLowerCase())) s.get(f); }',
         "void uses(Swatch__c s) { use(s, 'WARM'); }",
       ]),
-    ).toEqual({ oflower: ['red'], ofcut: ['blue'], ofhelped: ['green'], oflooped: ['grey'], use: [NOT_KNOWN] });
+    ).toEqual({ oflower: ['red'], ofcut: ['blue'], ofhelped: ['green'], oflooped: ['grey'], use: ['red'] });
   });
 
   it('says that an item is not known where the key is a parameter that is no text', () => {
@@ -1140,7 +1140,7 @@ describe('a variable of a class that other code can fill', () => {
         'void take(List<String> names) { taken = names; }',
         "void go() { take(new List<String>{ 'Red__c' }); }",
         "List<String> kept = new List<String>{ 'Red__c' };",
-        'Sorter(List<String> names) { }',
+        'Sorter(List<String> names) { taken = names; }',
         'Sorter other() { return new Sorter(kept); }',
         `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } };`,
         "void list() { List<String> one = lists.get('a'); one.add('Blue__c'); }",

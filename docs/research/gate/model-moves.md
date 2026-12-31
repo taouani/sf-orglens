@@ -26,11 +26,12 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
 - **All 14 changed targets were read, and are right with the fix of record 0188** `[read]`. One of them, and one added
   reference, were wrong before the fix: the short lists took `LastModifiedBy` of a flow definition view, a text, for the
   lookup of a user.
-- **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
+- **The 50 changed and added references drawn with the seed 6 are all right** `[read]`. Since record 0259 the draw holds one
+  that is wrong, and one place of PMM is left without its reference, which the section on the record names.
 - **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
   300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
-  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209, 0219 and 0228 later moved references of the gate's sample
-  and their numbers, so these are 5, 19, 148, 151 and 250 now, and since record 0228 took one of the 39 out of the
+  reader, numbers 5, 19, 151, 154 and 250 do. Records 0209, 0219, 0228, 0235 and 0259 later moved references of the gate's
+  sample and their numbers, so these are 4, 18, 149, 151 and 250 now, and since record 0228 took one of the 39 out of the
   sample, 38 of the 300 move ([reference-sample.md](reference-sample.md), sections "Record 0209", "Record 0219" and
   "Record 0228"). The numbers of the gate below are those of 13 December.
 - **Record 0219 adds 20 references and takes one away, all in NPSP** `[run]`, and the draw keeps 49 of its 50: one
@@ -183,6 +184,36 @@ which the model lacks too, `probable` `[run]`.
 Record 0257 adds 37 moves of the kinds `target` and `new` in Nebula Logger, NPSP and EDA, each read and right `[read]`:
 fields that their tests write into JSON, the objects of two triggers of EDA, and a list of Nebula Logger that holds
 records of two objects. None of them ranks among the 50 of the draw.
+
+## Record 0259
+
+`[run]` Record 0259 follows what a class keeps in its variables, so more names in texts are found, also of standard
+objects that no file of a project defines. It adds 99 `new` moves and 3 of the kind `target`: 86 of them in NPSP, 8 in
+V4S, 5 in EDA, 2 in Outbound Funds and 1 in PMM. One `new` move of before is no more, the `possible` object of a
+permission set whose fields are known now, and one move is `gone`, in PMM. Every one is `probable` or `possible`, as a
+name in a text is.
+
+`[read]` They were read by place, not one by one. These are what the code names: the ISO codes of `CurrencyType` in the
+tests of allocations and of recurring donations, the items of a set of duplicates in the merge of contacts, with the
+three `target` moves, the permissions that a test puts on a permission set, the record of permissions that a test class
+of Outbound Funds keeps, and the links of documents in EDA. At one place of NPSP, `GE_Template.cls:528`, the fields of
+accounts, contacts and opportunities come from the field mappings of its custom metadata: the names and the objects are
+those of the mappings, but the two of one mapping are not always kept together, so some of the pairs are of no mapping,
+such as `Account.FirstName`.
+
+`[read]` Two groups are wrong, and the record says why ("What stays": what one method gives an object of a class goes
+with what another one gives it). At six places NPSP's query builder is read with `CurrencyIsoCode` of a contact or an
+account, which the builder adds only where a call asks for it, and these calls do not. The 8 of V4S are of the class
+`Telemetry` and of the query builder it uses, where the object of one use stands beside the condition of another.
+
+`[run]` In PMM the analysis with the model names the object `PermissionSetAssignment` where the finder counts, and no
+longer a field `Status__c` on a contact, which no file defines and which the code does not read there: that is the move
+`gone`. Why the model moves the one with the other was not traced `[unverified]`.
+
+Drawn again from the 1,662 moves of now, four come in, numbers 27, 35, 36 and 48. Three are right, and number 48 is
+wrong: the test counts accounts, and the analysis names `CreatedDate` of a campaign and a contact, of two other objects
+of the class `Telemetry`. Four go out. The notes of numbers 26, 29 and 33 named the lines they repeat by numbers of an
+earlier draw, and are corrected.
 
 ## Not done
 

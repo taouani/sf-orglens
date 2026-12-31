@@ -316,8 +316,10 @@ function creator(ctx: CreatorContext | undefined): Expr {
   if (set !== undefined) return { kind: 'collection', type, elements: expressions(set), pairs: [] };
   const array = one(ctx, ArrayCreatorRestContext);
   if (array !== undefined) {
-    const elements = [...expressions(array), ...expressions(one(array, ArrayInitializerContext))];
-    return { kind: 'collection', type: { ...type, array: 1 }, elements, pairs: [] };
+    const sizes = expressions(array);
+    const elements = expressions(one(array, ArrayInitializerContext));
+    const sized = sizes.length > 0 ? { sizes } : {};
+    return { kind: 'collection', type: { ...type, array: 1 }, elements, ...sized, pairs: [] };
   }
   // `new List<String>{}`, `new Set<Id>{}` and `new Map<Id, String>{}`: a collection without an element.
   if (one(ctx, NoRestContext) !== undefined) return { kind: 'collection', type, elements: [], pairs: [] };
@@ -533,7 +535,16 @@ function conditionOf(ctx: FieldExpressionContext): Condition | BoundCondition | 
     const text = literalText(value);
     return text === undefined ? undefined : { field, holds, values: [text], ofBoolean: false };
   }
+  if (operator === 'like') {
+    const bind = one(value, BoundExpressionContext);
+    if (bind !== undefined) return { field, holds: true, bind: expression(one(bind, ExpressionContext)), by: 'like' };
+    const text = literalText(value);
+    return text === undefined ? undefined : { field, holds: true, values: [text], ofBoolean: false, like: true };
+  }
   if (operator === 'in' || operator === 'notin') {
+    const bind = one(value, BoundExpressionContext);
+    if (bind !== undefined)
+      return { field, holds: operator === 'in', bind: expression(one(bind, ExpressionContext)), by: 'in' };
     const items = all(one(value, ValueListContext), ValueContext);
     const values = items.flatMap((item) => {
       const text = literalText(item);

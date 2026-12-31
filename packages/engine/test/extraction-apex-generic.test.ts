@@ -214,7 +214,7 @@ describe('a list for records of any object that other code can change', () => {
   ])('holds records of no known object too where %s can put one into it', (_, code) => {
     expect(
       namedBy(
-        'List<SObject> kept;',
+        'List<SObject> kept; void more(SObject one) { List<SObject> other = kept; other.add(one); }',
         `void go(List<Swatch__c> some) { List<SObject> all = new List<SObject>(some); ${code} insert all; }`,
       )['go'],
     ).toContain('! ?');
@@ -308,6 +308,17 @@ describe('a row of a query with an aggregate function', () => {
     );
     const all = Object.values(named).flat();
     expect(all.filter((name) => !['swatch', 'swatch.red'].includes(name))).toEqual([]);
+  });
+
+  it('has no field, where a list that is empty at first holds the rows, also those of another query later', () => {
+    const rows = "for (SObject row : all) row.get('n');";
+    expect(
+      namedBy(
+        "String query() { return 'SELECT Red__c, COUNT(Id) n FROM Swatch__c GROUP BY Red__c'; }",
+        `void run() { List<SObject> all = new List<SObject>(); all = Database.query(query()); ${rows} all.clear(); all = Database.query(query()); ${rows} }`,
+        `void go() { List<SObject> all = new List<SObject>(); all = [SELECT COUNT(Id) n FROM Swatch__c]; ${rows} }`,
+      ),
+    ).toEqual({ run: ['swatch', 'swatch.red'] });
   });
 });
 
@@ -427,6 +438,79 @@ describe('the ways of a method that asks for the object of a record', () => {
   });
 });
 
+describe('a relationship that a method asks a record for, whose object it asks for too', () => {
+  const lookup = (name: string, relationshipName: string): ObjectDescription['fields'][number] => ({
+    name,
+    type: 'reference',
+    referenceTo: ['User'],
+    relationshipName,
+  });
+  const text = (name: string): ObjectDescription['fields'][number] => ({
+    name,
+    type: 'string',
+    referenceTo: [],
+    relationshipName: null,
+  });
+  const CREATED = lookup('CreatedById', 'CreatedBy');
+  /** What an org describes: only a swatch has a lookup of its own and notes, and only a tile has a rim. */
+  const OF_AN_ORG: readonly ObjectDescription[] = [
+    { name: 'Account', fields: [CREATED], childRelationships: [] },
+    {
+      name: 'Swatch__c',
+      fields: [CREATED, lookup('Of__c', 'Of__r')],
+      childRelationships: [{ childSObject: 'Note', field: 'ParentId', relationshipName: 'Notes' }],
+    },
+    { name: 'Tile__c', fields: [CREATED, text('Brim__c')], childRelationships: [] },
+  ];
+  /** The fields that the calls of `use` name, and the warnings, of an org or of files alone. */
+  const named = (code: string, descriptions?: readonly ObjectDescription[]): string[] => {
+    const source = new ApexSource();
+    for (const [name, field] of Object.entries({ Swatch__c: 'Of__c', Tile__c: 'Brim__c' })) {
+      source.object(name, '<label>Label</label>');
+      const type = field === 'Of__c' ? '<type>Lookup</type><referenceTo>User</referenceTo>' : '<type>Text</type>';
+      source.field(name, field, type);
+    }
+    source.apexClass(
+      'Sorter',
+      [
+        'public class Sorter {',
+        `void use(SObject one) { if (one instanceof Account) { System.debug(1); } ${code} }`,
+        'void go() { use(new Swatch__c()); }',
+        'void end() { use(new Tile__c()); }',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    const { components, issues } = analyseSource(source.tree, source.listed, {
+      apex: reader,
+      duplicates: [],
+      ...(descriptions === undefined ? {} : { descriptions }),
+    });
+    const fields = components
+      .filter(({ key }) => key.startsWith('ApexClass:'))
+      .flatMap(({ references }) => references.map(({ to }) => to ?? ''))
+      .filter((to) => to.startsWith('CustomField:'))
+      .map((to) => to.replace('CustomField:', ''));
+    return [...fields, ...issues.map((one) => one.code)].sort();
+  };
+
+  it('is the lookup behind it, of each object that has one', () => {
+    const [created, of] = ["one.getSObject('CreatedBy');", "one.getSObject('Of__r');"];
+    for (const org of [OF_AN_ORG, undefined])
+      expect(named(created, org)).toEqual(['swatch__c.createdbyid', 'tile__c.createdbyid']);
+    for (const org of [OF_AN_ORG, undefined]) expect(named(of, org)).toEqual(['swatch__c.of__c']);
+    expect(named("one.putSObject('Of__r', null);", OF_AN_ORG)).toEqual(['swatch__c.of__c']);
+  });
+
+  it('is the lookup behind a list of other records, of each object that has them', () => {
+    expect(named("one.getSObjects('Notes');", OF_AN_ORG)).toEqual(['note.parentid']);
+  });
+
+  it('is no field of an object that surely lacks it', () => {
+    expect(named("one.get('Brim__c');", OF_AN_ORG)).toEqual(['tile__c.brim__c']);
+  });
+});
+
 describe('a record of no known object', () => {
   it('is said once, by the method, where a call gives one', () => {
     expect(
@@ -470,7 +554,7 @@ describe('a record of no known object', () => {
   it('is said once where nothing says the name of the field either', () => {
     expect(
       namedBy(
-        "class Pick { String f; String at() { return f == null ? '' : f; } Object of(SObject one) { return one.get(at()); } }",
+        "class Pick { String f = UserInfo.getName(); String at() { return f == null ? '' : f; } Object of(SObject one) { return one.get(at()); } }",
         'void mid(SObject one, Pick p) { p.of(one); }',
         'void go(Filler other) { mid(other.make(), new Pick()); }',
       ),
