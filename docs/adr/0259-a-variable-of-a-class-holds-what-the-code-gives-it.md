@@ -61,13 +61,16 @@ with that value, and any other member reads every value that the code of the sna
    give it one: a `global` or `webservice` variable, a public property of a text, one with an annotation but `@TestVisible`, a
    variable of a class that JSON or a request fills (point 3 of record 0235), and one that a call gives a value that is not
    known. A variable that no code gives a value is not known either.
-4. **The objects that a class keeps.** A variable that holds a record, a token or a describe of any object, or a list or a map
-   of these, is of the objects that the code gives it, as record 0257 has it for local variables. So is the event that a class
-   for the conditions of transaction security policies keeps for those that extend it, and the scope of a batch job whose
-   constructor puts the query together. Code can put something into such a list or map by its index, by another variable that
-   it gives the list to, by a method that it hands the list to, or into a list that a map holds: all of these count. A list
-   that the class hands to code that is not followed, or that a method gives back to code that adds to it, can hold others,
-   and says so.
+4. **The objects that a class keeps.** A variable that holds a record, a token or a describe of any object, or a list or
+   a map of these, is of the objects that the code gives it, as record 0257 has it for local variables. So is the event
+   that a class for the conditions of transaction security policies keeps for those that extend it, and the scope of a
+   batch job whose constructor puts the query together. Code can put something into such a list or map by its index, by
+   another variable that it gives the list to, by a method that it hands the list to, or into a list that a map holds:
+   all of these count. A list that the class hands to code that is not followed, or that a method gives back to code
+   that adds to it, can hold others, and says so. A relationship that a method for any object asks its record for by a
+   text (`getSObject('CreatedBy')`, `getSObjects('Contacts')`) is checked by the lookup field behind it: where the
+   method also asked which object the record is of, record 0257 took the name for a field that no object has, and left
+   it out without a warning.
 5. **What a class keeps by the names of objects.** A map that is filled with `Schema.getGlobalDescribe()`, and one that code
    of its file fills with tokens, describes or maps of fields, each under the name of its object, gives the object of the name
    it is asked for, also where a method gives the map back. The name can come from a call.
