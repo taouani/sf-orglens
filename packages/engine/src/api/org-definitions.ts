@@ -1,6 +1,6 @@
 /**
  * Which snapshot of an org a repository takes missing definitions from, and what that snapshot defines (decision record
- * 0253).
+ * 0254).
  *
  * Only a source of the kind `git` whose declaration says `org_definitions = true` does so, and only from the org or the
  * sandbox it `tracks`. It is the latest snapshot of that source that ended, complete or partial: a snapshot that lacks

@@ -232,7 +232,7 @@ org_definitions = true
   of two snapshots of one repository that were analysed with different ones, and says how to analyse both again.
 - `orglens source add` has no option for it. The key is written into the file by hand.
 
-The reasons are in [record 0253](adr/0253-a-repository-looks-up-missing-definitions-in-its-org.md).
+The reasons are in [record 0254](adr/0254-a-repository-looks-up-missing-definitions-in-its-org.md).
 
 ## `.orglens/local.toml`
 

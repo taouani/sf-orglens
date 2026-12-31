@@ -974,7 +974,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           );
           // The snapshot of the first commit is stored by now, and is the latest of the source: the error says so.
           // Both commits are analysed with the definitions of one snapshot of the org the repository tracks, also where
-          // another command takes a snapshot of the org in the meantime (decision record 0253).
+          // another command takes a snapshot of the org in the meantime (decision record 0254).
           const wanted = definitionsWanted(declared(name));
           const used = base.analysis?.definitionsFrom?.snapshot ?? null;
           const head = await takeOne(

@@ -14,7 +14,7 @@
   names gives no warning, and neither does a field as an account shows it that the snapshot holds
 - Changes: [0065](0065-record-types-field-sets-and-records-of-custom-metadata.md), in point 10: a text of a field that
   no file of the snapshot defines is a name too, where the file of the record gives the value the type `xsd:string`
-- Changed by: [0253](0253-a-repository-looks-up-missing-definitions-in-its-org.md), in the last limit of its consequences, with the choice of the maintainer: where the source of a repository has `org_definitions = true`, a field that no file of the repository defines is looked up in a snapshot of the org it tracks
+- Changed by: [0254](0254-a-repository-looks-up-missing-definitions-in-its-org.md), in the last limit of its consequences, with the choice of the maintainer: where the source of a repository has `org_definitions = true`, a field that no file of the repository defines is looked up in a snapshot of the org it tracks
 
 ## Context
 

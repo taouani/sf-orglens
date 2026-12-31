@@ -1,5 +1,5 @@
 /**
- * What an org defines, for the analysis of a repository that tracks it (decision record 0253): what is read of the files
+ * What an org defines, for the analysis of a repository that tracks it (decision record 0254): what is read of the files
  * of the org, and how the readers use it for what no file of the repository defines.
  */
 import { join } from 'node:path';

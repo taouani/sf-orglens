@@ -1,7 +1,7 @@
 import type { Migration } from './migration.ts';
 
 /**
- * The snapshot of an org that the analysis of a repository took missing definitions from (decision record 0253).
+ * The snapshot of an org that the analysis of a repository took missing definitions from (decision record 0254).
  *
  * It is one JSON object with the name of the source, the number of the snapshot and when that ended, which nothing
  * queries into. It is no reference to the snapshot: what the analysis took is in the analysis, so the snapshot of the

@@ -1,5 +1,5 @@
 /**
- * What a report type says (decision records 0077 and 0251): the object it is built on, the child relationships it joins and
+ * What a report type says (decision records 0077 and 0252): the object it is built on, the child relationships it joins and
  * the fields it lists.
  *
  * A report type starts at its base object and joins a child relationship of it, and of each object it joins one

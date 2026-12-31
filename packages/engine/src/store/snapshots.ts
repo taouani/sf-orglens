@@ -682,7 +682,7 @@ export interface AnalysisWarning {
 
 /**
  * Whether an issue of the analysis says that Salesforce does not show the code of a component of a managed package, by
- * its code and the file it names (decision record 0252). A class or a trigger without a file of code has the code
+ * its code and the file it names (decision record 0253). A class or a trigger without a file of code has the code
  * `APEX_NO_CODE` as well, and names its file of metadata: that is a file its source lacks, and hides nothing.
  */
 export const hidesCode = (code: string, path: unknown): boolean =>

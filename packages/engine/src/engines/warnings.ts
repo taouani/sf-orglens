@@ -32,7 +32,7 @@
  * reading holds: it bears on every answer of what refers to a component.
  *
  * A warning that says that Salesforce hides the code of a component bears as any other of which nothing says what the
- * names could be. An answer counts it apart from the warnings (`hiddenCodeOf`, decision record 0252): nothing can be
+ * names could be. An answer counts it apart from the warnings (`hiddenCodeOf`, decision record 0253): nothing can be
  * corrected for it.
  */
 import type { ComponentKey } from '../core/keys.ts';

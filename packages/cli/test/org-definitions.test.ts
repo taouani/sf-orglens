@@ -1,6 +1,6 @@
 /**
  * What the commands say of a repository that looks up missing definitions in its org (`org_definitions`, decision record
- * 0253): the report of a snapshot, every answer and the comparison name the snapshot of the org, in the text and in the
+ * 0254): the report of a snapshot, every answer and the comparison name the snapshot of the org, in the text and in the
  * JSON.
  *
  * What an analysis makes of the definitions is tested in the engine. The org is a mock on this machine.

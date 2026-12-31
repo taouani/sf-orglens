@@ -230,7 +230,7 @@ export interface ChangesReport {
   /**
    * The org or the sandbox that the source tracks, where the source has `org_definitions` and there was no snapshot of
    * that org to take definitions from, so that both commits were analysed from their own files alone (decision record
-   * 0253). `null` otherwise.
+   * 0254). `null` otherwise.
    */
   readonly definitionsNotFound: string | null;
   /**
@@ -293,7 +293,7 @@ function definitionsNotFound(store: Store, snapshotId: number): string | null {
 /**
  * The keys a field can have besides its own where no file defines it: a custom field of the contact as a person account
  * shows it, and the two parts of a geolocation field. Only what an org said of an object holds them so (decision
- * record 0253).
+ * record 0254).
  */
 function otherKeysOf(key: ComponentKey): ComponentKey[] {
   const { type, name } = parseKey(key);

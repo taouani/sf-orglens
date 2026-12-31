@@ -63,7 +63,7 @@ export interface ComparedSnapshot {
   readonly analysedBy: string | null;
   /**
    * Of a repository: the snapshot of the org it tracks that its analysis looked up what no file of the repository
-   * defines in (decision record 0253). `null` where there was none.
+   * defines in (decision record 0254). `null` where there was none.
    */
   readonly definitionsFrom: DefinitionsFrom | null;
   /**
@@ -238,7 +238,7 @@ export interface ComparisonReport {
    * `compared`: both snapshots were analysed by one version of the engine, and what the analyses found is compared
    * too. Else only the files are: a snapshot is not analysed (`notAnalysed`), two versions of the engine analysed them
    * (`otherEngines`), or they are of one repository, and their analyses looked up what the files do not define in other
-   * snapshots of the org it tracks, or one of them in none (`otherOrgDefinitions`, decision record 0253).
+   * snapshots of the org it tracks, or one of them in none (`otherOrgDefinitions`, decision record 0254).
    */
   readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines' | 'otherOrgDefinitions';
   /**
@@ -393,7 +393,7 @@ export function typesAReadingErrorCosts(issue: StoredIssue): readonly string[] |
 
 /**
  * Whether two snapshots of one repository were analysed with the definitions of other snapshots of an org, or one of
- * them with none (decision record 0253). An analysis of each again gives both the same ones. Two sources can track two
+ * them with none (decision record 0254). An analysis of each again gives both the same ones. Two sources can track two
  * orgs, so their analyses are compared, and each side says which definitions it has.
  */
 const otherOrgDefinitions = (one: ComparedSnapshot, other: ComparedSnapshot): boolean =>

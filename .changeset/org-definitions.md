@@ -3,7 +3,7 @@
 'sf-orglens': patch
 ---
 
-A repository can look up what its files do not define in its org (decision record 0253). With `org_definitions = true` in
+A repository can look up what its files do not define in its org (decision record 0254). With `org_definitions = true` in
 a source of the kind `git` that has `tracks`, the analysis takes the definitions of objects and fields the repository
 lacks from the latest snapshot of that org in the workspace, so that fewer names are guessed or left unread. The files
 of the repository always come first, and a name the org does not know either stays as it is. Without the setting nothing

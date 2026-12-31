@@ -1076,7 +1076,7 @@ export interface ImpactGaps {
   readonly analysisWarnings: number;
   /**
    * The components of managed packages whose code Salesforce hides, per type and sorted by it, where what they refer to
-   * could be a reference of the answer. They are none of the warnings (decision record 0252).
+   * could be a reference of the answer. They are none of the warnings (decision record 0253).
    */
   readonly hiddenCode: readonly HiddenCode[];
   /**

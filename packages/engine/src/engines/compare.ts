@@ -125,7 +125,7 @@ export interface CompareOptions {
   readonly mayLack?: ((key: ComponentKey, side: Side) => boolean) | undefined;
   /**
    * True where the analyses of the two sides took what the files do not define from other snapshots of an org, so that
-   * they can differ where the files do not (decision record 0253). The analyses are not compared then.
+   * they can differ where the files do not (decision record 0254). The analyses are not compared then.
    */
   readonly otherOrgDefinitions?: boolean | undefined;
 }
@@ -141,7 +141,7 @@ export interface Comparison {
    * (`compared`). Else only the files are, and a component that only an analysis holds is in no list: a side was
    * not analysed (`notAnalysed`), or two versions of the engine analysed them, which may find other references in
    * the same files (`otherEngines`), or they took what the files do not define from other snapshots of an org
-   * (`otherOrgDefinitions`, decision record 0253).
+   * (`otherOrgDefinitions`, decision record 0254).
    */
   readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines' | 'otherOrgDefinitions';
 }

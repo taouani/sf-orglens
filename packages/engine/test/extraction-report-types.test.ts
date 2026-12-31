@@ -1,5 +1,5 @@
 /**
- * The names a report type writes in forms of its own (decision record 0251): a join that is an object with its lookup
+ * The names a report type writes in forms of its own (decision record 0252): a join that is an object with its lookup
  * field, the activities, a join that is the name of an object, a lookup field with the object it leads to, and the
  * columns of the campaign history of a person. What a report type writes as a query does is in
  * `extraction-templates-and-actions.test.ts`.

@@ -1,5 +1,5 @@
 /**
- * What an org defines, for the analysis of a repository that tracks it (decision record 0253).
+ * What an org defines, for the analysis of a repository that tracks it (decision record 0254).
  *
  * A repository often holds a part of the metadata of its org: the records of a custom metadata type and not the files
  * of its fields, or code that names a lookup field and not the file of that field. Where `orglens.toml` says so, the

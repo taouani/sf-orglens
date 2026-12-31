@@ -86,7 +86,7 @@ export type { AnalysedComponent, OriginWork };
 
 /**
  * The snapshot of an org or a sandbox that the analysis of a repository looked up what no file of the repository
- * defines in (decision record 0253). The snapshot can have been deleted since.
+ * defines in (decision record 0254). The snapshot can have been deleted since.
  */
 export interface DefinitionsFrom {
   /** The name of the source, which the repository tracks. */
@@ -495,7 +495,7 @@ export interface AnalysisRecord {
   readonly readInPart: readonly string[];
   /** What the comparison with the rows of the Dependency API found, as it was stored. `null`: nothing was compared. */
   readonly crossCheck: Readonly<Record<string, JsonValue>> | null;
-  /** The snapshot of an org it took missing definitions from, or `null` (decision record 0253). */
+  /** The snapshot of an org it took missing definitions from, or `null` (decision record 0254). */
   readonly definitionsFrom: DefinitionsFrom | null;
 }
 
