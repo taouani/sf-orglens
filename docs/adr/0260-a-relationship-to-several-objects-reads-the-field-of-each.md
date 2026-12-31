@@ -25,12 +25,13 @@ In a repository, which holds no description, the short lists take an owner for a
 1. **Which objects.** Those that the description of the org names for the lookup, and where the org did not describe the
    object, those of the model of the standard objects. Where the short lists take one of the objects of the model, as the
    user for the owner of a case in a repository, that one alone is read, `probable`, as before (record 0187).
-2. **Which of them have it.** An object has a field, or a relationship, that a file, its description or the model defines.
-   An object that the org described and that lacks the name is left out: of `Owner.Profile.Name`, only a user has a
-   profile. The model says nothing of what an object lacks, with three exceptions, `Group`, `Folder` and `Organization`,
-   which take no custom field and no record type, and which no snapshot holds a file of. The tier is `possible`, since the
-   record is of one of the objects, and `probable` where only one has the name and no other can have it unseen. What stands
-   after a relationship goes on from each, with the same tier at most.
+2. **Which of them have it.** An object has a field, or a relationship, that a file, its description or the model
+   defines. An object that the org described and that lacks the name is left out: of `Owner.Profile.Name`, only a user
+   has a profile. The model says nothing of what an object lacks, with three exceptions, `Group`, `Folder` and
+   `Organization`, which take no custom field and no record type, and which no snapshot holds a file of. The tier is
+   `possible`, since the record is of one of the objects, and `probable` where only one has the name and no other can
+   have it unseen. What stands after a relationship goes on from each, with the same tier at most. After one that a text
+   names, `getSObject('Profile')`, the names are not followed in an org, and the warning says so.
 3. **What stays a warning.** `PATH_NOT_FOLLOWED` stays where none of the objects has the name, beside the references where
    an object can have it unseen, since nothing in the snapshot says every field of it, and where the relationship can lead to
    more than 10 objects. `What` of a task leads to every object with activities, and a field `Name` of each would put the
@@ -42,21 +43,24 @@ In a repository, which holds no description, the short lists take an owner for a
    record that a lookup to one object leads to, as `Who.Account.Type` of a task, is the field of the account. And
    `Folder.Type` of an email template stays a field of `Folder`, which has one: whether Salesforce reads that lookup as it
    reads an owner was not verified.
-5. **One of two records.** Of `isRed ? one.Owner : two`, a name is read on what the owner can be and on what the other record
-   is, each as it is alone, whichever comes first (`eitherRecord`). One that surely lacks the name is left out where the
-   other can have it, as the account for `get('Email')` where the org's description of an account has no such field. Where
-   nothing is known of the other, the name leaves its warning, beside the references. This holds while the record stays in the
-   expression or a variable of the method. Handed to a method, given back, kept by a class or put in a list it is what the
-   first way gives, as before, and what is written to the database is taken from the first way too.
+5. **One of two records.** Of `isRed ? one.Owner : two`, a name is read on what the owner can be and on what the other
+   record is, each as it is alone, whichever comes first (`eitherRecord`). One that surely lacks the name is left out
+   where the other can have it, as the account for `get('Email')` where the org's description of an account has no such
+   field. Where nothing is known of the other, the name leaves its warning, beside the references. This holds while the
+   record stays in the expression or a variable of the method. Handed to a method, given back, kept by a class or put in
+   a list, or given to the variable by two statements (`if (isRed) one = a; else one = b;`), it is what it was before,
+   and what is written to the database is taken from the first way.
 6. **The text of the warning.** Where the objects of the relationship are known, the warning says that not every one of them
    is known to have the name, and not that the object is not known.
 
-**What stays.** `TYPEOF` in a query names the object of each way itself, and is read as before. What a query says of the
-record elsewhere does not narrow what it is of: after `TYPEOF Related WHEN UserRole …`, `one.Related.Name` is read on each
-object that has the field, and so is `Folder.Name` beside a condition on `Folder.ParentId`, which only a folder has. A `put` of a field writes it on
-each object that has it, as an assignment does. A statement of DML on such a record is not followed, and where the short lists
-take one object for it, that one is written, as before. The other readers, of formulas, flows and email templates, take the
-object that their text or the short lists say (record 0141).
+**What stays.** An owner that is handed to a method, given back, kept by a class as an `SObject` or put in a list of
+them leaves its warning, as before. `TYPEOF` in a query names the object of each way itself, and is read as before. What
+a query says of the record elsewhere does not narrow what it is of: after `TYPEOF Related WHEN UserRole …`,
+`one.Related.Name` is read on each object that has the field, and so is `Folder.Name` beside a condition on
+`Folder.ParentId`, which only a folder has. A `put` of a field writes it on each object that has it, as an assignment
+does. A statement of DML on such a record is not followed, and where the short lists take one object for it, that one is
+written, as before. The other readers, of formulas, flows and email templates, take the object that their text or the
+short lists say (record 0141).
 
 ## Consequences
 

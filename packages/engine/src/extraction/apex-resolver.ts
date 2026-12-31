@@ -8564,7 +8564,9 @@ class Resolver implements ApexResolver {
       const objects = one.object === undefined ? one.among : [one.object];
       if (objects === undefined) return undefined;
       const { has, unseen } = this.schema.having(objects, name.text);
-      return has.length > 0 || unseen || objects.length > MOST_AMONG;
+      if (has.length > 0 || unseen || objects.length > MOST_AMONG) return true;
+      // The name of a child relationship, as `getSObjects('Contacts')` asks for, is no field.
+      return objects.some((object) => this.schema.child(object, name.text) !== null);
     };
     return beside !== undefined && canHave(record) === false && beside.some((one) => canHave(one) === true);
   }

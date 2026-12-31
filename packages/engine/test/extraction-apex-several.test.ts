@@ -62,7 +62,7 @@ function readsOf(
   given: {
     readonly descriptions?: readonly ObjectDescription[];
     readonly model?: boolean;
-    readonly kind?: 'reads' | 'writes';
+    readonly kind?: 'reads' | 'writes' | 'references';
   },
 ): Record<string, string[]> {
   const source = new ApexSource();
@@ -321,6 +321,31 @@ describe('a relationship to records of several objects', () => {
     expect(dot).toEqual(['case.ownerid confirmed', 'case.contactid confirmed', 'contact.leadsource probable']);
     expect(given).toContain('user.email possible');
     expect(call).toBeUndefined();
+  });
+
+  it('takes a relationship that a text names for the lookup behind it, of each of two records that has one', () => {
+    const created = field('CreatedById', 'reference', ['User'], 'CreatedBy');
+    const given = ['Swatch__c', 'User', 'Group', 'Case'].map((name): ObjectDescription =>
+      name === 'Case'
+        ? described(name, OWNER)
+        : { ...described(name, created), childRelationships: name === 'Swatch__c' ? [NOTES] : [] },
+    );
+    const descriptions = [...given, ...OF_AN_ORG.filter(({ name }) => name === 'Task')];
+    const { go } = readsOf(
+      [
+        "void use(Case one, SObject two, Boolean is) { SObject it = is ? two : one.Owner; it.getSObject('CreatedBy'); }",
+        'void go(Case one, Swatch__c two) { use(one, two, true); }',
+      ],
+      { descriptions },
+    );
+    expect(go).toEqual(['swatch__c.createdbyid probable']);
+    const { notes } = readsOf(
+      [
+        "void notes(Task one, Swatch__c two, Boolean is) { SObject it = is ? two : one.What; it.getSObjects('Notes'); }",
+      ],
+      { descriptions, kind: 'references' },
+    );
+    expect(notes).toEqual(['note.parentid probable', 'PATH_NOT_FOLLOWED ["What",["Notes"]]']);
   });
 
   it('keeps the names after one that a record behind a condition can have unseen in the warning', () => {
