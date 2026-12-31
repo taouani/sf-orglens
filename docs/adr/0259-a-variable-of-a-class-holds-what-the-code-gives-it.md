@@ -33,16 +33,19 @@ with that value, and any other member reads every value that the code of the sna
 1. **A text that a class keeps.** A variable or a property of the type `String` holds the text that its declaration, a static
    block, a constructor or a method gives it, also with `+=`, and what code of another file gives it after a dot. The member
    that gives it a text goes on with that text, also through the methods that it calls and that change it. Any other member
-   reads each text that a member leaves in it where it ends, or where it calls a method that reads the variable. What hangs on a parameter is what the calls give. Of a method
-   whose every call is known, its callers go on with the text, so what it leaves half made is not read. What a test gives is
-   left out, since only a test runs with it.
+   reads each text that a member leaves in it where it ends, or where it calls a method that reads the variable. A method
+   that is handed the text does not change it. What hangs on a parameter is what the calls give. Of a method whose every
+   call is known, its callers go on with the text, so what it leaves half made is not read. What a test gives is left out,
+   since only a test runs with it.
 2. **What belongs together stays together.** The texts, records and lists that one call of a constructor, or one way of it,
    gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do not give
    `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An object that a
    member makes, and hands to nothing, holds what that member gives it alone, and one that a method makes, fills and gives
    back holds what it was given there. It counts no less where the class stands in a file of its own, and where a variable
    of another class keeps the object, as `Query query = new Query();` does, if one `new` makes all that the variable holds.
-   Any other object of the class can hold what any object of it does. Where the values of two variables come from different
+   A method that the code runs on such an object reads what that object holds, and a method that it runs on several what
+   each of them holds, each for itself. A list that the constructor fills goes with the text that it is given. Any other
+   object of the class can hold what any object of it does. Where the values of two variables come from different
    code, and the snapshot knows a field on some of the objects only, it is a field of those, and the other names of the text
    stay; of a name that it knows on none, or where there are more pairs than are followed, one warning says that nothing says
    which object it is of.
@@ -60,12 +63,17 @@ with that value, and any other member reads every value that the code of the sna
 5. **What a class keeps by the names of objects.** A map that is filled with `Schema.getGlobalDescribe()`, and one that code
    of its file fills with tokens, describes or maps of fields, each under the name of its object, gives the object of the name
    it is asked for, also where a method gives the map back. The name can come from a call.
-6. **Records of custom metadata.** Which record a method is given, and which a variable, a list or a map holds, is known where
-   the code names it, or chooses it by a condition. The fields of one record go together wherever they are read. A lookup of a
-   record leads to the record, the object or the field it names (`rule.Target__r.DeveloperName`), and a picklist gives its
-   value. A field that the file of a record names and leaves without a value (`xsi:nil`) is empty: it meets no condition that
-   asks for a text, and `rule.Kind__c == null` and `String.isBlank(rule.Kind__c)` are true. A field that the file leaves out can
-   still meet any condition, as record 0223 has it.
+6. **Records of custom metadata.** Which record a method is given, and which a variable, a list or a map holds, is known
+   where the code names it, or chooses it by a condition. The condition of a query can compare a field with a text, a text
+   known in part (`'Tint_' + name`), a pattern (`LIKE`) or a list of texts (`IN`, `NOT IN`), of the member, a call or a
+   variable of the class. A record that a call takes by its name, with `getInstance(name)` or `getAll().get(name)`, is the
+   one of that name, also where the map stands in a variable or a method of the class gives it, and so is one that it
+   takes from a map that the code fills only with `put(rule.Kind__c, rule)`, by its field. The fields of one record go
+   together wherever they are read. A lookup of a record leads to the record, the object or the field it names
+   (`rule.Target__r.DeveloperName`), and a picklist gives its value. A field that the file of a record names and leaves
+   without a value (`xsi:nil`) is empty: it meets no condition that asks for a text, and `rule.Kind__c == null` and
+   `String.isBlank(rule.Kind__c)` are true. A field that the file leaves out can still meet any condition, as record 0223
+   has it.
 7. **Maps of texts.** A map of texts to texts, or of texts to records of custom metadata, is followed as the list of its
    entries, in a member, through methods and in a variable of a class. `get` gives the value of the key, and a loop through
    the keys the value of the same entry. Where the key is not known, `get` can give any value. Those that name a field which
@@ -93,45 +101,62 @@ with that value, and any other member reads every value that the code of the sna
     statement runs on an object, how the statement runs is not known, and its references say nothing of it. A word that
     the member writes itself, on one of its ways, is still told of that way, beside the way without it (record 0130).
 
-**What stays.** A name that only the running code knows is not followed: what a page or JSON gives, and the object of an id. The
-order in which the members of a class run is not known, so a member reads every value that another leaves in a variable. A text
-that a member gives a variable right before it throws an exception, and replaces otherwise, is lost to the member that catches
-it elsewhere. Two objects that one `new` makes, as in a loop, are not told apart where nothing else tells them, nor are those
-that a variable can hold in turn, so a query that a builder class puts together can be given the objects of another use of
-it, or a field on such an object. Where an object hands a set of names that it holds to another object, the names are not
-known there, and a `possible` reference says so. Where a method can give the class another object after its constructor read
-the fields of the first one, each field goes with each object, and one that lacks it is told as `unresolved`. So is a field
-that a map gives under a key that only the running code knows, on an object of which the snapshot knows no field at all. A
-condition with `startsWith` or `endsWith` on a key of a map that a call hands to the method chooses no way: code that puts
-the name on one record or another by it gives both. A field set of the object of a record is not followed, nor what a method that
-returns records leaves out of them, nor `IN :list` in a query of custom metadata. A record that a method takes from a map by a key
-that no call says is any of them. A class such as the query builder of NPSP, whose texts have more optional parts than are
-followed, names fewer fields than before at the calls that run them, with a `possible` reference and a warning in their place.
+**What stays.** Each of these is a limit that is known:
+
+- A name that only the running code knows is not followed: what a page or JSON gives, and the object of an id.
+- The order in which the members of a class run is not known, so a member reads every value that another leaves in a variable.
+  A text that a member gives a variable right before it throws an exception, and replaces otherwise, is lost to the member
+  that catches it elsewhere. A query that a test runs with another object than the one its record is of, and that returns
+  before it reads the record in the running code, names a field that the object lacks.
+- Two objects that one `new` makes, as in a loop, are not told apart where nothing else tells them, nor are those that a
+  variable can hold in turn, so a query that a builder class puts together can be given the objects of another use of it, or a
+  field on such an object. A method of a class that the code runs on an object of no known place, and a `public` one that no
+  code of the snapshot calls, reads what every object of the class holds. Where a constructor is `global`, or a method can
+  give the class another object after its constructor read the fields of the first one, each field goes with each object, and
+  one that lacks it is told as `unresolved`.
+- What code puts into a list through a field of a parameter (`query.fields.add(name)`), what a class in another file puts into
+  a list of the class it extends without a method, and what a method that every class overrides gives (`abstract`) is not
+  known, and a warning or a `possible` reference says so. So it is where an object hands a set of names that it holds to
+  another object.
+- A field that a map gives under a key that only the running code knows is read on an object of which the snapshot knows no
+  field at all, and is `unresolved` there. A path with dots that a loop takes apart step by step gives each of its names on
+  the first object.
+- A condition with `startsWith` or `endsWith` on a key of a map that a call hands to the method chooses no way: code that puts
+  the name on one record or another by it gives both. Nor does one on a variable of the class in a method that its
+  constructor calls.
+- A field set of the object of a record is not followed, nor what a method that returns records leaves out of them.
+- A record that is taken from a map is any of its records where the map is one that a parameter or a constructor gives, where
+  the key is a text with its letters changed (`name.toLowerCase()` at the call) or the name of a value of an enum, and where
+  the map holds lists of records.
+- A class such as the query builder of NPSP, whose texts have more optional parts than are followed, names fewer fields than
+  before at the calls that run them, with a `possible` reference and a warning in their place.
 
 ## Consequences
 
 - `extraction-apex-class-texts.test.ts`, `extraction-apex-class-records.test.ts`, `extraction-apex-rule-records.test.ts`,
-  `extraction-apex-text-methods.test.ts` and `extraction-apex-kept.test.ts` hold the points.
-- On the eight public codebases the analysis finds about 8,600 references it did not find before, at about 1,900 places,
-  most of them in NPSP (163,000 to 170,345), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED` fall
-  from 3,397 to 1,964. Of the references of before, 129 are gone: 92 are `possible` ones whose names are now known, and most
-  of the others are fields that NPSP's query builder was read with, a part of them on the wrong object.
-- 157 of the new references name a field or an object that the snapshot does not define (`unresolved`), 57 of them at one place
+  `extraction-apex-text-methods.test.ts`, `extraction-apex-kept.test.ts`, `extraction-apex-objects.test.ts`,
+  `extraction-apex-keyed-maps.test.ts` and `extraction-apex-conditions.test.ts` hold the points.
+- On the eight public codebases the analysis finds about 8,700 references it did not find before, at about 2,000 places,
+  most of them in NPSP (163,000 to 170,512), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED` fall
+  from 3,397 to 1,898. Of the references of before, 163 are gone: 96 are `possible` ones whose names are now known, 30 are
+  fields that Nebula Logger was read with on every object of its settings (`unresolved`), where each call names the record, and
+  most of the others are fields that NPSP's query builder was read with, a part of them on the wrong object. Each that went
+  was looked at.
+- 160 of the new references name a field or an object that the snapshot does not define (`unresolved`), 57 of them at one place
   of NPSP, where a key that only the running code knows chooses the fields. There are 38 new warnings `RELATIONSHIP_GUESSED` in
   NPSP, where a lookup is put on each object that its rollups are made for.
-- In PMM the warnings `PATH_NOT_FOLLOWED` rise from 30 to 38. Its query builder is a variable of the class, which was one
+- In PMM the warnings `PATH_NOT_FOLLOWED` rise from 30 to 37. Its query builder is a variable of the class, which was one
   warning at each use, "the object of the query is not known". Now the object is known and a child relationship of the query is
-  not, which is another warning at the same places, and at 8 places a second one where the query runs.
-- The 25 places with the most new references, and 60 others drawn at random, were read beside the code. The names are those
-  that the code gives there, but for these kinds of place, which "What stays" describes: a builder or another object that is
-  handed on, with the object of one use and the field of another (NPSP's allocations, the usage metrics of Volunteers for
-  Salesforce), a name that `endsWith` would have left alone (EDA's trigger filter), and 14 fields on each of four settings
+  not, which is another warning at the same places, and at some a second one where the query runs.
+- The 25 places with the most new references, and about 90 others drawn at random, were read beside the code. The names are
+  those that the code gives there, but for these kinds of place, which "What stays" describes: a builder or another object
+  that is handed on, with the object of one use and the field of another (NPSP's allocations, the usage metrics of Volunteers
+  for Salesforce), a name that `endsWith` would have left alone (EDA's trigger filter), and 14 fields on each of four settings
   objects that `startsWith` tells apart (NPSP's install script). Whether each object has the field in an org was not
-  checked. Two kinds of wrong names that the reading found are left out now: fields of the rows of an aggregate
-  query, and a field on an object that lacks it, where a text has more pairs of the two than are followed. What the review of
-  the change added at 38 more places was looked at too: most are the fields of the gift templates of NPSP, at two places, and
-  the queries of PMM can name `User`, the object of another use of its builder.
+  checked. The wrong names that the reading of these places and of a copy of the snapshots of the maintainer found beyond these
+  are corrected: fields of the rows of an aggregate query, a field on an object that lacks it, where a text has more pairs of
+  the two than are followed, and what one object of a class holds read of another.
 - `details.keptIn` of `PATH_NOT_FOLLOWED` is written no more. An analysis made before this change has to be made again
   (`orglens analyse <source>`), and takes longer, most where a class puts queries together that many others use. On the
-  machine that the author measured on, NPSP, the largest of the public codebases, takes 54 seconds instead of 27, Nebula Logger
-  12 instead of 6, EDA 10 instead of 8 and PMM 16 instead of 4. The others take up to a second more.
+  machine that the author measured on, NPSP, the largest of the public codebases, takes 70 seconds instead of 28, PMM 25
+  instead of 6, Nebula Logger 13 instead of 7 and EDA 12 instead of 9. The others take up to a second more.
