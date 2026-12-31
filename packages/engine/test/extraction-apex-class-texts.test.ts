@@ -151,6 +151,20 @@ describe('a text that a variable of a class holds', () => {
     ).toEqual({ first: ['swatch', 'swatch.blue', 'swatch.red'], second: ['tile', 'tile.brim'] });
   });
 
+  it('is a field of no known object, where it stands beside objects without it and there are too many pairs to read', () => {
+    const kept =
+      "class Kept { String object; String filter; Kept(String object) { this.object = object; } Kept with(String filter) { this.filter = filter; return this; } String text() { return 'SELECT Id FROM ' + object + (String.isBlank(filter) ? '' : ' WHERE ' + filter); } }";
+    const swatches = ['Red__c = 1', 'Red__c = 2', 'Blue__c = 1', 'Blue__c = 2', 'Blue__c = 3', 'Blue__c = 4'];
+    const uses = ["'Account')", "'Contact')", ...swatches.map((one) => `'Swatch__c').with('${one}')`)];
+    uses.push("'Tile__c').with('Brim__c = 1')", "'Tile__c').with('Crest__c = 1')");
+    const named = namedBy(
+      kept,
+      `List<Kept> all() { return new List<Kept>{ ${uses.map((use) => `new Kept(${use}`).join(', ')} }; }`,
+      'void run() { for (Kept one : all()) Database.query(one.text()); }',
+    );
+    expect(named).toEqual({ run: ['! ?', '! red, blue, brim, crest', '.?', 'swatch', 'tile'] });
+  });
+
   it('is of the class that extends it, where only that gives it', () => {
     expect(
       namedBy(

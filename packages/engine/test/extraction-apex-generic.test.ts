@@ -309,6 +309,17 @@ describe('a row of a query with an aggregate function', () => {
     const all = Object.values(named).flat();
     expect(all.filter((name) => !['swatch', 'swatch.red'].includes(name))).toEqual([]);
   });
+
+  it('has no field, where a list that is empty at first holds the rows, also those of another query later', () => {
+    const rows = "for (SObject row : all) row.get('n');";
+    expect(
+      namedBy(
+        "String query() { return 'SELECT Red__c, COUNT(Id) n FROM Swatch__c GROUP BY Red__c'; }",
+        `void run() { List<SObject> all = new List<SObject>(); all = Database.query(query()); ${rows} all.clear(); all = Database.query(query()); ${rows} }`,
+        `void go() { List<SObject> all = new List<SObject>(); all = [SELECT COUNT(Id) n FROM Swatch__c]; ${rows} }`,
+      ),
+    ).toEqual({ run: ['swatch', 'swatch.red'] });
+  });
 });
 
 describe('the scope of a batch', () => {

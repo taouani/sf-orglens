@@ -1364,6 +1364,18 @@ export function isCrossed([first, second]: readonly [Text, Text]): boolean {
   return !a.some((one) => b.some((other) => one.param === other.param && one.record === other.record));
 }
 
+/**
+ * What chooses each text of a pair, as a key: the variables and the records that its conditions are on. Of an optional
+ * part of a text (`Piece.only`), only its own conditions count.
+ */
+export function chosenBy(pair: readonly [Text, Text]): string {
+  const keys = pair.map((text) => {
+    const own = text.flatMap((piece) => piece.only ?? piece.under ?? []);
+    return [...new Set(own.map(subjectOf))].sort().join(' ');
+  });
+  return keys.join(' | ');
+}
+
 /** The first number of who gives the variables of an object what they hold (`Condition.putBy`), one for each variable. */
 const GIVEN_BY = -4e15;
 

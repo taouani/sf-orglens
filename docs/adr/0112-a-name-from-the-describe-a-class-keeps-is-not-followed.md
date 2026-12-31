@@ -4,6 +4,8 @@
 - Date: 2026-12-01
 - Decisions: none (builds work package 1 of the Phase 4 plan, with the choices the author made in it, which the
   maintainer can strike)
+- Changed by: [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md), in every point: the map
+  of every object that a class keeps is followed, and the warning with `details.keptIn` is gone
 
 ## Context
 

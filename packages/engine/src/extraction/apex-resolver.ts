@@ -83,6 +83,7 @@ import {
   cutInto,
   asCalled,
   canHold,
+  chosenBy,
   type Change,
   changedAs,
   composed,
@@ -9380,6 +9381,8 @@ class Resolver implements ApexResolver {
 
   private eachNamedField(texts: Texts, kind: 'reads' | 'writes', record: RecordType, sink: Name): void {
     const { object } = record;
+    // What `get` reads of a row of a query with an aggregate function is no field: the query reads the fields.
+    if (object !== undefined && isRowOfAggregates({ k: 'named', name: object })) return;
     const ofOthers = this.ofOtherEntries(texts.map((text) => ({ object, text })));
     for (const [index, text] of texts.entries()) {
       if (ofOthers.has(index)) continue;
@@ -9577,11 +9580,13 @@ class Resolver implements ApexResolver {
    * Of pairs of an object and a field that nothing holds together (`isCrossed`), as the values of two variables of a
    * class that other code gives them, those that are left out, by folded name: where the snapshot knows the field on some
    * of several objects, it is of those. The names of the fields that it knows on none of them are told apart, since
-   * nothing says which object they are of (decision record 0258).
+   * nothing says which object they are of (decision record 0258), also of one object where `areSome`: there are
+   * more pairs than are followed.
    */
   private mixed(
     crossed: readonly { readonly object: string; readonly field: string }[],
     isKnown: (object: string, field: string) => boolean,
+    areSome = false,
   ): { readonly pairs: ReadonlySet<string>; readonly names: readonly string[] } {
     const left = new Set<string>();
     const byField = new Map<string, { readonly text: string; readonly objects: Map<string, boolean> }>();
@@ -9592,7 +9597,7 @@ class Resolver implements ApexResolver {
     }
     const names: string[] = [];
     for (const [name, { text, objects }] of byField) {
-      if (objects.size < 2) continue;
+      if (objects.size < 2 && !areSome) continue;
       if (![...objects.values()].includes(true)) names.push(text);
       for (const [object, known] of objects) if (!known) left.add(`${object}.${name}`);
     }
@@ -10560,22 +10565,35 @@ class Resolver implements ApexResolver {
    * another object (`mixed`). Its object is `possible`, unless a text that stays names it.
    */
   private heldTogether(texts: readonly ParsedText[], sink: Name): readonly ParsedText[] {
-    const queries = texts.map(({ text, read }) => {
+    const parsed = texts.map(({ text, read }) => {
       const [object, ...more] = read !== undefined && 'from' in read ? read.from : [];
       const fields =
         read === undefined || !('from' in read) || more.length > 0 || object === undefined ? [] : read.fields;
       const of = object === undefined || fields.length === 0 ? [] : piecesWith(text, object.text);
-      const crossed = fields.flatMap(([name]) =>
-        name !== undefined && of.length > 0 && isCrossed([of, piecesWith(text, name.text)]) ? [name.text] : [],
-      );
-      return { object: object?.text ?? '', at: of.at(-1)?.at, crossed };
+      const pairs = fields.flatMap(([name]) => {
+        const pair = name === undefined || of.length === 0 ? undefined : ([of, piecesWith(text, name.text)] as const);
+        return name === undefined || pair === undefined ? [] : [{ name: name.text, pair, isApart: isCrossed(pair) }];
+      });
+      return { object: object?.text ?? '', at: of.at(-1)?.at, pairs };
     });
+    // An optional part of a text has the conditions of the whole text too: another text says whether they go together.
+    const apart = new Set(
+      parsed.flatMap(({ pairs }) => pairs.flatMap((one) => (one.isApart ? [chosenBy(one.pair)] : []))),
+    );
+    const queries = parsed.map(({ pairs, ...one }) => ({
+      ...one,
+      crossed: pairs.flatMap(({ name, pair, isApart }) => (isApart || apart.has(chosenBy(pair)) ? [name] : [])),
+    }));
     if (queries.every(({ crossed }) => crossed.length === 0)) return texts;
     const known = (object: string, name: string): boolean =>
       this.schema.field(object, name).known || this.schema.relationship(object, name).field.known;
+    // A text that stands for others can hold the field on an object of which no text here names it.
+    const areSome =
+      new Set(queries.map(({ object }) => foldName(object))).size > 1 && texts.some(({ text }) => isFolded(text));
     const mixed = this.mixed(
       queries.flatMap(({ object, crossed }) => crossed.map((field) => ({ object, field }))),
       known,
+      areSome,
     );
     const isLeft = queries.map(({ object, crossed }) =>
       crossed.some((field) => mixed.pairs.has(foldName(`${object}.${field}`))),
