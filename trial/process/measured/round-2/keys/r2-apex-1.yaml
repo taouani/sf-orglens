@@ -1,0 +1,160 @@
+version: 1
+project: r2-apex-1
+# The names of roles: SignZero_User is the permission set that the documentation gives to senders. "Signer" is the word
+# of the documentation for the person who signs. A signer has no login, and the site works for them as its guest user.
+processes:
+  - id: P1
+    family: other
+    name: Send a document for signature
+    source: documentation
+    starts:
+      - who: SignZero_User
+        where: SignZero_Send_for_Signature # the quick action "Send for Signature" on an account or an opportunity opens it
+        kind: screen-flow
+      - who: another automation of the org # any flow can call the action "Dispatch Document via SignZero"
+        where: SignZeroOrchestrator
+        kind: api
+    main_record: SignZero_Request__c
+    roles: [SignZero_User, Signer]
+    outcomes:
+      - name: sent, and the first signers are invited
+        proof: { object: SignZero_Request__c, field: Status__c, value: Out for Signature }
+      - name: not sent
+        proof: { words: 'The sender sees the screen "Could Not Send" with the reason, and no envelope is created.' }
+    variants:
+      # The base path and each documented deviation from it, counted once and without their combinations:
+      # 1. The sender picks the document and the signers and drags the places for the signatures onto the pages.
+      # 2. Every signer role already has a tag in the document, so the sender is not asked for places.
+      # 3. The caller of the flow hands over the document, and the sender only adds the signers.
+      # 4. The caller hands over the document and the signers, and the sender only sees that it was sent.
+      # 5. Another automation calls the action, and nobody sees a screen.
+      # 6. All signers get the same routing order and are invited at the same time, in place of one after another.
+      # 7. The routing orders are mixed, so some signers sign at the same time and others after them.
+      count: 7
+      written_out:
+        - id: P1-V1
+          name: sent by hand, with the places for the signatures set by the sender
+          selects: {}
+          path: [SignZero_User]
+  - id: P2
+    family: other
+    name: Sign a document
+    source: documentation
+    starts:
+      - who: Signer
+        where: signZeroPortal # the page of the public site that the personal link in the email opens
+        kind: component
+    main_record: SignZero_Recipient__c
+    roles: [Signer, SignZero_User]
+    outcomes:
+      - name: signed
+        proof: { object: SignZero_Recipient__c, field: Status__c, value: Signed }
+      - name: declined by the signer
+        proof: { object: SignZero_Recipient__c, field: Status__c, value: Declined }
+      - name: declined, which closes the envelope for everyone
+        proof: { object: SignZero_Request__c, field: Status__c, value: Declined }
+      - name: handed to someone else, who gets an own link
+        proof: { object: SignZero_Recipient__c, field: Status__c, value: Reassigned }
+      - name: link expired without a signature
+        proof: { words: 'No reminder is left and the link has run out, and the sender is told to send the invitation again.' }
+    variants:
+      count: 4 # the base path and each deviation from it, without their combinations
+      written_out:
+        - id: P2-V1
+          name: with the link alone
+          selects: { Auth_Method__c: Single-use emailed token link }
+          path: [Signer]
+        - id: P2-V2
+          name: with a one-time passcode before the document is shown
+          selects: { Auth_Method__c: Single-use emailed token link and one-time emailed passcode }
+          path: [Signer]
+        - id: P2-V3
+          name: with the consent to electronic records before the document is shown
+          selects: { SignZero_Setting__mdt.Require_Consent_Before_Viewing__c: true }
+          path: [Signer]
+        - id: P2-V4
+          name: the signer puts the signature in a place of their own choice
+          selects: { SignZero_Setting__mdt.Allow_Signer_Placement__c: true }
+          path: [Signer]
+  - id: P3
+    family: other
+    name: Complete and file the signed agreement
+    source: documentation
+    starts:
+      - who: nobody, the last signature sets it off
+        where: SignZeroEventTrigger # each signature raises the platform event SignZero_Event__e
+        kind: record-change
+    main_record: SignZero_Request__c
+    roles: [SignZero_User, Signer] # both only get the result: the sender a notification, every signer the files by email
+    outcomes:
+      - name: completed, with the signed document and the certificate filed on the record
+        proof: { object: SignZero_Request__c, field: Status__c, value: Completed }
+      - name: sealing failed
+        proof: { words: 'The reason is kept in the error message of the envelope, and the sender is told.' }
+    variants:
+      # 1. Without a digital seal. 2. With a certificate of the org, which adds a digital seal to the combined document.
+      # No field of a record tells them apart by a fixed value, and nobody acts in either, so none is written out.
+      count: 2
+      written_out: []
+  - id: P4
+    family: other
+    name: Send an invitation again
+    source: documentation
+    starts:
+      - who: SignZero_User
+        where: signZeroResend # the quick action "Resend Invitation" on the envelope and on the signer opens it
+        kind: component
+    main_record: SignZero_Recipient__c
+    roles: [SignZero_User, Signer]
+    outcomes:
+      - name: new link sent
+        proof: { words: 'The signer gets a new link by email, the earlier link stops working, and the reminders start again.' }
+      - name: invitation sent that had failed before
+        proof: { object: SignZero_Recipient__c, field: Status__c, value: Sent }
+    variants:
+      # 1. From the envelope, to every signer whose turn it is. 2. From one signer, to this signer alone.
+      count: 2
+      written_out:
+        - id: P4-V1
+          name: from the envelope, to every signer whose turn it is
+          selects: {}
+          path: [SignZero_User]
+  - id: P5
+    family: other
+    name: Recall an envelope
+    source: documentation
+    starts:
+      - who: SignZero_User
+        where: signZeroRecall # the quick action "Recall Envelope" on the envelope opens it
+        kind: component
+    main_record: SignZero_Request__c
+    roles: [SignZero_User, Signer]
+    outcomes:
+      - name: recalled, all links closed and the signers told
+        proof: { object: SignZero_Request__c, field: Status__c, value: Voided }
+      - name: signers who had not signed are out
+        proof: { object: SignZero_Recipient__c, field: Status__c, value: Voided }
+    variants:
+      count: 0
+      written_out: []
+not_processes:
+  - what: SignZeroReminderJob
+    why: It reminds signers whose turn it is and tells the sender when a link ran out. A reminder belongs to P2.
+  - what: SignZeroEmailCheck
+    why: It checks whether emails of the org would arrive. It is a check of the set-up and a warning inside P1.
+  - what: SignZeroContactPicker
+    why: It offers the contacts of the record as signers. It is a step of P1.
+  - what: SignZeroFieldLayout
+    why: It loads the document for the places of the signatures and checks them. It is a step of P1.
+  - what: SignZeroBrandingAdmin
+    why: An administrator uploads the logo and the icon of the signing site with it. It is a set-up helper.
+  - what: SignZeroRequestTrigger
+    why: It blocks changes by hand to fields that are evidence. It is an integrity check.
+  - what: SignZeroRecipientTrigger
+    why: It blocks changes by hand to fields that are evidence. It is an integrity check.
+  - what: SignZeroAuditTrailTrigger
+    why: It keeps the audit trail free of changes. It is an integrity check.
+  - what: SignZeroCertificate
+    why: The page shows the certificate of completion, which P3 makes. It is only there to read.
+  - what: SignZero_Overview
+    why: The dashboard and its reports are only there to read.

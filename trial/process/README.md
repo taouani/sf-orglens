@@ -16,42 +16,45 @@ record. What both finders gave on six public projects and on an invented app is 
 **A second part writes a first draft for somebody who does not know the org**
 ([docs/plans/process-draft.md](../../docs/plans/process-draft.md), record
 [0251](../../docs/adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). Of it, round 1 is
-built, the draft by rules. On two fresh public projects it misses its marks
-([results](../../docs/research/process-draft/README.md)), and round 2 is being built
-(record [0258](../../docs/adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). The section "The draft" says what it is, and what changed in the finders for it stands with
-each of them. The numbers of the first part can be measured again only at the commit that its results name.
+built, the draft by rules, and on two fresh public projects it misses its marks
+([results](../../docs/research/process-draft/README.md)). Round 2 (record
+[0258](../../docs/adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)) sorts the draft better and tests a
+language model beside the rules, which does much better
+([results](../../docs/research/process-draft/round-2.md)). The section "The draft" says what it is, and what changed in the
+finders for it stands with each of them. The numbers of the first part can be measured again only at the commit that its results name.
 
 ## What is here
 
-| File                         | What it is                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `fixture/waiver-sfdx/`       | An invented project with two processes, and the rows of its two configuration objects in `exports/`. |
-| `fixture/keys/`              | The answer keys of the two projects for development, `waiver-sfdx` and `fixtures/billing-sfdx`.      |
-| `src/snapshot.ts`            | Reads a stored snapshot, with the workspace database opened read-only.                               |
-| `src/answer-key.ts`          | The types and the reader of an answer key.                                                           |
-| `src/manifest.ts`            | The types and the reader of a manifest.                                                              |
-| `src/report.ts`              | The types and the reader of the process report, `process-report/0-trial`.                            |
-| `src/names.ts`               | When a name of a key means a name of a report, and which components a kind of start can mean.        |
-| `src/score.ts`               | Rules 1 to 6 of the match rule.                                                                      |
-| `src/sheets.ts`              | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.           |
-| `src/facts/`                 | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
-| `src/finder/`                | The finder from flows. The section "The finder from flows" says more.                                |
-| `src/lifecycles/`            | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
-| `src/draft/`                 | The draft of a report, its questions and answers, and its marks. The section "The draft" says more.  |
-| `judged/`                    | What a judge said of the entries of both finders, before round 1 of the second part.                 |
-| `measured/`                  | What the first part was measured with, and in `fresh/` the two fresh projects of the second one.     |
-| `src/run.ts`                 | The command that runs a finder and writes the folder of the run.                                     |
-| `src/draft.ts`               | The command that writes the draft of a run and the file with its questions.                          |
-| `src/marks.ts`               | The command that prints the marks of the second part for some runs.                                  |
-| `src/check-names.ts`         | The command that searches files for names of a project.                                              |
-| `src/search-names.ts`        | The search itself: which names there are, and in which forms a line can hold one.                    |
-| `src/run-folder.ts`          | The folder of a run: what is written into it, and what is read from it.                              |
-| `src/tally.ts`               | The file of numbers.                                                                                 |
-| `src/checked.ts`, `csv.ts`   | Checks of what a file gives, and CSV.                                                                |
-| `src/numbers.ts`             | The command that writes the numbers of a run, or of a set of runs.                                   |
-| `sample/process-report.json` | The sample report. The section "The sample report" says how to read it.                              |
-| `src/check-key.ts`           | The command that checks keys before they are sealed.                                                 |
-| `test/`                      | The tests. They run with `pnpm run test`.                                                            |
+| File                         | What it is                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `fixture/waiver-sfdx/`       | An invented project with two processes, and the rows of its two configuration objects in `exports/`.  |
+| `fixture/keys/`              | The answer keys of the two projects for development, `waiver-sfdx` and `fixtures/billing-sfdx`.       |
+| `src/snapshot.ts`            | Reads a stored snapshot, with the workspace database opened read-only.                                |
+| `src/answer-key.ts`          | The types and the reader of an answer key.                                                            |
+| `src/manifest.ts`            | The types and the reader of a manifest.                                                               |
+| `src/report.ts`              | The types and the reader of the process report, `process-report/0-trial`.                             |
+| `src/names.ts`               | When a name of a key means a name of a report, and which components a kind of start can mean.         |
+| `src/score.ts`               | Rules 1 to 6 of the match rule.                                                                       |
+| `src/sheets.ts`              | The judging sheet with rule 7, the list of misses, and the sample with the draw of rule 8.            |
+| `src/facts/`                 | What the automation of a snapshot does and what sets it off. The section "The facts" says more.       |
+| `src/finder/`                | The finder from flows. The section "The finder from flows" says more.                                 |
+| `src/lifecycles/`            | The finder from lifecycles. The section "The finder from lifecycles" says more.                       |
+| `src/draft/`                 | The draft of a report, its questions and answers, and its marks. The section "The draft" says more.   |
+| `judged/`                    | What a judge said of the entries of both finders, before round 1 of the second part.                  |
+| `measured/`                  | What the first part was measured with, in `fresh/` and `round-2/` the new projects of the second one. |
+| `src/run.ts`                 | The command that runs a finder and writes the folder of the run.                                      |
+| `src/draft.ts`               | The command that writes the draft of a run and the file with its questions.                           |
+| `src/marks.ts`               | The command that prints the marks of the second part for some runs.                                   |
+| `src/model.ts`, `src/model/` | What the test of a language model needs. The section "The draft" says more.                           |
+| `src/check-names.ts`         | The command that searches files for names of a project.                                               |
+| `src/search-names.ts`        | The search itself: which names there are, and in which forms a line can hold one.                     |
+| `src/run-folder.ts`          | The folder of a run: what is written into it, and what is read from it.                               |
+| `src/tally.ts`               | The file of numbers.                                                                                  |
+| `src/checked.ts`, `csv.ts`   | Checks of what a file gives, and CSV.                                                                 |
+| `src/numbers.ts`             | The command that writes the numbers of a run, or of a set of runs.                                    |
+| `sample/process-report.json` | The sample report. The section "The sample report" says how to read it.                               |
+| `src/check-key.ts`           | The command that checks keys before they are sealed.                                                  |
+| `test/`                      | The tests. They run with `pnpm run test`.                                                             |
 
 ## Commands
 
@@ -1051,15 +1054,18 @@ something, and it says of each entry how sure it is.
 | `marks.ts`   | The marks of the plan, by the verdicts of a judge.                                                        |
 
 **The order.** An entry gets one point where a person starts it (a screen flow, a button, a page or a component), and one
-where it ends in a result. Those with both are the first part, and all others are the second one. This is the whole rule:
+where that start changes its record: it sets a picklist or a checkbox of the record, creates one with a state by default,
+or ends in a result. What something else may set off through a record is no sign. In round 1 the second point asked for a
+result, and new projects hardly show one. Those with both are the first part, and all others are the second one. This is the whole rule:
 the plan says what finer orders were tried. Within a part the entries stand by record, the record with the most entries
 first. What the finder does not list as a process stands at the end, with its place: starts that nothing can open, starts
 whose record is not known, flows that nothing starts, and upkeep.
 
-**What an entry shows.** Its starts with the number of profiles and permission sets that may use them, its results, what it
-does to which records, the kinds of case, what was not read, and the files of its starts with the line. "May also set off" holds what the
-start does not do itself. "Does" names every record that the start itself writes, which matters more than it seems: the
-right main record is among them far more often than any rule picks it.
+**What an entry shows.** Its starts with the number of profiles and permission sets that may use them, its results or else
+the fields that it sets, what it does to which records, the kinds of case, and the files of its starts with the line. What
+saving a record may set off, and what was not read, is said once for each record and not in every entry. "Does" names
+every record that the start itself writes, which matters more than it seems: the right main record is among them far more
+often than any rule picks it.
 
 **The questions** stand at the end, the one that settles the most entries first.
 
@@ -1081,16 +1087,16 @@ the trial, for the six public projects and the reference app. An entry of a chan
 one with the same key, or else of the one with the most starts in common, and one without any is counted as not judged.
 Mark C counts a result where the key names its field and value. One that the key says in words is not counted, so the true share may be higher.
 
-| Finder from flows, 7 projects together  | Before round 1 | Now           |
-| --------------------------------------- | -------------- | ------------- |
-| A: first part, not recognised           | 1 of 19, 5%    | 1 of 21, 5%   |
-| Whole list, not recognised              | 14 of 65, 22%  | 14 of 65, 22% |
-| Processes in the first part             | 13 of 40, 33%  | 14 of 40, 35% |
-| B: processes anywhere in the draft      | 33 of 40, 83%  | 33 of 40, 83% |
-| Main record right in the good entries   | 37 of 51, 73%  | 39 of 51, 76% |
-| C: results shown that belong            | 24 of 56, 43%  | 26 of 58, 45% |
-| The same without what is only set off   | Not told apart | 23 of 50, 46% |
-| Entries with a name a newcomer can read | Not counted    | 45 of 65, 69% |
+| Finder from flows, 7 projects together  | Before round 1 | Round 1       | Round 2       |
+| --------------------------------------- | -------------- | ------------- | ------------- |
+| A: first part, not recognised           | 1 of 19, 5%    | 1 of 21, 5%   | 3 of 29, 10%  |
+| Whole list, not recognised              | 14 of 65, 22%  | 14 of 65, 22% | 14 of 65, 22% |
+| Processes in the first part             | 13 of 40, 33%  | 14 of 40, 35% | 17 of 40, 43% |
+| B: processes anywhere in the draft      | 33 of 40, 83%  | 33 of 40, 83% | 33 of 40, 83% |
+| Main record right in the good entries   | 37 of 51, 73%  | 39 of 51, 76% | 39 of 51, 76% |
+| C: results shown that belong            | 24 of 56, 43%  | 26 of 58, 45% | 26 of 58, 45% |
+| The same without what is only set off   | Not told apart | 23 of 50, 46% | 23 of 50, 46% |
+| Entries with a name a newcomer can read | Not counted    | 45 of 65, 69% | 45 of 65, 69% |
 
 The rules were made with these projects in view, so the table shows that they do no harm there and nothing more. Two
 fresh projects decided, and round 1 missed its marks on them
@@ -1099,9 +1105,35 @@ fresh projects decided, and round 1 missed its marks on them
 **What it does not do.**
 
 - It joins no entries by itself. It shows them side by side and asks.
-- It does not read conditions of Apex, so "May also set off" can be long and mostly wrong. That is why it stands apart.
+- It does not read conditions of Apex, so what saving a record may set off can be long and mostly wrong. That is why it
+  stands apart. A count in round 2 showed that reading them would take away 28% of the objects at best.
 - It names nothing by guessing. A technical name is written in words and marked.
 - It does not say whether people do what the org is built for.
+
+### A language model beside the rules
+
+The test of round 2 needs three things of the tool, and the model itself runs elsewhere (`src/model.ts`):
+
+| File                  | What it does                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `model/facts-page.ts` | The page that the model reads beside the source: every entry with its starts and steps, in no order. |
+| `model/claims.ts`     | The reader of what the model wrote, and the check of each claim.                                     |
+| `model/blind.ts`      | The sheets that show all drafts of a project in one form, and the way back from the filled sheets.   |
+
+**The check** looks up each start, record and result at the line that the model names, with six lines before and after it.
+The component, the object or the field has to exist in the snapshot, a component has to be one that starts in that way,
+and the name has to stand there, for a result with its value. What fails is dropped and counted, and so is an entry that
+loses its record or all its starts. The check says that something stands there. It does not say that it means what the
+model makes of it.
+
+```sh
+node trial/process/src/model.ts facts <folder of a run> --out <facts.md>
+node trial/process/src/model.ts check <manifest.yaml> --claims <claims.json> --out <folder>
+node trial/process/src/model.ts blind <folder of a run> [...] --seed <text> --out <folder> --which <which.json>
+node trial/process/src/model.ts open --which <which.json> --judged <folder with the filled sheets> --out <folder>
+```
+
+What the model and the judges were told, what the model wrote and the verdicts are in `measured/round-2/`.
 
 ## How the match rule is read
 

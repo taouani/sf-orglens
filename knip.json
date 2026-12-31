@@ -25,6 +25,7 @@
         "src/check-names.ts",
         "src/draft.ts",
         "src/marks.ts",
+        "src/model.ts",
         "src/numbers.ts",
         "src/run.ts"
       ],

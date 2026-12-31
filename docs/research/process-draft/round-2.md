@@ -1,0 +1,129 @@
+# The second part of the process discovery trial: results of round 2
+
+Written on 31 December 2026 by the author of the finders. This is the report on round 2 of the
+[plan of the second part](../../plans/process-draft.md) (record
+[0254](../../adr/0254-round-2-of-the-process-draft-goes-on-after-a-miss.md)). [Round 1](README.md) missed its marks, and
+the maintainer lifted the stop rule after that was known. The words "entry", "good entry", "key" and "first part" are used
+as there.
+
+## Outcome in short
+
+- **A language model writes a much better first draft than the rules.** On the new projects of flows it finds 96% of the
+  processes, where the rules find 31%. On those of Apex it is 90% and 77%. Fewer of its entries are not recognised,
+  too: 20% and 50%, and 8% and 27%.
+- **The rules miss their marks again**, although their first part is no longer empty. The model meets every mark, in each
+  of its three runs, on both kinds.
+- **By the mark of the plan the model is worth a place** in the plan of the first stage of process discovery.
+- **Almost nothing that the model claims is made up.** The tool looked up each start, record and result at the line that
+  the model named. It dropped 3 of 727 on the new projects, and none on the invented app.
+- **Conditions in Apex are not worth reading for this.** At best they take away 28% of the objects, and 50% was asked.
+- **All of this was shown on small projects only**, with at most 38 classes and triggers or 19 flows. Nobody has tried
+  the model on a large org.
+
+## What was measured
+
+| Source                    | What it is                                                        | Its part in the outcome          |
+| ------------------------- | ----------------------------------------------------------------- | -------------------------------- |
+| Two new projects of flows | 30 flows, 18 classes and 1 trigger, 16 processes                  | Decide                           |
+| Two new projects of Apex  | 1 flow, 60 classes and 7 triggers, 13 processes                   | Decide                           |
+| The reference app         | Invented for the first part of the trial, 7 processes             | No model can know it from before |
+| Nine known projects       | The seven older ones and the two of round 1, 68 processes         | Show that nothing got worse      |
+
+- **The new projects were unseen.** Separate agents chose them and sealed their keys before any code was changed
+  ([how](../../../trial/process/measured/round-2/SEALED.md)). The author opened them after the marks were counted.
+- **The model is Claude Opus 5.6.** Each of the 15 runs was a new agent that knew nothing of the others. It read the
+  source without its documentation, and a page of what the finder from flows knows. That page has every entry with its
+  starts, steps and files, and nothing of the order, the signs and the questions of the draft.
+- **The judge saw four drafts of each project in one form**, with letters for names and the entries in no order. The agents
+  that wrote the keys judged the new projects, and another one judged the reference app.
+- **How the model is counted** was written into the plan before the runs on the new projects.
+
+## The marks
+
+The model has the mean of three runs, with the lowest and the highest in brackets.
+
+| Mark                                                 | Asked             | Rules, flows  | Model, flows   | Rules, Apex   | Model, Apex   |
+| ---------------------------------------------------- | ----------------- | ------------- | -------------- | ------------- | ------------- |
+| A. Not recognised in the first part                  | At most 20%       | 63% (5 of 8)  | 5% (5 to 6%)   | 11% (3 of 27) | 0% (0 to 0%)  |
+| A. Processes with a good entry in the first part     | At least a third  | 19% (3 of 16) | 85% (81 to 88%) | 54% (7 of 13) | 85% (85 to 85%) |
+| B. Processes with a good entry anywhere              | At least 80%      | 31% (5 of 16) | 96% (94 to 100%) | 77% (10 of 13) | 90% (85 to 92%) |
+| C. Results shown that belong to the process          | At least 50%      | 57% (4 of 7)  | 76% (76 to 77%) | None shown    | 84% (82 to 88%) |
+| Not recognised in the whole draft                    | Reported          | 50% (7 of 14) | 20% (19 to 21%) | 27% (11 of 41) | 8% (6 to 12%) |
+| Good entries whose main record is the right one      | Reported          | 71% (5 of 7)  | 90% (89 to 90%) | 63% (19 of 30) | 67% (63 to 71%) |
+| Entries in the draft                                 | Reported          | 14            | 24 to 26       | 41            | 15 to 17      |
+
+The mark of the model asks for ten points in processes found or in entries not recognised, and no loss in the other. It
+wins 65 and 30 points on flows, and 13 and 19 on Apex.
+
+**On the reference app** the model finds all 7 processes in each run, with no entry that is not recognised. The rules find
+all 7 as well, in 16 entries of which 2 are not recognised. So here the model gives the same work in fewer and whole
+entries.
+
+**The new sorting on the known projects**, where it was made: 17 of 40 processes stand in the first part of the seven older
+ones instead of 14, and 12 of 28 on the two of round 1 instead of 2. There 3 of 29 and 0 of 17 entries in it are not
+recognised. On the new projects of flows the same sorting gives 5 of 8. That is why only new projects decide.
+
+## Why the rules lose
+
+I read the drafts against the keys once the marks were counted.
+
+- **Work on standard pages.** On the first project of flows, people do most of the work on the page of a record, and no
+  automation takes part. The finder starts at automation, so it lists 3 of 9 processes. The model reads the objects, their
+  states and the layouts.
+- **One entry for each component.** The rules list five flows that check the same thing for five people as five entries, and
+  17 old or trial copies of screens as 17. The model makes one entry of each group.
+- **Work that looks like upkeep.** On the second project of flows, the finder takes flows that add up costs or set an amount
+  for upkeep. The work behind them is real, and the user does it on the page of the record.
+
+**What the model gets wrong.** On flows, about 5 entries of a run are not recognised. Most of them keep reference data up
+to date, such as a schedule of fees, and one is a check that the key calls a step of a review. On Apex it takes another
+main record than the key in a third of the good entries. One process of a project of Apex is missing in every draft: it
+ends the work by itself after the last person has acted. The model shows its result in another entry.
+
+## What it costs
+
+A run took about 3 minutes and 206,000 tokens on average. The shortest took a minute and a half, and the largest number
+was 262,000 tokens. All 15 runs together took 3.1 million tokens. The rules take less than 3 seconds and none.
+
+## Conditions in Apex
+
+The try-out ended by its own rule before anything was built. Instead of reading conditions, a count left out everything
+that stands below one that compares a field, a record type or the kind of the save with a fixed value. That is more than
+any reader could take away. The entries with a trigger then write 55 objects instead of 74 on four known projects, and
+269 instead of 373 on two large public ones. Most of what stays asks whether a record exists or a value has changed, or
+creates settings and logs.
+
+## The large org
+
+The rules were to run once more on the large org. The result was not there when this was written.
+
+## What limits this result
+
+- **The judge is a model as well**, of the same family as the writer of the drafts and of the keys. They may share a taste.
+  The maintainer agreed with all verdicts of a sample in round 1, and has not looked at one of round 2.
+- **The judges guessed which draft came from the rules**, since its titles are names of components. The letters hid only
+  which run of the model was which.
+- **The model may know the public projects** from its training. The invented app speaks against that as the reason, but it
+  was written by the same family of models, and its files describe themselves well.
+- **The documentation was hidden, and the descriptions within the metadata were not.** An org with poor labels and
+  descriptions gives a model less to go by. Nobody has measured how much less.
+- **It was not tested what the page of facts adds.** The model may do as well from the source alone, or a cheaper model as
+  well as this one.
+- **The projects are small.** A model can read most of such a project. It cannot read a large org as a whole, and what it
+  then leaves out is not known.
+- **There are 29 processes in all.** One process more or less moves mark B by 6 to 8 points on a kind.
+
+## What this means for the first stage of process discovery
+
+Its plan is written after the correctness gate and approved on its own. For it, the trial gives:
+
+1. **The rules find and prove, and a model writes the draft** `[my reading]`. The rules are fast, cost nothing and know every
+   start, record and line. They are poor at saying what belongs together and what a person would call it.
+2. **Every claim is checked by the tool.** The check exists in the trial (`src/model/claims.ts`), and a draft shows for each
+   claim where it stands.
+3. **It has to work without a model, too.** Then the draft is a list to work through and must not promise to be sorted by
+   trust.
+4. **Starts on standard pages belong into the facts.** Without a model, that is the largest gap of the rules on two of the
+   four new projects.
+5. **A large org comes first in what is tested next**: how the source is cut into parts, what it costs, and whether the
+   result holds.

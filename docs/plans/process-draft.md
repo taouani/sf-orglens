@@ -2,8 +2,9 @@
 
 Status: **round 1 is measured and misses its marks** ([results](../research/process-draft/README.md)). The maintainer
 approved the plan on 30 December 2026. By the first stop rule below the trial would end with round 1. The maintainer
-lifted that rule on 31 December 2026 and approved a changed plan of round 2, which is being built (decision record
-[0258](../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)).
+lifted that rule on 31 December 2026 and approved a changed plan of round 2 (decision record
+[0258](../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). **Round 2 is measured**: the rules miss their
+marks again, and a language model beside them meets all of them ([results](../research/process-draft/round-2.md)).
 
 - Follows: the [plan of the trial](process-trial.md), which ended without a pass, and its
   [results](../research/process-trial/README.md)

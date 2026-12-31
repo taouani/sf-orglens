@@ -1,0 +1,352 @@
+{
+  "schema": "process-model/0-trial",
+  "entries": [
+    {
+      "title": "Send a document for signature",
+      "first": true,
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:SignZero_Send_for_Signature",
+          "path": "force-app/main/default/quickActions/Account.SignZero_Send_for_Signature.quickAction-meta.xml",
+          "line": 4
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Account.SignZero_Send_for_Signature",
+          "path": "force-app/main/default/layouts/Account-Account Layout.layout-meta.xml",
+          "line": 153
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:Opportunity.SignZero_Send_for_Signature",
+          "path": "force-app/main/default/layouts/Opportunity-Opportunity Layout.layout-meta.xml",
+          "line": 131
+        }
+      ],
+      "record": {
+        "object": "SignZero_Request__c",
+        "path": "force-app/main/default/classes/SignZeroOrchestrator.cls",
+        "line": 112
+      },
+      "writes": [
+        {
+          "object": "SignZero_Recipient__c",
+          "path": "force-app/main/default/classes/SignZeroOrchestrator.cls",
+          "line": 157
+        },
+        {
+          "object": "Attachment",
+          "path": "force-app/main/default/classes/SignZeroOrchestrator.cls",
+          "line": 138
+        },
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        }
+      ],
+      "results": [
+        {
+          "object": "SignZero_Request__c",
+          "field": "Status__c",
+          "value": "Out for Signature",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 31
+        },
+        {
+          "object": "SignZero_Recipient__c",
+          "field": "Status__c",
+          "value": "Sent",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "title": "Sign or decline a document",
+      "first": true,
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:signZeroPortal",
+          "path": "force-app/main/default/digitalExperiences/site/SignZero1/sfdc_cms__view/home/content.json",
+          "line": 27
+        }
+      ],
+      "record": {
+        "object": "SignZero_Request__c",
+        "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+        "line": 242
+      },
+      "writes": [
+        {
+          "object": "SignZero_Recipient__c",
+          "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+          "line": 175
+        },
+        {
+          "object": "Attachment",
+          "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+          "line": 207
+        },
+        {
+          "object": "ContentVersion",
+          "path": "force-app/main/default/classes/SignZeroSealService.cls",
+          "line": 175
+        },
+        {
+          "object": "ContentDocumentLink",
+          "path": "force-app/main/default/classes/SignZeroSealService.cls",
+          "line": 206
+        },
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        },
+        {
+          "object": "SignZero_Event__e",
+          "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+          "line": 759
+        }
+      ],
+      "results": [
+        {
+          "object": "SignZero_Recipient__c",
+          "field": "Status__c",
+          "value": "Signed",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 11
+        },
+        {
+          "object": "SignZero_Recipient__c",
+          "field": "Status__c",
+          "value": "Declined",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 12
+        },
+        {
+          "object": "SignZero_Request__c",
+          "field": "Status__c",
+          "value": "Completed",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 33
+        },
+        {
+          "object": "SignZero_Request__c",
+          "field": "Status__c",
+          "value": "Declined",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 34
+        }
+      ]
+    },
+    {
+      "title": "Hand a signature over to someone else",
+      "first": true,
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:signZeroPortal",
+          "path": "force-app/main/default/digitalExperiences/site/SignZero1/sfdc_cms__view/home/content.json",
+          "line": 27
+        }
+      ],
+      "record": {
+        "object": "SignZero_Recipient__c",
+        "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+        "line": 349
+      },
+      "writes": [
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        },
+        {
+          "object": "SignZero_Event__e",
+          "path": "force-app/main/default/classes/SignZeroGatewayController.cls",
+          "line": 759
+        }
+      ],
+      "results": [
+        {
+          "object": "SignZero_Recipient__c",
+          "field": "Status__c",
+          "value": "Reassigned",
+          "path": "force-app/main/default/objects/SignZero_Recipient__c/fields/Status__c.field-meta.xml",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "title": "Resend a signing invitation",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:SignZero_Request__c.SignZero_Resend",
+          "path": "force-app/main/default/layouts/SignZero_Request__c-Signature Request Layout.layout-meta.xml",
+          "line": 135
+        },
+        {
+          "kind": "button",
+          "component": "QuickAction:SignZero_Recipient__c.SignZero_Resend",
+          "path": "force-app/main/default/layouts/SignZero_Recipient__c-Signature Recipient Layout.layout-meta.xml",
+          "line": 135
+        },
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:signZeroResend",
+          "path": "force-app/main/default/quickActions/SignZero_Request__c.SignZero_Resend.quickAction-meta.xml",
+          "line": 5
+        }
+      ],
+      "record": {
+        "object": "SignZero_Request__c",
+        "path": "force-app/main/default/classes/SignZeroResendController.cls",
+        "line": 46
+      },
+      "writes": [
+        {
+          "object": "SignZero_Recipient__c",
+          "path": "force-app/main/default/classes/SignZeroInvitationService.cls",
+          "line": 66
+        },
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Recall an envelope that is out for signature",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:SignZero_Request__c.SignZero_Recall",
+          "path": "force-app/main/default/layouts/SignZero_Request__c-Signature Request Layout.layout-meta.xml",
+          "line": 140
+        },
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:signZeroRecall",
+          "path": "force-app/main/default/quickActions/SignZero_Request__c.SignZero_Recall.quickAction-meta.xml",
+          "line": 5
+        }
+      ],
+      "record": {
+        "object": "SignZero_Request__c",
+        "path": "force-app/main/default/classes/SignZeroRecallController.cls",
+        "line": 119
+      },
+      "writes": [
+        {
+          "object": "SignZero_Recipient__c",
+          "path": "force-app/main/default/classes/SignZeroRecallController.cls",
+          "line": 98
+        },
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        }
+      ],
+      "results": [
+        {
+          "object": "SignZero_Request__c",
+          "field": "Status__c",
+          "value": "Voided",
+          "path": "force-app/main/default/classes/SignZeroConstants.cls",
+          "line": 35
+        },
+        {
+          "object": "SignZero_Recipient__c",
+          "field": "Status__c",
+          "value": "Voided",
+          "path": "force-app/main/default/objects/SignZero_Recipient__c/fields/Status__c.field-meta.xml",
+          "line": 5
+        }
+      ]
+    },
+    {
+      "title": "Remind signers who have not signed yet",
+      "first": false,
+      "starts": [
+        {
+          "kind": "schedule",
+          "component": "ApexClass:SignZeroReminderJob",
+          "path": "force-app/main/default/classes/SignZeroReminderJob.cls",
+          "line": 6
+        }
+      ],
+      "record": {
+        "object": "SignZero_Recipient__c",
+        "path": "force-app/main/default/classes/SignZeroReminderJob.cls",
+        "line": 86
+      },
+      "writes": [
+        {
+          "object": "SignZero_Audit_Trail__c",
+          "path": "force-app/main/default/classes/SignZeroAuditService.cls",
+          "line": 58
+        }
+      ],
+      "results": []
+    },
+    {
+      "title": "Correct a signer before their invitation goes out",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "FlexiPage:SignZero_Recipient_Record_Page",
+          "path": "force-app/main/default/objects/SignZero_Recipient__c/SignZero_Recipient__c.object-meta.xml",
+          "line": 131
+        },
+        {
+          "kind": "page",
+          "component": "CustomObject:SignZero_Recipient__c",
+          "path": "force-app/main/default/flexipages/SignZero_Recipient_Record_Page.flexipage-meta.xml",
+          "line": 510
+        }
+      ],
+      "record": {
+        "object": "SignZero_Recipient__c",
+        "path": "force-app/main/default/flexipages/SignZero_Recipient_Record_Page.flexipage-meta.xml",
+        "line": 510
+      },
+      "writes": [],
+      "results": []
+    },
+    {
+      "title": "Follow up documents that are out for signature",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomTab:SignZero_Request__c",
+          "path": "force-app/main/default/applications/SignZero.app-meta.xml",
+          "line": 26
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:SignZero_Home",
+          "path": "force-app/main/default/applications/SignZero.app-meta.xml",
+          "line": 5
+        }
+      ],
+      "record": {
+        "object": "SignZero_Request__c",
+        "path": "force-app/main/default/applications/SignZero.app-meta.xml",
+        "line": 26
+      },
+      "writes": [],
+      "results": []
+    }
+  ]
+}

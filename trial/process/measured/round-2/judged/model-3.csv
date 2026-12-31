@@ -1,0 +1,42 @@
+project,entry,starts,verdict,process
+reference-sfdx,model:7,record-change Flow:won_special_build; page CustomObject:opportunity,recognised,P3
+reference-sfdx,model:5,page CustomObject:case,recognised,P7
+reference-sfdx,model:3,component LightningComponentBundle:loanmachinepicker; page FlexiPage:customer_with_loans,recognised,P4
+reference-sfdx,model:1,button QuickAction:opportunity.special_price; screen-flow Flow:ask_special_price,recognised,P1
+reference-sfdx,model:8,page CustomObject:opportunity,recognised,
+reference-sfdx,model:6,api ApexClass:dealerapplicationapi; page CustomObject:dealer_application__c,recognised,P5
+reference-sfdx,model:2,page CustomObject:limit_request__c; button ApprovalProcess:limit_request__c.limit_raise_approval,recognised,P2
+reference-sfdx,model:4,screen-flow Flow:take_fault_call; page FlexiPage:machine_desk_home; page CustomObject:case,recognised,P6
+r2-flows-1,model:12,page CustomTab:aig_ai_data_source__c; page FlexiPage:aig_ai_data_source_record_page,not recognised,
+r2-flows-1,model:10,page CustomTab:aig_ai_application_implementation__c; page FlexiPage:ai_application_implementation_record_page,recognised,P9
+r2-flows-1,model:6,button WebLink:aig_ai_use_case_test__c.new_test_case; screen-flow Flow:aig_create_test_case_from_risk; page CustomObject:aig_ai_use_case_test__c,recognised,P7
+r2-flows-1,model:11,page CustomTab:aig_ai_compliance_checklist__c; page FlexiPage:aig_ai_compliance_checklist_record_page,recognised,P3
+r2-flows-1,model:5,page FlexiPage:aig_ai_use_case_record_page; page FlexiPage:aig_ai_use_case_risk_record_page; page CustomTab:aig_ai_use_case_risk__c,recognised,P6
+r2-flows-1,model:7,page FlexiPage:aig_ai_use_case_record_page; page FlexiPage:aig_ai_use_case_feedback_record_page,recognised,P8
+r2-flows-1,model:8,page CustomTab:aig_ai_model__c; page FlexiPage:aig_ai_model_record_page,recognised,P1
+r2-flows-1,model:3,screen-flow Flow:aig_ai_use_case_active_compliance_checklist_selection; screen-flow Flow:aig_ai_use_case_compliance_checklist_question_stakeholder_assignment,partly recognised,P5
+r2-flows-1,model:1,page CustomTab:aig_ai_use_case__c; page FlexiPage:aig_ai_use_case_record_page,recognised,P4
+r2-flows-1,model:2,button WebLink:aig_ai_use_case__c.clone; screen-flow Flow:aig_clone_use_case,partly recognised,P4
+r2-flows-1,model:9,page CustomTab:aig_ai_endpoint__c; page FlexiPage:ai_endpoint_record_page,recognised,P2
+r2-flows-1,model:4,component LightningComponentBundle:aigmultiplechoiceplgen,partly recognised,P5
+r2-flows-2,model:11,page CustomTab:ivffundingtier__c,not recognised,
+r2-flows-2,model:13,page FlexiPage:clinic_record_page; record-change Flow:account_before_trigger_flow,not recognised,
+r2-flows-2,model:12,page CustomTab:ivffeeschedule__c,not recognised,
+r2-flows-2,model:9,page CustomObject:clinicfunding__c; page FlexiPage:clinic_funding_record_page1; record-change Flow:clinic_funding_before_handler,recognised,P7
+r2-flows-2,model:2,button QuickAction:case.change_status; screen-flow Flow:caseupdatescreenflow,recognised,P3
+r2-flows-2,model:3,button QuickAction:case.verifymspforapplicant1; screen-flow Flow:verifymspforapplicant_1; button QuickAction:case.verifymspforapplicant2; screen-flow Flow:verifymspforapplicant_2; button QuickAction:case.verifymspforpatient1; screen-flow Flow:verifymspforpatient1; button QuickAction:case.verifymspforpatient2; screen-flow Flow:verifymspforpatient2; button QuickAction:case.verifymspforpatient3; screen-flow Flow:verifymspforpatient3,not recognised,
+r2-flows-2,model:10,button QuickAction:case.sendemail,partly recognised,P3
+r2-flows-2,model:8,page FlexiPage:ivftreatmentpage; page Layout:case-ivf treatment layout; schedule Flow:treatment_funding_complete,partly recognised,P6
+r2-flows-2,model:4,page FlexiPage:ivf_application_case_record_page; record-change ApexTrigger:casetrigger,recognised,P2
+r2-flows-2,model:5,schedule ApexClass:mspeligibilitycheckmonthlybatch,recognised,P4
+r2-flows-2,model:6,page CustomObject:ivftreatmentlineitem__c; record-change Flow:ivftreatmentlineitem_insert_update,partly recognised,P5
+r2-flows-2,model:1,button QuickAction:newcase; component LightningComponentBundle:casesubmitbutton,recognised,P1
+r2-flows-2,model:7,page CustomObject:medication_cost_line_item__c; record-change Flow:calculate_total_medication_cost_from_medication_costline_items,partly recognised,P5
+r2-apex-1,model:4,button QuickAction:signzero_request__c.signzero_resend; button QuickAction:signzero_recipient__c.signzero_resend; component LightningComponentBundle:signzeroresend,partly recognised,P4
+r2-apex-1,model:6,schedule ApexClass:signzeroreminderjob,not recognised,
+r2-apex-1,model:2,component LightningComponentBundle:signzeroportal,partly recognised,P2
+r2-apex-1,model:5,button QuickAction:signzero_request__c.signzero_recall; component LightningComponentBundle:signzerorecall,recognised,P5
+r2-apex-1,model:8,page CustomTab:signzero_request__c; page FlexiPage:signzero_home,not recognised,
+r2-apex-1,model:1,screen-flow Flow:signzero_send_for_signature; button QuickAction:account.signzero_send_for_signature; button QuickAction:opportunity.signzero_send_for_signature,recognised,P1
+r2-apex-1,model:7,page FlexiPage:signzero_recipient_record_page; page CustomObject:signzero_recipient__c,partly recognised,
+r2-apex-1,model:3,component LightningComponentBundle:signzeroportal,partly recognised,P2

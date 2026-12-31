@@ -1,0 +1,216 @@
+version: 1
+project: r2-flows-2
+processes:
+  - id: P1
+    family: other
+    name: A clinic files an application for treatment funding
+    source: documentation
+    starts:
+      - who: IVF_Clinic_Admin
+        where: createNewApplication # the page of the portal where the application is filled in and saved as a draft
+        kind: page
+      - who: IVF_Clinic_Admin
+        where: caseSubmitButton # the button on the application that submits it
+        kind: component
+    main_record: Case
+    roles: [IVF_Clinic_Admin]
+    outcomes:
+      - name: submitted to the ministry, with the highest possible amount set aside from the funding of the clinic
+        proof: { object: Case, field: Status, value: Submitted }
+      - name: refused because the clinic has no funding left for one more application
+        proof: { words: "The clinic sees the message that it has reached its capacity, and the application stays a draft." }
+      - name: refused because an application for the same person exists
+        proof: { words: "The clinic sees the message that an application has already been submitted for the health number." }
+    variants:
+      count: 2
+      written_out:
+        - id: P1-V1
+          name: ordinary application that meets the criteria
+          selects: { ExceptionRequest__c: "No" }
+          path: [IVF_Clinic_Admin]
+        - id: P1-V2
+          name: application with an exception request, which needs the details of the exception
+          selects: { ExceptionRequest__c: "Yes" }
+          path: [IVF_Clinic_Admin]
+  - id: P2
+    family: other
+    name: Applicants send their income documents, and the ministry sets the funding amount
+    source: documentation
+    starts:
+      - who: applicant
+        where: Each applicant sends the income tax assessment to the ministry through an upload page outside the org, within 30 days after the application was submitted.
+        kind: outside
+    main_record: Case
+    roles: [applicant, MoH Standard User]
+    outcomes:
+      - name: documents accepted, and the income sets the funding tier and the amount
+        proof: { object: Case, field: NOARecevied__c, value: "Yes" }
+      - name: waiting for valid documents
+        proof: { object: Case, field: OnHoldReason__c, value: Hold - Income documents }
+      - name: closed because the documents did not come
+        proof: { object: Case, field: Not_Approved_Reason__c, value: Incomplete }
+    variants:
+      count: 0
+      written_out: []
+  - id: P3
+    family: approval
+    name: The ministry reviews an application and decides on the funding
+    source: documentation
+    starts:
+      - who: MoH Standard User
+        where: CaseUpdateScreenFlow # opened by the action "Change Status" of the application
+        kind: screen-flow
+    main_record: Case
+    roles: [MoH Standard User, IVF_Clinic_Admin]
+    outcomes:
+      - name: approved, with a treatment record for the clinic
+        proof: { object: Case, field: Status, value: Approved }
+      - name: not approved
+        proof: { object: Case, field: Status, value: Not Approved }
+      - name: withdrawn before the decision
+        proof: { object: Case, field: Not_Approved_Reason__c, value: Withdrawn }
+    variants:
+      count: 3
+      written_out:
+        - id: P3-V1
+          name: ordinary application, decided as it was submitted
+          selects: { ExceptionRequest__c: "No" }
+          path: [MoH Standard User]
+        - id: P3-V2
+          name: application with an exception request, where the ministry also decides on the exception
+          selects: { ExceptionRequest__c: "Yes" }
+          path: [MoH Standard User]
+        - id: P3-V3
+          name: sent back to the clinic for changes, submitted again and then decided
+          selects: { Status: Changes Requested }
+          path: [MoH Standard User, IVF_Clinic_Admin, MoH Standard User]
+  - id: P4
+    family: other
+    name: Monthly check that the people of an approved application are still enrolled in the public health plan
+    source: read by hand
+    starts:
+      - who: scheduled job
+        where: MSPEligibilityCheckMonthlyBatch
+        kind: schedule
+    main_record: Case
+    roles: [MoH Standard User]
+    outcomes:
+      - name: the enrolment changed, and the ministry has to look at the application
+        proof: { object: Case, field: MonthlyMSPStatusCheck__c, value: Review required - Change in eligibility }
+      - name: no change
+        proof: { object: Case, field: MonthlyMSPStatusCheck__c, value: Review not required - No change in eligibility }
+    variants:
+      count: 0
+      written_out: []
+  - id: P5
+    family: other
+    name: A clinic records the treatment and medication costs against the approved funding
+    source: documentation
+    starts:
+      - who: IVF_Clinic_Admin
+        where: IVFTreatmentLineItem_Insert_Update # runs when the clinic adds a treatment component
+        kind: record-change
+      - who: IVF_Clinic_Admin
+        where: Calculate_Total_Medication_Cost_From_Medication_CostLine_Items # runs when the clinic adds a medication cost
+        kind: record-change
+    main_record: Case # the treatment record below the application
+    roles: [IVF_Clinic_Admin, BDSB_Finance_Controls]
+    outcomes:
+      - name: the approved funding is used up
+        proof: { object: Case, field: FundingCompleteReason__c, value: Funding utilized }
+      - name: the time to use the funding is over, and the rest goes back to the funding of the clinic
+        proof: { object: Case, field: FundingCompleteReason__c, value: 12 months post Application approval }
+    variants:
+      count: 3
+      written_out:
+        - id: P5-V1
+          name: a treatment component at the price of the fee schedule, paid in part where the balance is too small
+          path: [IVF_Clinic_Admin]
+        - id: P5-V2
+          name: a medication cost, entered as an amount within the balance
+          path: [IVF_Clinic_Admin]
+        - id: P5-V3
+          name: a correction after the funding was completed, for which finance opens the treatment record again
+          path: [BDSB_Finance_Controls]
+  - id: P6
+    family: other
+    name: End the funding of an approved applicant early
+    source: documentation
+    starts:
+      - who: IVF_Clinic_Admin
+        where: Case_Before_Record_Trigger_Flow # runs when a reason for the end is chosen on the treatment record
+        kind: record-change
+      - who: MoH Standard User
+        where: Case_Before_Record_Trigger_Flow
+        kind: record-change
+    main_record: Case # the treatment record below the application
+    roles: [IVF_Clinic_Admin, MoH Standard User]
+    outcomes:
+      - name: withdrawn, and the unused rest goes back to the funding of the clinic
+        proof: { object: Case, field: FundingCompleteReason__c, value: Application withdrawn }
+      - name: ended because the applicant is no longer enrolled in the health plan
+        proof: { object: Case, field: FundingCompleteReason__c, value: Not enrolled in MSP }
+    variants:
+      count: 2
+      written_out:
+        - id: P6-V1
+          name: withdrawal, which the clinic or the ministry records
+          selects: { FundingCompleteReason__c: Application withdrawn }
+          path: [IVF_Clinic_Admin]
+        - id: P6-V2
+          name: loss of the enrolment, which only the ministry records
+          selects: { FundingCompleteReason__c: Not enrolled in MSP }
+          path: [MoH Standard User]
+  - id: P7
+    family: other
+    name: Allocate the funding of a fiscal year to a clinic
+    source: read by hand
+    starts:
+      - who: IVF_Application_Access
+        where: Clinic_Funding_Before_Handler # runs when the ministry saves the funding record of a clinic
+        kind: record-change
+    main_record: ClinicFunding__c
+    roles: [IVF_Application_Access, BDSB_Finance_Controls]
+    outcomes:
+      - name: active, so that the clinic can submit applications against it
+        proof: { object: ClinicFunding__c, field: Active__c, value: true }
+      - name: refused because the clinic has another active funding record
+        proof: { words: "The user sees the message that an active funding record already exists." }
+    variants:
+      count: 0
+      written_out: []
+not_processes:
+  - what: Appeal Requested
+    why: a status that one flow still asks for, but that is no value of the status field. No page, letter or public text offers an appeal.
+  - what: VerifyMSPforApplicant_1
+    why: a step of the review in P3, which adds the enrolment in the health plan to the application
+  - what: VerifyMSPforApplicant_2
+    why: a step of the review in P3, which adds the enrolment in the health plan to the application
+  - what: VerifyMSPforPatient1
+    why: a step of the review in P3, which adds the enrolment in the health plan to the application
+  - what: VerifyMSPforPatient2
+    why: a step of the review in P3, which adds the enrolment in the health plan to the application
+  - what: VerifyMSPforPatient3
+    why: a step of the review in P3, which adds the enrolment in the health plan to the application
+  - what: Treatment_Funding_Complete
+    why: the job of P5 that completes the funding when a date is reached
+  - what: Case_Set_Funding_Complete_Date
+    why: housekeeping, a date stamp
+  - what: Calculate_IVF_Treament_Case_Treatment_Start_Date
+    why: housekeeping, a recalculation
+  - what: Recalculate_Total_Medication_Cost_on_Medication_Cost_Line_Item_Delete
+    why: housekeeping, a recalculation
+  - what: IVFTreatmentLineItem_Delete_Handler
+    why: a check that protects records from deletion
+  - what: IVFFuningTier_Before_Delete
+    why: a check that protects records from deletion
+  - what: Account_Before_Trigger_Flow
+    why: housekeeping, which marks a new clinic as active
+  - what: IVFFeeSchedule__c
+    why: the price list of the treatment components, a setting that P5 reads
+  - what: IVFFundingTier__c
+    why: the list of incomes and amounts, a setting that P2 reads
+  - what: ivfAlertBannerOutage
+    why: a notice about an outage, there only to read
+  - what: LandingPage
+    why: the page to log in
