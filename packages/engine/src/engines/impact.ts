@@ -46,6 +46,7 @@ import {
 } from '../core/references.ts';
 import { PERSON_ACCOUNT_OBJECTS } from '../extraction/model.ts';
 import type { GraphComponent, GraphEdge, GraphLink, SnapshotGraph } from '../store/graph.ts';
+import type { HiddenCode } from './warnings.ts';
 
 /** A component as an answer names it. */
 export interface ImpactComponent {
@@ -1074,6 +1075,11 @@ export interface ImpactGaps {
    */
   readonly analysisWarnings: number;
   /**
+   * The components of managed packages whose code Salesforce hides, per type and sorted by it, where what they refer to
+   * could be a reference of the answer. They are none of the warnings (decision record 0253).
+   */
+  readonly hiddenCode: readonly HiddenCode[];
+  /**
    * For what a component refers to: how many of the component and the results the snapshot does not hold,
    * such as a standard field. What they refer to is not known. Always 0 for what refers to a component.
    */
@@ -1118,7 +1124,12 @@ export interface ImpactGaps {
  */
 export function impactGaps(
   types: readonly TypeCount[],
-  issues: { readonly read: number; readonly analysis: number; readonly analysisWarnings: number },
+  issues: {
+    readonly read: number;
+    readonly analysis: number;
+    readonly analysisWarnings: number;
+    readonly hiddenCode: readonly HiddenCode[];
+  },
   analysedTypes: readonly string[] | null,
   unlisted: ReadonlySet<string> = new Set(),
   ofPackages: ReadonlyMap<string, number> = new Map(),
@@ -1152,6 +1163,7 @@ export function impactGaps(
     readErrors: issues.read,
     analysisErrors: issues.analysis,
     analysisWarnings: issues.analysisWarnings,
+    hiddenCode: issues.hiddenCode,
     notHeld: 0,
     notListed: [],
     notListedCutOff: [],
@@ -1165,6 +1177,7 @@ export const coversEverything = (gaps: ImpactGaps): boolean =>
   gaps.readErrors === 0 &&
   gaps.analysisErrors === 0 &&
   gaps.analysisWarnings === 0 &&
+  gaps.hiddenCode.length === 0 &&
   gaps.notHeld === 0 &&
   gaps.notListed.length === 0 &&
   gaps.notListedCutOff.length === 0;

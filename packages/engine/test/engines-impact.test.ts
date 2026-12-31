@@ -1342,13 +1342,14 @@ describe('what an answer does not cover', () => {
     listing: 'ok',
     ...more,
   });
-  const none = { read: 0, analysis: 0, analysisWarnings: 0 };
+  const none = { read: 0, analysis: 0, analysisWarnings: 0, hiddenCode: [] };
   /** The types the analysis of the snapshot read. */
   const READ = ['CustomField', 'CustomObject', 'ValidationRule'];
   const clean = {
     readErrors: 0,
     analysisErrors: 0,
     analysisWarnings: 0,
+    hiddenCode: [],
     notHeld: 0,
     notListed: [],
     notListedCutOff: [],
@@ -1547,8 +1548,8 @@ describe('what an answer does not cover', () => {
 
   it('counts an error of the reading or of the analysis as something an answer may miss', () => {
     for (const errors of [
-      { read: 1, analysis: 0, analysisWarnings: 0 },
-      { read: 0, analysis: 2, analysisWarnings: 0 },
+      { ...none, read: 1 },
+      { ...none, analysis: 2 },
     ]) {
       const gaps = impactGaps([type('CustomField')], errors, READ);
       expect(gaps).toMatchObject({ readErrors: errors.read, analysisErrors: errors.analysis });
@@ -1559,9 +1560,14 @@ describe('what an answer does not cover', () => {
   it('is not complete with a warning of the analysis or a component the snapshot does not hold', () => {
     // A name that was not followed can be a reference the answer lacks. It is not an error, and the exit code
     // follows errors.
-    const warned = impactGaps([type('CustomField')], { read: 0, analysis: 0, analysisWarnings: 3 }, READ);
+    const warned = impactGaps([type('CustomField')], { ...none, analysisWarnings: 3 }, READ);
     expect(warned).toEqual({ notAnalysed: [], partial: [], ...clean, analysisWarnings: 3 });
     expect([coversEverything(warned), mayMissSomething(warned)]).toEqual([false, false]);
+    // Nor is the code that Salesforce hides an error (decision record 0253).
+    const hiddenCode = [{ type: 'ApexClass', components: 2 }];
+    const hidden = impactGaps([type('CustomField')], { ...none, hiddenCode }, READ);
+    expect(hidden).toEqual({ notAnalysed: [], partial: [], ...clean, hiddenCode });
+    expect([coversEverything(hidden), mayMissSomething(hidden)]).toEqual([false, false]);
     const outside = { ...impactGaps([type('CustomField')], none, READ), notHeld: 1 };
     expect([coversEverything(outside), mayMissSomething(outside)]).toEqual([false, false]);
   });

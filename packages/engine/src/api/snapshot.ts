@@ -32,7 +32,7 @@ import {
   readIssues,
   readSnapshot,
   snapshotFileDigests,
-  type SnapshotIssue as StoredIssue,
+  type SnapshotIssue as RecordedIssue,
 } from '../store/snapshots.ts';
 import {
   analyseStored,
@@ -41,6 +41,7 @@ import {
   type AnalysisReport,
   type CrossCheckReport,
 } from './analysis.ts';
+import { outOfReachOf, type OutOfReach } from './out-of-reach.ts';
 
 export interface SnapshotInfo {
   readonly id: number;
@@ -141,6 +142,8 @@ export interface CoverageReport {
    * snapshot. It is never asked for a snapshot of a repository.
    */
   readonly descriptions: DescriptionsReport | null;
+  /** What was not read and nobody can change. No issue of the severity `warning` is about it. */
+  readonly outOfReach: OutOfReach;
   /** Those of the reading first, then those of the analysis. */
   readonly issues: readonly SnapshotIssue[];
 }
@@ -238,6 +241,9 @@ export function snapshotReport(store: Store, source: string, id?: number): Cover
   if (snapshot === undefined) return undefined;
   const issues = readIssues(store, snapshot.id);
   const ofReading = (issue: { readonly stage: string }): boolean => issue.stage === 'read';
+  // The store keeps a warning for what nobody can change, as the answers judge it by. Here it is a note (decision
+  // record 0253). A snapshot of an earlier version reads the same way.
+  const { report: outOfReach, notes } = outOfReachOf(store, snapshot.id, issues);
   return {
     snapshot: {
       id: snapshot.id,
@@ -258,16 +264,15 @@ export function snapshotReport(store: Store, source: string, id?: number): Cover
     analysis: analysisReport(store, snapshot.id, issues),
     crossCheck: crossCheckReport(store, snapshot.id),
     descriptions: descriptionsReport(store, snapshot.id),
-    issues: [...issues.filter(ofReading), ...issues.filter((issue) => !ofReading(issue))].map(
-      ({ severity, code, message, stage, componentKey, details }) => ({
-        severity,
-        code,
-        message,
-        stage,
-        component: componentKey,
-        details: details ?? {},
-      }),
-    ),
+    outOfReach,
+    issues: [...issues.filter(ofReading), ...issues.filter((issue) => !ofReading(issue))].map((issue) => ({
+      severity: notes.has(issue) ? 'info' : issue.severity,
+      code: issue.code,
+      message: issue.message,
+      stage: issue.stage,
+      component: issue.componentKey,
+      details: issue.details ?? {},
+    })),
   };
 }
 
@@ -370,7 +375,7 @@ const now = (): string => new Date().toISOString();
 /** What reading every file of a source once has shown. */
 interface FilesRead {
   /** Everything that was observed: what the reading of the source found, then what was found here. */
-  readonly issues: StoredIssue[];
+  readonly issues: RecordedIssue[];
   /** The files that were listed and could not be read. */
   readonly unreadable: ReadonlySet<string>;
   /** True if folders that named a commit no longer hold exactly that commit. */
@@ -383,7 +388,7 @@ interface FilesRead {
  * without storing anything.
  */
 export function readEveryFile(reading: LocalReading, each: (path: string, content: Uint8Array) => void): FilesRead {
-  const issues: StoredIssue[] = reading.issues.map((issue) => ({
+  const issues: RecordedIssue[] = reading.issues.map((issue) => ({
     ...issue,
     componentKey: null,
     details: issue.details ?? null,
@@ -477,7 +482,7 @@ function sameAsLatest(store: Store, source: string, reading: LocalReading): numb
   if (differing.size > 0 || read.unreadable.size > 0 || (read.moved ? null : reading.commit) !== latest.gitCommit) {
     return undefined;
   }
-  const said = (issues: readonly StoredIssue[]): string =>
+  const said = (issues: readonly RecordedIssue[]): string =>
     JSON.stringify(issues.map(({ severity, code, message, details }) => [severity, code, message, details ?? null]));
   const issues = readIssues(store, latest.id).filter((issue) => issue.stage === 'read');
   if (said(issues) !== said(read.issues)) return undefined;

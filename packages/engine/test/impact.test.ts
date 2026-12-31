@@ -492,6 +492,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // two fields and a class the caller names by a text, of no known object, and a field of a query whose
         // object the caller names too.
         analysisWarnings: 5,
+        hiddenCode: [],
         notHeld: 0,
         // A snapshot of a repository has no rows of the Dependency API, so none of a component an org did not list.
         notListed: [],
@@ -557,6 +558,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       readErrors: 0,
       analysisErrors: 0,
       analysisWarnings: 0,
+      hiddenCode: [],
       notHeld: 0,
       notListed: [],
       notListedCutOff: [],
@@ -698,21 +700,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const classes = join(dirname(dirname(database)), 'force-app', 'main', 'default', 'classes');
       mkdirSync(classes, { recursive: true });
       const meta = xml('ApexClass', '    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n');
-      // A class whose code Salesforce hides, as it does for a managed package: what it refers to is not known, which a
-      // warning says.
+      // A class whose code Salesforce hides, as it does for a managed package: what it refers to is not known. The
+      // answer counts it apart from the warnings (decision record 0253).
       writeFileSync(join(classes, 'Ship.cls'), '(hidden)');
       writeFileSync(join(classes, 'Ship.cls-meta.xml'), meta);
       await workspace.snapshot('work');
-      const warned = { ...NOTHING, analysisWarnings: 1 };
+      const hidden = { ...NOTHING, hiddenCode: [{ type: 'ApexClass', components: 1 }] };
       expect(await workspace.impact('work', 'Parcel__c.Weight__c')).toMatchObject({
         complete: false,
         mayMiss: false,
-        notCovered: warned,
+        notCovered: hidden,
       });
       expect(await workspace.impact('work', 'Ship', { outgoing: true })).toMatchObject({
         complete: false,
         mayMiss: false,
-        notCovered: warned,
+        notCovered: hidden,
       });
       // What refers to the class does not depend on its code.
       expect(await workspace.impact('work', 'Ship')).toMatchObject({ complete: true, notCovered: NOTHING });
@@ -724,7 +726,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await workspace.impact('work', 'Parcel__c.Weight__c')).toMatchObject({
         complete: false,
         mayMiss: true,
-        notCovered: { ...warned, analysisErrors: 1 },
+        notCovered: { ...hidden, analysisErrors: 1 },
       });
     });
 
@@ -875,7 +877,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
     });
 
-    it('counts a class whose code is hidden as a warning that bears on an answer, except one about that class', async () => {
+    it('counts a class whose code is hidden apart from the warnings, in every answer but one about that class', async () => {
       const { project, workspace } = await setUp(0);
       const CLASS = 'ApexClass:invoiceservice';
       await workspace.snapshot('fixture');
@@ -883,15 +885,84 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       writeFileSync(join(project, 'force-app/main/default/classes/InvoiceService.cls'), '(hidden)');
       const taken = await workspace.snapshot('fixture');
       expect([taken.snapshot.status, taken.analysis?.complete]).toEqual(['complete', true]);
-      // A warning is counted, and does not make the answer miss something (decision record 0043).
+      const hiddenCode = [{ type: 'ApexClass', components: 1 }];
+      // The report counts the class, and its issue is a note: nobody can make Salesforce show the code (decision
+      // record 0253).
+      expect(taken.outOfReach).toEqual({ hiddenCode, unknownTypes: [] });
+      expect(taken.issues.filter((one) => one.component === CLASS)).toMatchObject([
+        { severity: 'info', code: 'APEX_NO_CODE', stage: 'analysis' },
+      ]);
+      // It is counted, and does not make the answer miss something (decision record 0043).
+      expect(field.notCovered.hiddenCode).toEqual([]);
       expect(await workspace.impact('fixture', AMOUNT)).toMatchObject({
+        complete: false,
         mayMiss: false,
-        notCovered: { readErrors: 0, analysisWarnings: field.notCovered.analysisWarnings + 1 },
+        notCovered: { readErrors: 0, analysisWarnings: field.notCovered.analysisWarnings, hiddenCode },
       });
-      // The warning is about what the class refers to, which an answer about what refers to the class does not hold.
-      expect((await workspace.impact('fixture', CLASS)).notCovered.analysisWarnings).toBe(
-        own.notCovered.analysisWarnings,
+      // What the class refers to is not known, which an answer about what refers to the class does not depend on.
+      expect((await workspace.impact('fixture', CLASS)).notCovered).toMatchObject({
+        analysisWarnings: own.notCovered.analysisWarnings,
+        hiddenCode: [],
+      });
+    });
+
+    it('counts every component whose code is hidden once, by type, and a class without a file of code as a warning', async () => {
+      const { project, database, workspace } = await setUp(0);
+      await workspace.snapshot('fixture');
+      const before = await workspace.impact('fixture', AMOUNT);
+      const accessBefore = await workspace.access('fixture', AMOUNT);
+      expect([before.notCovered.hiddenCode, accessBefore.notCovered.hiddenCode]).toEqual([[], []]);
+      const from = join(project, 'force-app', 'main', 'default');
+      const meta = (type: string, inside: string): string =>
+        `<${type} xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>65.0</apiVersion>${inside}</${type}>\n`;
+      // Two classes, a bundle of which two files are hidden, and a flow whose file holds only settings.
+      for (const name of ['Barge', 'Ferry']) {
+        writeFileSync(join(from, 'classes', `${name}.cls`), '(hidden)');
+        writeFileSync(join(from, 'classes', `${name}.cls-meta.xml`), meta('ApexClass', ''));
+      }
+      mkdirSync(join(from, 'lwc', 'raft'), { recursive: true });
+      for (const file of ['raft.js', 'raft.html']) writeFileSync(join(from, 'lwc', 'raft', file), '(hidden)');
+      writeFileSync(join(from, 'lwc', 'raft', 'raft.js-meta.xml'), meta('LightningComponentBundle', ''));
+      writeFileSync(join(from, 'flows', 'Sluice.flow-meta.xml'), meta('Flow', '<label>Sluice</label>'));
+      const id = (await workspace.snapshot('fixture')).snapshot.id;
+      // A class that an org handed out without its file of code. That hides nothing, so it stays a warning. A repository
+      // never leaves it: such a class is an error of its reading.
+      inStore(database, (store) =>
+        store.run(
+          `INSERT INTO snapshot_issue (snapshot_id, severity, code, component_key, message, details, stage)
+           VALUES (?, 'warning', 'APEX_NO_CODE', 'ApexClass:punt', 'm', ?, 'analysis')`,
+          id,
+          JSON.stringify({ path: 'classes/Punt.cls-meta.xml' }),
+        ),
       );
+      const taken = await workspace.coverage('fixture');
+      const hiddenCode = [
+        { type: 'ApexClass', components: 2 },
+        { type: 'Flow', components: 1 },
+        { type: 'LightningComponentBundle', components: 1 },
+      ];
+      expect(taken.outOfReach).toEqual({ hiddenCode, unknownTypes: [] });
+      expect(
+        taken.issues
+          .filter((one) => /ferry|raft|sluice|punt/.test(one.component ?? ''))
+          .map((one) => `${one.severity} ${one.code} ${one.component ?? ''}`)
+          .sort(),
+      ).toEqual([
+        'info APEX_NO_CODE ApexClass:ferry',
+        'info CODE_HIDDEN LightningComponentBundle:raft',
+        'info FLOW_NO_CONTENT Flow:sluice',
+        'warning APEX_NO_CODE ApexClass:punt',
+      ]);
+      const after = await workspace.impact('fixture', AMOUNT);
+      expect(after.notCovered.hiddenCode).toEqual(hiddenCode);
+      expect(after.notCovered.analysisWarnings).toBe(before.notCovered.analysisWarnings + 1);
+      // Who is given access to a field is asked of classes and triggers, and of no other code.
+      const access = await workspace.access('fixture', AMOUNT);
+      expect(access.notCovered).toMatchObject({
+        analysisWarnings: accessBefore.notCovered.analysisWarnings + 1,
+        hiddenCode: [{ type: 'ApexClass', components: 2 }],
+      });
+      expect([access.complete, access.mayMiss]).toEqual([false, false]);
     });
 
     it('may miss something when a warning outside the logic tier is about a type the answer covers', async () => {

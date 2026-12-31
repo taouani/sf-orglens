@@ -3518,9 +3518,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.status).toBe('complete');
       expect(stored(dir, 1)).toEqual(expectedFiles());
       expect(typeOf(report, 'Mystery')).toMatchObject({ listed: 0, retrieved: 0, listing: 'ok' });
+      // Nobody can make the library know the type, so it is a note and not a warning (decision record 0253).
+      expect(report.outOfReach).toEqual({ hiddenCode: [], unknownTypes: [{ types: ['Mystery'], places: 2 }] });
       expect(ofReading(report)).toEqual(
         ['Other', 'Thing'].map((name) => ({
-          severity: 'warning',
+          severity: 'info',
           code: 'RESOLVE_FAILED',
           message:
             `mysteries/${name}.mystery could not be read as metadata: The file belongs to no metadata type that is known. ` +
@@ -3540,10 +3542,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir, { tuning: { chunkWeight: 20 } });
       expect(metadata.retrieves.length).toBeGreaterThan(1);
       expect(report.snapshot.status).toBe('complete');
-      // The mock puts the file into every retrieve.
+      // The mock puts the file into every retrieve. It is one file.
+      expect(report.outOfReach.unknownTypes).toEqual([{ types: ['Mystery', 'MysteryPart'], places: 1 }]);
       expect(ofReading(report)).toEqual(
         metadata.retrieves.map(() => ({
-          severity: 'warning',
+          severity: 'info',
           code: 'RESOLVE_FAILED',
           message:
             'mysteries/Thing.mystery could not be read as metadata: The file belongs to no metadata type that is known. ' +
@@ -3558,6 +3561,37 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         })),
       );
       expect(metadata.calls.filter((call) => call.operation === 'describeMetadata')).toHaveLength(2);
+    });
+
+    it('does not warn a second time of what the org lists of such a type, where its files came back', async () => {
+      // One of the names holds a dot. One is of a package, and its file comes back without the prefix of the package.
+      const listed = ['First', 'Second.Half', 'Third'];
+      metadata.unknownTypes.set('Mystery', { directory: 'mysteries', listed });
+      metadata.packaged.set('Mystery:Third', 'ns');
+      for (const name of listed) {
+        metadata.handedOut.set(`Mystery:${name === 'Third' ? 'ns__Third' : name}`, {
+          path: `mysteries/${name}.mystery`,
+          text: 'what is this',
+        });
+      }
+      const severities = (report: CoverageReport): string[] =>
+        ofReading(report)
+          .filter((one) => one.code !== 'RESOLVE_FAILED')
+          .map((one) => `${one.severity} ${one.code} ${JSON.stringify(one.details['count'])}`);
+      const report = await snap(workspaceDir());
+      expect(report.snapshot.status).toBe('complete');
+      expect(typeOf(report, 'Mystery')).toMatchObject({ listed: 3, retrieved: 0, packaged: 1 });
+      expect(report.outOfReach.unknownTypes).toEqual([{ types: ['Mystery'], places: 3 }]);
+      expect(severities(report)).toEqual(['info NOT_RETRIEVED 2', 'info NOT_RETRIEVED 1']);
+
+      // One of which no file came back is missing for another reason, and the issue that counts it stays a warning.
+      metadata.unknownTypes.set('Mystery', { directory: 'mysteries', listed: [...listed, 'Fourth'] });
+      const more = await snap(workspaceDir());
+      expect(more.outOfReach.unknownTypes).toEqual([{ types: ['Mystery'], places: 3 }]);
+      expect(severities(more).filter((one) => one.includes('NOT_RETRIEVED'))).toEqual([
+        'warning NOT_RETRIEVED 3',
+        'info NOT_RETRIEVED 1',
+      ]);
     });
 
     it('calls the snapshot partial when the type the org describes with the folder is of the logic tier', async () => {

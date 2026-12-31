@@ -16,7 +16,7 @@ import {
   type ImpactChange,
   type Verdict,
 } from '../engines/rules.ts';
-import { warningsThatBear } from '../engines/warnings.ts';
+import { hiddenCodeOf, warningsThatBear } from '../engines/warnings.ts';
 import {
   coversEverything,
   findComponent,
@@ -538,8 +538,15 @@ export function impactOf(
   // The types of which Salesforce may report more such components than the reading holds.
   const ofTypes = thatBear.flatMap(({ notListed: from }) => (from?.name === null ? [from.type] : []));
   const notListedCutOff = [...new Set(ofTypes)].sort(byCodeUnit);
-  const ofAnalysis = thatBear.length - reported.length - ofTypes.length;
-  const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };
+  // What Salesforce hides is counted apart: nothing can be corrected for it (decision record 0253).
+  const hidden = thatBear.filter((warning) => warning.hidesCode === true);
+  const ofAnalysis = thatBear.length - reported.length - ofTypes.length - hidden.length;
+  const issues = {
+    read,
+    analysis: analysisErrors,
+    analysisWarnings: readWarnings + ofAnalysis,
+    hiddenCode: hiddenCodeOf(hidden.map((warning) => warning.componentKey)),
+  };
   // A component of a package that the org listed and did not hand out makes no type partial where no reference of
   // the snapshot names it: no chain of references goes through it. An answer that keeps the components of
   // packages as the thing that refers counts every one, as it can be a result (decision record 0076).

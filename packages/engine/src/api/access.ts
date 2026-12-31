@@ -28,7 +28,7 @@ import {
   mayMissSomething,
   type ImpactGaps,
 } from '../engines/impact.ts';
-import { warningsThatBear } from '../engines/warnings.ts';
+import { hiddenCodeOf, warningsThatBear } from '../engines/warnings.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { countInventory } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
@@ -148,10 +148,17 @@ export function accessOf(store: Store, source: string, component: string, query:
     ofConsidered,
     { start: [found.key], through: [], results: [...holders, ...access.codeFrom.map((key) => ({ key }))] },
     'incoming',
-  ).length;
+  );
+  // The code that Salesforce hides is counted apart (decision record 0253).
+  const hidden = bearing.filter((warning) => warning.hidesCode === true);
   const gaps = impactGaps(
     types,
-    { read, analysis: analysisErrors, analysisWarnings: readWarnings + bearing },
+    {
+      read,
+      analysis: analysisErrors,
+      analysisWarnings: readWarnings + bearing.length - hidden.length,
+      hiddenCode: hiddenCodeOf(hidden.map((warning) => warning.componentKey)),
+    },
     analysis.types,
     unlisted,
     // The answer keeps the sets of packages, so one the org listed and did not hand out counts, as for what refers to

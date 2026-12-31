@@ -209,7 +209,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   type a class of the snapshot or an object. A name of Salesforce that is no object gives nothing, and a `new` of a
   class is a call, which the resolver reads. A test class, its members and a test method carry `test` in their
   attributes. A class whose code is `(hidden)`, or that has no file of code, is not analysed, with the warning
-  `APEX_NO_CODE`.
+  `APEX_NO_CODE`, which a report shows as a note where the code is hidden (decision record 0253).
 - What the code of a member reads and writes is read by the resolver of Apex (`extraction/apex-resolver.ts`, decision
   record 0087), once every class and trigger was read: the fields of records, also through relationships, the variables
   and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`. A name is a local
@@ -778,7 +778,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   miss: a type that is not analysed, a warning of the analysis that can bear on it, and for `--outgoing` a
   component the snapshot does not hold. A warning bears where the walk went from its component for `--outgoing`,
   and for what refers to a component where its component is not of the start and, for a path that was not
-  followed, where its names can be in the answer (`engines/warnings.ts`, decision record 0074). `mayMiss`, which
+  followed, where its names can be in the answer (`engines/warnings.ts`, decision record 0074). A component whose code
+  Salesforce hides (`hidesCode` of `store/snapshots.ts`: `CODE_HIDDEN`, `FLOW_NO_CONTENT`, and `APEX_NO_CODE` about a
+  file of code) counts by the same rule and apart from the warnings, per type (`notCovered.hiddenCode`, decision record
+  0253): `complete` is false for it, since nobody knows what such code refers to. The store keeps the severity
+  `warning` for these, and for the files of a type outside the logic tier that the org describes and the Salesforce
+  library does not know. The report of a snapshot (`api/out-of-reach.ts`) shows both with the severity `info` and counts
+  them in `outOfReach`, as nobody can change them, and shows the `NOT_RETRIEVED` of such a type so where a file of each
+  component it counts came back. `mayMiss`, which
   the exit code `5` follows, is true only when something of an analysed type, or of a type read in part, was not read
   or the analysis had an error. Which types an analysis read is kept with the analysis (`snapshot_analysis.types`),
   not derived from the version that answers. A statement of the graph that takes many ids starts from that list and

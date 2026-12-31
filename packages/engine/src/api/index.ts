@@ -67,6 +67,8 @@ export type {
   ImpactUnresolved,
   NotListedComponent,
 } from '../engines/impact.ts';
+export type { OutOfReach } from './out-of-reach.ts';
+export type { HiddenCode } from '../engines/warnings.ts';
 export type {
   CompareQuery,
   CompareSide,

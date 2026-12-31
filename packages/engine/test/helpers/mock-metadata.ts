@@ -150,9 +150,13 @@ export interface MockMetadata {
   readonly copies: Map<string, string>;
   /**
    * Types the org describes beside the ones of the project, such as a type the Salesforce library does not know:
-   * the name, the folder of its files, and the types of its parts.
+   * the name, the folder of its files, the types of its parts, and the names of the components the org lists of it. What
+   * it hands out for one of them is in `handedOut`.
    */
-  readonly unknownTypes: Map<string, { readonly directory: string; readonly children?: readonly string[] }>;
+  readonly unknownTypes: Map<
+    string,
+    { readonly directory: string; readonly children?: readonly string[]; readonly listed?: readonly string[] }
+  >;
   /** A retrieve of more files than this fails. */
   maxFiles: number;
   /** How often a retrieve answers "in progress" before it is done. */
@@ -498,6 +502,10 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         beside.push(other);
         continue;
       }
+      if (metadata.unknownTypes.has(asked.type)) {
+        problems.push(`Entity of type '${asked.type}' named '${asked.fullName}' cannot be found`);
+        continue;
+      }
       if (asked.type === 'FlowDefinition' && madeDefinitions.has(asked.fullName)) {
         if (metadata.withheld.has(key(asked.type, asked.fullName))) {
           problems.push(`Entity of type '${asked.type}' named '${asked.fullName}' cannot be found`);
@@ -727,7 +735,16 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         const folder = one('folder');
         metadata.calls.push({ operation, about: folder === null ? type : `${type}/${folder}`, job: null });
         if (metadata.failing.has(type)) return soapFault('INVALID_TYPE', `Cannot use: ${type} in this organization`);
-        const all = [...listed, ...copiesListed()];
+        const ofUnknownTypes = [...metadata.unknownTypes].flatMap(([unknown, { directory, listed: names }]) =>
+          (names ?? []).map((name): Listed => ({
+            type: unknown,
+            fullName: name,
+            listedName: name,
+            fileName: `${directory}/${name}`,
+            folder: null,
+          })),
+        );
+        const all = [...listed, ...copiesListed(), ...ofUnknownTypes];
         // The folders of Lightning email templates are listed under a name of their own, and with them the folder
         // of what is in no folder, which has no id.
         const lightning = (item: Listed): boolean =>
