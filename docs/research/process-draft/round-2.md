@@ -2,7 +2,7 @@
 
 Written on 31 December 2026 by the author of the finders. This is the report on round 2 of the
 [plan of the second part](../../plans/process-draft.md) (record
-[0254](../../adr/0254-round-2-of-the-process-draft-goes-on-after-a-miss.md)). [Round 1](README.md) missed its marks, and
+[0258](../../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). [Round 1](README.md) missed its marks, and
 the maintainer lifted the stop rule after that was known. The words "entry", "good entry", "key" and "first part" are used
 as there.
 
@@ -40,6 +40,8 @@ as there.
 - **The judge saw four drafts of each project in one form**, with letters for names and the entries in no order. The agents
   that wrote the keys judged the new projects, and another one judged the reference app.
 - **How the model is counted** was written into the plan before the runs on the new projects.
+- **The code measured** is that of main at `80ee328` with the new sorting. What was merged into main during round 2 changes how
+  Apex and flows are read, and is not in these figures.
 
 ## The marks
 
