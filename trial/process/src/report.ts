@@ -137,6 +137,11 @@ export interface ListedProcess {
   readonly branches: readonly Branch[];
   readonly outcomes: readonly Outcome[];
   /**
+   * The picklists and checkboxes of the main record that the start itself sets, by their names. Only the finder from
+   * flows writes it, and it is a sign of work and no result.
+   */
+  readonly sets?: readonly string[];
+  /**
    * How many of the outcomes something may lead on from, since a move does not say which state it leaves. Only the finder
    * from lifecycles writes it.
    */
@@ -207,7 +212,7 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
       'evidence',
       'unknowns',
     ],
-    ['links', 'stepsLeftOut', 'outcomesInDoubt', 'nameFrom'],
+    ['links', 'stepsLeftOut', 'outcomesInDoubt', 'nameFrom', 'sets'],
   );
   const evidence = file.list(entry['evidence'], [...path, 'evidence'], (one, place) => readPlace(file, one, place));
   const at = (value: unknown, place: readonly (string | number)[]): number[] =>
@@ -327,6 +332,9 @@ function readProcess(file: Checked, item: unknown, path: At0): ListedProcess {
         at: at(outcome['at'], place),
       };
     }),
+    ...(entry['sets'] === undefined
+      ? {}
+      : { sets: file.list(entry['sets'], [...path, 'sets'], (one, place) => file.text(one, place)) }),
     ...(entry['outcomesInDoubt'] === undefined
       ? {}
       : { outcomesInDoubt: file.count(entry['outcomesInDoubt'], [...path, 'outcomesInDoubt']) }),

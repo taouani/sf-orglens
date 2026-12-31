@@ -1,13 +1,25 @@
 /**
  * What the second part of the trial added to the finders (docs/plans/process-draft.md), each on the least project that
  * shows it: the main record from the start's own writes, custom settings, classes made by a name, what nobody can open,
- * the name from what opens a start, and what only something else sets off.
+ * the name from what opens a start, what only something else sets off, and the fields that a start sets itself.
  */
 import { describe, expect, it } from 'vitest';
 import { findFromFlows } from '../src/finder/flows.ts';
 import { WordList } from '../src/finder/words.ts';
 import { readReport, type ProcessReport } from '../src/report.ts';
-import { flow, madeProject, objectFiles, PATH, setTo, startingAt, step, WAIVER, xml, screenFlow } from './made.ts';
+import {
+  flow,
+  madeProject,
+  objectFiles,
+  PATH,
+  picklist,
+  setTo,
+  startingAt,
+  step,
+  WAIVER,
+  xml,
+  screenFlow,
+} from './made.ts';
 
 const cls = (name: string, code: string): Record<string, string> => ({
   [`classes/${name}.cls`]: `${code}\n`,
@@ -466,6 +478,47 @@ describe('the name of a start', () => {
     expect(await named({ ...labelled, ...action('Lodge_A_Waiver', 'Lodge a waiver') })).toEqual([
       ['Ask for a waiver', 'label'],
     ]);
+  }, 120_000);
+});
+
+describe('the fields that a start sets itself', () => {
+  const KINDS = objectFiles('Waiver__c', {
+    Waiver_Kind__c: picklist(['Late_One', 'Goodwill']),
+    Is_Urgent__c: { type: 'Checkbox', defaultValue: 'false' },
+    Waiver_Reason__c: { type: 'Text', length: '80' },
+    Lodged_By__c: { type: 'Lookup', referenceTo: 'User', relationshipName: 'Waivers' },
+  });
+  const setsOf = async (inserts: string, more: Record<string, string> = {}): Promise<readonly string[] | undefined> => {
+    const code = `public class WaiverService {
+    @AuraEnabled public static void lodge(String kind, Id who) { ${inserts} }
+}`;
+    const report = await reportWith({
+      ...KINDS,
+      ...more,
+      ...cls('WaiverService', code),
+      ...lwc('waiverDesk', { script: CALLS }),
+    });
+    return startingAt(report, 'waiverDesk').sets;
+  };
+
+  it('are the picklists and checkboxes, also where the code works the value out, and no other field', async () => {
+    const all = "Waiver_Kind__c = kind, Is_Urgent__c = true, Waiver_Reason__c = 'late', Lodged_By__c = who";
+    expect(await setsOf(`update new Waiver__c(${all});`)).toEqual(['Waiver_Kind__c', 'Is_Urgent__c']);
+    expect(await setsOf("update new Waiver__c(Waiver_Reason__c = 'late');")).toBeUndefined();
+  }, 120_000);
+
+  it('take in the state that a new record has by default, and not that of a record that is only changed', async () => {
+    const withDefault = objectFiles('Waiver__c', { Waiver_Stage__c: picklist(['Lodged', 'Upheld'], true) });
+    expect(await setsOf("insert new Waiver__c(Waiver_Reason__c = 'late');", withDefault)).toEqual(['Waiver_Stage__c']);
+    expect(await setsOf("update new Waiver__c(Waiver_Reason__c = 'late');", withDefault)).toBeUndefined();
+  }, 120_000);
+
+  it('are none of what only a trigger sets', async () => {
+    const urgent = trigger(
+      'WaiverUrgent',
+      'trigger WaiverUrgent on Waiver__c (before insert) { for (Waiver__c one : Trigger.new) one.Is_Urgent__c = true; }',
+    );
+    expect(await setsOf("insert new Waiver__c(Waiver_Reason__c = 'late');", urgent)).toBeUndefined();
   }, 120_000);
 });
 
