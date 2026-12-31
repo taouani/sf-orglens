@@ -302,6 +302,13 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `ApexClass` of a job; 157 `PATH_NOT_FOLLOWED` went with them. `call` lost 10, as the types of the objects tell
  * overloads apart: 5 calls of Nebula Logger and 5 of NPSP that were `probable` to two methods are `confirmed` to one.
  * The 14 were read by hand, and 50 of the changed and added ones, drawn with a fixed seed.
+ *
+ * Since 31 December 2026 a record that a method takes for any object is of the object that a call gives it, and a list of
+ * `SObject` holds the records of what the code puts in it (decision record 0257). That gives 3,275 more references with
+ * the `via` `text` or `dml`, most of them at the calls of a helper, such as one that copies an address: 1,652 of NPSP, 633
+ * of EDA, 413 of Apex Recipes, 258 of Nebula Logger, 199 of V4S, 96 of PMM and 24 of Outbound Funds. More of the
+ * `PATH_NOT_FOLLOWED` of NPSP and EDA are of the variable `gd` of `UTIL_Describe` than before, as a call now knows more of
+ * the names that the helpers take out of it.
  */
 interface Expected {
   readonly components: number;
@@ -319,7 +326,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 920,
       'controlling-field': 1,
       declaration: 14,
-      dml: 142,
+      dml: 215,
       field: 1197,
       // Each static resource a module imports, and the DataWeave resource of each `new` (decision record 0183).
       import: 8,
@@ -334,12 +341,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       sosl: 16,
       tab: 1,
       tag: 7,
-      text: 60,
+      text: 400,
       token: 20,
       type: 1069,
       value: 12,
     },
-    issues: { PATH_NOT_FOLLOWED: 41 },
+    issues: { PATH_NOT_FOLLOWED: 28 },
   },
   'nebula-logger': {
     components: 3979,
@@ -357,7 +364,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       datasource: 1,
       declaration: 45,
       'display-field': 4,
-      dml: 146,
+      dml: 242,
       field: 11_664,
       filter: 7,
       formula: 387,
@@ -375,7 +382,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 10,
       tag: 10,
       target: 2,
-      text: 108,
+      text: 251,
       // Three of them name the sharing reason `Log__c.LoggedByUser__c` (decision record 0183).
       token: 1051,
       type: 4149,
@@ -383,7 +390,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 119 },
+    issues: { PATH_NOT_FOLLOWED: 93 },
   },
   npsp: {
     components: 29_761,
@@ -396,11 +403,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // 45 are a page that a Visualforce page includes or takes as its template (decision record 0208).
       attribute: 217,
       button: 39,
-      call: 35_613,
+      call: 35_610,
       'controlling-field': 5,
       declaration: 407,
       'display-field': 2,
-      dml: 3356,
+      dml: 3496,
       field: 60_084,
       filter: 11,
       formula: 70,
@@ -430,7 +437,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 2172,
+      text: 3681,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -440,7 +447,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2287, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2358, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -451,12 +458,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 22,
       'action-override': 26,
       assignment: 16,
-      call: 2679,
+      call: 2672,
       'controlling-field': 1,
       // The class that gives the values of a property of a component (decision record 0183).
       datasource: 1,
       declaration: 19,
-      dml: 85,
+      dml: 89,
       field: 4192,
       filter: 4,
       formula: 133,
@@ -478,12 +485,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 7,
       tag: 66,
       target: 1,
-      text: 62,
+      text: 147,
       token: 946,
       type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 76 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 30 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -500,7 +507,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 1239,
       declaration: 9,
       'display-field': 7,
-      dml: 306,
+      dml: 341,
       field: 3669,
       filter: 11,
       formula: 43,
@@ -522,11 +529,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 201,
+      text: 365,
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 356 },
+    issues: { PATH_NOT_FOLLOWED: 329 },
   },
   'outbound-funds': {
     components: 841,
@@ -539,7 +546,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       attribute: 1,
       call: 304,
       declaration: 3,
-      dml: 15,
+      dml: 33,
       field: 302,
       filter: 3,
       formula: 3,
@@ -556,12 +563,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 6,
       tab: 4,
       tag: 1,
-      text: 4,
+      text: 10,
       token: 161,
       type: 282,
       'utility-bar': 1,
     },
-    issues: { PATH_NOT_FOLLOWED: 9 },
+    issues: { PATH_NOT_FOLLOWED: 6 },
   },
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
@@ -620,7 +627,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 12_705,
       declaration: 380,
       'display-field': 2,
-      dml: 2285,
+      dml: 2300,
       field: 20_566,
       formula: 76,
       import: 401,
@@ -637,11 +644,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 6,
       tag: 145,
       // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
-      text: 672,
+      text: 1290,
       token: 1757,
       type: 12_949,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 563 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 562 },
   },
 };
 
@@ -1181,15 +1188,15 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
  * warnings fewer, Nebula Logger 2 and 2, NPSP 20 (one of them `possible`) and 19, and EDA 8 and 8.
  */
 const TEXTS: Readonly<Record<string, TextWork>> = {
-  'apex-recipes': { written: 12, metadata: 2, built: 46, possible: 0, pathsNotFollowed: 27 },
+  'apex-recipes': { written: 12, metadata: 2, built: 218, possible: 168, pathsNotFollowed: 20 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 183, metadata: 0, built: 308, possible: 60, pathsNotFollowed: 542 },
-  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 91 },
-  npsp: { written: 507, metadata: 74, built: 1131, possible: 274, pathsNotFollowed: 1877 },
-  'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 26, possible: 0, pathsNotFollowed: 74 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 88, possible: 46, pathsNotFollowed: 347 },
+  eda: { written: 192, metadata: 0, built: 863, possible: 114, pathsNotFollowed: 549 },
+  'nebula-logger': { written: 43, metadata: 12, built: 143, possible: 53, pathsNotFollowed: 84 },
+  npsp: { written: 587, metadata: 74, built: 2062, possible: 772, pathsNotFollowed: 1973 },
+  'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 8, pathsNotFollowed: 3 },
+  pmm: { written: 0, metadata: 36, built: 66, possible: 45, pathsNotFollowed: 29 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 237, possible: 61, pathsNotFollowed: 324 },
 };
 
 /**
@@ -1556,7 +1563,7 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
       // The texts of five queries that read fields of the document of a link run with `AccessLevel.USER_MODE`: the model
       // of the standard objects says where the relationship `ContentDocument` leads (decision record 0187).
       'user access-level': 43,
-      'user as-user': 10,
+      'user as-user': 12,
       'user strip-inaccessible': 1,
       'user user-mode': 93,
     },

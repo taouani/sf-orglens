@@ -1181,7 +1181,12 @@ field of it, each by a name that a call gives, the call refers to the field (dec
 of a class keeps holds what any code of the file of the class puts in it, where only that code changes it (decision
 record [0235](adr/0235-a-variable-of-a-class-holds-what-the-code-of-its-file-puts-in-it.md)). A loop through `keySet()`
 of a map of lists takes each key with the list of that key (decision record
-[0239](adr/0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)). Where a method takes such a list
+[0239](adr/0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md)). A record, a list of
+records, a token, a describe or an id that a method takes for any object is of the object that a call gives it: the call
+refers to the fields that the method reads and writes of it and to the object that its DML writes. A `List<SObject>` that
+code fills holds the records of what the code puts in it, and the scope of a batch those of the query that starts it. Where
+nothing says the object, the method leaves the warning, once (decision record
+[0257](adr/0257-a-record-of-any-object-is-of-the-object-that-the-code-gives.md)). Where a method takes such a list
 by a key that its class keeps out of a map that a call hands it, the method says that the names are not known. A method
 can change a text that a call hands it, or an item of such a list, with `toLowerCase`, `toUpperCase`, `trim`,
 `removeStart`, `removeEnd` or `String.escapeSingleQuotes`: the name is read as it is after the change, and of a text

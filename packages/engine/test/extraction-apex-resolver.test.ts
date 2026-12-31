@@ -482,6 +482,8 @@ describe('the resolver of Apex', () => {
       '22:21 references CustomField:invoice__c.external_id__c [f] token confirmed resolved',
       // A variable that is never assigned again keeps the type of its value, and one that is does not.
       '24:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved insert',
+      // Of the records that the variable can hold, one is known, and the other is a warning (decision record 0257).
+      '27:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
       // An object that a lookup names keeps the tier of its syntax, though no file of the snapshot defines it.
       '28:9 writes null [Vendor__c] dml confirmed unresolved insert of Vendor__c',
       '28:30 writes null [Name] field probable unresolved of Vendor__c',
@@ -3689,6 +3691,8 @@ describe('the resolver of Apex', () => {
     expect(byMember(analysis)).toEqual([
       // The names a call gives are the caller's, where their characters stand.
       'caller#method:m(invoice__c,string) 3:27 reads CustomField:invoice__c.amount__c probable',
+      // The call gives the record too, and a method that takes any (decision record 0257).
+      'caller#method:m(invoice__c,string) 4:26 reads CustomField:invoice__c.status__c probable',
       'caller#method:m(invoice__c,string) 5:22 reads CustomField:invoice__c.amount__c probable',
       'caller#method:m(invoice__c,string) 5:33 reads CustomField:invoice__c.status__c probable',
       // Of an object the call names, what the method writes is the caller's too, and stands at the call.
@@ -3700,8 +3704,6 @@ describe('the resolver of Apex', () => {
       'caller#method:m(invoice__c,string) 8:26 reads CustomObject:invoice__c possible',
       // A method keeps the names it writes itself, and says nothing of a text every call gives it.
       'reader#method:rows(string) 9:59 reads CustomObject:invoice__c probable',
-      // The record is of the object the method declares, which says nothing here.
-      'caller#method:m(invoice__c,string) PATH_NOT_FOLLOWED 4:26 ["Status__c"]',
     ]);
   });
 

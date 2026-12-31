@@ -8,7 +8,8 @@
 - Changes: [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 1: the object of a map of fields is
   no longer only what the method knows of it, but also what a call names
 - Changed by: [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in point 7: the keys of
-  a map are texts that are followed
+  a map are texts that are followed; and [0257](0257-a-record-of-any-object-is-of-the-object-that-the-code-gives.md),
+  in point 7: a record that `newSObject()` makes of an object that a call names is of that object
 
 ## Context
 

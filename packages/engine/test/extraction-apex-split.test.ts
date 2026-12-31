@@ -457,7 +457,7 @@ describe('a query of which the method says less than the call makes of it', () =
 
   it('leaves to the method a parameter that is no text', () => {
     const members = [
-      "private void use(Schema.SObjectType t, String p) { Database.query('SELECT ' + p + ' FROM ' + t); }",
+      "private void use(Schema.SObjectField t, String p) { Database.query('SELECT ' + p + ' FROM ' + t); }",
       'void any(Swatch__c s) { use(null, s.Name); }',
     ];
     const { issues } = analysisOf(reader, members);
