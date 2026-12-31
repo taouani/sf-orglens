@@ -1218,8 +1218,8 @@ name, or where the short lists take one that the model names among them, as the 
 repository (decision record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). Otherwise the name is
 read on each object that has it and that the org's description of the lookup, or the model, names, as `Name` of a user
 and of a queue, `possible`. Where none has it, one can have it unseen, or the relationship can lead to more than 10
-objects, as `What` of a task, the warning `PATH_NOT_FOLLOWED` says so. `Type` after such a relationship is the name of
-the object of the record, and gives nothing (decision record
+objects, as `What` of a task, the warning `PATH_NOT_FOLLOWED` says so. `Type` after such a relationship, but for the
+folder of an email template, is the name of the object of the record, and gives nothing (decision record
 [0259](adr/0259-a-relationship-to-several-objects-reads-the-field-of-each.md)). A name the model holds as a field of an object,
 and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
 text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers

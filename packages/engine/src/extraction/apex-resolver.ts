@@ -398,12 +398,18 @@ type Type =
       /** The objects of the records that relationship can lead to, where they are known (decision record 0259). */
       readonly among?: readonly string[];
       /**
-       * Beside `among`: a lookup that leads to one object alone gives the record of one of them, as `Account` of a
-       * contact in `task.Who.Account`, so that `Type` after it is a field.
+       * Beside `among`: those of them that have a field `Type`, where they have one. After any other it is the name of the
+       * object of the record: `Owner.Type` of a case, and not `Who.Account.Type` of a task, since a lookup of a contact
+       * leads to an account alone.
        */
-      readonly typed?: true;
+      readonly typed?: readonly string[];
       /** Beside `among`: the names after a relationship that were not followed on each, which the next name joins. */
       readonly beyond?: { readonly through: Through; readonly names: readonly string[] };
+      /**
+       * What else the record can be, where one way of the code gives this one and another a record that a relationship to
+       * several objects leads to: a name after it is read of each (decision record 0259).
+       */
+      readonly or?: readonly Type[];
     } & NamedObject)
   /** A list, a set or an iterable. `coll` says which of a list and a set it is, where the code says so. */
   | { readonly k: 'list'; readonly of: Type; readonly coll?: 'list' | 'set' }
@@ -507,6 +513,8 @@ interface Through {
   readonly object: string;
   /** Where a text names the relationship: a path from it that is not followed is of a text (decision record 0093). */
   readonly ofText?: true;
+  /** The objects it leads to are known, and what is not known is whether each has the name after it (record 0259). */
+  readonly isKnown?: true;
 }
 
 /**
@@ -5081,18 +5089,20 @@ class Resolver implements ApexResolver {
     const ctx = this.context;
     if (ctx.quiet && this.saying === undefined) return undefined;
     const { target } = checked;
+    // A `possible` reference names what the snapshot can hold: one to a name without a key is `probable`.
+    const tier = more.tier === 'possible' && target.to === null ? 'probable' : more.tier;
     const named = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}`;
     // Read again at a call, a name of the method that is called stands at the call, and the method reports it.
     // Two statements that read one text run each as it says, so the mode is part of what the reference is.
     const runs = this.modeOf(kind, via);
-    const said = (): string => JSON.stringify([named, more.tier === 'possible', runs ?? null]);
+    const said = (): string => JSON.stringify([named, tier === 'possible', runs ?? null]);
     if (this.isSaid(at.at, said)) return undefined;
     const mode = this.modeAttrs(runs);
     const id = `${named}\n${more.op ?? ''}\n${String(more.part ?? false)}\n${String(at.at.line)}:${String(at.at.column)}\n${JSON.stringify(mode)}`;
     // A name in a text is `probable` at most (decision record 0012).
     const confidence = Resolver.tierOf(
       checked,
-      via === 'text' && (more.tier ?? 'confirmed') === 'confirmed' ? 'probable' : (more.tier ?? 'confirmed'),
+      via === 'text' && (tier ?? 'confirmed') === 'confirmed' ? 'probable' : (tier ?? 'confirmed'),
     );
     // The same reference twice, as from two texts a query can be, keeps the higher tier.
     const before = this.found.get(id);
@@ -5543,7 +5553,12 @@ class Resolver implements ApexResolver {
    * The first name gives the warning, and each name after it joins the warning at the place of the relationship.
    */
   private notFollowed(through: Through, names: readonly string[], by: Pos): Type {
-    const message = `it is not known which object "${cut(through.name.text, 80)}" of "${cut(through.object, 80)}" leads to, so "${cut(names.join('.'), 200)}" after it was not followed.`;
+    const relationship = `"${cut(through.name.text, 80)}" of "${cut(through.object, 80)}"`;
+    const after = cut(names.join('.'), 200);
+    const message =
+      through.isKnown === true
+        ? `not every object that ${relationship} can lead to is known to have "${cut(names[0] ?? '', 80)}", so "${after}" after it was not followed on each.`
+        : `it is not known which object ${relationship} leads to, so "${after}" after it was not followed.`;
     const details = {
       ...{ relationship: through.name.text, notFollowed: names, endsAt: 'field', origin: 'parser:apex' },
       ...(through.ofText === true ? { via: 'text' } : {}),
@@ -5678,6 +5693,16 @@ class Resolver implements ApexResolver {
     b: Type,
     conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
   ): Type {
+    if (a.k === 'record' && b.k === 'record') {
+      const ways = [...Resolver.waysOf(a), ...Resolver.waysOf(b)];
+      const isSeveral = ways.some((one) => one.among !== undefined && one.object === undefined);
+      if (isSeveral) return this.eitherRecord(a, b, conditions);
+    }
+    return this.eitherOf(a, b, conditions);
+  }
+
+  /** `eitherType` of what no relationship to several objects gives. */
+  private eitherOf(a: Type, b: Type, conditions: readonly [readonly Condition[], readonly Condition[]]): Type {
     if (isNull(a)) return namedUnder(b, conditions[1]);
     if (isNull(b)) return namedUnder(a, conditions[0]);
     if (a.k === 'instance' && b.k === 'instance') {
@@ -5696,8 +5721,6 @@ class Resolver implements ApexResolver {
     if (a.k === 'record' && b.k === 'record' && a.object === b.object) {
       if (a.isOfNone === true) return b;
       if (b.isOfNone === true) return a;
-      // `b ? one.Owner : task.Who` is of any object of either (decision record 0259), and not known where one is not.
-      if (a.object === undefined && (a.among !== undefined || b.among !== undefined)) return Resolver.ofEither(a, b);
     }
     // A record of a custom metadata type that is one of several named records, or any where the other way names none.
     if (a.k === 'record' && a.names !== undefined) {
@@ -7790,6 +7813,11 @@ class Resolver implements ApexResolver {
         if (folded === 'id' && (type.object !== undefined || type.named !== undefined)) {
           return { type: prim('id'), objects: namesOfObject(type) };
         }
+        if (type.or !== undefined && folded !== 'id') {
+          return Resolver.waysOf(type)
+            .map((one) => this.dot({ ...target, type: one }, name, access, step, subject, written, followed))
+            .reduce((x, y) => ({ ...x, type: this.eitherType(x.type, y.type) }));
+        }
         if (Resolver.isNameOfItsObject(type, name)) return { type: prim('string') };
         if (type.object !== undefined) {
           const value = this.field(type.object, name, access, step, type.guessed);
@@ -7929,27 +7957,63 @@ class Resolver implements ApexResolver {
     return VALUE;
   }
 
-  /** A record that is one of two, of which one was reached by a relationship to several objects (`ofEachEnd`). */
-  private static ofEither(a: RecordType, b: RecordType): RecordType {
-    const { among, typed, beyond, ...rest } = a.among === undefined && a.through === undefined ? b : a;
-    if (among === undefined || a.among === undefined || b.among === undefined || typed !== b.typed) return rest;
-    const left = beyond ?? b.beyond;
-    return {
-      ...rest,
-      among: [...new Map([...a.among, ...b.among].map((one) => [foldName(one), one])).values()],
-      ...(typed === undefined ? {} : { typed }),
-      ...(left === undefined ? {} : { beyond: left }),
-      ...(a.guessed === undefined && b.guessed === undefined ? {} : { guessed: 'possible' as const }),
-    };
+  /**
+   * `Owner.Type` is the name of the object of the record, `User` or `Queue`, and no field of it (decision record 0259).
+   */
+  private static isNameOfItsObject({ among, typed, beyond }: RecordType, name: Name): boolean {
+    return among !== undefined && typed === undefined && beyond === undefined && foldName(name.text) === 'type';
+  }
+
+  /** The records that a record can be: itself, and what else it can be (`or`). */
+  private static waysOf({ or, ...itself }: RecordType): readonly RecordType[] {
+    return [itself, ...(or ?? []).flatMap((one) => (one.k === 'record' ? [one] : []))];
   }
 
   /**
-   * `Owner.Type` is the name of the object of the record, `User` or `Queue`, and no field of it (decision record 0259).
-   * Whether that holds of the folder of an email template was not verified, and `Folder` has a field `Type`: it is read.
+   * A record that is one of two, where a relationship to several objects gives one of them, as `isRed ? one.Owner :
+   * two` (decision record 0259). It is what it was without that rule, and the other beside it. Where nothing is known of
+   * one of the two, the name after it leaves the warning, beside the fields of the other.
    */
-  private static isNameOfItsObject({ among, typed }: RecordType, name: Name): boolean {
-    if (among === undefined || typed === true || foldName(name.text) !== 'type') return false;
-    return !among.some((one) => foldName(one) === 'folder');
+  private eitherRecord(
+    a: RecordType,
+    b: RecordType,
+    conditions: readonly [readonly Condition[], readonly Condition[]],
+  ): Type {
+    if (a.object === b.object && a.isOfNone === true) return b;
+    if (a.object === b.object && b.isOfNone === true) return a;
+    const [one = a, ...more] = Resolver.waysOf(a);
+    const [other = b, ...others] = Resolver.waysOf(b);
+    const isSeveral = ({ among, object }: RecordType): boolean => among !== undefined && object === undefined;
+    // What the record is without the objects of the relationship: of no known object, behind it.
+    const bare = (record: RecordType): RecordType => {
+      const { through, guessed } = record;
+      return isSeveral(record)
+        ? {
+            ...{ k: 'record', object: undefined, ...byText(record) },
+            ...(through === undefined ? {} : { through }),
+            ...(guessed === undefined ? {} : { guessed }),
+          }
+        : record;
+    };
+    const type = this.eitherOf(bare(one), bare(other), conditions);
+    if (type.k !== 'record') return type;
+    const isKnown = (record: RecordType): boolean =>
+      isSeveral(record) || record.object !== undefined || record.named !== undefined;
+    // Where the objects of both are known, the first is read as they say, and leaves no warning.
+    const isFirst = type.object === undefined && type.named === undefined && isKnown(one) && isKnown(other);
+    const itself = isFirst ? one : type;
+    const same = (x: RecordType, y: RecordType): boolean =>
+      x.object === y.object &&
+      x.named === y.named &&
+      String(x.among) === String(y.among) &&
+      x.through?.name.text === y.through?.name.text &&
+      String(x.beyond?.names) === String(y.beyond?.names);
+    // One that is of a known object is in the type already, unless the first is one of several.
+    const beside = [one, other].filter((record) => isSeveral(record) || (isFirst && isKnown(record)));
+    const or: RecordType[] = [];
+    for (const record of [...beside, ...more, ...others])
+      if (![itself, ...or].some((x) => same(x, record))) or.push(record);
+    return or.length === 0 ? itself : { ...itself, or };
   }
 
   /**
@@ -7966,9 +8030,15 @@ class Resolver implements ApexResolver {
     access: Access,
     step: boolean,
   ): Value {
+    const isType = foldName(name.text) === 'type';
     const { has, unseen } =
-      among.length > MOST_AMONG ? { has: [], unseen: true } : this.schema.having(among, name.text);
-    const before = type.beyond ?? (has.length === 0 || unseen ? { through, names: [] } : undefined);
+      among.length > MOST_AMONG
+        ? { has: [], unseen: true }
+        : this.schema.having(isType ? (type.typed ?? []) : among, name.text);
+    // The others give the name of their object, and those that lack a field `Type` do too.
+    if (isType && type.beyond === undefined && has.length === 0 && !unseen) return { type: prim('string') };
+    const first: Through = among.length > MOST_AMONG ? through : { ...through, isKnown: true };
+    const before = type.beyond ?? (has.length === 0 || unseen ? { through: first, names: [] } : undefined);
     const names = [...(before?.names ?? []), name.text];
     if (before !== undefined && names.length <= MOST_NAMES_SHOWN) this.notFollowed(before.through, names, name.at);
     const beyond =
@@ -7980,14 +8050,17 @@ class Resolver implements ApexResolver {
     const ends = records.flatMap((one) => (one.object === undefined ? (one.among ?? []) : [one.object]));
     const objects = [...new Map(ends.map((one) => [foldName(one), one])).values()];
     if (records.length === 0) return { type: types[0] ?? OTHER };
+    const typed = records.flatMap((one) =>
+      one.object !== undefined && one.among === undefined ? [one.object] : (one.typed ?? []),
+    );
     // A relationship of one of them can lead to an object that is not known: the next name is not followed there.
     const open = records.find((one) => one.object === undefined && one.among === undefined)?.through;
     const left = beyond ?? (open === undefined ? undefined : { through: open, names: [] });
     return {
       type: {
         ...{ k: 'record', object: undefined, guessed: most, among: objects },
-        through: { ...through, name, object: has[0] ?? through.object },
-        ...(records.some((one) => one.object !== undefined && one.among === undefined) ? { typed: true } : {}),
+        through: { name, object: has[0] ?? through.object, ...(through.ofText === true ? { ofText: true } : {}) },
+        ...(typed.length === 0 ? {} : { typed }),
         ...(left === undefined ? {} : { beyond: left }),
       },
     };
@@ -8013,9 +8086,7 @@ class Resolver implements ApexResolver {
     }
     const report = (checked: Checked, tier: ConfidenceTier | undefined = most.tier): string[] => {
       const made: string[] = [];
-      // A `possible` reference names what the snapshot can hold: one to a name without a key is `probable`.
-      const least = tier === 'possible' && checked.target.to === null ? 'probable' : tier;
-      const more = { object, ...(least === undefined ? {} : { tier: least }) };
+      const more = { object, ...(tier === undefined ? {} : { tier }) };
       if (access !== 'write') made.push(this.add(name, 'reads', checked, this.named, more) ?? '');
       if (access !== 'read') made.push(this.add(name, 'writes', checked, this.named, more) ?? '');
       this.notDescribed(name, checked, object);
@@ -8030,7 +8101,10 @@ class Resolver implements ApexResolver {
     ) {
       const relationship = this.schema.relationship(object, name.text);
       const { field, leadsTo, among } = relationship;
-      const several = among === undefined ? {} : { among };
+      // Whether Salesforce takes `Folder.Type` for the name of the object too was not verified, and a folder has a field
+      // of that name.
+      const ofFolder = folded === 'folder' && among?.some((one) => foldName(one) === 'folder') === true;
+      const several = among === undefined ? {} : { among, ...(ofFolder ? { typed: ['Folder'] } : {}) };
       // A name of a relationship that nothing defines is taken for the lookup it would be, as `probable`.
       const unknown = custom && !field.known && !field.notDescribed;
       const made = report(field, unknown ? (guessed ?? 'probable') : most.tier);
@@ -9578,12 +9652,14 @@ class Resolver implements ApexResolver {
     }
     if (!Resolver.isText(value)) return;
     const texts = this.textsOf(value, arg);
-    if (record.named !== undefined) {
-      this.namedOfObjects(record.named, texts, { kind }, sink);
-      return;
+    for (const one of Resolver.waysOf(record)) {
+      if (one.named !== undefined) {
+        this.namedOfObjects(one.named, texts, { kind }, sink);
+        continue;
+      }
+      this.atSink({ k: 'field', kind, record: one }, sink, [texts]);
+      this.namedField(texts, kind, one, sink);
     }
-    this.atSink({ k: 'field', kind, record }, sink, [texts]);
-    this.namedField(texts, kind, record, sink);
   }
 
   /** The field each text names, which a record of `record` reads or writes. */
@@ -9630,6 +9706,12 @@ class Resolver implements ApexResolver {
     const value = this.ev(arg);
     if (!Resolver.isText(value)) return this.namedRelationship([], method, record, sink);
     const texts = this.textsOf(value, arg);
+    return Resolver.waysOf(record)
+      .map((one) => this.relationshipOf(texts, method, one, sink))
+      .reduce((x, y) => ({ ...x, type: this.eitherType(x.type, y.type) }));
+  }
+
+  private relationshipOf(texts: Texts, method: string, record: RecordType, sink: Name): Value {
     if (record.named !== undefined) {
       const children = method === 'getsobjects';
       const kind = method === 'putsobject' ? 'writes' : 'reads';

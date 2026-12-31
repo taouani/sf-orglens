@@ -51,6 +51,9 @@ const OF_AN_ORG: readonly ObjectDescription[] = [
   described('Swatch__c', field('Of__c', 'reference', ['Contact', 'Tint__c'], 'Of__r')),
 ];
 
+/** The notes of a record, behind a lookup that the description of `Note` lacks. */
+const NOTES = { childSObject: 'Note', field: 'ParentId', relationshipName: 'Notes' };
+
 const withEmail = (one: ObjectDescription): ObjectDescription => ({ ...one, fields: [...one.fields, field('Email')] });
 
 /** What the methods of a class refer to, with the tier, and what they do not follow, by the name of the method. */
@@ -221,7 +224,76 @@ describe('a relationship to records of several objects', () => {
     );
     expect(read['way']?.filter((one) => one.includes('.email')).sort()).toEqual(both);
     expect(read['none']?.filter((one) => one.includes('.email')).sort()).toEqual(both);
-    expect(read['other']?.filter((one) => one.includes('NOT'))).toEqual(['PATH_NOT_FOLLOWED ["Owner",["Email"]]']);
+    expect(read['other']?.filter((one) => one.includes('mail'))).toEqual([
+      'group.email possible',
+      'user.email possible',
+      'PATH_NOT_FOLLOWED [null,["Email"]]',
+    ]);
+  });
+
+  it('reads the other of two records as it is, whichever comes first', () => {
+    const descriptions = [
+      ...OF_AN_ORG.map((one) => (one.name === 'Contact' ? withEmail(one) : one)),
+      described('Account', field('Email')),
+    ];
+    const emails = (members: string[], kind: 'reads' | 'writes' = 'reads'): Record<string, string[]> =>
+      Object.fromEntries(
+        Object.entries(readsOf(members, { descriptions, kind })).map(([method, read]) => [
+          method,
+          read.filter((one) => one.includes('.email') || one.includes('NOT')).sort(),
+        ]),
+      );
+    const owner = ['group.email possible', 'user.email possible'];
+    expect(
+      emails([
+        "Object first(Case a, Boolean b) { return (b ? a.Owner : a.Contact).get('Email'); }",
+        "Object last(Case a, Boolean b) { return (b ? a.Contact : a.Owner).get('Email'); }",
+        "Object none(Case a, Account b) { return (a.Owner ?? b).get('Email'); }",
+        `Object three(Case a, Account b, Integer c) {
+           SObject s = c == 1 ? (c == 2 ? b : a.Contact) : a.Owner;
+           return s.get('Email');
+         }`,
+      ]),
+    ).toEqual({
+      first: ['contact.email probable', ...owner],
+      last: ['contact.email probable', ...owner],
+      none: ['account.email probable', ...owner],
+      three: ['account.email probable', 'contact.email probable', ...owner],
+    });
+    expect(
+      emails(
+        [
+          `void put(Case a, Boolean b) {
+             SObject s = b ? a.Owner : new Account();
+             s.put('Email', 'text');
+           }`,
+        ],
+        'writes',
+      ),
+    ).toEqual({ put: ['account.email probable', ...owner] });
+    // What a call gives for the record of the parameter stays with the call.
+    const { call = [], given = [] } = emails([
+      `void given(Boolean a, SObject b, Case c) {
+         SObject s = a ? b : c.Owner;
+         Object text = s.get('Email');
+       }`,
+      'void call(Contact one, Case two) { given(true, one, two); }',
+    ]);
+    expect(call).toContain('contact.email probable');
+    expect(given).toEqual(owner);
+  });
+
+  it('keeps a reference to a name that nothing holds, where the org knows a child relationship of it', () => {
+    const { notes = [] } = readsOf(['void notes(Case one) { Object text = one.Source__r.Notes; }'], {
+      descriptions: [
+        described('Case', field('Source__c', 'reference', ['Contact', 'Lead'], 'Source__r')),
+        { ...described('Contact', field('Notes')), childRelationships: [NOTES] },
+        described('Lead'),
+        described('Note'),
+      ],
+    });
+    expect(notes.join()).not.toContain('FAILED');
+    expect(notes[0]).toBe('case.source__c confirmed');
   });
 
   it('writes the field of each object that code puts a value in', () => {
@@ -263,6 +335,30 @@ describe('a relationship to records of several objects', () => {
       owner: ['task.whoid confirmed', 'contact.ownerid possible', 'lead.ownerid possible'],
       account: ['task.whoid confirmed', 'contact.accountid probable', 'account.type probable'],
     });
+    // The owner of a contact is a user alone, and that of a lead a user or a queue: neither has a field `Type` here.
+    // And of a lookup of which nothing says where it leads, the name after it is not followed.
+    expect(
+      readsOf(
+        [
+          'void owner(Task one) { String text = one.Who.Owner.Type; }',
+          'void open(Tile__c one) { String text = one.Of__r.Hue__r.Type; }',
+          "Object two(EmailTemplate one, Case two, Boolean is) { return (is ? one.Folder : two.Owner).get('Type'); }",
+        ],
+        {
+          descriptions: [
+            ...OF_AN_ORG,
+            described('Tile__c', field('Of__c', 'reference', ['Swatch__c', 'Tint__c'], 'Of__r')),
+            described('Tint__c', field('Hue__c', 'reference', [], 'Hue__r')),
+            described('EmailTemplate', field('FolderId', 'reference', ['Folder', 'User'], 'Folder')),
+            described('Folder', field('Type')),
+          ],
+        },
+      ),
+    ).toEqual({
+      owner: ['task.whoid confirmed', 'contact.ownerid possible', 'lead.ownerid possible'],
+      open: ['tile__c.of__c confirmed', 'tint__c.hue__c probable', 'PATH_NOT_FOLLOWED ["Hue__r",["Type"]]'],
+      two: ['emailtemplate.folderid confirmed', 'case.ownerid confirmed', 'folder.type probable'],
+    });
     // The owner of a record of a custom object is a user or a queue too, which no model says.
     expect(
       readsOf(
@@ -277,12 +373,7 @@ describe('a relationship to records of several objects', () => {
     ).toEqual({
       soql: ['no Owner probable', 'user.name confirmed', 'no Swatch__c probable', 'no Owner probable'],
       get: ['case.ownerid confirmed'],
-      folder: [
-        'emailtemplate probable',
-        'emailtemplate.folderid confirmed',
-        'folder.type possible',
-        'PATH_NOT_FOLLOWED ["Folder",["Type"]]',
-      ],
+      folder: ['emailtemplate probable', 'emailtemplate.folderid confirmed', 'folder.type probable'],
     });
   });
 

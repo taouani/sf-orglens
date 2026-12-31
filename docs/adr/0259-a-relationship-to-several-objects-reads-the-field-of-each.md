@@ -36,18 +36,22 @@ In a repository, which holds no description, the short lists take an owner for a
    more than 10 objects. `What` of a task leads to every object with activities, and a field `Name` of each would put the
    class into the answer about each of them and say nothing. The names after a name that can be unseen join the warning,
    and where the relationship of one of the objects leads to nothing known, the next name leaves one.
-4. **`Type`.** `Owner.Type` and `What.Type` are the name of the object of the record, `User` or `Queue`, and no field of it. They
-   give nothing, also where the short lists take one object, and for the owner of a custom object that nothing describes:
-   `Owner.Type` was read as a field `Type` of `User`, which no org has. Two things are still read. `Type` of a record that a
-   lookup to one object leads to, as `Who.Account.Type` of a task, is the field of the account. And `Folder.Type` of an email
-   template stays a field of `Folder`, which has one: whether Salesforce reads that lookup as it reads an owner was not
-   verified.
-5. **One of two records.** `isRed ? one.Owner : task.Who` is of any object of either. Where nothing says the objects of one
-   of the two, the name after it leaves the warning.
+4. **`Type`.** `Owner.Type` and `What.Type` are the name of the object of the record, `User` or `Queue`, and no field of it.
+   They give nothing, also where the short lists take one object, and for the owner of a record of an object that nothing
+   describes: `Owner.Type` was read as a field `Type` of `User`, which no org has. Two things are still read. `Type` of a
+   record that a lookup to one object leads to, as `Who.Account.Type` of a task, is the field of the account. And
+   `Folder.Type` of an email template stays a field of `Folder`, which has one: whether Salesforce reads that lookup as it
+   reads an owner was not verified.
+5. **One of two records.** Of `isRed ? one.Owner : two`, a name is read on what the owner can be and on what the other record
+   is, each as it is alone, whichever comes first (`eitherRecord`). Where nothing is known of the other, the name leaves
+   its warning, beside the references. What is written to the database is taken from the first record, as before.
+6. **The text of the warning.** Where the objects of the relationship are known, the warning says that not every one of them
+   is known to have the name, and not that the object is not known.
 
 **What stays.** `TYPEOF` in a query names the object of each way itself, and is read as before. A `put` of a field writes it on
-each object that has it, as an assignment does. A statement of DML on such a record is not followed. The other readers, of
-formulas, flows and email templates, take the object that their text or the short lists say (record 0141).
+each object that has it, as an assignment does. A statement of DML on such a record is not followed, and where the short lists
+take one object for it, that one is written, as before. The other readers, of formulas, flows and email templates, take the
+object that their text or the short lists say (record 0141).
 
 ## Consequences
 

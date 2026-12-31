@@ -231,9 +231,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `__r` name nothing defines is guessed as its lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list
   is a child relationship that is not followed. A name after a relationship that a description, or the model, says can
   lead to several objects, where the short lists take none of them, is read on each that has it, `possible`, or
-  `probable` where only one has it, and `Type` after it gives nothing (`ofEachEnd`, decision record 0259). Where none has
-  it, one can have it unseen or it can lead to more than 10 objects, as `What` of a task, it leaves `PATH_NOT_FOLLOWED`,
-  and so do a relationship of no known end and DML on records of no known object. A query in brackets reads its object and every field it names, also in a subquery through a
+  `probable` where only one has it (`ofEachEnd`, decision record 0259). Where none has it, one can have it unseen or it
+  can lead to more than 10 objects, as `What` of a task, it leaves `PATH_NOT_FOLLOWED`, and so do a relationship of no
+  known end and DML on records of no known object. `Type` after a relationship to several objects, but for `Folder.Type`,
+  is the name of the object of the record and gives nothing. A record that is such a one or another is read as each
+  (`eitherRecord`). A query in brackets reads its object and every field it names, also in a subquery through a
   child relationship, which refers to the lookup field behind it, and a search reads the objects it returns and their
   fields (decision record 0088), with the `via` `soql` or `sosl`. A subquery through a child relationship of no known
   object, the fields after `ELSE` of a `TYPEOF` and `FIELDS(ALL)` leave `PATH_NOT_FOLLOWED` too. A call of a method of

@@ -489,8 +489,8 @@ export function buildApexSchema(
       const ofModel = standardOf(objectName)?.relationships.get(foldName(name));
       if (ofModel === undefined) {
         const { leadsTo } = fromFiles;
-        // The short lists take the owner of a record of a custom object for a user, and it can be a queue.
-        const isOwner = foldName(name) === 'owner' && /__c$/i.test(objectName) && foldName(leadsTo ?? '') === 'user';
+        // The short lists take the owner of a record for a user, and it can be a queue.
+        const isOwner = foldName(name) === 'owner' && foldName(leadsTo ?? '') === 'user';
         return {
           field: field(objectName, lookupFieldOf(name)),
           leadsTo,
