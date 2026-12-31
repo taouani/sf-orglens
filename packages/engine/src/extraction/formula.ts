@@ -143,13 +143,31 @@ class Stop extends Error {
   }
 }
 
+/** What is built like one name of a flow, also `Call_Service.2XX.code` and `Get_Lines[$EachItem].Name`. */
+const PATH_OF_FLOW = /^[\w$.:[\]]*$/;
+
 /** How a formula is written. */
 export interface FormulaWriting {
   /**
-   * True for the formula of a flow: `{!Resource.Path}` is a name. Without it a brace is no part of a formula. A
-   * name outside braces is read as a name in both, and is marked in neither.
+   * True for the formula of a flow: `{!Resource.Path}` is a name, and braces can hold a formula of such names. Without
+   * it a brace is no part of a formula. A name outside braces is read as a name in both, and is marked in neither.
    */
   readonly mergeFields?: boolean;
+}
+
+/**
+ * The tokens of what stands between the braces of a merge field of a formula, where it is more than a name:
+ * `{!$Record.Amount__c - $Record.Paid__c}`, as flows that Salesforce took write it (decision record 0256). Each name in
+ * it is one of a merge field. `null` where it is built like one name, holds none, or is no formula.
+ */
+function formulaIn(text: string): FormulaToken[] | null {
+  if (PATH_OF_FLOW.test(text)) return null;
+  const { tokens, tree } = parseFormula(text);
+  const names = new Set(namesOfTokens(tokens).map(({ start }) => start));
+  if (tree === null || names.size === 0) return null;
+  return tokens.map((token) =>
+    token.kind === 'name' && names.has(token.start) ? { ...token, mergeField: true as const } : token,
+  );
 }
 
 /** The tokens of a formula. Comments and white space are no tokens. */
@@ -211,8 +229,18 @@ function tokensOf(text: string, mergeFields: boolean): { tokens: FormulaToken[];
         continue;
       }
       const inside = insideOfMergeField(text, at, close);
-      const end = inside.start + inside.text.length;
-      tokens.push({ kind: 'name', text: inside.text, start: inside.start, end, mergeField: true });
+      const within = tokens.at(-1)?.kind === 'name' ? null : formulaIn(inside.text);
+      if (within === null) {
+        const end = inside.start + inside.text.length;
+        tokens.push({ kind: 'name', text: inside.text, start: inside.start, end, mergeField: true });
+      } else {
+        // In brackets, as the braces hold it together.
+        tokens.push({ kind: 'mark', text: '(', start: at, end: inside.start });
+        for (const token of within) {
+          tokens.push({ ...token, start: inside.start + token.start, end: inside.start + token.end });
+        }
+        tokens.push({ kind: 'mark', text: ')', start: close, end: close + 1 });
+      }
       at = close + 1;
       continue;
     }

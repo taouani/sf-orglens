@@ -248,6 +248,10 @@ describe('the analysis of a Lightning web component', () => {
         "import KNELL from '@salesforce/messageChannel/lightning__tab_Closed';",
         // A channel of that name with `__c` is read as any other.
         "import GONG from '@salesforce/messageChannel/lightning__Chime__c';",
+        // Modules that Salesforce provides beside its base components (decision record 0256).
+        "import BaseChatMessage from 'lightningsnapin/baseChatMessage';",
+        "import { CartSummaryAdapter } from 'commerce/cartApi';",
+        "import { getContent } from 'experience/cmsDeliveryApi';",
         '',
       ].join('\n'),
       'local.js': "export const local = 1; // import X from '@salesforce/schema/Invoice__c.Status__c';\n",

@@ -338,7 +338,8 @@ export type RawReference = Raw &
      * is that name, or `null` where the element names nothing that could say it. `oneOf` holds the objects that
      * record can be of, where that is known: a field alone after it is then read on each of them that defines it, at
      * `possible`, and is not followed only where none does, as the recipient of a Lightning email template (decision
-     * record 0167).
+     * record 0167). One object alone, as the name of a related list of Salesforce holds it, is `probable` (decision
+     * record 0256).
      */
     | {
         readonly form: 'unfollowed';
@@ -1051,7 +1052,7 @@ export function resolveReferences(
 
   /**
    * A field alone after a record that can be of several objects: it is read on each of them that a file of the
-   * snapshot or a description of the org says has it, at `possible`. True where that is every object that can have
+   * snapshot or a description of the org says has it, at `possible`, or at `probable` where it is one. True where that is every object that can have
    * it, or where the field is `Id`, which gives no reference. False where none has it, or where one of them may have
    * it and nothing says whether, as a standard field of an object the org did not describe: then it is not followed,
    * as before, beside what was read (decision record 0167).
@@ -1060,7 +1061,7 @@ export function resolveReferences(
     const [field, ...more] = one.names;
     if (one.oneOf === undefined || field === undefined || more.length > 0) return false;
     if (onlyId(one.names)) return true;
-    const possible: Raw = { ...one, tier: 'possible' };
+    const possible: Raw = { ...one, tier: one.oneOf.length === 1 ? 'probable' : 'possible' };
     const value = one.value === undefined ? {} : { value: one.value };
     let found = false;
     let unknown = false;

@@ -6,6 +6,7 @@
   the maintainer can strike)
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 10: the rows from classes are compared, so the pairs of a class to a named credential show with the reason `credential` as well
 - Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in point 12, as a choice of its author: a variable declared as `System.HttpRequest` is the request of Salesforce, also where the snapshot holds a class `HttpRequest`, so its address is read
+- Changed by: [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md), as a choice of its author: an address that begins with what `toExternalForm()` gives names no named credential
 
 ## Context
 

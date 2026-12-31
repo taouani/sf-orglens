@@ -246,7 +246,9 @@ describe('the address of a request of Apex', () => {
         calls('start(String host)', "host + '/callout:Billing'"),
         calls('part(String rest)', "'call' + rest"),
         calls('field(Account a)', 'a.Website'),
+        // The text of an address begins with its protocol, which is not `callout:`.
         calls('method()', "Url.getOrgDomainUrl().toExternalForm() + '/x'"),
+        calls('stated(URL u)', 'u.toExternalForm()'),
         // A name whose start is known is taken as whole where its end is not: a choice of the author.
         calls('after(String rest)', "'callout:Bill' + rest"),
         // An address that is not known on one way does not hide the named credential of the other.
@@ -262,8 +264,8 @@ describe('the address of a request of Apex', () => {
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis)).toEqual([
-      'method:after(string) C.cls:8:89 null [Bill] probable unresolved built',
-      'method:unsure(boolean,string) C.cls:9:106 NamedCredential:billing [Billing] probable resolved written',
+      'method:after(string) C.cls:9:89 null [Bill] probable unresolved built',
+      'method:unsure(boolean,string) C.cls:10:106 NamedCredential:billing [Billing] probable resolved written',
     ]);
     // Each warning stands where the part that is not known enters the address.
     expect(warned(analysis)).toEqual([
@@ -272,9 +274,8 @@ describe('the address of a request of Apex', () => {
       'PATH_NOT_FOLLOWED method:start(string) C.cls:4:80 ends at credential',
       'PATH_NOT_FOLLOWED method:part(string) C.cls:5:88 ends at credential',
       'PATH_NOT_FOLLOWED method:field(account) C.cls:6:80 ends at credential',
-      'PATH_NOT_FOLLOWED method:method() C.cls:7:92 ends at credential',
-      'PATH_NOT_FOLLOWED method:unsure(boolean,string) C.cls:9:93 ends at credential',
-      'PATH_NOT_FOLLOWED method:named(boolean) C.cls:14:91 ends at credential',
+      'PATH_NOT_FOLLOWED method:unsure(boolean,string) C.cls:10:93 ends at credential',
+      'PATH_NOT_FOLLOWED method:named(boolean) C.cls:15:91 ends at credential',
     ]);
     const [first] = analysis.issues;
     expect(first).toMatchObject({

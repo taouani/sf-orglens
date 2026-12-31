@@ -182,7 +182,8 @@ export function readFormulaOfStarts(text: string, startOf: StartOf, element: str
 /**
  * Reads a formula as a flow writes it, with merge fields where the formula of a field has names. `startOf` says
  * what the first name of a merge field is. A name outside braces is no name of such a formula: it is not read,
- * and the reading says so. `tier` is given where every name of the formula is less certain, as in an element of
+ * and the reading says so. One of a variable, as `PRIORVALUE($Record.Status__c)`, is one that Salesforce takes, and is
+ * read as if it stood in braces (decision record 0256). `tier` is given where every name of the formula is less certain, as in an element of
  * a kind the reader of flows does not know.
  */
 export function readFormulaOfMergeFields(
@@ -192,10 +193,10 @@ export function readFormulaOfMergeFields(
   at: PlaceOf,
   tier?: 'probable',
 ): FormulaReading {
+  const isRead = (name: FormulaName): boolean => name.mergeField === true || name.text.startsWith('$');
   const usesOf = (name: FormulaName): readonly NameUse[] | null =>
-    name.mergeField === true ? usesOfMergeField(name.text, startOf) : null;
-  const whyOf = (name: FormulaName): { readonly why?: 'start' } =>
-    name.mergeField === true ? whyNot(name.text, startOf) : {};
+    isRead(name) ? usesOfMergeField(name.text, startOf) : null;
+  const whyOf = (name: FormulaName): { readonly why?: 'start' } => (isRead(name) ? whyNot(name.text, startOf) : {});
   return reading(text, true, usesOf, element, at, whyOf, tier);
 }
 

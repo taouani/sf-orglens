@@ -10,8 +10,10 @@
  * fields of the child object. A column with the name of an object in front, `Crate__c.Colour__c`, is a field of
  * another object the records of the list belong to, and is shown through a field of the child object that leads
  * there, which the layout does not name: the files of the fields say which (`lookup-to` of `raw-references.ts`). A
- * related list of Salesforce has a name of its own, `RelatedContactList`, which does not say which object it shows: a
- * custom field among its columns is not followed, and a warning says so. A column that Salesforce names by a code in
+ * related list of Salesforce has a name of its own, such as `RelatedContactList` or `RelatedCampaignMemberList`. The
+ * object in the name is the one the list shows as far as is known, so a custom field among its columns is read on that
+ * object, `probable`, where a file or a description defines it there (decision record 0256). Any other is not followed,
+ * and a warning says so. A column that Salesforce names by a code in
  * capitals, `NAME` or `OPPORTUNITY.AMOUNT`, names no field that can change.
  *
  * Only the reading is done here. The names are resolved against the model of all objects, which exists only once
@@ -61,6 +63,16 @@ const CUSTOM = /__[A-Za-z0-9]+$/;
  * defines: such a name is a reference only where a file of the snapshot defines the action.
  */
 const OF_THE_FEED = /^FeedItem\./i;
+/**
+ * An action that Salesforce provides for an object, such as `EmailMessage._Reply` or `Case._LightningUpdateCase`: no
+ * name of a component starts with an underscore, so such an action names nothing (decision record 0256).
+ */
+const PROVIDED_ACTION = /^[A-Za-z][A-Za-z0-9_]*\._[A-Za-z0-9_]+$/;
+/**
+ * The object in the name of a related list of Salesforce. The list `RelatedCampaignList` is left out: on a contact or a
+ * lead it shows the campaigns the person is a member of, so a column can be of the member or of the campaign.
+ */
+const OBJECT_IN_LIST = /^Related(?!CampaignList$)([A-Za-z0-9]+)List$/;
 /**
  * The components a layout can hold in an item, by folded name: those that Salesforce provides for the social
  * accounts of a record, the card its documentation of the type names and the panels that layouts hold. They name
@@ -136,7 +148,7 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
   /** A quick action, by its name alone or with its object in front: `New_Line`, `Invoice__c.New_Line`. */
   const action = (named: XmlElement | null): void => {
     const written = textOf(named);
-    if (written === null) return;
+    if (written === null || PROVIDED_ACTION.test(written)) return;
     if (reader.namesIn(named) === null) reader.refuse(named);
     else {
       const whereDefined = OF_THE_FEED.test(written) ? ({ whereDefined: true } as const) : {};
@@ -206,9 +218,11 @@ export function readLayout(document: XmlDocument, element: XmlElement, fullName:
     } else if ('object' in shown) {
       reader.references.push({ form: 'path', start: shown.object, names: [first], kind: 'reads', via });
     } else if (CUSTOM.test(first.name)) {
-      // A custom field of the object a list of Salesforce shows, which nothing here says. A field of Salesforce
-      // there cannot be changed or deleted, and gives nothing.
-      reader.references.push({ form: 'unfollowed', after: shown.list, names: [first], via });
+      // A custom field of the object a list of Salesforce shows, which only the name of the list says. A field of
+      // Salesforce there cannot be changed or deleted, and gives nothing.
+      const [, object] = OBJECT_IN_LIST.exec(shown.list.name) ?? [];
+      const oneOf = object === undefined ? {} : { oneOf: [object] };
+      reader.references.push({ form: 'unfollowed', after: shown.list, names: [first], via, ...oneOf });
     }
   };
 

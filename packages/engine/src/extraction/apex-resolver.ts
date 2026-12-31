@@ -42,7 +42,7 @@
  * 0130). Nothing is judged.
  */
 import type { JsonValue } from '../core/errors.ts';
-import { foldName, type ComponentKey } from '../core/keys.ts';
+import { foldName, parseKey, type ComponentKey } from '../core/keys.ts';
 import { CONFIDENCE_TIERS, validateReference, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { MOST_NAMES_SHOWN } from './raw-references.ts';
@@ -2486,7 +2486,9 @@ class Resolver implements ApexResolver {
           const list = method !== undefined && this.handling(method, index) !== undefined;
           const start = (key?: string): Text => (work === undefined ? argList(index, key) : paramList(index, key));
           const given = type.k === 'map' ? { type, pairs: new Map<string, Texts>(), start } : { type, list: [start()] };
-          const local = this.bind(param.name, type, list ? given : undefined);
+          const event = type.k === 'record' && type.object === undefined ? this.eventFor(member) : undefined;
+          const record: Value | undefined = event === undefined ? undefined : { type: { k: 'record', object: event } };
+          const local = this.bind(param.name, type, list ? given : record);
           indexes.set(local, index);
           if (list) return;
           if (work !== undefined) this.context.texts.set(local, [holeText(undefined, Resolver.holeOf(type), index)]);
@@ -2916,6 +2918,16 @@ class Resolver implements ApexResolver {
         .filter((one) => one.params.length === question.arity)
         .map((one) => this.handling(one, question.index)),
     );
+  }
+
+  /**
+   * The event of the transaction security policies whose condition the class of a method is, where the method is the one
+   * that Salesforce gives the event, `evaluate(SObject event)` (decision record 0256).
+   */
+  private eventFor({ part: { syntax }, holder }: MemberInfo): string | undefined {
+    if (syntax.kind !== 'method' || syntax.member.params.length !== 1 || holder.outer !== undefined) return undefined;
+    if (foldName(syntax.member.name.text) !== 'evaluate') return undefined;
+    return this.schema.eventOf(parseKey(holder.key).name);
   }
 
   /**
@@ -6503,6 +6515,14 @@ class Resolver implements ApexResolver {
           this.byToken(this.ev(args[0]), args[0], method === 'get' ? 'reads' : 'writes');
           rest(1);
           return VALUE;
+        }
+        // `URL.getOrgDomainUrl().toExternalForm()`: the text of an address begins with its protocol, so it names no
+        // named credential (decision record 0256).
+        if (method === 'toexternalform' && args.length === 0 && (type.k === 'other' || type.k === 'named')) {
+          return {
+            type: prim('string'),
+            texts: [[{ k: 'chars', text: 'http', at: undefined }, ...holeText(expr.name.at, 'text')]],
+          };
         }
         // `request.setEndpoint(address)`: the address can go through a named credential.
         const [address] = args;

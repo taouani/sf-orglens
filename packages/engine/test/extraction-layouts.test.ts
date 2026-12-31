@@ -329,6 +329,53 @@ describe('the related lists of a layout', () => {
     expect(column?.details).toMatchObject({ resource: 'RelatedContactList', notFollowed: ['Nickname__c'] });
   });
 
+  it('reads a custom column of a list of Salesforce on the object in its name, where that has the field', () => {
+    const list = (name: string, ...columns: string[]): string =>
+      `<relatedLists>${columns.map((one) => `<fields>${one}</fields>`).join('')}<relatedList>${name}</relatedList></relatedLists>`;
+    const source = written(
+      'Campaign-Campaign Layout',
+      list('RelatedCampaignMemberList', 'LAST_NAME', 'Nickname__c', 'Absent__c'),
+      list('RelatedContactList', 'Nickname__c'),
+      list('RelatedCampaignList', 'Nickname__c'),
+      list('RelatedContactRoleList', 'Nickname__c'),
+    );
+    source.field('CampaignMember', 'Nickname__c', '<type>Text</type>', '<length>40</length>');
+    source.field('Campaign', 'Nickname__c', '<type>Text</type>', '<length>40</length>');
+    const analysis = source.analyse();
+    expect(told(analysis, 'Campaign-Campaign Layout')).toEqual([
+      'reads CustomField:campaignmember.nickname__c listed-field 3 resolved',
+    ]);
+    const layout = analysis.components.find((one) => one.key.startsWith('Layout:'));
+    expect(layout?.references.map((one) => one.confidence)).toEqual(['probable']);
+    // A field the object is not known to have, and the campaigns of a person, whose columns can be of either object.
+    expect(issues(analysis)).toEqual([
+      'PATH_NOT_FOLLOWED: line 3: it is not known which object "RelatedCampaignMemberList" holds, so "Absent__c" after it was not followed.',
+      'PATH_NOT_FOLLOWED: line 4: it is not known which object "RelatedContactList" holds, so "Nickname__c" after it was not followed.',
+      'PATH_NOT_FOLLOWED: line 5: it is not known which object "RelatedCampaignList" holds, so "Nickname__c" after it was not followed.',
+      'PATH_NOT_FOLLOWED: line 6: it is not known which object "RelatedContactRoleList" holds, so "Nickname__c" after it was not followed.',
+    ]);
+  });
+
+  it('takes an action whose name starts with an underscore for one of Salesforce', () => {
+    const analysis = written(
+      'EmailMessage-Email Message Layout',
+      `<platformActionList><actionListContext>Record</actionListContext>${[
+        'EmailMessage._Reply',
+        'Case._LightningUpdateCase',
+        'EmailMessage.-Reply',
+      ]
+        .map(
+          (name) =>
+            `<platformActionListItems><actionName>${name}</actionName><actionType>QuickAction</actionType></platformActionListItems>`,
+        )
+        .join('')}</platformActionList>`,
+    ).analyse();
+    expect(told(analysis, 'EmailMessage-Email Message Layout')).toEqual([]);
+    expect(issues(analysis)).toEqual([
+      'NAME_NOT_READ: line 3: the element "actionName" holds "EmailMessage.-Reply", which is not read as a name.',
+    ]);
+  });
+
   it('does not read a list whose name is of no form it knows, and follows no column of it', () => {
     const analysis = written(
       INVOICE,

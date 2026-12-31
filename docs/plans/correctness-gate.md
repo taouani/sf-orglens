@@ -118,7 +118,10 @@ hand. The gate adds what those proofs lack. At its end:
   The first reads more forms of report types (decision record 0252). The second counts what nobody can change, the code
   that Salesforce hides and files of unknown types, apart from the warnings (decision record 0253). The third lets a
   repository look up what its files do not define in the latest snapshot of the org it tracks, where a setting asks for
-  it (decision record 0254). They are built beside the gate, one after the other.
+  it (decision record 0254). They are built beside the gate, one after the other. Five steps more follow, which you
+  approved on 30 December: names that the analysis of Apex put on the wrong object (decision record 0255), small forms
+  of flows, layouts and modules (decision record 0256), records that a method takes as any object, values that a class
+  keeps, and lookups to several objects.
 - Any faster refresh beyond the four steps of (b) of Q6, such as taking over objects, whose date does not follow
   their parts (run 39).
 

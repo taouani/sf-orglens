@@ -262,6 +262,9 @@ function objectOfList(startOf: StartOf, list: string): string | null {
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
+const OF_SERVICE: MergeStart = { object: null, service: true };
+/** The Apex classes that Salesforce makes of the types of an external service, which hold no record. */
+const CLASS_OF_SERVICE = /^ExternalService__/i;
 
 const isLeaf = (element: XmlElement): boolean => element.children.length === 0;
 const fold = (name: string): string => name.toLowerCase();
@@ -289,7 +292,9 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * `$Record` and `$Record__Prior` are a record of the object of the start. A record variable is one of the
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
- * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
+ * What an external service gives back holds no record, and neither does a value of the classes that Salesforce makes of
+ * the types of the service (decision record 0256).
+ * What another action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
  * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds. The rows a data table
  * of a screen gives back are records of the object of its type (decision record 0197).
  */
@@ -315,8 +320,10 @@ function resourcesOf(root: XmlElement): StartOf {
     try {
       const [head = '', output, ...beyond] = list.split('.');
       if (output !== undefined) {
+        const start = resources.get(fold(head))?.();
+        if (start?.service === true) return start;
         // A list that a component of a screen gives back, of the object of its generic type (decision record 0197).
-        const held = beyond.length === 0 ? heldBy(resources.get(fold(head))?.(), output) : undefined;
+        const held = beyond.length === 0 ? heldBy(start, output) : undefined;
         return held === undefined ? SOME_RECORD : { object: held };
       }
       return resources.get(fold(list))?.() ?? SOME_RECORD;
@@ -385,9 +392,10 @@ function resourcesOf(root: XmlElement): StartOf {
     const name = textOf(childOf(element, 'name'));
     if (group === 'variables' || group === 'transforms') {
       const type = textOf(childOf(element, 'dataType'));
+      const isOfService = type === 'Apex' && CLASS_OF_SERVICE.test(textOf(childOf(element, 'apexClass')) ?? '');
       const holds =
         type === 'SObject' ? record(textOf(childOf(element, 'objectType'))) : type === 'Apex' ? OUTPUTS : HOLDS_NOTHING;
-      set(name, fixed(group === 'transforms' && type !== 'SObject' ? OUTPUTS : holds));
+      set(name, fixed(isOfService ? OF_SERVICE : group === 'transforms' && type !== 'SObject' ? OUTPUTS : holds));
     } else if (group === 'recordLookups') {
       set(name, fixed(record(textOf(childOf(element, 'object')))));
     } else if (group === 'loops' || group === 'collectionProcessors') {
@@ -404,7 +412,7 @@ function resourcesOf(root: XmlElement): StartOf {
         fixed(action === null ? OUTPUTS : { ...OUTPUTS, action: { name: action, objects: outputObjects(element) } }),
       );
     } else if (group === 'actionCalls' || group === 'apexPluginCalls' || group === 'subflows') {
-      set(name, fixed(OUTPUTS));
+      set(name, fixed(textOf(childOf(element, 'actionType')) === 'externalService' ? OF_SERVICE : OUTPUTS));
     } else if (group === 'orchestratedStages' || group === 'dataLookups' || group === 'collectionFilterCriteria') {
       set(name, fixed(OUTPUTS));
       for (const step of childrenOf(element, 'stageSteps')) set(textOf(childOf(step, 'name')), fixed(OUTPUTS));

@@ -10,6 +10,7 @@
 - Changes: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in point 6: `Layout` is of the logic
   tier, so `KNOWN_TYPES` names four types of the presentation tier beside the tier, `FlexiPage`, `ListView`, `Report`
   and `SharingRules`
+- Changed by: [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md), in points 6 and 7, as a choice of its author: a custom column of a related list of Salesforce is read on the object in the name of the list where that has the field, and an action such as `EmailMessage._Reply` gives nothing
 
 ## Context
 

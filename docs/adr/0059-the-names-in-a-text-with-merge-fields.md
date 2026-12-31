@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Decisions: none (the names in text of work package 2 of the Phase 2 plan)
+- Changed by: [0256](0256-small-forms-in-flows-layouts-and-modules-are-read.md), in points 10 and 11, as a choice of its author: the braces of a merge field of a formula can hold a formula, and a name of a variable outside braces, such as `$Record.Status__c`, is read
 
 ## Context
 

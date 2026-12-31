@@ -1050,7 +1050,7 @@ the text finds. `extraction-formula.test.ts` reads each probe with the reader of
 
 ## Merge-field probes
 
-`merge-field-probes.yaml` holds 41 small texts and 33 small formulas as a flow writes them, with merge fields:
+`merge-field-probes.yaml` holds 42 small texts and 37 small formulas as a flow writes them, with merge fields:
 `{!varInvoice.Name}`. Each text lists by hand what stands in each of its merge fields, how many are not closed,
 and which are not read as a name. Each formula lists its names, and which of them stand outside braces.
 `packages/engine/test/extraction-merge-fields.test.ts` reads each probe with the readers of the engine, and holds
@@ -1061,8 +1061,8 @@ the list of each text against what a regular expression finds.
 - The file says what the first name of a merge field is in the probes, as a flow knows it of its resources: a
   record of `Invoice__c` or of `Invoice_Line__c`, or a value that is no record.
 - The probes are not deployed, so Salesforce has not checked them. Three things in them are not verified, and
-  each probe of them says so in a note: white space in the braces, a name outside braces in a formula of a flow,
-  and a merge field in a text of such a formula.
+  each probe of them says so in a note: white space in the braces, a name outside braces in a formula of a flow that
+  is of no variable, and a merge field in a text of such a formula.
 - A merge field of an email template or of a page may hold a whole formula. One probe shows that it is found
   and not read. Nothing else of that kind is probed.
 
