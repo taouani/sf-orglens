@@ -37,10 +37,11 @@ with that value, and any other member reads every value that the code of the sna
    The member that gives it a text goes on with that text, also through the methods of its object that it calls and that
    change it. Any other member reads each text that a member leaves in it where it ends, or where it calls a method that
    reads the variable. A method that is handed the text does not change it. Code of another class can: where the class
-   hands `this` on and that code gives the object a text, or where code that a call runs further on gives a static
-   variable one, the member goes on with the text of before or any that is given. What hangs on a parameter is what the
-   calls give. Of a method whose every call is known, its callers go on with the text, so what it leaves half made is
-   not read. What a test gives is left out, since only a test runs with it.
+   hands `this` on, or a static variable keeps an object of it, and that code gives the object a text, or where code
+   that a call runs further on gives a static variable one, the member goes on with the text of before or any that is
+   given. What hangs on a parameter is what the calls give. Of a method whose every call is known, its callers go on
+   with the text, so what it leaves half made is not read. What a test gives is left out, since only a test runs with
+   it.
 2. **What belongs together stays together.** The texts, records and lists that one call of a constructor, or one way of
    it, gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do
    not give `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An
@@ -135,6 +136,11 @@ with that value, and any other member reads every value that the code of the sna
   object that was given something itself hands on what it took from another one.
 - A record whose fields code sets by a name that is not known (`rule.put(name, value)`) is no longer found by a field where the
   variable is declared as one of its type; on a variable that is an `SObject` it still is.
+- What code of another class gives a variable, while the member goes on with a text it gave it before, is known only as far
+  as the methods that the call runs were read already, where the member gives the text back to the code that asks for it
+  (`String name = make()`): a method further on can be missed there, and the text of before is told alone. So is a change
+  by another name of the object in the same member (`Sorter me = this; me.object = name`), and one that the `get` of a
+  property of another class makes.
 - A list that a class keeps as it is handed it (`fields = names`) is one that the caller can still change, so its names are
   not known, and only a `possible` reference to the object says that fields are read. The same is said of a list that a
   constructor hands on with `this(...)` or `super(...)`, and of a name or a list that a method takes from its own parameters

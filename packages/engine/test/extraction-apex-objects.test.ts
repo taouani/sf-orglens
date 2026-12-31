@@ -683,4 +683,48 @@ describe('a value that a member gives a variable of its class', () => {
     expect(goOf([own, go], { ...take, ...hue(`Sorter.${BLUE}`) })).toEqual(EITHER);
     expect(goOf([own, go, `static void blue() { ${BLUE} }`], { ...take, ...hue('') })).toEqual(ALONE);
   });
+
+  it('can be another one where a method that is worked out only later gives it further on', () => {
+    const own = 'public String object;';
+    const kept = [
+      'private Sorter own;',
+      'public Tone(Sorter own) { this.own = own; }',
+      'public void turn() { give(); }',
+      `private void give() { own.${BLUE} }`,
+    ];
+    const holds = 'private Tone tone = new Tone(this);';
+    expect(goOf([own, holds, `void go() { ${RED} tone.turn(); ${ASK} }`], tone(...kept))).toEqual(EITHER);
+    const take = ['public static void take(Sorter own) { give(own); }', `static void give(Sorter own) { own.${BLUE} }`];
+    expect(goOf([own, `void go() { ${RED} Tone.take(this); ${ASK} }`], tone(...take))).toEqual(EITHER);
+  });
+
+  it('can be another one where a static variable keeps the object, or the member hands it on by another name', () => {
+    const own = 'public String object;';
+    const one = 'public static final Sorter ONE = new Sorter();';
+    const go = `void go() { ${RED} Tone.take(); ${ASK} }`;
+    expect(goOf([own, one, go], tone(`public static void take() { Sorter.ONE.${BLUE} }`))).toEqual(EITHER);
+    const take = tone(`public static void take(Sorter own) { own.${BLUE} }`);
+    for (const handed of ['Sorter me = this; Tone.take(me);', 'Tone.take(1 == 1 ? this : null);'])
+      expect(goOf([own, `void go() { ${RED} ${handed} ${ASK} }`], take)).toEqual(EITHER);
+  });
+});
+
+describe('a variable of another object that is read twice', () => {
+  const BOTH = "Database.query('SELECT ' + tone.value + ' FROM ' + object);";
+  const TONE = ['public class Tone {', 'public String value;', 'public Tone(String name) { load(name); }'];
+  const turned = (between: string, start = "Tone tone = new Tone('Swatch__c');"): string[] | undefined =>
+    namedBy([`void go() { ${start} String object = tone.value; ${between} ${BOTH} }`], {
+      Tone: [...TONE, 'public void load(String name) { value = name; }', '}'],
+      Hue: ['public class Hue {', "public static void turn(Tone tone) { tone.load('Red__c'); }", '}'],
+    })['go'];
+
+  it('is what the code gave the object in between', () => {
+    for (const between of [
+      "tone.load('Red__c');",
+      "tone.value = 'Red__c';",
+      'Hue.turn(tone);',
+      "Tone other = tone; other.load('Red__c');",
+    ])
+      expect(turned(between), between).toContain('swatch.red');
+  });
 });

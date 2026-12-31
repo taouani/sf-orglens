@@ -372,7 +372,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       datasource: 1,
       declaration: 45,
       'display-field': 4,
-      dml: 243,
+      dml: 254,
       field: 11_664,
       filter: 7,
       formula: 387,
@@ -390,7 +390,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 10,
       tag: 10,
       target: 2,
-      text: 265,
+      text: 270,
       // Three of them name the sharing reason `Log__c.LoggedByUser__c` (decision record 0183).
       token: 1051,
       type: 4149,
@@ -398,7 +398,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 63 },
+    issues: { PATH_NOT_FOLLOWED: 61 },
   },
   npsp: {
     components: 29_761,
@@ -415,7 +415,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'controlling-field': 5,
       declaration: 407,
       'display-field': 2,
-      dml: 3515,
+      dml: 3517,
       field: 60_084,
       filter: 11,
       formula: 70,
@@ -445,7 +445,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 10_960,
+      text: 11_196,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -455,7 +455,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1409, RELATIONSHIP_GUESSED: 330 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1354, RELATIONSHIP_GUESSED: 330 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -493,12 +493,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 7,
       tag: 66,
       target: 1,
-      text: 314,
+      text: 226,
       token: 946,
       type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 38 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 37 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -537,11 +537,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // A Visualforce component that a page or a component holds (decision record 0205).
       tag: 14,
       template: 13,
-      text: 748,
+      text: 751,
       token: 322,
       type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 167 },
+    issues: { PATH_NOT_FOLLOWED: 159 },
   },
   'outbound-funds': {
     components: 841,
@@ -571,7 +571,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 6,
       tab: 4,
       tag: 1,
-      text: 10,
+      text: 14,
       token: 161,
       type: 282,
       'utility-bar': 1,
@@ -635,7 +635,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 12_705,
       declaration: 380,
       'display-field': 2,
-      dml: 2308,
+      dml: 2314,
       field: 20_566,
       formula: 76,
       import: 401,
@@ -652,11 +652,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 6,
       tag: 145,
       // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
-      text: 1811,
+      text: 1853,
       token: 1757,
       type: 12_949,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 240 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 238 },
   },
 };
 
@@ -1595,7 +1595,7 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
     inner: { none: 25, without: 11 },
     words: { with: 86, without: 4, inherited: 4, check: 11 },
     checks: { inCode: 11, marked: 6 },
-    statements: { 'checked check': 74, 'user strip-inaccessible': 8 },
+    statements: { 'checked check': 73, 'user strip-inaccessible': 8 },
   },
   'volunteers-for-salesforce': {
     files: { inherited: 1, none: 8, with: 58, without: 4 },

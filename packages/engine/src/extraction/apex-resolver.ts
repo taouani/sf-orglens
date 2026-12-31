@@ -3207,6 +3207,10 @@ class Resolver implements ApexResolver {
   private readonly textsGiven = new Map<ComponentKey, ReturnType<Resolver['givenAlone']>>();
   /** The classes of which a member hands its object to other code (`handsThis`). */
   private handing: ReadonlySet<ClassInfo> | undefined;
+  /** What `givenBelow` gave of each member, once every method that it calls was worked out. */
+  private readonly belowOf = new Map<ComponentKey, ReturnType<Resolver['givenBelow']>>();
+  /** How often code gave a variable something else since the resolver started, of those read of an object (`numberHeld`). */
+  private readonly turnsOf = new Map<HeldVar, number>();
   private readonly namesOfLists = new Map<MemberInfo, SecondNames>();
   private resultsGiven: ReadonlyMap<string, number> | undefined;
   /** What the code of a file does with the lists and maps of records of its classes (`recordsOfClass`). */
@@ -6322,7 +6326,8 @@ class Resolver implements ApexResolver {
     this.movesIn(handed);
     this.forgets();
     const own = [...(ctx.own?.keys() ?? [])].flatMap(({ ofClass }) => (ofClass === undefined ? [] : [ofClass]));
-    for (const held of [...this.recordsRead.keys(), ...own]) if (this.canChangeLater(held)) this.holdsAnother(held);
+    for (const held of [...this.recordsRead.keys(), ...this.turnsOf.keys(), ...own])
+      if (this.canChangeLater(held)) this.holdsAnother(held);
     const start: ReadonlyMap<Local, Texts | undefined> = new Map(ctx.texts);
     const rounds = new Map<Local, InRounds>();
     const before = (local: Local): Texts | undefined => (start.has(local) ? start.get(local) : local.given);
@@ -9481,6 +9486,8 @@ class Resolver implements ApexResolver {
   /** Notes that the variable of a class can hold another record now, of whichever object. */
   private holdsAnother(held: HeldVar): void {
     for (const key of this.recordsRead.get(held) ?? []) this.recordsAt.delete(key);
+    const turn = this.turnsOf.get(held);
+    if (turn !== undefined) this.turnsOf.set(held, turn + 1);
     this.recordsRead.delete(held);
     for (const local of this.context.own?.keys() ?? []) if (local.ofClass === held) this.values.delete(local);
   }
@@ -12699,7 +12706,7 @@ class Resolver implements ApexResolver {
     const list = this.heldThere(variable, key, () => undefined, at);
     if (list === null || list === undefined) return list;
     const held = this.heldById[variable];
-    const number = held?.text === true ? this.tieNumber(`variable ${String(held.id)}`) : undefined;
+    const number = held?.text === true ? this.numberHeld(held, through) : undefined;
     const texts = objectHolds(list, through, number, this.ofThis(held, through));
     if (texts === undefined) return undefined;
     return placed(held?.text === true || this.hasPlaces(variable) ? texts : ofNoPlaces(texts), at);
@@ -13160,13 +13167,25 @@ class Resolver implements ApexResolver {
     return known;
   }
 
+  /**
+   * The number that ties two reads of a variable of one object together: of an object that the code reaches through
+   * something, another one once code can have given the variable something else (`holdsAnother`).
+   */
+  private numberHeld(held: HeldVar, through: ObjectReached | undefined): number {
+    const id = `variable ${String(held.id)}`;
+    if (through === undefined) return this.tieNumber(id);
+    const turn = this.turnsOf.get(held) ?? 0;
+    this.turnsOf.set(held, turn);
+    return this.tieNumber(`${id} turn ${String(turn)}`);
+  }
+
   /** The texts that a variable of a class can be, where the member does not give it one itself. */
   private heldText(held: HeldVar, at: Pos | undefined, through?: ObjectReached): Texts | undefined {
     if (this.isAside()) return undefined;
     if (this.context.uses !== undefined) return textsOfOne([heldList(held.id, undefined, through)]);
     const list = this.classLists.list(held.id);
     if (list === null || list === undefined) return undefined;
-    const number = this.tieNumber(`variable ${String(held.id)}`);
+    const number = this.numberHeld(held, through);
     const texts = objectHolds(list, through, number, this.ofThis(held, through));
     return texts === undefined ? undefined : placed(textsOfOne(texts), at);
   }
@@ -13387,7 +13406,11 @@ class Resolver implements ApexResolver {
       return ofOwn.has(id) || ofOthers.has(id);
     };
     const methods = [...run].filter((one) => one.builtin !== true);
-    for (const held of new Set([...this.recordsRead.keys(), ...[...(own?.keys() ?? [])].map(({ ofClass }) => ofClass)]))
+    for (const held of new Set([
+      ...this.recordsRead.keys(),
+      ...this.turnsOf.keys(),
+      ...[...(own?.keys() ?? [])].map(({ ofClass }) => ofClass),
+    ]))
       if (held !== undefined && methods.some((one) => isGivenBelow(held, one))) this.holdsAnother(held);
     for (const [local, start] of own ?? []) {
       const held = local.ofClass;
@@ -13413,6 +13436,9 @@ class Resolver implements ApexResolver {
     readonly ofOwn: ReadonlySet<number>;
     readonly ofOthers: ReadonlySet<number>;
   } {
+    const before = this.belowOf.get(key);
+    if (before !== undefined) return before;
+    let isWhole = true;
     const ofOwn = new Set<number>();
     const ofOthers = new Set<number>();
     const ownCalls = new Set([key]);
@@ -13422,12 +13448,16 @@ class Resolver implements ApexResolver {
     for (const one of all) {
       const given = ownCalls.has(one) ? ofOwn : ofOthers;
       for (const { id } of this.givenAlone(one).given) given.add(id);
-      const worked = this.works.get(one);
-      if (worked === undefined || worked === 'working') continue;
+      const worked = this.workPath.length === 0 ? this.work(one) : this.works.get(one);
+      if (worked === undefined || worked === 'working') {
+        isWhole = false;
+        continue;
+      }
       for (const { variable } of worked.puts) given.add(variable);
       for (const { sink } of worked.uses) if (sink.k === 'put') given.add(sink.variable);
       for (const [called] of worked.calls) all.add(called.key);
     }
+    if (isWhole) this.belowOf.set(key, { ofOwn, ofOthers });
     return { ofOwn, ofOthers };
   }
 
@@ -13436,10 +13466,15 @@ class Resolver implements ApexResolver {
     if (this.handing === undefined) {
       const handing = new Set<ClassInfo>();
       const isThis = (expr: Expr | undefined): boolean =>
-        expr?.kind === 'this' || (expr?.kind === 'cast' && isThis(expr.expr));
+        expr?.kind === 'this' ||
+        (expr?.kind === 'cast' && isThis(expr.expr)) ||
+        (expr?.kind === 'ternary' && (isThis(expr.then) || isThis(expr.else)));
       for (const { part, holder } of this.members.values()) {
         if (handing.has(holder)) continue;
         for (const body of bodiesOf(part.syntax)) {
+          eachStmt(body, (stmt) => {
+            if (stmt.kind === 'local' && stmt.vars.some((one) => isThis(one.init))) handing.add(holder);
+          });
           eachExpr(body, (expr) => {
             const given =
               expr.kind === 'call' || expr.kind === 'new'
@@ -13451,6 +13486,13 @@ class Resolver implements ApexResolver {
                     : [];
             if (given.some(isThis)) handing.add(holder);
           });
+        }
+      }
+      // An object that a static variable keeps is one that any code can reach.
+      for (const { vars } of this.all) {
+        for (const one of vars.values()) {
+          const kept = Resolver.isStatic(one) ? this.resolveType(one.type, one.owner) : undefined;
+          if (kept?.k === 'instance') handing.add(kept.cls);
         }
       }
       this.handing = handing;
