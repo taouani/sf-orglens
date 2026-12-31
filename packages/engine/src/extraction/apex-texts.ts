@@ -1369,6 +1369,15 @@ export const holdsOneOf = (variable: number, values: readonly string[]): Conditi
   folded: true,
 });
 
+/** The condition that it holds none of them, in the case of the letters that is written unless `folds`. */
+export const holdsNoneOf = (variable: number, values: readonly string[], folds: boolean): Condition => ({
+  param: variable,
+  record: true,
+  is: false,
+  values: values.map(heldKey),
+  folded: folds,
+});
+
 /**
  * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
  * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to

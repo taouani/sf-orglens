@@ -1,0 +1,388 @@
+{
+  "schema": "process-model/0-trial",
+  "entries": [
+    {
+      "title": "Get a special price for a sale agreed",
+      "first": true,
+      "starts": [
+        {
+          "kind": "button",
+          "component": "QuickAction:Opportunity.Special_Price",
+          "path": "force-app/main/default/layouts/Opportunity-Opportunity Layout.layout-meta.xml",
+          "line": 130
+        },
+        {
+          "kind": "screen-flow",
+          "component": "Flow:Ask_Special_Price",
+          "path": "force-app/main/default/quickActions/Opportunity.Special_Price.quickAction-meta.xml",
+          "line": 3
+        }
+      ],
+      "record": {
+        "object": "Price_Request__c",
+        "path": "force-app/main/default/flows/Ask_Special_Price.flow-meta.xml",
+        "line": 178
+      },
+      "writes": [
+        {
+          "object": "Price_Step__c",
+          "path": "force-app/main/default/flows/Price_Step_Decide.flow-meta.xml",
+          "line": 155
+        },
+        {
+          "object": "Opportunity",
+          "path": "force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 235
+        }
+      ],
+      "results": [
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "Price_Agreed",
+          "path": "force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 132
+        },
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "Price_Refused",
+          "path": "force-app/main/default/flows/PriceStep_After_Decision.flow-meta.xml",
+          "line": 183
+        },
+        {
+          "object": "Price_Request__c",
+          "field": "Price_State__c",
+          "value": "Taken_Back",
+          "path": "force-app/main/default/flows/Take_Back_Price_Request.flow-meta.xml",
+          "line": 95
+        }
+      ]
+    },
+    {
+      "title": "Raise a customer's credit limit",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:Limit_Request__c",
+          "path": "force-app/main/default/permissionsets/Sales_Work.permissionset-meta.xml",
+          "line": 370
+        },
+        {
+          "kind": "button",
+          "component": "ApprovalProcess:Limit_Request__c.Limit_Raise_Approval",
+          "path": "force-app/main/default/approvalProcesses/Limit_Request__c.Limit_Raise_Approval.approvalProcess-meta.xml",
+          "line": 95
+        }
+      ],
+      "record": {
+        "object": "Limit_Request__c",
+        "path": "force-app/main/default/flows/Limit_Approved_To_Account.flow-meta.xml",
+        "line": 63
+      },
+      "writes": [
+        {
+          "object": "Account",
+          "path": "force-app/main/default/flows/Limit_Approved_To_Account.flow-meta.xml",
+          "line": 46
+        }
+      ],
+      "results": [
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Limit_Raised",
+          "path": "force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 27
+        },
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Limit_Kept",
+          "path": "force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 17
+        },
+        {
+          "object": "Limit_Request__c",
+          "field": "Limit_State__c",
+          "value": "Withdrawn",
+          "path": "force-app/main/default/workflows/Limit_Request__c.workflow-meta.xml",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "title": "Clear a special build for the plant",
+      "first": true,
+      "starts": [
+        {
+          "kind": "record-change",
+          "component": "Flow:Won_Special_Build",
+          "path": "force-app/main/default/flows/Won_Special_Build.flow-meta.xml",
+          "line": 7
+        }
+      ],
+      "record": {
+        "object": "Bld_Release__c",
+        "path": "force-app/main/default/flows/Won_Special_Build.flow-meta.xml",
+        "line": 56
+      },
+      "writes": [
+        {
+          "object": "Task",
+          "path": "force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 158
+        }
+      ],
+      "results": [
+        {
+          "object": "Bld_Release__c",
+          "field": "Bld_State__c",
+          "value": "Released",
+          "path": "force-app/main/default/objects/Bld_Release__c/validationRules/Bld_Release_Needs_Week.validationRule-meta.xml",
+          "line": 7
+        },
+        {
+          "object": "Bld_Release__c",
+          "field": "Bld_State__c",
+          "value": "Not_Buildable",
+          "path": "force-app/main/default/flows/Bld_Release_Moves.flow-meta.xml",
+          "line": 47
+        }
+      ]
+    },
+    {
+      "title": "Lend a machine to a customer",
+      "first": true,
+      "starts": [
+        {
+          "kind": "component",
+          "component": "LightningComponentBundle:loanMachinePicker",
+          "path": "force-app/main/default/flexipages/Customer_With_Loans.flexipage-meta.xml",
+          "line": 33
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:Customer_With_Loans",
+          "path": "force-app/main/default/applications/Machine_Desk.app-meta.xml",
+          "line": 6
+        }
+      ],
+      "record": {
+        "object": "Machine_Loan__c",
+        "path": "force-app/main/default/classes/LoanMachineController.cls",
+        "line": 76
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "Machine_Loan__c",
+          "field": "Loan_State__c",
+          "value": "Set_Aside",
+          "path": "force-app/main/default/classes/LoanDecisionController.cls",
+          "line": 23
+        },
+        {
+          "object": "Machine_Loan__c",
+          "field": "Loan_State__c",
+          "value": "Not_Lent",
+          "path": "force-app/main/default/classes/LoanDecisionController.cls",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "title": "Get a faulty machine at a customer repaired",
+      "first": true,
+      "starts": [
+        {
+          "kind": "screen-flow",
+          "component": "Flow:Take_Fault_Call",
+          "path": "force-app/main/default/flexipages/Machine_Desk_Home.flexipage-meta.xml",
+          "line": 13
+        },
+        {
+          "kind": "page",
+          "component": "FlexiPage:Machine_Desk_Home",
+          "path": "force-app/main/default/applications/Machine_Desk.app-meta.xml",
+          "line": 24
+        },
+        {
+          "kind": "page",
+          "component": "CustomObject:Case",
+          "path": "force-app/main/default/permissionsets/Care_Work.permissionset-meta.xml",
+          "line": 139
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "force-app/main/default/flows/Take_Fault_Call.flow-meta.xml",
+        "line": 140
+      },
+      "writes": [
+        {
+          "object": "Service_Visit__c",
+          "path": "force-app/main/default/permissionsets/Service_Work.permissionset-meta.xml",
+          "line": 285
+        }
+      ],
+      "results": [
+        {
+          "object": "Case",
+          "field": "Fault_Result__c",
+          "value": "Fixed_By_Phone",
+          "path": "force-app/main/default/objects/Case/recordTypes/Fault_Report.recordType-meta.xml",
+          "line": 11
+        },
+        {
+          "object": "Case",
+          "field": "Fault_Result__c",
+          "value": "Fixed_On_Site",
+          "path": "force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 68
+        },
+        {
+          "object": "Case",
+          "field": "Fault_Result__c",
+          "value": "Not_Fixed",
+          "path": "force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 95
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "path": "force-app/main/default/flows/Visit_Result_To_Case.flow-meta.xml",
+          "line": 74
+        }
+      ]
+    },
+    {
+      "title": "Answer a customer complaint",
+      "first": true,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:Case",
+          "path": "force-app/main/default/layouts/Case-Customer Complaint Layout.layout-meta.xml",
+          "line": 141
+        }
+      ],
+      "record": {
+        "object": "Case",
+        "path": "force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+        "line": 168
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "Case",
+          "field": "Complaint_Result__c",
+          "value": "Made_Good",
+          "path": "force-app/main/default/objects/Case/recordTypes/Customer_Complaint.recordType-meta.xml",
+          "line": 26
+        },
+        {
+          "object": "Case",
+          "field": "Complaint_Result__c",
+          "value": "Not_Accepted",
+          "path": "force-app/main/default/objects/Case/recordTypes/Customer_Complaint.recordType-meta.xml",
+          "line": 30
+        },
+        {
+          "object": "Case",
+          "field": "Status",
+          "value": "Closed",
+          "path": "force-app/main/default/flows/Answer_Complaint.flow-meta.xml",
+          "line": 165
+        }
+      ]
+    },
+    {
+      "title": "Admit a new dealer or partner workshop",
+      "first": true,
+      "starts": [
+        {
+          "kind": "api",
+          "component": "ApexClass:DealerApplicationApi",
+          "path": "force-app/main/default/classes/DealerApplicationApi.cls",
+          "line": 5
+        },
+        {
+          "kind": "page",
+          "component": "CustomObject:Dealer_Application__c",
+          "path": "force-app/main/default/permissionsets/Dealer_Work.permissionset-meta.xml",
+          "line": 178
+        }
+      ],
+      "record": {
+        "object": "Dealer_Application__c",
+        "path": "force-app/main/default/classes/DealerApplicationApi.cls",
+        "line": 23
+      },
+      "writes": [
+        {
+          "object": "Dealer_Check__c",
+          "path": "force-app/main/default/classes/DealerApplicationHandler.cls",
+          "line": 39
+        },
+        {
+          "object": "Account",
+          "path": "force-app/main/default/classes/DealerCheckService.cls",
+          "line": 71
+        }
+      ],
+      "results": [
+        {
+          "object": "Dealer_Application__c",
+          "field": "Application_State__c",
+          "value": "Admitted",
+          "path": "force-app/main/default/classes/DealerCheckService.cls",
+          "line": 85
+        },
+        {
+          "object": "Dealer_Application__c",
+          "field": "Application_State__c",
+          "value": "Turned_Away",
+          "path": "force-app/main/default/classes/DealerCheckService.cls",
+          "line": 34
+        }
+      ]
+    },
+    {
+      "title": "Sell machines to a customer or dealer",
+      "first": false,
+      "starts": [
+        {
+          "kind": "page",
+          "component": "CustomObject:Opportunity",
+          "path": "force-app/main/default/permissionsets/Sales_Work.permissionset-meta.xml",
+          "line": 388
+        }
+      ],
+      "record": {
+        "object": "Opportunity",
+        "path": "force-app/main/default/permissionsets/Sales_Work.permissionset-meta.xml",
+        "line": 388
+      },
+      "writes": [],
+      "results": [
+        {
+          "object": "Opportunity",
+          "field": "StageName",
+          "value": "Closed Won",
+          "path": "force-app/main/default/flows/Won_Special_Build.flow-meta.xml",
+          "line": 99
+        },
+        {
+          "object": "Opportunity",
+          "field": "StageName",
+          "value": "Closed Lost",
+          "path": "force-app/main/default/flows/Opp_Lost_Price_Requests.flow-meta.xml",
+          "line": 67
+        }
+      ]
+    }
+  ]
+}

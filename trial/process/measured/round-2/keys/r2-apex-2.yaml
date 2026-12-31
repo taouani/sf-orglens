@@ -1,0 +1,198 @@
+version: 1
+project: r2-apex-2
+# The names of roles are the ones of the documentation. Profiles of the files stand behind most of them: Chef, Waiter,
+# Resto Customer for the customer, Resto Manager for the restaurant manager, Inventory Mgr for the inventory manager.
+processes:
+  - id: P1
+    family: other
+    name: Seat guests at a table
+    source: documentation
+    starts:
+      - who: Restaurant Manager
+        where: testtables
+        kind: page
+      - who: Front Desk Manager
+        where: frontdesk
+        kind: page
+    main_record: Table__c
+    roles: [Restaurant Manager, Front Desk Manager, Waiter]
+    outcomes:
+      - name: guests seated
+        proof: { object: Table__c, field: Status__c, value: Occupied }
+      - name: table cleaned and free again after the guests have left
+        proof: { object: Table__c, field: Status__c, value: Ready }
+    variants:
+      count: 0
+      written_out: []
+  - id: P2
+    family: other
+    name: Order food at the table
+    source: documentation
+    starts:
+      - who: Customer
+        where: Menu
+        kind: page
+    main_record: Food_Order__c
+    roles: [Customer]
+    outcomes:
+      - name: order placed and in the queue of the kitchen
+        proof: { object: Food_Order__c, field: Status__c, value: Pending }
+      - name: items taken out or the whole cart emptied by the customer
+        proof: { object: Order_Item__c, field: Delete_Status__c, value: "Yes" }
+    variants:
+      count: 0 # a further order during the same visit, or a change before the chef accepts, takes the same steps
+      written_out: []
+  - id: P3
+    family: other
+    name: Prepare and serve the ordered items
+    source: documentation
+    starts:
+      - who: Chef
+        where: Chef_Page # the chef enters how many chefs are in the kitchen, and it opens the queue
+        kind: page
+      - who: Chef
+        where: Chef_Pending_Orders # the queue of the kitchen, where the chef accepts an item
+        kind: page
+    main_record: Order_Item__c
+    roles: [Chef, Waiter]
+    outcomes:
+      - name: item served at the table
+        proof: { object: Order_Item__c, field: Status__c, value: Delivered }
+      - name: all items of the order served
+        proof: { object: Food_Order__c, field: Status__c, value: Delivered }
+    variants:
+      count: 0
+      written_out: []
+  - id: P4
+    family: other
+    name: Bill and pay the order
+    source: documentation
+    starts:
+      - who: Customer
+        where: Bill # the button "Complete Order" of the menu opens it once all items are served
+        kind: page
+      - who: Waiter
+        where: Bill
+        kind: page
+    main_record: Food_Order__c
+    roles: [Customer, Waiter]
+    outcomes:
+      - name: paid, and a bill with its items is stored
+        proof: { object: Food_Order__c, field: Status__c, value: Paid }
+    variants:
+      count: 2
+      written_out:
+        - id: P4-V1
+          name: the customer adds a tip and pays on the device at the table
+          selects: {}
+          path: [Customer]
+        - id: P4-V2
+          name: the waiter takes the payment and marks the order as paid
+          selects: {}
+          path: [Waiter]
+  - id: P5
+    family: other
+    name: Give feedback on the visit
+    source: documentation
+    starts:
+      - who: Customer
+        where: Bill # the form appears on the same page after the payment
+        kind: page
+      - who: Customer
+        where: Feedback
+        kind: page
+    main_record: Feedback__c
+    roles: [Customer]
+    outcomes:
+      - name: feedback saved
+        proof: { words: 'A feedback record holds the ratings from 1 to 5 for food, service and the whole visit, and two comments.' }
+    variants:
+      count: 0
+      written_out: []
+  - id: P6
+    family: other
+    name: Keep the menu up to date
+    source: documentation
+    starts:
+      - who: Restaurant Manager
+        where: AddMenu
+        kind: page
+      - who: Restaurant Manager
+        where: Food_Item__c # the tab "Food Items" with the record pages of the platform
+        kind: page
+    main_record: Food_Item__c
+    roles: [Restaurant Manager]
+    outcomes:
+      - name: item offered on the menu
+        proof: { object: Food_Item__c, field: Status__c, value: Enabled }
+      - name: item taken off the menu
+        proof: { object: Food_Item__c, field: Status__c, value: Disbaled } # the files spell the value like this
+    variants:
+      count: 0
+      written_out: []
+  - id: P7
+    family: other
+    name: Track and restock raw materials
+    source: documentation
+    starts:
+      - who: Restaurant Manager
+        where: RawMaterial__c # the tab "Raw Materials" with the record pages of the platform
+        kind: page
+      - who: Inventory Manager
+        where: Purchase__c # the tab "Purchases" with the record pages of the platform
+        kind: page
+      - who: nobody, the stock falls to its threshold
+        where: Raw Material Alert
+        kind: record-change
+    main_record: RawMaterial__c
+    roles: [Restaurant Manager, Inventory Manager]
+    outcomes:
+      - name: restocked
+        proof: { words: 'A purchase of the raw material is recorded, and the available quantity goes up.' }
+      - name: low stock reported
+        proof: { words: 'The available quantity is at or below the threshold, and the staff gets an email.' }
+    variants:
+      count: 0
+      written_out: []
+  - id: P8
+    family: other
+    name: Keep the restaurants of the chain up to date
+    source: documentation
+    starts:
+      - who: Higher Manager
+        where: Restaurant__c # the tab "Restaurants" with the record pages of the platform
+        kind: page
+      - who: Restaurant Manager
+        where: Restaurant__c
+        kind: page
+    main_record: Restaurant__c
+    roles: [Higher Manager, Restaurant Manager]
+    outcomes:
+      - name: restaurant added, changed or removed
+        proof: { words: 'The record of the restaurant holds its address, its contact data and its manager, or it is deleted.' }
+    variants:
+      count: 2
+      written_out:
+        - id: P8-V1
+          name: the management adds, changes or removes any restaurant of the chain
+          selects: {}
+          path: [Higher Manager]
+        - id: P8-V2
+          name: the manager of a restaurant changes the data of their own one
+          selects: {}
+          path: [Restaurant Manager]
+not_processes:
+  - what: DeleteOrderItems
+    why: The scheduled job deletes the items that customers took out of their orders. It is a clean-up.
+  - what: updateOrderBill
+    why: The trigger adds up the bill and moves the status of the order along with its items. It is a recalculation inside P2 and P3.
+  - what: usedupdation
+    why: The trigger adds the used quantity to the total of a raw material. It is a recalculation.
+  - what: Update USED TILL NOW
+    why: The workflow rule adds the used quantity to the total of a raw material. It is a recalculation.
+  - what: Restaurants_with_table_and_bill
+    why: The report types for sales and for the time of delivery feed reports that are only there to read.
+  - what: SiteRegister
+    why: The pages for registration, login and passwords came with the site of the platform. They only give access.
+  - what: sendEmailAlert
+    why: The trigger is empty.

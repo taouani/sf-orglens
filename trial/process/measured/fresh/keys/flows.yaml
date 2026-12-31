@@ -1,0 +1,524 @@
+version: 1
+project: fresh-flows
+# The project serves people who get help to find and keep a job. One record, the
+# work trail, holds the follow-up of one participant in one of three services:
+# IPS, supported employment and customized employment.
+# The roles keep the names the documentation gives them:
+#   Jobbspesialist  follows the participant and the employer
+#   Metodeveileder  leads a team, takes in the referrals and gives them to a jobbspesialist
+#   Fagansvarlig    is responsible for the service in a region
+#   Veileder        is the contact person of the participant at the local welfare office
+#   Behandler       treats the participant in the health service
+#   Deltaker        is the participant
+processes:
+  - id: P1
+    family: other
+    name: Take a referred person into the follow-up
+    source: documentation
+    starts:
+      - who: Behandler
+        where: "A referral form, signed by the person, reaches the metodeveileder from the treatment team."
+        kind: outside
+      - who: Veileder
+        where: "A referral, agreed with the person, reaches the metodeveileder from the local welfare office."
+        kind: outside
+      - who: Metodeveileder
+        where: IPS_New_Worktrail
+        kind: screen-flow
+      - who: Jobbspesialist
+        where: Nytt_Jobbspor_UO
+        kind: screen-flow
+      - who: Jobbspesialist
+        where: CE_opprett_nytt_jobbspor_for_deltaker
+        kind: screen-flow
+    main_record: Work_Trail__c
+    roles: [Behandler, Veileder, Metodeveileder, Jobbspesialist, Deltaker]
+    outcomes:
+      - name: the person has a work trail and waits for the start
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Referred }
+      - name: the person is not admitted
+        proof: { words: "The metodeveileder and the treatment team decide against it and tell the person. No work trail is made." }
+      - name: no new work trail, since the person already has an active one or has a strictly protected address
+        proof: { words: "The screen flow stops with a message and saves nothing." }
+    variants:
+      count: 3
+      written_out:
+        - id: P1-V1
+          name: IPS, for a person who is in treatment
+          selects: { RecordType: IPS }
+          path: [Behandler, Metodeveileder, Jobbspesialist]
+        - id: P1-V2
+          name: supported employment, for a person the welfare office helps
+          selects: { RecordType: ips_Supported_Employment }
+          path: [Veileder, Metodeveileder, Jobbspesialist]
+        - id: P1-V3
+          name: customized employment, for a person who needs a job made to fit
+          selects: { RecordType: CE_Customized_Employment }
+          path: [Veileder, Metodeveileder, Jobbspesialist]
+
+  - id: P2
+    family: other
+    name: Start the follow-up with a start-up meeting
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.IPS_Start_up_meeting
+        kind: button
+      - who: Jobbspesialist
+        where: Work_Trail__c.UO_Start_up_meeting
+        kind: button
+      - who: Jobbspesialist
+        where: ipsNewActivity
+        kind: component
+    main_record: Event
+    roles: [Jobbspesialist, Deltaker, Veileder, Behandler]
+    outcomes:
+      - name: the meeting was held and the follow-up has a start date
+        proof: { object: Event, field: IPS_Status1__c, value: Completed }
+      - name: the participant did not come
+        proof: { object: Event, field: IPS_Status1__c, value: Participant Absent }
+      - name: the meeting was cancelled
+        proof: { object: Event, field: IPS_Status1__c, value: Cancelled }
+      - name: the follow-up moves on to mapping (IPS)
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Mapping }
+      - name: the follow-up moves on to career mapping (supported employment)
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Career mapping and career planning }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P3
+    family: other
+    name: Meet the participant and the people who work with the participant
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.IPS_Meeting_with_participant
+        kind: button
+      - who: Jobbspesialist
+        where: Work_Trail__c.UO_Meeting_with_participant
+        kind: button
+      - who: Jobbspesialist
+        where: ipsNewActivity
+        kind: component
+    main_record: Event
+    roles: [Jobbspesialist, Deltaker, Veileder, Behandler]
+    outcomes:
+      - name: the meeting was held
+        proof: { object: Event, field: IPS_Status1__c, value: Completed }
+      - name: the participant did not come
+        proof: { object: Event, field: IPS_Status1__c, value: Participant Absent }
+      - name: the meeting was cancelled
+        proof: { object: Event, field: IPS_Status1__c, value: Cancelled }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P4
+    family: other
+    name: Meet an employer or a school
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.ips_Meeting_with_Employer_ips
+        kind: button
+      - who: Jobbspesialist
+        where: Work_Trail__c.ips_Meeting_with_Employer_UO
+        kind: button
+      - who: Jobbspesialist
+        where: Account.IPS_Nytt_M_te
+        kind: button
+      - who: Jobbspesialist
+        where: Account.IPS_arbgivermote_mobil
+        kind: button
+      - who: Jobbspesialist
+        where: ipsNewActivity
+        kind: component
+    main_record: Event
+    roles: [Jobbspesialist, Arbeidsgiver, Deltaker]
+    outcomes:
+      - name: the meeting was held
+        proof: { object: Event, field: IPS_Status1__c, value: Completed }
+      - name: the participant did not come
+        proof: { object: Event, field: IPS_Status1__c, value: Participant Absent }
+      - name: the meeting was cancelled
+        proof: { object: Event, field: IPS_Status1__c, value: Cancelled }
+    variants:
+      count: 3
+      written_out:
+        - id: P4-V1
+          name: a meeting with an employer about one participant
+          selects: { IPS_Type__c: Meeting with Employer }
+          path: [Jobbspesialist, Arbeidsgiver]
+        - id: P4-V2
+          name: a meeting with an employer that is about no participant
+          selects: { IPS_Type__c: Arbeidsgivermøte }
+          path: [Jobbspesialist, Arbeidsgiver]
+        - id: P4-V3
+          name: a meeting with a school or another place of education
+          selects: { IPS_Type__c: Møte med Utd. Ins. }
+          path: [Jobbspesialist]
+
+  - id: P5
+    family: other
+    name: Map the participant and work towards a job or an education
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.New_sub_goal
+        kind: button
+      - who: Jobbspesialist
+        where: Work_Trail__c.IPS_changeStatus
+        kind: button
+      - who: Jobbspesialist
+        where: CE_Navigate_To_Occupational_Profile
+        kind: screen-flow
+    main_record: Work_Trail__c
+    roles: [Jobbspesialist, Deltaker, Veileder]
+    outcomes:
+      - name: the participant works
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Working }
+      - name: the participant is in education
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: In Education }
+      - name: the participant is trained in or outside a workplace (supported employment)
+        proof:
+          { object: Work_Trail__c, field: ips_Status__c, value: Education and training in and / or outside the workplace }
+      - name: the participant works and support stays within reach (customized employment)
+        proof:
+          { object: Work_Trail__c, field: ips_Status__c, value: Long-term available follow-up and career development }
+    variants:
+      count: 3
+      written_out:
+        - id: P5-V1
+          name: IPS, from mapping and job development to work or education
+          selects: { RecordType: IPS }
+          path: [Jobbspesialist, Deltaker]
+        - id: P5-V2
+          name: supported employment, from career mapping and planning to a suitable job and training at work
+          selects: { RecordType: ips_Supported_Employment }
+          path: [Jobbspesialist, Deltaker]
+        - id: P5-V3
+          name: customized employment, from discovery and job development to training at work and reduced support
+          selects: { RecordType: CE_Customized_Employment }
+          path: [Jobbspesialist, Deltaker]
+
+  - id: P6
+    family: other
+    name: Follow a participant in a job or in work training
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.New_Job
+        kind: button
+    main_record: ips_Job__c
+    roles: [Jobbspesialist, Deltaker, Arbeidsgiver]
+    outcomes:
+      - name: the participant is at work
+        proof: { object: ips_Job__c, field: ips_Status__c, value: Ongoing }
+      - name: the job is over
+        proof: { object: ips_Job__c, field: ips_Status__c, value: Completed }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P7
+    family: other
+    name: Follow a participant in an education
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.IPS_New_Education
+        kind: button
+    main_record: ips_Education__c
+    roles: [Jobbspesialist, Deltaker]
+    outcomes:
+      - name: the education is completed
+        proof: { object: ips_Education__c, field: ips_Status__c, value: Completed }
+      - name: the education is broken off
+        proof: { object: ips_Education__c, field: ips_Status__c, value: Canceled }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P8
+    family: other
+    name: Follow a participant through vocational training and apprenticeship
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: Work_Trail__c.New_Vocational_education_and_training
+        kind: button
+    main_record: AMS_Vocational_education_and_training__c
+    roles: [Jobbspesialist, Deltaker, Arbeidsgiver]
+    outcomes:
+      - name: the training is completed
+        proof: { object: AMS_Vocational_education_and_training__c, field: AMS_Status__c, value: Completed }
+      - name: the training is broken off
+        proof: { object: AMS_Vocational_education_and_training__c, field: AMS_Status__c, value: Canceled }
+      - name: an apprenticeship within it has ended
+        proof: { object: AMS_Apprentice_Job__c, field: AMS_Status__c, value: Ended }
+      - name: an apprenticeship within it was broken off
+        proof: { object: AMS_Apprentice_Job__c, field: AMS_Status__c, value: Aborted }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P9
+    family: other
+    name: Write a report on the follow-up, share it with the participant and file it
+    source: read by hand
+    starts:
+      - who: Jobbspesialist
+        where: iPS_workTrailReportRelatedList
+        kind: component
+      - who: Jobbspesialist
+        where: IPS_notification_sent_on_intervall_reports
+        kind: schedule
+    main_record: ips_report__c
+    roles: [Jobbspesialist, Deltaker]
+    outcomes:
+      - name: the participant can read the report and comment on it
+        proof: { object: ips_report__c, field: IPS_status__c, value: Shared report }
+      - name: the report is filed in the journal
+        proof: { object: ips_report__c, field: IPS_status__c, value: Archived }
+    variants:
+      count: 2
+      written_out:
+        - id: P9-V1
+          name: a report at regular times during the follow-up
+          selects: { IPS_report_Type__c: Intervall }
+          path: [Jobbspesialist, Deltaker]
+        - id: P9-V2
+          name: a report at the end of the follow-up
+          selects: { IPS_report_Type__c: End report }
+          path: [Jobbspesialist, Deltaker]
+
+  - id: P10
+    family: other
+    name: Pause the follow-up while a participant is passive
+    source: read by hand
+    starts:
+      - who: Jobbspesialist
+        where: IPS_worktrailSetParticipantPassive
+        kind: screen-flow
+    main_record: Work_Trail__c
+    roles: [Jobbspesialist, Deltaker]
+    outcomes:
+      - name: the follow-up is paused, with a reason and a date to look at it again
+        proof: { object: Work_Trail__c, field: passive_status__c, value: 'true' }
+      - name: the follow-up is active again
+        proof: { object: Work_Trail__c, field: passive_status__c, value: 'false' }
+      - name: a planned pause is taken back
+        proof: { words: "The dates and the reason of the pause are emptied on the work trail." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P11
+    family: other
+    name: Take a participant through the recruitment programme for the health sector
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: IPS_Recruitment_Program
+        kind: screen-flow
+    main_record: Recruitment_Program__c
+    roles: [Jobbspesialist, Deltaker, Arbeidsgiver]
+    outcomes:
+      - name: the participant is enrolled
+        proof: { object: Work_Trail__c, field: IPS_Is_healthcare_related__c, value: 'true' }
+      - name: the participant leaves the programme with a paid job
+        proof: { object: Recruitment_Program__c, field: End_Cause__c, value: Paid employment }
+      - name: the participant leaves the programme without a job
+        proof: { object: Recruitment_Program__c, field: End_Cause__c, value: Not in employment }
+      - name: the participant cannot be enrolled, since the follow-up has not started or has ended
+        proof: { words: "The screen flow says so and saves nothing." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P12
+    family: other
+    name: Close the follow-up
+    source: documentation
+    starts:
+      - who: Jobbspesialist
+        where: IPS_workTrailSetEndcauseAndEnddate
+        kind: screen-flow
+    main_record: Work_Trail__c
+    roles: [Jobbspesialist, Deltaker, Veileder, Behandler]
+    outcomes:
+      - name: the follow-up is closed
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Ended }
+      - name: closed because the participant has a job
+        proof: { object: Work_Trail__c, field: End_Cause__c, value: Work }
+      - name: closed because the participant is in education
+        proof: { object: Work_Trail__c, field: End_Cause__c, value: Education }
+      - name: closed for another reason
+        proof: { object: Work_Trail__c, field: End_Cause__c, value: Other end causes }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P13
+    family: other
+    name: Take a former participant up again or move the participant to another service or place
+    source: read by hand
+    starts:
+      - who: Metodeveileder
+        where: IPS_worktrail_clone
+        kind: screen-flow
+    main_record: Work_Trail__c
+    roles: [Metodeveileder, Jobbspesialist]
+    outcomes:
+      - name: the participant has a new work trail, and its jobbspesialist is told
+        proof: { object: Work_Trail__c, field: ips_Status__c, value: Referred }
+      - name: refused, since the old work trail ended more than twelve months ago, another one is active or a report is still open
+        proof: { words: "The screen flow says why and saves nothing." }
+    variants:
+      count: 2
+      written_out:
+        - id: P13-V1
+          name: the participant had left the service and is referred to it again
+          path: [Metodeveileder, Jobbspesialist]
+        - id: P13-V2
+          name: the participant changes to another service or moves, and open sub-goals and jobs go along
+          path: [Metodeveileder, Jobbspesialist]
+
+  - id: P14
+    family: other
+    name: Turn a work theme into an opportunity with an employer and into a job
+    source: read by hand
+    starts:
+      - who: Jobbspesialist
+        where: CE_Job_Topic
+        kind: screen-flow
+      - who: Jobbspesialist
+        where: CE_New_Opportunity
+        kind: screen-flow
+      - who: Jobbspesialist
+        where: CE_New_Opportunity_From_Work_Theme
+        kind: screen-flow
+      - who: Jobbspesialist
+        where: CE_Create_Job_From_Opportunity
+        kind: screen-flow
+    main_record: CE_Discovery_Opportunity__c
+    roles: [Jobbspesialist, Deltaker, Arbeidsgiver]
+    outcomes:
+      - name: the opportunity became a job
+        proof: { object: CE_Discovery_Opportunity__c, field: Has_Created_Job__c, value: 'true' }
+      - name: the opportunity is no longer pursued
+        proof: { object: CE_Discovery_Opportunity__c, field: CE_Status__c, value: Not applicable }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P15
+    family: other
+    name: Analyse a job and make a support plan for it
+    source: read by hand
+    starts:
+      - who: Jobbspesialist
+        where: CE_Create_Job_Support_Plan
+        kind: screen-flow
+    main_record: ips_Job__c
+    roles: [Jobbspesialist, Deltaker, Arbeidsgiver]
+    outcomes:
+      - name: the job has a support plan
+        proof: { object: ips_Job__c, field: Has_Job_Support_Plan__c, value: 'true' }
+      - name: no plan yet, since the tasks of the job have not been analysed
+        proof: { words: "The screen flow says that the analysis has to come first and saves nothing." }
+    variants:
+      count: 0
+      written_out: []
+
+  - id: P16
+    family: other
+    name: Hand participants over to another jobbspesialist
+    source: read by hand
+    starts:
+      - who: Metodeveileder
+        where: IPS_update_owner_on_related_objects
+        kind: record-change
+      - who: an administrator of users
+        where: IPS_Publish_Platform_Event_Role_Changed
+        kind: record-change
+    main_record: Work_Trail__c
+    roles: [Metodeveileder, Jobbspesialist, Fagansvarlig]
+    outcomes:
+      - name: another jobbspesialist follows the participant, and the open sub-goals and meetings go along
+        proof: { words: "The work trail and its open tasks and events have the new owner, and the history of the work trail says so." }
+      - name: the participants of a jobbspesialist who left the team are with the leader of that team
+        proof: { words: "The work trails that had not ended have the metodeveileder, or else the fagansvarlig, of the old team as owner." }
+    variants:
+      count: 2
+      written_out:
+        - id: P16-V1
+          name: the metodeveileder gives a participant to another jobbspesialist
+          path: [Metodeveileder, Jobbspesialist]
+        - id: P16-V2
+          name: a jobbspesialist leaves the team or changes the role
+          path: [Jobbspesialist, Metodeveileder]
+
+  - id: P17
+    family: other
+    name: Give a colleague access to the work trails of a team
+    source: read by hand
+    starts:
+      - who: IPS Give Access To Jobbsporet Users
+        where: IPS_Admin_GiveUserAccess
+        kind: screen-flow
+    main_record: ips_Team_Member__c
+    roles: [Metodeveileder, Jobbspesialist]
+    outcomes:
+      - name: the colleague is a member of the team and has access
+        proof: { words: "A team member record exists for the colleague, with the role in the team, and the user has the rights that go with it." }
+      - name: access is not given
+        proof: { words: "The screen flow says why, and no team member record is saved." }
+    variants:
+      count: 0
+      written_out: []
+
+not_processes:
+  - what: IPS_Set_worktrail_ready_to_archive
+    why: housekeeping. It marks work trails for the archive a year after their end.
+  - what: IPS_Archive_worktrail
+    why: housekeeping. It makes the entry for the archive of a marked work trail.
+  - what: IPS_Send_archive_entry_to_archive
+    why: housekeeping. It sends the entry to the archive and notes whether that worked.
+  - what: IPS_platform_event_after_creation_worktrail
+    why: it passes data on to a system for figures. Nobody in the business starts it or waits for it.
+  - what: IPS_platform_event_after_update_worktrail
+    why: it passes data on to a system for figures.
+  - what: IPS_platform_event_before_delete_worktrail
+    why: it passes the deletion of a work trail on to a system for figures.
+  - what: IPS_platformEventUserRole
+    why: it passes changes of users on to a system for figures.
+  - what: IPS_worktrailChangeStatusHistory
+    why: it writes a history of the status.
+  - what: IPS_report_activity_on_report
+    why: it writes a history of a report.
+  - what: IPS_update_DOB
+    why: housekeeping. It fills in missing dates of birth and calls itself a one-time job.
+  - what: IPS_Work_Trail_Before_Trim_Participant_Phone
+    why: housekeeping. It tidies a phone number.
+  - what: IPS_Update_out_in_the_field
+    why: housekeeping. It derives one field of a meeting from another.
+  - what: IPS_Delete_Task_AG
+    why: housekeeping. It deletes tasks that were set to not applicable.
+  - what: IPS_CreateTeamMembers
+    why: a set-up helper for an administrator, who fills the teams with it once.
+  - what: IPS_Create_Application_Log_From_Event
+    why: it writes an error log.
+  - what: IPS_Admin_EditWorkTrail
+    why: a help of the user support to correct a wrong entry.
+  - what: IPS_Admin_FindWorkTrail
+    why: a search. It changes nothing.
+  - what: IPS_User_And_Profile_Information
+    why: a page to look up a user. It changes nothing.
+  - what: ips_ManagerEvents
+    why: an overview for team leaders to read. It has no result of its own.
+  - what: ips_ManagerJobs
+    why: an overview for team leaders to read. It has no result of its own.
+  - what: ips_ManagerTrails
+    why: an overview for team leaders to read. It has no result of its own.

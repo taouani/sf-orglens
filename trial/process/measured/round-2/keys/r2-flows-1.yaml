@@ -1,0 +1,227 @@
+version: 1
+project: r2-flows-1
+processes:
+  - id: P1
+    family: other
+    name: Evaluate an AI model and decide on its use
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Model__c # the tab, with its button "New"
+        kind: page
+    main_record: aig_AI_Model__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: approved for use, so that use cases can select the model
+        proof: { object: aig_AI_Model__c, field: aig_Status__c, value: Approved for Use }
+      - name: not approved for use, so that no use case can select the model
+        proof: { object: aig_AI_Model__c, field: aig_Status__c, value: Not Approved for Use }
+    variants:
+      count: 0
+      written_out: []
+  - id: P2
+    family: other
+    name: Register an AI endpoint and decide on its use
+    source: read by hand
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Endpoint__c # the tab, with its button "New"
+        kind: page
+    main_record: aig_AI_Endpoint__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: approved
+        proof: { object: aig_AI_Endpoint__c, field: aig_Status__c, value: Approved }
+      - name: not approved
+        proof: { object: aig_AI_Endpoint__c, field: aig_Status__c, value: Not Approved }
+      - name: taken out of use later
+        proof: { object: aig_AI_Endpoint__c, field: aig_Status__c, value: Deprecated }
+    variants:
+      count: 0
+      written_out: []
+  - id: P3
+    family: other
+    name: Write a compliance checklist and put it into force
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Compliance_Checklist__c # the tab, with its button "New"
+        kind: page
+    main_record: aig_AI_Compliance_Checklist__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: active, so that it can be assigned to use cases
+        proof: { object: aig_AI_Compliance_Checklist__c, field: aig_Active__c, value: true }
+    variants:
+      count: 0
+      written_out: []
+  - id: P4
+    family: other
+    name: Document an AI use case and bring it to a decision and into use
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case__c # the tab, with its button "New"
+        kind: page
+      - who: aig_AI_Governance_App_Admin
+        where: aig_Clone_Use_Case # opened by the button "Clone" of an existing use case
+        kind: screen-flow
+    main_record: aig_AI_Use_Case__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: approved
+        proof: { object: aig_AI_Use_Case__c, field: aig_Status__c, value: Approved }
+      - name: rejected
+        proof: { object: aig_AI_Use_Case__c, field: aig_Status__c, value: Rejected }
+      - name: put on hold
+        proof: { object: aig_AI_Use_Case__c, field: aig_Status__c, value: On Hold }
+      - name: in use
+        proof: { object: aig_AI_Use_Case__c, field: aig_Status__c, value: Deployed }
+    variants:
+      count: 3
+      written_out:
+        - id: P4-V1
+          name: documented from scratch, with features, data sources, models, endpoints and stakeholders linked by hand
+          path: [aig_AI_Governance_App_Admin]
+        - id: P4-V2
+          name: copied from an existing use case, with its fields only
+          path: [aig_AI_Governance_App_Admin]
+        - id: P4-V3
+          name: copied from an existing use case, with the related records the user ticks
+          path: [aig_AI_Governance_App_Admin]
+  - id: P5
+    family: other
+    name: Have the compliance questions of a use case answered
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Active_Compliance_Checklist_Selection
+        kind: screen-flow
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Compliance_Checklist_Question_Stakeholder_Assignment # for questions that have no decision maker yet
+        kind: screen-flow
+    main_record: aig_AI_Use_Case_Risk__c # each selected question becomes a risk of the use case
+    roles: [aig_AI_Governance_App_Admin, Decision Maker]
+    outcomes:
+      - name: the selected questions stand as open risks of the use case
+        proof: { object: aig_AI_Use_Case_Risk__c, field: aig_Status__c, value: Open }
+      - name: answered by the decision maker
+        proof: { words: "The field aig_Compliance_Checklist_Question_Resp__c of the risk holds the answer." }
+    variants:
+      count: 4 # a text or a multiple choice answer, each with a default decision maker or with one assigned by hand
+      written_out:
+        - id: P5-V1
+          name: a text answer from the default decision maker of the question
+          selects: { aig_AI_Compliance_Checklist_Question__c.aig_Response_Type__c: Text }
+          path: [aig_AI_Governance_App_Admin, Decision Maker]
+        - id: P5-V2
+          name: a multiple choice answer that also sets impact and likelihood, from a stakeholder assigned by hand
+          selects: { aig_AI_Compliance_Checklist_Question__c.aig_Response_Type__c: Multiple Choice }
+          path: [aig_AI_Governance_App_Admin, Decision Maker]
+  - id: P6
+    family: other
+    name: Assess a risk of a use case and reduce it
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Record_Page # the button "New" of the list of risks
+        kind: page
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Risk__c # the tab, with its button "New"
+        kind: page
+    main_record: aig_AI_Use_Case_Risk__c
+    roles: [aig_AI_Governance_App_Admin, Decision Maker]
+    outcomes:
+      - name: mitigated
+        proof: { object: aig_AI_Use_Case_Risk__c, field: aig_Status__c, value: Mitigated }
+      - name: closed
+        proof: { object: aig_AI_Use_Case_Risk__c, field: aig_Status__c, value: Closed }
+      - name: accepted as it is
+        proof: { object: aig_AI_Use_Case_Risk__c, field: aig_Acceptable_Risk__c, value: true }
+    variants:
+      count: 0
+      written_out: []
+  - id: P7
+    family: other
+    name: Test a use case
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_Create_Test_Case_from_Risk # opened by the button "New Test Case" in the list of tests of a risk
+        kind: screen-flow
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Record_Page # the button "New" of the list of tests
+        kind: page
+    main_record: aig_AI_Use_Case_Test__c
+    roles: [aig_AI_Governance_App_Admin, Tester]
+    outcomes:
+      - name: carried out, with its result on record
+        proof: { words: "The test holds the date it was conducted, who conducted it and its results." }
+    variants:
+      count: 0
+      written_out: []
+  - id: P8
+    family: other
+    name: Collect feedback on a use case and act on it
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Use_Case_Record_Page # the button "New" of the list of feedback
+        kind: page
+    main_record: aig_AI_Use_Case_Feedback__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: remediated
+        proof: { object: aig_AI_Use_Case_Feedback__c, field: aig_Action__c, value: Remediated }
+      - name: kept under watch
+        proof: { object: aig_AI_Use_Case_Feedback__c, field: aig_Action__c, value: Monitor }
+      - name: closed
+        proof: { object: aig_AI_Use_Case_Feedback__c, field: aig_Action__c, value: Closed }
+    variants:
+      count: 0
+      written_out: []
+  - id: P9
+    family: other
+    name: Bring use cases together in one application and follow it until it is in use
+    source: documentation
+    starts:
+      - who: aig_AI_Governance_App_Admin
+        where: aig_AI_Application_Implementation__c # the tab, with its button "New"
+        kind: page
+    main_record: aig_AI_Application_Implementation__c
+    roles: [aig_AI_Governance_App_Admin]
+    outcomes:
+      - name: in use
+        proof: { object: aig_AI_Application_Implementation__c, field: aig_Status__c, value: Deployed }
+      - name: put on hold
+        proof: { object: aig_AI_Application_Implementation__c, field: aig_Status__c, value: On Hold }
+      - name: taken out of use later
+        proof: { object: aig_AI_Application_Implementation__c, field: aig_Status__c, value: Deprecated }
+    variants:
+      count: 0
+      written_out: []
+not_processes:
+  - what: AIG_Sub_Flow_Clone_AI_Features
+    why: a step of copying a use case, which belongs to P4
+  - what: AIG_Sub_Flow_CloneDataSources
+    why: a step of copying a use case, which belongs to P4
+  - what: AIG_Sub_Flow_Clone_Models
+    why: a step of copying a use case, which belongs to P4
+  - what: AIG_Sub_Flow_Clone_Endpoints
+    why: a step of copying a use case, which belongs to P4
+  - what: AIG_Sub_Flow_Clone_Stakeholders
+    why: a step of copying a use case, which belongs to P4
+  - what: AIG_Sub_Flow_Clone_Risks
+    why: a step of copying a use case, which belongs to P4
+  - what: aig_Auto_Assign_Compliance_Checklist_Questions
+    why: the step of P5 that turns the selected questions into risks. Nobody starts it from a page of the app.
+  - what: aig_AI_Data_Source__c
+    why: a list of reference that use cases are linked to. An entry has no status and comes to no decision.
+  - what: aig_AI_Features__c
+    why: a list of reference that use cases are linked to. An entry has no status and comes to no decision.
+  - what: aig_AI_Stakeholder__c
+    why: a list of the people who can be given a role in a use case, filled when the app is set up
+  - what: aigRiskMatrix
+    why: a picture of the score of a risk, there only to read
+  - what: TAHluRRxUVRfwbtFZQMPnOmZIKpvSA
+    why: the dashboard of use cases on the home page, there only to read
