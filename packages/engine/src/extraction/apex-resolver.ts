@@ -724,7 +724,8 @@ const namesOfObject = ({
 }: NamedObject & { readonly object: string | undefined; readonly ofText?: true }): Texts => {
   if (named !== undefined) return named;
   if (object === undefined) return [holeText(undefined, 'text')];
-  return [ofText === true ? [{ k: 'chars', text: object, at: undefined }] : typeName(object)];
+  // Metadata can hold the names of many objects, of which a query is made for each: they are of one form.
+  return [ofText === true ? [{ k: 'chars', text: object, at: undefined, held: true }] : typeName(object)];
 };
 
 /** The text of the name of an object that the code writes as a type. */
