@@ -202,16 +202,25 @@ describe('a name that a class chooses by the object it keeps', () => {
   const CHOSEN = ['swatch', 'swatch.red', 'tile', 'tile.brim'];
   const kept = (...members: readonly string[]): string => `class Kept { String object; ${members.join(' ')} }`;
 
+  const CHOICES = [
+    "field = object == 'Swatch__c' ? 'Red__c' : 'Brim__c';",
+    "if (object == 'Swatch__c') { field = 'Red__c'; } else { field = 'Brim__c'; }",
+    "switch on object { when 'Swatch__c' { field = 'Red__c'; } when else { field = 'Brim__c'; } }",
+  ];
+  const STARTS = "this.field = this.object.startsWith('Swatch') ? 'Red__c' : 'Brim__c';";
+
   it('goes with the object, chosen in the constructor', () => {
-    for (const give of [
-      "field = object == 'Swatch__c' ? 'Red__c' : 'Brim__c';",
-      "if (object == 'Swatch__c') { field = 'Red__c'; } else { field = 'Brim__c'; }",
-      "switch on object { when 'Swatch__c' { field = 'Red__c'; } when else { field = 'Brim__c'; } }",
-      "this.field = this.object.startsWith('Swatch') ? 'Red__c' : 'Brim__c';",
-    ])
+    for (const give of [...CHOICES, STARTS])
       expect(namedBy([kept('String field;', `Kept(String name) { object = name; ${give} }`, run), twice])).toEqual({
         inner: CHOSEN,
       });
+  });
+
+  it('goes with the object, chosen in a method that the constructor calls', () => {
+    for (const give of CHOICES) {
+      const members = ['String field;', 'Kept(String name) { object = name; turn(); }', `void turn() { ${give} }`];
+      expect(namedBy([kept(...members, run), twice])).toEqual({ inner: CHOSEN });
+    }
   });
 
   it('goes with the object, chosen where it is used', () => {

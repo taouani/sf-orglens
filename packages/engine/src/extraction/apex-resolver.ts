@@ -119,6 +119,7 @@ import {
   charsBeside,
   holdsGap,
   holdsParam,
+  holdsNoneOf,
   holdsOneOf,
   holdsVariable,
   itemKey,
@@ -6711,6 +6712,15 @@ class Resolver implements ApexResolver {
     values: readonly string[],
     folds: boolean,
   ): Holding | undefined {
+    const held = this.heldNumber(expr);
+    const texts = held === undefined || value?.texts !== undefined ? value?.texts : this.textsAgain(expr);
+    // While what the variables of the class hold is gathered, the texts of this one are not known yet.
+    if (
+      held !== undefined &&
+      texts?.length === 1 &&
+      texts[0]?.every((one) => one.k === 'hole' && one.variable !== undefined)
+    )
+      return { yes: [holdsOneOf(held, values)], no: [holdsNoneOf(held, values, folds)] };
     const isAny = values.every(isPlain);
     const asked = new Set(folds ? values.map((one) => one.toLowerCase()) : values);
     const loose = new Set(values.map(loosely));
@@ -10944,6 +10954,11 @@ class Resolver implements ApexResolver {
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
+    if (process.env['DBG'])
+      for (const one of all)
+        process.stderr.write(
+          `DBG query ${String(this.context.from)} ${one.map((p) => (p.k === 'chars' ? p.text : `<${p.of}${p.others ? ' others' : ''}>`)).join('')} ## ${JSON.stringify(conditionsOf(one).map((c) => [c.param, c.is, c.values]))}\n`,
+        );
     const parsed = this.ofFittingEntries(withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind)));
     const texts = inOneMode(kind === 'soql' ? this.heldTogether(parsed, sink) : parsed);
     // The parts that are not known of the texts that are read as a query.
