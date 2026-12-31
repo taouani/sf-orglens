@@ -145,6 +145,8 @@ export interface ApexSchema {
   object(name: string): Checked;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Checked;
+  /** Whether a file defines a field of this name on any object. */
+  isFieldName(name: string): boolean;
   /**
    * The relationship `name` of the object `object`, as the files, a description or the rules of the model know it:
    * `Account__r` is the field `Account__c`, and `Owner` the field `OwnerId`.
@@ -530,6 +532,7 @@ export function buildApexSchema(
     listedOnly: (name) => model.listedOnly(name),
     object,
     field,
+    isFieldName: (name) => model.isFieldName(name),
     relationship,
     isRelationship,
     child,

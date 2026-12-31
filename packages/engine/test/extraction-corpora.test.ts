@@ -304,9 +304,9 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * The 14 were read by hand, and 50 of the changed and added ones, drawn with a fixed seed.
  *
  * Since 31 December 2026 a record that a method takes for any object is of the object that a call gives it, and a list of
- * `SObject` holds the records of what the code puts in it (decision record 0257). That gives 3,275 more references with
- * the `via` `text` or `dml`, most of them at the calls of a helper, such as one that copies an address: 1,652 of NPSP, 633
- * of EDA, 413 of Apex Recipes, 258 of Nebula Logger, 199 of V4S, 96 of PMM and 24 of Outbound Funds. More of the
+ * `SObject` holds the records of what the code puts in it (decision record 0257). That gives 3,218 more references with
+ * the `via` `text` or `dml`, most of them at the calls of a helper, such as one that copies an address: 1,601 of NPSP, 633
+ * of EDA, 413 of Apex Recipes, 259 of Nebula Logger, 199 of V4S, 89 of PMM and 24 of Outbound Funds. More of the
  * `PATH_NOT_FOLLOWED` of NPSP and EDA are of the variable `gd` of `UTIL_Describe` than before, as a call now knows more of
  * the names that the helpers take out of it.
  */
@@ -364,7 +364,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       datasource: 1,
       declaration: 45,
       'display-field': 4,
-      dml: 242,
+      dml: 243,
       field: 11_664,
       filter: 7,
       formula: 387,
@@ -437,7 +437,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 3681,
+      text: 3633,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -447,7 +447,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2358, RELATIONSHIP_GUESSED: 292 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 2334, RELATIONSHIP_GUESSED: 292 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -1193,7 +1193,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 192, metadata: 0, built: 863, possible: 114, pathsNotFollowed: 549 },
   'nebula-logger': { written: 43, metadata: 12, built: 143, possible: 53, pathsNotFollowed: 84 },
-  npsp: { written: 587, metadata: 74, built: 2062, possible: 772, pathsNotFollowed: 1973 },
+  npsp: { written: 587, metadata: 74, built: 2019, possible: 767, pathsNotFollowed: 1950 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 8, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 66, possible: 45, pathsNotFollowed: 29 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 237, possible: 61, pathsNotFollowed: 324 },

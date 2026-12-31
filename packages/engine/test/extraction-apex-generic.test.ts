@@ -141,6 +141,14 @@ describe('a list for records of any object', () => {
     ).toEqual({ go: ['insert swatch', 'insert tile'] });
   });
 
+  it('holds the records that it starts with where nothing is put into it', () => {
+    expect(
+      namedBy(
+        "void go() { List<SObject> all = new List<SObject>{ new Swatch__c() }; all[0].get('Red__c'); insert all; }",
+      ),
+    ).toEqual({ go: ['insert swatch', 'swatch.red'] });
+  });
+
   it('holds what a loop that stands before puts into it in a later round', () => {
     expect(
       namedBy(
@@ -180,6 +188,111 @@ describe('a list for records of any object', () => {
   });
 });
 
+describe('a list for records of any object that other code can change', () => {
+  it.each([
+    ['another variable of it', 'List<SObject> also = all; also.add(new Tile__c());'],
+    ['a new object that is given it', 'new Filler(all).run();'],
+    ['a variable of the class', 'kept = all;'],
+  ])('holds records of no known object too where %s can put one into it', (_, code) => {
+    expect(
+      namedBy(
+        'List<SObject> kept;',
+        `void go(List<Swatch__c> some) { List<SObject> all = new List<SObject>(some); ${code} insert all; }`,
+      )['go'],
+    ).toContain('! ?');
+  });
+
+  it('is of the records that it is made with where a method that is not read is handed it', () => {
+    expect(
+      namedBy('void go(List<Swatch__c> some) { List<SObject> all = some; Filler.take(all); insert all; }')['go'],
+    ).toEqual(['insert swatch']);
+  });
+
+  it('is of the records that it is made with where the other variable only reads them', () => {
+    expect(
+      namedBy(
+        'void run(List<SObject> all) {',
+        "  List<SObject> also = all; for (SObject one : also) one.put('Red__c', 1); insert all;",
+        '}',
+        'void go() { run(new List<Swatch__c>()); }',
+      ),
+    ).toEqual({ go: ['insert swatch', 'swatch.red'] });
+  });
+
+  it('is changed by nothing that only changes one of its records', () => {
+    expect(
+      namedBy(
+        'void run(List<SObject> all) {',
+        "  List<SObject> also = all; also[0].put('Red__c', 1); insert all;",
+        '}',
+        'void go() { run(new List<Swatch__c>()); }',
+      ),
+    ).toEqual({ go: ['insert swatch', 'swatch.red'] });
+  });
+});
+
+describe('records of several objects that one call gives', () => {
+  const given = 'void go() { run(new List<SObject>{ new Swatch__c(), new Tile__c() }); }';
+
+  it('are all of the DML of the list, also under a condition on one of them', () => {
+    // The method names the object it asks for, and the call the others.
+    expect(namedBy('void run(List<SObject> all) { if (all[0] instanceof Swatch__c) { update all; } }', given)).toEqual({
+      run: ['update swatch'],
+      go: ['update swatch', 'update tile'],
+    });
+  });
+
+  it('are those a condition on one of them leaves where the code uses that one', () => {
+    expect(
+      namedBy(
+        'void run(List<SObject> all) {',
+        "  for (SObject one : all) { if (one instanceof Swatch__c) { one.put('Red__c', 1); } else { one.put('Brim__c', 1); } }",
+        '}',
+        given,
+      ),
+    ).toEqual({ run: ['swatch.red'], go: ['tile.brim'] });
+  });
+});
+
+describe('two conditions on a record', () => {
+  it('leave the objects that both of them leave', () => {
+    expect(
+      namedBy(
+        'void run(SObject one) {',
+        '  if (one instanceof Swatch__c || one instanceof Tile__c) {',
+        "    if (one instanceof Swatch__c) { one.put('Red__c', 1); }",
+        '  }',
+        '}',
+      ),
+    ).toEqual({ run: ['swatch.red'] });
+  });
+});
+
+describe('a row of a query with an aggregate function', () => {
+  it.each([
+    [
+      'a text of one object',
+      "SObject one = Database.query('SELECT Red__c, COUNT(Id) n FROM Swatch__c GROUP BY Red__c')[0];",
+      '',
+    ],
+    ['brackets', 'SObject one = [SELECT Red__c, COUNT(Id) n FROM Swatch__c GROUP BY Red__c][0];', ''],
+    [
+      'a text whose object a call gives',
+      "List<SObject> all = Database.query('SELECT MAX(Red__c) n FROM ' + o);",
+      'all[0]',
+    ],
+  ])('has no field, whatever is asked of it, where the query is in %s', (_, query, one) => {
+    const row = one === '' ? 'one' : one;
+    const named = namedBy(
+      'Object read(SObject row, String f) { return row.get(f); }',
+      `void run(String o) { ${query} ${row}.get('n'); ${row}.get('expr0'); read(${row}, 'n'); }`,
+      "void go() { run('Swatch__c'); }",
+    );
+    const all = Object.values(named).flat();
+    expect(all.filter((name) => !['swatch', 'swatch.red'].includes(name))).toEqual([]);
+  });
+});
+
 describe('the scope of a batch', () => {
   const batch = (start: string): Record<string, string[]> =>
     namedBy(
@@ -201,8 +314,54 @@ describe('the scope of a batch', () => {
     ).toEqual({ inner: ['swatch', 'swatch.red', 'update swatch'] });
   });
 
+  it('holds the records of the query of a class that extends the one that has the method', () => {
+    expect(
+      namedBy(
+        'abstract class Load implements Database.Batchable<SObject> {',
+        '  public abstract Database.QueryLocator start(Database.BatchableContext c);',
+        "  public void execute(Database.BatchableContext c, List<SObject> scope) { scope[0].get('Red__c'); }",
+        '}',
+        'class Reds extends Load {',
+        '  public override Database.QueryLocator start(Database.BatchableContext c) {',
+        '    return Database.getQueryLocator([SELECT Id FROM Swatch__c]);',
+        '  }',
+        '}',
+      ),
+    ).toEqual({ inner: ['swatch.red'] });
+  });
+
+  it('holds what a call of the method gives too', () => {
+    const named = namedBy(
+      'class Load implements Database.Batchable<SObject> {',
+      '  public Database.QueryLocator start(Database.BatchableContext c) {',
+      '    return Database.getQueryLocator([SELECT Id FROM Swatch__c]);',
+      '  }',
+      '  public void execute(Database.BatchableContext c, List<SObject> scope) { update scope; }',
+      '}',
+      'void go() { new Load().execute(null, new List<Tile__c>()); }',
+    );
+    expect(named).toEqual({ inner: ['update swatch'], go: ['update tile'] });
+  });
+
   it('is of no known object where the query is not known', () => {
     expect(batch('return Database.getQueryLocator(Queries.next());')).toEqual({ inner: ['! ?', '! red'] });
+  });
+});
+
+describe('the name of the object of a record', () => {
+  it.each([
+    ['getName() of its describe', 'one.getSObjectType().getDescribe().getName()'],
+    ['getLocalName() of its describe', 'one.getSObjectType().getDescribe().getLocalName()'],
+    ['toString() of its token', 'one.getSObjectType().toString()'],
+    ['String.valueOf of its token', 'String.valueOf(one.getSObjectType())'],
+    ['its token beside a text', "'' + one.getSObjectType()"],
+  ])('is a text: %s', (_, name) => {
+    expect(
+      namedBy(
+        `void use(SObject one) { Database.query('SELECT Red__c FROM ' + ${name}); }`,
+        'void go() { use(new Swatch__c()); }',
+      ),
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
   });
 });
 
@@ -247,13 +406,28 @@ describe('a record of no known object', () => {
     expect(namedBy(READ, "void go(Filler other) { read(other.make(), 'Red__c'); }")).toEqual({ go: ['! red'] });
   });
 
-  it('is said by the method where code that is not of the snapshot can call it', () => {
-    expect(
-      namedBy(
-        "public void use(SObject one) { one.get('Red__c'); }",
-        'void go(Object any) { ((Filler) any).use(null); }',
-      ),
-    ).toEqual({ use: ['! red'] });
+  it.each(['global static', '@AuraEnabled public static'])(
+    'is said by the method where code that is not of the snapshot can call it, as one that is %s',
+    (modifiers) => {
+      expect(
+        namedBy(`${modifiers} void use(SObject one) { one.get('Red__c'); }`, 'void go() { use(new Swatch__c()); }'),
+      ).toEqual({ use: ['! red'], go: ['swatch.red'] });
+    },
+  );
+
+  it('is said by the call where a text that the call gives names the object of the records', () => {
+    const run = (body: string): string => `private void run(String o) { ${body} one.put('Red__c', 1); update one; }`;
+    // The call gives a text that nothing says: the field and the DML are of no known object there.
+    for (const body of [
+      "SObject one = Database.query('SELECT Id FROM ' + o);",
+      "SObject one = Database.query('SELECT Id FROM ' + String.escapeSingleQuotes(o));",
+      "List<SObject> all = new List<SObject>(); all.addAll(Database.query('SELECT Id FROM ' + o)); SObject one = all[0];",
+    ]) {
+      const named = namedBy(run(body), 'void go(Filler by) { run(by.name()); }', "void end() { run('Swatch__c'); }");
+      expect(named['end'], body).toEqual(['swatch', 'swatch.red', 'update swatch']);
+      expect(named['go'], body).toContain('! red');
+      expect(named['run'], body).toBeUndefined();
+    }
   });
 
   it('is said once where nothing says the name of the field either', () => {
@@ -267,6 +441,65 @@ describe('a record of no known object', () => {
   });
 });
 
+describe('what the analysis says of a record of any object', () => {
+  /** The references that each member of a class makes to `object` and what is of it, with the confidence of each. */
+  const madeTo = (object: string, ...members: readonly string[]): string[] => {
+    const source = new ApexSource();
+    for (const [name, field] of Object.entries({ Swatch__c: 'Red__c', Tile__c: 'Brim__c' })) {
+      source.object(name, '<label>Label</label>');
+      source.field(name, field, '<type>Text</type>');
+    }
+    source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
+    const { components } = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
+    return components.flatMap(({ key, references }) =>
+      references
+        .filter(({ to, attrs }) => to?.includes(object) === true && attrs?.['via'] !== 'type')
+        .map(
+          ({ to, kind, confidence }) => `${/#method:([a-z]+)/.exec(key)?.[1] ?? key} ${kind} ${to ?? ''} ${confidence}`,
+        ),
+    );
+  };
+
+  it('is that its DML is sure where the code writes the object as a type, and likely where only a text names it', () => {
+    expect(
+      madeTo(
+        'CustomObject:swatch__c',
+        'void go() { List<SObject> all = new List<SObject>(); all.add(new Swatch__c()); insert all; }',
+        "void end() { List<SObject> all = new List<SObject>(); all.addAll(Database.query('SELECT Id FROM Swatch__c')); insert all; }",
+      ).filter((one) => one.includes(' writes ')),
+    ).toEqual(['end writes CustomObject:swatch__c probable', 'go writes CustomObject:swatch__c confirmed']);
+  });
+
+  it('is that the field set of the object is not followed, with a warning', () => {
+    expect(
+      namedBy(
+        "void use(SObject one) { one.getSObjectType().getDescribe().fieldSets.getMap().get('Main').getFields(); }",
+        'void go() { use(new Swatch__c()); }',
+      ),
+    ).toEqual({ use: ['! ?'] });
+  });
+
+  it('is that a custom object has no field that Salesforce gives other objects alone', () => {
+    const code = [
+      "void use(List<SObject> all) { all[0].get('StageName'); all[0].get('Name'); }",
+      'void go() { use(new List<SObject>{ new Swatch__c(), new Opportunity() }); }',
+    ];
+    expect(madeTo('.stagename', ...code)).toEqual(['go reads CustomField:opportunity.stagename probable']);
+    expect(madeTo('.name', ...code)).toHaveLength(2);
+  });
+
+  it('is that the copy of a record is one of any object where the record is', () => {
+    const named = namedBy(
+      "void one(SObject row) { row.get('Red__c'); }",
+      "void one(Swatch__c row) { row.get('Blue__c'); }",
+      'void go() { SObject any = new Swatch__c(); one(any.clone()); }',
+      'void end() { one(new Swatch__c().clone()); }',
+      'void mid() { one(Swatch__c.SObjectType.newSObject()); }',
+    );
+    expect(named).toEqual({ one: ['swatch.blue'], go: ['swatch.red'], mid: ['swatch.red'] });
+  });
+});
+
 describe('a field that only some of the objects of a use have', () => {
   it('is left out of the objects whose files do not define it', () => {
     expect(
@@ -277,6 +510,14 @@ describe('a field that only some of the objects of a use have', () => {
         '}',
       ),
     ).toEqual({ go: ['swatch.red'] });
+  });
+
+  it('is left out of an object that no file gives the field, where the method asks for the object of its record', () => {
+    const asking = (field: string): string =>
+      `void use(SObject one) { if (one.getSObjectType() != null) one.get('${field}'); }`;
+    // `Red__c` is a field of another object. Nothing defines `Gone__c`, which can be one that the repository lacks.
+    expect(namedBy(asking('Red__c'), 'void go() { use(new Tile__c()); }')).toEqual({});
+    expect(namedBy(asking('Gone__c'), 'void go() { use(new Tile__c()); }')).toEqual({ go: ['none.gone'] });
   });
 
   /** The fields that each member of classes names, and the warnings, where the org describes the two objects. */
@@ -319,6 +560,16 @@ describe('a field that only some of the objects of a use have', () => {
       Caller: 'public class Caller { void go(Reader by) { by.use(new Tile__c()); } }',
     });
     expect(warned).toEqual(['FIELD_NOT_DESCRIBED Red__c']);
+  });
+
+  it('is left out where a call gives a list of records of several objects', () => {
+    const { named, warned } = described({
+      Reader: "public class Reader { public void use(List<SObject> all) { all[0].get('Red__c'); } }",
+      Caller:
+        'public class Caller { void go(Reader by) { by.use(new List<SObject>{ new Tile__c(), new Swatch__c() }); } }',
+    });
+    expect(named).toEqual(['method:go(reader) CustomField:swatch__c.red__c']);
+    expect(warned).toEqual([]);
   });
 
   it('is left out where the call can run several methods, or the method asks for the object of its record', () => {

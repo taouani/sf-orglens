@@ -78,6 +78,8 @@ export interface ObjectModel {
    * one the short lists name.
    */
   fieldOn(object: string, name: string): FieldOn;
+  /** Whether a file defines a field of this name on any object. */
+  isFieldName(name: string): boolean;
   /**
    * A component whose name has no suffix and no parent, such as a global value set. A class named as Salesforce names
    * one it gives no name of, by the first 15 characters of its id and `NotFound`, is the class the org lists with that
@@ -291,6 +293,18 @@ export const holdsText = (facts: FieldFacts | undefined): boolean => TEXT_TYPES.
 export const isListedField = (object: string, field: string): boolean =>
   LISTED_FIELDS.has(`${foldName(object)}\n${foldName(field)}`);
 
+/** The fields that Salesforce gives custom objects, by folded name. Any other field of one has the suffix `__c`. */
+const FIELDS_OF_CUSTOM_OBJECTS: ReadonlySet<string> = new Set([
+  ...['connectionreceivedid', 'connectionsentid', 'createdbyid', 'createddate', 'currencyisocode', 'division', 'id'],
+  ...['isdeleted', 'islocked', 'lastactivitydate', 'lastmodifiedbyid', 'lastmodifieddate', 'lastreferenceddate'],
+  ...['lastvieweddate', 'mayedit', 'name', 'ownerid', 'recordtypeid', 'setupownerid', 'systemmodstamp'],
+  'userrecordaccessid',
+]);
+
+/** Whether no custom object can have a field of this name: one without a suffix that Salesforce gives none (0257). */
+export const isOfNoCustomObject = (object: string, field: string): boolean =>
+  /__c$/i.test(object) && !field.includes('__') && !FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field));
+
 /** The relationships of a task and an event that lead to a record of one of several objects: `What`, `Who`. */
 const POLYMORPHIC_RELATIONSHIPS: ReadonlySet<string> = new Set(['what', 'who']);
 
@@ -468,6 +482,12 @@ export function buildModel(input: ModelInput): ObjectModel {
   const definesLookup = (objectName: string, relationship: string): boolean =>
     field(objectName, lookupFieldOf(relationship)).resolution === 'resolved';
 
+  let fieldNames: ReadonlySet<string> | undefined;
+  const isFieldName = (name: string): boolean => {
+    fieldNames ??= new Set([...fields.keys(), ...org.fields.keys()].map((key) => key.slice(key.lastIndexOf('.') + 1)));
+    return fieldNames.has(foldName(name));
+  };
+
   /** The fields that a file of the tracked org defines and no file of the snapshot. */
   const orgFields = (): [ComponentKey, FieldFacts][] => [...org.fields].filter(([key]) => !defined.has(key));
 
@@ -573,6 +593,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     object,
     field,
     fieldOn,
+    isFieldName,
     component,
     relationship,
     childRelationship,

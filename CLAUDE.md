@@ -307,17 +307,21 @@ packages/cli   the `orglens` binary                            imports only `@sf
   from it is one of each object its text can go with, also where a call gives the two or where a condition gives the
   describe of one of two objects (`NamedObject`, `pairsOf`, decision record 0238). A record, a list, a set or a map of
   records, a token, a describe or an id that a method takes for any object, and a text it makes records of with
-  `JSON.deserialize`, is of the object that a call gives it: the object of the argument `n` is a parameter of its own, with
-  the number `arity + n` (`takesObject`, `objectGiven`), and the call reports the field or the DML, `probable`
-  (`namedOfObjects`, `dmlOnNamed`). A variable of any object that the member gives other records, and a list it fills, holds
-  every object that the member gives it anywhere, which the member is read a few times to learn (`objectsHeld`,
-  `recordsUsed`), the scope of a batch is of the query of its `start` (`givenBySalesforce`), and the records of a query of a
-  text are of the object it names, also where a call names it (`partsBetween`). A way that asks for the object, with
-  `instanceof`, `switch`, a token or its name, is read for that object alone. A field that only some of the objects of a use
-  have is one of those, and one that the described object lacks is left out where the use may never be made on it
-  (`lacking`). Of a record of no known object the method warns once, and a call only where it gives the name of the field
-  (`saysOfObject`, decision record 0257). A part that is not known is a
-  `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the
+  `JSON.deserialize`, is of the object that a call gives it: the object of the argument `n` is a parameter of its own,
+  with the number `arity + n`, and all the objects of a list with several one with `2 * arity + n` (`takesObject`,
+  `objectGiven`, `withOthers`), and the call reports the field or the DML, `probable` (`namedOfObjects`, `dmlOnNamed`).
+  A variable of any object that the member gives other records, and a list it fills, holds every object that the member
+  gives it anywhere, which the member is read a few times to learn (`objectsHeld`, `recordsUsed`), and one of no known
+  object too where other code can fill the list (`kept`). The scope of a batch is of the query of the `start` of its
+  class or of one that extends it, and of what a call gives it (`givenBySalesforce`), and the records of a query of a
+  text are of the object it names, also where a call names it (`partsBetween`). A row of a query with an aggregate
+  function has no field and no DML (`isRowOfAggregates`). A way that asks for the object, with `instanceof`, `switch`, a
+  token or its name, is read for that object alone, of what a call gives only. A field that only some of the objects of
+  a use have is one of those, and one that the described object, a custom object or, in a repository, an object with a
+  file lacks is left out where the use may never be made on it (`lacking`). Of a record of no known object the method
+  warns once, and a call only where it gives the name of the field or the text that names the object (`saysOfObject`,
+  decision record 0257). A part that is not known is a `possible` reference to its object, or a `PATH_NOT_FOLLOWED` that
+  says what is not known. What a method of the
   snapshot does with a text it is handed as a `String` is read again at each call of it, with the text the call gives,
   and the call reports the names its own characters make (decision record 0091). Of a query or a search it reports what
   the method does not report itself, each name with how the query runs and each warning, which the analysis asks of the
