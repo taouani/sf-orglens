@@ -86,7 +86,7 @@ export interface MetadataRecord {
    * known here.
    */
   readonly twice?: ReadonlySet<string>;
-  /** The fields its file names and gives no value, folded: they are empty in the org (decision record 0258). */
+  /** The fields its file names and gives no value, folded: they are empty in the org (decision record 0259). */
   readonly none?: ReadonlySet<string>;
   /** The fields whose value its file gives the type `xsd:string`, folded (decision record 0224). */
   readonly asText?: ReadonlySet<string>;
@@ -186,7 +186,7 @@ export interface ApexSchema {
    */
   held(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
   /**
-   * What a lookup field of the records of a custom metadata type names, as `held` gives a text (decision record 0258):
+   * What a lookup field of the records of a custom metadata type names, as `held` gives a text (decision record 0259):
    * the names of records of another custom metadata type, of objects or of fields. `undefined` for any other field.
    */
   looksUp(type: string, field: string, names?: readonly (string | null)[]): HeldTexts | undefined;
@@ -245,7 +245,7 @@ function keyOf(type: 'CustomObject' | 'CustomField', fullName: string): Target['
   }
 }
 
-/** Whether a field of a custom metadata type is a picklist, whose value the code reads as a text (decision record 0258). */
+/** Whether a field of a custom metadata type is a picklist, whose value the code reads as a text (decision record 0259). */
 const isPicklist = (facts: FieldFacts): boolean => foldName(facts.type ?? '') === 'picklist';
 
 /** Whether a field of a custom metadata type is a lookup, to records of another one or to an object or a field. */

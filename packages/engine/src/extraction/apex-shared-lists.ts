@@ -1,6 +1,6 @@
 /**
  * How the code of a member names the lists and the maps of records that the variables of classes hold (decision record
- * 0258): what an expression takes something from, and the variables of the member that are a second name of one.
+ * 0259): what an expression takes something from, and the variables of the member that are a second name of one.
  */
 import { foldName } from '../core/keys.ts';
 import type { Expr, Stmt, TypeRef } from './apex-syntax.ts';

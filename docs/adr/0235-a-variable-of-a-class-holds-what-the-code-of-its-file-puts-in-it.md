@@ -15,7 +15,7 @@
   [0231](0231-a-method-adds-to-a-list-or-a-map-it-is-handed.md), in point 8, which left this open
 - Changed by: [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in point 9: a loop
   through `keySet()` of such a map is followed
-- Changed by: [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md), in point 2: the
+- Changed by: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in point 2: the
   lists that one call of a constructor fills are told from those of another
 
 ## Context

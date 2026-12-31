@@ -369,7 +369,7 @@ describe('a query text that a loop builds', () => {
       const { issues } = analysisOf(reader, [`void go(Swatch__c s) { ${body} }`]);
       expect(issues.map(({ code }) => code)).toContain('PATH_NOT_FOLLOWED');
     }
-    // What two rounds add to a list, with `add` or by a method, is in one list after the loop (decision record 0258).
+    // What two rounds add to a list, with `add` or by a method, is in one list after the loop (decision record 0259).
     const added = (add: string): string =>
       `List<String> all = new List<String>(); for (String p : ${list('SELECT Red__c', 'FROM Swatch__c')}) ${add} Database.query(String.join(all, ' '));`;
     expect(

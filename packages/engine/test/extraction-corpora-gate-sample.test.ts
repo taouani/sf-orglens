@@ -130,7 +130,7 @@ describe('the sample of references of the correctness gate', () => {
         // One by one: NPSP alone reports more references than a call takes arguments.
         const asDrawn = await analysed(corpus, AS_DRAWN);
         for (const one of ofTheGate(asDrawn)) population.push(one);
-        // No reference is reported twice, the same in everything it says (decision record 0258).
+        // No reference is reported twice, the same in everything it says (decision record 0259).
         const said = asDrawn.analysis.components.flatMap((one) => one.references.map((of) => JSON.stringify(of)));
         const seen = new Set<string>();
         expect(said.filter((one) => seen.size === seen.add(one).size)).toEqual([]);

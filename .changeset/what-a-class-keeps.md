@@ -12,4 +12,4 @@ methods that give a part of a text, such as `substringBefore` and `split`, are r
 of the object it names. A lookup of a record of custom metadata leads to the object, the field or the record it names, and a
 field that the file of a record leaves empty meets no condition that asks for a text. An analysis of a large project can take
 twice as long as before, and one of a project that puts most of its queries together in one class four times as long
-(decision record 0258).
+(decision record 0259).

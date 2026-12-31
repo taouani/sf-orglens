@@ -1198,7 +1198,7 @@ a class fills by the names of objects, as with `Schema.getGlobalDescribe()`, giv
 asked for, a map of texts the value of the key, and a method that gives a part of a text, such as `substringBefore` or
 `split`, that part. Where code that the snapshot does not hold can give the variable another value, a warning says so
 (decision record
-[0258](adr/0258-a-variable-of-a-class-holds-what-the-code-gives-it.md)). A field of a record of a custom metadata type that holds a text gives the texts
+[0259](adr/0259-a-variable-of-a-class-holds-what-the-code-gives-it.md)). A field of a record of a custom metadata type that holds a text gives the texts
 that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
 its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known

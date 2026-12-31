@@ -368,7 +368,7 @@ describe('how a statement of Apex runs', () => {
     ).toEqual(['6:31 reads CustomObject:invoice__c user user-mode 6:47']);
   });
 
-  it('says nothing of the mode that a method gives back with only some of its texts (record 0258)', () => {
+  it('says nothing of the mode that a method gives back with only some of its texts (record 0259)', () => {
     const runs = 'reads CustomObject:invoice__c user';
     expect(
       modesWith(

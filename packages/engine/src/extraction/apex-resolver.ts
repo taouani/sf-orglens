@@ -304,11 +304,11 @@ interface HeldVar {
   readonly id: number;
   readonly member: VarInfo;
   readonly map: boolean;
-  /** It holds one text, and its items are the texts that it can be (decision record 0258). */
+  /** It holds one text, and its items are the texts that it can be (decision record 0259). */
   readonly text?: true;
   /**
    * It holds records, a token or a describe of any object, and the texts are the names of the objects that these can be
-   * of (decision record 0258).
+   * of (decision record 0259).
    */
   readonly objects?: true;
   /** It holds a map of texts to texts, or to records of custom metadata, as the list of its entries (`entryOf`). */
@@ -383,7 +383,7 @@ type Type =
       readonly asked?: readonly Asked[];
       /**
        * Beside `names`: the conditions under which it is the record of a name, in each way it can be, by the folded name
-       * (decision record 0258). What a lookup of a record leads to, as `rule.Target__r`, hangs on which record that is,
+       * (decision record 0259). What a lookup of a record leads to, as `rule.Target__r`, hangs on which record that is,
        * and what a variable of a class holds on who gave it.
        */
       readonly from?: ReadonlyMap<string, readonly (readonly Condition[])[]>;
@@ -438,7 +438,7 @@ type Type =
   | ({ readonly k: 'fieldMap'; readonly object: string | undefined } & NamedObject)
   /**
    * The map of the objects of the org, by their names, which `Schema.getGlobalDescribe()` gives, and one that a class
-   * keeps of the tokens, the describes or the fields of objects by their names (decision record 0258).
+   * keeps of the tokens, the describes or the fields of objects by their names (decision record 0259).
    */
   | { readonly k: 'describes'; readonly gives: GivenByName }
   /** The map of the records of a custom metadata type by their names, which `getAll()` of the type gives. */
@@ -494,7 +494,7 @@ interface GivenTo {
   readonly values: Set<string>;
   /** The parameters of the member that calls which it hands on as they are. */
   readonly params: Set<number>;
-  /** The variables of classes whose records of custom metadata the calls give (`HeldVar.id`, decision record 0258). */
+  /** The variables of classes whose records of custom metadata the calls give (`HeldVar.id`, decision record 0259). */
   readonly variables: Set<number>;
   /** Whether a call gives something else. */
   unknown: boolean;
@@ -537,7 +537,7 @@ const NAMESPACES: ReadonlySet<string> = new Set<Namespace>([
 
 interface Value {
   readonly type: Type;
-  /** An object of a class of the snapshot that the member makes with `new` (decision record 0258). */
+  /** An object of a class of the snapshot that the member makes with `new` (decision record 0259). */
   readonly object?: ObjectReached;
   /**
    * The type the code declares, where `type` is the more exact type of the value it was given (`SObject one = new
@@ -1803,7 +1803,7 @@ const isEmptyList = (list: Texts | undefined): boolean => list?.length === 1 && 
  * (decision record 0230). `params` are the types of the parameters of the body, by folded name. `own` are the types of
  * the variables of the classes of the file that are asked about, and the names of those classes (decision record 0235):
  * `this.names` and `Pricing.names` are of them too. Where `entries` is true, the names are asked about as maps of texts
- * to texts, which are followed as lists of their entries (decision record 0258): `put` and `putAll` add to one.
+ * to texts, which are followed as lists of their entries (decision record 0259): `put` and `putAll` add to one.
  */
 function listsLetGo(
   bodies: readonly (Stmt | Expr | undefined)[],
@@ -2457,7 +2457,7 @@ interface Local {
   readonly given?: Texts;
   /** Never assigned again and declared with a parameter that the method never assigns: the place of the parameter. */
   readonly handed?: number;
-  /** It is a variable of a class whose text the member gives (`Resolver.withOwnTexts`, decision record 0258). */
+  /** It is a variable of a class whose text the member gives (`Resolver.withOwnTexts`, decision record 0259). */
   readonly ofClass?: HeldVar;
 }
 
@@ -2483,7 +2483,7 @@ interface FollowedMap {
    * holds counts as such among the texts of a value (decision record 0239).
    */
   readonly keys: Map<string, Text>;
-  /** Each key that `put` gives a list, once for the conditions of each way in which it does (decision record 0258). */
+  /** Each key that `put` gives a list, once for the conditions of each way in which it does (decision record 0259). */
   readonly made: Map<string, Texts>;
   /** Its texts are `WHOLE` while the code adds only to lists of keys it knows, and nothing once it does not. */
   readonly whole: Local;
@@ -2548,7 +2548,7 @@ interface Context {
   readonly bodies?: readonly (Stmt | Expr | undefined)[];
   /** The names the body uses as a map in a way that can change one of its lists unseen (decision record 0217). */
   readonly mapsLetGo?: ReadonlySet<string>;
-  /** Those of maps of texts to texts, worked out where the member declares one (decision record 0258). */
+  /** Those of maps of texts to texts, worked out where the member declares one (decision record 0259). */
   readonly textMapsLetGo?: () => ReadonlySet<string>;
   /** What the body does with the lists of records it names, and whether it asks for the object of a record (0257). */
   readonly records?: RecordsUsed;
@@ -2617,7 +2617,7 @@ interface Context {
   readonly puts?: Put[];
   /**
    * The variables of classes whose text the member gives, itself or through a method it calls, each as a variable of its
-   * own, with what it holds where the member starts (decision record 0258).
+   * own, with what it holds where the member starts (decision record 0259).
    */
   readonly own?: ReadonlyMap<Local, Texts | undefined>;
   /** Where a member is worked out for its callers: what those variables hold where it ends (`Worked.leaves`). */
@@ -2845,7 +2845,7 @@ interface Worked {
   readonly puts: readonly Put[];
   /**
    * What the texts of variables of classes that the member gives are where it ends, by the number of the variable
-   * (decision record 0258). The variable itself stands in them for what it holds where the member starts.
+   * (decision record 0259). The variable itself stands in them for what it holds where the member starts.
    */
   readonly leaves: ReadonlyMap<number, Texts>;
   /** The uses of texts of which some are left out, by what the use does and where (decision record 0233). */
@@ -2913,7 +2913,7 @@ interface ParsedText {
 /**
  * The texts of one query or search, without the word after `WITH` that says how it runs, such as `USER_MODE`, where a
  * method gives the word back, and only some of the texts that read one object hold it, or a part that can be left out
- * does (decision record 0258): a builder adds the word only when it is asked to, and whether it was asked is not known.
+ * does (decision record 0259): a builder adds the word only when it is asked to, and whether it was asked is not known.
  * A word that the member writes itself, on some of its ways, is told of those ways.
  */
 function inOneMode(texts: readonly ParsedText[]): readonly ParsedText[] {
@@ -3356,7 +3356,7 @@ class Resolver implements ApexResolver {
         mapsLetGo: listsLetGo(bodies, false, true, handed, false, params),
         textMapsLetGo: () => listsLetGo(bodies, true, false, handed, true, params, undefined, true),
         records: recordsUsed(bodies, params, handed, (to) => {
-          // A list that the class only keeps is what the member gives it (decision record 0258).
+          // A list that the class only keeps is what the member gives it (decision record 0259).
           if (to.kind === 'name' && to.name.text.includes(OF_CLASS)) return false;
           const variable = this.varNamed(to, holder, () => false);
           const held = variable === undefined ? undefined : this.heldVar(variable);
@@ -3786,7 +3786,7 @@ class Resolver implements ApexResolver {
    * name and number of arguments does it (`handling`): of a call of a method by its name alone or on `this`, where the
    * class, or for a name alone a class around it, has a method of that name and number of arguments, or on a class of
    * the snapshot that has one, or on a value of such a class, where the code says its class (`classOfValue`, decision
-   * record 0258). A class has the methods of the classes it extends too. A call on anything else can run a method that
+   * record 0259). A class has the methods of the classes it extends too. A call on anything else can run a method that
    * the snapshot does not hold, and a name that a variable, a parameter or a variable of the class holds is no class.
    * `addAll` of a list or a set that a variable of the class is copies the items of the list it is given (decision
    * record 0235). `params` are the types of the parameters of the member that makes the call, by folded name.
@@ -3837,7 +3837,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The class of the snapshot that the code says a value is of (decision record 0258): of `this`, of an object it makes,
+   * The class of the snapshot that the code says a value is of (decision record 0259): of `this`, of an object it makes,
    * of a value it casts, of a variable or a parameter it declares so, and of what a method of such a class gives back.
    */
   private classOfValue(expr: Expr, holder: ClassInfo, declared: (folded: string) => DeclaredAs): ClassInfo | undefined {
@@ -3945,7 +3945,7 @@ class Resolver implements ApexResolver {
   /**
    * The events that Salesforce gives a method, where it is `evaluate(SObject event)` of the condition of transaction
    * security policies, or of a class that such a condition extends (decision record 0256): of several conditions, the
-   * event of each where the object is one of it (decision record 0258). A condition whose policies are of several events
+   * event of each where the object is one of it (decision record 0259). A condition whose policies are of several events
    * can be given any of them. A method that asks its parameter for its kind, with `instanceof` or a `switch`, is written
    * for several events: it says itself which record it reads.
    */
@@ -3973,7 +3973,7 @@ class Resolver implements ApexResolver {
     return all.flatMap(({ of, event }) => under(event === '' ? NOT_KNOWN : [typeName(event)], [this.isOfClass([of])]));
   }
 
-  /** The condition that the object that a member is of is one of the class of `all` (decision record 0258). */
+  /** The condition that the object that a member is of is one of the class of `all` (decision record 0259). */
   private isOfClass(all: readonly ClassInfo[]): Condition {
     const values = all.map((one) => one.key as string);
     return { param: this.tieNumber('class'), record: true, is: true, values, folded: false };
@@ -4027,7 +4027,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The objects of the records that `Database.getQueryLocator` finds in `start` of a batch job, where the text it is
-   * given holds what a variable of a class holds (decision record 0258). What such a variable holds is known where a
+   * given holds what a variable of a class holds (decision record 0259). What such a variable holds is known where a
    * member is reported, so the objects are kept as what a variable of the class holds that no code names.
    */
   private objectsLocated(start: MethodInfo, at: Pos): Texts {
@@ -4096,7 +4096,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The type of a parameter that holds a record of custom metadata, or a list of them, which `param` stands for the name
-   * of (`Context.arity`, decision record 0258): any of them, as the call says, and where `given` says what every call
+   * of (`Context.arity`, decision record 0259): any of them, as the call says, and where `given` says what every call
    * gives, one of those.
    */
   private recordsHanded(type: Type, param: number, given?: GivenValues): Type {
@@ -4123,7 +4123,7 @@ class Resolver implements ApexResolver {
         const type = this.paramType(method, at);
         const name = member?.params[at]?.name.text;
         if (member?.body === undefined || name === undefined) return false;
-        // Which records of custom metadata it is given (decision record 0258).
+        // Which records of custom metadata it is given (decision record 0259).
         if (this.recordsOf(type).length > 0) return true;
         if (isTypeOfClass(type)) return this.asksOf(method, at, 'records of a type');
         if (type.k !== 'prim') return isOfAnyObject(type);
@@ -5847,7 +5847,7 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether a type is of a map of texts to texts, or to records of a custom metadata type of which files are read, which
-   * is followed as the list of its entries (`entryOf`, decision record 0258): of a record, the text is its name.
+   * is followed as the list of its entries (`entryOf`, decision record 0259): of a record, the text is its name.
    */
   private isMapOfTexts(type: Type): boolean {
     if (type.k !== 'map' || type.key.k !== 'prim' || type.key.name !== 'string') return false;
@@ -5873,7 +5873,7 @@ class Resolver implements ApexResolver {
     return Resolver.isText(value) ? this.textsOf(value, arg) : NOT_KNOWN;
   }
 
-  /** What a method gives of a map that is followed as the list of its entries (decision record 0258). */
+  /** What a method gives of a map that is followed as the list of its entries (decision record 0259). */
   private ofMapOfTexts(
     { list, type }: Value & { readonly list: Texts; readonly type: Extract<Type, { k: 'map' }> },
     method: string,
@@ -6017,7 +6017,7 @@ class Resolver implements ApexResolver {
     if (local === undefined) return undefined;
     const op = expr.op.replace(/\s+/g, '');
     if (local.ofClass?.objects === true) {
-      // The names of the objects of what a variable of a class holds (decision record 0258).
+      // The names of the objects of what a variable of a class holds (decision record 0259).
       this.context.texts.set(local, this.madeHere(this.objectsPut(local.ofClass, right)));
       return undefined;
     }
@@ -6447,7 +6447,7 @@ class Resolver implements ApexResolver {
 
   /**
    * What local variables hold where a condition holds, or where it does not: of the texts of one, or of the ways of a
-   * list, those that the condition does not rule out (decision record 0258), as `query += ' WHERE ' + where` in
+   * list, those that the condition does not rule out (decision record 0259), as `query += ' WHERE ' + where` in
    * `if (where != '')` puts no empty text to the query. A variable of which it rules every text out, as one that is
    * `null`, stays as it is, and one of which nothing is known is the text that it is compared with, as `name` in
    * `if (name == 'Invoice__c')`.
@@ -6792,7 +6792,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * What a condition asks of a text (decision record 0258), as `isSo` takes it: whether it holds, starts or ends with
+   * What a condition asks of a text (decision record 0259), as `isSo` takes it: whether it holds, starts or ends with
    * another, as `path.contains('.')`, how a number that a method gives of it compares with one the code writes, as
    * `path.indexOf('.') > 0` and `path.split(':').size() > 1`, also of the variable that holds the list, and whether it is
    * what stands before a sign in it, as `path == path.substringBefore('.')`: then it does not hold the sign.
@@ -7099,7 +7099,7 @@ class Resolver implements ApexResolver {
   /**
    * The place in the list of parameters of a parameter of a type, of the method that is read, that it never assigns, or
    * of the one a variable is declared with, where the method never assigns that either. A variable of the class holds
-   * the parameter that a statement of the member gives it, where no other gives it a text (decision record 0258).
+   * the parameter that a statement of the member gives it, where no other gives it a text (decision record 0259).
    */
   private paramOf(name: Extract<Expr, { kind: 'name' }>, type: 'string' | 'boolean'): number | undefined {
     const folded = foldName(name.name.text);
@@ -7660,7 +7660,7 @@ class Resolver implements ApexResolver {
         }
         if (type.k === 'map') return written ? { type, pairs } : { type };
         if (type.k !== 'list') return { type };
-        // Records of custom metadata: those that its items are (decision record 0258).
+        // Records of custom metadata: those that its items are (decision record 0259).
         if (values.length > 0 && this.holdsRecords(type)) {
           const all = values.map((value) => (isNull(value.type) ? value.type : this.refine(type.of, value.type)));
           return { type: { ...type, of: all.reduce((a, b) => this.eitherType(a, b)) } };
@@ -7800,7 +7800,7 @@ class Resolver implements ApexResolver {
     const items = madeWhere(itemsOf(list), this.context.under ?? []);
     const names = items.map(known);
     const isKnown = names.every((name) => name !== undefined);
-    // What a query asks for, its call says: a record goes with the call that names it (decision record 0258).
+    // What a query asks for, its call says: a record goes with the call that names it (decision record 0259).
     const from = new Map<string, (readonly Condition[])[]>();
     items.forEach((item, index) => {
       const name = foldName(names[index] ?? '');
@@ -8312,7 +8312,7 @@ class Resolver implements ApexResolver {
     }
     // `new Map<String, List<String>>()` holds no key (decision record 0217).
     if (this.isMapOfTexts(type)) {
-      // One that is made of another holds its entries, and of a list the records by their ids (decision record 0258).
+      // One that is made of another holds its entries, and of a list the records by their ids (decision record 0259).
       const [from] = values;
       if (from === undefined) return { type, list: [[]] };
       return from.type.k === 'map' && from.list !== undefined ? { type, list: from.list } : { type };
@@ -8925,7 +8925,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The list that a map whose lists are followed gives for a key that is not known: that of any of its keys, under the
-   * condition that says which (`Condition.ofEntry`, decision record 0258).
+   * condition that says which (`Condition.ofEntry`, decision record 0259).
    */
   private anyListOf(map: FollowedMap, keys: Texts | undefined): Texts | undefined {
     if (map.start !== undefined || !isWhole(this.context.texts.get(map.whole))) return undefined;
@@ -9128,14 +9128,14 @@ class Resolver implements ApexResolver {
         case 'removestart':
           return only === undefined ? undefined : [{ start: only }];
         default: {
-          // A part of the text, or a text with other characters (decision record 0258).
+          // A part of the text, or a text with other characters (decision record 0259).
           const args = isTextMethod(method) ? argumentsKnown(values) : undefined;
           return args === undefined ? undefined : [{ made: { name: method, args } }];
         }
       }
     })();
     if (method === 'split') {
-      // `text.split(',')`: the list of its parts (decision record 0258).
+      // `text.split(',')`: the list of its parts (decision record 0259).
       const ofTexts: Type = { k: 'list', of: type, coll: 'list' };
       const [by, more] = argumentsKnown(values) ?? [];
       const isKnown = texts !== undefined && typeof by === 'string' && more === undefined;
@@ -9388,13 +9388,13 @@ class Resolver implements ApexResolver {
     // The type the method declares is what chooses an overload that is given it.
     const lists = this.listsThrough(through);
     const givenTo = (one: MethodInfo): readonly (Given | undefined)[] => this.withLists(one, values, args, given);
-    // The map of a global describe, which a method gives back (decision record 0258).
+    // The map of a global describe, which a method gives back (decision record 0259).
     const [byName, ...more] = new Set([...run].map((one) => this.work(one.key)?.byName));
     if (type.k === 'map' && byName !== undefined && more.length === 0)
       return { type: { k: 'describes', gives: byName }, declared: type };
     if (ofAny) return { type: this.objectsGivenBack(type, run, at, givenTo, shown, lists), declared: type };
     const { texts: made } = this.textGivenBack(type, run, at, givenTo, shown, lists, through);
-    // The items of a list that a method gives back (decision record 0258), or a text.
+    // The items of a list that a method gives back (decision record 0259), or a text.
     return made === undefined ? { type } : ofList ? { type, list: made } : { type, texts: made };
   }
 
@@ -9988,7 +9988,7 @@ class Resolver implements ApexResolver {
    * Of pairs of an object and a field that nothing holds together (`isCrossed`), as the values of two variables of a
    * class that other code gives them, those that are left out, by folded name: where the snapshot knows the field on some
    * of several objects, it is of those. The names of the fields that it knows on none of them are told apart, since
-   * nothing says which object they are of (decision record 0258), also of one object where `areSome`: there are
+   * nothing says which object they are of (decision record 0259), also of one object where `areSome`: there are
    * more pairs than are followed.
    */
   private mixed(
@@ -10035,7 +10035,7 @@ class Resolver implements ApexResolver {
 
   /**
    * Reads what the texts of one use name, as those of a `get` in a loop through a list of names: the fields of which
-   * nothing says the object are one warning, at the place of the first (decision record 0258).
+   * nothing says the object are one warning, at the place of the first (decision record 0259).
    */
   private asOneUse<T>(run: () => T): T {
     const outer = this.used;
@@ -10085,7 +10085,7 @@ class Resolver implements ApexResolver {
   /**
    * Which of the texts that name a field of their object are values of a map whose key is not known here
    * (`Condition.ofEntry`) and name none that the object is known to have, where another of them does: the code gets
-   * those under a key that it asks for with a record of another object (decision record 0258).
+   * those under a key that it asks for with a record of another object (decision record 0259).
    */
   private ofOtherEntries(
     uses: readonly { readonly object: string | undefined; readonly text: Text }[],
@@ -10286,7 +10286,7 @@ class Resolver implements ApexResolver {
       if (to === undefined) continue;
       const { ofBoolean } = to;
       if ('variable' in to) {
-        // The record goes with what the variable of the class holds then (decision record 0258).
+        // The record goes with what the variable of the class holds then (decision record 0259).
         const letting = holds ? this.schema.letting(object, { field: { text: field }, holds, ofBoolean }) : undefined;
         if (letting === undefined) continue;
         ofVariables.push((name) => {
@@ -10574,7 +10574,7 @@ class Resolver implements ApexResolver {
 
   /**
    * `rule.Target__r` of a record of a custom metadata type: the records of another one, the object or the field that the
-   * lookup of each record leads to, with the record that it is the lookup of (decision record 0258). `undefined` for
+   * lookup of each record leads to, with the record that it is the lookup of (decision record 0259). `undefined` for
    * any other name.
    */
   private lookedUp(record: RecordType, name: Name, value: Value, subject?: number): Value | undefined {
@@ -10720,7 +10720,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * What a variable of a class keeps by the names of objects (decision record 0258): the map of every object of the org,
+   * What a variable of a class keeps by the names of objects (decision record 0259): the map of every object of the org,
    * or tokens, describes or maps of fields that only the code of its file puts in it, each under the name of its object.
    */
   private keptByName(member: VarInfo): GivenByName | undefined {
@@ -10820,7 +10820,7 @@ class Resolver implements ApexResolver {
     const at = values.length - 1;
     const [value, arg] = [values[at], expr.args[at]];
     if (value === undefined || arg === undefined || !Resolver.isText(value)) return none;
-    // The object that the text names (decision record 0258): only what the code does with the type says whether it is one.
+    // The object that the text names (decision record 0259): only what the code does with the type says whether it is one.
     const names = ofNamedType(this.textsOf(value, arg));
     const type: Value = { ...none, objects: names };
     if (forName(expr) !== undefined) return type;
@@ -10844,7 +10844,7 @@ class Resolver implements ApexResolver {
     return type;
   }
 
-  /** `Invoice__c.class`, and `List<Invoice__c>.class`, with the object whose records a type of it is of (record 0258). */
+  /** `Invoice__c.class`, and `List<Invoice__c>.class`, with the object whose records a type of it is of (record 0259). */
   private ofClassLiteral(named: TypeRef): Value {
     const type: Value = { type: { k: 'named', name: 'Type' } };
     const of = holderIn(this.resolveType(named, this.context.cls));
@@ -11557,7 +11557,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The names of the records of custom metadata that a call gives a parameter (decision record 0258): a parameter of the
+   * The names of the records of custom metadata that a call gives a parameter (decision record 0259): a parameter of the
    * caller that it hands on, or each record that the value is, or that the list holds, under the condition that it is.
    */
   private recordsGivenTo({ type, subject, list, pairs, held }: Value): Texts {
@@ -11581,7 +11581,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The text of the name of the object of a token or a describe (decision record 0257), or of the field of one
-   * (decision record 0258).
+   * (decision record 0259).
    */
   private static nameOf({ type }: Value): Value {
     if (type.k === 'fieldToken') {
@@ -12134,7 +12134,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether a variable or a property of a class holds a text that is followed (decision record 0258): one of the type
+   * Whether a variable or a property of a class holds a text that is followed (decision record 0259): one of the type
    * `String` that is no constant with a value (`valueOf`), and no property with code that sets it.
    */
   private isTextOfClass(member: VarInfo): boolean {
@@ -12146,7 +12146,7 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether a variable or a property of a class holds records, a token or a describe of any object, also in a list or a
-   * map, whose object is followed (decision record 0258): not one of a constant with a value that no code changes, which
+   * map, whose object is followed (decision record 0259): not one of a constant with a value that no code changes, which
    * is followed itself (`valueOf`), nor a property with code that sets it.
    */
   private isObjectsOfClass(member: VarInfo): boolean {
@@ -12175,7 +12175,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * What a variable of a class holds whose records of a custom metadata type `texts` name (decision record 0258): each
+   * What a variable of a class holds whose records of a custom metadata type `texts` name (decision record 0259): each
    * under what its text is made under, of a list or a map without that, and any record where one is not known.
    */
   private ofRecordsHeld(type: Type, texts: Texts): Type {
@@ -12214,7 +12214,7 @@ class Resolver implements ApexResolver {
 
   /**
    * What the code of a file does with the lists and maps of its classes that hold records of any object (decision record
-   * 0258), by the name of the variable: which it gives more (`adds`), and which of these it hands on where the resolver
+   * 0259), by the name of the variable: which it gives more (`adds`), and which of these it hands on where the resolver
    * does not see what becomes of them, so that they can hold others (`open`).
    */
   private recordsOfClass(unit: UnitInfo): {
@@ -12352,7 +12352,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * What a run of `method` gives the variables of one object, tied together (decision record 0258): by what the call
+   * What a run of `method` gives the variables of one object, tied together (decision record 0259): by what the call
    * gives its parameters and by the records that its variables hold. The texts of two of them go together only where one
    * run can have given both. A variable that the method can leave as it was is not tied, unless it is a constructor.
    */
@@ -12376,7 +12376,7 @@ class Resolver implements ApexResolver {
   /**
    * What a call of `method` gives a variable of another object, tied to what it gives the others of that object: by the
    * place of the call, and by the records that the variables of the member hold where it makes the call (decision record
-   * 0258).
+   * 0259).
    */
   private tiedCall(method: MethodInfo, texts: Texts, at: Pos): Texts {
     const tie = this.tieOfCall(method, at);
@@ -12793,7 +12793,7 @@ class Resolver implements ApexResolver {
 
   /**
    * Notes what a call gives a list or a map of records of any object that a variable of a class holds (decision record
-   * 0258), as `records.add(record)` does, and a method that adds to the list it is handed.
+   * 0259), as `records.add(record)` does, and a method that adds to the list it is handed.
    */
   private givesHeld(expr: Extract<Expr, { kind: 'call' | 'assign' }>): void {
     const target = givesMore(expr);
@@ -12946,7 +12946,7 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Everything the code puts into the variables of the classes of a file that hold a text (decision record 0258): what
+   * Everything the code puts into the variables of the classes of a file that hold a text (decision record 0259): what
    * each is declared with, and what it is where a member of the file that gives it one ends, unless every call of that
    * member is one of the snapshot: then the callers go on with it. What a constructor or a method of another object makes
    * of it, its call says, in any file, and so does code of another file that gives it one by a dot. What a test gives is
@@ -13409,7 +13409,7 @@ class Resolver implements ApexResolver {
     const place = (at: Pos, length: number): Pos => {
       const offset = at.column - 1;
       // A name of a part that the code left out of the text is none of it (decision record 0255), nor is one of
-      // another object (decision record 0258).
+      // another object (decision record 0259).
       if (isLeftOut(put, offset, length) || parsed.ofOthers?.has(offset) === true) return out;
       const isIn = (index: number): boolean => {
         const one = put.filled[index];
@@ -13941,7 +13941,7 @@ function takesItems(type: Type, expr: Expr): boolean {
 
 /**
  * The code of a member in which each statement that calls a method on one of two expressions, as
- * `(isRed ? reds : others).add(name)` does, is the `if` that says the same (decision record 0258): each way is followed
+ * `(isRed ? reds : others).add(name)` does, is the `if` that says the same (decision record 0259): each way is followed
  * under its condition, and what the call gives a list goes into that list.
  */
 function withEachWay(syntax: ApexPart['syntax']): ApexPart['syntax'] {

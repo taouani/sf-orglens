@@ -1,5 +1,5 @@
 /**
- * The methods of a text that give a part of it, or a text with other characters (decision record 0258), as Apex runs them
+ * The methods of a text that give a part of it, or a text with other characters (decision record 0259), as Apex runs them
  * on a text that is known: `substringBefore`, `replace`, `split` and the like. Those that keep every name of a text are
  * changes of their own (`Change` of `apex-texts.ts`).
  */
@@ -182,7 +182,7 @@ export const isCounted = (name: string): boolean => COUNTS.has(name);
 export const compares = (op: string): boolean => COMPARES.has(op);
 
 /**
- * Whether what the code asks of a text is so (decision record 0258). `asked` is a method and the text it is given, as in
+ * Whether what the code asks of a text is so (decision record 0259). `asked` is a method and the text it is given, as in
  * `path.contains('.')`, and of one that gives a number how and with what the code compares it, as in
  * `path.split(':').size() > 1`. `undefined` where that is not told here.
  */

@@ -356,7 +356,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   another variable or by a method is found by `apex-shared-lists.ts`. A map of texts to texts is followed as the list of its entries
   (`entryOf`, `valuesAt`), and one that a class fills by the names of objects, also with `Schema.getGlobalDescribe()`,
   gives the object of the name (`apex-describes.ts`). The methods that give a part of a text are in
-  `apex-text-methods.ts` (decision record 0258). A field of a record of a custom metadata type that holds a text by its
+  `apex-text-methods.ts` (decision record 0259). A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
   the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that
   can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with a
@@ -404,7 +404,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the call that runs it. A query that a method runs from a text a call hands it takes, at the call, the mode its text,
   the method's call or a check of the method gives it, and a word of `WITH` the method writes is marked in its file. Two
   statements that run one text keep a reference each. A statement of which only some of the texts name a mode that a
-  method gives back is not marked (`inOneMode`, decision record 0258). A statement that is not marked runs in system
+  method gives back is not marked (`inOneMode`, decision record 0259). A statement that is not marked runs in system
   mode, or its mode is not known. Nothing is judged.
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with three readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,

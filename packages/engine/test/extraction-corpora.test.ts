@@ -257,7 +257,7 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * text is not known stood already, and the two are one now, with the message of the new one and the same end: so NPSP
  * has 504 more `PATH_NOT_FOLLOWED`, V4S 139 and EDA 277, each of a text. The other codebases keep no such map. A script
  * compared the warnings one by one in every codebase. The measure of the places of the search of Phase 3 is in
- * `docs/research/phase-4/describe-helpers.md`. Since decision record 0258 the map is followed, and none of these
+ * `docs/research/phase-4/describe-helpers.md`. Since decision record 0259 the map is followed, and none of these
  * warnings is left.
  *
  * Since 3 December 2026 the profiles, permission sets and permission set groups are read (decision record 0125), and
@@ -312,7 +312,7 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * the names that the helpers take out of it.
  *
  * Since 31 December 2026 a variable of a class holds the texts, records, tokens, maps and records of custom metadata that
- * the code gives it (decision record 0258). That gives 8,601 more references, 7,462 of them in NPSP, 531 in EDA, 385 in
+ * the code gives it (decision record 0259). That gives 8,601 more references, 7,462 of them in NPSP, 531 in EDA, 385 in
  * V4S, 172 in PMM, 36 in Nebula Logger and 15 in Apex Recipes, and takes 129 away. The `PATH_NOT_FOLLOWED` of all
  * codebases together fall from 3,397 to 1,964. The record says what was read of them by hand, and which are wrong.
  */
@@ -331,7 +331,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     references: {
       call: 920,
       'controlling-field': 1,
-      // The named credential that `RestClient` keeps in a variable (decision record 0258).
+      // The named credential that `RestClient` keeps in a variable (decision record 0259).
       credential: 13,
       declaration: 14,
       dml: 215,

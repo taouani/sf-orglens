@@ -268,14 +268,14 @@ describe('a method that adds to a list it is handed', () => {
     });
   });
 
-  it('is followed where the method only shows the list (decision record 0258)', () => {
+  it('is followed where the method only shows the list (decision record 0259)', () => {
     const fill = "static void fill(List<String> into) { into.add('Red__c'); System.debug(LoggingLevel.INFO, into); }";
     expect(fieldsRead([fill, list('go', 'fill(all); System.debug(all);', "'Grey__c'")])).toEqual({
       go: ['grey', 'red'],
     });
   });
 
-  it('is followed where the call is made on a value whose class the code says (decision record 0258)', () => {
+  it('is followed where the call is made on a value whose class the code says (decision record 0259)', () => {
     const fill = "Sorter fill(List<String> into) { into.add('Red__c'); return this; }";
     const calls = [
       'new Sorter().fill(all);',
@@ -899,7 +899,7 @@ describe('a method that adds to the lists of a map it is handed', () => {
       dropped: [NOT_KNOWN],
       kept: [NOT_KNOWN],
       onvalue: [NOT_KNOWN],
-      // On a value whose class the code says (decision record 0258).
+      // On a value whose class the code says (decision record 0259).
       onthis: ['red'],
     });
   });

@@ -16,7 +16,7 @@
 - Changed by: [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md), in rule 5: of a query or a search
   that a call reads again, the caller reports each name that the method does not report itself, also one that an empty
   text completes
-- Changed by: [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md), in rule 1: a picklist
+- Changed by: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in rule 1: a picklist
   of a record gives its value, and a lookup the record, the object or the field it names
 
 ## Context

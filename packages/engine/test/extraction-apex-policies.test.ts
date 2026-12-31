@@ -122,7 +122,7 @@ describe('the condition of a transaction security policy', () => {
     expect(read(method, ['Watch_All', 'ReportEvent'])).toEqual([
       '2:64 reads CustomField:reportevent.rowsprocessed [RowsProcessed] external text',
     ]);
-    // It runs with the event of each condition (decision record 0258).
+    // It runs with the event of each condition (decision record 0259).
     expect(read(method, ['Watch_All', 'LoginEvent'])).toEqual([
       '2:64 reads CustomField:loginevent.rowsprocessed [RowsProcessed] external text',
       '2:64 reads CustomField:reportevent.rowsprocessed [RowsProcessed] external text',

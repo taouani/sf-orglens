@@ -11,10 +11,10 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 ## In short
 
 - **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 29,272
-  that the analysis reports for the eight codebases of `fixtures/corpora.toml`, without those that records 0257 and 0258
+  that the analysis reports for the eight codebases of `fixtures/corpora.toml`, without those that records 0257 and 0259
   added, were read one by one against the source: 300 are right, 190 of them at `confirmed`, 107 at `probable` and 3 at
-  `possible` `[read]`. Three of the sample as it was before record 0258 were less precise than they could be, and are not
-  reported any more: the analysis names the fields in their place (section "Record 0258").
+  `possible` `[read]`. Three of the sample as it was before record 0259 were less precise than they could be, and are not
+  reported any more: the analysis names the fields in their place (section "Record 0259").
 - **Two kinds are rare in the codebases, and the sample holds all of them.** The eight codebases hold one reference from
   a validation rule that is not active and 11 from lookup filters `[run]`. The other five kinds have 64 or 65 references
   each in the sample.
@@ -43,10 +43,10 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 - **Record 0235 moved one reference of the sample**, a standard field that a text names, for another of that kind. Both
   are right. The 30 for the second reader stay the same references, 18 of them one number lower (section "Record
   0235") `[run]`.
-- **Record 0258 moved four references of the sample**: three `possible` references to an object, whose fields the
+- **Record 0259 moved four references of the sample**: three `possible` references to an object, whose fields the
   analysis names now, and one of a permission set went out, and four names in texts came in. All eight are right. One of
   the 30 for the second reader went out and another of the sample came in, and 12 of the 30 have another number (section
-  "Record 0258") `[run]`.
+  "Record 0259") `[run]`.
 - **The check of the sample of Phase 3 had fallen behind.** Record 0180 added 13 references that its draw did not hold,
   and its test failed where the codebases are downloaded, which CI does not do. They are listed in the test now, each
   read and right, and the test passes again, as do the counts of NPSP in the test of the codebases, which they moved
@@ -156,9 +156,9 @@ reference says, at that place, to that target, and the tier is one the decision 
 
 ## The verdicts
 
-**All 300 are right** `[read]`. Three that the sample held before record 0258, right as well, were less precise than they
+**All 300 are right** `[read]`. Three that the sample held before record 0259, right as well, were less precise than they
 could be: each was a `possible` reference to an object where the code names a field through `String.valueOf` of its
-token or `replace` of a text. The analysis names those fields now (section "Record 0258").
+token or `replace` of a text. The analysis names those fields now (section "Record 0259").
 
 The review of the pull request found one of the three, which the author had read as right without a note, so other such
 references may stand among the 300 `[my reading]`. The file notes seven others: number 109 is at the call that gives the
@@ -435,7 +435,7 @@ the last reference that its two kinds took, so it came into the sample and that 
   give the numbers of their time.
 - **The second reader.** The 30 stay the same references, and eighteen of them have a number one lower: 26, 31, 46, 50,
   55, 59, 71, 73, 75, 82, 84, 94, 124, 136, 148, 151, 156 and 158 are 25, 30, 45, 49, 54, 58, 70, 72, 74, 81, 83, 93,
-  123, 135, 147, 150, 155 and 157. Record 0258 moved numbers again, and the table above gives the 30 of now.
+  123, 135, 147, 150, 155 and 157. Record 0259 moved numbers again, and the table above gives the 30 of now.
 - **The sample of Phase 3 loses one reference**: its number 304, the `possible` read of `npe4__Relationship__c` at line
   190 of the same class, whose fields the analysis names now. `extraction-corpora-sample.test.ts` asks that it is not
   reported any more, and puts it back for the draw.
@@ -466,9 +466,9 @@ the analysis without them: [since-the-samples.txt](since-the-samples.txt) has a 
 record says which were, and a separate review read more. The 20 references that the record took away are in
 [since-the-draw.tsv](../phase-3/since-the-draw.tsv).
 
-## Record 0258 (31 December 2026)
+## Record 0259 (31 December 2026)
 
-Record 0258 follows what a class keeps in its variables. It adds 8,601 references to the eight codebases, and they are
+Record 0259 follows what a class keeps in its variables. It adds 8,601 references to the eight codebases, and they are
 held apart from the draws as those of record 0257 are, by their hashes in [since-the-samples.txt](since-the-samples.txt)
 `[run]`. They were not read one by one either: the record says which were. It also takes references away, 48 of them of
 those that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv). A script looked for what stands

@@ -456,7 +456,7 @@ describe('a field that a text names in a map of fields of which nothing says the
       expect(
         namedBy([`void go() { Schema.getGlobalDescribe().${copy}().get('Swatch__c').newSObject().get('Red__c'); }`]),
       ).toEqual({ go: ['swatch', 'swatch.red'] });
-      // A variable of a class that keeps a copy is one that keeps the map (decision records 0112 and 0258).
+      // A variable of a class that keeps a copy is one that keeps the map (decision records 0112 and 0259).
       expect(
         namedBy([
           `Map<String, Schema.SObjectType> all = Schema.getGlobalDescribe().${copy}();`,

@@ -1,6 +1,6 @@
 /**
  * Records of a custom metadata type that a method is handed, a variable of a class holds or a map gives, and what their
- * lookups lead to (decision record 0258).
+ * lookups lead to (decision record 0259).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';

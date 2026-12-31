@@ -1,4 +1,4 @@
-/** Methods of a text that give a part of it, another text or a list of its parts (decision record 0258). */
+/** Methods of a text that give a part of it, another text or a list of its parts (decision record 0259). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';

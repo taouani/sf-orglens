@@ -10,7 +10,7 @@
   makes of an object that a call names is of that object; and
   [0087](0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md), in point 7: DML on a list of `SObject` writes
   the objects that the code puts in it
-- Changed by: [0258](0258-a-variable-of-a-class-holds-what-the-code-gives-it.md), in what it leaves open:
+- Changed by: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in what it leaves open:
   the records, tokens and describes that a class keeps, and the query of a batch job that its constructor puts together, are
   followed
 
