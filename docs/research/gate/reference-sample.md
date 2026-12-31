@@ -474,9 +474,10 @@ held apart from the draws as those of record 0257 are, by their hashes in [since
 those that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv). A script looked for what stands
 in place of each `[run]`: the names of the fields, at the same place, where the code writes the names or at the call that
 hands them over, a `possible` reference to the same object at another line of the member, or, for two calls of a
-constructor of which the types did not tell which, the `confirmed` call of one. Without the references that the two records added, the codebases hold
-29,272 of the seven kinds, 25,640 of them standard fields and 3,185 names in texts `[run]`. Three of the references that
-went stood in the sample, so it was drawn again: four references went out, and four came in.
+constructor of which the types did not tell which, the `confirmed` call of one. Without the references that the two
+records added, the codebases hold 29,272 of the seven kinds, 25,640 of them standard fields and 3,185 names in texts
+`[run]`. Three of the references that went stood in the sample, so it was drawn again: four references went out, and four
+came in.
 
 - **Out went the three less precise ones**, which the analysis does not report any more: it names the fields in their
   place, `probable`, at the same places `[run]`. The earlier number 61, Nebula Logger,

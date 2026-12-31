@@ -1201,7 +1201,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 205, metadata: 0, built: 1214, possible: 271, pathsNotFollowed: 235 },
   'nebula-logger': { written: 43, metadata: 22, built: 147, possible: 53, pathsNotFollowed: 54 },
-  npsp: { written: 642, metadata: 4554, built: 4315, possible: 1257, pathsNotFollowed: 1033 },
+  npsp: { written: 642, metadata: 4554, built: 4320, possible: 1258, pathsNotFollowed: 1033 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 8, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 204, possible: 74, pathsNotFollowed: 37 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 541, possible: 140, pathsNotFollowed: 162 },
