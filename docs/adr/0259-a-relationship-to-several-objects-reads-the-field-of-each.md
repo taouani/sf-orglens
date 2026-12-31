@@ -43,8 +43,11 @@ In a repository, which holds no description, the short lists take an owner for a
    `Folder.Type` of an email template stays a field of `Folder`, which has one: whether Salesforce reads that lookup as it
    reads an owner was not verified.
 5. **One of two records.** Of `isRed ? one.Owner : two`, a name is read on what the owner can be and on what the other record
-   is, each as it is alone, whichever comes first (`eitherRecord`). Where nothing is known of the other, the name leaves
-   its warning, beside the references. What is written to the database is taken from the first record, as before.
+   is, each as it is alone, whichever comes first (`eitherRecord`). One that surely lacks the name is left out where the
+   other can have it, as the account for `get('Email')` where the org's description of an account has no such field. Where
+   nothing is known of the other, the name leaves its warning, beside the references. This holds while the record stays in the
+   expression or a variable of the method. Handed to a method, given back, kept by a class or put in a list it is what the
+   first way gives, as before, and what is written to the database is taken from the first way too.
 6. **The text of the warning.** Where the objects of the relationship are known, the warning says that not every one of them
    is known to have the name, and not that the object is not known.
 

@@ -283,6 +283,60 @@ describe('a relationship to records of several objects', () => {
     expect(given).toEqual(owner);
   });
 
+  it('takes a name that only one of two records can have for one of that record', () => {
+    const descriptions = [
+      ...OF_AN_ORG.filter((one) => one.name !== 'Contact'),
+      described('Contact', field('LeadSource')),
+      described('Account', field('Rating')),
+    ];
+    const two = '(is ? one.Owner : two)';
+    const { user, both, account, none, relationship, dot, call, given } = readsOf(
+      [
+        `Object user(Case one, Account two, Boolean is) { return ${two}.get('Email'); }`,
+        `Object both(Case one, Account two, Boolean is) { return ${two}.get('Name'); }`,
+        `Object account(Case one, Account two, Boolean is) { return ${two}.get('Rating'); }`,
+        `Object none(Case one, Account two, Boolean is) { return ${two}.get('Gloss__c'); }`,
+        `Object relationship(Case one, Account two, Boolean is) { return ${two}.getSObject('Profile'); }`,
+        "Object dot(Case one, Boolean is) { return (is ? one.Owner : one.Contact).get('LeadSource'); }",
+        "Object given(Case one, SObject two, Boolean is) { return (is ? one.Owner : two).get('Email'); }",
+        'Object call(Case one, Contact two) { return given(one, two, true); }',
+      ],
+      { descriptions },
+    );
+    expect(user).toEqual(['case.ownerid confirmed', 'group.email possible', 'user.email possible']);
+    expect(both).toEqual([
+      'case.ownerid confirmed',
+      'account.name probable',
+      'group.name possible',
+      'user.name possible',
+    ]);
+    expect(account).toEqual(['case.ownerid confirmed', 'account.rating probable']);
+    expect(none?.map((one) => one.split(' ')[0])).toEqual([
+      'case.ownerid',
+      'no',
+      'PATH_NOT_FOLLOWED',
+      'FIELD_NOT_DESCRIBED',
+    ]);
+    expect(relationship).toEqual(['case.ownerid confirmed', 'user.profileid probable']);
+    expect(dot).toEqual(['case.ownerid confirmed', 'case.contactid confirmed', 'contact.leadsource probable']);
+    expect(given).toContain('user.email possible');
+    expect(call).toBeUndefined();
+  });
+
+  it('keeps the names after one that a record behind a condition can have unseen in the warning', () => {
+    const { first, last } = readsOf(
+      [
+        'void first(Case one, Swatch__c two, Boolean is) { String text = (is ? one.Owner : two.Of__r).Profile.Name; }',
+        'void last(Case one, Swatch__c two, Boolean is) { String text = (is ? two.Of__r : one.Owner).Profile.Name; }',
+      ],
+      { descriptions: OF_AN_ORG },
+    );
+    for (const read of [first, last]) {
+      expect(read).toContain('profile.name probable');
+      expect(read).toContain('PATH_NOT_FOLLOWED ["Of__r",["Profile","Name"]]');
+    }
+  });
+
   it('keeps a reference to a name that nothing holds, where the org knows a child relationship of it', () => {
     const { notes = [] } = readsOf(['void notes(Case one) { Object text = one.Source__r.Notes; }'], {
       descriptions: [

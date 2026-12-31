@@ -82,7 +82,7 @@ const OWNERS: readonly string[] = ['Group', 'User'];
 const WHOLE_IN_THE_MODEL: ReadonlySet<string> = new Set(['folder', 'group', 'organization']);
 
 /** Which of several objects have a field or a relationship of a name (decision record 0259). */
-export interface Having {
+interface Having {
   readonly has: readonly string[];
   /** One of the others can have it unseen: nothing the snapshot holds says every field of it. */
   readonly unseen: boolean;
