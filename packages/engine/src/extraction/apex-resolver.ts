@@ -74,6 +74,7 @@ import {
   inLoopOf,
   isItem,
   isOfRound,
+  noneText,
   notEmpty,
   ofRound,
   asLists,
@@ -87,6 +88,9 @@ import {
   conditionsOf,
   credentialIn,
   distinct,
+  entriesOf,
+  entryOf,
+  valuesAt,
   either as eitherText,
   EVERY_KEY,
   formatted,
@@ -96,6 +100,8 @@ import {
   handedOn,
   heldText,
   isLiteral,
+  isNullText,
+  isOfSomeEntry,
   isPlain,
   itemAt,
   itemsOf,
@@ -284,6 +290,8 @@ interface HeldVar {
    * of (decision record 0258).
    */
   readonly objects?: true;
+  /** It holds a map of texts to texts, or to records of custom metadata, as the list of its entries (`entryOf`). */
+  readonly entries?: true;
   /** It holds a list or a map that the code gives more by a call, as `records.add(record)` does. */
   readonly adds?: true;
 }
@@ -1714,6 +1722,11 @@ const READS_A_MAP: ReadonlyMap<string, number> = new Map([
   ['size', 0],
 ]);
 
+/** The methods of a map of texts to texts that read it, or take entries out of it, and hand on nothing of it. */
+const READS_ENTRIES: ReadonlySet<string> = new Set([
+  ...['clear', 'clone', 'containskey', 'deepclone', 'keyset', 'remove', 'values'],
+]);
+
 /**
  * `new List<String>()`, `new Set<String>()`, one of them as a copy of another list, or a list the code writes out, which
  * no other name holds.
@@ -1738,7 +1751,8 @@ const isNewAndEmpty = (expr: Expr): boolean =>
  * holds no list says nothing, so this is only ever too careful. Where `gives` is true, `return` of a list only reads it
  * (decision record 0230). `params` are the types of the parameters of the body, by folded name. `own` are the types of
  * the variables of the classes of the file that are asked about, and the names of those classes (decision record 0235):
- * `this.names` and `Pricing.names` are of them too.
+ * `this.names` and `Pricing.names` are of them too. Where `entries` is true, the names are asked about as maps of texts
+ * to texts, which are followed as lists of their entries (decision record 0258): `put` and `putAll` add to one.
  */
 function listsLetGo(
   bodies: readonly (Stmt | Expr | undefined)[],
@@ -1748,6 +1762,7 @@ function listsLetGo(
   gives = false,
   params: ReadonlyMap<string, TypeRef> = new Map(),
   own?: { readonly types: ReadonlyMap<string, TypeRef>; readonly classes: ReadonlySet<string> },
+  entries = false,
 ): Set<string> {
   const names = new Set<string>();
   /** The lists, sets and arrays the body that is walked declares (`declaredAs`), with those among the parameters. */
@@ -1860,9 +1875,14 @@ function listsLetGo(
         // `names.add(item)` on a name alone, or on one of two names that a condition chooses: a cast around the list
         // hides which list it adds to.
         const follows =
-          adds && isOneOfNames(target) && (method === 'add' || method === 'addall') && expr.args.length === 1;
+          adds &&
+          isOneOfNames(target) &&
+          (entries
+            ? (method === 'put' && expr.args.length === 2) || (method === 'putall' && expr.args.length === 1)
+            : (method === 'add' || method === 'addall') && expr.args.length === 1);
         const reads =
           READS_A_LIST.has(method) ||
+          (entries && READS_ENTRIES.has(method)) ||
           (own !== undefined && named !== undefined && TAKES_OUT.has(method)) ||
           // `describe.fields.getMap()`: no list and no map has a method `getMap`, so this `fields` is none
           // (decision record 0238).
@@ -1870,7 +1890,9 @@ function listsLetGo(
         use(expr.target, reads || follows || onString ? 'read' : 'kept');
         // `addAll` of a list or a set the body declares or is handed copies the items of the list it is given, and
         // `String.join` reads those of its first argument. `addAll` of anything else can keep what it is given.
-        const copies = method === 'addall' && expr.args.length === 1 && named !== undefined && lists.has(named);
+        const copies =
+          expr.args.length === 1 &&
+          (entries ? method === 'putall' : method === 'addall' && named !== undefined && lists.has(named));
         // A method of the snapshot that only reads a list it is handed (decision record 0219), or only adds to it: that
         // is followed of a list, or a map, that a statement hands on by its name alone, and once (decision record 0231).
         expr.args.forEach((written, index) => {
@@ -1892,7 +1914,8 @@ function listsLetGo(
         return;
       }
       case 'new': {
-        const copies = /^(?:list|set)$/i.test(expr.type.name.replace(/\s+/g, '')) && expr.args.length === 1;
+        const copied = entries ? /^map$/i : /^(?:list|set)$/i;
+        const copies = copied.test(expr.type.name.replace(/\s+/g, '')) && expr.args.length === 1;
         for (const arg of expr.args) use(arg, copies ? 'read' : 'kept');
         return;
       }
@@ -2431,6 +2454,8 @@ interface Context {
   readonly bodies?: readonly (Stmt | Expr | undefined)[];
   /** The names the body uses as a map in a way that can change one of its lists unseen (decision record 0217). */
   readonly mapsLetGo?: ReadonlySet<string>;
+  /** Those of maps of texts to texts, worked out where the member declares one (decision record 0258). */
+  readonly textMapsLetGo?: () => ReadonlySet<string>;
   /** What the body does with the lists of records it names, and whether it asks for the object of a record (0257). */
   readonly records?: RecordsUsed;
   readonly asksForObjects?: boolean;
@@ -2827,6 +2852,8 @@ class Resolver implements ApexResolver {
    * `addAll` belong (`listsLetGo`). Worked out where a list of records that a query chose is declared (`heldBy`).
    */
   private readonly listsChanged = new WeakMap<object, ReadonlySet<string>>();
+  /** The maps of texts to texts that a body lets go, by the body (`textMapsLetGo`). */
+  private readonly entriesLetGo = new WeakMap<object, ReadonlySet<string>>();
   private met = new Set<Pos>();
   /** The parts of the text of a query that make up the name of its object, where they are not all known, at its place. */
   private objectPart: { readonly at: Pos; readonly text: Text } | undefined;
@@ -2925,7 +2952,7 @@ class Resolver implements ApexResolver {
    * it names after a dot, and the names that it names alone or after `this`, which are its own (`usedOutside`).
    */
   private usesOutside:
-    Map<UnitInfo, { readonly lists: Set<string>; readonly maps: Set<string>; readonly own: Set<string> }> | undefined;
+    Map<UnitInfo, Readonly<Record<'lists' | 'maps' | 'entries' | 'own', ReadonlySet<string>>>> | undefined;
   /** The classes that JSON can fill the variables of (`isOfJson`). */
   private ofJson: Set<ClassInfo> | undefined;
   /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
@@ -3163,6 +3190,7 @@ class Resolver implements ApexResolver {
         // A list that `return` gives back is the caller's from there on: the member does nothing with it any more.
         letGo: listsLetGo(bodies, true, false, handed, true, params),
         mapsLetGo: listsLetGo(bodies, false, true, handed, false, params),
+        textMapsLetGo: () => listsLetGo(bodies, true, false, handed, true, params, undefined, true),
         records: recordsUsed(bodies, params, handed, (to) => {
           // A list that the class only keeps is what the member gives it (decision record 0258).
           if (to.kind === 'name' && to.name.text.includes(OF_CLASS)) return false;
@@ -3209,7 +3237,10 @@ class Resolver implements ApexResolver {
           // 0219 and 0231), and so does the list of each key of a map of such lists.
           const list = method !== undefined && this.followsList(method, index);
           const start = (key?: string): Text => (work === undefined ? argList(index, key) : paramList(index, key));
-          const given = type.k === 'map' ? { type, pairs: new Map<string, Texts>(), start } : { type, list: [start()] };
+          const given =
+            type.k === 'map' && !this.isMapOfTexts(type)
+              ? { type, pairs: new Map<string, Texts>(), start }
+              : { type, list: [start()] };
           // The object of the records, or of the token, that it is given: what Salesforce gives it, or what each call
           // does (decision record 0257).
           const byCall = method !== undefined && this.takesObject(method, index);
@@ -3838,7 +3869,7 @@ class Resolver implements ApexResolver {
   /** Whether a method follows the list of texts, or the map of texts to such lists, that it is given (`handling`). */
   private followsList(method: MethodInfo, index: number): boolean {
     const type = this.paramType(method, index);
-    if (!Resolver.isListOfTexts(type) && !Resolver.isMapOfLists(type)) return false;
+    if (!this.isFollowedAsList(type) && !Resolver.isMapOfLists(type)) return false;
     return this.handling(method, index) !== undefined;
   }
 
@@ -3947,8 +3978,9 @@ class Resolver implements ApexResolver {
     if (member === undefined || syntax?.kind !== 'method' || syntax.member.body === undefined) return undefined;
     const param = syntax.member.params[index];
     const type = this.paramType(method, index);
-    const ofRecords = (type.k === 'list' || type.k === 'map') && holderIn(type)?.k === 'record';
-    if (param === undefined || !(Resolver.isListOfTexts(type) || Resolver.isMapOfLists(type) || ofRecords))
+    const isMapOfTexts = this.isMapOfTexts(type);
+    const ofRecords = !isMapOfTexts && (type.k === 'list' || type.k === 'map') && holderIn(type)?.k === 'record';
+    if (param === undefined || !(this.isFollowedAsList(type) || Resolver.isMapOfLists(type) || ofRecords))
       return undefined;
     const params = paramTypes(syntax);
     const name = foldName(param.name.text);
@@ -3962,9 +3994,9 @@ class Resolver implements ApexResolver {
       if (assignments([body]).has(name) || letGo.has(name)) return undefined;
       return changed.has(name) ? 'adds' : 'reads';
     }
-    const ofMap = type.k === 'map';
+    const ofMap = type.k === 'map' && !isMapOfTexts;
     const letsGo = (stmt: Stmt, adds: boolean): boolean =>
-      listsLetGo([stmt], adds, ofMap, asked, false, params).has(name);
+      listsLetGo([stmt], adds, ofMap, asked, false, params, undefined, isMapOfTexts).has(name);
     const changes = (stmt: Stmt): boolean => (ofMap ? mapsChanged([stmt], asked).has(name) : letsGo(stmt, false));
     if (assignments([body]).has(name) || letsGo(body, !ofMap)) return undefined;
     return changes(body) ? 'fills' : 'reads';
@@ -4610,8 +4642,9 @@ class Resolver implements ApexResolver {
     const followed =
       init !== undefined &&
       !loop &&
-      (ofRecords !== undefined || Resolver.isListOfTexts(declared)) &&
-      this.context.letGo?.has(folded) === false;
+      (ofRecords !== undefined || Resolver.isListOfTexts(declared)
+        ? this.context.letGo?.has(folded) === false
+        : this.isMapOfTexts(declared) && init.list !== undefined && this.textMapsLetGo().has(folded) === false);
     // A map of texts to lists of texts that the member declares with a value and uses only in ways that change no list
     // unseen (decision record 0217): a variable of its own for the list of each key.
     const pairs =
@@ -4693,6 +4726,15 @@ class Resolver implements ApexResolver {
     const known = objects?.known.get(key) ?? starts;
     const type = init === undefined ? declared : this.refine(declared, init.type);
     return { type: ofObjects(type, letGo ? eitherText([known, NOT_KNOWN]) : known), holds: key };
+  }
+
+  /** The maps of texts to texts that the member uses in a way that can change them unseen. */
+  private textMapsLetGo(): ReadonlySet<string> {
+    const { bodies, textMapsLetGo } = this.context;
+    if (bodies === undefined || textMapsLetGo === undefined) return new Set();
+    const known = this.entriesLetGo.get(bodies) ?? textMapsLetGo();
+    this.entriesLetGo.set(bodies, known);
+    return known;
   }
 
   /** Notes the objects of records that the member gives a variable, where it is read to learn them (`ObjectsHeld`). */
@@ -5555,6 +5597,56 @@ class Resolver implements ApexResolver {
     if (type.k !== 'list' || type.coll === undefined || type.of.k !== 'record') return undefined;
     const { object } = type.of;
     return object !== undefined && /__mdt$/i.test(object) ? object : undefined;
+  }
+
+  /**
+   * Whether a type is of a map of texts to texts, or to records of a custom metadata type of which files are read, which
+   * is followed as the list of its entries (`entryOf`, decision record 0258): of a record, the text is its name.
+   */
+  private isMapOfTexts(type: Type): boolean {
+    if (type.k !== 'map' || type.key.k !== 'prim' || type.key.name !== 'string') return false;
+    const { value } = type;
+    return value.k === 'prim' ? value.name === 'string' : value.k === 'record' && this.recordsOf(value).length > 0;
+  }
+
+  /** Whether a type is of a list of texts, or of a map that is followed as one. */
+  private isFollowedAsList(type: Type): boolean {
+    return Resolver.isListOfTexts(type) || this.isMapOfTexts(type);
+  }
+
+  /** What a map holds under a key, or an item of its values: a text, or a record of the name that the text is. */
+  private ofEntries(type: Type, texts: Texts | undefined): Value {
+    if (texts === undefined || texts.length === 0) return { type };
+    return type.k === 'record' ? { type: this.ofRecordsHeld(type, texts) } : { type, texts };
+  }
+
+  /** The text that a map is given under a key: the value, or the name of the record that it is. */
+  private entryText(value: Value, arg: Expr, type: Type): Texts {
+    if (isNull(value.type) || isNullLiteral(arg)) return [noneText(undefined)];
+    if (type.k === 'record') return this.recordsAsTexts(this.refine(type, value.type), value.subject);
+    return Resolver.isText(value) ? this.textsOf(value, arg) : NOT_KNOWN;
+  }
+
+  /** What a method gives of a map that is followed as the list of its entries (decision record 0258). */
+  private ofMapOfTexts(
+    { list, type }: Value & { readonly list: Texts; readonly type: Extract<Type, { k: 'map' }> },
+    method: string,
+    key: Value | undefined,
+  ): Value | undefined {
+    if (method === 'get' || method === 'remove') {
+      const texts = valuesAt(list, key?.texts ?? NOT_KNOWN, this.numbered());
+      return this.ofEntries(type.value, texts);
+    }
+    if (method === 'keyset') {
+      return { type: { k: 'list', of: type.key, coll: 'set' }, list: entriesOf(list, { part: 'key' }) };
+    }
+    if (method !== 'values') return undefined;
+    const values = entriesOf(list, { part: 'value' });
+    const of =
+      type.value.k === 'record'
+        ? Resolver.withoutConditions(this.ofEntries(type.value, itemsOf(values)).type)
+        : type.value;
+    return { type: { k: 'list', of, coll: 'list' }, ...(type.value.k === 'record' ? {} : { list: values }) };
   }
 
   /** Whether a type is of a map of texts to lists of texts, whose lists are followed (decision record 0217). */
@@ -6797,7 +6889,7 @@ class Resolver implements ApexResolver {
           this.giveRecords(gives, Resolver.emptied(value.type, stmt.expr));
           const objects = isNullLiteral(stmt.expr) ? [] : [...Resolver.objectsOf(value), ...this.withOthers(value)];
           gives.objects.push(under(objects, this.context.under ?? []));
-          const ofList = Resolver.isListOfTexts(this.context.returns);
+          const ofList = this.isFollowedAsList(this.context.returns);
           const list = value.list ?? (isNullLiteral(stmt.expr) ? [[]] : undefined);
           const texts = ofList ? list : Resolver.isText(value) ? this.textsOf(value, stmt.expr) : undefined;
           // A text is given back under the conditions the statement runs under (decision record 0170).
@@ -7040,11 +7132,13 @@ class Resolver implements ApexResolver {
         // A map of texts to lists the code writes out, whose keys it writes as literals (decision record 0217).
         const pairs = new Map<string, Texts>();
         const mapped: Value[] = [];
+        const keysOf: Value[] = [];
         let written = true;
         for (const pair of expr.pairs) {
           const key = this.given(this.ev(pair.key), type.k === 'map' ? type.key : OTHER);
           const value = this.given(this.ev(pair.value), type.k === 'map' ? type.value : OTHER);
           mapped.push(value);
+          keysOf.push(key);
           const [only, other] = key.texts ?? [];
           const text = only === undefined || other !== undefined ? undefined : known(only);
           if (text === undefined || value.list === undefined) written = false;
@@ -7058,6 +7152,14 @@ class Resolver implements ApexResolver {
               : Resolver.objectsOf(type.k === 'map' ? (mapped[index] ?? VALUE) : (values[index] ?? VALUE)),
           );
           return { type: ofObjects(type, eitherText(objects)), declared: type };
+        }
+        if (type.k === 'map' && this.isMapOfTexts(type)) {
+          const entries = expr.pairs.map(({ key, value }, index) => {
+            const [name, held] = [keysOf[index] ?? VALUE, mapped[index] ?? VALUE];
+            const at = Resolver.isText(name) ? this.textsOf(name, key) : NOT_KNOWN;
+            return entryOf(at, this.entryText(held, value, type.value));
+          });
+          return { type, list: entries.reduce<Texts>((all, one) => appended(all, loosened(one)), [[]]) };
         }
         if (type.k === 'map') return written ? { type, pairs } : { type };
         if (type.k !== 'list') return { type };
@@ -7684,6 +7786,12 @@ class Resolver implements ApexResolver {
       return values.length === 1 && from?.list !== undefined ? { type, list: from.list } : { type };
     }
     // `new Map<String, List<String>>()` holds no key (decision record 0217).
+    if (this.isMapOfTexts(type)) {
+      // One that is made of another holds its entries, and of a list the records by their ids (decision record 0258).
+      const [from] = values;
+      if (from === undefined) return { type, list: [[]] };
+      return from.type.k === 'map' && from.list !== undefined ? { type, list: from.list } : { type };
+    }
     if (type.k === 'map' && values.length === 0) return { type, pairs: new Map() };
     if (type.k !== 'instance') return { type };
     // A `new` of a class calls the constructor its arguments choose, or the class where it declares none.
@@ -7806,7 +7914,8 @@ class Resolver implements ApexResolver {
       // `ids.addAll(account.Contacts)`: the argument is a list too.
       const more = this.asList(this.ev(args[0]));
       rest(1);
-      if (method === 'addall' && args.length === 1) this.addToList(expr.target, more.list, true, target);
+      const isOfMap = method === 'putall' && this.isMapOfTexts(type);
+      if ((method === 'addall' || isOfMap) && args.length === 1) this.addToList(expr.target, more.list, true, target);
       return VALUE;
     }
     switch (type.k) {
@@ -7861,9 +7970,10 @@ class Resolver implements ApexResolver {
             Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined)),
           );
         }
-        if (target.held !== undefined && method === 'get' && args.length === 1 && args[0] !== undefined) {
+        const ofLists = target.held?.entries === true ? undefined : target.held;
+        if (ofLists !== undefined && method === 'get' && args.length === 1 && args[0] !== undefined) {
           return this.heldGet(
-            target.held,
+            ofLists,
             this.ev(args[0]),
             Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined)),
           );
@@ -7880,12 +7990,24 @@ class Resolver implements ApexResolver {
           this.fieldByName(args[0], { k: 'fieldMap', object: undefined }, expr.name);
           return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
         }
+        if (target.list !== undefined && args.length < 2 && ['get', 'remove', 'keyset', 'values'].includes(method)) {
+          const [arg] = args;
+          const key = arg === undefined ? undefined : this.ev(arg);
+          const texts =
+            key === undefined || arg === undefined || !Resolver.isText(key) ? {} : { texts: this.textsOf(key, arg) };
+          const made = this.ofMapOfTexts({ ...target, type, list: target.list }, method, { ...VALUE, ...texts });
+          if (made !== undefined) return made;
+        }
         if (method === 'put' && args.length === 2 && args[1] !== undefined) {
           const key = this.ev(args[0] ?? args[1]);
           const value = this.given(this.ev(args[1]), type.value);
+          if (this.isMapOfTexts(type)) {
+            const at = Resolver.isText(key) ? this.textsOf(key, args[0] ?? args[1]) : NOT_KNOWN;
+            this.addToList(expr.target, entryOf(at, this.entryText(value, args[1], type.value)), false, target);
+          }
           if (target.map !== undefined) this.mapPut(target.map, key, value);
-          if (target.held !== undefined && target.held.objects !== true)
-            this.put(target.held, key.texts ?? NOT_KNOWN, value.list, expr.name);
+          if (ofLists !== undefined && ofLists.objects !== true)
+            this.put(ofLists, key.texts ?? NOT_KNOWN, value.list, expr.name);
         } else rest(0);
         if (method === 'get' || method === 'remove') {
           return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
@@ -8655,7 +8777,7 @@ class Resolver implements ApexResolver {
     const type = this.resolveType(first.returns, first.owner);
     if (args !== undefined && Resolver.ofMetadata(type)) return { type: this.recordsGiven(type, run, args) };
     const ofAny = isOfAnyObject(type);
-    const ofList = Resolver.isListOfTexts(type);
+    const ofList = this.isFollowedAsList(type);
     if ((!ofAny && !ofList && (type.k !== 'prim' || type.name !== 'string')) || args === undefined) return { type };
     // A text that a method of the snapshot gives back, with what the call gives its parameters.
     const texts = values.map((value, index) => {
@@ -9043,7 +9165,9 @@ class Resolver implements ApexResolver {
 
   private eachNamedField(texts: Texts, kind: 'reads' | 'writes', record: RecordType, sink: Name): void {
     const { object } = record;
-    for (const text of texts) {
+    const ofOthers = this.ofOtherEntries(texts.map((text) => ({ object, text })));
+    for (const [index, text] of texts.entries()) {
+      if (ofOthers.has(index)) continue;
       this.own(text);
       this.reading(text);
       const found = nameIn(text);
@@ -9171,6 +9295,13 @@ class Resolver implements ApexResolver {
     // Each field once: two texts can name one object.
     const found = new Map<string, Value>();
     const lacking = this.lacking(pairs, use);
+    const all = pairs.map(pairOf);
+    const ofOthers = this.ofOtherEntries(
+      all.map(([first, text]) => {
+        const one = nameIn(first);
+        return { object: 'name' in one ? one.name.text : undefined, text };
+      }),
+    );
     const mixed = this.mixed(
       pairs.map(pairOf).flatMap((pair) => {
         const [object, field] = [nameIn(pair[0]), nameIn(pair[1])];
@@ -9179,7 +9310,8 @@ class Resolver implements ApexResolver {
       }),
       (object, name) => this.schema.field(object, name).known,
     );
-    for (const [first, second] of pairs.map(pairOf)) {
+    for (const [index, [first, second]] of all.entries()) {
+      if (ofOthers.has(index)) continue;
       const object = nameIn(first);
       const field = nameIn(second);
       // What `get` reads of a row of a query with an aggregate function is no field: the query reads the fields.
@@ -9320,6 +9452,25 @@ class Resolver implements ApexResolver {
     // Of a list that holds several objects under a condition on one item, only its calls say something (`withOthers`).
     if (this.context.bySalesforce?.has(param) === true || param >= 2 * arity) return true;
     return handedOn([[piece]]) !== undefined && this.valuesOfParam(param).all;
+  }
+
+  /**
+   * Which of the texts that name a field of their object are values of a map whose key is not known here
+   * (`Condition.ofEntry`) and name none that the object is known to have, where another of them does: the code gets
+   * those under a key that it asks for with a record of another object (decision record 0258).
+   */
+  private ofOtherEntries(
+    uses: readonly { readonly object: string | undefined; readonly text: Text }[],
+  ): ReadonlySet<number> {
+    const lacking = new Map<number, string>();
+    const having = new Set<string>();
+    for (const [index, { object, text }] of uses.entries()) {
+      const name = object === undefined ? undefined : known(text);
+      if (object === undefined || name === undefined) continue;
+      if (this.schema.field(object, name).known) having.add(foldName(object));
+      else if (isOfSomeEntry(text)) lacking.set(index, foldName(object));
+    }
+    return new Set([...lacking].flatMap(([index, object]) => (having.has(object) ? [index] : [])));
   }
 
   /** Whether a name that `get` of a record of `object` reads is an alias of a query, which is no field. */
@@ -9945,7 +10096,7 @@ class Resolver implements ApexResolver {
     const kept = keptByName(names, starts, code);
     for (const [name, one] of asked) {
       const gives = names.get(name);
-      if (gives !== undefined && kept.has(name) && !this.usedOutside(one, name, true)) all.set(one, gives);
+      if (gives !== undefined && kept.has(name) && !this.usedOutside(one, name, 'maps')) all.set(one, gives);
     }
     return all.get(member);
   }
@@ -10592,6 +10743,7 @@ class Resolver implements ApexResolver {
       const type = this.paramType(one, index);
       // A list of texts that the method only reads or fills, whose items it reads (decision records 0219 and 0231). A
       // list that it can change otherwise is a part that is not known in the method.
+      if (this.isMapOfTexts(type)) return this.followsList(one, index) ? 'list' : undefined;
       if (type.k === 'list' || type.k === 'map') return this.followsList(one, index) ? type.k : undefined;
       return type.k === 'prim' ? type.name : undefined;
     });
@@ -10909,9 +11061,21 @@ class Resolver implements ApexResolver {
   /** Works out `heldVar` for the variables of the classes of a file. */
   private heldOf(unit: UnitInfo): ReadonlyMap<VarInfo, HeldVar> {
     const found = new Map<VarInfo, HeldVar>();
-    const asked = new Map<VarInfo, boolean>();
+    const asked = new Map<VarInfo, 'lists' | 'maps' | 'entries'>();
     const types = new Map<string, TypeRef>();
     const classes = new Set<string>();
+    const ofObjects = (member: VarInfo): void => {
+      const adds = this.recordsOfClass(unit).adds(member) ? { adds: true as const } : {};
+      const held: HeldVar = { id: this.heldById.length, member, map: false, text: true, objects: true, ...adds };
+      this.heldById.push(held);
+      found.set(member, held);
+    };
+    /** Code outside the snapshot, a flow or a page can fill a variable that is global or that an annotation offers. */
+    const isOpenToFile = ({ field }: VarInfo): boolean =>
+      field !== undefined &&
+      !field.modifiers.includes('global') &&
+      !field.modifiers.includes('webservice') &&
+      field.annotations.every((one) => one === 'testvisible');
     for (const cls of this.all) {
       if (cls.unit !== unit || cls.kind !== 'class') continue;
       classes.add(foldName(nameOfKey(cls.key)));
@@ -10922,27 +11086,23 @@ class Resolver implements ApexResolver {
           found.set(member, held);
           continue;
         }
-        if (this.isObjectsOfClass(member)) {
-          const adds = this.recordsOfClass(unit).adds(member) ? { adds: true as const } : {};
-          const held: HeldVar = { id: this.heldById.length, member, map: false, text: true, objects: true, ...adds };
-          this.heldById.push(held);
-          found.set(member, held);
+        const type = this.resolveType(member.type, cls);
+        const isMapOfTexts = this.isMapOfTexts(type) && !(member.constant && this.isObjectsOfClass(member));
+        if (this.isObjectsOfClass(member) && !(isMapOfTexts && isOpenToFile(member))) {
+          ofObjects(member);
           continue;
         }
-        if (member.field === undefined || !(isList(member.type) || isMap(member.type))) continue;
-        const type = this.resolveType(member.type, cls);
+        if (!isOpenToFile(member) || !(isList(member.type) || isMap(member.type))) continue;
         const map = Resolver.isMapOfLists(type);
-        if (!map && !Resolver.isListOfTexts(type)) continue;
-        // Code outside the snapshot, a flow or a page can fill a variable that is global or that an annotation offers.
-        const { modifiers, annotations } = member.field;
-        if (modifiers.includes('global') || modifiers.includes('webservice')) continue;
-        if (annotations.some((one) => one !== 'testvisible')) continue;
-        asked.set(member, map);
+        if (!map && !isMapOfTexts && !Resolver.isListOfTexts(type)) continue;
+        asked.set(member, isMapOfTexts ? 'entries' : map ? 'maps' : 'lists');
         types.set(name, member.type);
       }
     }
     if (asked.size === 0) return found;
     const letGo = new Set<string>();
+    const entriesLetGo = new Set<string>();
+    const hasEntries = [...asked.values()].includes('entries');
     for (const key of this.membersOf(unit)) {
       const member = this.members.get(key);
       if (member === undefined) continue;
@@ -10957,11 +11117,20 @@ class Resolver implements ApexResolver {
       for (const name of listsLetGo(bodiesOf(syntax), true, true, handed, false, params, own)) {
         letGo.add(name);
       }
+      if (!hasEntries) continue;
+      for (const name of listsLetGo(bodiesOf(syntax), true, false, handed, false, params, own, true)) {
+        entriesLetGo.add(name);
+      }
     }
-    for (const [member, map] of asked) {
+    for (const [member, as] of asked) {
       const name = foldName(this.shortName(member));
-      if (letGo.has(name) || this.usedOutside(member, name, map)) continue;
-      const held = { id: this.heldById.length, member, map };
+      if ((as === 'entries' ? entriesLetGo : letGo).has(name) || this.usedOutside(member, name, as)) {
+        // Of a map of records, which it holds is known all the same, whatever their keys are.
+        if (as === 'entries' && this.isObjectsOfClass(member)) ofObjects(member);
+        continue;
+      }
+      const entries = as === 'entries' ? { entries: true as const } : {};
+      const held: HeldVar = { id: this.heldById.length, member, map: as === 'maps', ...entries };
       this.heldById.push(held);
       found.set(member, held);
     }
@@ -10998,7 +11167,7 @@ class Resolver implements ApexResolver {
    * `pricing.names`, and changes a list of that name or hands it on, and code of a class that extends its class and uses
    * the name. Only code of its own file sees a variable that is private, unless a test can.
    */
-  private usedOutside(member: VarInfo, name: string, map: boolean): boolean {
+  private usedOutside(member: VarInfo, name: string, as: 'lists' | 'maps' | 'entries'): boolean {
     const modifiers = member.field?.modifiers ?? [];
     const annotations = member.field?.annotations ?? [];
     const isPrivate = !modifiers.some((one) => one !== 'private' && ACCESS_MODIFIERS.has(one));
@@ -11029,13 +11198,14 @@ class Resolver implements ApexResolver {
         this.usesOutside.set(cls.unit, {
           lists: among(listsLetGo(bodies, false)),
           maps: among(listsLetGo(bodies, false, true)),
+          entries: among(listsLetGo(bodies, false, false, undefined, false, new Map(), undefined, true)),
           own,
         });
       }
     }
     const { unit } = member.owner;
     for (const [one, uses] of this.usesOutside) {
-      if (one !== unit && (map ? uses.maps : uses.lists).has(name)) return true;
+      if (one !== unit && uses[as].has(name)) return true;
     }
     const below = [...this.subtypesOf(member.owner)];
     const seen = new Set<ClassInfo>();
@@ -11280,6 +11450,7 @@ class Resolver implements ApexResolver {
     const from = new Map<string, (readonly Condition[])[]>();
     const names = new Map<string, string>();
     for (const text of texts) {
+      if (isNullText(text)) continue;
       const name = known(text);
       if (name === undefined) return type;
       names.set(foldName(name), name);

@@ -43,6 +43,8 @@ export interface Condition {
    * not rule each other out.
    */
   readonly ofItem?: true;
+  /** The text is the value that a map holds under one of `values`, and which key the code asks for is not known. */
+  readonly ofEntry?: true;
   /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
   readonly param: number;
   /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
@@ -143,6 +145,17 @@ interface Cut {
   readonly changed?: readonly Later[];
 }
 
+/**
+ * What is taken of each entry of a map of texts that a list stands for (`entryOf`): its key or its value, of the entries
+ * whose key can be `of` where that is known (decision record 0258). Where a call or a variable of a class says what the
+ * key is, `at` holds the texts it can be, and the number of the condition that tells the entries apart (`valuesAt`).
+ */
+interface Entry {
+  readonly part: 'key' | 'value';
+  readonly of?: string;
+  readonly at?: { readonly keys: Texts; readonly subject: number };
+}
+
 type Hole = Extract<Piece, { k: 'hole' }>;
 
 type Piece = (
@@ -221,6 +234,8 @@ type Piece = (
       readonly spread?: 'list' | 'each' | { readonly between: Texts };
       /** The call gives a text, of which `split` makes the list, by this pattern, once it was changed (record 0258). */
       readonly cut?: Cut;
+      /** The list stands for a map of texts, and this for the keys or the values of its entries. */
+      readonly entry?: Entry;
       /** The texts that a condition of the code rules out for the part (`notEmpty`). */
       readonly without?: Without;
       /** What a loop made of each item of the list, which it put into another (`ofRounds`), in this order. */
@@ -434,7 +449,8 @@ export type HeldLists = (
  * 0239).
  */
 export function startsAsGiven([first]: Text, param: number, key?: string): boolean {
-  if (first?.k !== 'hole' || first.spread !== 'list' || first.cut !== undefined) return false;
+  if (first?.k !== 'hole' || first.spread !== 'list' || first.cut !== undefined || first.entry !== undefined)
+    return false;
   return first.param === param && first.key === key;
 }
 
@@ -515,6 +531,7 @@ export function partsLeft(texts: Texts): { readonly params: ReadonlySet<number>;
       const key = piece.key === undefined ? undefined : paramOfKey(piece.key);
       if (key !== undefined) params.add(key);
       if (typeof piece.spread === 'object') piece.spread.between.forEach(visit);
+      piece.entry?.at?.keys.forEach(visit);
     }
   };
   texts.forEach(visit);
@@ -915,15 +932,121 @@ const isOpenEnded = (way: Text): boolean =>
  */
 function spreadOf(
   text: Texts,
-  { spread, cut, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'wraps' | 'loop' | 'without'>,
+  { spread, cut, entry, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'entry' | 'wraps' | 'loop' | 'without'>,
 ): Texts {
-  const given = cut === undefined ? text : cutInto(madeLater(text, cut.changed), cut.by);
+  if (entry?.at !== undefined) return filledOf(valuesAt(text, entry.at.keys, entry.at.subject), without);
+  const taken = entry === undefined ? text : entriesOf(text, entry);
+  const given = cut === undefined ? taken : cutInto(madeLater(taken, cut.changed), cut.by);
   const list = wraps === undefined ? given : given.flatMap((way) => wrapped(way, wraps));
   if (spread === undefined) return filledOf(list, without);
   if (spread === 'list') return list;
   if (spread !== 'each') return separated(list, spread.between);
   return filledOf(loop === undefined ? textsOfOne(list) : itemsOf(list), without);
 }
+
+/** What stands between the key and the value of an entry of a map (`entryOf`), which no text of Apex holds. */
+const MAPS_TO = '\u0001';
+
+/**
+ * An entry of a map of texts to texts, as one text for each way it can be: a map is followed as the list of its entries
+ * (decision record 0258).
+ */
+export const entryOf = (key: Texts, value: Texts): Texts =>
+  joined(joined(key, [[{ k: 'chars', text: MAPS_TO, at: undefined }]]), value);
+
+/** The key and the value of an entry (`entryOf`), and nothing of a text that is no entry. */
+function partsOfEntry(entry: Text): readonly [Text, Text] | undefined {
+  const index = entry.findIndex((piece) => piece.k === 'chars' && piece.text === MAPS_TO);
+  return index < 0 ? undefined : [entry.slice(0, index), entry.slice(index + 1)];
+}
+
+/** Whether a piece stands for the entries of a map that a call or a variable of a class gives. */
+const isMapGiven = (piece: Piece | undefined): piece is Hole =>
+  piece?.k === 'hole' && piece.spread === 'list' && piece.entry === undefined;
+
+/** The keys or the values of the entries of a map, as a list of each way that the map can be (`Entry`). */
+export function entriesOf(map: Texts, entry: Entry): Texts {
+  return distinct(
+    map.map((way) => {
+      const { before, items } = partsOf(way);
+      const of = (item: Text): Text[] => {
+        const [only, more] = item;
+        if (more === undefined && isMapGiven(only)) return [[{ ...only, entry }]];
+        const parts = partsOfEntry(item);
+        if (parts === undefined) return [item];
+        const [key, value] = parts;
+        const name = known(key);
+        if (entry.of !== undefined && name !== undefined && name !== entry.of) return [];
+        return under([entry.part === 'key' ? key : value], conditionsOf(item)).map((one): Text => one);
+      };
+      const start = before.map((piece): Piece => (isMapGiven(piece) ? { ...piece, entry } : piece));
+      const all = new Map(items.flatMap(of).map((item) => [itemKey(item), item]));
+      return [...start, ...listOf([...all.values()])];
+    }),
+  );
+}
+
+/**
+ * What `get` gives of a map of texts for a key: of each entry whose key can be the key, its value. The value of a round
+ * of a loop through the keys of the same map is that of the entry of the round, and where the key is not known, the value
+ * is one of any entry, under the condition that says which (`Condition.ofEntry`), with the number `subject`, or on the
+ * parameter that the key is. A key that the map does not hold gives `null`, as Apex does.
+ */
+export function valuesAt(map: Texts, keys: Texts, subject: number): Texts {
+  const all: Text[] = [];
+  for (const key of keys) {
+    const name = known(key);
+    const param = handedOn([key]);
+    const [only, more] = key;
+    const isGiven = key.some((piece) => piece.k === 'hole' && (piece.param ?? piece.variable) !== undefined);
+    const round = more === undefined && only?.k === 'hole' && only.entry?.part === 'key' ? only : undefined;
+    for (const way of map) {
+      const { before, items } = partsOf(way);
+      const given = (piece: Hole): Text => {
+        const { spread, ...hole } = piece;
+        const isSame =
+          round?.spread === 'each' &&
+          round.loop !== undefined &&
+          round.changed === undefined &&
+          round.wraps === undefined &&
+          round.param === hole.param &&
+          round.variable === hole.variable &&
+          round.key === hole.key;
+        const at = isGiven && !isSame ? { at: { keys: [key], subject } } : {};
+        const entry: Entry = { part: 'value', ...(name === undefined ? at : { of: name }) };
+        return [{ ...hole, spread: 'each', entry, ...(isSame ? { loop: round.loop } : {}) }];
+      };
+      const [first] = before;
+      if (isMapGiven(first)) all.push(...under([given(first)], conditionsOf(key)));
+      else if (first !== undefined) all.push([{ k: 'hole', at: undefined, of: 'text' }]);
+      items.forEach((item, index) => {
+        const [one, other] = item;
+        if (other === undefined && isMapGiven(one)) {
+          all.push(...under([given(one)], conditionsOf(key)));
+          return;
+        }
+        const [at = [], value = []] = partsOfEntry(item) ?? [[], item];
+        const own = known(at);
+        const sure = name !== undefined && own !== undefined;
+        if (sure && name !== own) return;
+        const conditions = [...conditionsOf(item), ...conditionsOf(key)];
+        const which: Condition =
+          param !== undefined && own !== undefined
+            ? { param, is: true, values: [own], folded: false, ofEntry: true }
+            : { param: subject, record: true, is: true, values: [own ?? String(index)], folded: false, ofEntry: true };
+        const made = under([value], sure ? conditions : [...conditions, which]);
+        all.push(...made.filter((text) => canHold(conditionsOf(text))));
+      });
+    }
+  }
+  return all.length === 0 ? [noneText(undefined)] : distinct(all);
+}
+
+/** Whether a value that a map gives is `null` (`noneText`). */
+export const isNullText = (text: Text): boolean => isNull(text);
+
+/** Whether a text is the value of an entry of a map of which the key is not known here (`valuesAt`). */
+export const isOfSomeEntry = (text: Text): boolean => holdsOne(text, (condition) => condition.ofEntry === true);
 
 /** Whether a text is one that a condition rules out, as far as that is known. */
 function isWithout(text: Text, without: Without | undefined): boolean {
@@ -1002,8 +1125,8 @@ interface AloneVariable {
 export function variableAlone(text: Text): AloneVariable | undefined {
   const [piece, more] = text;
   if (more !== undefined || piece?.k !== 'hole' || piece.variable === undefined) return undefined;
-  const { variable, key, spread, cut, changed, wraps } = piece;
-  if (wraps !== undefined || cut !== undefined) return undefined;
+  const { variable, key, spread, cut, entry, changed, wraps } = piece;
+  if (wraps !== undefined || cut !== undefined || entry !== undefined) return undefined;
   return spread === 'list' || spread === 'each' ? { variable, key, changed } : undefined;
 }
 
@@ -1023,7 +1146,15 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
     }
     const list = heldLists(piece.variable, piece.key, () => undefined, undefined, piece.through);
     if (list === null) return [];
-    const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, piece);
+    const { entry } = piece;
+    const asked =
+      entry?.at === undefined
+        ? piece
+        : {
+            ...piece,
+            entry: { ...entry, at: { ...entry.at, keys: entry.at.keys.flatMap((key) => withHeld(key, heldLists)) } },
+          };
+    const fill = list === undefined ? [holeText(undefined, piece.of)] : spreadOf(list, asked);
     // What a variable holds is of no round of a loop any more: an item can be made of the items of its own list, and
     // would grow at every turn.
     const kept = piece.spread === 'each' ? distinct(fill.map(ofNoRound)) : fill;
@@ -2652,7 +2783,53 @@ export function usedAt(
   const tied = tiedArgs(texts, args);
   const made = usedWith(texts, at, tied ?? args, shown, stands, heldLists, places);
   // A part that goes with one of several texts of an argument that stands once is tied too (`partAt`).
-  return tied === undefined && !made.some(isFolded) ? made : without(made, isTie);
+  const isUntied = tied === undefined && !texts.some((text) => roundsIn(text).size > 0) && !made.some(isFolded);
+  return isUntied ? made : without(made, isTie);
+}
+
+/** The first number of what ties two parts of a text that stand for one item of a list (`roundsOf`), as `tieOf` has it. */
+const OF_ROUNDS = 1000;
+/** So many numbers follow it: two loops of one text have numbers near each other. */
+const MOST_LOOPS = 900_000;
+
+/** The loops of which more than one part of a text stands for the item of a round (`Piece.loop`). */
+function roundsIn(text: Text): ReadonlySet<number> {
+  let once: Set<number> | undefined;
+  let more: Set<number> | undefined;
+  for (const piece of text) {
+    if (piece.k !== 'hole' || piece.loop === undefined || piece.spread !== 'each') continue;
+    if (once?.has(piece.loop) === true) more = (more ?? new Set()).add(piece.loop);
+    once = (once ?? new Set()).add(piece.loop);
+  }
+  return more ?? NO_LOOPS;
+}
+const NO_LOOPS: ReadonlySet<number> = new Set();
+
+/**
+ * What stands for a part of a text that is the item of one round of a loop, where another part of the text is of the same
+ * round, as the key and the value of an entry of a map (decision record 0258): each item under the condition that says
+ * which it is, so that it goes with itself alone.
+ */
+function roundsOf(list: Texts, piece: Hole): Texts {
+  const { loop = 0 } = piece;
+  const all = list.flatMap((way, at) => {
+    const { before, items } = partsOf(way);
+    const each = (one: Text, index: number): Texts =>
+      under(
+        spreadOf([one], piece).map((item) => inLoopOf(item, loop)),
+        [
+          {
+            ...{ param: tieOf(OF_ROUNDS + (loop % MOST_LOOPS)), record: true, is: true, folded: false },
+            values: [`${String(at)} ${String(index)}`],
+          },
+        ],
+      );
+    return [
+      ...(before.length === 0 ? [] : each(before, -1)),
+      ...items.flatMap((item, index) => each([ITEM, ...item], index)),
+    ];
+  });
+  return distinct(all);
 }
 
 /** The number of the variable that a condition ties the texts of an argument by (`tiedArgs`): no variable has it. */
@@ -2675,7 +2852,10 @@ function tiedArgs(texts: Texts, args: readonly (Given | undefined)[]): readonly 
       const count = before + (piece.only?.some((one) => one.record !== true && one.param === param) === true ? 1 : 0);
       if (piece.k !== 'hole') return count;
       const isKey = piece.key !== undefined && paramOfKey(piece.key) === param;
-      const between = typeof piece.spread === 'object' ? piece.spread.between : [];
+      const between = [
+        ...(typeof piece.spread === 'object' ? piece.spread.between : []),
+        ...(piece.entry?.at?.keys ?? []),
+      ];
       return between.reduce(
         (sum, one) => sum + timesIn(one, param),
         count + (piece.param === param ? 1 : 0) + (isKey ? 1 : 0),
@@ -2707,7 +2887,13 @@ function usedWith(
   // record 0220).
   const fitted = new Map<string, ReturnType<typeof fitting>>();
   const given = new Map<Texts | undefined, Map<string, Texts>>();
-  const fillOf = (piece: Extract<Piece, { k: 'hole' }>, from: Texts | undefined, text: Text): Texts => {
+  const fillOf = (
+    piece: Extract<Piece, { k: 'hole' }>,
+    from: Texts | undefined,
+    text: Text,
+    rounds: ReadonlySet<number>,
+  ): Texts => {
+    const isOfRound = piece.spread === 'each' && piece.loop !== undefined && rounds.has(piece.loop);
     const { spread, changed, wraps, without = '' } = piece;
     const param = paramFor(piece);
     const place = param === undefined ? undefined : places[param];
@@ -2716,7 +2902,7 @@ function usedWith(
     const edge = param ?? (changed === undefined ? undefined : paramWithPlace(text, places));
     // A value that is `null` leaves the rest of the text as it is: Apex puts the word in its place (decision record 0242).
     const isPart = from?.length === 0 && spread === undefined && text.length > 1;
-    const how = `${String(isPart)} ${without} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${wraps === undefined ? '' : JSON.stringify({ wraps })}${piece.cut === undefined ? '' : JSON.stringify({ cut: piece.cut })}${changed === undefined ? '' : JSON.stringify(changed)}`;
+    const how = `${String(isPart)} ${without} ${piece.of} ${String(param)} ${String(edge)} ${spread === undefined || typeof spread === 'string' ? String(spread) : JSON.stringify(spread)}${wraps === undefined ? '' : JSON.stringify({ wraps })}${piece.cut === undefined ? '' : JSON.stringify({ cut: piece.cut })}${piece.entry === undefined ? '' : JSON.stringify(piece.entry)}${isOfRound ? `round ${String(piece.loop)}` : ''}${changed === undefined ? '' : JSON.stringify(changed)}`;
     const known = given.get(from)?.get(how);
     if (known !== undefined) return known;
     // A list the call gives a parameter that is a list, its items, or what `String.join` makes of it (decision record
@@ -2725,7 +2911,7 @@ function usedWith(
       from === undefined
         ? [holeText(at, piece.of)]
         : madeLater(
-            isPart ? [noneText(undefined)] : spreadOf(from, piece),
+            isPart ? [noneText(undefined)] : isOfRound ? roundsOf(from, piece) : spreadOf(from, piece),
             changed,
             edge === undefined ? undefined : places[edge],
           );
@@ -2747,6 +2933,7 @@ function usedWith(
     if (!fitted.has(conditions)) fitted.set(conditions, fitting(text, args, shown));
     const fits = fitted.get(conditions) ?? null;
     if (fits === null) return undefined;
+    const rounds = roundsIn(text);
     const argOf = (param: number): Given | undefined => (fits.args.has(param) ? fits.args.get(param) : args[param]);
     const listGiven = (param: number, key: string | undefined): Texts | null | undefined => {
       const arg = argOf(param);
@@ -2769,16 +2956,22 @@ function usedWith(
       // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
       const enters = piece.param === undefined || stands === undefined || stands[piece.param] === true;
       const fill = enters ? from : undefined;
-      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text);
+      const withGiven = (within: Texts): Texts =>
+        within.flatMap((one) =>
+          filled(
+            one,
+            one.map((part) => fillAt(part) ?? undefined),
+            at,
+          ),
+        );
+      const { entry } = piece;
+      if (entry?.at !== undefined) {
+        const keys = withGiven(entry.at.keys);
+        return fillOf({ ...piece, entry: { ...entry, at: { ...entry.at, keys } } }, fill, text, rounds);
+      }
+      if (typeof piece.spread !== 'object') return fillOf(piece, fill, text, rounds);
       // What the method puts between the items of a list is the method's, but for its parameters (decision record 0234).
-      const between = piece.spread.between.flatMap((one) =>
-        filled(
-          one,
-          one.map((part) => fillAt(part) ?? undefined),
-          at,
-        ),
-      );
-      return fillOf({ ...piece, spread: { between } }, fill, text);
+      return fillOf({ ...piece, spread: { between: withGiven(piece.spread.between) } }, fill, text, rounds);
     };
     const fills: (Texts | undefined)[] = [];
     for (const piece of text) {
