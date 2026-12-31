@@ -2,7 +2,8 @@
 
 Status: **round 1 is measured and misses its marks** ([results](../research/process-draft/README.md)). The maintainer
 approved the plan on 30 December 2026. By the first stop rule below the trial would end with round 1. The maintainer
-lifted that rule on 31 December 2026, so round 2 goes on, with a changed plan that the maintainer approves first.
+lifted that rule on 31 December 2026 and approved a changed plan of round 2, which is being built (decision record
+[0258](../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)).
 
 - Follows: the [plan of the trial](process-trial.md), which ended without a pass, and its
   [results](../research/process-trial/README.md)
@@ -140,6 +141,8 @@ What differs from the packages above:
 
 ### Round 2: what is open
 
+This is the plan of 30 December 2026. The next section says what changed on the day after.
+
 | Package                      | What changes                                                                                                                                | What is known                                                                                                                                                                      |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WP6 Conditions in Apex       | The tool reads conditions that compare a field, a record type or the kind of save with a fixed value. It drops the ways that cannot happen. | Not tested. It starts with a small try-out that has a stop rule.                                                                                                                   |
@@ -153,6 +156,72 @@ What differs from the packages above:
 - **Joining entries automatically.** By main record it is right in 69% of the cases on the large org, and in 11 of 22 on
   the public projects. The draft groups such entries and asks.
 - **A finer sorting.** About 2,000 ways to sort the entries by more signs were tried. Chosen on one half of the objects and counted on the other, the best of them was no better than chance would give, and worse than the simple one.
+
+## Round 2, as it was changed on 31 December 2026
+
+The maintainer approved this section on 31 December 2026. It takes the place of the section "Round 2: what is open" and of
+what the section "How it is measured" says of round 2. After round 2 the trial ends, whatever comes out.
+
+### Why it changes
+
+Round 1 left the first part of the draft nearly empty, because the finder sees hardly any result of the work
+([results](../research/process-draft/README.md)). A wider reading was tried on the nine projects that are already judged. It
+counts a fixed value in any picklist or checkbox and the default state of a new record as a result, and only results of the
+start itself.
+
+| Counted on known projects                         | Round 1, flows | Round 1, Apex | Seven older projects |
+| ------------------------------------------------- | -------------- | ------------- | -------------------- |
+| Processes in the first part, round 1              | 2 of 17        | 0 of 11       | 14 of 40             |
+| Processes in the first part, wider reading        | 7 of 17        | 1 of 11       | 17 of 40             |
+| Not recognised in the first part, wider reading   | 0 of 11        | 0 of 1        | 2 of 28              |
+| Results that belong to the process, round 1       | 6 of 10        | None shown    | 26 of 58             |
+| Results that belong to the process, wider reading | 11 of 35       | 1 of 1        | 29 of 85             |
+
+It helps on flows and hardly on Apex, and it shows more wrong results. So it may sort the entries, and its values are not
+shown as results. It was not tried on the large org.
+
+### What is done, in this order
+
+1. **New projects.** Separate agents take the next four suitable projects from the sealed order of round 1, two of flows and
+   two of Apex, each from another owner. They write and seal the keys before any code changes. The two projects of round
+   1 become projects for development.
+2. **Better sorting and a better page.** The wider reading sorts the entries. What comes back in every entry is said
+   once for each record, and unclear words and questions are replaced.
+3. **Conditions in Apex, as a small try-out** (WP6). The tool reads conditions that compare a field with a fixed value.
+   The try-out ends if it does not at least halve the number of objects that an entry with a trigger seems to write.
+4. **The language model** (WP8), by the rules of the section "The test of a language model": three runs on each of the
+   four new projects and on the reference app.
+
+The package for more variants (WP7) is left out. No variant was found on the two projects of round 1 (0 of 17), and a
+newcomer needs the right processes first. It can come back in the plan of the first stage of process discovery.
+
+### What was sealed before round 2
+
+Two agents, one for each kind, chose the projects and sealed the keys on 31 December 2026 by 02:02 UTC, before any code
+was changed for round 2. The projects of flows hold 30 flows, 18 classes and 1 trigger, with 16 processes and 17 variants.
+Those of Apex hold 1 flow, 60 classes and 7 triggers, with 13 processes and 19 variants. The author of the finder knows no more of
+them before the marks are counted. SHA-256 of the keys:
+
+```
+bde7c3ff78af2567caf4139872c79e87a81a36c0c04408117e578b49b8c7ea7d  flows, first project
+27511991c46c7c431461a73006a6f480f319d823862db2fbf83e2d6208be2e2c  flows, second project
+a618c201028aaeafa7271c9068611d4fd19885fd44ba41775c1495b27fa2e71c  Apex, first project
+79144a51c6cd9c0581f7f25e6515bf9dd31883604b9769a4e339924d0a922a21  Apex, second project
+```
+
+### How round 2 is measured
+
+- **Mark A gets a floor.** At most 20% of the first part may be not recognised, and the first part must hold a good entry
+  for at least a third of the processes. So an empty first part fails.
+- **Marks B and C stay:** at least 80% of the processes with a good entry anywhere, and at least 50% of the results shown
+  that belong to the process.
+- **The two projects of a kind are counted together**, so that one entry can no longer decide.
+- **The mark of the model stays** as the section "The test of a language model" has it, for each kind instead of each
+  project.
+
+The floor and the counting by kind were chosen with the results of round 1 known, so only the four new projects can test
+them. The large org is reported and decides nothing, and no data of it goes into the test of the model. Each run on the
+maintainer's computer needs a new yes.
 
 ## The test of a language model
 

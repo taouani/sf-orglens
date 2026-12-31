@@ -17,7 +17,8 @@ record. What both finders gave on six public projects and on an invented app is 
 ([docs/plans/process-draft.md](../../docs/plans/process-draft.md), record
 [0251](../../docs/adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). Of it, round 1 is
 built, the draft by rules. On two fresh public projects it misses its marks
-([results](../../docs/research/process-draft/README.md)), and round 2 is being planned. The section "The draft" says what it is, and what changed in the finders for it stands with
+([results](../../docs/research/process-draft/README.md)), and round 2 is being built
+(record [0258](../../docs/adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). The section "The draft" says what it is, and what changed in the finders for it stands with
 each of them. The numbers of the first part can be measured again only at the commit that its results name.
 
 ## What is here
