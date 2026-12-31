@@ -51,6 +51,27 @@ describe('an object and the names of its fields that a class in a file of its ow
     expect(namedBy([LOOP], [...later, `public void run() { ${fill} ${QUERY} }`])).toEqual({ run: EACH });
   });
 
+  it('go together where a call hands the constructor the names as a list', () => {
+    const lists = [
+      "new Reel('Swatch__c', new List<String>{ 'Red__c', 'Blue__c' }).run();",
+      "List<String> names = new List<String>{ 'Brim__c' }; new Reel('Tile__c', names).run();",
+    ];
+    const go = `void go() { ${lists.join(' ')} }`;
+    const reelOf = (give: string): string[] => [
+      HELD,
+      `public Reel(String name, List<String> names) { object = name; ${give} }`,
+      `public void run() { ${QUERY} }`,
+    ];
+    for (const give of [
+      'fields.addAll(names);',
+      'for (String one : names) fields.add(one);',
+      'fields = new List<String>(names);',
+    ])
+      expect(namedBy([go], reelOf(give)), give).toEqual({ run: EACH });
+    // The class and the code that calls the constructor hold one list, which each of them can change unseen.
+    expect(namedBy([go], reelOf('fields = names;'))).toEqual({ run: ['swatch', 'swatch.?', 'tile', 'tile.?'] });
+  });
+
   it('are each with each where the class can be given another object once it holds the fields', () => {
     const reel = [
       HELD,

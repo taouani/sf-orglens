@@ -101,6 +101,16 @@ describe('a record that is taken from a map by one of its fields', () => {
     expect(keptBy('Floor', kept, BY_COAT, second)).toEqual(BOTH);
   });
 
+  it('is any where code besides the tests makes records of the type, or sets the field', () => {
+    const kept = `static ${MAP} kept = ${NEW_MAP};`;
+    const make = "Tint_Rule__mdt own = new Tint_Rule__mdt(Coat__c = 'Floor'); kept.put(own.Coat__c, own);";
+    expect(keptBy('Floor', kept, BY_COAT, `static void more() { ${make} }`)).toEqual(BOTH);
+    const set = BY_COAT.replace('kept.put', "{ rule.Coat__c = 'Floor'; kept.put").replace('); }', '); } }');
+    expect(keptBy('Floor', kept, set)).toEqual(BOTH);
+    const pail = ['@isTest public class Pail {', `static void more() { ${make.replace('kept', 'Sorter.kept')} }`, '}'];
+    expect(taken('kept.get(name)', 'Floor', [`public ${kept}`, BY_COAT], { Pail: pail })).toEqual(TILE);
+  });
+
   it('is any where a class of another file can put a record there, and not where only a test does', () => {
     const members = [`public static ${MAP} kept = ${NEW_MAP};`, BY_COAT];
     const pail = (test: string): string[] => [

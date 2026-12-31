@@ -374,6 +374,10 @@ export function wordText(at: Pos, word: string): Text {
   ];
 }
 
+/** Whether the member that is read writes a text itself, each character of it: only these stand each at its own place. */
+export const isWrittenHere = (text: Text): boolean =>
+  text.length > 0 && text.every((piece) => piece.k === 'chars' && piece.columns !== undefined);
+
 /** What stands in a longer text for a value that is `null` (`Piece.none`), at the place where the call gives it. */
 export const noneText = (at: Pos | undefined): Text => [{ k: 'chars', text: 'null', at, none: true }];
 const isNone = (piece: Piece): boolean => piece.k === 'chars' && piece.none === true;
@@ -852,8 +856,9 @@ export function separated(list: Texts, between: Texts): Texts {
 /**
  * The texts the variable of a loop through a list of texts is given, one for each item of each way of the list
  * (decision record 0219), and one that is not known for a list of which nothing is known. A list with no item gives
- * none. `counter` is the number of the variable by which a loop takes the item of a place (decision record 0259): each
- * goes with what the loop takes from the same place of another list, where the places are known.
+ * none. `counter` is the number of the variable by which the code takes the item of a place (decision record 0259): each
+ * goes with what the code takes by it from another list, where the places are known, here or where a call or a variable
+ * of a class says what the list holds.
  */
 export const itemsOf = (list: Texts, counter?: number): Texts => distinct(eachItem(list, ofRound, counter));
 
@@ -865,7 +870,10 @@ function eachItem(list: Texts, held: (item: Text) => Text, counter?: number): Te
     const own = besideOthers(text);
     if (own === undefined) continue;
     const { before, items } = partsOf(own);
-    if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
+    if (before.length > 0) {
+      const each = before.map((piece) => spreadAs(piece, 'each'));
+      all.push(counter === undefined ? each : inLoopOf(each, counter));
+    }
     items.forEach((item, place) => {
       const made = alone(spreadItem(item, 'each')).map(held);
       all.push(...(isAt ? under(made, [atPlace(counter, place)]) : made));
@@ -1221,7 +1229,7 @@ export const variablesIn = (text: Text): number[] =>
   text.flatMap((piece) => (piece.k === 'hole' && piece.variable !== undefined ? [piece.variable] : []));
 
 /** The list of a variable of a class, and what methods of a text make of each of its items. */
-interface AloneVariable {
+export interface AloneVariable {
   readonly variable: number;
   readonly key: string | undefined;
   readonly changed: readonly Later[] | undefined;
@@ -1249,11 +1257,16 @@ export const listOf = (items: readonly Text[]): Text => items.flatMap((item) => 
 /** A text with what the variables of classes hold where it holds their lists, and every other part as it is. */
 export function withHeld(text: Text, heldLists: HeldLists): Texts {
   for (const loop of roundsIn(text)) {
-    const [part] = text.flatMap((piece) => (isRoundOf(piece, loop) ? [piece] : []));
-    if (part?.variable === undefined) continue;
-    const list = heldLists(part.variable, part.key, () => undefined, undefined, part.through);
-    if (list === null) return [];
-    if (list !== undefined) return byRound(text, loop, list).flatMap((one) => withHeld(one, heldLists));
+    const parts = text.flatMap((piece) => (isRoundOf(piece, loop) ? [piece] : []));
+    const lists = parts.map(({ variable, key, through }) =>
+      variable === undefined ? undefined : heldLists(variable, key, () => undefined, undefined, through),
+    );
+    if (lists.includes(null)) return [];
+    const [list] = lists;
+    if (list === undefined || list === null) continue;
+    return byRound(text, loop, isOfOnePlace(parts, lists) ? list : undefined).flatMap((one) =>
+      withHeld(one, heldLists),
+    );
   }
   let made: Texts = [[]];
   for (const piece of text) {
@@ -1399,8 +1412,8 @@ function tieThrough(condition: Condition, { of }: ObjectReached): Condition {
   if (!isOfOneObject(condition)) return condition;
   const known = OF_OBJECTS.get(condition)?.get(of);
   if (known !== undefined) return known;
-  // The number is the same for the same two numbers, and stays exact.
-  const param = OF_ONE_OBJECT - ((OF_ONE_OBJECT - condition.param) % 1e9) * OF_EACH_OBJECT - of - 1;
+  // The number is the same for the same two numbers, stays exact and is none that an object has of itself.
+  const param = OF_ONE_OBJECT - (((OF_ONE_OBJECT - condition.param) % 1e9) + 1) * OF_EACH_OBJECT - of - 1;
   const made = { ...condition, param };
   OF_OBJECTS.set(condition, (OF_OBJECTS.get(condition) ?? new Map<number, Condition>()).set(of, made));
   return made;
@@ -1415,6 +1428,27 @@ export function textsThrough(texts: Texts, through: ObjectReached): Texts {
   if (!texts.some((text) => text.some(isTied))) return texts;
   const told = (conditions: readonly Condition[]): readonly Condition[] =>
     conditions.map((one) => tieThrough(one, through));
+  return withConditions(texts, told);
+}
+
+/** Texts as `textsThrough` gives them, for the object itself to hold: a condition on the object is on its own again. */
+export function textsWithin(texts: Texts, { of }: ObjectReached): Texts {
+  const isOfIt = ({ param }: Condition): boolean =>
+    OF_ONE_OBJECT - param > OF_EACH_OBJECT && (OF_ONE_OBJECT - param - 1) % OF_EACH_OBJECT === of;
+  const isTied = (piece: Piece): boolean =>
+    [...(piece.under ?? []), ...(piece.only ?? [])].some((one) => isOfOneObject(one) && isOfIt(one));
+  if (!texts.some((text) => text.some(isTied))) return texts;
+  return withConditions(texts, (conditions) =>
+    conditions.map((one) =>
+      isOfOneObject(one) && isOfIt(one)
+        ? { ...one, param: OF_ONE_OBJECT + 1 - Math.floor((OF_ONE_OBJECT - one.param - 1) / OF_EACH_OBJECT) }
+        : one,
+    ),
+  );
+}
+
+/** Texts whose conditions are told anew, those of their optional parts too. */
+function withConditions(texts: Texts, told: (conditions: readonly Condition[]) => readonly Condition[]): Texts {
   return texts.map((text) =>
     text.map((piece) => ({
       ...piece,
@@ -1537,7 +1571,7 @@ export const madeAnywhere = (param: number): Condition => ({
 const isAnywhere = ({ is, values }: Condition): boolean => !is && values.length === 0;
 
 /** Whether a condition says where the code makes an object (`madeAt`), or that nothing says it. */
-const isPlace = (condition: Condition): boolean =>
+export const isPlace = (condition: Condition): boolean =>
   condition.values[0]?.startsWith(ON) === true || isAnywhere(condition);
 
 /**
@@ -1664,7 +1698,7 @@ const isRound = (piece: Piece): boolean => (piece.k === 'chars' ? piece.round ==
 const BARE = new WeakMap<Text, Text>();
 
 /** A text without the conditions of its pieces. */
-function bare(text: Text): Text {
+export function bare(text: Text): Text {
   if (text.every((piece) => piece.under === undefined && !isRound(piece))) return text;
   const known = BARE.get(text);
   if (known !== undefined) return known;
@@ -3187,8 +3221,10 @@ const isRoundOf = (piece: Piece, loop: number): piece is Hole =>
 /**
  * A text of which several parts stand for the item of one round of a loop, as the key and the value of an entry of a map
  * (decision record 0259), as one text for each round, whose parts say which it is: so each item goes with itself alone.
+ * Without a list, nothing says which items of the parts go together.
  */
-function byRound(text: Text, loop: number, list: Texts): Text[] {
+function byRound(text: Text, loop: number, list: Texts | undefined): Text[] {
+  if (list === undefined) return [text.map((piece) => (isRoundOf(piece, loop) ? outOfLoop(piece) : piece))];
   return list.flatMap((way, index) => {
     const { before, items } = partsOf(way);
     const rounds = [...(before.length === 0 ? [] : [-1]), ...items.keys()];
@@ -3196,6 +3232,29 @@ function byRound(text: Text, loop: number, list: Texts): Text[] {
       text.map((piece): Piece => (isRoundOf(piece, loop) ? { ...piece, nth: [index, round] as const } : piece)),
     );
   });
+}
+
+/** A part that stands for each item of a list, and not for that of a round (`inLoopOf`). */
+function outOfLoop(piece: Hole): Piece {
+  const { loop, ...rest } = piece;
+  return loop === undefined ? piece : rest;
+}
+
+/**
+ * Whether the items that several parts of a text stand for in one round are of one place: they are of one list, or of
+ * lists with as many items each, all of them known, which the code goes through by one number (`counterOf`).
+ */
+function isOfOnePlace(parts: readonly Hole[], lists: readonly (Texts | null | undefined)[]): boolean {
+  const [first, ...others] = parts;
+  const isSame = ({ param, variable, key, through }: Hole): boolean =>
+    param === first?.param && variable === first?.variable && key === first?.key && through === first?.through;
+  if (others.every(isSame)) return true;
+  const sizes = lists.map((list) => {
+    const [way, more] = list ?? [];
+    const items = way === undefined || more !== undefined || isFolded(way) ? undefined : partsOf(way);
+    return items === undefined || items.before.length > 0 ? undefined : items.items.length;
+  });
+  return sizes.every((size) => size !== undefined && size === sizes[0]);
 }
 
 /** What stands for a part of a text at the round of a loop that it is of (`byRound`). */
@@ -3327,8 +3386,11 @@ function usedWith(
           ? undefined
           : listGiven(piece.param, piece.key);
     for (const loop of roundsIn(text)) {
-      const list = text.flatMap((piece) => (isRoundOf(piece, loop) ? [givenTo(piece)] : []))[0];
-      if (list !== undefined && list !== null) return byRound(text, loop, list).flatMap(useOf);
+      const rounds = text.flatMap((piece) => (isRoundOf(piece, loop) ? [piece] : []));
+      const own = rounds.map(givenTo);
+      const [list] = own;
+      if (list === undefined || list === null) continue;
+      return byRound(text, loop, isOfOnePlace(rounds, own) ? list : undefined).flatMap(useOf);
     }
     const fillAt = (piece: Piece): Texts | null | undefined => {
       if (piece.k !== 'hole' || (piece.param === undefined && piece.variable === undefined)) return undefined;

@@ -202,6 +202,15 @@ describe('a method that several members run on objects of their own', () => {
     expect(namedBy([direct, TILES], { Reel: reel })).toEqual({ show: ['swatch', 'tile'], run: ['tile'] });
   });
 
+  it('names what every object holds where the language runs it itself, as toString', () => {
+    const reel = [...REEL.slice(0, -1), 'public override String toString() { show(); return object; }', '}'];
+    const one = "void one() { new Reel().of('Swatch__c').toString(); }";
+    for (const text of ["'' + own", 'String.valueOf(own)']) {
+      const two = `void two() { Reel own = new Reel().of('Tile__c'); String text = ${text}; }`;
+      expect(namedBy([one, two], { Reel: reel })).toMatchObject({ show: ['swatch', 'tile'] });
+    }
+  });
+
   it('names what any object holds where the code runs it on one that is not known', () => {
     const any = { show: ['swatch', 'tile'], run: ['tile'] };
     const use = 'static void use(Reel other) { other.show(); }';
@@ -228,6 +237,172 @@ describe('a method that several members run on objects of their own', () => {
     const none = ['public class Filler extends Watch {', 'protected override Object give() { return null; }', '}'];
     const go = 'void go() { new Reds().start(new Swatch__c()); new Filler().start(new Tile__c()); }';
     expect(namedBy([go], { Watch: watch, Reds: reds, Filler: none })).toEqual({ read: ['swatch.red'] });
+  });
+});
+
+describe('what an object is given of what another one holds', () => {
+  const REEL = [
+    'public class Reel {',
+    'public String object;',
+    'public String aim;',
+    'public Reel(String name) { object = name; }',
+    'public Reel(String name, String aim) { object = name; this.aim = aim; }',
+    'public Reel copy() { return new Reel(object); }',
+    'public Reel with(String aim) { return new Reel(object, aim); }',
+    'public String name() { return object; }',
+    'public void take(Reel other) { object = other.object; }',
+    "public void run() { Database.query('SELECT Id FROM ' + object); }",
+    "public void show() { Database.query('SELECT ' + aim + ' FROM ' + object); }",
+    '}',
+  ];
+  const named = (...sorter: readonly string[]): Record<string, string[]> => namedBy(sorter, { Reel: REEL });
+
+  it('is named for that object too, where both are of one class', () => {
+    const RED = "void one() { new Reel('Swatch__c').run(); }";
+    for (const two of [
+      "new Reel('Tile__c').copy().run();",
+      "Reel own = new Reel('Tile__c'); new Reel(own.name()).run();",
+      "Reel own = new Reel('Tile__c'); new Reel(own.object).run();",
+      "Reel own = new Reel('Tile__c'); Reel other = new Reel(''); other.take(own); other.run();",
+      "Reel own = new Reel('Tile__c'); Reel other = new Reel(''); other.object = own.object; other.run();",
+    ])
+      expect(named(RED, `void two() { ${two} }`), two).toMatchObject({ run: ['swatch', 'tile'] });
+    expect(named("void two() { new Reel('Tile__c').copy().run(); }")).toMatchObject({ run: ['tile'] });
+  });
+
+  it('goes with what that object is given beside it', () => {
+    const one = "void one() { new Reel('Swatch__c').with('Red__c').show(); }";
+    const two = "void two() { new Reel('Tile__c').with('Brim__c').show(); }";
+    expect(named(one, two)).toMatchObject({ show: BOTH });
+  });
+
+  it('is named where an object of another class hands on what a method of it is given', () => {
+    const spool = [
+      'public class Spool {',
+      'private Reel own = new Reel(null);',
+      'private Tone tone;',
+      'public Spool(String name) { own.object = name; tone = new Tone().of(name); }',
+      'public void go() { own.run(); tone.ask(); }',
+      '}',
+    ];
+    const tone = [
+      'public class Tone {',
+      'private String object;',
+      'public Tone of(String name) { object = name; return this; }',
+      "public void ask() { Database.query('SELECT Id FROM ' + object); }",
+      '}',
+    ];
+    const classes = { Reel: REEL, Spool: spool, Tone: tone };
+    const other = "void two() { new Reel('Tile__c').run(); new Tone().of('Tile__c').ask(); }";
+    expect(namedBy(["void one() { new Spool('Swatch__c').go(); }", other], classes)).toMatchObject({
+      run: ['swatch', 'tile'],
+      ask: ['swatch', 'tile'],
+    });
+    // The object is made, given its text and used in one statement, by a method that a third class calls.
+    const kept = [
+      'public class Kept {',
+      'private String object; private String word;',
+      'public Kept(String name) { object = name; }',
+      'public Kept find(String word) { this.word = word; return this; }',
+      'public void go() { new Tone().of(object).ask(); new Tone().of(word).ask(); }',
+      '}',
+    ];
+    const find = "void find(String word) { Kept own = new Kept('Swatch__c'); own.find(word); own.go(); }";
+    expect(namedBy([find, 'void one(String word) { find(word); }'], { Tone: tone, Kept: kept })).toMatchObject({
+      ask: ['! ?', 'swatch'],
+    });
+  });
+});
+
+describe('the object and the field that an object of a class takes from one record', () => {
+  // Both objects have both fields, so that a field of the other record is named, too, where the two do not go together.
+  const FIELDS = ['Red__c', 'Brim__c'];
+  const reel = (...more: readonly string[]): string[] => [
+    'public virtual class Reel {',
+    'public String object; public String aim;',
+    'public Reel with(Tint_Rule__mdt rule) { object = rule.Of__c; aim = rule.Aim__c; return this; }',
+    ...more,
+    "public void run() { Database.query('SELECT ' + aim + ' FROM ' + object); }",
+    '}',
+  ];
+  const runOf = (code: string, classes: Readonly<Record<string, readonly string[]>>): string[] | undefined => {
+    const go = `void go() { for (Tint_Rule__mdt rule : ${EVERY_RULE}) { ${code} } }`;
+    const members = ['public static String same(String name) { return name; }', go];
+    return namedByText(reader, members, undefined, {}, classes, { Swatch__c: FIELDS, Tile__c: FIELDS })['run'];
+  };
+
+  it('stay together where a method of the object changes it', () => {
+    const again = 'public Reel again() { object = Sorter.same(object); aim = Sorter.same(aim); return this; }';
+    expect(runOf('new Reel().with(rule).run();', { Reel: reel() })).toEqual(BOTH);
+    expect(runOf('new Reel().with(rule).again().run();', { Reel: reel(again) })).toEqual(BOTH);
+    expect(runOf('Reel own = new Reel(); own.with(rule).again(); own.run();', { Reel: reel(again) })).toEqual(BOTH);
+  });
+
+  it('stay together where another object is given both', () => {
+    const copy = 'public Reel copy() { Reel own = new Reel(); own.object = object; own.aim = aim; return own; }';
+    const make = 'public Reel() {} public Reel(Reel other) { object = other.object; aim = other.aim; }';
+    const take = 'public void take(Reel other) { object = other.object; aim = other.aim; }';
+    const [ONE, TWO] = ['Reel one = new Reel().with(rule);', 'Reel two = new Reel();'];
+    expect(runOf('new Reel().with(rule).copy().copy().run();', { Reel: reel(copy) })).toEqual(BOTH);
+    expect(runOf('new Reel(new Reel(new Reel().with(rule))).run();', { Reel: reel(make) })).toEqual(BOTH);
+    expect(
+      runOf(`${ONE} ${TWO} two.take(one); one.take(two); two.take(one); two.run();`, { Reel: reel(take) }),
+    ).toEqual(BOTH);
+    const give = `${ONE} ${TWO} two.object = one.object; two.aim = one.aim; two.run();`;
+    expect(runOf(give, { Reel: reel() })).toEqual(BOTH);
+  });
+
+  it('stay together in the object where another one is given only the field', () => {
+    const spool = ['public class Spool extends Reel {', 'public Spool(Reel own) { this.aim = own.aim; }', '}'];
+    const code = 'Reel own = new Reel().with(rule); own.run(); new Spool(own);';
+    expect(runOf(code, { Reel: reel(), Spool: spool })).toEqual(BOTH);
+  });
+});
+
+describe('a record that the code reads twice', () => {
+  const RULES = `List<Tint_Rule__mdt> rules = ${EVERY_RULE};`;
+  const ask = (rule: string): string => `Database.query('SELECT ' + ${rule}.Aim__c + ' FROM ' + ${rule}.Of__c);`;
+  const EACH = 'for (Integer i = 0; i < rules.size(); i++)';
+  const [WARM, EDGE] = ["Tint_Rule__mdt.getInstance('Warm')", "Tint_Rule__mdt.getInstance('Edge')"];
+  const CROSSED = ['none.brim', 'none.red', ...BOTH];
+  /** What `go` names, but the records that `getInstance` names. */
+  const goOf = (...members: readonly string[]): string[] | undefined => namedBy(members)['go']?.filter(Boolean);
+
+  it('is one record where a variable can hold several', () => {
+    for (const code of [
+      `Tint_Rule__mdt rule = ${WARM}; if (rule == null) rule = ${EDGE}; ${ask('rule')}`,
+      `Tint_Rule__mdt rule = name == null ? ${WARM} : ${EDGE}; ${ask('rule')}`,
+      `Tint_Rule__mdt rule; for (Tint_Rule__mdt own : ${EVERY_RULE}) { rule = own; ${ask('rule')} }`,
+      `Tint_Rule__mdt rule; for (Tint_Rule__mdt own : ${EVERY_RULE}) { if (own.Of__c == name) rule = own; } ${ask('rule')}`,
+    ])
+      expect(goOf(`void go(String name) { ${code} }`), code).toEqual(BOTH);
+  });
+
+  it('is one record at one place of a list, and of one key', () => {
+    for (const code of [
+      `${RULES} ${ask('rules[0]')}`,
+      `${RULES} ${EACH} { ${ask('rules[i]')} }`,
+      `${RULES} ${EACH} { ${ask('rules.get(i)')} }`,
+      `${RULES} ${EACH} { Tint_Rule__mdt rule = rules[i]; ${ask('rule')} }`,
+      `Map<String, Tint_Rule__mdt> by = Tint_Rule__mdt.getAll(); for (String name : by.keySet()) { ${ask('by.get(name)')} }`,
+      `for (String name : Tint_Rule__mdt.getAll().keySet()) { ${ask('Tint_Rule__mdt.getAll().get(name)')} }`,
+      `for (String name : Tint_Rule__mdt.getAll().keySet()) { ${ask('Tint_Rule__mdt.getInstance(name)')} }`,
+    ])
+      expect(goOf(`void go() { ${code} }`), code).toEqual(BOTH);
+    expect(goOf(`private ${RULES}`, `void go() { ${EACH} { ${ask('rules[i]')} } }`)).toEqual(BOTH);
+  });
+
+  it('can be another one where the variable, the place or the list changes between the two', () => {
+    const later = (rule: string): string => `Database.query('SELECT ' + ${rule}.Aim__c + ' FROM ' + object);`;
+    for (const code of [
+      `${RULES} Database.query('SELECT ' + rules[1].Aim__c + ' FROM ' + rules[0].Of__c);`,
+      `${RULES} String object = rules[0].Of__c; rules.sort(); ${later('rules[0]')}`,
+      `${RULES} String object = rules[0].Of__c; rules[0] = rules[1]; ${later('rules[0]')}`,
+      `${RULES} String object = rules[0].Of__c; while (!rules.isEmpty()) { ${later('rules[0]')} rules.remove(0); }`,
+      `${RULES} ${EACH} { String object = rules[i].Of__c; i++; ${later('rules[i]')} }`,
+      `Tint_Rule__mdt rule = ${WARM}; String object = rule.Of__c; rule = ${EDGE}; ${later('rule')}`,
+    ])
+      expect(goOf(`void go() { ${code} }`), code).toEqual(CROSSED);
   });
 });
 
@@ -269,8 +444,34 @@ describe('a list that a loop reads by a number', () => {
   it('gives of two lists the items of one place', () => {
     const both =
       "List<String> objects = new List<String>{ 'Swatch__c', 'Tile__c' }; List<String> names = new List<String>{ 'Red__c', 'Brim__c' };";
-    const go = `void go() { ${both} for (Integer i = 0; i < objects.size(); i++) Database.query('SELECT ' + names[i] + ' FROM ' + objects[i]); }`;
-    expect(namedBy([go])).toEqual({ go: BOTH });
+    const ASK = "Database.query('SELECT ' + names[i] + ' FROM ' + objects[i]);";
+    const loop = `for (Integer i = 0; i < objects.size(); i++) ${ASK}`;
+    for (const code of [
+      loop,
+      `Integer i = 0; while (i < objects.size()) { ${ASK} i++; }`,
+      "Integer i = 0; do { String name = names.get(i); String object = objects.get(i); i += 1; Database.query('SELECT ' + name + ' FROM ' + object); } while (i < 2);",
+      loop.replace('names[i]', 'names[place]').replace('Database', '{ Integer place = i; Database').replace(/$/, ' }'),
+      `Integer i = count; ${ASK}`,
+    ])
+      expect(namedBy([`void go(Integer count) { ${both} ${code} }`]), code).toEqual({ go: BOTH });
+    // Lists that a call gives, and those of the class.
+    const use = `void use(List<String> objects, List<String> names) { ${loop} }`;
+    expect(namedBy([use, `void go() { ${both} use(objects, names); }`])).toEqual({ go: BOTH });
+    expect(namedBy([both.replaceAll('List<String> ', 'private List<String> '), `void go() { ${loop} }`])).toEqual({
+      go: BOTH,
+    });
+  });
+
+  it('gives any items of two lists where the number changes between them, or the lists are not of one length', () => {
+    const crossed = ['none.brim', 'none.red'];
+    const names = "List<String> names = new List<String>{ 'Red__c', 'Brim__c' };";
+    const objects = "List<String> objects = new List<String>{ 'Swatch__c', 'Tile__c' };";
+    const apart = `void go(Integer i) { ${objects} ${names} String object = objects[i]; i--; Database.query('SELECT ' + names[i] + ' FROM ' + object); }`;
+    expect(namedBy([apart])).toEqual({ go: [...crossed, ...BOTH] });
+    const use =
+      "void use(List<String> objects, List<String> names) { for (Integer i = 0; i < names.size(); i++) Database.query('SELECT ' + names[i] + ' FROM ' + objects[i]); }";
+    const go = "void go() { use(new List<String>{ 'Swatch__c' }, new List<String>{ 'Red__c', 'Blue__c' }); }";
+    expect(namedBy([use, go])).toEqual({ go: ['swatch', 'swatch.blue', 'swatch.red'] });
   });
 });
 

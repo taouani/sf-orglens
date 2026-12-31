@@ -20,7 +20,7 @@ const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined):
  *
  * `Tint_Rule__mdt` has two records, `Warm` of `Swatch__c` with the coat `Paint` and `Edge` of `Tile__c` with the coat
  * `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them, and
- * `classes` more classes, each in a file of its own.
+ * `classes` more classes, each in a file of its own. `objects` says which fields the two objects have.
  */
 export const namedByText = (
   reader: ApexReader,
@@ -28,12 +28,13 @@ export const namedByText = (
   beside?: 'place' | 'step' | 'dml',
   records: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {},
   classes: Readonly<Record<string, readonly string[]>> = {},
-): Record<string, string[]> => {
-  const source = new ApexSource();
-  for (const [object, fields] of Object.entries({
+  objects: Readonly<Record<string, readonly string[]>> = {
     Swatch__c: ['Red__c', 'Blue__c'],
     Tile__c: ['Brim__c', 'Crest__c'],
-  })) {
+  },
+): Record<string, string[]> => {
+  const source = new ApexSource();
+  for (const [object, fields] of Object.entries(objects)) {
     source.object(object, '<label>Label</label>');
     for (const field of fields) source.field(object, field, '<type>Text</type>');
   }

@@ -343,9 +343,14 @@ function holding(
   return COMPARED_AS_TEXT.has(kind) ? valueOf : undefined;
 }
 
-/** The parts of the pattern of a `LIKE`: `%` stands for any text, and `_`, which is one character, is taken for one. */
+/**
+ * The parts of the pattern of a `LIKE`: `%` stands for any text, and `_`, which is one character, is taken for one. `\_`
+ * and `\%` are the characters themselves, and what else begins with a backslash is any text.
+ */
 export const shapeOfLike = (pattern: string): Shape =>
-  pattern.split(/[%_]/).flatMap((part, index) => (index === 0 ? [part] : [null, part]));
+  (pattern.match(/\\[\s\S]?|[%_]|[^\\%_]+/g) ?? ['']).map((part) =>
+    /^\\[%_]$/.test(part) ? part.slice(1) : /^[\\%_]/.test(part) ? null : part,
+  );
 
 /** What a text known in part can be, compared as loosely as a query may compare texts. */
 function canBe(shape: Shape): (text: string) => boolean {
@@ -393,8 +398,8 @@ function namesALackingRecord(condition: Asking, records: readonly MetadataRecord
   const held = records.flatMap((record) => developerNames(record.name));
   const names = new Set(held.map(loosely));
   const values = condition.like === true ? [] : condition.values;
-  if (values.some((value) => isPlain(value) && !names.has(loosely(value)))) return true;
-  // An empty text is that of a variable that can be `null`, and names nothing.
+  // An empty text is that of a variable or an item that can be `null`, and names nothing.
+  if (values.some((value) => value !== '' && isPlain(value) && !names.has(loosely(value)))) return true;
   return shapesOf(condition).some((shape) => shape.some((part) => part !== '') && !held.some(canBe(shape)));
 }
 

@@ -1393,6 +1393,45 @@ describe('a condition with a list of values or a text known in part', () => {
     });
   });
 
+  it('counts of a list of a class only what no code can take out again, after NOT IN', () => {
+    const own = (list: string, more = ''): string[] => [
+      `${list} = new Set<String>{ 'cold' };`,
+      by('own', 'Hue__c NOT IN :kept'),
+      ...(more === '' ? [] : [`void more(Set<String> given) { ${more} }`]),
+    ];
+    const LEFT = { own: ['green__c', 'grey__c', 'red__c'] };
+    expect(fieldsRead(own('static final Set<String> kept'))).toMatchObject(LEFT);
+    expect(fieldsRead(own('static final Set<String> kept', "if (kept.contains('warm')) given.clear();"))).toMatchObject(
+      LEFT,
+    );
+    expect(fieldsRead(own('static final Set<String> kept', 'kept.clear();'))).toMatchObject({ own: EVERY });
+    expect(fieldsRead(own('Set<String> kept', 'kept = given;'))).toMatchObject({ own: EVERY });
+    // What a list of the member holds of a variable of the class is as little sure.
+    const copied = (value: string): string[] => [
+      "String hue = 'cold';",
+      'void more() { hue = null; }',
+      by('own', 'Hue__c NOT IN :hues', `Set<String> hues = new Set<String>{ ${value} };`),
+    ];
+    expect(fieldsRead(copied('hue'))).toMatchObject({ own: EVERY });
+    expect(fieldsRead(copied("'' + hue"))).toMatchObject({ own: EVERY });
+  });
+
+  it('chooses the records that leave the field empty where an item of the list can be null', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: null });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const members = [
+      by('one', 'Hue__c IN :hues', `List<String> hues = new List<String>{ null, 'cold' };`),
+      by('way', 'Hue__c IN :hues', `List<String> hues = new List<String>{ s == null ? 'cold' : null };`),
+      `void calls(Swatch__c s) { handed(s, new List<String>{ null, 'cold' }); }`,
+      `void handed(Swatch__c s, List<String> hues) { for (Tint_Rule__mdt rule : ofHues(hues)) s.get(rule.Aim__c); }`,
+      `List<Tint_Rule__mdt> ofHues(List<String> hues) { return [${SELECT} WHERE Hue__c IN :hues]; }`,
+    ];
+    const COLD = ['black__c', 'blue__c', 'grey__c'];
+    expect(fieldsRead(members, more)).toMatchObject({ one: COLD, way: COLD, handed: COLD });
+  });
+
   it('chooses the records whose text a pattern or a text known in part can be', () => {
     expect(
       fieldsRead([
@@ -1408,6 +1447,9 @@ describe('a condition with a list of values or a text known in part', () => {
         by('name', "DeveloperName = :('Co' + part)", '', ', String part'),
         by('noname', "DeveloperName LIKE 'Gone%'"),
         by('unequal', "Hue__c != :('co' + part)", '', ', String part'),
+        // What one round adds does not say what a text is that a loop puts together.
+        by('built', 'Hue__c = :hue', `String hue = ''; for (String one : new List<String>{ 'co', 'ld' }) hue += one;`),
+        by('beside', 'Hue__c = :hue', `String hue = 'cold'; for (Integer i = 0; i < 2; i++) System.debug(hue);`),
       ]),
     ).toEqual({
       starts: ['green__c', 'grey__c', 'red__c'],
@@ -1422,6 +1464,23 @@ describe('a condition with a list of values or a text known in part', () => {
       name: ['blue__c'],
       noname: [NOT_KNOWN],
       unequal: EVERY,
+      built: EVERY,
+      beside: ['blue__c', 'grey__c'],
+    });
+  });
+
+  it('takes a character of a pattern that stands after a backslash as itself', () => {
+    const more = (source: ApexSource): void => {
+      record(source, 'Pale', { Aim__c: 'Black__c', Hue__c: 'co_d' });
+      source.field('Swatch__c', 'Black__c', '<type>Text</type>');
+    };
+    const like = (name: string, pattern: string): string =>
+      by(name, 'Hue__c LIKE :hue', `String hue = s == null ? '${pattern}' : 'none';`);
+    const members = [like('itself', String.raw`co\\_%`), like('any', 'co_%'), like('other', String.raw`co\\x%`)];
+    expect(fieldsRead(members, more)).toEqual({
+      itself: ['black__c', 'grey__c'],
+      any: ['black__c', 'blue__c', 'grey__c'],
+      other: ['black__c', 'blue__c', 'grey__c'],
     });
   });
 
