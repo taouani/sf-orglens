@@ -17,7 +17,9 @@
  * When all of them were downloaded, it checks that the file is the draw of the seed from what the analysis reports. The
  * draw ranks each reference by a hash of the seed and the reference, so a reference that later work adds or drops moves
  * no other in the ranking, though it can move the last reference each of its kinds took and the last of the sample: where
- * the draw differs, read the references that came in by hand, and change their lines in the file and in the note. CI does not download the codebases.
+ * the draw differs, read the references that came in by hand, and change their lines in the file and in the note. The
+ * references that decision records from 0257 on added are held apart from the draw (`isAddedSince`): they are too many
+ * to draw the sample again for each. CI does not download the codebases.
  *
  * Since 13 December 2026 a repository is analysed with the model of the standard objects (decision record 0187). The
  * sample was drawn without it, and the model adds references, which can take a rank before one of the sample, and moves

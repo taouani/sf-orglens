@@ -34,6 +34,7 @@ import {
   type Drawn,
   drawnOf,
   identityOf,
+  isAddedSince,
   manifest,
   root,
   show,
@@ -117,11 +118,15 @@ function withKinds(of: Analysed): { one: Reference; kinds: GateKind[] }[] {
     .map((one) => ({ one, kinds: kindsOf(one, fields, rules) }));
 }
 
-/** The references of a codebase that are of at least one kind of the sample. */
+/**
+ * The references of a codebase that are of at least one kind of the sample, without those that decision records from 0257
+ * on added (`isAddedSince`), of which each record says what was read.
+ */
 export const ofTheGate = (of: Analysed): OfKinds[] =>
   withKinds(of)
     .filter(({ kinds }) => kinds.length > 0)
-    .map(({ one, kinds }) => ({ drawn: drawnOf(of.corpus.name, one), kinds }));
+    .map(({ one, kinds }) => ({ drawn: drawnOf(of.corpus.name, one), kinds }))
+    .filter(({ drawn }) => !isAddedSince(drawn));
 
 /** The references of the analysis of a codebase that are of a kind of the sample, for `show`. */
 const referencesOf = (of: Analysed): Reference[] =>
