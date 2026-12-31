@@ -352,6 +352,39 @@ describe('the object and the field that an object of a class takes from one reco
     expect(runOf(give, { Reel: reel() })).toEqual(BOTH);
   });
 
+  it('go with what the object is given before it is copied again', () => {
+    const members = (code: string): string[] => [`void go() { ${code} }`];
+    const again = [
+      'public class Reel {',
+      'public String object; public String aim;',
+      'public Reel(String object, String aim) { this.object = object; this.aim = aim; }',
+      'public Reel copy() { return new Reel(object, aim); }',
+      'public Reel with(String aim) { this.aim = aim; return this; }',
+      "public void run() { Database.query('SELECT ' + aim + ' FROM ' + object); }",
+      '}',
+    ];
+    for (const code of [
+      "new Reel('Swatch__c', 'Red__c').copy().with('Blue__c').copy().run();",
+      "new Reel('Swatch__c', 'Red__c').with('Blue__c').copy().run();",
+      "Reel one = new Reel('Swatch__c', 'Red__c'); Reel two = new Reel(one.object, 'Blue__c'); new Reel(two.object, two.aim).run();",
+    ])
+      expect(namedBy(members(code), { Reel: again })['run'], code).toEqual(
+        expect.arrayContaining(['swatch', 'swatch.blue']),
+      );
+  });
+
+  it('are followed through many objects that are copied from one another', () => {
+    const take = 'public void take(Reel other) { object = other.object; aim = other.aim; }';
+    const many = Array.from({ length: 40 }, (_, index) => `Reel own${String(index)} = new Reel();`);
+    const code = [
+      ...many,
+      'own0.with(rule);',
+      ...many.slice(1).map((_, index) => `own${String(index + 1)}.take(own${String(index)});`),
+      'own39.run();',
+    ].join(' ');
+    expect(runOf(code, { Reel: reel(take) })).toEqual(BOTH);
+  });
+
   it('stay together in the object where another one is given only the field', () => {
     const spool = ['public class Spool extends Reel {', 'public Spool(Reel own) { this.aim = own.aim; }', '}'];
     const code = 'Reel own = new Reel().with(rule); own.run(); new Spool(own);';
@@ -403,6 +436,77 @@ describe('a record that the code reads twice', () => {
       `Tint_Rule__mdt rule = ${WARM}; String object = rule.Of__c; rule = ${EDGE}; ${later('rule')}`,
     ])
       expect(goOf(`void go() { ${code} }`), code).toEqual(CROSSED);
+  });
+
+  it('can be another one where a method that is called or another name changes the list, the place or the record', () => {
+    const go = (first: string, turn: string, then: string): string =>
+      `void go() { String object = ${first}.Of__c; ${turn} Database.query('SELECT ' + ${then}.Aim__c + ' FROM ' + object); }`;
+    const own = `private ${RULES}`;
+    const forms: readonly (readonly string[])[] = [
+      [own, 'void next() { rules.remove(0); }', go('rules[0]', 'next();', 'rules[0]')],
+      [own, 'Integer at = 0;', go('rules[at]', 'this.at++;', 'rules[at]')],
+      [own, 'Integer at = 0;', 'void next() { at += 1; }', go('rules[at]', 'next();', 'rules[at]')],
+      [own, 'List<Tint_Rule__mdt> all() { return rules; }', go('rules[0]', 'all().remove(0);', 'rules[0]')],
+      [own, go('rules[0]', 'List<Tint_Rule__mdt> more = rules; more.remove(0);', 'rules[0]')],
+      [
+        'static void cut(List<Tint_Rule__mdt> some) { some.remove(0); }',
+        go('rules[0]', 'cut(rules);', 'rules[0]').replace('{', `{ ${RULES}`),
+      ],
+      [
+        'private Map<String, Tint_Rule__mdt> kept = Tint_Rule__mdt.getAll();',
+        "void next() { kept.put('now', kept.get('Edge')); }",
+        go("kept.get('now')", 'next();', "kept.get('now')"),
+      ],
+    ];
+    for (const members of forms) expect(goOf(...members), members.join(' ')).toEqual(CROSSED);
+  });
+
+  it('is another one of a variable of the class once code that is called gives it another', () => {
+    const go = (turn: string, first = 'rule', then = 'rule'): string =>
+      `void go() { String object = ${first}.Of__c; ${turn} Database.query('SELECT ' + ${then}.Aim__c + ' FROM ' + object); }`;
+    const own = `Tint_Rule__mdt rule = ${WARM};`;
+    const next = `void next() { rule = ${EDGE}; }`;
+    // `Brim__c` is read of the object of the first record, which has no such field.
+    expect(goOf('Tint_Rule__mdt rule;', next, go('next();').replace('{', `{ rule = ${WARM};`))).toEqual([
+      'none.brim',
+      'swatch',
+    ]);
+    expect(goOf(own, next, go('next();'))).toEqual(['swatch', ...TILE]);
+    const tone = (...members: readonly string[]): Record<string, readonly string[]> => ({
+      Tone: ['public class Tone {', ...members, '}'],
+    });
+    const kept = [
+      'public Tint_Rule__mdt rule;',
+      'public Tone(String name) { rule = Tint_Rule__mdt.getInstance(name); }',
+    ];
+    const both = "Tone one = new Tone('Warm'); Tone two = new Tone('Edge');";
+    const apart = go('', 'one.rule', 'two.rule').replace('{', `{ ${both}`);
+    expect(namedBy([apart], tone(...kept))['go']?.filter(Boolean)).toEqual(['none.brim', 'swatch']);
+    // It stays the same one where the code that is called gives the variable nothing.
+    const note = 'void note(String name) { System.debug(name); }';
+    expect(goOf(own, next, note, go('note(object);'))).toEqual(BOTH);
+  });
+});
+
+/**
+ * A field that code gives another value is that of no record that metadata holds any more: a record is not found by it,
+ * however the code writes the field.
+ */
+describe('a record that the code changes before it is asked for', () => {
+  const runOf = (set: string): string[] | undefined => {
+    const find = `static Tint_Rule__mdt find(String key) { Map<String, Tint_Rule__mdt> kept = new Map<String, Tint_Rule__mdt>(); for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt]) { ${set} kept.put(rule.Coat__c, rule); } return kept.get(key); }`;
+    return namedBy([find, `void run() { Tint_Rule__mdt rule = find('Floor'); ${OF_RULE} }`])['run'];
+  };
+
+  it('is the one that the key names, or either where the code gave the key', () => {
+    expect(runOf('')).toEqual(TILE);
+    for (const set of [
+      "rule.Coat__c = 'Floor';",
+      "rule.put('Coat__c', 'Floor');",
+      "rule.put(Tint_Rule__mdt.Coat__c, 'Floor');",
+      "rule.put(Tint_Rule__mdt.SObjectType.fields.Coat__c, 'Floor');",
+    ])
+      expect(runOf(set), set).toEqual(BOTH);
   });
 });
 
@@ -462,6 +566,23 @@ describe('a list that a loop reads by a number', () => {
     });
   });
 
+  it('gives any items of two lists of the class to which methods add, in the order of their calls', () => {
+    const crossed = ['none.brim', 'none.red', ...BOTH];
+    const loop =
+      "for (Integer i = 0; i < objects.size(); i++) { Database.query('SELECT ' + names[i] + ' FROM ' + objects[i]); }";
+    const objects = "private List<String> objects = new List<String>{ 'Tile__c', 'Swatch__c' };";
+    const adds = [
+      'private List<String> names = new List<String>();',
+      "void red() { names.add('Red__c'); }",
+      "void brim() { names.add('Brim__c'); }",
+    ];
+    expect(namedBy([objects, ...adds, `void go() { brim(); red(); ${loop} }`])['go']).toEqual(crossed);
+    const sorted = "private List<String> names = new List<String>{ 'Red__c', 'Brim__c' };";
+    expect(
+      namedBy([objects, sorted, 'void order() { names.sort(); }', `void go() { order(); ${loop} }`])['go'],
+    ).toEqual(crossed);
+  });
+
   it('gives any items of two lists where the number changes between them, or the lists are not of one length', () => {
     const crossed = ['none.brim', 'none.red'];
     const names = "List<String> names = new List<String>{ 'Red__c', 'Brim__c' };";
@@ -505,5 +626,61 @@ describe('a text of which a call gives null', () => {
       "void use(String name) { if (name.startsWith('Red')) Database.query('SELECT ' + name + ' FROM Swatch__c'); }";
     const go = 'void go() { use(Swatch__c.red__c.getDescribe().getName()); }';
     expect(namedBy([use, go])).toEqual({ use: ['swatch'], go: ['swatch.red'] });
+  });
+});
+
+/**
+ * What a member gives a variable of its class is what the variable holds until the code gives it something else. That
+ * can be code of another class: what it gives a static variable, and the object where the class hands it on.
+ */
+describe('a value that a member gives a variable of its class', () => {
+  const [RED, BLUE] = ["object = 'Swatch__c';", "object = 'Tile__c';"];
+  const ASK = "Database.query('SELECT Id FROM ' + object);";
+  const [ALONE, EITHER] = [['swatch'], ['swatch', 'tile']];
+  const goOf = (
+    members: readonly string[],
+    classes: Readonly<Record<string, readonly string[]>> = {},
+  ): string[] | undefined => namedBy(members, classes)['go'];
+  const tone = (...members: readonly string[]): Record<string, readonly string[]> => ({
+    Tone: ['public class Tone {', ...members, '}'],
+  });
+
+  it('can be another one once code that is handed the object has run', () => {
+    const own = 'public String object;';
+    const take = `public static void take(Sorter own) { own.${BLUE} }`;
+    const set = `public void turn(String name) { object = name; }`;
+    expect(goOf([own, `void go() { ${RED} Tone.take(this); ${ASK} }`], tone(take))).toEqual(EITHER);
+    expect(goOf([own, 'void on() { Tone.take(this); }', `void go() { ${RED} on(); ${ASK} }`], tone(take))).toEqual(
+      EITHER,
+    );
+    const turns = "public static void take(Sorter own) { own.turn('Tile__c'); }";
+    expect(goOf([own, set, `void go() { ${RED} Tone.take(this); ${ASK} }`], tone(turns))).toEqual(EITHER);
+    const kept = [
+      'private Sorter own;',
+      'public Tone(Sorter own) { this.own = own; }',
+      `public void turn() { own.${BLUE} }`,
+    ];
+    const holds = 'private Tone tone = new Tone(this);';
+    expect(goOf([own, holds, `void go() { ${RED} tone.turn(); ${ASK} }`], tone(...kept))).toEqual(EITHER);
+  });
+
+  it('is what it was where that code does not change it, or the member gives it again', () => {
+    const own = 'public String object;';
+    const reads = 'public static void take(Sorter own) { System.debug(own.object); }';
+    const blue = `void blue() { ${BLUE} }`;
+    expect(goOf([own, blue, `void go() { ${RED} Tone.take(this); ${ASK} }`], tone(reads))).toEqual(ALONE);
+    const take = `public static void take(Sorter own) { own.${BLUE} }`;
+    expect(goOf([own, `void go() { Tone.take(this); ${RED} ${ASK} }`], tone(take))).toEqual(ALONE);
+  });
+
+  it('can be another one where a static variable is given one by code that the call runs further on', () => {
+    const own = 'public static String object;';
+    const hue = (code: string): Record<string, readonly string[]> => ({
+      Hue: ['public class Hue {', `public static void turn() { ${code} }`, '}'],
+    });
+    const take = tone('public static void take() { Hue.turn(); }');
+    const go = `void go() { ${RED} Tone.take(); ${ASK} }`;
+    expect(goOf([own, go], { ...take, ...hue(`Sorter.${BLUE}`) })).toEqual(EITHER);
+    expect(goOf([own, go, `static void blue() { ${BLUE} }`], { ...take, ...hue('') })).toEqual(ALONE);
   });
 });
