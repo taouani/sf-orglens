@@ -1055,13 +1055,15 @@ const isOfOneObject = (condition: Condition): boolean => condition.record === tr
  * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
  * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
  * and each text is a way of its own, under the condition that the variable holds it. Where nothing says who made the
- * object, `counts` says which members' items count. `undefined` where nothing is left.
+ * object, `counts` says which members' items count, and `holds` which items the object can hold. `undefined` where
+ * nothing is left.
  */
 export function objectHolds(
   list: Texts,
   through: ObjectReached | undefined,
   variable?: number,
   counts: (member: string) => boolean = () => true,
+  holds: (item: Text) => boolean = () => true,
 ): Texts | undefined {
   const told = (condition: Condition): Condition => {
     if (through === undefined || !isOfOneObject(condition)) return condition;
@@ -1074,7 +1076,7 @@ export function objectHolds(
     const { by: maker } = through ?? {};
     const isOfOther = ({ putBy, values: [member = ''] }: Condition): boolean =>
       putBy === true && (maker === undefined ? !counts(member) : member !== maker);
-    if (conditions.some(isOfOther)) return undefined;
+    if (conditions.some(isOfOther) || !holds(item)) return undefined;
     const by =
       variable === undefined
         ? []

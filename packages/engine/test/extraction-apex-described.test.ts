@@ -418,13 +418,23 @@ describe('a field that a text names in a map of fields of which nothing says the
   it.each([
     ['given after its declaration', [`void go() { ${FIELDS} all; all = ${OF_SWATCH}; all.get('Red__c'); }`]],
     ['that a method gives back', [`${FIELDS} all() { return ${OF_SWATCH}; }`, "void go() { all().get('Red__c'); }"]],
-    ['that a variable of the class keeps', [`${FIELDS} all = ${OF_SWATCH};`, "void go() { all.get('Red__c'); }"]],
     ['in another map', [`Map<String, ${FIELDS}> all;`, "void go() { all.get('Swatch__c').get('Red__c'); }"]],
     ['of describes', ['Map<String, Schema.DescribeFieldResult> all;', "void go() { all.get('Red__c').getLabel(); }"]],
     ['from objects', ['Map<Object, Schema.SObjectField> all;', "void go() { all.get('Red__c'); }"]],
     ['of a parameter', [`void go(${FIELDS} all, Swatch__c s) { s.get(all.get('Red__c')); }`]],
   ])('is said not to be followed: a map %s', (_, members) => {
     expect(namedBy(members)).toEqual({ go: ['! red'] });
+  });
+
+  it('is one of the object where a variable of the class keeps it, and of others too where the code can put them in', () => {
+    const kept = [`${FIELDS} all = ${OF_SWATCH};`, "void go() { all.get('Red__c'); }"];
+    expect(namedBy(kept)).toEqual({ go: ['swatch.red'] });
+    for (const more of [
+      "void more(Schema.SObjectField one) { all.put('Brim__c', one); }",
+      'void more(Schema.SObjectType one) { all = one.getDescribe().fields.getMap(); }',
+    ]) {
+      expect(namedBy([...kept, more])).toEqual({ go: ['! red', 'swatch.red'] });
+    }
   });
 
   it('is said where the call gives the name, and to be not known where nothing gives it', () => {
