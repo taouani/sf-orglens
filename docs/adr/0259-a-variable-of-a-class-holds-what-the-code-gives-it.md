@@ -32,27 +32,30 @@ that a query in the same method gives.
 **What a variable of a class holds is followed as what a local variable holds is: the member that gives it a value goes on
 with that value, and any other member reads every value that the code of the snapshot leaves in it.**
 
-1. **A text that a class keeps.** A variable or a property of the type `String` holds the text that its declaration, a static
-   block, a constructor or a method gives it, also with `+=`, and what code of another file gives it after a dot. The member
-   that gives it a text goes on with that text, also through the methods of its object that it calls and that change it. Any
-   other member reads each text that a member leaves in it where it ends, or where it calls a method that reads the variable. A method
-   that is handed the text does not change it. What hangs on a parameter is what the calls give. Of a method whose every
-   call is known, its callers go on with the text, so what it leaves half made is not read. What a test gives is left out,
-   since only a test runs with it.
-2. **What belongs together stays together.** The texts, records and lists that one call of a constructor, or one way of it,
-   gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do not give
-   `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An object that a
-   member makes, and hands to nothing, holds what that member gives it alone, and one that a method makes, fills and gives
-   back holds what it was given there. It counts no less where the class stands in a file of its own, and where a variable
-   of another class keeps the object, as `Query query = new Query();` does, if one `new` makes all that the variable holds.
-   A method that the code runs on such an object reads what that object holds, and a method that it runs on several what
-   each of them holds, each for itself. A list that the constructor fills goes with the text that it is given, and so do the
-   items of a list that a call hands it, which it puts into one of its own (`fields.addAll(names)`). An object that is given
-   what another one of its class holds, as a method `copy()` gives it, holds that as well, and what went together there does
-   so here. Any other object of the class can hold what any object of it does. Where the values of two variables come from different
-   code, and the snapshot knows a field on some of the objects only, it is a field of those, and the other names of the text
-   stay; of a name that it knows on none, or where there are more pairs than are followed, one warning says that nothing says
-   which object it is of.
+1. **A text that a class keeps.** A variable or a property of the type `String` holds the text that its declaration, a
+   static block, a constructor or a method gives it, also with `+=`, and what code of another file gives it after a dot.
+   The member that gives it a text goes on with that text, also through the methods of its object that it calls and that
+   change it. Any other member reads each text that a member leaves in it where it ends, or where it calls a method that
+   reads the variable. A method that is handed the text does not change it. Code of another class can: where the class
+   hands `this` on and that code gives the object a text, or where code that a call runs further on gives a static
+   variable one, the member goes on with the text of before or any that is given. What hangs on a parameter is what the
+   calls give. Of a method whose every call is known, its callers go on with the text, so what it leaves half made is
+   not read. What a test gives is left out, since only a test runs with it.
+2. **What belongs together stays together.** The texts, records and lists that one call of a constructor, or one way of
+   it, gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do
+   not give `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An
+   object that a member makes, and hands to nothing, holds what that member gives it alone, and one that a method makes,
+   fills and gives back holds what it was given there. It counts no less where the class stands in a file of its own,
+   and where a variable of another class keeps the object, as `Query query = new Query();` does, if one `new` makes all
+   that the variable holds. A method that the code runs on such an object reads what that object holds, and a method
+   that it runs on several what each of them holds, each for itself. A list that the constructor fills goes with the
+   text that it is given, and so do the items of a list that a call hands it, which it puts into one of its own
+   (`fields.addAll(names)`). An object that is given what another one of its class holds, as a method `copy()` gives it,
+   holds that as well, and what went together there does so here, together with what the object is given afterwards. Any
+   other object of the class can hold what any object of it does. Where the values of two variables come from different
+   code, and the snapshot knows a field on some of the objects only, it is a field of those, and the other names of the
+   text stay; of a name that it knows on none, or where there are more pairs than are followed, one warning says that
+   nothing says which object it is of.
 3. **When it is not known.** The variable has a value that is not known as well where code that the snapshot does not hold can
    give it one: a `global` or `webservice` variable, a public property of a text, one with an annotation but `@TestVisible`, a
    variable of a class that JSON or a request fills (point 3 of record 0235), and one that a call gives a value that is not
@@ -68,18 +71,19 @@ with that value, and any other member reads every value that the code of the sna
    of its file fills with tokens, describes or maps of fields, each under the name of its object, gives the object of the name
    it is asked for, also where a method gives the map back. The name can come from a call.
 6. **Records of custom metadata.** Which record a method is given, and which a variable, a list or a map holds, is known
-   where the code names it, or chooses it by a condition. The condition of a query can compare a field with a text, a text
-   known in part (`'Tint_' + name`), a pattern (`LIKE`) or a list of texts (`IN`, `NOT IN`), of the member, a call or a
-   variable of the class. A record that a call takes by its name, with `getInstance(name)` or `getAll().get(name)`, is the
-   one of that name, also where the map stands in a variable or a method of the class gives it, and so is one that it
-   takes from a map that the code fills only with `put(rule.Kind__c, rule)`, by its field. The fields of one record go
-   together wherever they are read: from a variable, also one that can hold several records, from one place of a list
-   (`rules[i]`) and from a map or `getInstance` by one key. Once the variable is given another record, or the place, the key or
-   the list changes, a field goes with each field that was read before. A lookup of a record leads to the record, the object or the field it names
-   (`rule.Target__r.DeveloperName`), and a picklist gives its value. A field that the file of a record names and leaves
-   without a value (`xsi:nil`) is empty: it meets no condition that asks for a text, and `rule.Kind__c == null` and
-   `String.isBlank(rule.Kind__c)` are true. A field that the file leaves out can still meet any condition, as record 0223
-   has it.
+   where the code names it, or chooses it by a condition. The condition of a query can compare a field with a text, a
+   text known in part (`'Tint_' + name`), a pattern (`LIKE`) or a list of texts (`IN`, `NOT IN`), of the member, a call
+   or a variable of the class. A record that a call takes by its name, with `getInstance(name)` or `getAll().get(name)`,
+   is the one of that name, also where the map stands in a variable or a method of the class gives it, and so is one
+   that it takes from a map that the code fills only with `put(rule.Kind__c, rule)`, by its field. The fields of one
+   record go together wherever they are read: from a variable, also one that can hold several records, from one place of
+   a list (`rules[i]`) and from a map or `getInstance` by one key. Once the variable is given another record, or the
+   place, the key or the list can have changed, a field goes with each field that was read before: also where a method
+   that is called, or another name of the list, changes it. A lookup of a record leads to the record, the object or the
+   field it names (`rule.Target__r.DeveloperName`), and a picklist gives its value. A field that the file of a record
+   names and leaves without a value (`xsi:nil`) is empty: it meets no condition that asks for a text, and `rule.Kind__c
+== null` and `String.isBlank(rule.Kind__c)` are true. A field that the file leaves out can still meet any condition,
+   as record 0223 has it.
 7. **Maps of texts.** A map of texts to texts, or of texts to records of custom metadata, is followed as the list of its
    entries, in a member, through methods and in a variable of a class. `get` gives the value of the key, and a loop through
    the keys the value of the same entry. Where the key is not known, `get` can give any value. Those that name a field which
@@ -123,12 +127,18 @@ with that value, and any other member reads every value that the code of the sna
 - What one method gives an object, and what another one gives it, go together each with each. So where two methods, or a
   method and a constructor, each give a class its object and its fields, a field of the one is also read on the object of the
   other, if that object has a field of its name.
+- Between two reads of an item of a list or a map that a class keeps (`rules[0]`), a call of any method of the snapshot counts
+  as one that can change the list, so the two fields go each with each. A list to which several methods add has no known
+  places either: `names[0]` is any of its names.
+- Where an object is copied, given another field and copied again, and another object of its class is used the same way, the
+  object of the one can stand with the field of the other. Of each variable of a class, 256 ways are followed by which an
+  object that was given something itself hands on what it took from another one.
+- A record whose fields code sets by a name that is not known (`rule.put(name, value)`) is no longer found by a field where the
+  variable is declared as one of its type; on a variable that is an `SObject` it still is.
 - A list that a class keeps as it is handed it (`fields = names`) is one that the caller can still change, so its names are
   not known, and only a `possible` reference to the object says that fields are read. The same is said of a list that a
   constructor hands on with `this(...)` or `super(...)`, and of a name or a list that a method takes from its own parameters
   for a constructor or a method of another object that puts it into a list.
-- A member that hands `this` to code that gives the object another text goes on with the text of before, and names only that
-  one. Any other member reads both.
 - What code puts into a list through a field of a parameter (`query.fields.add(name)`), what a class in another file puts into
   a list of the class it extends without a method, and what a method that every class overrides gives (`abstract`) is not
   known, and a warning or a `possible` reference says so. So it is where an object hands a set of names that it holds to
@@ -143,8 +153,10 @@ with that value, and any other member reads every value that the code of the sna
 - A record that is taken from a map is any of its records where the map is one that a parameter or a constructor gives, where
   the key is a text with its letters changed (`name.toLowerCase()` at the call) or the name of a value of an enum, and where
   the map holds lists of records.
-- A class such as the query builder of NPSP, whose texts have more optional parts than are followed, names fewer fields than
-  before at the calls that run them, with a `possible` reference and a warning in their place.
+- A class such as the query builder of NPSP, whose texts have more optional parts than are followed, names fewer fields
+  than before at the calls that run them, with a `possible` reference and a warning in their place. So does the finder
+  of PMM, whose builder takes other builders as subqueries: a query that it runs is told with the first of the objects
+  that its callers give it, and the warning says that not all are.
 
 ## Consequences
 

@@ -1481,29 +1481,25 @@ function withConditions(texts: Texts, told: (conditions: readonly Condition[]) =
   );
 }
 
-/**
- * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
- * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
- * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
- * and each text is a way of its own, under the condition that the variable holds it. `holds` says which items the object
- * can hold. `undefined` where nothing is left.
- */
-export function objectHolds(
-  list: Texts,
-  through: ObjectReached | undefined,
-  variable?: number,
-  holds: (item: Text) => boolean = () => true,
-): Texts | undefined {
-  const kept = (item: Text): Text | undefined => {
-    const conditions = conditionsOf(item);
-    const { by: maker, made } = through ?? {};
-    const isOfOther = ({ putBy, values: [giver = ''] }: Condition): boolean => {
-      if (putBy !== true) return false;
-      const [member = '', place] = giver.split(ON);
-      if (made !== undefined && place !== undefined && place !== made) return true;
-      return maker !== undefined && member !== maker;
-    };
-    if (conditions.some(isOfOther) || !holds(item)) return undefined;
+/** What gives an object an item: the member, and the place where the object is made, where that is known. */
+interface Giver {
+  readonly member: string;
+  readonly place: string | undefined;
+}
+
+/** The items of a variable of a class, each as an object holds it (`objectHolds`), whichever object that is. */
+interface WayHeld {
+  readonly before: Text;
+  readonly items: readonly { readonly item: Text; readonly givers: readonly Giver[]; readonly held: Text }[];
+}
+
+/** The items of the lists that were asked for: many places ask what an object of one class holds. */
+const WAYS_HELD = new WeakMap<Texts, Map<number | undefined, readonly WayHeld[]>>();
+
+function waysHeld(list: Texts, variable: number | undefined): readonly WayHeld[] {
+  const known = WAYS_HELD.get(list)?.get(variable);
+  if (known !== undefined) return known;
+  const heldOf = (item: Text): Text => {
     const by =
       variable === undefined
         ? []
@@ -1517,26 +1513,59 @@ export function objectHolds(
               ofHeld: true,
             } as const,
           ];
-    const free = conditions.some(isOfOneObject)
+    const free = conditionsOf(item).some(isOfOneObject)
       ? item.map((piece) => {
           const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
           return under.length === 0 ? unconditioned(piece) : { ...piece, under };
         })
       : item;
-    return under([free], by)[0]?.map((piece) =>
-      piece.under === undefined || through === undefined
-        ? piece
-        : { ...piece, under: piece.under.map((one) => tieThrough(one, through)) },
-    );
+    return under([free], by)[0] ?? free;
   };
-  const ways = list.map((way) => {
+  const giversOf = (item: Text): readonly Giver[] =>
+    conditionsOf(item).flatMap(({ putBy, values: [giver = ''] }) => {
+      if (putBy !== true) return [];
+      const [member = '', place] = giver.split(ON);
+      return [{ member, place }];
+    });
+  const ways = list.map((way): WayHeld => {
     const { before, items } = partsOf(way);
-    return {
-      before,
-      items: items.flatMap((item) => [kept(item)].filter((one) => one !== undefined)),
-      had: items.length,
-    };
+    return { before, items: items.map((item) => ({ item, givers: giversOf(item), held: heldOf(item) })) };
   });
+  WAYS_HELD.set(list, (WAYS_HELD.get(list) ?? new Map<number | undefined, readonly WayHeld[]>()).set(variable, ways));
+  return ways;
+}
+
+/**
+ * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
+ * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
+ * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
+ * and each text is a way of its own, under the condition that the variable holds it. `holds` says which items the object
+ * can hold. `undefined` where nothing is left.
+ */
+export function objectHolds(
+  list: Texts,
+  through: ObjectReached | undefined,
+  variable?: number,
+  holds: (item: Text) => boolean = () => true,
+): Texts | undefined {
+  const { by: maker, made } = through ?? {};
+  const isOfOther = ({ member, place }: Giver): boolean =>
+    (made !== undefined && place !== undefined && place !== made) || (maker !== undefined && member !== maker);
+  // The pieces of the items share their conditions for the most part, and do so for the object.
+  const told = new Map<readonly Condition[], readonly Condition[]>();
+  const ofObject = (piece: Piece): Piece => {
+    if (piece.under === undefined || through === undefined) return piece;
+    const under = told.get(piece.under) ?? piece.under.map((one) => tieThrough(one, through));
+    told.set(piece.under, under);
+    return writtenAs(piece, { ...piece, under });
+  };
+  const ways = waysHeld(list, variable).map(({ before, items }) => ({
+    before,
+    items: items.flatMap(({ item, givers, held }) =>
+      givers.some(isOfOther) || !holds(item) ? [] : [held.map(ofObject)],
+    ),
+    had: items.length,
+  }));
   if (ways.every(({ before, items, had }) => before.length === 0 && items.length === 0 && had > 0))
     return variable === undefined ? undefined : [GIVEN_BY_NONE];
   if (variable === undefined) return ways.map(({ before, items }) => [...before, ...listOf(items)]);
@@ -1883,7 +1912,9 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
     both.set(own, known);
     return known;
   };
-  return texts.map((text) => settled(text.map((piece) => ({ ...piece, under: withBoth(piece.under) }))));
+  return texts.map((text) =>
+    settled(text.map((piece) => writtenAs(piece, { ...piece, under: withBoth(piece.under) }))),
+  );
 }
 
 /**
@@ -2245,6 +2276,13 @@ class Numbered implements Telling {
 
 /** What tells the pieces apart that were read, whatever the conditions they are made under. */
 const PIECE_KEYS = new WeakMap<Piece, string>();
+
+/** A copy of a piece that differs from it only in its conditions: what was written of the piece holds of it as well. */
+function writtenAs(piece: Piece, copy: Piece): Piece {
+  const key = PIECE_KEYS.get(piece);
+  if (key !== undefined) PIECE_KEYS.set(copy, key);
+  return copy;
+}
 
 function pieceKey(piece: Piece): string {
   const known = PIECE_KEYS.get(piece);
@@ -2808,7 +2846,13 @@ export function joined(a: Texts, b: Texts): Texts {
     const before = conditionsOf(start);
     for (const end of second) {
       const after = conditionsOf(end);
-      if (canHoldWith([before], after)) made.add(settled([...start, ...end], [before, after]));
+      if (canHoldWith([before], after)) {
+        const text = settled([...start, ...end], [before, after]);
+        // A text that a loop puts together is asked for its conditions again at each part: here they are known.
+        if (after.length === 0 || after === before) CONDITIONS.set(text, before);
+        else if (before.length === 0) CONDITIONS.set(text, after);
+        made.add(text);
+      }
       if (made.full()) return cutShort(made.texts);
     }
   }
