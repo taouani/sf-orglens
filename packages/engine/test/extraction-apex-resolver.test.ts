@@ -4797,10 +4797,10 @@ describe('the resolver of Apex', () => {
       // does not follow.
       'mut#method:a(invoice__c,string,boolean) 4:24 reads CustomObject:invoice__c possible',
       'mut#method:b(invoice__c,string) 6:70 reads CustomObject:invoice__c possible',
-      // A method that calls itself reads again what it does at its own call, and says what it does not know there.
+      // A method that calls itself reads again what it does at its own call, and says what it does not know there. The
+      // call gives a text that does not end as the method asks, so the method does not read it as it is.
       'rec#method:read(invoice__c,string) 3:50 reads CustomObject:invoice__c possible',
       'rec#method:read(invoice__c,string) 4:24 reads CustomObject:invoice__c possible',
-      'reccaller#method:m(invoice__c) 2:45 reads CustomField:invoice__c.amount probable',
       // Three methods in a ring are one group, whichever of them closes it.
       'tri#method:a(invoice__c,string,integer) 3:34 reads CustomObject:invoice__c possible',
       'tri#method:a(invoice__c,string,integer) 4:24 reads CustomObject:invoice__c possible',

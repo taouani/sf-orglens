@@ -403,8 +403,9 @@ describe('the conditions of a query of a custom metadata type', () => {
       added: EVERY,
       addedall: EVERY,
       addedlater: EVERY,
-      assigned: EVERY,
-      later: EVERY,
+      // Each assignment gives the variable the records of its own query (decision record 0258).
+      assigned: ['blue__c', 'grey__c', 'red__c'],
+      later: ['blue__c', 'grey__c'],
       handed: EVERY,
       fill: [],
       aliased: EVERY,

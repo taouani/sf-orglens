@@ -145,6 +145,57 @@ const replacedBy = (text: string, pattern: RegExp | undefined, by: string): stri
 /** Whether a method of a text, by its folded name, gives a text that `textOf` tells. */
 export const isTextMethod = (name: string): boolean => name !== 'split' && METHODS.has(name);
 
+/** What code asks of a text by a method that is given one text and says whether something is so. */
+const IS_SO: ReadonlyMap<string, (text: string, one: string) => boolean> = new Map([
+  ['contains', (text, one) => text.includes(one)],
+  ['containsignorecase', (text, one) => text.toLowerCase().includes(one.toLowerCase())],
+  ['startswith', (text, one) => text.startsWith(one)],
+  ['startswithignorecase', (text, one) => text.toLowerCase().startsWith(one.toLowerCase())],
+  ['endswith', (text, one) => text.endsWith(one)],
+  ['endswithignorecase', (text, one) => text.toLowerCase().endsWith(one.toLowerCase())],
+]);
+
+/** The numbers that a method gives of a text and of one that it is given, of `split` the number of its items. */
+const COUNTS: ReadonlyMap<string, (text: string, one: string) => number | undefined> = new Map([
+  ['split', (text, one) => splitBy(text, one)?.length],
+  ['indexof', (text, one) => text.indexOf(one)],
+  ['lastindexof', (text, one) => text.lastIndexOf(one)],
+  ['countmatches', (text, one) => (one === '' ? 0 : text.split(one).length - 1)],
+]);
+
+const COMPARES: ReadonlyMap<string, (a: number, b: number) => boolean> = new Map([
+  ['==', (a, b) => a === b],
+  ['!=', (a, b) => a !== b],
+  ['<', (a, b) => a < b],
+  ['<=', (a, b) => a <= b],
+  ['>', (a, b) => a > b],
+  ['>=', (a, b) => a >= b],
+]);
+
+/** Whether a method of a text, by its folded name, says whether something is so of the text and one it is given. */
+export const saysIsSo = (name: string): boolean => IS_SO.has(name);
+
+/** Whether a method of a text, by its folded name, gives a number, which code compares, or a list that has one. */
+export const isCounted = (name: string): boolean => COUNTS.has(name);
+
+/** Whether two numbers can be compared so. */
+export const compares = (op: string): boolean => COMPARES.has(op);
+
+/**
+ * Whether what the code asks of a text is so (decision record 0258). `asked` is a method and the text it is given, as in
+ * `path.contains('.')`, and of one that gives a number how and with what the code compares it, as in
+ * `path.split(':').size() > 1`. `undefined` where that is not told here.
+ */
+export function isSo(
+  text: string,
+  [name = '', one = '', op = '', number = '']: readonly string[],
+): boolean | undefined {
+  const flag = IS_SO.get(name);
+  if (flag !== undefined) return flag(text, one);
+  const count = COUNTS.get(name)?.(text, one);
+  return count === undefined ? undefined : COMPARES.get(op)?.(count, Number(number));
+}
+
 /** What a call of such a method gives of a text that is known: a part of it, or another text. */
 export const textOf = (text: string, { name, args }: TextMethod): PartOfText | string | undefined =>
   METHODS.get(name)?.(text, args);
