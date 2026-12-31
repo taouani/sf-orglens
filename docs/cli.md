@@ -1192,9 +1192,9 @@ by a key that its class keeps out of a map that a call hands it, the method says
 can change a text that a call hands it, or an item of such a list, with `toLowerCase`, `toUpperCase`, `trim`,
 `removeStart`, `removeEnd` or `String.escapeSingleQuotes`: the name is read as it is after the change, and of a text
 that a call hands the method, the call reports it. A variable of a class holds the texts, the records and the
-tokens that the code of the snapshot gives it: the member that gives it one goes on with that one, and any other member
-reads each that a member leaves in it. What one call of a constructor gives several variables goes together. A map that
-a class fills by the names of objects, as with `Schema.getGlobalDescribe()`, gives the object of the name that it is
+tokens that the code of the snapshot gives it: the member that gives it one goes on with that one, or with any that other
+code gives it while a method that the member calls runs, and any other member reads each that a member leaves in it. What
+one call of a constructor gives several variables goes together. A map that a class fills by the names of objects, as with `Schema.getGlobalDescribe()`, gives the object of the name that it is
 asked for, a map of texts the value of the key, and a method that gives a part of a text, such as `substringBefore` or
 `split`, that part. Where code that the snapshot does not hold can give the variable another value, a warning says so
 (decision record

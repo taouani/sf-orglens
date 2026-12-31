@@ -179,12 +179,12 @@ describe('a later round of a loop', () => {
         'static void addAllTo(List<String> into, List<String> more) { into.addAll(more); }',
       ),
     ).toEqual({ called: [NOT_KNOWN] });
-    // What a query binds goes into what it gives: a later round can choose another record.
+    // What a query binds goes into what it gives: a round after those that are read can choose another record.
     expect(
       fieldsRead({
         bound: `String f = 'Red__c'; String a = 'warm'; String b = 'warm'; String c = 'warm'; for (Integer i = 0; i < 9; i++) { s.get(f); f = [SELECT Aim__c FROM Tint_Rule__mdt WHERE Of__c = 'Swatch__c' AND Hue__c = :a LIMIT 1].Aim__c; a = b; b = c; c = 'cold'; }`,
       }),
-    ).toEqual({ bound: [NOT_KNOWN, 'blue', 'red'] });
+    ).toEqual({ bound: [NOT_KNOWN, 'red'] });
   });
 
   it('finds in a list and in a map what the rounds before it added', () => {

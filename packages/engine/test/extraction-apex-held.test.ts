@@ -1140,7 +1140,7 @@ describe('a variable of a class that other code can fill', () => {
         'void take(List<String> names) { taken = names; }',
         "void go() { take(new List<String>{ 'Red__c' }); }",
         "List<String> kept = new List<String>{ 'Red__c' };",
-        'Sorter(List<String> names) { }',
+        'Sorter(List<String> names) { taken = names; }',
         'Sorter other() { return new Sorter(kept); }',
         `${MAP} lists = new ${MAP}{ 'a' => new List<String>{ 'Red__c' } };`,
         "void list() { List<String> one = lists.get('a'); one.add('Blue__c'); }",

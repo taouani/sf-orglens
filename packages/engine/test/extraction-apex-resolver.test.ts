@@ -5312,8 +5312,8 @@ describe('the resolver of Apex', () => {
       // A variable of the body of a loop that an inner loop sets keeps the record of the round of the outer one.
       ...pairs('55:42', '54:51').slice(2),
       ...pairs('55:42', '54:51').slice(0, 2),
-      // A record of a list is any record, at each read.
-      ...every('35:50', '35:86'),
+      // A record that the code reads twice by its place in a list is the same one (decision record 0259).
+      ...pairs('35:50', '35:86'),
       // A variable that the code assigns again holds another record after it, and its texts go with any other.
       '11:52 references CustomMetadata:pairing.sums [Sums] text probable resolved',
       ...every('12:22', '').slice(0, 4),
@@ -5815,14 +5815,14 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A constructor is not read again at its calls: it says what it does not know of its parameter itself.
-      'ash#ctor:(list<string>) 3:90 reads CustomObject:invoice__c possible',
       // A copy of a list that a loop around the loop adds to: a later round goes through its items too.
       'ash#method:copied() 29:46 reads CustomField:invoice__c.amount__c probable',
       'ash#method:copied() 32:21 reads CustomField:invoice__c.status__c probable',
       // A list the caller does not follow, or lets go before the call, is a part that is not known where the call
       // gives it, which the caller reports. A list the call gives as `null` holds no item: `none` reports nothing.
       'ash#method:described(invoice__c) 10:22 reads CustomObject:invoice__c possible',
+      // A constructor is read again at its calls, as a method is (decision record 0259).
+      'ash#method:made() 18:46 reads CustomField:invoice__c.amount__c probable',
       'ash#method:printed(invoice__c) 15:22 reads CustomObject:invoice__c possible',
       // A call in a loop that adds to the list after it hands on in a later round what the loop added by then.
       'ash#method:rounds(invoice__c) 22:46 reads CustomField:invoice__c.amount__c probable',
@@ -6417,7 +6417,7 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
-  it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {
+  it('reads a record that a method is handed the name of at each call, and what a method gives of the record', () => {
     const analysis = analysed((source) => {
       rules(source);
       source.fieldSet('Invoice__c', 'Summary', ['Amount__c']);
@@ -6474,8 +6474,7 @@ describe('the resolver of Apex', () => {
       'lookupcaller#method:m(invoice__c) 3:22 references CustomMetadata:rule.late probable',
       'lookupcaller#method:m(invoice__c) 4:26 reads CustomField:invoice__c.amount__c probable',
       'lookupcaller#method:m(invoice__c) 4:26 references FieldSet:invoice__c.summary probable',
-      // What a method gives back of a record it is handed the name of is what any record of the type holds.
-      'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.amount__c probable',
+      // What a method gives back of a record it is handed the name of is what the record that the call names holds.
       'lookupcaller#method:m(invoice__c) 5:24 reads CustomField:invoice__c.status__c probable',
       'lookupcaller#method:m(invoice__c) 5:33 references CustomMetadata:rule.open probable',
       'lookupcaller#method:m(invoice__c) 6:24 references CustomMetadata:rule.open probable',

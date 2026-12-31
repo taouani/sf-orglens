@@ -263,8 +263,8 @@ export interface Query {
    */
   readonly conditions: readonly Condition[];
   /**
-   * Those of the same conditions that compare the field by `=`, `!=` or `<>` with what an expression of the code gives,
-   * as `Kind__c = :kind` (decision record 0230).
+   * Those of the same conditions that compare the field by `=`, `!=`, `<>`, `IN`, `NOT IN` or `LIKE` with what an
+   * expression of the code gives, as `Kind__c = :kind` (decision record 0230).
    */
   readonly bound: readonly BoundCondition[];
 }
@@ -281,14 +281,18 @@ export interface Condition {
   readonly values: readonly string[];
   /** Whether the value is `TRUE` or `FALSE`, and no text. */
   readonly ofBoolean: boolean;
+  /** The value is the pattern of a `LIKE`, in which `%` and `_` stand for other characters (decision record 0259). */
+  readonly like?: true;
 }
 
 /** A condition of a `WHERE` that compares a field with what an expression of Apex after a colon gives. */
 export interface BoundCondition {
   readonly field: Name;
-  /** Whether the field is to hold the value (`=`) or not (`!=`, `<>`). */
+  /** Whether the field is to hold the value (`=`, `IN`, `LIKE`) or not (`!=`, `<>`, `NOT IN`). */
   readonly holds: boolean;
   readonly bind: Expr;
+  /** The expression gives a list of values (`IN`, `NOT IN`), or the pattern of a `LIKE` (decision record 0259). */
+  readonly by?: 'in' | 'like';
 }
 
 export interface TypeOf {

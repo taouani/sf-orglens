@@ -243,7 +243,12 @@ export interface ApexSchema {
 /** What a condition of a query asks of a field: a condition of the query, or one with the value the code gives it. */
 export interface Asking extends Omit<Condition, 'field'> {
   readonly field: Pick<Condition['field'], 'text'>;
+  /** Texts known in part that the field can hold as well, where it is to hold one of some (decision record 0259). */
+  readonly shapes?: readonly Shape[];
 }
+
+/** A text known in part: its known parts, and `null` for each that can be any text. */
+export type Shape = readonly (string | null)[];
 
 interface Described {
   readonly name: string;
@@ -360,6 +365,32 @@ function holding(
 }
 
 /**
+ * The parts of the pattern of a `LIKE`: `%` stands for any text, and `_`, which is one character, is taken for one. `\_`
+ * and `\%` are the characters themselves, and what else begins with a backslash is any text.
+ */
+export const shapeOfLike = (pattern: string): Shape =>
+  (pattern.match(/\\[\s\S]?|[%_]|[^\\%_]+/g) ?? ['']).map((part) =>
+    /^\\[%_]$/.test(part) ? part.slice(1) : /^[\\%_]/.test(part) ? null : part,
+  );
+
+/** What a text known in part can be, compared as loosely as a query may compare texts. */
+function canBe(shape: Shape): (text: string) => boolean {
+  const parts = shape.map((part) =>
+    part === null || !isPlain(part)
+      ? '.*'
+      : part.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replace(/\s+/g, String.raw`\s+`),
+  );
+  const form = new RegExp(String.raw`^\s*${parts.join('')}\s*$`, 'is');
+  return (text) => form.test(text);
+}
+
+/** The texts known in part of a condition, with the pattern of a `LIKE`. */
+const shapesOf = (condition: Asking): readonly Shape[] => [
+  ...(condition.shapes ?? []),
+  ...(condition.like === true ? condition.values.map(shapeOfLike) : []),
+];
+
+/**
  * Whether a record can meet a condition of a query (decision record 0223), as far as its file says (`holding`), or
  * `undefined` for a condition that is not read. A record is left out only where it is sure: where the field is to hold
  * a text, a record that holds another one however loosely it is compared, and where it is to hold none of some texts,
@@ -368,23 +399,29 @@ function holding(
 function canMeet(condition: Asking, type: string | null): ((record: MetadataRecord) => boolean) | undefined {
   const heldBy = holding(condition, type);
   if (heldBy === undefined) return undefined;
-  const plain = condition.values.every(isPlain);
-  const wanted = new Set(condition.values.map(loosely));
+  const values = condition.like === true ? [] : condition.values;
+  const plain = values.every(isPlain);
+  const wanted = new Set(values.map(loosely));
+  const shapes = shapesOf(condition).map(canBe);
   return (record) => {
     const held = heldBy(record);
     const [first] = held;
     if (first === undefined) return true;
-    if (!condition.holds) return !condition.values.includes(first);
+    if (!condition.holds) return !values.includes(first);
     if (!plain) return true;
-    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)));
+    return held.some((one) => !isPlain(one) || wanted.has(loosely(one)) || shapes.some((can) => can(one)));
   };
 }
 
 /** Whether a condition asks for a record by a `DeveloperName` that none of the records has. */
 function namesALackingRecord(condition: Asking, records: readonly MetadataRecord[]): boolean {
   if (!condition.holds || condition.ofBoolean || foldName(condition.field.text) !== 'developername') return false;
-  const names = new Set(records.flatMap((record) => developerNames(record.name).map(loosely)));
-  return condition.values.some((value) => isPlain(value) && !names.has(loosely(value)));
+  const held = records.flatMap((record) => developerNames(record.name));
+  const names = new Set(held.map(loosely));
+  const values = condition.like === true ? [] : condition.values;
+  // An empty text is that of a variable or an item that can be `null`, and names nothing.
+  if (values.some((value) => value !== '' && isPlain(value) && !names.has(loosely(value)))) return true;
+  return shapesOf(condition).some((shape) => shape.some((part) => part !== '') && !held.some(canBe(shape)));
 }
 
 /**
