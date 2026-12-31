@@ -35,7 +35,7 @@ const OF_AN_ORG: readonly ObjectDescription[] = [
   described('Case', OWNER, field('ContactId', 'reference', ['Contact'], 'Contact')),
   described('Contact', field('OwnerId', 'reference', ['User'], 'Owner')),
   described('Lead', OWNER),
-  described('Group', field('Email')),
+  described('Group', field('Email'), field('Type')),
   described('User', field('Email'), field('ProfileId', 'reference', ['Profile'], 'Profile')),
   described('Profile'),
   described(
@@ -51,10 +51,16 @@ const OF_AN_ORG: readonly ObjectDescription[] = [
   described('Swatch__c', field('Of__c', 'reference', ['Contact', 'Tint__c'], 'Of__r')),
 ];
 
+const withEmail = (one: ObjectDescription): ObjectDescription => ({ ...one, fields: [...one.fields, field('Email')] });
+
 /** What the methods of a class refer to, with the tier, and what they do not follow, by the name of the method. */
 function readsOf(
   members: readonly string[],
-  given: { readonly descriptions?: readonly ObjectDescription[]; readonly model?: boolean },
+  given: {
+    readonly descriptions?: readonly ObjectDescription[];
+    readonly model?: boolean;
+    readonly kind?: 'reads' | 'writes';
+  },
 ): Record<string, string[]> {
   const source = new ApexSource();
   source.apexClass('Sorter', ['public class Sorter {', ...members, '}', ''].join('\n'));
@@ -67,7 +73,7 @@ function readsOf(
   const nameOf = (key: string): string => /#method:([a-z0-9]+)/.exec(key)?.[1] ?? key;
   for (const { references } of components) {
     for (const { from, to, toNameRaw, kind, confidence } of references) {
-      if (kind !== 'reads') continue;
+      if (kind !== (given.kind ?? 'reads')) continue;
       (read[nameOf(from)] ??= []).push(`${to?.replace(/^\w+:/, '') ?? `no ${toNameRaw}`} ${confidence}`);
     }
   }
@@ -150,6 +156,145 @@ describe('a relationship to records of several objects', () => {
         method,
       ).toEqual([]);
     }
+  });
+
+  it('leaves a warning for a name after it that no object has, and loses nothing of the method', () => {
+    const gone = (path: string): string => `void go(Task one) { String kept = one.Subject; String gone = ${path}; }`;
+    const paths = ['one.Who.Owner.Gloss__c', 'one.Who.Owner.Gloss__r.Name', 'one.Who.Owner.Profile.Gloss__c'];
+    for (const path of paths) {
+      for (const given of [{ descriptions: OF_AN_ORG }, { model: true }]) {
+        const { go = [] } = readsOf([gone(path)], given);
+        expect(go, path).toContain('task.whoid confirmed');
+        expect(
+          go.filter((one) => one.startsWith('PATH_NOT_FOLLOWED')),
+          path,
+        ).toHaveLength(1);
+        expect(go.join(), path).not.toContain('FAILED');
+      }
+    }
+  });
+
+  it('keeps the names after one that an object can have unseen, or whose end is not known, in the warning', () => {
+    expect(
+      readsOf(
+        [
+          'void unseen(Swatch__c one) { String text = one.Of__r.Hue__r.Coat__c; }',
+          'void open(Tile__c one) { String text = one.Of__r.Hue__r.Coat__c; }',
+        ],
+        {
+          descriptions: [
+            described('Swatch__c', field('Of__c', 'reference', ['Contact', 'Tint__c'], 'Of__r')),
+            described('Tile__c', field('Of__c', 'reference', ['Contact', 'Lead'], 'Of__r')),
+            described('Contact', field('Hue__c', 'reference', ['Hue__c'], 'Hue__r')),
+            described('Lead', field('Hue__c', 'reference', [], 'Hue__r')),
+            described('Hue__c', field('Coat__c')),
+          ],
+        },
+      ),
+    ).toEqual({
+      unseen: [
+        'swatch__c.of__c confirmed',
+        'contact.hue__c possible',
+        'hue__c.coat__c possible',
+        'PATH_NOT_FOLLOWED ["Of__r",["Hue__r","Coat__c"]]',
+      ],
+      open: [
+        'tile__c.of__c confirmed',
+        'contact.hue__c possible',
+        'lead.hue__c possible',
+        'hue__c.coat__c possible',
+        'PATH_NOT_FOLLOWED ["Hue__r",["Coat__c"]]',
+      ],
+    });
+  });
+
+  it('takes a record that is one of two for one of any object of either', () => {
+    const both = ['contact.email possible', 'group.email possible', 'lead.email possible', 'user.email possible'];
+    const read = readsOf(
+      [
+        "Object way(Case a, Task b, Boolean c) { SObject s = c ? a.Owner : b.Who; return s.get('Email'); }",
+        "Object none(Case a, Task b) { return (a.Owner ?? b.Who).get('Email'); }",
+        // Of the parameter nothing is known.
+        "Object other(Case a, SObject b, Boolean c) { SObject s = c ? a.Owner : b; return s.get('Email'); }",
+      ],
+      { descriptions: OF_AN_ORG.map((one) => (['Contact', 'Lead'].includes(one.name) ? withEmail(one) : one)) },
+    );
+    expect(read['way']?.filter((one) => one.includes('.email')).sort()).toEqual(both);
+    expect(read['none']?.filter((one) => one.includes('.email')).sort()).toEqual(both);
+    expect(read['other']?.filter((one) => one.includes('NOT'))).toEqual(['PATH_NOT_FOLLOWED ["Owner",["Email"]]']);
+  });
+
+  it('writes the field of each object that code puts a value in', () => {
+    expect(
+      readsOf(
+        [
+          "void put(Case one) { one.Owner.put('Email', 'text'); }",
+          "void apart(Case one) { SObject owner = one.Owner; owner.put('Email', 'text'); }",
+        ],
+        { descriptions: OF_AN_ORG, kind: 'writes' },
+      ),
+    ).toEqual({
+      put: ['group.email possible', 'user.email possible'],
+      apart: ['group.email possible', 'user.email possible'],
+    });
+  });
+
+  it('takes the type of the record for no field, and that of a record behind it for one', () => {
+    const paths = {
+      descriptions: [
+        ...OF_AN_ORG.filter((one) => one.name !== 'Contact'),
+        described(
+          'Contact',
+          field('OwnerId', 'reference', ['Group', 'User'], 'Owner'),
+          field('AccountId', 'reference', ['Account'], 'Account'),
+        ),
+        described('Account', field('Type')),
+      ],
+    };
+    expect(
+      readsOf(
+        [
+          'void owner(Task one) { String text = one.Who.Owner.Type; }',
+          'void account(Task one) { String text = one.Who.Account.Type; }',
+        ],
+        paths,
+      ),
+    ).toEqual({
+      owner: ['task.whoid confirmed', 'contact.ownerid possible', 'lead.ownerid possible'],
+      account: ['task.whoid confirmed', 'contact.accountid probable', 'account.type probable'],
+    });
+    // The owner of a record of a custom object is a user or a queue too, which no model says.
+    expect(
+      readsOf(
+        [
+          "List<Swatch__c> soql() { return [SELECT Owner.Name FROM Swatch__c WHERE Owner.Type = 'User']; }",
+          "Object get(Case one) { return one.Owner.get('Type'); }",
+          // Whether this is the field of the folder was not verified.
+          "List<EmailTemplate> folder() { return [SELECT Id FROM EmailTemplate WHERE Folder.Type = 'Email']; }",
+        ],
+        { model: true },
+      ),
+    ).toEqual({
+      soql: ['no Owner probable', 'user.name confirmed', 'no Swatch__c probable', 'no Owner probable'],
+      get: ['case.ownerid confirmed'],
+      folder: [
+        'emailtemplate probable',
+        'emailtemplate.folderid confirmed',
+        'folder.type possible',
+        'PATH_NOT_FOLLOWED ["Folder",["Type"]]',
+      ],
+    });
+  });
+
+  it('reads up to ten objects', () => {
+    const names = Array.from({ length: 10 }, (_, at) => `Tile_${String(at)}__c`);
+    const { any = [] } = readsOf(['void any(Swatch__c one) { String text = one.Of__r.Name; }'], {
+      descriptions: [
+        described('Swatch__c', field('Of__c', 'reference', names, 'Of__r')),
+        ...names.map((name) => described(name)),
+      ],
+    });
+    expect(any).toEqual(['swatch__c.of__c confirmed', ...names.map((name) => `${name.toLowerCase()}.name possible`)]);
   });
 
   it('takes the objects of the model of the standard objects where no org described them', () => {

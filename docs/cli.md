@@ -1214,11 +1214,12 @@ condition, gives every record. Such a name is `probable` at most, and a part of 
 reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
 the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
 record behind a relationship that can lead to several objects, such as `Owner` of a case, where only one of them has the
-name, or where the model names the one the short lists take among them (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). Where several of the objects that the org's
-description of the lookup, or the model, names have it, as `Name` of a user and of a queue, it is read on each of them,
-`possible`. Where none has it, one can have it unseen, or the relationship can lead to more than 10 objects, as `What` of
-a task, the warning `PATH_NOT_FOLLOWED` says so (decision record
+name, or where the short lists take one that the model names among them, as the user for the owner of a case in a
+repository (decision record [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). Otherwise the name is
+read on each object that has it and that the org's description of the lookup, or the model, names, as `Name` of a user
+and of a queue, `possible`. Where none has it, one can have it unseen, or the relationship can lead to more than 10
+objects, as `What` of a task, the warning `PATH_NOT_FOLLOWED` says so. `Type` after such a relationship is the name of
+the object of the record, and gives nothing (decision record
 [0259](adr/0259-a-relationship-to-several-objects-reads-the-field-of-each.md)). A name the model holds as a field of an object,
 and not as a relationship, is that field, whatever the short lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a
 text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers
