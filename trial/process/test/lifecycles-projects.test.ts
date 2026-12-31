@@ -126,31 +126,34 @@ describe('the finder from lifecycles', () => {
     expect(matched(runOf('billing-sfdx', true))).toEqual([
       // What a new invoice sets off moves no state, and the screen ends in the same state as the payment.
       ['P1', null, { ...NOTHING, of: 2 }],
-      ['P2', 'CustomField:invoice__c.sub_status__c', { ...NOTHING, beyond: 3, outcomes: 2 }],
+      // An invoice has two state fields, and one entry tells of both. It is the reminders by their starts.
+      ['P2', 'CustomField:invoice__c.status__c', { ...NOTHING, beyond: 3, outcomes: 3 }],
       ['P3', null, { ...NOTHING, of: 3 }],
-      ['P4', 'CustomField:invoice__c.status__c', { ...NOTHING, beyond: 3, outcomes: 1 }],
+      ['P4', null, NOTHING],
     ]);
-    const [status, sub, more] = report.processes;
+    const [status, more] = report.processes;
     expect(more).toBeUndefined();
     // A credit note does not know the state Paid. That is one state less of the same life, and no life of its own.
-    expect([status?.name, status?.outcomes.map(({ value }) => value)]).toEqual(['Invoice: Status', ['Paid', 'Void']]);
+    expect([status?.name, status?.outcomes.map(({ field, value }) => `${field}=${String(value)}`)]).toEqual([
+      'Invoice: Status',
+      ['Status__c=Paid', 'Status__c=Void', 'Sub_Status__c=Awaiting Approval', 'Sub_Status__c=Reminder Sent'],
+    ]);
     expect(status?.starts.map(({ kind, component }) => `${kind} ${component}`)).toEqual([
       'schedule ApexClass:invoicebatch',
       'component AuraDefinitionBundle:invoicepanel',
       'screen-flow Flow:invoice_review_screen',
       'component LightningComponentBundle:invoicesummary',
-    ]);
-    // One method pays for three of the starts, and is one way out of the state.
-    expect(status?.branches.map(({ when }) => when.split(':')[0]).sort()).toEqual(['Draft to Paid', 'Draft to Void']);
-    // What pays an invoice saves it as well, and that is no start of the reminders.
-    expect(sub?.starts.map(({ kind, component }) => `${kind} ${component}`)).toEqual([
       'record-change Flow:invoice_after_save',
       'record-change Flow:invoice_sent_process',
     ]);
-    // The status of an invoice is what the review and the payment share, so one lifecycle holds both.
+    // One method pays for three of the starts, and is one way out of the state.
+    expect(status?.branches.map(({ when }) => when.split(':')[0]).sort()).toEqual(['Draft to Paid', 'Draft to Void']);
+    // The review and the payment share the status of an invoice, and the reminders are told with it, so one entry holds
+    // work of all three.
     expect(scored?.score.splits).toEqual([]);
-    expect(scored?.score.merges).toHaveLength(1);
+    expect(scored?.score.merges).toHaveLength(2);
     expect(report.leftApart?.map(({ component, why }) => [component, why])).toEqual([
+      ['CustomField:invoice__c.sub_status__c', 'told-with-another-field'],
       ['CustomField:invoice_line__c.status__c', 'part-of-its-master'],
     ]);
     expect(report.housekeeping.map(({ component }) => component)).toEqual(['ApexClass:invoicereminderschedule']);

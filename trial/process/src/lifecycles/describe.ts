@@ -17,33 +17,49 @@ import {
   stepOf,
   together,
   unknownsOf,
-  whoOf,
+  startOf,
   type Step,
 } from '../finder/describe.ts';
 import type { Processes } from '../finder/entries.ts';
 import type { FoundVariant } from '../finder/read-rows.ts';
 import { variantsOf } from '../finder/variants.ts';
 import type { ListedProcess, Outcome, ProcessReport } from '../report.ts';
-import type { LeftApart, Lifecycle } from './find.ts';
+import { strengthOf, type LeftApart, type Lifecycle } from './find.ts';
+import { joined, sameRecord, type Listed } from './join.ts';
 import { nameOfAct, takenIn } from './origins.ts';
 import { NO_STATE } from './moves.ts';
 import { placeOnPath, type Ending, type UserMove } from './states.ts';
+
+/** Puts the state field that says the most of a record first (`strengthOf`). */
+const bySayingMost =
+  ({ stateFields }: ProjectFacts) =>
+  ({ process: one }: Lifecycle, { process: other }: Lifecycle): number => {
+    const [first, second] = [one, other].map(({ field }) => (field === null ? undefined : stateFields.get(field)));
+    return first === undefined || second === undefined ? 0 : strengthOf(first, second);
+  };
 
 export function reportOf(
   facts: ProjectFacts,
   lifecycles: readonly Lifecycle[],
   leftApart: readonly LeftApart[],
-  apart: Pick<Processes, 'processes' | 'housekeeping' | 'withoutRecord' | 'notStarted'>,
+  apart: Pick<Processes, 'processes' | 'housekeeping' | 'withoutRecord' | 'notStarted' | 'unreachable'>,
 ): ProcessReport {
   const labels = new Labels(facts);
   const listed = new Set<ComponentKey>();
   const rested = new Set<string>();
-  const processes = lifecycles.map((one) => {
+  const all = lifecycles.toSorted(bySayingMost(facts)).map((one) => {
     for (const { piece } of one.process.chain.visits) for (const key of piece.runs) listed.add(key);
-    const { process, parts } = listedLifecycle(one, facts, labels);
-    for (const part of parts) rested.add(part);
-    return process;
+    const lifecycle = listedLifecycle(one, facts, labels);
+    for (const part of lifecycle.parts) rested.add(part);
+    return lifecycle;
   });
+  const alike = [...Map.groupBy(all, sameRecord).values()];
+  const processes = alike.flatMap(([first, ...others]) =>
+    first === undefined ? [] : [joined([first, ...others], facts).process],
+  );
+  // A state field has no entry of its own where another one of the same record has it, and is said to be there.
+  const heads = new Set(alike.flatMap(([first]) => first?.found.field ?? []));
+  const inOthers = new Set(all.flatMap(({ found: { field } }) => (field === null || heads.has(field) ? [] : [field])));
   // What only tidies, and a schedule whatever it writes, where it is a part of no lifecycle that is listed.
   const scheduled = apart.processes.flatMap(({ starts, later }) => [
     ...starts.flatMap(({ kind, piece }) => (kind === 'schedule' ? [piece] : [])),
@@ -61,12 +77,21 @@ export function reportOf(
     housekeeping: placesOf(housekeeping),
     withoutRecord: placesOf(apart.withoutRecord),
     notStarted: placesOf(apart.notStarted),
-    leftApart: leftApart.map(({ field: { field }, why }) => ({
-      component: field.key,
-      path: field.place?.path ?? '',
-      line: field.place?.line ?? 1,
-      why,
-    })),
+    unreachable: placesOf(apart.unreachable),
+    leftApart: [
+      ...leftApart,
+      ...[...inOthers].flatMap((one) => {
+        const field = facts.stateFields.get(one);
+        return field === undefined ? [] : [{ field, why: 'told-with-another-field' as const }];
+      }),
+    ]
+      .map(({ field: { field }, why }) => ({
+        component: field.key,
+        path: field.place?.path ?? '',
+        line: field.place?.line ?? 1,
+        why,
+      }))
+      .sort((one, other) => (one.component < other.component ? -1 : 1)),
     unknowns: unknownsOf(rested, facts, false),
     labels: labels.all(),
     coverage: coverageOf(facts, listed),
@@ -77,14 +102,11 @@ function listedLifecycle(
   { process, types, ofTypes, states, moves, births, companions }: Lifecycle,
   facts: ProjectFacts,
   labels: Labels,
-): { readonly process: ListedProcess; readonly parts: ReadonlySet<string> } {
+): Listed {
   const { objects } = facts;
   const { chain, mainRecord, field: key } = process;
   const evidence = new Evidence();
-  const starts = process.starts.map(({ kind, piece }) => {
-    labels.component(piece.key);
-    return { kind, component: piece.key, who: whoOf(kind, piece, facts), at: evidence.at([piece.place]) };
-  });
+  const starts = process.starts.map((one) => startOf(one, facts, evidence, labels));
   labels.object(mainRecord);
   if (key !== null) labels.field(key);
   for (const type of types ?? []) labels.add(type.key, type.label);
@@ -128,7 +150,7 @@ function listedLifecycle(
   return {
     process: {
       key: process.key,
-      name: nameOf(),
+      ...nameOf(),
       mainRecord: objects.nameOf(mainRecord),
       starts,
       steps,
@@ -152,6 +174,8 @@ function listedLifecycle(
       unknowns: unknownsOf(parts, facts),
     },
     parts,
+    found: process,
+    rowsOf,
   };
 
   /**
@@ -166,12 +190,14 @@ function listedLifecycle(
     return own.length === all.length || own.length > 1 ? own : [];
   }
 
-  function nameOf(): string {
-    const object = objects.objects.get(mainRecord)?.label ?? objects.nameOf(mainRecord);
-    const of = types === null ? '' : ` (${types.map(({ label, name }) => label ?? name).join(', ')})`;
-    if (key === null) return `${object}${of}`;
-    const { label, name } = objects.field(key);
-    return `${object}: ${label ?? name}${of}`;
+  function nameOf(): Pick<ListedProcess, 'name' | 'nameFrom'> {
+    const label = objects.objects.get(mainRecord)?.label ?? null;
+    const field = key === null ? null : objects.field(key);
+    const object = `${label ?? objects.nameOf(mainRecord)}${field === null ? '' : `: ${field.label ?? field.name}`}`;
+    const of = types === null ? '' : ` (${types.map((one) => one.label ?? one.name).join(', ')})`;
+    const isLabelled =
+      label !== null && field?.label !== null && (types ?? []).every((one) => one.label !== null && one.label !== '');
+    return { name: `${object}${of}`, nameFrom: isLabelled ? 'label' : 'component' };
   }
 
   /** The moves in the order in which a record comes to the states they lead to. What creates it stands first. */
