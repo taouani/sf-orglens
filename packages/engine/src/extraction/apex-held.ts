@@ -23,6 +23,8 @@ import {
   isPlace,
   holeText,
   itemKey,
+  placeOfItem,
+  textKey,
   under,
   keyText,
   known,
@@ -67,10 +69,23 @@ export const MOST_PIECES_OF_A_LIST = 4096;
 
 const NOT_KNOWN: Text = holeText(undefined, 'text');
 
+/** An item that a variable holds, with what says to which objects it is given on. */
+interface HeldItem {
+  readonly text: Text;
+  /** Where the code makes the object that has it, `''` where nothing says it. */
+  readonly place: string;
+  /** Where the objects of the class were made that handed it on before, one to the other. */
+  readonly passed: readonly string[];
+  /** What tells the text alone from others. */
+  readonly id: string;
+}
+
 /** What a variable was found to hold. */
 interface Holds {
   /** By the key of a map, and by the empty text for a list, the items by what tells them apart. */
   readonly lists: Map<string, Map<string, Text>>;
+  /** The items of a list or a text, in the order in which they were found (`HeldVariables.givenOn`). */
+  readonly order: HeldItem[];
   /** The keys of a map, as the code makes them: one that metadata holds counts as such among the texts of a value. */
   readonly keys: Map<string, Text>;
   /** Whether the code puts something under a key that is not known, or can change it in a way that is not seen. */
@@ -97,8 +112,19 @@ const heldThrough = (items: Texts, through: ObjectReached | undefined): Texts =>
 const isMadeOfOne = (item: Text, group: ReadonlySet<number>): boolean =>
   variableAlone(item) === undefined && variablesIn(item).some((one) => group.has(one));
 
+/** What a put of one object into another of its class was asked for, of the first items, and how it handed them on. */
+interface HandedOnBy {
+  asked: number;
+  /** Through how many objects a text came at the fewest, by its key alone. */
+  readonly fewest: Map<string, number>;
+}
+
+/** How many texts a variable is given that came through more objects than they had to (`HeldVariables.givenOn`). */
+const MOST_LONGER_WAYS = 256;
+
 export class HeldVariables {
   private readonly putsOf: (variable: number) => PutsInto;
+  private readonly besideOf: (variable: number) => readonly number[];
   private readonly holds = new Map<number, Holds>();
   private readonly reached = new Map<number, ReadonlySet<number>>();
   private readonly made = new Map<string, Texts | null | undefined>();
@@ -106,13 +132,18 @@ export class HeldVariables {
   private readonly partsOf = new WeakMap<Put, readonly ReturnType<typeof listParts>[]>();
   private readonly copies = new WeakMap<Text, Texts>();
 
-  /** How many objects of the class of a variable handed an item of it on, one to the other (`givenOn`). */
-  private readonly turns = new WeakMap<Text, number>();
-  /** By what hands items on (`givenOn`): the fewest objects that had an item before, by the key of its text alone. */
-  private readonly fewest = new WeakMap<Text, Map<string, number>>();
+  /** Where the objects of the class of a variable were made that handed an item of it on, one to the other (`givenOn`). */
+  private readonly passed = new WeakMap<Text, readonly string[]>();
+  /** What was handed on, by what hands it on (`givenOn`). */
+  private readonly handed = new WeakMap<Text, HandedOnBy>();
+  private readonly changedAt = new Map<number, ReadonlySet<string>>();
+  /** How many texts each variable was given in longer ways (`MOST_LONGER_WAYS`). */
+  private readonly longer = new Map<number, number>();
 
-  constructor(putsOf: (variable: number) => PutsInto) {
+  /** `besideOf` says which variables the objects have that have a variable. */
+  constructor(putsOf: (variable: number) => PutsInto, besideOf: (variable: number) => readonly number[]) {
     this.putsOf = putsOf;
+    this.besideOf = besideOf;
   }
 
   /**
@@ -154,7 +185,8 @@ export class HeldVariables {
     const group = new Set([variable]);
     for (const one of this.reach(variable)) if (this.reach(one).has(variable)) group.add(one);
     for (const one of group) for (const next of this.nextOf(one)) if (!group.has(next)) this.solved(next);
-    for (const one of group) this.holds.set(one, { lists: new Map(), keys: new Map(), open: this.putsOf(one).open });
+    for (const one of group)
+      this.holds.set(one, { lists: new Map(), order: [], keys: new Map(), open: this.putsOf(one).open });
     for (let changed = true; changed;) {
       changed = false;
       for (const one of group) {
@@ -166,7 +198,7 @@ export class HeldVariables {
     const texts = [...group].filter((one) => this.putsOf(one).text === true);
     const before = new Map(texts.map((one) => [one, [...(this.holds.get(one)?.lists.get(ALONE)?.values() ?? [])]]));
     for (const one of texts) for (const put of this.putsOf(one).puts) this.take(one, put, group, before);
-    return this.holds.get(variable) ?? { lists: new Map(), keys: new Map(), open: true };
+    return this.holds.get(variable) ?? { lists: new Map(), order: [], keys: new Map(), open: true };
   }
 
   /** The variables whose lists the code puts into a variable, or uses as a key of it. */
@@ -219,8 +251,9 @@ export class HeldVariables {
         const id = itemKey(free);
         if (items.has(id)) return;
         items.set(id, free);
-        const turn = this.turns.get(item);
-        if (turn !== undefined) this.turns.set(free, turn);
+        if (key !== undefined) return;
+        const passed = this.passed.get(item) ?? [];
+        holds.order.push({ text: free, place: placeOfItem(free), passed, id: textKey(bare(free)) });
       };
       for (const { before: start, items: own } of lists) {
         if (start.length > 0) for (const item of this.copied(variable, start, group)) add(item);
@@ -248,22 +281,51 @@ export class HeldVariables {
 
   /**
    * What an object of a class is given of what a variable of another object of the class holds, where `item` says who
-   * gives it (decision record 0259). What the other object ties together stays so. A text that the item has given the
-   * object is not given again from an object that others handed it on to: a copy of a copy would hold more each time.
+   * gives it (decision record 0259). What the other object ties together stays so. A copy of a copy would hold more each
+   * time, so each text is given on by the fewest objects that it can come through, and `MOST_LONGER_WAYS` of them in all through
+   * others, none of them made where one before was, and one of them given something else as well.
    */
   private givenOn(variable: number, item: Text, { through }: Pick<AloneVariable, 'through'>): Texts {
-    const fewest = this.fewest.get(item) ?? new Map<string, number>();
-    this.fewest.set(item, fewest);
-    const all = [...(this.holds.get(variable)?.lists.get(ALONE)?.values() ?? [])];
-    return all.flatMap((one) => {
-      const turn = this.turns.get(one) ?? 0;
-      const id = itemKey(bare(one));
-      if ((fewest.get(id) ?? turn) < turn) return [];
-      const texts = under(heldThrough([one], through), conditionsOf(item));
-      if (texts.length > 0) fewest.set(id, turn);
-      for (const text of texts) this.turns.set(text, turn + 1);
-      return texts;
-    });
+    const handed: HandedOnBy = this.handed.get(item) ?? { asked: 0, fewest: new Map() };
+    this.handed.set(item, handed);
+    const order = this.holds.get(variable)?.order ?? [];
+    const given: Text[] = [];
+    // What it gave of the items before is in the variable.
+    for (; handed.asked < order.length; handed.asked += 1) {
+      const one = order[handed.asked];
+      if (one === undefined) break;
+      const { text, place, passed, id } = one;
+      if (through?.made !== undefined && place !== '' && place !== through.made) continue;
+      const isLonger = passed.length > (handed.fewest.get(id) ?? passed.length);
+      const longer = this.longer.get(variable) ?? 0;
+      if (isLonger && (longer >= MOST_LONGER_WAYS || !this.isChanged(variable, [...passed.slice(1), place]))) continue;
+      if (passed.includes(place)) continue;
+      const texts = under(heldThrough([text], through), conditionsOf(item));
+      if (texts.length === 0) continue;
+      if (isLonger) this.longer.set(variable, longer + 1);
+      else handed.fewest.set(id, passed.length);
+      for (const made of texts) this.passed.set(made, [...passed, place]);
+      given.push(...texts);
+    }
+    return given;
+  }
+
+  /**
+   * Whether the code makes objects of the class of a variable at one of some places that it gives something else than what
+   * another object of the class holds, where it gives others that: what such an object holds goes together as in no object
+   * before it.
+   */
+  private isChanged(variable: number, places: readonly string[]): boolean {
+    const known =
+      this.changedAt.get(variable) ?? new Set(this.besideOf(variable).flatMap((one) => this.placesOfOwn(one)));
+    this.changedAt.set(variable, known);
+    return places.some((place) => known.has(place));
+  }
+
+  private placesOfOwn(variable: number): readonly string[] {
+    const items = this.putsOf(variable).puts.flatMap(({ list }) => list.flatMap((way) => listParts(way).items));
+    const own = items.filter((item) => variableAlone(item)?.variable !== variable);
+    return own.length === items.length ? [] : own.map(placeOfItem).filter((place) => place !== '');
   }
 
   /**
@@ -283,7 +345,12 @@ export class HeldVariables {
       return isOfOther ? this.givenOn(into, item, alone) : [];
     }
     if (alone !== undefined) {
-      const holds: Holds = this.holds.get(alone.variable) ?? { lists: new Map(), keys: new Map(), open: true };
+      const holds: Holds = this.holds.get(alone.variable) ?? {
+        lists: new Map(),
+        order: [],
+        keys: new Map(),
+        open: true,
+      };
       const { open } = holds;
       const items = itemsOfKey(holds, alone.key);
       if (items === undefined) {

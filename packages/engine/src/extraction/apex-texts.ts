@@ -221,6 +221,8 @@ type Piece = (
        * it is given between two of them. Anywhere else it is a part that is not known.
        */
       readonly item?: true;
+      /** Beside `item`: where the item is in its list is not known, only that some code puts it there (`ofNoPlaces`). */
+      readonly isSomewhere?: true;
       /**
        * Nothing is left of a part whose white space is taken away at its start, its end or both, and there may be more to
        * take away beside it, behind the part or in front of it (`trimmedBeside`).
@@ -688,6 +690,24 @@ export function loosened(texts: Texts, all = false): Texts {
 /** What stands before each item of a list of texts (decision record 0180). */
 const ITEM: Piece = { k: 'hole', at: undefined, of: 'text', item: true };
 export const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && piece.item === true;
+export const isSomewhere = (piece: Piece): boolean => piece.k === 'hole' && piece.isSomewhere === true;
+
+/** The lists that `ofNoPlaces` gave, by the ones that it was given: a variable of a class is read at many places. */
+const OF_NO_PLACES = new WeakMap<Texts, Texts>();
+
+/**
+ * A list that holds each item that any code adds to a variable of a class, each once, in an order that says nothing: the
+ * items of two such lists do not go together by their places (decision record 0259).
+ */
+export function ofNoPlaces(list: Texts): Texts {
+  const known = OF_NO_PLACES.get(list);
+  if (known !== undefined) return known;
+  const made = list.map((text) =>
+    text.map((piece) => (isItem(piece) ? { ...piece, isSomewhere: true as const } : piece)),
+  );
+  OF_NO_PLACES.set(list, made);
+  return made;
+}
 
 /**
  * A list of texts with `item` after its items (decision record 0180). A list is kept as one text each way it can be,
@@ -1588,12 +1608,25 @@ export const givenBy = (by: string, variable = 0, made?: string): Condition => (
   putBy: true,
 });
 
+/** Where the code makes the object that a condition says who gives something (`givenBy`), where that is known. */
+const placeGiven = ({ putBy, values: [giver = ''] }: Condition): string | undefined =>
+  putBy === true ? giver.split(ON)[1] : undefined;
+
 /** Whether an object is given an item where the code makes it at none of some places (`givenBy`). */
 export const isMadeElsewhere = (item: Text, places: ReadonlySet<string>): boolean =>
-  conditionsOf(item).some(({ putBy, values: [giver = ''] }) => {
-    const place = putBy === true ? giver.split(ON)[1] : undefined;
+  conditionsOf(item).some((condition) => {
+    const place = placeGiven(condition);
     return place !== undefined && !places.has(place);
   });
+
+/** Where the code makes the object that is given an item, or `''` where nothing says it. */
+export function placeOfItem(item: Text): string {
+  for (const condition of conditionsOf(item)) {
+    const place = placeGiven(condition);
+    if (place !== undefined) return place;
+  }
+  return '';
+}
 
 /**
  * An item as a list of a variable of a class keeps it: without its conditions, but with who gives it and what ties it to
@@ -3251,7 +3284,8 @@ function isOfOnePlace(parts: readonly Hole[], lists: readonly (Texts | null | un
   if (others.every(isSame)) return true;
   const sizes = lists.map((list) => {
     const [way, more] = list ?? [];
-    const items = way === undefined || more !== undefined || isFolded(way) ? undefined : partsOf(way);
+    const isPlaced = way !== undefined && more === undefined && !isFolded(way) && !way.some(isSomewhere);
+    const items = isPlaced ? partsOf(way) : undefined;
     return items === undefined || items.before.length > 0 ? undefined : items.items.length;
   });
   return sizes.every((size) => size !== undefined && size === sizes[0]);
