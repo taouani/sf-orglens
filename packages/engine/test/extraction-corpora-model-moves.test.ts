@@ -56,19 +56,19 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * its own (Nebula Logger 3, decision record 0257). That record also added 34 `new` ones, each read by hand: the ids and
  * the fields that the tests of NPSP and Nebula Logger write into JSON, and the objects of two triggers of EDA.
  *
- * Decision record 0259 added 162 `new` ones and 6 of the kind `target`, names in texts that a class keeps, which were read
+ * Decision record 0259 added 99 `new` ones and 3 of the kind `target`, names in texts that a class keeps, which were read
  * by place (`docs/research/gate/model-moves.md`). The `target` ones, of NPSP, are a field of the items of a set of
- * duplicates beside that of the set (3), and an object whose records are read by more than one text (3).
+ * duplicates beside that of the set. One move of PMM is `gone` since: a field that the code does not read there.
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },
   'coral-cloud': { new: 28, tier: 69 },
   eda: { new: 128, tier: 4675 },
   'nebula-logger': { new: 422, target: 9, tier: 806 },
-  npsp: { new: 672, target: 15, tier: 12_108 },
-  'outbound-funds': { new: 142, tier: 83 },
-  pmm: { new: 35, tier: 225 },
-  'volunteers-for-salesforce': { new: 129, target: 1, tier: 784 },
+  npsp: { new: 617, target: 11, tier: 12_108 },
+  'outbound-funds': { new: 144, tier: 83 },
+  pmm: { gone: 1, new: 33, tier: 225 },
+  'volunteers-for-salesforce': { new: 121, target: 1, tier: 784 },
 };
 
 /**

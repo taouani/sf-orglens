@@ -312,7 +312,7 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * the names that the helpers take out of it.
  *
  * Since 31 December 2026 a variable of a class holds the texts, records, tokens, maps and records of custom metadata that
- * the code gives it (decision record 0259). That gives 8,821 more references, 7,702 of them in NPSP, 579 in EDA, 388 in
+ * the code gives it (decision record 0259). That gives 8,826 more references, 7,707 of them in NPSP, 579 in EDA, 388 in
  * V4S, 84 in PMM, 49 in Nebula Logger, 15 in Apex Recipes and 4 in Outbound Funds, and takes 163 away. The
  * `PATH_NOT_FOLLOWED` of all codebases together fall from 3,397 to 1,895. The record says what was read of them by hand, and which are wrong.
  */
@@ -445,7 +445,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 11_196,
+      text: 11_201,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -1201,7 +1201,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 208, metadata: 0, built: 1237, possible: 287, pathsNotFollowed: 234 },
   'nebula-logger': { written: 43, metadata: 19, built: 153, possible: 55, pathsNotFollowed: 54 },
-  npsp: { written: 667, metadata: 4628, built: 4415, possible: 1300, pathsNotFollowed: 975 },
+  npsp: { written: 667, metadata: 4628, built: 4420, possible: 1300, pathsNotFollowed: 975 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 12, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 126, possible: 64, pathsNotFollowed: 36 },
   'volunteers-for-salesforce': { written: 30, metadata: 56, built: 541, possible: 124, pathsNotFollowed: 154 },

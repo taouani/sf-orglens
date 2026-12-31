@@ -129,8 +129,11 @@ with that value, and any other member reads every value that the code of the sna
   give the class another object after its constructor read the fields of the first one, each field goes with each object, and
   one that lacks it is told as `unresolved`.
 - What one method gives an object, and what another one gives it, go together each with each. So where two methods, or a
-  method and a constructor, each give a class its object and its fields, a field of the one is also read on the object of the
-  other, if that object has a field of its name.
+  method and a constructor, each give a class its object and its fields, a field of the one is also read on the object
+  of the other, if that object has a field of its name. A list of a class holds what each method of the class adds to
+  it, as record 0235 has it, also for an object on which the code never calls that method: a query builder that adds a
+  field only where a call asks for it is read with that field at each use of it, as `UTIL_Query` of NPSP with
+  `CurrencyIsoCode`. A text that such a method can give is not known instead.
 - Between two reads of an item of a list or a map that a class keeps (`rules[0]`), a call of any method of the snapshot counts
   as one that can change the list, so the two fields go each with each. A list to which several methods add has no known
   places either: `names[0]` is any of its names.
@@ -173,7 +176,7 @@ with that value, and any other member reads every value that the code of the sna
   `extraction-apex-text-methods.test.ts`, `extraction-apex-kept.test.ts`, `extraction-apex-objects.test.ts`,
   `extraction-apex-keyed-maps.test.ts` and `extraction-apex-conditions.test.ts` hold the points.
 - On the eight public codebases the analysis finds about 8,800 references it did not find before, at about 2,000 places,
-  most of them in NPSP (163,000 to 170,583), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED`
+  most of them in NPSP (163,000 to 170,588), EDA, Volunteers for Salesforce and PMM. The warnings `PATH_NOT_FOLLOWED`
   fall from 3,397 to 1,895. Of the references of before, 163 are gone: 96 are `possible` ones whose names are now known,
   30 are fields that Nebula Logger was read with on every object of its settings (`unresolved`), where each call names
   the record, and most of the others are fields that NPSP's query builder was read with, a part of them on the wrong
