@@ -256,7 +256,7 @@ The maintainer ran the trial on a large real org and approved a [second part](pr
 | `trial/process` | Stays as it was measured | The finders change. The keys, the reference app and the results of the trial stay, and the results name the commit they were measured at. |
 | Process discovery in the product | In no phase of this plan. The plan of its first stage is written after the gate. | The same |
 
-**Its first round misses its marks** on two fresh public projects ([results](../research/process-draft/README.md)). The plan would have ended there. The maintainer lifted that rule on 31 December 2026, and the second round followed a changed plan (record [0258](../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). In it the rules miss their marks again, and a language model that reads the source and the facts of the tool meets all of them, on four small projects ([results](../research/process-draft/round-2.md)). The plan of the first stage of process discovery is still written after the gate.
+**Its first round misses its marks** on two fresh public projects ([results](../research/process-draft/README.md)). The plan would have ended there. The maintainer lifted that rule on 31 December 2026, and the second round followed a changed plan (record [0258](../adr/0258-round-2-of-the-process-draft-goes-on-after-a-miss.md)). In it the rules miss their marks again, and a language model that reads the source and the facts of the tool meets all of them on four small projects, and misses one of them on a large org ([results](../research/process-draft/round-2.md)). The plan of the first stage of process discovery is still written after the gate.
 
 ## Goal statement
 

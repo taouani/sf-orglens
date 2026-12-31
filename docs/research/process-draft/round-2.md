@@ -20,8 +20,11 @@ as there.
 - **On Apex the gain is small in one way.** The model finds more processes there, and as a whole it finds hardly more than
   the rules: 5 or 6 of 13, where they find 5.
 - **Conditions in Apex are not worth reading for this.** At best they take away 28% of the objects, and 50% was asked.
-- **All of this was shown on small projects only**, with at most 38 classes and triggers or 19 flows. Nobody has tried
-  the model on a large org.
+- **On a large org the model is better than the rules, and it misses one mark.** In the first part of its one draft, 23% of
+  the entries are not recognised, and at most 20% was asked. The rules have 31% there. The part holds 81% of the processes,
+  against 53%.
+- **What decides was shown on small projects only**, with at most 38 classes and triggers or 19 flows. The large org is one
+  draft, by one judge.
 
 ## What was measured
 
@@ -125,21 +128,41 @@ creates settings and logs.
 
 ## The large org
 
-The rules ran once more on the large org, with the same list of entries as in round 1 and only another order. It is reported
-and decides nothing.
+The large org is reported and decides nothing. The rules ran once more on it, with the same list of entries as in round 1 and
+only another order. After the marks were counted, the maintainer also allowed one draft by the model, on their own computer.
 
-| By rules, on the large org                       | Asked            | Round 1 | Round 2 |
-| ------------------------------------------------ | ---------------- | ------- | ------- |
-| A. Not recognised in the first part              | At most 20%      | 15%     | 31%     |
-| A. Processes with a good entry in the first part | At least a third | 47%     | 53%     |
-| B. Processes with a good entry anywhere          | At least 80%     | 83%     | 83%     |
+| On the large org                                     | Asked            | Rules, round 1 | Rules, round 2 | Model |
+| ---------------------------------------------------- | ---------------- | -------------- | -------------- | ----- |
+| A. Not recognised in the first part                  | At most 20%      | 15%            | 31%            | 23%   |
+| A. Processes with a good entry in the first part     | At least a third | 47%            | 53%            | 81%   |
+| B. Processes with a good entry anywhere              | At least 80%     | 83%            | 83%            | 86%   |
+| C. Results that belong to the process                | At least 50%     | 6%             | 6%             | 62%   |
+| The same, without what something else would set off  | Reported         | Not counted here | 23%          | 62%   |
+| Not recognised in the whole draft                    | Reported         | 45%            | 45%            | 28%   |
+| Good entries whose main record is the right one      | Reported         | 63%            | 63%            | 77%   |
+| Entries with a readable name                         | Reported         | [Round 1](README.md) | 54%      | 100%  |
 
 **The new sorting is worse there.** A start that sets a picklist or a checkbox of its record is a good sign on small projects,
-and on the large org upkeep seems to do the same `[my reading]`. The sorting of round 1 or a result of the start itself keeps the first part
-of the large org right, and leaves it nearly empty on new projects. So no simple sorting that was tried holds on both.
+and on the large org upkeep seems to do the same `[my reading]`. The sorting of round 1 or a result of the start itself keeps
+the first part of the large org right, and leaves it nearly empty on new projects. So no simple sorting that was tried
+holds on both. The page has a third fewer words than in round 1, and every entry of its first part now shows a result or a
+field that it sets.
 
-The page has a third fewer words than in round 1, and every entry of its first part now shows a result or a field that it
-sets.
+**The model gives a shorter draft that says more.** It has fewer than half as many entries, and most of the results it shows
+belong to their process. Each of them is cited in another file than the one that defines its field. It misses mark A by three points. A third of its entries that were not recognised failed only by a
+strict rule of the judging: an entry is not recognised where the list of processes names one of its starts as no process.
+Without that rule mark A would be 12%.
+
+**It does not find more whole processes.** Counted as a whole it finds 36% of them, and the rules 39%. They are partly others:
+together they find 58%.
+
+**How the draft was made.** The model read a short page of the tool's facts, and then chose the records to look at by a brief
+of its own ([the brief](../../../trial/process/measured/round-2/brief-of-the-model-large-org.md)). It says that it left aside
+set-up, logs, calculated figures, and most of the code that runs on a schedule. It took 46 minutes and about 345,000 tokens.
+The tool dropped 5% of the starts that it claimed and 1% of the results, and no entry was lost.
+
+**What limits this.** It is one run. Its judge was another one than that of the rules, with the same written rules. The
+maintainer has not read the draft yet.
 
 ## What the check of claims shows
 
@@ -174,8 +197,8 @@ sets.
   descriptions gives a model less to go by. Nobody has measured how much less.
 - **It was not tested what the page of facts adds.** The model may do as well from the source alone, or a cheaper model as
   well as this one.
-- **The projects are small.** A model can read most of such a project. It cannot read a large org as a whole, and what it
-  then leaves out is not known.
+- **The projects that decide are small.** A model can read most of such a project. It cannot read a large org as a whole.
+  There it chose what to read, and nobody has checked what it left aside.
 - **There are 29 processes in all.** One process more or less moves mark B by 6 to 8 points on a kind.
 
 ## What this means for the first stage of process discovery
@@ -190,5 +213,5 @@ Its plan is written after the correctness gate and approved on its own. For it, 
    trust.
 4. **Starts on standard pages belong into the facts.** Without a model, that is the largest gap of the rules on two of the
    four new projects.
-5. **A large org comes first in what is tested next**: how the source is cut into parts, what it costs, and whether the
-   result holds.
+5. **A large org needs its own work**: more than one run, a check of what the model left aside, and a sorting that keeps the
+   first part right.
