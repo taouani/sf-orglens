@@ -14,7 +14,7 @@
     "clean": "node scripts/clean.mjs",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "lint": "eslint .",
+    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js .",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "depcruise": "depcruise packages --config .dependency-cruiser.cjs",
