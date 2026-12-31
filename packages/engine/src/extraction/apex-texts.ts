@@ -774,7 +774,8 @@ export function itemKey(text: Text): string {
 export function textKey(text: Text): string {
   const written = TEXT_KEYS.get(text);
   if (written !== undefined) return written;
-  const key = JSON.stringify(bare(text));
+  // As `JSON.stringify` writes the text without its conditions. Texts are made of the same pieces for the most part.
+  const key = `[${text.map(pieceKey).join(',')}]`;
   TEXT_KEYS.set(text, key);
   return key;
 }
@@ -854,7 +855,10 @@ export function separated(list: Texts, between: Texts): Texts {
  * none. `counter` is the number of the variable by which a loop takes the item of a place (decision record 0259): each
  * goes with what the loop takes from the same place of another list, where the places are known.
  */
-export function itemsOf(list: Texts, counter?: number): Texts {
+export const itemsOf = (list: Texts, counter?: number): Texts => distinct(eachItem(list, ofRound, counter));
+
+/** The items of a list, each as `held` gives it, and what the list holds that is not known item by item. */
+function eachItem(list: Texts, held: (item: Text) => Text, counter?: number): Text[] {
   const all: Text[] = [];
   const isAt = counter !== undefined && list.every((text) => text[0]?.k === 'hole' && text[0].item && !isFolded(text));
   for (const text of distinct(list)) {
@@ -863,11 +867,11 @@ export function itemsOf(list: Texts, counter?: number): Texts {
     const { before, items } = partsOf(own);
     if (before.length > 0) all.push(before.map((piece) => spreadAs(piece, 'each')));
     items.forEach((item, place) => {
-      const made = alone(spreadItem(item, 'each')).map(ofRound);
+      const made = alone(spreadItem(item, 'each')).map(held);
       all.push(...(isAt ? under(made, [atPlace(counter, place)]) : made));
     });
   }
-  return distinct(all);
+  return all;
 }
 
 /** The condition that a loop which counts is at a place of a list. */
@@ -879,7 +883,7 @@ const atPlace = (counter: number, place: number): Condition => ({
  * The texts that a variable of a class can be, which are kept as a list (`HeldVariables`): what code puts there is one of
  * several texts, as at any other place, and no item of a loop.
  */
-export const textsOfOne = (list: Texts): Texts => distinct(itemsOf(list).map(ofNoRound));
+export const textsOfOne = (list: Texts): Texts => distinct(eachItem(list, (item) => item).map(ofNoRound));
 
 function ofNoRound(item: Text): Text {
   if (!item.some(isRound)) return item;
@@ -1816,14 +1820,14 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
  * A text without the parts that the conditions it is made under rule out (`Part`): a part that is made under another
  * condition than the rest of the text is off where the two cannot hold at once.
  */
-function settled(text: Text): Text {
+function settled(text: Text, of?: readonly (readonly Condition[])[]): Text {
   if (!text.some((piece) => piece.only !== undefined)) return text;
-  const conditions = conditionsOf(text);
-  if (conditions.length === 0) return text;
+  const conditions = of ?? [conditionsOf(text)];
+  if (conditions.every((some) => some.length === 0)) return text;
   const isOut = new Map<readonly Condition[], boolean>();
   return text.map((piece) => {
     if (piece.only === undefined) return piece;
-    const out = isOut.get(piece.only) ?? !canHold([...conditions, ...piece.only]);
+    const out = isOut.get(piece.only) ?? !canHoldWith(conditions, piece.only);
     isOut.set(piece.only, out);
     return out ? turnedOff(piece) : piece;
   });
@@ -1870,41 +1874,76 @@ function valuesOf(values: readonly string[]): Among {
  * that another does not give, in any case of the letters. Two values that differ only in case rule each other out
  * only where every comparison they meet counts the case.
  */
-export function canHold(conditions: readonly Condition[]): boolean {
-  const [ofParams, ofRecords] = [new Map<number, Condition[]>(), new Map<number, Condition[]>()];
+export const canHold = (conditions: readonly Condition[]): boolean => canHoldAlone(sortedOut(conditions));
+
+/** Conditions by what each is on, a parameter or a variable that holds a record. */
+interface Sorted {
+  readonly of: ReadonlyMap<number, readonly Condition[]>;
+  /** Whether the conditions can hold at once, once it was asked. */
+  can?: boolean;
+}
+
+/** The conditions of the texts that were put together, by what each is on: a text is put together with many others. */
+const SORTED = new WeakMap<readonly Condition[], Sorted>();
+
+function sortedOut(conditions: readonly Condition[]): Sorted {
+  const known = SORTED.get(conditions);
+  if (known !== undefined) return known;
+  const of = new Map<number, Condition[]>();
   for (const condition of conditions) {
     if (condition.ofItem === true) continue;
-    const bySubject = condition.record === true ? ofRecords : ofParams;
-    const others = bySubject.get(condition.param);
-    if (others === undefined) bySubject.set(condition.param, [condition]);
+    const subject = condition.param * 2 + (condition.record === true ? 1 : 0);
+    const others = of.get(subject);
+    if (others === undefined) of.set(subject, [condition]);
     else others.push(condition);
   }
-  for (const each of [...ofParams.values(), ...ofRecords.values()]) {
-    // One condition alone holds for each of its values.
-    if (each.length === 1 && each[0]?.values.length !== 0) continue;
-    const ofText = each.filter((condition) => condition.ofText === true);
-    const all = ofText.length === 0 ? each : each.filter((condition) => condition.ofText !== true);
-    if (ofText.some((one) => !one.is && ofText.some((other) => other.is && sameValues(one, other)))) return false;
-    const ins = all.filter((condition) => condition.is);
-    const [first] = ins;
-    if (first === undefined) continue;
-    const exact = ins.every((condition) => !condition.folded);
-    // A value a query compares can be another as it takes two texts for one (decision record 0230).
-    const asked = ins.some((condition) => condition.asked === true);
-    const fits = first.values.some((value) => {
-      const folded = lower(value);
-      // In which case the text is written is not known where the comparison does not count it.
-      if (exact && !ofText.every((condition) => holdsFor(condition, value))) return false;
-      return all.every((condition) => {
-        const among = valuesOf(condition.values);
-        if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
-        const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
-        return !same;
-      });
-    });
-    if (!fits) return false;
+  const sorted: Sorted = { of };
+  SORTED.set(conditions, sorted);
+  return sorted;
+}
+
+const canHoldAlone = (sorted: Sorted): boolean => (sorted.can ??= [...sorted.of.values()].every(canHoldOfOne));
+
+/**
+ * Whether conditions can hold together with each of `lists` (`canHold`). Those of each list are read once, and what is
+ * asked for each pair of texts is only what they say of the same parameter or variable.
+ */
+function canHoldWith(lists: readonly (readonly Condition[])[], more: readonly Condition[]): boolean {
+  const all = lists.map(sortedOut);
+  const own = sortedOut(more);
+  if (![...all, own].every(canHoldAlone)) return false;
+  for (const [subject, conditions] of own.of) {
+    const others = all.flatMap(({ of }) => of.get(subject) ?? []);
+    if (others.length > 0 && !canHoldOfOne([...others, ...conditions])) return false;
   }
   return true;
+}
+
+/** Whether conditions on one parameter or variable can hold at once (`canHold`). */
+function canHoldOfOne(each: readonly Condition[]): boolean {
+  const [one] = each;
+  // One condition alone holds for each of its values.
+  if (one !== undefined && one.values.length > 0 && each.every((condition) => condition === one)) return true;
+  const ofText = each.filter((condition) => condition.ofText === true);
+  const all = ofText.length === 0 ? each : each.filter((condition) => condition.ofText !== true);
+  if (ofText.some((some) => !some.is && ofText.some((other) => other.is && sameValues(some, other)))) return false;
+  const ins = all.filter((condition) => condition.is);
+  const [first] = ins;
+  if (first === undefined) return true;
+  const exact = ins.every((condition) => !condition.folded);
+  // A value a query compares can be another as it takes two texts for one (decision record 0230).
+  const asked = ins.some((condition) => condition.asked === true);
+  return first.values.some((value) => {
+    const folded = lower(value);
+    // In which case the text is written is not known where the comparison does not count it.
+    if (exact && !ofText.every((condition) => holdsFor(condition, value))) return false;
+    return all.every((condition) => {
+      const among = valuesOf(condition.values);
+      if (condition.is) return among.folded.has(folded) || (asked && canEqual(value, condition.values));
+      const same = condition.folded ? among.folded.has(folded) : exact && among.exact.has(value);
+      return !same;
+    });
+  });
 }
 
 /**
@@ -2058,7 +2097,7 @@ const heldForm = (piece: Piece): Pick<Piece, 'k' | 'at'> | { readonly k: 'round'
  */
 const formOf = (text: Text, key: string): string =>
   text.some(isHeld)
-    ? formBy(text, (piece) => JSON.stringify(isHeld(piece) ? { held: heldForm(piece) } : unconditioned(piece)))
+    ? formBy(text, (piece) => (isHeld(piece) ? JSON.stringify({ held: heldForm(piece) }) : pieceKey(piece)))
     : key;
 
 /** The form of a text by those of its pieces. */
@@ -2115,7 +2154,7 @@ class Numbered implements Telling {
   private pieceOf(piece: Piece): number {
     const known = this.pieces.get(piece);
     if (known !== undefined) return known;
-    const number = this.numberOf(JSON.stringify(unconditioned(piece)));
+    const number = this.numberOf(pieceKey(piece));
     this.pieces.set(piece, number);
     return number;
   }
@@ -2132,6 +2171,17 @@ class Numbered implements Telling {
 
   readonly formOf = (text: Text, key: string): string =>
     text.some(isHeld) ? formBy(text, (piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
+}
+
+/** What tells the pieces apart that were read, whatever the conditions they are made under. */
+const PIECE_KEYS = new WeakMap<Piece, string>();
+
+function pieceKey(piece: Piece): string {
+  const known = PIECE_KEYS.get(piece);
+  if (known !== undefined) return known;
+  const key = JSON.stringify(unconditioned(piece));
+  PIECE_KEYS.set(piece, key);
+  return key;
 }
 
 /** What tells `count` texts of a value apart. */
@@ -2290,23 +2340,12 @@ function folded(texts: readonly Text[]): readonly Text[] {
     numbers.set(key, number);
     return number;
   };
-  // The texts of a value are made of the same pieces for the most part: each is read once.
-  const read = new Map<Piece, { readonly joins: string | undefined; readonly key: string }>();
-  const keyOf = (piece: Piece): { readonly joins: string | undefined; readonly key: string } => {
-    const known = read.get(piece);
-    if (known !== undefined) return known;
-    const word = wordOf(piece);
-    const key = word === undefined ? JSON.stringify(inWhole(unconditioned(piece))) : `${word.joins} ${word.rest}`;
-    const made = { joins: word?.rest === '' ? word.joins : undefined, key };
-    read.set(piece, made);
-    return made;
-  };
   const numbersOf = (text: Text): readonly number[] => {
     const made: number[] = [];
     // What a word alone puts beside is what follows it: `', '` before one name is another piece than before another.
     let after = -1;
     for (const piece of text.toReversed()) {
-      const { joins, key } = keyOf(piece);
+      const { joins, key } = partKey(piece);
       if (joins !== undefined) {
         made.push(numberOf(`${joins} ${String(after)}`));
         continue;
@@ -2335,6 +2374,25 @@ function folded(texts: readonly Text[]): readonly Text[] {
     else kept[index] = { ...other, text: foldedInto(other, one), place: Math.min(one.place, other.place) };
   }
   return kept.sort((a, b) => a.place - b.place).map(({ text }) => text);
+}
+
+/** What tells a part of a text apart, whether or not the code can leave it out, and what it joins where it does no more. */
+interface PartKey {
+  readonly joins: string | undefined;
+  readonly key: string;
+}
+
+/** The keys of the pieces that were read: the texts of a value are made of the same pieces for the most part. */
+const PART_KEYS = new WeakMap<Piece, PartKey>();
+
+function partKey(piece: Piece): PartKey {
+  const known = PART_KEYS.get(piece);
+  if (known !== undefined) return known;
+  const word = wordOf(piece);
+  const key = word === undefined ? JSON.stringify(inWhole(unconditioned(piece))) : `${word.joins} ${word.rest}`;
+  const made = { joins: word?.rest === '' ? word.joins : undefined, key };
+  PART_KEYS.set(piece, made);
+  return made;
 }
 
 /**
@@ -2677,9 +2735,10 @@ export function joined(a: Texts, b: Texts): Texts {
   if (!one && first.length * second.length > MOST_PAIRS) return paired(first, second);
   const made = new Made();
   for (const start of first) {
+    const before = conditionsOf(start);
     for (const end of second) {
-      const text: Text = [...start, ...end];
-      if (canBe(text)) made.add(settled(text));
+      const after = conditionsOf(end);
+      if (canHoldWith([before], after)) made.add(settled([...start, ...end], [before, after]));
       if (made.full()) return cutShort(made.texts);
     }
   }
@@ -3236,6 +3295,16 @@ function usedWith(
     if (!lists.has(id)) lists.set(id, heldLists(variable, key, argOf, at, through));
     return lists.get(id);
   };
+  // The texts of a method mostly share the parts that a call can leave out, and what the call gives there.
+  const parts = new Map<readonly Condition[], Part>();
+  const inParts = new Map<Texts, Map<readonly Condition[], Texts>>();
+  const inPart = (fill: Texts, only: readonly Condition[]): Texts => {
+    const known = inParts.get(fill)?.get(only);
+    if (known !== undefined) return known;
+    const made = fill.map((one) => one.map((piece) => ({ ...piece, only })));
+    inParts.set(fill, (inParts.get(fill) ?? new Map<readonly Condition[], Texts>()).set(only, made));
+    return made;
+  };
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): readonly Use[] => {
     const conditions = onParameters(text);
@@ -3306,21 +3375,20 @@ function usedWith(
     const kept = together.length === 0 ? fits.under : [...fits.under, ...together];
     if (!isFolded(text)) return [{ text, fills, under: kept, makes }];
     // The parts of the text that the call leaves out, and those it can leave out (decision record 0255).
-    const lists = new Map<readonly Condition[], Part>();
-    const parts = text.map((piece): Part => {
+    const partsIn = text.map((piece): Part => {
       if (piece.only === undefined) return partOf(piece);
-      const part = lists.get(piece.only) ?? partAt(piece.only, args, shown);
-      lists.set(piece.only, part);
+      const part = parts.get(piece.only) ?? partAt(piece.only, args, shown);
+      parts.set(piece.only, part);
       return part;
     });
     const filledAt = fills.map((fill, index) => {
-      const part = parts[index] ?? {};
+      const part = partsIn[index] ?? {};
       if (fill === undefined) return undefined;
       if (part.off === true) return [holeText(at, 'text').map((one) => ({ ...one, ...part }))];
-      return part.only === undefined ? fill : fill.map((one) => one.map((piece) => ({ ...piece, ...part })));
+      return part.only === undefined ? fill : inPart(fill, part.only);
     });
     const own = text.map((piece, index): Piece => {
-      return { ...inWhole(piece), ...parts[index] };
+      return { ...inWhole(piece), ...partsIn[index] };
     });
     return [{ text: own, fills: filledAt, under: kept, makes }];
   };
