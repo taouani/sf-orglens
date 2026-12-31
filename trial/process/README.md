@@ -13,6 +13,12 @@ processes and Apex, also from a Lightning component or a Visualforce page, and a
 record. What both finders gave on six public projects and on an invented app is in
 [`docs/research/process-trial`](../../docs/research/process-trial/README.md): the trial does not pass.
 
+**A second part writes a first draft for somebody who does not know the org**
+([docs/plans/process-draft.md](../../docs/plans/process-draft.md), record
+[0251](../../docs/adr/0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)). Of it, round 1 is
+built: the draft by rules. The section "The draft" says what it is, and what changed in the finders for it stands with
+each of them. The numbers of the first part can be measured again only at the commit that its results name.
+
 ## What is here
 
 | File                         | What it is                                                                                           |
@@ -29,7 +35,13 @@ record. What both finders gave on six public projects and on an invented app is 
 | `src/facts/`                 | What the automation of a snapshot does and what sets it off. The section "The facts" says more.      |
 | `src/finder/`                | The finder from flows. The section "The finder from flows" says more.                                |
 | `src/lifecycles/`            | The finder from lifecycles. The section "The finder from lifecycles" says more.                      |
+| `src/draft/`                 | The draft of a report, its questions and answers, and its marks. The section "The draft" says more.  |
+| `judged/`                    | What a judge said of the entries of both finders, before round 1 of the second part.                 |
 | `src/run.ts`                 | The command that runs a finder and writes the folder of the run.                                     |
+| `src/draft.ts`               | The command that writes the draft of a run and the file with its questions.                          |
+| `src/marks.ts`               | The command that prints the marks of the second part for some runs.                                  |
+| `src/check-names.ts`         | The command that searches files for names of a project.                                              |
+| `src/search-names.ts`        | The search itself: which names there are, and in which forms a line can hold one.                    |
 | `src/run-folder.ts`          | The folder of a run: what is written into it, and what is read from it.                              |
 | `src/tally.ts`               | The file of numbers.                                                                                 |
 | `src/checked.ts`, `csv.ts`   | Checks of what a file gives, and CSV.                                                                |
@@ -44,7 +56,18 @@ Node.js runs the TypeScript files as they are. From the root of the repository:
 
 ```sh
 # Find and score.
-node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex]
+node trial/process/src/run.ts <manifest.yaml> --finder <flows|lifecycles> --out <folder> [--no-apex] [--no-words]
+
+# The draft for a reader, `draft.md`, and `answers.yaml` with its questions, into the folder of the run. Run it again
+# once some are answered. `--answers` takes the answers of an earlier run.
+node trial/process/src/draft.ts <folder> [--answers <answers.yaml>]
+
+# The marks of the second part, for each run and all together, by the verdicts of a judge.
+node trial/process/src/marks.ts --judged trial/process/judged/<flows|lifecycles>.csv <folder> [<folder> ...]
+
+# Which names of the project of a manifest stand in some files. For a change that was made with a real org in view, on
+# the computer that holds its snapshot, before the change is merged. What it prints stays there.
+node trial/process/src/check-names.ts <manifest.yaml> <file or folder> [<file or folder> ...]
 
 # What is wrong with a key, with the line, and what may not be meant. For every key, before it is sealed.
 node trial/process/src/check-key.ts <key.yaml> [<key.yaml> ...]
@@ -62,8 +85,9 @@ node trial/process/src/numbers.ts --set <name> --out <folder> <folder> [<folder>
 ```
 
 `run.ts` opens the latest snapshot of the source that the manifest names, and it takes none itself. With `--no-apex`
-nothing of Apex takes part, and without it the run reads Apex. The report says which in `apex`. It prints how many
-processes it found and no name of the project.
+nothing of Apex takes part, and without it the run reads Apex. The report says which in `apex`. With `--no-words` no
+list of English words gives a hint (`WordList` of `src/finder/words.ts`), which shows how much of a result rests on the
+language. It prints how many processes it found and no name of the project.
 
 ### The manifest
 
@@ -93,6 +117,8 @@ configuration:
 | `key.yaml`            | The key as the run used it.                                                                                                 |                |
 | `run.json`            | Time, peak memory, number of components, the families, and the number of hints of the manifest.                             |                |
 | `numbers.json`        | The file of numbers. It holds numbers, words of fixed lists and names of projects, and no name of a process or a component. |                |
+| `draft.md`            | The draft for a reader. `draft.ts` writes it.                                                                               |                |
+| `answers.yaml`        | The questions of the draft. The column `answer` of each is for somebody who knows the org.                                  | Who knows it   |
 | `sample.csv`          | In the folder of a set only: the judged processes that were drawn. The column `your verdict` is for the maintainer.         | The maintainer |
 
 - A `verdict` is `recognised`, `partly recognised` or `not recognised`. A sheet with no verdict counts as not judged. A
@@ -307,6 +333,12 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   hundred others gives its own work and not that of the others. Where a map holds the handlers of several objects,
   each trigger that reads it gets all of them. Where no override can be followed, the place is in `noOverride` and is
   counted once (`Apex.call of no known override`), as with a handler that custom metadata names.
+- **A class made by a name** is a start of its own (`by: 'name'`, with `from`, the start whose code makes it). Where the
+  code calls `Type.forName` with a text that nobody wrote out, and then a method for which no instance is seen, each
+  class of the snapshot that overrides that method may be the one that runs. The documentation of
+  [`Type.forName`](https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_methods_system_type.htm)
+  has the form, and the public projects EDA and NPSP run their trigger handlers with it, by records that name the class.
+  A snapshot holds no such records, so nothing says which of the classes are switched on.
 - **Which fields a save holds** (`apex-saves.ts`). Each field that is set looks for its save by itself. In its own member
   it goes with the next save of its record, by the place in the code and not by the order of work, which nobody reads,
   and with one save on each way of an `if`. A value set after the last save of its record is in no save. Else the save
@@ -371,6 +403,15 @@ and the type of a record that is submitted. `apex-reader.ts` loads the grammar w
   `apex:composition`, a Visualforce component, `$Lightning.createComponent`, and what an Aura component extends. What it
   holds runs with it, so the methods and the direct writes of everything below it are its own, and one that another
   holds is no start, unless something else than a page or a component opens it as well. Of components that only hold each other, the first by its key is the start.
+- **What nobody can open.** A Lightning web component whose file says `isExposed` `false` can be put on no page, so only
+  other code can show it. Where no reference leads to it and its name stands in no other file, it has `shut`, and the
+  finder lists it apart. A component that the script of another one opens by its name is a part of that one, as the
+  dialogs of the public project NPSP are: the name stands there with the namespace in front (`c/waiverDesk`) or as a
+  `componentName`. Any other place with the name, also a comment, leaves the component in the list. So does any script of
+  the project that opens a component whose name it does not write out as one text (`import(name)`, `import('c/' + name)`,
+  `$A.createComponent(name, …)`, `componentName: name`) or that makes several at once (`$A.createComponents(…)`): then no component is `shut`, since data can hold the name. Nothing else is taken for shut. A page can always be
+  opened by its address, an active screen flow from Setup, and the caller of a class or its schedule is in no file. An
+  exposed component that no file places is listed too, since the files can lack the page.
 - **Who can open it.** `who` counts the profiles and the permission sets that give access to the page, or for a
   Lightning component to the class of one of the methods it runs, since nothing gives access to a component itself. A
   page inside another is counted by its own entries. Groups of permission sets and muting sets are not followed.
@@ -680,11 +721,21 @@ nothing is followed from.
   start each other in a circle the first by its key is the start. One that is open to a caller as well and writes no state
   field is a process for each.
 - **The main record is decided over all that a start writes**, whoever of its code writes it, as rule 2 of the plan
-  says: what it creates before what it updates, and of several created ones the one with a state field. How many
-  triggers and called methods reach the code (`Act.shared`) only decides between objects that are alike in all of that,
-  so that a log that every class keeps comes last among them. The rule has a cost: a start that updates a record with a
-  state and creates a record of some other kind beside it is about that one, unless it is a detail of the record, names
-  it in a lookup and has no state itself, or is a log by its name.
+  says: what it creates before what it updates, and of several created ones the one with a state field. The rule has a
+  cost: a start that updates a record with a state and creates a record of some other kind beside it is about that one,
+  unless it is a detail of the record, names it in a lookup and has no state itself, or is a log by its name.
+- **What is the start's own says more than what many starts share.** `Act.shared` is the number of starts that reach the
+  code. The rule above is first asked of the code that the fewest starts reach, and of all the code after that. The
+  first answer is taken, unless only the record of the second one has a state or is what the name of the start speaks of, or unless only that one is created and the first one has no state that the second one lacks. So a helper that every service calls to keep a line of a history does not decide what each of them is
+  about, and a service that does the work for many starts still does.
+- **What says how the org is set up is no main record**: a custom setting (an object with `customSettingsType`) and a
+  custom metadata type, unless no other record is known. A wizard that keeps its last choice in a setting is about the
+  records it makes.
+- **A class made by a name** starts as the code does that makes it: a handler that a trigger makes with the save of a
+  record, and one that the code of a page makes with that page. `byName` of the start says so, and the draft takes it for
+  no start by a person, since nothing in the files says when it runs. Its name is the name of the class. A handler of a
+  trigger is grouped with other automation by its main record, or is housekeeping, and one that writes to no known record
+  is in `withoutRecord`.
 - **A value that only Apex could follow stays an outcome.** No condition of Apex is read, so nothing says that its code
   sets a value after another one and not instead of it. A flow or a rule behind the code still takes a value out. A value
   that a `catch` sets is an outcome as well, since the plan takes every literal that is written. Where
@@ -708,6 +759,10 @@ nothing is followed from.
   has a cost. A page with a button that updates a dispute and another one that creates a record of some other object is
   about that other object, since what is created decides before what is updated, and the outcomes of the dispute are in
   no process of the page. The report shows the writes as steps, and nothing says which button each belongs to.
+- **The name of a start with no label is that of what opens it**: the label of the quick action, the button or the link
+  that opens the page, the component or the flow, or else of its tab (`openers.ts`). Of several labels the one that most
+  of them have is taken, and two or three that as many have are all given ("Back / Lodge a waiver"). `nameFrom` of the process says where its name is from: `label`, `opener`, or `component` for the
+  bare name, which the draft marks as technical.
 - **Two components that call one method are two processes.** The end of "Extensions after the first measured run" says
   why.
 - **A component that a screen flow shows belongs to the flow**, with everything its methods write, where nothing but
@@ -792,6 +847,7 @@ pieces, the walk along a chain, the entry points, the variants and the parts of 
 | `asked.ts`      | The values that automation asks for in the fields of a record.                                                   |
 | `states.ts`     | The states of one lifecycle: the first ones, their order, the ways out of each, and the ends.                    |
 | `find.ts`       | Which lifecycles there are, with their record types and starts, and which state fields are left apart.           |
+| `join.ts`       | One entry for the lifecycles of a record that differ in the state field alone.                                   |
 | `describe.ts`   | The report.                                                                                                      |
 | `lifecycles.ts` | Puts them together.                                                                                              |
 
@@ -802,26 +858,29 @@ pieces, the walk along a chain, the entry points, the variants and the parts of 
 | `waiver-sfdx`  | off  | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
 | `waiver-sfdx`  | on   | 2 of 2                     | 4 of 4                    | 6 of 6 | 2      | 0                                 | 0                              |
 | `billing-sfdx` | off  | 1 of 4                     | 0 of 5                    | 1 of 9 | 1      | 0                                 | 0                              |
-| `billing-sfdx` | on   | 2 of 4                     | 0 of 5                    | 2 of 9 | 2      | 0, one merge                      | 0                              |
+| `billing-sfdx` | on   | 1 of 4                     | 0 of 5                    | 1 of 9 | 1      | 0, two merges                     | 0                              |
 
 Both processes of the project for waivers are the life of one record, so both finders find them. In the billing project
-only one of four is: an invoice that is sent is chased, and its second state field says how far that is. What it misses
-there, and why:
+only one of four is: an invoice that is sent is chased, and its second state field says how far that is. With Apex the
+status of the invoice has a lifecycle too, and since the second part of the trial one entry tells of both fields. The
+match rule gives an entry to one process, here the chasing, so the payment that it also holds counts as missed. What it
+misses there, and why:
 
 - **To enter an invoice** (P1). A new invoice gets its state from the default of the field, and what its save sets off
   fills in fields, tells the ledger or refuses it. Nothing moves a state, so there is no lifecycle to see.
 - **To review an invoice** (P3). The screen writes one state, Paid, which is also what the payment writes. The lifecycle
-  of the status has the screen as one of its starts, and the match rule gives it to the process it fits best, the
-  payment. The other two endings of the review are words in the key and no states.
-- **To pay an invoice** (P4), without Apex. Only Apex writes the status, so without Apex the field has no sign but its
-  tests. With Apex it is found once, with both components as its starts, where the finder from flows lists it twice.
-- **The variants.** Those of the key are of the two processes it misses, P1 and P3. The two lifecycles it lists with Apex
-  have three variants each, the ways of a decision, and the one without Apex has the two record types. The key names
-  none for them: they are beyond the key.
-- **Two of the four endings of P2.** Void is a state of the other field, and Billed is one of the lines.
+  of the invoice has the screen as one of its starts, and the match rule gives it to one process only. The other two
+  endings of the review are words in the key and no states.
+- **To pay an invoice** (P4). Only Apex writes the status, so without Apex the field has no sign but its tests. With Apex
+  it is in the one entry of the invoice, with both components among its starts, where the finder from flows lists it twice.
+- **The variants.** Those of the key are of the two processes it misses, P1 and P3. The entry it lists has three variants
+  with Apex, the ways of a decision, and the two record types without it. The key names none for its process: they are
+  beyond the key.
+- **One of the four endings of P2**, with Apex: Billed is a state of the lines. Without Apex, Void is missed as well, which
+  is a state of the other field.
 
 It finds no process of the two keys that the finder from flows misses with Apex. What it does better is the shape: with
-Apex it lists two processes in the billing project and not seven, and none of them is a split. This finder too was
+Apex it lists one process in the billing project and not seven, and it is no split. This finder too was
 written with both projects in view, so the table says nothing of how good it is.
 
 ### What was decided where the plan leaves room
@@ -917,6 +976,12 @@ added after the first measured run. The plan names only configuration rows for t
 several states gives a branch for each as well. Where some record types have a lifecycle of their own, they are no
 variants of another one, and a record type that is left alone in a lifecycle is not listed.
 
+**One entry for each record and group of record types.** Two state fields of a record tell one story: how far it is, and
+how it was answered. So the lifecycles that have the same object and the same record types in their keys are one entry,
+with the starts, the steps, the branches, the ends and the variants of all, each once. Its key and its name are of the
+state field that says the most: one with a path, then the one with the most values written. The others are in
+`leftApart` as `told-with-another-field`, unless one of them has an entry of its own for other record types.
+
 **Key and name.** The key is that of the state field, with `>` and the keys of the record types where it is for some of
 them. The name is the label of the object and the one of the field, "Waiver: Waiver Stage", with the labels of the record
 types in brackets.
@@ -940,7 +1005,8 @@ because it has the signs of one. The report names each that is left out in `left
 | `part-of-its-master`       | It is of a detail whose master has a state too, and each move of it is made by automation of the master or by a start that also moves the state of the master. A detail with a screen or automation of its own is worked on and has a lifecycle, also where its own automation then moves the master.                                                                                                                                      |
 | `kept-by-programs`         | Only Apex creates the records and no person moves one, so far as was read, and either the name of the object says that it is a log or an error, or three or more places share the code that creates them and each start behind it writes another object as well. A log that people work through on a screen has a lifecycle.                                                                                                               |
 
-A field with an active path is never left apart. The name of a field plays no part here: one called a status that
+A seventh reason, `told-with-another-field`, leaves nothing out: the lifecycle of the field is in the entry of another state
+field of the same record. A field with an active path is left apart for no other reason. The name of a field plays no part here: one called a status that
 automation only gives to new records, and no automation waits for, is left apart as a `kind`, where the variants take it
 for a state.
 
@@ -960,11 +1026,78 @@ for a state.
   say what it is, is listed.
 - The state of a parent that a child moves is a move of the parent. The state of the child is not brought together with it,
   but for a detail, which is left apart.
-- Two state fields that are moved by different automation are two lifecycles, also where a person sees one.
+- Two state fields of a record are one entry, also where they are two pieces of work that have nothing to do with each
+  other.
 - A value that several flows give without asking for the one before, and never give back, is taken for a state. A class
   such as a rating can look like that, and then it is listed.
 - The chain of each entry point is walked on its own, and that takes most of the time. A made project of 600 flows on 25
   objects, where a save sets off nearly all the others, took 36 seconds, and the finder from flows 5.
+
+## The draft
+
+`draftOf(report, answers)` of `src/draft/draft.ts` makes the draft of a report, and `draft.ts` writes it as a page. It is
+for somebody who does not know the org, such as a consultant in the first week. It asks for nothing before it shows
+something, and it says of each entry how sure it is.
+
+| File         | What it does                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `order.ts`   | The two signs that sort the entries.                                                                      |
+| `draft.ts`   | The two parts of the draft, the groups by record, the titles, the questions, and what the answers change. |
+| `answers.ts` | The file of answers, `process-answers/0-trial`.                                                           |
+| `page.ts`    | The page, in Markdown.                                                                                    |
+| `marks.ts`   | The marks of the plan, by the verdicts of a judge.                                                        |
+
+**The order.** An entry gets one point where a person starts it (a screen flow, a button, a page or a component), and one
+where it ends in a result. Those with both are the first part, and all others are the second one. This is the whole rule:
+the plan says what finer orders were tried. Within a part the entries stand by record, the record with the most entries
+first. What the finder does not list as a process stands at the end, with its place: starts that nothing can open, starts
+whose record is not known, flows that nothing starts, and upkeep.
+
+**What an entry shows.** Its starts with the number of profiles and permission sets that may use them, its results, what it
+does to which records, the kinds of case, what was not read, and the files of its starts with the line. "May also set off" holds what the
+start does not do itself. "Does" names every record that the start itself writes, which matters more than it seems: the
+right main record is among them far more often than any rule picks it.
+
+**The questions** stand at the end, the one that settles the most entries first.
+
+| `asks`   | The question                                                                                         | The answers         |
+| -------- | ---------------------------------------------------------------------------------------------------- | ------------------- |
+| `record` | Is this work that people do? For all entries of a record that has none in the first part.            | `yes`, `some`, `no` |
+| `same`   | Are these one process or several? For the entries of a record in the first part.                     | `one`, `several`    |
+| `entry`  | Is this work of its own, a part of other work, or no work? For the other entries of the second part. | `yes`, `part`, `no` |
+| `name`   | What do people call this? For an entry of the first part that has only a technical name.             | Any text            |
+
+**The answers** are kept in `answers.yaml`, by what starts an entry or by its record, so they hold for the next snapshot. An
+answer for an entry counts more than one for its record, and one for a record is used where it was asked: `record` in the
+second part, `same` in the first. A later snapshot can add entries to a record, and an answer for the record holds for
+them too. `yes` puts an entry into the first part, `no` below "Left out by an answer",
+`part` and `one` below the entry it belongs to. A question that was answered is not asked again as long as its entry stays, and an answer about something that is gone stays in the file. Where one entry becomes two, with two records or two kinds of case, each of them is asked about anew. A file with a mistake is refused with the line of each.
+
+**The marks** need a verdict for each entry. `judged/flows.csv` and `judged/lifecycles.csv` have those of the first part of
+the trial, for the six public projects and the reference app. An entry of a changed finder takes over the verdict of the
+one with the same key, or else of the one with the most starts in common, and one without any is counted as not judged.
+Mark C counts a result where the key names its field and value. One that the key says in words is not counted, so the true share may be higher.
+
+| Finder from flows, 7 projects together  | Before round 1 | Now           |
+| --------------------------------------- | -------------- | ------------- |
+| A: first part, not recognised           | 1 of 19, 5%    | 1 of 21, 5%   |
+| Whole list, not recognised              | 14 of 65, 22%  | 14 of 65, 22% |
+| Processes in the first part             | 13 of 40, 33%  | 14 of 40, 35% |
+| B: processes anywhere in the draft      | 33 of 40, 83%  | 33 of 40, 83% |
+| Main record right in the good entries   | 37 of 51, 73%  | 39 of 51, 76% |
+| C: results shown that belong            | 24 of 56, 43%  | 26 of 58, 45% |
+| The same without what is only set off   | Not told apart | 23 of 50, 46% |
+| Entries with a name a newcomer can read | Not counted    | 45 of 65, 69% |
+
+The rules were made with these projects in view, so the table shows that they do no harm there and nothing more. Two
+fresh projects decide, whose keys are sealed. A run without the word lists gives the same marks.
+
+**What it does not do.**
+
+- It joins no entries by itself. It shows them side by side and asks.
+- It does not read conditions of Apex, so "May also set off" can be long and mostly wrong. That is why it stands apart.
+- It names nothing by guessing. A technical name is written in words and marked.
+- It does not say whether people do what the org is built for.
 
 ## How the match rule is read
 
@@ -1063,7 +1196,7 @@ scorer takes the most literal reading. These are the choices.
 
 ## What the report has beside the plan
 
-The shape of the report is that of the plan, with nine parts that may be left out. The example of the plan is read as it
+The shape of the report is that of the plan, with fourteen parts that may be left out. The example of the plan is read as it
 stands there, and a test holds that.
 
 - `labels`: the labels of the components, objects, fields and values a report names, by the key the engine writes, such
@@ -1076,7 +1209,14 @@ stands there, and a test holds that.
 - `withoutRecord`: the starts of which no main record is known. They are no processes, and nobody judges them.
 - `notStarted`: the active flows that nothing in the snapshot starts, each with its place, so that a reader can see and
   count them. They are no processes, and are counted in no mark.
-- `leftApart`: the state fields that gave no lifecycle, each with its place and one of six reasons (see "What it leaves
+- `unreachable`: the starts that the snapshot proves nobody can open (see "Pages and components as starts"), each with its
+  place. They are no processes, and nobody judges them.
+- `nameFrom`, on a process: where its name is from (see "Pages and components as starts" of the finder from flows).
+- `byName`, on a start: that it is a class which other code makes by a name (see "Apex in the finder").
+- `object`, on a step: the object whose records it writes, where that is known.
+- `setOff`, on a step and an outcome: that the start does not come to it itself, but only what a saved record sets off. A
+  chain of flows and triggers can pass a whole org, and no condition of Apex is read, so the draft shows these apart.
+- `leftApart`: the state fields that gave no entry of their own, each with its place and one of seven reasons (see "What it leaves
   apart"). Only the finder from lifecycles writes it. They are no processes, and are counted in no mark.
 - `stepsLeftOut`, on a process: how many steps of a very long chain are not in `steps` (see "The time of a run").
 - `outcomesInDoubt`, on a process: how many of its outcomes something may lead on from, since a move does not say which

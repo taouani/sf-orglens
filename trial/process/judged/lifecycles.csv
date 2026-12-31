@@ -1,0 +1,15 @@
+project,entry,starts,verdict,process
+fundraising-quick-start,CustomField:campaign.status,screen-flow Flow:fqs_campaign_hierarchy_setup,recognised,P10
+fundraising-quick-start,CustomField:giftcommitment.status,screen-flow Flow:fqs_guided_gift_entry_account; screen-flow Flow:fqs_guided_gift_entry_giftcommitment; screen-flow Flow:fqs_guided_gift_entry_homepage; screen-flow Flow:fqs_guided_gift_entry_opportunity,recognised,P2
+fundraising-quick-start,CustomField:giftrefund.status,screen-flow Flow:fqs_refund_gift; screen-flow Flow:fqs_refund_gift_from_donor,recognised,P3
+fundraising-quick-start,CustomField:gifttransaction.fqs_gift_transaction_category__c,screen-flow Flow:fqs_guided_gift_entry_account; screen-flow Flow:fqs_guided_gift_entry_giftcommitment; screen-flow Flow:fqs_guided_gift_entry_homepage; screen-flow Flow:fqs_guided_gift_entry_opportunity,partly recognised,P1
+fundraising-quick-start,CustomField:gifttransaction.status,screen-flow Flow:fqs_guided_gift_entry_account; screen-flow Flow:fqs_guided_gift_entry_giftcommitment; screen-flow Flow:fqs_guided_gift_entry_homepage; screen-flow Flow:fqs_guided_gift_entry_opportunity,recognised,P1
+employee-title-change,CustomField:case.status,screen-flow Flow:agent_case_flow_title_change; record-change Flow:case_event_title_change,recognised,P1
+travel-application,CustomField:travel_request__c.status__c,record-change Flow:mission_approval,recognised,P1
+pmm,CustomField:programengagement__c.stage__c,,partly recognised,P2
+volunteers-for-salesforce,CustomField:volunteer_hours__c.status__c,schedule ApexClass:vol_batch_recurrence; page ApexPage:newandeditvrs; page ApexPage:personalsitejoblisting; page ApexPage:personalsitereporthours; page ApexPage:volunteersbatchjobsprogress; page ApexPage:volunteersbulkenterhours; page ApexPage:volunteerscampaignwizard; page ApexPage:volunteersfind; page ApexPage:volunteersjoblisting; record-change ApexTrigger:vol_job_before; record-change ApexTrigger:vol_jrs_maintainshifts,not recognised,
+reference-sfdx,CustomField:case.status>RecordType:case.customer_complaint,screen-flow Flow:answer_complaint; record-change Flow:complaint_late_answer; record-change Flow:visit_result_to_case,partly recognised,P7
+reference-sfdx,CustomField:case.status>RecordType:case.fault_report,screen-flow Flow:take_fault_call,recognised,P6
+reference-sfdx,CustomField:limit_request__c.limit_state__c,button ApprovalProcess:limit_request__c.limit_raise_approval,recognised,P2
+reference-sfdx,CustomField:price_request__c.price_state__c,screen-flow Flow:ask_special_price,recognised,P1
+reference-sfdx,CustomField:price_step__c.step_state__c,screen-flow Flow:ask_special_price,partly recognised,P1

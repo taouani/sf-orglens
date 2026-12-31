@@ -19,7 +19,7 @@ import type { Start } from '../report.ts';
 import { actsOnWay, does, type Act, type Piece, type Pieces } from './acts.ts';
 import type { Chain, Walker } from './chain.ts';
 import { fieldsComeTo, namesState } from './telling.ts';
-import { isLog, NO_NAME, nameOfStart, speaksOf, wordsIn, type StartName } from './words.ts';
+import { isLog, NO_NAME, nameOfStart, speaksOf, WordList, wordsIn, type StartName } from './words.ts';
 
 /** A process before it is described. */
 export interface Process {
@@ -52,6 +52,8 @@ export interface Processes {
   readonly withoutRecord: readonly Piece[];
   /** Flows that could run, and that nothing in the snapshot starts, as far as it is followed. They are in no process. */
   readonly notStarted: readonly Piece[];
+  /** What would be a process if anybody could open it, and nobody can (`ScreenFacts.shut`). */
+  readonly unreachable: readonly Piece[];
 }
 
 /** What a class is open as to a caller outside the org. Such a class is a start of the kind `api`. */
@@ -191,6 +193,9 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const own = answers.get(object)?.size ?? 0;
     return own > 0 && [...answers].every(([other, { size }]) => other === object || size < own);
   };
+  /** Whether an object holds how the org is set up: a custom setting, or a type of custom metadata. */
+  const isOfSetup = (object: ComponentKey): boolean =>
+    objects.objects.get(object)?.isSetting === true || nameIn(object).endsWith('__mdt');
   /** Whether what happens to a record of an object is a part of a process about `main`, as far as the two are known. */
   const isWithin = (object: ComponentKey | undefined, main: ComponentKey | null): boolean =>
     object === undefined || main === null || main === object || goesWith(object) || isDetailOf(object, main);
@@ -232,6 +237,11 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
    * that of the start.
    */
   const mainOf = (acts: readonly Act[], name: StartName = NO_NAME): ComponentKey | null => {
+    // What a start keeps in a setting is no record of its own, but where that is all it is about, as on a page for setup.
+    const others = acts.filter(({ effect }) => effect?.object == null || !isOfSetup(effect.object));
+    return mainOfThese(others, name) ?? (others.length < acts.length ? mainOfThese(acts, name) : null);
+  };
+  const mainOfThese = (acts: readonly Act[], name: StartName): ComponentKey | null => {
     const writing = (event: 'create' | 'update'): Written[] =>
       acts.flatMap((act) => {
         const { effect } = act;
@@ -282,11 +292,40 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
       )
     );
   };
+  /** Of some acts that write a record, those in the code that the fewest starts reach. Its own is what one reaches alone. */
+  const ownOf = (acts: readonly Act[]): readonly Act[] => {
+    const writing = acts.filter(
+      ({ effect }) =>
+        effect?.object != null && !goesWith(effect.object) && !isEvent(effect.object) && !isOfSetup(effect.object),
+    );
+    const least = Math.max(1, Math.min(...writing.map(({ shared }) => shared)));
+    return acts.filter(({ shared }) => shared <= least);
+  };
+  /**
+   * Whether the record a start writes in its own code says more of it than the one that all its code is about. It does
+   * not where only the other one has a state or is what the name of the start speaks of, and not where only the other one
+   * is created, unless only the own one has a state: then a service that many starts share does the work, and the code of
+   * the start keeps something beside it. A record that a start moves says more than a line of its history that is new.
+   */
+  const saysMore = (own: ComponentKey, main: ComponentKey, acts: readonly Act[], name: StartName): boolean => {
+    const isCreated = (object: ComponentKey): boolean =>
+      acts.some(({ effect }) => effect?.object === object && effect.events.includes('create'));
+    const [hasState, otherHasState] = [statesOf(own).length > 0, statesOf(main).length > 0];
+    return (
+      (hasState || !otherHasState) &&
+      (isCreated(own) || !isCreated(main) || (hasState && !otherHasState)) &&
+      heardOf(name, own) >= heardOf(name, main)
+    );
+  };
   const mainOfChain = (chain: Chain, piece: Piece): ComponentKey | null => {
     const deepest = Math.max(0, ...chain.visits.map(({ depth }) => depth));
     for (let depth = 0; depth <= deepest; depth++) {
-      // What a start writes itself and through the Apex it calls stands at one depth, and is taken together.
-      const main = mainOf(actsAt(chain, depth), nameOf(piece));
+      // What a start writes itself and through the Apex it calls stands at one depth. What only few starts reach says
+      // the most of this one: a helper that many starts call writes the same record for each of them.
+      const acts = actsAt(chain, depth);
+      const own = mainOf(ownOf(acts), nameOf(piece));
+      const main = mainOf(acts, nameOf(piece));
+      if (own !== null && (main === null || saysMore(own, main, acts, nameOf(piece)))) return own;
       if (main !== null) return main;
     }
     return null;
@@ -390,19 +429,25 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   // A class that a caller outside the org can call, a page and a component are starts as a screen flow is, where what
   // they run writes a record.
   const inApex = startsInApex(facts, pieces);
+  const unreachable: Piece[] = [];
   const open = inApex.flatMap(({ piece, kind, isUnseen }) => {
-    if (kind === 'schedule') return [];
+    if (kind === 'schedule' || kind === 'record-change') return [];
     const chain = walker.from([piece]);
     const main = mainOfChain(chain, piece);
+    if (main !== null && facts.apex.screens.get(piece.key)?.shut === true) {
+      unreachable.push(piece);
+      return [];
+    }
     if (main !== null) return [{ piece, chain, main, kind }];
     // A page or a component that only reads is no start at all. One that writes where nobody sees it is one of which
-    // no record is known.
-    if (kind === 'api' || isUnseen || piece.acts.some(does)) withoutRecord.set(piece.key, piece);
+    // no record is known, and so is a class that data names: somebody set it up to run.
+    if (kind === 'api' || isUnseen || piece.byName === true || piece.acts.some(does))
+      withoutRecord.set(piece.key, piece);
     return [];
   });
 
   /** The automation that a record sets off, with the object it is about. */
-  const automation = [...new Set(facts.listeners.map(({ component }) => component))].sort().flatMap((key) => {
+  const listening = [...new Set(facts.listeners.map(({ component }) => component))].sort().flatMap((key) => {
     const piece = pieces.of(key);
     if (piece?.listener == null) return [];
     if (!piece.acts.some(does)) {
@@ -414,6 +459,16 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     return [{ piece, object: (isEvent(object) ? mainOf(piece.acts) : null) ?? object }];
   });
 
+  // A class that a trigger makes by a name is automation too. Which record sets it off stands in the data that names it,
+  // so it is about what it writes.
+  const named = inApex.flatMap(({ piece, kind }) => {
+    if (kind !== 'record-change') return [];
+    const object = mainOf(ownOf(piece.acts)) ?? mainOf(piece.acts);
+    if (object === null) withoutRecord.set(piece.key, piece);
+    return object === null ? [] : [{ piece, object }];
+  });
+  const automation = [...listening, ...named];
+
   /**
    * Whether an act leaves a record that somebody has to work on: no log, and nothing that only goes with another one or
    * is a part of the record at hand, `own`.
@@ -422,7 +477,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     const object = effect?.object ?? null;
     if (object === null || effect?.save !== 'own' || !effect.events.includes('create')) return false;
     if (own !== null && (object === own || isDetailOf(object, own))) return false;
-    if (isEvent(object) || isOnlyLog(object) || isCopy(effect)) return false;
+    if (isOfSetup(object) || isEvent(object) || isOnlyLog(object) || isCopy(effect)) return false;
     return !goesWith(object) || ACTIVITIES.has(nameIn(object));
   };
   /**
@@ -647,6 +702,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
     housekeeping: [...housekeeping, ...tidying].sort(byKey),
     withoutRecord: [...withoutRecord.values()].sort(byKey),
     notStarted,
+    unreachable: unreachable.sort(byKey),
   };
 
   function processOf(
@@ -683,7 +739,7 @@ export function findProcesses(facts: ProjectFacts, pieces: Pieces, walker: Walke
   function goesThrough(piece: Piece): ComponentKey | null {
     if (piece.object !== null) return piece.object;
     const isAbout = (object: ComponentKey): boolean =>
-      !goesWith(object) && !isSetup(object) && facts.exports.of(object) === null;
+      !goesWith(object) && !isSetup(object) && !isOfSetup(object) && facts.exports.of(object) === null;
     const looked = piece.acts.flatMap(({ step }) => step?.lookup?.object ?? []).find(isAbout);
     if (looked !== undefined) return looked;
     const read = new Set([...piece.members].flatMap((member) => facts.apex.members.get(member)?.reads ?? []));
@@ -837,7 +893,7 @@ function firstOf(
 }
 
 /** What answers a question, and is no kind of work that a user picks from a menu. */
-const YES_OR_NO: ReadonlySet<string> = new Set(['false', 'no', 'true', 'yes']);
+const YES_OR_NO = new WordList(['false', 'no', 'true', 'yes']);
 
 /** The fields of the screens of a piece that offer a user some choices, by their folded names. */
 const choicesIn = ({ acts }: Piece): ReadonlySet<string> =>
@@ -925,6 +981,23 @@ function byChoice(
   return [piece];
 }
 
+/**
+ * How something starts that others make by a name: where a trigger is among them, by the record that sets that off. What
+ * makes it can be made by a name itself, and two of them can make each other.
+ */
+function kindOfMaker(from: readonly ApexStart[]): Start['kind'] {
+  const makers = new Set(from);
+  const all = new Set<Start['kind']>();
+  // A set gives what is added while it is walked, too.
+  for (const one of makers) {
+    if (one.from !== undefined) for (const maker of one.from) makers.add(maker);
+    else if (one.by === 'trigger') all.add('record-change');
+    else if (one.by === 'page' || one.by === 'component') all.add(one.by);
+    else all.add(one.as.some((as) => RUNS_AT_ITS_TIME.has(as)) ? 'schedule' : 'api');
+  }
+  return (['record-change', 'page', 'component', 'api'] as const).find((one) => all.has(one)) ?? 'schedule';
+}
+
 interface StartInApex {
   readonly piece: Piece;
   readonly kind: Start['kind'];
@@ -954,6 +1027,8 @@ function startsInApex({ apex }: ProjectFacts, pieces: Pieces): StartInApex[] {
     const { member, as, screen } = start;
     if (as.some((one) => OPEN_TO_OUTSIDE.has(one))) add('api', start);
     if (as.some((one) => RUNS_AT_ITS_TIME.has(one))) add('schedule', start);
+    // A class that a trigger, a job or a page makes by a name starts as those do.
+    if (start.from !== undefined) add(kindOfMaker(start.from), start);
     if (screen === undefined) continue;
     const { openedBy, kind, direct } = screen;
     if (ofFlows.has(member) && openedBy.every((one) => one.startsWith('Flow:'))) continue;
@@ -967,7 +1042,8 @@ function startsInApex({ apex }: ProjectFacts, pieces: Pieces): StartInApex[] {
   }: {
     readonly kind: Start['kind'];
     readonly methods: readonly ApexStart[];
-  }): boolean => kind === 'schedule' && methods.every(({ as }) => !as.includes('schedulable'));
+  }): boolean =>
+    kind === 'schedule' && methods.every(({ as, from }) => from === undefined && !as.includes('schedulable'));
   const batches = [...found.values()].filter(isBatch);
   const startedBy = (starts: readonly ApexStart[]): ReadonlySet<ComponentKey> =>
     new Set(starts.flatMap(({ member, of }) => reachFrom(apex, member, of).members.map((one) => one.member)));

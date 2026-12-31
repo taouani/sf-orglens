@@ -19,6 +19,7 @@ import { readFlow, type FlowFacts } from './flows.ts';
 import { linkOf, type Link } from './links.ts';
 import { keyOf, type Effect, type Listener } from './model.ts';
 import { Objects } from './objects.ts';
+import { readOpeners, type Opener } from './openers.ts';
 import { readPeople, type PeopleFacts } from './people.ts';
 import { stateFieldsOf, type StateField } from './state-fields.ts';
 import { effectsOfRule, readAction, readRule, type ActionFacts, type RuleFacts } from './workflows.ts';
@@ -36,6 +37,8 @@ export interface ProjectFacts {
   /** Whether Apex is among the effects, the listeners, the signs of a state field and the unknowns. */
   readonly usesApex: boolean;
   readonly people: PeopleFacts;
+  /** The quick actions, buttons, links and tabs that open a page, a component or a flow, by what they open. */
+  readonly openers: ReadonlyMap<ComponentKey, readonly Opener[]>;
   readonly objects: Objects;
   readonly exports: Exports;
   /** The effects and the listeners of the automation that is active. */
@@ -179,6 +182,7 @@ export function readFacts(
     apex,
     usesApex,
     people,
+    openers: readOpeners(snapshot, files),
     objects,
     exports: new Exports(configuration, files, components, objects),
     effects,

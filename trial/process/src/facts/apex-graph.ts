@@ -35,15 +35,17 @@ export interface ApexStart {
   readonly place: Place | null;
   /**
    * `trigger`: a record sets it off. `caller`: something outside Apex calls it. `open`: its class offers it. `page` and
-   * `component`: a user opens it, and it runs the methods of `screen`.
+   * `component`: a user opens it, and it runs the methods of `screen`. `name`: code of the starts `from` makes an
+   * instance of its class by a name that no code writes out, and calls the method of it.
    */
-  readonly by: 'trigger' | 'caller' | 'open' | 'page' | 'component';
+  readonly by: 'trigger' | 'caller' | 'open' | 'page' | 'component' | 'name';
   /** The flows, components and pages that call it, as the snapshot stores them. */
   readonly callers: readonly Call[];
   /** What it is open as: to a caller outside the org, to a component, or to Salesforce, which runs it. */
   readonly as: readonly ClassRole[];
   /** Of a page or a component: the methods it runs, what it holds, what it writes with no Apex, and who can open it. */
   readonly screen?: ScreenFacts;
+  readonly from?: readonly ApexStart[];
 }
 
 /** A platform event that the code publishes, with the triggers it sets off. The flows are found by `linksFrom`. */
@@ -79,14 +81,49 @@ export interface ApexReach {
   readonly notFollowed: number;
   /** The calls of a method that other classes override, where no instance of any of them is seen, so none is followed. */
   readonly noOverride: readonly Place[];
+  /**
+   * The methods of `noOverride` that can run all the same, each with the class: the walk comes by a `Type.forName`, so
+   * the instance is made by a name that data holds, such as that of a trigger handler in a row of a configuration object.
+   */
+  readonly byName: readonly Pick<ApexStart, 'member' | 'of'>[];
 }
 
 /**
  * Every trigger that is active, every method that something outside Apex calls, and every method a class offers. After
  * them every page and component that no other holds and that runs a method or writes with no Apex: `reachFrom` takes
- * its key and walks from all its methods, those of what it holds too.
+ * its key and walks from all its methods, those of what it holds too. The last are the classes that any of these makes
+ * by a name.
  */
-export function startsOf({ triggers, callers, classes, declared, screens }: ApexFacts): ApexStart[] {
+export function startsOf(apex: ApexFacts): ApexStart[] {
+  const starts = writtenStarts(apex);
+  const named = new Map<string, ApexStart & { readonly from: ApexStart[] }>();
+  // A class made by a name can make others in the same way, so the list grows while it is read.
+  for (const from of starts) {
+    for (const { member, of } of reachFrom(apex, from.member, from.of).byName) {
+      const name = `${member} ${String(of)}`;
+      const known = named.get(name);
+      if (known !== undefined) {
+        known.from.push(from);
+        continue;
+      }
+      const start = {
+        member,
+        of,
+        place: apex.declared.get(member) ?? null,
+        by: 'name' as const,
+        callers: [],
+        as: [],
+        from: [from],
+      };
+      named.set(name, start);
+      // One that is a start in any case is walked from already.
+      if (!starts.some((one) => one.member === member && one.of === of)) starts.push(start);
+    }
+  }
+  return starts;
+}
+
+function writtenStarts({ triggers, callers, classes, declared, screens }: ApexFacts): ApexStart[] {
   type Found = Pick<ApexStart, 'member' | 'of' | 'by'> & { readonly callers: Call[]; readonly as: Set<ClassRole> };
   const found = new Map<string, Found>();
   const at = (member: ComponentKey, by: ApexStart['by'], of: ComponentKey | null = null): Found => {
@@ -175,7 +212,7 @@ function membersFrom(
   apex: ApexFacts,
   start: ComponentKey,
   of: ComponentKey | null,
-): { readonly nodes: readonly OpenNode[]; readonly notFollowed: number; readonly noOverride: readonly Place[] } {
+): Pick<ApexReach, 'notFollowed' | 'noOverride' | 'byName'> & { readonly nodes: readonly OpenNode[] } {
   const { members, classes, supertypes } = apex;
   const nodes = new Map<string, OpenNode>();
   const queue: OpenNode[] = [];
@@ -294,6 +331,7 @@ function membersFrom(
 
   // A call that names a method of a class of which no instance is seen can run any override, and none was followed.
   const noOverride = new Map<string, Place>();
+  const byName = new Map<string, Pick<ApexStart, 'member' | 'of'>>();
   for (const { node, call } of waiting) {
     const method = methodIn(call.to);
     const beside = (members.get(node.member)?.calls ?? []).filter(
@@ -304,9 +342,19 @@ function membersFrom(
       const base = parentKey(to);
       return base !== undefined && [...made].some((one) => linesOf(supertypes, one).includes(base));
     });
-    if (!isKnown) noOverride.set(`${call.place.component} ${String(call.place.line)} ${method}`, call.place);
+    if (isKnown) continue;
+    noOverride.set(`${call.place.component} ${String(call.place.line)} ${method}`, call.place);
+    for (const one of isByName ? (call.runsFor ?? []) : []) {
+      if (classes.get(one)?.test !== false || classes.get(one)?.abstract !== false) continue;
+      byName.set(`${call.to} ${one}`, { member: call.to, of: parentKey(call.to) === one ? null : one });
+    }
   }
-  return { nodes: [...nodes.values()], notFollowed, noOverride: [...noOverride.values()] };
+  return {
+    nodes: [...nodes.values()],
+    notFollowed,
+    noOverride: [...noOverride.values()],
+    byName: [...byName.values()],
+  };
 }
 
 /** The name of a method with its parameters, as an override has it too. */
@@ -314,7 +362,7 @@ const methodIn = (key: ComponentKey): string => /method:[^#]*$/.exec(key)?.[0] ?
 
 function walkFrom(apex: ApexFacts, start: ComponentKey, of: ComponentKey | null): ApexReach {
   const { members, triggers, supertypes } = apex;
-  const { nodes, notFollowed, noOverride } = membersFrom(apex, start, of);
+  const { nodes, notFollowed, noOverride, byName } = membersFrom(apex, start, of);
   const trigger = triggers.find(({ component }) => component === start) ?? null;
   const runsBefore = trigger?.runs.includes('before') === true;
   /** What some members do that also runs later. One that runs at once does it there too. */
@@ -449,6 +497,7 @@ function walkFrom(apex: ApexFacts, start: ComponentKey, of: ComponentKey | null)
     flows: each.flatMap(({ member }) => members.get(member)?.flows ?? []),
     notFollowed,
     noOverride,
+    byName,
   };
 }
 
