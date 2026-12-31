@@ -1369,6 +1369,9 @@ const OF_EACH_OBJECT = 1_000_003;
 /** The number of an object that nothing else has, for texts that are made once for every object (`ofObject`). */
 export const ANY_OBJECT = OF_EACH_OBJECT - 2;
 
+/** The number of an object as a tie holds it. Objects so far apart that they have the same one are in no text together. */
+const inTie = (of: number): number => (of === ANY_OBJECT ? of : of % ANY_OBJECT);
+
 /**
  * Texts that were made at `place` of what the object `ANY_OBJECT` holds (`objectHolds`), as they are at `at` of the
  * object with the number `of`: a builder of queries holds many, and is asked for them at many places.
@@ -1381,7 +1384,7 @@ export function ofObject(texts: Texts, place: Pos, at: Pos, of: number): Texts {
     const known =
       lists.get(conditions) ??
       conditions.map((one) =>
-        isOfOneObject(one) && isOfAny(one) ? { ...one, param: one.param + ANY_OBJECT - of } : one,
+        isOfOneObject(one) && isOfAny(one) ? { ...one, param: one.param + ANY_OBJECT - inTie(of) } : one,
       );
     lists.set(conditions, known);
     return known;
@@ -1433,7 +1436,7 @@ function tieThrough(condition: Condition, { of }: ObjectReached): Condition {
   const known = OF_OBJECTS.get(condition)?.get(of);
   if (known !== undefined) return known;
   // The number is the same for the same two numbers, stays exact and is none that an object has of itself.
-  const param = OF_ONE_OBJECT - (((OF_ONE_OBJECT - condition.param) % 1e9) + 1) * OF_EACH_OBJECT - of - 1;
+  const param = OF_ONE_OBJECT - (((OF_ONE_OBJECT - condition.param) % 1e9) + 1) * OF_EACH_OBJECT - inTie(of) - 1;
   const made = { ...condition, param };
   OF_OBJECTS.set(condition, (OF_OBJECTS.get(condition) ?? new Map<number, Condition>()).set(of, made));
   return made;
@@ -1454,7 +1457,7 @@ export function textsThrough(texts: Texts, through: ObjectReached): Texts {
 /** Texts as `textsThrough` gives them, for the object itself to hold: a condition on the object is on its own again. */
 export function textsWithin(texts: Texts, { of }: ObjectReached): Texts {
   const isOfIt = ({ param }: Condition): boolean =>
-    OF_ONE_OBJECT - param > OF_EACH_OBJECT && (OF_ONE_OBJECT - param - 1) % OF_EACH_OBJECT === of;
+    OF_ONE_OBJECT - param > OF_EACH_OBJECT && (OF_ONE_OBJECT - param - 1) % OF_EACH_OBJECT === inTie(of);
   const isTied = (piece: Piece): boolean =>
     [...(piece.under ?? []), ...(piece.only ?? [])].some((one) => isOfOneObject(one) && isOfIt(one));
   if (!texts.some((text) => text.some(isTied))) return texts;
