@@ -37,6 +37,7 @@ describe('the public codebases', () => {
           ref: null,
           paths,
           tracks: null,
+          orgDefinitions: false,
         });
         const ours = new Set(reading.components.map((component) => `${component.type}:${component.fullName}`));
         const theirs = libraryReading(join(corpora, name), reading.dirs);

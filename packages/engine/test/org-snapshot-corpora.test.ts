@@ -66,6 +66,7 @@ describe('a snapshot of an org that holds a public codebase', () => {
           ref: null,
           paths,
           tracks: null,
+          orgDefinitions: false,
         });
         const metadata = await metadataFromSource(join(corpora, name, packageDir));
         metadata.pollsBeforeDone = 0;

@@ -32,7 +32,14 @@ import type { Reference, ReferenceOrigin } from '../core/references.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
 import { byCodeUnit, pathDetails, type SourceTree } from '../sources/tree.ts';
-import { cut, type AnalysedComponent, type AnalysisIssue, type OriginWork, type TextWork } from './analysed.ts';
+import {
+  cut,
+  HIDDEN_CODE,
+  type AnalysedComponent,
+  type AnalysisIssue,
+  type OriginWork,
+  type TextWork,
+} from './analysed.ts';
 import {
   buildApexTypes,
   readApexUnit,
@@ -71,6 +78,7 @@ import {
 import { readLayout } from './layouts.ts';
 import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
+import { descriptionsWith, type OrgDefinitions } from './org-definitions.ts';
 import { readNamedCredential } from './named-credentials.ts';
 import { readGroup, readPermissions } from './permissions.ts';
 import { readQuickAction } from './quick-actions.ts';
@@ -135,6 +143,11 @@ export interface AnalysisOptions {
    */
   readonly standard?: readonly ObjectDescription[];
   /**
+   * What the org that a repository tracks defines, for the names that no file of the repository defines (decision
+   * record 0254). Its descriptions come before the model of the standard objects, and its files before both.
+   */
+  readonly org?: OrgDefinitions | undefined;
+  /**
    * The classes the org lists, by the first 15 characters of the id it lists each with, with the name each came back
    * with, of a snapshot of an org: a class that Salesforce names by its id and `NotFound` is the class of that id
    * (decision record 0202).
@@ -194,11 +207,6 @@ const isMarkupType = (type: string): type is keyof typeof MARKUP_READERS => Obje
 export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
   listed.some((component) => APEX_KINDS.has(component.type));
 
-/**
- * The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package, and
- * for a file of a Lightning web component of a managed package (decision record 0189).
- */
-export const HIDDEN_CODE = '(hidden)';
 /** True for a text that holds `(hidden)` and nothing else but white space around it, and a byte order mark before. */
 const holdsOnlyHidden = (document: TextDocument | null): boolean => document?.text.trim() === HIDDEN_CODE;
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */
@@ -1102,8 +1110,7 @@ export function analyseSource(
     entries.push({ key: parent, type: 'CustomObject', name, definition: null, readings: [] });
   }
 
-  // The objects of the model of the standard objects that the analysis is given (decision record 0187).
-  const standard = options.standard ?? [];
+  const { org } = options;
   const fields = new Map<ComponentKey, FieldFacts>();
   const namedObjects = new Set<string>();
   for (const { key, readings } of entries) {
@@ -1118,10 +1125,19 @@ export function analyseSource(
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
     fields,
-    // An object of the model of the standard objects counts as one the org lists (decision record 0187).
-    listed: [...(options.objects ?? []), ...standard.map((one) => one.name)],
+    // An object of the model of the standard objects counts as one the org lists (decision record 0187), and so does
+    // one that the tracked org lists or described (decision record 0254).
+    listed: [
+      ...(options.objects ?? []),
+      ...(org?.listed ?? []),
+      ...[...(org?.descriptions ?? []), ...(options.standard ?? [])].map((one) => one.name),
+    ],
+    org: org?.files,
     ...(options.classIds === undefined ? {} : { classIds: options.classIds }),
   });
+  // The objects of the model of the standard objects that the analysis is given (decision record 0187), with what the
+  // tracked org said of its objects before them (decision record 0254).
+  const standard = descriptionsWith(org?.descriptions ?? [], options.standard ?? [], fromFiles);
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({
     units: entries.flatMap(({ key, type, name }) =>

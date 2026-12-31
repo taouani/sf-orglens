@@ -378,6 +378,7 @@ export async function showOf(
       status: snapshot.status,
       finishedAt: snapshot.finishedAt,
       analysedBy: analysis.engineVersion,
+      definitionsFrom: analysis.definitionsFrom,
     },
     component: { ...impactComponent(asked), package: readPackages(store, snapshot.id).of(asked.key) },
     sameName: found.sameName,

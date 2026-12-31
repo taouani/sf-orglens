@@ -31,6 +31,7 @@ import type { Condition } from './apex-syntax.ts';
 import { isPlain, loosely } from './apex-texts.ts';
 import {
   holdsText,
+  isDefined,
   isListedField,
   lookupFieldOf,
   standardLookupField,
@@ -358,7 +359,7 @@ export function buildApexSchema(
 
   const object = (name: string): Checked => {
     const target = model.object(name);
-    if (target.resolution === 'resolved' || model.knowsObject(name)) {
+    if (isDefined(target) || model.knowsObject(name)) {
       return { target, checked: true, known: true, notDescribed: false };
     }
     // A name that only the list knows by a name without a suffix stays as the list makes it, also where the org
@@ -380,7 +381,7 @@ export function buildApexSchema(
 
   const field = (objectName: string, name: string): Checked => {
     const target = model.field(objectName, name);
-    if (target.resolution === 'resolved') return { target, checked: true, known: true, notDescribed: false };
+    if (isDefined(target)) return { target, checked: true, known: true, notDescribed: false };
     const described = describedOf(objectName);
     if (described === undefined) {
       // The model of the standard objects checks a field it holds, and says nothing of one it lacks (decision record
@@ -426,7 +427,7 @@ export function buildApexSchema(
   const relationship = (objectName: string, name: string): Relationship => {
     const fromFiles = model.relationship(objectName, name);
     const described = describedOf(objectName);
-    const inFile = fromFiles.field.resolution === 'resolved';
+    const inFile = isDefined(fromFiles.field);
     // The files come first where a file says where the lookup leads. The file of a standard lookup, such as
     // `Account.PersonIndividualId`, names no object: there the description says it, and the short lists only after it
     // (decision record 0136).
@@ -470,7 +471,7 @@ export function buildApexSchema(
   const child = (objectName: string, name: string): ChildRelationship | null => {
     const fromFiles = model.childRelationship(objectName, name);
     // A lookup field that a file defines comes first, then the description, then the short lists.
-    if (fromFiles?.field.resolution === 'resolved') {
+    if (fromFiles !== null && isDefined(fromFiles.field)) {
       return {
         field: { target: fromFiles.field, checked: true, known: true, notDescribed: false },
         object: fromFiles.object,
@@ -630,7 +631,7 @@ export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectMo
     // lacks is not taken: these readers do not check a name against the descriptions.
     childRelationship: (object, name) => {
       const fromFiles = model.childRelationship(object, name);
-      if (fromFiles?.field.resolution === 'resolved') return fromFiles;
+      if (fromFiles !== null && isDefined(fromFiles.field)) return fromFiles;
       const found = schema.child(object, name);
       if (found === null || found.field.target.resolution === 'unresolved') return fromFiles;
       return { field: found.field.target, object: found.object };

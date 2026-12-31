@@ -202,6 +202,7 @@ export function listOf(store: Store, source: string, type: string, query: ListQu
       status: snapshot.status,
       finishedAt: snapshot.finishedAt,
       analysedBy: analysis.engineVersion,
+      definitionsFrom: analysis.definitionsFrom,
     },
     type: named,
     match: match ?? null,

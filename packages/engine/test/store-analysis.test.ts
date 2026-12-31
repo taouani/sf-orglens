@@ -257,6 +257,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       // No type is read in part where the analysis does not say one is.
       readInPart: [],
       crossCheck: null,
+      definitionsFrom: null,
     });
     // An analysis that a version before schema 5 wrote kept no list.
     store.write(() => store.run('UPDATE snapshot_analysis SET types = NULL WHERE snapshot_id = ?', id));
@@ -1086,6 +1087,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       types: ['CustomField', 'CustomObject', 'ValidationRule'],
       readInPart: [],
       crossCheck: null,
+      definitionsFrom: null,
     });
     expect(readAnalysis(store, first)?.engineVersion).toBe('0.2.0');
     // The second snapshot holds no Account any more. It still knows it, through the field a formula reads.

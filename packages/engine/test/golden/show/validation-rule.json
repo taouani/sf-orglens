@@ -5,7 +5,8 @@
     "kind": "git",
     "status": "complete",
     "finishedAt": "TIME",
-    "analysedBy": "VERSION"
+    "analysedBy": "VERSION",
+    "definitionsFrom": null
   },
   "component": {
     "key": "ValidationRule:invoice__c.tax_rate_matches_code",

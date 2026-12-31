@@ -11,7 +11,7 @@
 import { EngineError } from '../core/errors.ts';
 import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
-import { REFERENCE_NAMES } from './analysis.ts';
+import { readAnalysis, REFERENCE_NAMES, type DefinitionsFrom } from './analysis.ts';
 import type { SqlRow } from './driver.ts';
 import type { Store } from './open.ts';
 
@@ -52,12 +52,13 @@ export interface SnapshotContents {
   readonly files: ReadonlyMap<string, number>;
   /** The version of the engine that analysed the snapshot. `null` where it was not analysed. */
   readonly analysedBy: string | null;
+  /** The snapshot of an org its analysis took missing definitions from, or `null` (decision record 0254). */
+  readonly definitionsFrom: DefinitionsFrom | null;
   /** The components the analysis holds, by key. Empty where the snapshot was not analysed. */
   readonly components: ReadonlyMap<ComponentKey, HeldComponent>;
 }
 
 const FILES = 'SELECT path, blob_id FROM snapshot_file WHERE snapshot_id = ?';
-const ANALYSIS = 'SELECT engine_version FROM snapshot_analysis WHERE snapshot_id = ?';
 const COMPONENTS = `SELECT c.key AS key, m.version_id AS version_id, v.name AS name, hex(v.content_hash) AS content
   FROM snapshot_component m
   JOIN component c ON c.id = m.component_id
@@ -84,7 +85,7 @@ const byText = (one: string, other: string): number => (one < other ? -1 : one >
 export function readSnapshotContents(store: Store, snapshotId: number): SnapshotContents {
   const files = new Map<string, number>();
   for (const row of store.all(FILES, snapshotId)) files.set(String(row['path']), Number(row['blob_id']));
-  const analysis = store.get(ANALYSIS, snapshotId);
+  const analysis = readAnalysis(store, snapshotId);
   const components = new Map<ComponentKey, HeldComponent>();
   for (const row of store.all(COMPONENTS, snapshotId)) {
     components.set(String(row['key']) as ComponentKey, {
@@ -94,7 +95,12 @@ export function readSnapshotContents(store: Store, snapshotId: number): Snapshot
       content: row['content'] === null || row['content'] === '' ? null : String(row['content']),
     });
   }
-  return { files, analysedBy: analysis === undefined ? null : String(analysis['engine_version']), components };
+  return {
+    files,
+    analysedBy: analysis?.engineVersion ?? null,
+    definitionsFrom: analysis?.definitionsFrom ?? null,
+    components,
+  };
 }
 
 /** The key a target without one would have, or `null` where its name cannot have one. */

@@ -66,6 +66,7 @@ function side(
     contents: {
       files: ids,
       analysedBy: options.engine === undefined ? '1.0.0' : options.engine,
+      definitionsFrom: null,
       components: new Map(
         analysed.map(([one, held]) => [
           key(one),

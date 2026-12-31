@@ -16,9 +16,10 @@ import {
   type SecondCommit,
   type Verdict,
 } from '../engines/rules.ts';
+import { PERSON_ACCOUNT_OBJECTS } from '../extraction/model.ts';
 import { sqlGraph, type GraphReference, type SnapshotGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
-import { snapshotTree } from '../store/snapshots.ts';
+import { readIssuesOf, snapshotTree } from '../store/snapshots.ts';
 import {
   compareOf,
   type ComparedSnapshot,
@@ -227,6 +228,12 @@ export interface ChangesReport {
    */
   readonly comparisonComplete: boolean;
   /**
+   * The org or the sandbox that the source tracks, where the source has `org_definitions` and there was no snapshot of
+   * that org to take definitions from, so that both commits were analysed from their own files alone (decision record
+   * 0254). `null` otherwise.
+   */
+  readonly definitionsNotFound: string | null;
+  /**
    * Every component that the second commit adds, removes or changes, sorted by key, each followed by its members and
    * elements that differ. A component that is the same is none, also where it holds references on one side only.
    */
@@ -275,6 +282,28 @@ export interface ChangeSnapshots {
   readonly head: number;
   /** The source of `in` and the number of its latest snapshot, or `null`. */
   readonly in: { readonly source: string; readonly snapshot: number } | null;
+}
+
+/** The source of an org that the analysis of a repository found no snapshot of to take definitions from, or `null`. */
+function definitionsNotFound(store: Store, snapshotId: number): string | null {
+  const source = readIssuesOf(store, snapshotId, 'ORG_DEFINITIONS_NOT_FOUND')[0]?.details?.['source'];
+  return typeof source === 'string' ? source : null;
+}
+
+/**
+ * The keys a field can have besides its own where no file defines it: a custom field of the contact as a person account
+ * shows it, and the two parts of a geolocation field. Only what an org said of an object holds them so (decision
+ * record 0254).
+ */
+function otherKeysOf(key: ComponentKey): ComponentKey[] {
+  const { type, name } = parseKey(key);
+  const [object = '', field = ''] = name.split('.');
+  if (type !== 'CustomField' || !field.endsWith('__c')) return [];
+  const own = field.slice(0, -1);
+  return [
+    ...(object === 'contact' ? [...PERSON_ACCOUNT_OBJECTS].map((one) => `${one}.${own.slice(0, -2)}__pc`) : []),
+    ...['latitude__s', 'longitude__s'].map((part) => `${object}.${own}${part}`),
+  ].map((fullName) => buildKey({ type, fullName }));
 }
 
 /** Holds the snapshots of two commits against each other, and asks for each change what refers to it. Reads only. */
@@ -366,7 +395,11 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     const types = new Set([parseKey(key).type, ...baseGraph.components(ids).map((one) => parseKey(one.key).type)]);
     const traced = [...types].every((type) => NAMES_LEFT_UNRESOLVED.has(type));
     const name = lastName(parseKey(key).name);
-    const naming = new Set(headGraph.linksTo(ids).map((link) => link.fromId));
+    const others = baseGraph
+      .components(ids)
+      .flatMap((one) => otherKeysOf(one.key))
+      .flatMap((one) => headGraph.find(one)?.id ?? []);
+    const naming = new Set(headGraph.linksTo([...ids, ...others]).map((link) => link.fromId));
     const mayName = (result: ComponentKey): boolean => {
       if (!traced) return true;
       const held = headGraph.find(result);
@@ -447,8 +480,10 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
             status: other.snapshot.status,
             finishedAt: other.snapshot.finishedAt,
             analysedBy: other.analysis.engineVersion,
+            definitionsFrom: other.analysis.definitionsFrom,
           },
     comparisonComplete: comparison.complete,
+    definitionsNotFound: definitionsNotFound(store, snapshots.head),
     changes,
     counts: {
       added: of('added'),

@@ -842,6 +842,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         components: 427,
         references: 1080,
         complete: true,
+        // A snapshot of an org takes definitions from no other (decision record 0254).
+        definitionsFrom: null,
         origins: [
           { origin: 'parser:xml', components: 118, ...xml },
           { origin: 'parser:formula', ...formula },

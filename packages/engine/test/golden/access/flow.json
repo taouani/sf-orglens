@@ -5,7 +5,8 @@
     "kind": "git",
     "status": "complete",
     "finishedAt": "TIME",
-    "analysedBy": "VERSION"
+    "analysedBy": "VERSION",
+    "definitionsFrom": null
   },
   "component": {
     "key": "Flow:invoice_review_screen",

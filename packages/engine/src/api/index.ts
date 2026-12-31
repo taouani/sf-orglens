@@ -50,6 +50,7 @@ export type {
   SourceAfterRemoval,
 } from './removal.ts';
 export type { AnalysisReport, CrossCheckReport, OriginReport, TextsReport } from './analysis.ts';
+export type { DefinitionsFrom } from '../store/analysis.ts';
 export type {
   CrossCheck,
   CrossCheckPair,

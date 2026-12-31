@@ -5,7 +5,8 @@
     "kind": "git",
     "status": "complete",
     "finishedAt": "TIME",
-    "analysedBy": "VERSION"
+    "analysedBy": "VERSION",
+    "definitionsFrom": null
   },
   "component": {
     "key": "CustomLabel:overdue_notice",

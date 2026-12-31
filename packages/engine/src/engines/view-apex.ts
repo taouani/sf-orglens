@@ -7,7 +7,7 @@
  */
 import { EngineError } from '../core/errors.ts';
 import { buildKey, parseKey, type ComponentKey } from '../core/keys.ts';
-import { HIDDEN_CODE } from '../extraction/analyse.ts';
+import { HIDDEN_CODE } from '../extraction/analysed.ts';
 import type { ApexReader } from '../extraction/apex-syntax.ts';
 import type { Declared, Pos, TypeDecl, TypeRef } from '../extraction/apex-syntax.ts';
 import { readApexUnit, type ApexPart } from '../extraction/apex.ts';

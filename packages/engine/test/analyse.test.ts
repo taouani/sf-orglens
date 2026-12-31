@@ -164,6 +164,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ref: null,
         paths: null,
         tracks: null,
+        orgDefinitions: false,
       } as const;
       const reading = await readLocalSource(root, declared);
       const at = '2026-11-13T09:30:00.000Z';

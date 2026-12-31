@@ -4,6 +4,7 @@
 - Date: 2026-12-02
 - Decisions: none (builds the second part of work package 3 of the Phase 4 plan, with the choices the author made in
   it, which the maintainer can strike)
+- Changed by: [0254](0254-a-repository-looks-up-missing-definitions-in-its-org.md), in what is compared, as a choice of its author: the analyses of two snapshots of one repository are not compared where they looked up missing definitions in other snapshots of the org
 
 ## Context
 

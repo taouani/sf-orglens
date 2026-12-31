@@ -84,6 +84,19 @@ export const REFERENCE_NAMES = {
 
 export type { AnalysedComponent, OriginWork };
 
+/**
+ * The snapshot of an org or a sandbox that the analysis of a repository looked up what no file of the repository
+ * defines in (decision record 0254). The snapshot can have been deleted since.
+ */
+export interface DefinitionsFrom {
+  /** The name of the source, which the repository tracks. */
+  readonly source: string;
+  /** The number of the snapshot. */
+  readonly snapshot: number;
+  /** When the snapshot ended. UTC, as `Date.prototype.toISOString` writes it. */
+  readonly finishedAt: string | null;
+}
+
 export interface Analysis {
   readonly engineVersion: string;
   /** UTC, as `Date.prototype.toISOString` writes it. */
@@ -114,6 +127,8 @@ export interface Analysis {
    * again (`resolution.ts`, decision record 0151). None where it is left out: a comparison resolves the files then.
    */
   readonly resolution?: Resolution | undefined;
+  /** The snapshot of an org that missing definitions were taken from. None where it is left out. */
+  readonly definitionsFrom?: DefinitionsFrom | null | undefined;
 }
 
 export interface AnalysisWritten {
@@ -441,8 +456,8 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
     }
     store.run(
       `INSERT INTO snapshot_analysis
-         (snapshot_id, engine_version, analysed_at, components, refs, types, read_in_part, cross_check)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (snapshot_id, engine_version, analysed_at, components, refs, types, read_in_part, cross_check, definitions_from)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       snapshotId,
       analysis.engineVersion,
       analysis.analysedAt,
@@ -451,6 +466,7 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
       JSON.stringify([...new Set(analysis.types)].sort()),
       JSON.stringify([...new Set(analysis.readInPart ?? [])].sort()),
       analysis.crossCheck === undefined || analysis.crossCheck === null ? null : JSON.stringify(analysis.crossCheck),
+      definitionsText(analysis.definitionsFrom ?? null),
     );
     if (analysis.resolution !== undefined) writeResolution(store, snapshotId, analysis.resolution);
 
@@ -479,12 +495,24 @@ export interface AnalysisRecord {
   readonly readInPart: readonly string[];
   /** What the comparison with the rows of the Dependency API found, as it was stored. `null`: nothing was compared. */
   readonly crossCheck: Readonly<Record<string, JsonValue>> | null;
+  /** The snapshot of an org it took missing definitions from, or `null` (decision record 0254). */
+  readonly definitionsFrom: DefinitionsFrom | null;
 }
+
+/** Only the fields of `DefinitionsFrom` are written, so that what a caller hands over beside them stays out. */
+const definitionsText = (from: DefinitionsFrom | null): string | null =>
+  from === null
+    ? null
+    : JSON.stringify({
+        source: from.source,
+        snapshot: from.snapshot,
+        finishedAt: from.finishedAt,
+      } satisfies DefinitionsFrom);
 
 /** The analysis of a snapshot, or `undefined` for a snapshot that was not analysed. */
 export function readAnalysis(store: Store, snapshotId: number): AnalysisRecord | undefined {
   const row = store.get(
-    `SELECT engine_version, analysed_at, components, refs, types, read_in_part, cross_check
+    `SELECT engine_version, analysed_at, components, refs, types, read_in_part, cross_check, definitions_from
        FROM snapshot_analysis WHERE snapshot_id = ?`,
     snapshotId,
   );
@@ -500,6 +528,8 @@ export function readAnalysis(store: Store, snapshotId: number): AnalysisRecord |
       typeof row['cross_check'] === 'string'
         ? (JSON.parse(row['cross_check']) as Readonly<Record<string, JsonValue>>)
         : null,
+    definitionsFrom:
+      typeof row['definitions_from'] === 'string' ? (JSON.parse(row['definitions_from']) as DefinitionsFrom) : null,
   };
 }
 

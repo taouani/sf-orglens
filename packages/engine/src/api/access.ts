@@ -180,6 +180,7 @@ export function accessOf(store: Store, source: string, component: string, query:
       status: snapshot.status,
       finishedAt: snapshot.finishedAt,
       analysedBy: analysis.engineVersion,
+      definitionsFrom: analysis.definitionsFrom,
     },
     component: { ...asked, package: packages.of(asked.key) },
     sameName,

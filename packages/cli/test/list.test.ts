@@ -53,6 +53,7 @@ const report = (type: string, components: readonly Listed[], more: Partial<ListR
     status: 'complete',
     finishedAt: '2026-12-25T00:00:00.000Z',
     analysedBy: '0.0.0',
+    definitionsFrom: null,
   },
   type,
   match: null,

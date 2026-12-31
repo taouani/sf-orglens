@@ -29,7 +29,7 @@ import {
   type ImpactResult,
   type ImpactUnresolved,
 } from '../engines/impact.ts';
-import { readAnalysis, type AnalysisRecord } from '../store/analysis.ts';
+import { readAnalysis, type AnalysisRecord, type DefinitionsFrom } from '../store/analysis.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { countInventory } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
@@ -104,6 +104,11 @@ export interface ImpactReport {
     /** When the snapshot was read, and the version of the engine that analysed it. */
     readonly finishedAt: string | null;
     readonly analysedBy: string;
+    /**
+     * Of a repository: the snapshot of the org it tracks that what no file of the repository defines was looked up in
+     * (decision record 0254). `null` where there was none.
+     */
+    readonly definitionsFrom: DefinitionsFrom | null;
   };
   /** The component that was asked about. */
   readonly component: ImpactReportComponent;
@@ -591,6 +596,7 @@ export function impactOf(
       status: snapshot.status,
       finishedAt: snapshot.finishedAt,
       analysedBy: analysis.engineVersion,
+      definitionsFrom: analysis.definitionsFrom,
     },
     component: { ...impactComponent(start), package: packages.of(start.key) },
     sameName,

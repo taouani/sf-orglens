@@ -123,6 +123,11 @@ export interface CompareOptions {
    * may.
    */
   readonly mayLack?: ((key: ComponentKey, side: Side) => boolean) | undefined;
+  /**
+   * True where the analyses of the two sides took what the files do not define from other snapshots of an org, so that
+   * they can differ where the files do not (decision record 0254). The analyses are not compared then.
+   */
+  readonly otherOrgDefinitions?: boolean | undefined;
 }
 
 /** What two snapshots hold against each other. */
@@ -135,9 +140,10 @@ export interface Comparison {
    * Whether what the analyses found is compared: where both sides were analysed by one version of the engine
    * (`compared`). Else only the files are, and a component that only an analysis holds is in no list: a side was
    * not analysed (`notAnalysed`), or two versions of the engine analysed them, which may find other references in
-   * the same files (`otherEngines`).
+   * the same files (`otherEngines`), or they took what the files do not define from other snapshots of an org
+   * (`otherOrgDefinitions`, decision record 0254).
    */
-  readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines';
+  readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines' | 'otherOrgDefinitions';
 }
 
 /** A component of one side, with its files and what the analysis holds of it and of its parts. */
@@ -387,7 +393,14 @@ function ownersOf(units: ReadonlyMap<ComponentKey, Unit>): Map<string, Component
 export function compareSnapshots(first: ComparedSide, second: ComparedSide, options: CompareOptions = {}): Comparison {
   const notCompared: Comparison['notCompared'][number][] = [];
   const [one, other] = [first.contents.analysedBy, second.contents.analysedBy];
-  const analysis = one === null || other === null ? 'notAnalysed' : one === other ? 'compared' : 'otherEngines';
+  const analysis =
+    one === null || other === null
+      ? 'notAnalysed'
+      : one !== other
+        ? 'otherEngines'
+        : options.otherOrgDefinitions === true
+          ? 'otherOrgDefinitions'
+          : 'compared';
   const units = {
     first: unitsOf(first, 'first', analysis === 'compared', notCompared),
     second: unitsOf(second, 'second', analysis === 'compared', notCompared),

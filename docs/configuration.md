@@ -143,12 +143,13 @@ All five are optional.
 A git source is a set of folders in a repository that together hold the metadata of one org. A repository that
 holds several orgs in sub-folders is declared as several git sources.
 
-| Key      | Value                                                                                                                                                                                                                                                                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `repo`   | The repository, as a path relative to the workspace. Default `"."`, the repository the workspace is in. A repository next to the workspace is written as `"../other-repo"`.                                                                                                                                                    |
-| `ref`    | A branch, a tag or a commit. Without it, the working tree is read as it is on disk.                                                                                                                                                                                                                                            |
-| `paths`  | A list of folders of the repository that belong to this source. Without it, the package directories of `sfdx-project.json` are used. No two folders of the list may be the same or lie in one another. Folders are compared without regard to upper and lower case, because on Windows and macOS two spellings are one folder. |
-| `tracks` | The name of the org or sandbox source that this repository describes.                                                                                                                                                                                                                                                          |
+| Key               | Value                                                                                                                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `repo`            | The repository, as a path relative to the workspace. Default `"."`, the repository the workspace is in. A repository next to the workspace is written as `"../other-repo"`.                                                                                                                                                    |
+| `ref`             | A branch, a tag or a commit. Without it, the working tree is read as it is on disk.                                                                                                                                                                                                                                            |
+| `paths`           | A list of folders of the repository that belong to this source. Without it, the package directories of `sfdx-project.json` are used. No two folders of the list may be the same or lie in one another. Folders are compared without regard to upper and lower case, because on Windows and macOS two spellings are one folder. |
+| `tracks`          | The name of the org or sandbox source that this repository describes.                                                                                                                                                                                                                                                          |
+| `org_definitions` | `true` or `false`. `true`: what no file of the repository defines is looked up in the latest snapshot of the source that `tracks` names, which it needs. Default `false`. See [Definitions of the org](#definitions-of-the-org).                                                                                               |
 
 Paths are written with forward slashes on every system. They are relative, and they contain no `..`, no `.` segment
 and no `~`. In `repo` only, `..` may lead the path, also on its own: `repo = ".."` is the folder above the
@@ -200,6 +201,38 @@ workspace. A slash at the end of a folder is ignored.
 - **Paths in a snapshot** are relative to `repo`, with forward slashes.
 
 The source that is read can be a plain folder that is in no repository. Its snapshots then name no commit.
+
+### Definitions of the org
+
+A repository often lacks files its code and its records refer to, such as the files of the fields of a custom metadata
+type. The snapshot then has warnings that the org could answer. With this line in the source of the repository, beside
+`tracks`, OrgLens looks such a name up in the org:
+
+```toml
+[sources.emea-repo]
+kind = "git"
+tracks = "prod"
+org_definitions = true
+```
+
+- **What is used** is the latest snapshot of the tracked source that is in the workspace, complete or partial: the files
+  of its objects and fields, what the org said of its objects, and the list of its objects. The org itself is not asked.
+  Nothing else of the snapshot is used, so no class, no label and no record of the org.
+- **The files of the repository come first.** What they define is never looked up. A name that the org does not know
+  either is as it is without the setting, with the same warning.
+- **A field that only the org defines is no component of the repository.** What refers to it is a reference to something
+  the snapshot does not hold, as a reference to a standard field is.
+- **Every report and answer names the snapshot it used**, but for the text of `show` and `list`, which read the files
+  alone. To use a newer one, take a snapshot of the org and then run
+  `orglens analyse emea-repo`, or `orglens snapshot emea-repo`, which analyses again also where nothing changed. Where
+  the org has no snapshot, the repository is analysed from its own files, and a note says so
+  (`ORG_DEFINITIONS_NOT_FOUND`).
+- `orglens impact --base --head` uses one snapshot of the org for both commits, and says where there was none. A verdict
+  can differ from the one without the setting, because the analysis then knows more names. `orglens compare` compares only the files
+  of two snapshots of one repository that were analysed with different ones, and says how to analyse both again.
+- `orglens source add` has no option for it. The key is written into the file by hand.
+
+The reasons are in [record 0254](adr/0254-a-repository-looks-up-missing-definitions-in-its-org.md).
 
 ## `.orglens/local.toml`
 

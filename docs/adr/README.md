@@ -266,6 +266,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0251](0251-a-second-part-of-the-process-trial-drafts-the-processes-of-an-org.md)   | A second part of the process trial drafts the processes of an org                                                        | Accepted                                                               |            |
 | [0252](0252-the-joins-of-a-report-type-and-the-campaign-history.md)                 | A report type joins an object by its lookup field, and lists fields of campaigns in the campaign history                 | Accepted                                                               |            |
 | [0253](0253-what-nobody-can-change-is-no-warning.md)                                | What nobody can change is counted on its own, and is no warning                                                          | Accepted                                                               |            |
+| [0254](0254-a-repository-looks-up-missing-definitions-in-its-org.md)                | A repository looks up what its files do not define in a snapshot of its org, where the setting asks for it               | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -82,6 +82,7 @@ describe('addSourceText', () => {
       ref: null,
       paths: ['orgs/emea/', 'orgs/common'],
       tracks: null,
+      orgDefinitions: false,
     });
     expect(text).toBe('schema_version = 1\n\n[sources.repo]\nkind = "git"\npaths = ["orgs/emea/", "orgs/common"]\n');
     // A repository other than the default is written.
@@ -94,6 +95,7 @@ describe('addSourceText', () => {
         ref: null,
         paths: null,
         tracks: null,
+        orgDefinitions: false,
       }).text,
     ).toBe('schema_version = 1\n\n[sources.other]\nkind = "git"\nrepo = "../other"\n');
     // What comes back is the source as the file is read, with its paths normalised.
@@ -138,7 +140,16 @@ describe('addSourceText', () => {
     ],
     [
       'a folder outside the repository',
-      { name: 'r', kind: 'git', description: null, repo: '.', ref: null, paths: ['../x'], tracks: null },
+      {
+        name: 'r',
+        kind: 'git',
+        description: null,
+        repo: '.',
+        ref: null,
+        paths: ['../x'],
+        tracks: null,
+        orgDefinitions: false,
+      },
       /must not contain "\.\."/,
     ],
     ['a description with a line break', org('dev', { description: 'a\nb' }), /control characters or line breaks/],

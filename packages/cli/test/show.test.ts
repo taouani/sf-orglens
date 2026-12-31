@@ -46,6 +46,7 @@ const report = (shown: Partial<ShowReport['shown'][number]>, only: string | null
     status: 'complete',
     finishedAt: '2026-12-24T00:00:00.000Z',
     analysedBy: '0.0.0',
+    definitionsFrom: null,
   },
   component: {
     key: 'ApexClass:kiosk' as ShowReport['component']['key'],

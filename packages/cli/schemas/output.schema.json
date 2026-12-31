@@ -368,7 +368,7 @@
         },
         {
           "title": "git",
-          "required": ["repo", "ref", "paths", "tracks"],
+          "required": ["repo", "ref", "paths", "tracks", "orgDefinitions"],
           "properties": {
             "kind": { "const": "git" },
             "repo": { "description": "The repository folder, relative to the workspace.", "type": "string" },
@@ -377,7 +377,11 @@
               "description": "The folders of the repository that belong to this source. Null means all of it.",
               "anyOf": [{ "type": "null" }, { "type": "array", "items": { "type": "string" } }]
             },
-            "tracks": { "description": "The name of an org or sandbox source.", "type": ["string", "null"] }
+            "tracks": { "description": "The name of an org or sandbox source.", "type": ["string", "null"] },
+            "orgDefinitions": {
+              "description": "`org_definitions` of the source: true where what the files of the repository do not define is looked up in the latest snapshot of the source it tracks.",
+              "type": "boolean"
+            }
           }
         }
       ]
@@ -866,7 +870,7 @@
       "properties": {
         "snapshot": {
           "type": "object",
-          "required": ["id", "source", "kind", "status", "finishedAt", "analysedBy"],
+          "required": ["id", "source", "kind", "status", "finishedAt", "analysedBy", "definitionsFrom"],
           "additionalProperties": false,
           "properties": {
             "id": {
@@ -892,7 +896,8 @@
             "analysedBy": {
               "description": "The version of the engine that analysed the snapshot.",
               "type": "string"
-            }
+            },
+            "definitionsFrom": { "$ref": "#/$defs/definitionsFrom" }
           }
         },
         "component": {
@@ -1289,6 +1294,7 @@
         "head",
         "in",
         "comparisonComplete",
+        "definitionsNotFound",
         "changes",
         "counts",
         "notRead",
@@ -1311,6 +1317,10 @@
         "comparisonComplete": {
           "description": "False where the comparison may miss a change: a snapshot is partial, files or components of it cannot be placed, or an analysis had errors.",
           "type": "boolean"
+        },
+        "definitionsNotFound": {
+          "description": "The org or the sandbox the source tracks, where the source has `org_definitions` and the workspace held no snapshot of that org to take definitions from. Both commits were then analysed from their own files alone. Null otherwise.",
+          "type": ["string", "null"]
         },
         "changes": {
           "description": "Every component the second commit adds, removes or changes, sorted by key, each followed by its members and elements that differ.",
@@ -2202,9 +2212,23 @@
         }
       }
     },
+    "definitionsFrom": {
+      "description": "Of a repository: the snapshot of the org or the sandbox it tracks that what no file of the repository defines was looked up in. It can have been deleted since. Null for a snapshot of an org, for a source without `org_definitions = true`, and where the org had no snapshot.",
+      "type": ["object", "null"],
+      "required": ["source", "snapshot", "finishedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "description": "The name of the source.", "type": "string" },
+        "snapshot": { "description": "The number of the snapshot.", "type": "integer", "minimum": 1 },
+        "finishedAt": {
+          "description": "When the snapshot was finished. UTC, as in 2026-01-31T09:30:00.000Z.",
+          "type": ["string", "null"]
+        }
+      }
+    },
     "analysis": {
       "type": "object",
-      "required": ["engineVersion", "analysedAt", "components", "references", "complete", "origins"],
+      "required": ["engineVersion", "analysedAt", "components", "references", "complete", "definitionsFrom", "origins"],
       "additionalProperties": false,
       "properties": {
         "engineVersion": { "description": "The version of the engine that analysed the snapshot.", "type": "string" },
@@ -2219,6 +2243,7 @@
           "description": "False if an issue of the stage `analysis` has the severity `error`: a file of the snapshot could not be read or placed, or a component could not be analysed. The exit code of `snapshot` and `analyse` is then 5.",
           "type": "boolean"
         },
+        "definitionsFrom": { "$ref": "#/$defs/definitionsFrom" },
         "origins": {
           "description": "One entry for each origin of references that this version analyses, in the order of the reference vocabulary.",
           "type": "array",
@@ -2816,8 +2841,8 @@
         "first": { "$ref": "#/$defs/comparedSnapshot" },
         "second": { "$ref": "#/$defs/comparedSnapshot" },
         "analysis": {
-          "description": "`compared`: both snapshots were analysed by one version of OrgLens, and what the analyses found is compared too. Else only the files are: a snapshot is not analysed (`notAnalysed`), or two versions analysed them (`otherEngines`).",
-          "enum": ["compared", "notAnalysed", "otherEngines"]
+          "description": "`compared`: both snapshots were analysed by one version of OrgLens, and what the analyses found is compared too. Else only the files are: a snapshot is not analysed (`notAnalysed`), two versions analysed them (`otherEngines`), or they are of one repository, and their analyses looked up what the files do not define in other snapshots of the org it tracks, or one of them in none (`otherOrgDefinitions`).",
+          "enum": ["compared", "notAnalysed", "otherEngines", "otherOrgDefinitions"]
         },
         "complete": {
           "description": "False where something may be missing that the comparison does not show: a snapshot is partial, files or components of it cannot be placed (`filesNotPlaced`, `componentsNotPlaced`), or, where the analyses are compared, an analysis had errors (`analysisErrors`). The exit code is then 5.",
@@ -3079,6 +3104,7 @@
         "orgId",
         "commit",
         "analysedBy",
+        "definitionsFrom",
         "readErrors",
         "readErrorTypes",
         "analysisErrors",
@@ -3107,6 +3133,7 @@
           "description": "The version of OrgLens that analysed the snapshot. Null: it is not analysed.",
           "type": ["string", "null"]
         },
+        "definitionsFrom": { "$ref": "#/$defs/definitionsFrom" },
         "readErrors": {
           "description": "The errors of its reading that name no type, and whose cost what the org listed does not tell, such as a folder of a repository that could not be read. What is missing for them is not known.",
           "type": "integer",
