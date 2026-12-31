@@ -3237,6 +3237,8 @@ class Resolver implements ApexResolver {
   private handing: ReadonlySet<ClassInfo> | undefined;
   /** What `givenBelow` gave of each member, once every method that it calls was worked out. */
   private readonly belowOf = new Map<ComponentKey, ReturnType<Resolver['givenBelow']>>();
+  /** What `canChangeLater` said of each variable of a class. */
+  private readonly changingLater = new Map<VarInfo, boolean>();
   /** How often code gave a variable something else since the resolver started, of those read of an object (`numberHeld`). */
   private readonly turnsOf = new Map<HeldVar, number>();
   private readonly namesOfLists = new Map<MemberInfo, SecondNames>();
@@ -9695,10 +9697,14 @@ class Resolver implements ApexResolver {
 
   /** Whether code gives a variable of a class something after the constructor of the class ran. */
   private canChangeLater({ member }: HeldVar): boolean {
-    return [...this.giversOf(foldName(this.shortName(member)))].some((key) => {
+    const before = this.changingLater.get(member);
+    if (before !== undefined) return before;
+    const can = [...this.giversOf(foldName(this.shortName(member)))].some((key) => {
       const giver = this.methods.get(key);
       return giver?.name !== '<init>' || giver.owner !== member.owner;
     });
+    this.changingLater.set(member, can);
+    return can;
   }
 
   /** The number of what a variable holds now. */
@@ -13642,11 +13648,15 @@ class Resolver implements ApexResolver {
   private othersGive(run: ReadonlySet<MethodInfo>, through: ObjectReached | 'this'): void {
     const { own, texts } = this.context;
     if (this.isAside()) return;
-    const isGivenBelow = ({ id }: HeldVar, one: MethodInfo): boolean => {
-      const { ofOwn, ofOthers } = this.givenBelow(one.key);
-      return ofOwn.has(id) || ofOthers.has(id);
-    };
     const methods = [...run].filter((one) => one.builtin !== true);
+    if (methods.length === 0) return;
+    // Asked once of each method: nothing below is worked out while the variables are gone through.
+    const below = new Map<MethodInfo, ReturnType<Resolver['givenBelow']>>();
+    const isGivenBelow = ({ id }: HeldVar, one: MethodInfo): boolean => {
+      const given = below.get(one) ?? this.givenBelow(one.key);
+      below.set(one, given);
+      return given.ofOwn.has(id) || given.ofOthers.has(id);
+    };
     for (const held of new Set([
       ...this.recordsRead.keys(),
       ...this.turnsOf.keys(),

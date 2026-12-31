@@ -45,18 +45,18 @@ with that value, and any other member reads every value that the code of the sna
 2. **What belongs together stays together.** The texts, records and lists that one call of a constructor, or one way of
    it, gives several variables go together: `new Query('Invoice__c', 'Status__c')` and `new Query('Account', 'Name')` do
    not give `Account.Status__c`, also where a constructor hands them to another one with `this(...)` or `super(...)`. An
-   object that a member makes, and hands to nothing, holds what that member gives it alone, and one that a method makes,
-   fills and gives back holds what it was given there. It counts no less where the class stands in a file of its own,
-   and where a variable of another class keeps the object, as `Query query = new Query();` does, if one `new` makes all
-   that the variable holds. A method that the code runs on such an object reads what that object holds, and a method
-   that it runs on several what each of them holds, each for itself. A list that the constructor fills goes with the
-   text that it is given, and so do the items of a list that a call hands it, which it puts into one of its own
-   (`fields.addAll(names)`). An object that is given what another one of its class holds, as a method `copy()` gives it,
-   holds that as well, and what went together there does so here, together with what the object is given afterwards. Any
-   other object of the class can hold what any object of it does. Where the values of two variables come from different
-   code, and the snapshot knows a field on some of the objects only, it is a field of those, and the other names of the
-   text stay; of a name that it knows on none, or where there are more pairs than are followed, one warning says that
-   nothing says which object it is of.
+   object that a member makes, and hands to nothing, holds what that member gives it alone, beside what a method of its
+   class adds to a list of it by itself ("What stays"), and one that a method makes, fills and gives back holds what it
+   was given there. It counts no less where the class stands in a file of its own, and where a variable of another class
+   keeps the object, as `Query query = new Query();` does, if one `new` makes all that the variable holds. A method that
+   the code runs on such an object reads what that object holds, and a method that it runs on several what each of them
+   holds, each for itself. A list that the constructor fills goes with the text that it is given, and so do the items of
+   a list that a call hands it, which it puts into one of its own (`fields.addAll(names)`). An object that is given what
+   another one of its class holds, as a method `copy()` gives it, holds that as well, and what went together there does
+   so here, together with what the object is given afterwards. Any other object of the class can hold what any object of
+   it does. Where the values of two variables come from different code, and the snapshot knows a field on some of the
+   objects only, it is a field of those, and the other names of the text stay; of a name that it knows on none, or where
+   there are more pairs than are followed, one warning says that nothing says which object it is of.
 3. **When it is not known.** The variable has a value that is not known as well where code that the snapshot does not hold can
    give it one: a `global` or `webservice` variable, a public property of a text, one with an annotation but `@TestVisible`, a
    variable of a class that JSON or a request fills (point 3 of record 0235), and one that a call gives a value that is not
@@ -197,5 +197,5 @@ with that value, and any other member reads every value that the code of the sna
   the two than are followed, and what one object of a class holds read of another.
 - `details.keptIn` of `PATH_NOT_FOLLOWED` is written no more. An analysis made before this change has to be made again
   (`orglens analyse <source>`), and takes longer, most where a class puts queries together that many others use. On the
-  machine that the author measured on, NPSP, the largest of the public codebases, takes 70 seconds instead of 28, PMM 25
-  instead of 6, Nebula Logger 13 instead of 7 and EDA 12 instead of 9. The others take up to a second more.
+  machine that the author measured on, NPSP, the largest of the public codebases, takes 69 seconds instead of 27, PMM 37
+  instead of 4, Nebula Logger 11 instead of 6 and EDA 11 instead of 8. The others take up to a second more.
