@@ -27,7 +27,6 @@ import {
   listParts,
   madeLater,
   type Text,
-  textKey,
   type Texts,
   variableAlone,
   variablesIn,
@@ -91,6 +90,9 @@ export class HeldVariables {
   private readonly holds = new Map<number, Holds>();
   private readonly reached = new Map<number, ReadonlySet<number>>();
   private readonly made = new Map<string, Texts | null | undefined>();
+  /** The parts of the lists that a member puts into a variable, and what an item is with what its variables hold. */
+  private readonly partsOf = new WeakMap<Put, readonly ReturnType<typeof listParts>[]>();
+  private readonly copies = new WeakMap<Text, Texts>();
 
   constructor(putsOf: (variable: number) => PutsInto) {
     this.putsOf = putsOf;
@@ -170,17 +172,16 @@ export class HeldVariables {
   }
 
   /** Takes what a member puts into a variable, and says whether the variable holds more for it. */
-  private take(
-    variable: number,
-    { key, list }: Put,
-    group: ReadonlySet<number>,
-    before?: ReadonlyMap<number, Texts>,
-  ): boolean {
+  private take(variable: number, put: Put, group: ReadonlySet<number>, before?: ReadonlyMap<number, Texts>): boolean {
+    const { key, list } = put;
+    const lists =
+      this.partsOf.get(put) ?? list.map(besideOthers).flatMap((way) => (way === undefined ? [] : [listParts(way)]));
+    this.partsOf.set(put, lists);
     const holds = this.holds.get(variable);
     if (holds === undefined) return false;
     let changed = false;
     const keys = key === undefined ? [ALONE] : [];
-    for (const one of key === undefined ? [] : this.copied(key, group)) {
+    for (const one of key === undefined ? [] : this.copied(variable, key, group)) {
       const text = known(one);
       if (text !== undefined) {
         keys.push(text);
@@ -200,15 +201,12 @@ export class HeldVariables {
         const id = itemKey(free);
         if (!items.has(id)) items.set(id, free);
       };
-      for (const way of list) {
-        const beside = besideOthers(way);
-        if (beside === undefined) continue;
-        const { before: start, items: own } = listParts(beside);
-        if (start.length > 0) for (const item of this.copied(start, group)) add(item);
+      for (const { before: start, items: own } of lists) {
+        if (start.length > 0) for (const item of this.copied(variable, start, group)) add(item);
         for (const item of own) {
           const isMadeOf = isText && isMadeOfOne(item, group);
           if (isMadeOf !== (before !== undefined)) continue;
-          for (const one of this.copied(item, group, before)) add(one);
+          for (const one of this.copied(variable, item, group, before)) add(one);
         }
       }
       if (items.size > size) changed = true;
@@ -220,12 +218,14 @@ export class HeldVariables {
    * An item, or what stands for a whole list, with what the variables in it hold: every item of a variable that it is
    * alone, as methods of a text change it, and else the item with each text of the variables. An item that is made of the
    * list of a variable that it goes into again would grow at every turn, so the variable is a part that is not known
-   * there, and so is an item that is changed on such a way.
+   * there, and so is an item that is changed on such a way. A variable that is put into itself holds nothing more, and
+   * what goes round between several says no longer who gave it: each turn would add who does.
    */
-  private copied(item: Text, group: ReadonlySet<number>, before?: ReadonlyMap<number, Texts>): Texts {
+  private copied(into: number, item: Text, group: ReadonlySet<number>, before?: ReadonlyMap<number, Texts>): Texts {
     if (!holdsVariable(item)) return [item];
     const alone = variableAlone(item);
     if (alone?.changed !== undefined && group.has(alone.variable)) return [NOT_KNOWN];
+    if (alone?.variable === into && alone.key === undefined) return [];
     if (alone !== undefined) {
       const holds: Holds = this.holds.get(alone.variable) ?? { lists: new Map(), keys: new Map(), open: true };
       const { open } = holds;
@@ -237,6 +237,7 @@ export class HeldVariables {
       }
       const none = items.size === 0 && !group.has(alone.variable);
       const made = madeLater(open || none ? [...items.values(), NOT_KNOWN] : [...items.values()], alone.changed);
+      if (group.has(alone.variable)) return made.map(freed);
       // Who gives the item is who gives it of each text of the variable.
       return under(made, conditionsOf(item));
     }
@@ -246,6 +247,10 @@ export class HeldVariables {
       const list = items === undefined ? this.list(variable, key) : [listOf(items)];
       return list === undefined || list === null || through === undefined ? list : objectHolds(list, through);
     };
-    return withHeld(item, heldLists);
+    // What it is made of is known before the turns, so it is the same in each of them.
+    const known = before === undefined ? this.copies.get(item) : undefined;
+    const made = known ?? withHeld(item, heldLists);
+    if (before === undefined) this.copies.set(item, made);
+    return made;
   }
 }

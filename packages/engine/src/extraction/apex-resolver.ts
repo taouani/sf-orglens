@@ -73,6 +73,7 @@ import {
   inLoopOf,
   isItem,
   isOfRound,
+  notEmpty,
   ofRound,
   asLists,
   asCalled,
@@ -148,6 +149,7 @@ import {
   QUERY_WORDS,
   saidOf,
   wordText,
+  textsOfOne,
   under,
   type Composed,
   type Condition,
@@ -166,6 +168,7 @@ import {
   type Shown,
   type Text,
   type Texts,
+  type Without,
   isFolded,
   OF_NO_RECORD,
   OF_ONE_OBJECT,
@@ -2760,6 +2763,8 @@ class Resolver implements ApexResolver {
    * `sosl` in a search, also in an expression that one binds.
    */
   private named: 'field' | 'soql' | 'sosl' | 'text' = 'field';
+  /** While the texts of one use name fields: those of which nothing says the object, and the first (`asOneUse`). */
+  private used: { first: Name | undefined; readonly names: Set<string> } | undefined;
   private readonly reader: TextReader | undefined;
   /**
    * While a text of a query or a search is read: the places of the names that stand for parts of the text that are
@@ -3593,7 +3598,7 @@ class Resolver implements ApexResolver {
     let on: ClassInfo | undefined;
     if (expr.target === undefined) {
       on = holder;
-      while (on?.outer !== undefined && this.methodsBy(on, name, expr.args.length).length === 0) on = on.outer;
+      while (on.outer !== undefined && this.methodsBy(on, name, expr.args.length).length === 0) on = on.outer;
     } else if (expr.target.kind === 'name' && declared(foldName(expr.target.name.text)) === undefined) {
       const variable = this.findVar(holder, foldName(expr.target.name.text));
       const found = variable === undefined ? this.findClass([expr.target.name.text], holder) : undefined;
@@ -5139,8 +5144,21 @@ class Resolver implements ApexResolver {
       if (code === 'PATH_NOT_FOLLOWED') this.widen(at, said);
       return false;
     }
-    this.issueIds.add(id);
     const { file } = ctx.unit;
+    const { used } = this;
+    const isOfUse = details['endsAt'] === 'field' && details['relationship'] === undefined;
+    if (used !== undefined && isOfUse && code === 'PATH_NOT_FOLLOWED') {
+      const { first, names } = used;
+      names.add(foldName(at.text));
+      used.first ??= at;
+      if (first !== undefined) {
+        this.issueIds.add(id);
+        const of = Resolver.ofNoObject(first.text, names.size);
+        this.widen(first, said, `${file}, line ${String(first.at.line)}: ${of}`);
+        return false;
+      }
+    }
+    this.issueIds.add(id);
     this.issues.push({
       severity: 'warning',
       code,
@@ -5155,7 +5173,7 @@ class Resolver implements ApexResolver {
    * Two paths that were not followed at one place, as the parts of a text that a method gives back, which all stand at
    * the call: the warning bears where either does, with the names of both, and an end only where both have it.
    */
-  private widen(at: Name, details: Readonly<Record<string, string | readonly string[]>>): void {
+  private widen(at: Name, details: Readonly<Record<string, string | readonly string[]>>, message?: string): void {
     const { line, column } = at.at;
     const index = this.issues.findIndex(
       (one) => one.code === 'PATH_NOT_FOLLOWED' && one.details?.['line'] === line && one.details['column'] === column,
@@ -5175,7 +5193,11 @@ class Resolver implements ApexResolver {
     if (more.length === 0 && (ends || endsAt === undefined) && !text) return;
     const notFollowed = [...had, ...more].slice(0, MOST_NAMES_SHOWN);
     const widened = { ...(ends ? before.details : rest), notFollowed };
-    this.issues[index] = { ...before, details: text ? { ...widened, via: 'text' } : widened };
+    this.issues[index] = {
+      ...before,
+      ...(message === undefined ? {} : { message }),
+      details: text ? { ...widened, via: 'text' } : widened,
+    };
   }
 
   /**
@@ -5983,10 +6005,12 @@ class Resolver implements ApexResolver {
    */
   private narrowed(cond: Expr, holds: boolean): ReadonlyMap<Local, Texts> {
     const made = new Map<Local, Texts>();
-    for (const { local, test } of this.testsOf(cond, holds)) {
+    for (const { local, test, without } of this.testsOf(cond, holds)) {
       const texts = made.get(local) ?? this.context.texts.get(local);
       const left = texts?.filter((text) => test(text) !== false);
-      if (left !== undefined && left.length > 0 && left.length !== texts?.length) made.set(local, left);
+      if (texts === undefined || left === undefined || left.length === 0) continue;
+      const own = without === undefined ? left : left.map((text) => notEmpty(text, without));
+      if (own.length !== texts.length || own.some((text, index) => text !== texts[index])) made.set(local, own);
     }
     return made;
   }
@@ -6006,12 +6030,20 @@ class Resolver implements ApexResolver {
   }
 
   /** What a condition says of the texts of local variables where it `holds`, or where it does not (`narrowed`). */
-  private testsOf(cond: Expr, holds: boolean): readonly { readonly local: Local; readonly test: TextTest }[] {
+  private testsOf(
+    cond: Expr,
+    holds: boolean,
+  ): readonly { readonly local: Local; readonly test: TextTest; readonly without?: Without | undefined }[] {
     const localOf = (expr: Expr | undefined): Local | undefined =>
       expr?.kind === 'name' ? this.lookup(foldName(expr.name.text)) : undefined;
-    const said = (local: Local | undefined, test: TextTest, is: boolean): ReturnType<Resolver['testsOf']> => {
+    const said = (
+      local: Local | undefined,
+      test: TextTest,
+      is: boolean,
+      of?: Without,
+    ): ReturnType<Resolver['testsOf']> => {
       if (local === undefined) return [];
-      return [{ local, test: is ? test : (text): boolean | undefined => negated(test(text)) }];
+      return is ? [{ local, test }] : [{ local, test: (text) => negated(test(text)), without: of }];
     };
     if (cond.kind === 'unary' && cond.op.trim() === '!') return this.testsOf(cond.operand, !holds);
     if (cond.kind === 'binary') {
@@ -6026,7 +6058,14 @@ class Resolver implements ApexResolver {
         // `where != ''`.
         if (to.kind === 'string' && (op === '==' || op === '!=')) {
           const text = known(literalText(to.at, to.raw))?.toLowerCase();
-          return text === undefined ? [] : said(localOf(one), (own) => sameText(own, text), holds === (op === '=='));
+          return text === undefined
+            ? []
+            : said(
+                localOf(one),
+                (own) => sameText(own, text),
+                holds === (op === '=='),
+                text === '' ? 'empty' : undefined,
+              );
         }
         // `names.size() > 0`.
         if (to.kind === 'literal' && to.text === '0' && one.kind === 'call' && one.args.length === 0) {
@@ -6045,7 +6084,8 @@ class Resolver implements ApexResolver {
     const isNot = method === 'isnotempty' || method === 'isnotblank';
     if (!isNot && method !== 'isempty' && method !== 'isblank') return [];
     const blank = method.endsWith('blank');
-    return said(localOf(arg), (text) => (blank ? isBlankText(text) : sameText(text, '')), holds !== isNot);
+    const test: TextTest = (text) => (blank ? isBlankText(text) : sameText(text, ''));
+    return said(localOf(arg), test, holds !== isNot, blank ? 'blank' : 'empty');
   }
 
   /**
@@ -8757,12 +8797,9 @@ class Resolver implements ApexResolver {
     this.naming('text', () => {
       if (record?.through !== undefined) this.notFollowed(record.through, [name.text], name.at);
       else {
-        this.warn(
-          name,
-          'PATH_NOT_FOLLOWED',
-          `nothing says which object "${cut(name.text, 80)}" is a field of, so it was not followed.`,
-          { notFollowed: [name.text], endsAt: 'field', origin: 'parser:apex' },
-        );
+        this.warn(name, 'PATH_NOT_FOLLOWED', Resolver.ofNoObject(name.text, 1), {
+          ...{ notFollowed: [name.text], endsAt: 'field', origin: 'parser:apex' },
+        });
       }
     });
   }
@@ -8824,6 +8861,12 @@ class Resolver implements ApexResolver {
 
   /** The field each text names, which a record of `record` reads or writes. */
   private namedField(texts: Texts, kind: 'reads' | 'writes', record: RecordType, sink: Name): void {
+    this.asOneUse(() => {
+      this.eachNamedField(texts, kind, record, sink);
+    });
+  }
+
+  private eachNamedField(texts: Texts, kind: 'reads' | 'writes', record: RecordType, sink: Name): void {
     const { object } = record;
     for (const text of texts) {
       this.own(text);
@@ -8865,7 +8908,7 @@ class Resolver implements ApexResolver {
       return kind === 'writes' ? VALUE : this.namedRelationship([], method, record, sink);
     }
     this.atSink({ k: 'relationship', method, record }, sink, [texts]);
-    return this.namedRelationship(texts, method, record, sink);
+    return this.asOneUse(() => this.namedRelationship(texts, method, record, sink));
   }
 
   /** The relationship each text names, of a record of `record`, with what `method` gives through it. */
@@ -8945,6 +8988,10 @@ class Resolver implements ApexResolver {
    * names again, and gives a part of either of the two, reports the field. Gives its value where it is one field.
    */
   private namedOf(pairs: Texts, use: ReadOfObject, sink: Name): Value | undefined {
+    return this.asOneUse(() => this.eachNamedOf(pairs, use, sink));
+  }
+
+  private eachNamedOf(pairs: Texts, use: ReadOfObject, sink: Name): Value | undefined {
     const { kind = 'references' } = use;
     // Each field once: two texts can name one object.
     const found = new Map<string, Value>();
@@ -9033,17 +9080,35 @@ class Resolver implements ApexResolver {
   /** The warning that nothing says which object several fields are of, which texts name. */
   private fieldsNotKnown(names: readonly string[], sink: Name): void {
     const [first = ''] = names;
-    const more = names.length === 2 ? '1 more name' : `${String(names.length - 1)} more names`;
     if (names.length === 1) this.fieldNotKnown({ text: first, at: sink.at });
     else {
       this.naming('text', () => {
-        this.warn(
-          sink,
-          'PATH_NOT_FOLLOWED',
-          `nothing says which object "${cut(first, 80)}" and ${more} are fields of, so they were not followed.`,
-          { notFollowed: names.slice(0, MOST_NAMES_SHOWN), endsAt: 'field', origin: 'parser:apex' },
-        );
+        this.warn(sink, 'PATH_NOT_FOLLOWED', Resolver.ofNoObject(first, names.length), {
+          ...{ notFollowed: names.slice(0, MOST_NAMES_SHOWN), endsAt: 'field', origin: 'parser:apex' },
+        });
       });
+    }
+  }
+
+  /** That nothing says which object `count` fields are of, by the name of the first. */
+  private static ofNoObject(first: string, count: number): string {
+    const name = cut(first, 80);
+    if (count < 2) return `nothing says which object "${name}" is a field of, so it was not followed.`;
+    const more = count === 2 ? '1 more name' : `${String(count - 1)} more names`;
+    return `nothing says which object "${name}" and ${more} are fields of, so they were not followed.`;
+  }
+
+  /**
+   * Reads what the texts of one use name, as those of a `get` in a loop through a list of names: the fields of which
+   * nothing says the object are one warning, at the place of the first (decision record 0258).
+   */
+  private asOneUse<T>(run: () => T): T {
+    const outer = this.used;
+    this.used = { first: undefined, names: new Set() };
+    try {
+      return run();
+    } finally {
+      this.used = outer;
     }
   }
 
@@ -9132,6 +9197,10 @@ class Resolver implements ApexResolver {
 
   /** The field of `object` each text names, with its token. */
   private namedToken(texts: Texts, object: string | undefined, sink: Name): Value {
+    return this.asOneUse(() => this.eachNamedToken(texts, object, sink));
+  }
+
+  private eachNamedToken(texts: Texts, object: string | undefined, sink: Name): Value {
     const none: Value = { type: { k: 'fieldToken', object, field: undefined, described: false } };
     const found: Value[] = [];
     for (const text of texts) {
@@ -10086,7 +10155,7 @@ class Resolver implements ApexResolver {
         this.namedField(first, sink.kind, sink.record, name);
         return;
       case 'relationship':
-        this.namedRelationship(first, sink.method, sink.record, name);
+        this.asOneUse(() => this.namedRelationship(first, sink.method, sink.record, name));
         return;
       case 'fieldMap':
         this.namedToken(first, sink.object, name);
@@ -10847,8 +10916,7 @@ class Resolver implements ApexResolver {
     // One that calls itself is asked about while it is worked out.
     this.givingThis.set(method.key, true);
     const { part, holder } = this.members.get(method.key) ?? {};
-    let gives = false;
-    let isOther = false;
+    const given: boolean[] = [];
     const isThis = (expr: Expr | undefined): boolean => {
       if (expr?.kind === 'this') return true;
       if (expr?.kind !== 'call' || holder === undefined) return false;
@@ -10860,13 +10928,12 @@ class Resolver implements ApexResolver {
     };
     for (const body of part === undefined ? [] : bodiesOf(part.syntax)) {
       eachStmt(body, (stmt) => {
-        if (stmt.kind !== 'return') return;
-        if (isThis(stmt.expr)) gives = true;
-        else isOther = true;
+        if (stmt.kind === 'return') given.push(isThis(stmt.expr));
       });
     }
-    this.givingThis.set(method.key, gives && !isOther);
-    return gives && !isOther;
+    const gives = given.length > 0 && !given.includes(false);
+    this.givingThis.set(method.key, gives);
+    return gives;
   }
 
   /**
@@ -10939,11 +11006,11 @@ class Resolver implements ApexResolver {
   /** The texts that a variable of a class can be, where the member does not give it one itself. */
   private heldText(held: HeldVar, at: Pos | undefined, through?: ObjectReached): Texts | undefined {
     if (this.isAside()) return undefined;
-    if (this.context.uses !== undefined) return itemsOf([heldList(held.id, undefined, through)]);
+    if (this.context.uses !== undefined) return textsOfOne([heldList(held.id, undefined, through)]);
     const list = this.classLists.list(held.id);
     if (list === null || list === undefined) return undefined;
     const texts = objectHolds(list, through, this.tieNumber(`variable ${String(held.id)}`));
-    return texts === undefined ? undefined : placed(itemsOf(texts), at);
+    return texts === undefined ? undefined : placed(textsOfOne(texts), at);
   }
 
   /**
@@ -11058,7 +11125,7 @@ class Resolver implements ApexResolver {
   private declaredWith({ id, member }: HeldVar): Texts | undefined {
     if (member.init === undefined) return NOTHING;
     const puts = this.work(member.key)?.puts.filter((one) => one.variable === id) ?? [];
-    return puts.length === 0 ? undefined : itemsOf(eitherText(puts.map((one) => one.list)));
+    return puts.length === 0 ? undefined : textsOfOne(eitherText(puts.map((one) => one.list)));
   }
 
   /** Such a variable, read or given a text at `name`. */
@@ -11625,9 +11692,17 @@ class Resolver implements ApexResolver {
       const left = open.find((one) => !one.given) ?? open.find((one) => one.at !== undefined && !this.silent(one.at));
       if (object !== undefined) {
         this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
-        // Where the whole text is known, the names in it are lost, and nothing else says so (decision record 0255). What
-        // a text holds that no other text of the value does is said by `namesNotRead`.
-        if (read === undefined && put.filled.every((one) => one.none)) this.textNotRead(first, sink, kind, false);
+        // Where the whole text is known, or no place of what is not known of it, the names in it are lost, and nothing
+        // else says so (decision record 0255). What a text holds that no other text of the value does is said by
+        // `namesNotRead`.
+        const isSaid = put.filled.some((one) => !one.none && one.at !== undefined);
+        if (read === undefined && !isSaid)
+          this.textNotRead(
+            first,
+            sink,
+            kind,
+            put.filled.some((one) => !one.none),
+          );
         // The records are of that object, whatever else the text holds (decision record 0257).
         if (this.schema.isObject(object.name))
           return { k: 'list', of: { k: 'record', object: object.name, ofText: true } };

@@ -296,11 +296,9 @@ export function replaced<T>(node: T, by: ReadonlyMap<unknown, unknown>): T {
     const items = node.map((one: unknown) => replaced(one, by));
     return items.every((one, index) => one === node[index]) ? node : (items as T);
   }
-  let changed = false;
-  const parts = Object.entries(node).map(([name, part]: [string, unknown]) => {
-    const made = replaced(part, by);
-    if (made !== part) changed = true;
-    return [name, made];
-  });
-  return changed ? (Object.fromEntries(parts) as T) : node;
+  const parts = Object.entries(node).map(([name, part]: [string, unknown]) => ({
+    ...{ name, part, made: replaced(part, by) },
+  }));
+  if (parts.every(({ part, made }) => made === part)) return node;
+  return Object.fromEntries(parts.map(({ name, made }) => [name, made])) as T;
 }
