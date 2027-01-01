@@ -648,6 +648,25 @@ describe('an object that a member makes before a loop over the records of custom
     expect(run(clause)).toEqual(EACH_OF_BOTH);
   });
 
+  it('holds them apart where a `when`, a loop or a `try` hands on what leaves the round', () => {
+    const thrown = `if (${LEAVES}) { throw new IllegalArgumentException('x'); }`;
+    const taken = 'catch (Exception e) { System.debug(e); }';
+    // A `when` of a `switch` that leaves the round, and a block of a `try` that does so before its `finally`.
+    const when = "switch on UserInfo.getName() { when 'x' { continue; } when else { System.debug(rule); } }";
+    expect(run(`${FIRST} ${when} ${SECOND}`)).toEqual(CROSSED);
+    const leaves = `try { ${FIRST} if (${LEAVES}) { continue; } } finally { System.debug(rule); } ${SECOND}`;
+    expect(run(leaves)).toEqual(CROSSED);
+    // What a loop, a `try` without a clause or a clause throws is taken by the clause of a `try` around them.
+    const handsOn = [
+      `for (String name : new String[]{ 'x' }) { ${thrown} }`,
+      `try { ${thrown} } finally { System.debug(rule); }`,
+      'try { System.debug(rule); } catch (Exception e) { throw e; }',
+    ];
+    for (const one of handsOn) expect(run(`try { ${FIRST} ${one} ${SECOND} } ${taken}`)).toEqual(CROSSED);
+    // A `try` without a clause takes nothing: what is thrown in its block ends the member.
+    expect(run(`try { ${thrown} ${FIRST} } finally { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
+  });
+
   it('reads the block after `finally` in the line that its statement starts in: it runs however the block ends', () => {
     expect(run(`try { ${FIRST} } finally { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
     expect(run(`${FIRST} try { if (${LEAVES}) { continue; } } finally { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
@@ -684,6 +703,19 @@ describe('an object that a member makes before a loop over the records of custom
     expect(namedBy([member(`rule.Coat__c == 'Paint' && ${query}`)])['run']).toEqual(['swatch']);
     expect(namedBy([member(`rule.Coat__c != 'Paint' || ${query}`)])['run']).toEqual(['swatch']);
     expect(namedBy([member(`rule.Coat__c == 'Paint' || ${query}`)])['run']).toEqual(['tile']);
+    // A limit that the record names: what the left side says of a local variable does not narrow it on the right side.
+    const ofLocal = "name == 'Swatch__c' && Database.query('SELECT Id FROM ' + name).isEmpty()";
+    const local = `public void run() { String name = ${LEAVES} ? 'Swatch__c' : 'Tile__c'; Boolean wide = ${ofLocal}; }`;
+    expect(namedBy([local])['run']).toEqual(['swatch', 'tile']);
+  });
+
+  it('reads the condition of a `do` in the line around the loop, though a round can leave before it', () => {
+    // A limit that the record names: the round that returns gives the object the first name alone.
+    const pick = 'public Boolean pick(String name) { rim = name; return true; }';
+    const round = `${FIRST} do { if (${LEAVES}) { return made; } } while (made.pick(rule.Aim__c));`;
+    const one = `public static Hue one() { Hue made = new Hue(); ${EACH_RULE} { ${round} } return made; }`;
+    const classes = { Hue: hueOf([pick, one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
+    expect(namedByText(reader, SORTER, undefined, {}, classes)['run']).toEqual(EACH_OF_BOTH);
   });
 
   it('holds what a call of a round gives it with what the round gives beside the call, where the method gives it in any case', () => {

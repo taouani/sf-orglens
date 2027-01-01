@@ -13,4 +13,6 @@ a loop makes with its counter is read for each number. A query with more than 16
 parts that can be left out, no longer reads the conditions of one use on the object of another. A field that Salesforce
 gives the share object of a custom object, as `ParentId`, is read of that object. What a call or an assignment behind
 `&&`, `||` or `??`, or in an arm of `?:`, gives a variable is one of two ways, as after an `if`: the variable holds
-that, or what it held before (decision record 0261).
+that, or what it held before. What stands after `&&` or `||` is read under the condition on a parameter or a record
+that stands before it: a name that `get` reads behind `instanceof` and `&&` is read of that object, in the method and no
+longer at each of its calls, and a query there of the records that the condition lets through (decision record 0261).

@@ -366,9 +366,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that a class keeps for it with what the member and the methods it calls on the object give its variables, in the order
   of the code (`heldNow`, `putHere`), and a call in one arm of `?:`, or behind `&&`, `||` or `??`, gives what it gives
   in one of two ways (`eitherArm`), under the condition on a parameter that chooses the arm where there is one, and what
-  stands after `&&` or `||` is read under the condition of what stands before it. What one run of a member gives an
-  object that it makes, under the condition that a variable of its own holds a record of custom metadata, goes together
-  as that record holds it (`tieOfRecord`), of an object made before a loop only what one line of statements of a round
+  stands after `&&` or `||` is read under the condition on a parameter or a record of what stands before it. What one
+  run of a member gives an object that it makes, under the condition that a variable of its own holds a record of
+  custom metadata, goes together as that record holds it (`tieOfRecord`), of an object made before a loop only what one line of statements of a round
   gives, those that the round runs all or none of (`lineAt`, `canLeave`), and a text that objects made at many places
   hold is kept once, with its places, givers and calls in lists (`heldByEither`, decision record
   0261). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece of a

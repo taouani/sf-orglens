@@ -141,6 +141,8 @@ and a text of a class is kept once however many places give it.**
     object stays together. Before, what the arm gave was taken as given in any case. And what stands after `&&` is
     read under the condition that the left side holds, what stands after `||` under the one that it does not, as an
     arm of `?:` is read under its condition: a query there that runs for the records of one kind is read for those.
+    That holds for a condition on a parameter or on a record. What the left side says of a local variable does not
+    narrow the variable on the right side, as an `if` or `?:` narrows it ("What stays").
 
 **What stays.** Each of these is a limit that is known:
 
@@ -170,6 +172,17 @@ and a text of a class is kept once however many places give it.**
   loop, a constructor or another method of it, is read of every record: the object of one record stands beside the
   field of another, which is then a field that is not known, and no warning says so. It was so before this record. A
   made-up class of the last measurement showed it, and a test holds it.
+- The condition of a `do` loop is read in the line around the loop, though a round of the loop around it can leave
+  in the body before it: what a call in that condition gives the object is then held together with what the round
+  gave before the loop. What a `for` does after each round is a line of its own.
+- The left side of `&&` or `||` that compares a local variable with a text does not narrow the variable for the
+  right side: a query there of a text that the variable holds is read for each text it can hold, also the one that
+  the left side rules out. An `if` or `?:` with the same condition reads the one alone.
+- Of the variables that can tie the texts of two forms, the one that names the fewest records is asked (point 5), and
+  the one that ties fewer pairs only where two name as many. Where two records hold one text, as two that name the
+  same object, the texts name more records than places, so the one place that makes every object is asked: above
+  the limit of pairs some objects then lose their field, with a `possible` reference and a warning (point 9). It was
+  so before the draw was decided by the pairs.
 - What the ways of an `if` or the arms of a condition give two variables of an object goes apart after them where the
   condition is none on a parameter: the object of one way is read beside the field of the other, as the texts of two
   local variables are (record 0170).
@@ -208,10 +221,11 @@ and a text of a class is kept once however many places give it.**
 
 - `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
   the limit of pairs and the limit of items, where a query finds the record and where a loop does. On the code of
-  record 0260, 35 of its 57 tests fail and 16 pass, and the process ends there for lack of memory before the others are
+  record 0260, 37 of its 59 tests fail and 16 pass, and the process ends there for lack of memory before the others are
   done, at the variable of a class that 4,100 places give a text. Two tests of `extraction-apex-texts.test.ts` hold
   points 5 and 11. For each rule of the lines of a round and of the arms of a condition, a test fails where the rule is
-  taken out or turned round.
+  taken out or turned round, but for one: that the block of `System.runAs` hands on what leaves it, which no form was
+  found to read differently without, since the statement in the block that leaves ends the line already.
 - A made-up project of the form above with some two hundred places and a hundred records is read in 11 seconds with
   less than 1 GB, each object with the field of its own record and no warning, and in 5 seconds where a loop finds the
   record.
