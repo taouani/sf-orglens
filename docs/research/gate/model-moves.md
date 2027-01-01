@@ -215,6 +215,41 @@ wrong: the test counts accounts, and the analysis names `CreatedDate` of a campa
 of the class `Telemetry`. Four go out. The notes of numbers 26, 29 and 33 named the lines they repeat by numbers of an
 earlier draw, and are corrected.
 
+## Record 0261
+
+`[run]` Record 0261 reads an object in the member that makes it. Of the moves of the kinds `target` and `new`, 7 `new`
+ones of NPSP are no more and 5 came, 4 of NPSP and one of PMM, 15 of the kind `target` came, 14 of NPSP and one of
+Nebula Logger, and one `target` move of NPSP is a `new` one now: 1,675 in all. None of them ranks among the 50 of the
+draw, which stays as it is.
+
+`[read]` Most of it is what the analysis without the model says, which only the draws use:
+
+- The 14 `target` moves of NPSP are of fields that every object can have, `CurrencyIsoCode`, `OwnerId`, `CreatedById`,
+  `LastModifiedById`, `RecordTypeId` and `Name`, at eight places of the rollups and at `GE_Template.cls:528`. Without the
+  model a repository knows them on its custom objects only, and the record leaves a field out beside an object where
+  the snapshot knows it on another object of the same use (its point 6). So the analysis without the model names them on
+  the custom objects, and the analysis with it on accounts, contacts and opportunities too. Two of the 7 `new` moves
+  that are no more were these at `GE_Template.cls:528`.
+- The other five `new` moves that are no more are the `CurrencyIsoCode` of a contact or an account at five of the six
+  places that the section on record 0259 names. The analysis with the model reads them as before, and the one without it
+  reads them now too. They are still wrong. At the sixth, `UTIL_Finder.cls:222`, the analysis without the model does not
+  read the field, which nothing holds together with the object of a query of more than 16 forms (points 10 and 11 of the
+  record), and the move is as it was.
+- The `target` move that is a `new` one now is `CurrencyIsoCode` at `CON_ContactMerge_CTRL.cls:1338`. The analysis
+  without the model read it of the set of duplicates and no longer does, for the same reason, and the one with it reads
+  it of the set and of its items, as before. The member does not ask its builder for the field: it is wrong there.
+- The `new` move of PMM is `CreatedDate` of `Contact` at `Finder.cls:22`, where a class counts with the builder that any
+  caller hands it. The condition is of the builders of two other objects. The analysis without the model no longer
+  reads it of a contact, and the one with it does, since the model knows the field on a contact: it is wrong. The move
+  that was `gone` there, a `Status__c` of no object, is no more: neither analysis reads it.
+- The four `new` moves that came are the object `AsyncApexJob` and its `CurrencyIsoCode` at
+  `TEST_SObjectGateway.cls:417` and `:433`. The member makes its query builder there, and the object is right. The
+  field is wrong, as at the six places: the builder adds it only where a call asks for it, and these calls do not
+  ("What stays" of record 0259: a list of a class holds what every method of the class adds).
+- The `target` move of Nebula Logger is `User.Id` beside the ids of four objects of the project at
+  `LoggerMockDataCreator.cls:734`, which the analysis without the model no longer names. A test of the project makes a
+  builder of a user and asks it for a mock id: it is right.
+
 ## Not done
 
 - The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,

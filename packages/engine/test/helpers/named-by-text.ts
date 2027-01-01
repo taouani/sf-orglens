@@ -89,7 +89,8 @@ export const namedByText = (
     for (const { to, toNameRaw, attrs, confidence, location } of references) {
       const op = beside === 'dml' && attrs?.['via'] === 'dml' ? `${attrs['op'] as string} ` : undefined;
       if (attrs?.['via'] !== 'text' && op === undefined) continue;
-      const [, object = '', field] = /^Custom(?:Object|Field):([a-z]+)__c(?:\.([a-z]+)__c)?$/.exec(to ?? '') ?? [];
+      const [, object = '', field] =
+        /^Custom(?:Object|Field):([a-z0-9_]+?)__c(?:\.([a-z0-9_]+?)__c)?$/.exec(to ?? '') ?? [];
       const what =
         to === null
           ? `none.${toNameRaw.toLowerCase().replace('__c', '')}`

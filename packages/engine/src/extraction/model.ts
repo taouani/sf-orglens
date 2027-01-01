@@ -301,6 +301,20 @@ const FIELDS_OF_CUSTOM_OBJECTS: ReadonlySet<string> = new Set([
   'userrecordaccessid',
 ]);
 
+/** The fields that Salesforce gives the share object of a custom object, `Name__Share`, by folded name. */
+const FIELDS_OF_SHARE_OBJECTS: ReadonlySet<string> = new Set([
+  ...['accesslevel', 'id', 'isdeleted', 'lastmodifiedbyid', 'lastmodifieddate', 'parentid', 'rowcause'],
+  'userorgroupid',
+]);
+
+/**
+ * Whether the field is one that Salesforce gives custom objects, on a custom object, or their share objects, on one of
+ * those: no file of the object names it, and the object can have it (decision record 0261).
+ */
+export const isGivenToCustomObjects = (object: string, field: string): boolean =>
+  (/__c$/i.test(object) && FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field))) ||
+  (/__share$/i.test(object) && FIELDS_OF_SHARE_OBJECTS.has(foldName(field)));
+
 /** Whether no custom object can have a field of this name: one without a suffix that Salesforce gives none (0257). */
 export const isOfNoCustomObject = (object: string, field: string): boolean =>
   /__c$/i.test(object) && !field.includes('__') && !FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field));

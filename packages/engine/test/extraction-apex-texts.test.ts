@@ -178,6 +178,23 @@ describe('a text of Apex', () => {
     expect(usedAt([template], at).map(placed)).toEqual(['S4 E4 L4 E4 C4 T4  4 | ?9:4']);
   });
 
+  it('is made under a condition that is added, also a piece that was not made under it before', () => {
+    // Decision record 0261: a piece of a text that stands for others says which conditions of the text are not its own.
+    const paint: Condition = { param: 0, is: true, values: ['Paint'], folded: false };
+    const floor: Condition = { param: 1, is: true, values: ['Floor'], folded: false };
+    const gloss: Condition = { param: 2, is: true, values: ['Gloss'], folded: false };
+    const folded: Text = literalText({ line: 1, column: 1 }, 'Red__c').map((piece) => ({
+      ...piece,
+      under: [paint, floor],
+      apart: [paint, floor],
+    }));
+    const apartOf = (texts: Texts): unknown => texts.map((text) => text.map((piece) => piece.apart));
+    expect(apartOf(under([folded], [paint]))).toEqual([[[floor]]]);
+    expect(apartOf(under([folded], [paint, floor]))).toEqual([[[]]]);
+    // A condition that the piece was not told apart from leaves the list as it is.
+    expect(apartOf(under([folded], [gloss]))).toEqual([[[paint, floor]]]);
+  });
+
   it('remembers the conditions on parameters it is made under, and is not made where they rule each other out', () => {
     // Decision record 0170. `is`: the parameter is one of the values; `folded`: the case of the letters does not count.
     const of = (param: number, is: boolean, values: string[], folded = true): Condition => ({
@@ -582,6 +599,17 @@ describe('a text of Apex', () => {
       const tied = held(40, 'Tally', 3).flatMap((one, index) => under([one], [when('x', 1 + (index % 17))]));
       expect(joined(held(40, 'Glow', 3), tied)).toEqual(eachWithEach(held(40, 'Glow', 3), tied));
       expect(joined(held(40, 'Glow', 3), tied)).toHaveLength(40);
+    });
+
+    it('ties the pairs by the variable that names the fewest records, where another names many for each text', () => {
+      // Each text is made under a condition on a record of its own, and under one that names the same 300 places for
+      // every text, as where the objects of a class are made at many places (decision record 0261): the pairs are
+      // those of one record, and the places, which every pair shares, are not asked for each text.
+      const places = of(4, ...numbered(300, (index) => `Nook${String(index)}`));
+      const placed = (name: string): Texts => under(held(80, name, 3), [places]);
+      expect(joined(placed('Glow'), placed('Tally')).map(read)).toEqual(
+        numbered(80, (index) => `Glow${String(index)}__cTally${String(index)}__c`),
+      );
     });
 
     it('makes the first of more pairs than are made, and puts each text beside what stands for the others', () => {

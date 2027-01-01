@@ -122,7 +122,8 @@ hand. The gate adds what those proofs lack. At its end:
   approved on 30 December: names that the analysis of Apex put on the wrong object (decision record 0255), small forms
   of flows, layouts and modules (decision record 0256), records that a method takes as any object (decision
   record 0257), values that a class keeps (decision record 0259), and lookups to several objects
-  (decision record 0260).
+  (decision record 0260). The fourth step read the objects of one class that many places use with each other's values
+  on a large org, and decision record 0261 corrects it.
 - Any faster refresh beyond the four steps of (b) of Q6, such as taking over objects, whose date does not follow
   their parts (run 39).
 
