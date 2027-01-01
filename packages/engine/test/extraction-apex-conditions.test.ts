@@ -976,7 +976,7 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       `void byspaced(Swatch__c s) { s.get(spaced(' warm')); }`,
       `String joined(String hue) { String name = hue == ' warm' ? [${SELECT} WHERE Hue__c = :hue LIMIT 1].Aim__c : 'Blue__'; return name + (hue == null ? 'x' : ''); }`,
       `void byjoined(Swatch__c s) { s.get(joined(' warm')); }`,
-      // A variable that is declared with a value and never assigned again holds it, and any other can hold another one.
+      // A variable that the code only ever gives texts it writes holds the one it was given last.
       `void oflocal(Swatch__c s) { String hue = 'cold'; s.get(aim(hue)); }`,
       `void ofgone(Swatch__c s) { String name = 'Gone'; s.get(aimOf(name)); }`,
       `void ofchanged(Swatch__c s) { String hue = 'cold'; hue = 'none'; s.get(aim(hue)); }`,
@@ -1027,7 +1027,8 @@ describe('a condition with a bind of a query of a custom metadata type', () => {
       byjoined: ['green__c', 'grey__c', 'red__c'],
       oflocal: ['blue__c', 'grey__c'],
       ofgone: [NOT_KNOWN],
-      ofchanged: EVERY,
+      // No record holds `none`, and one of them holds no value that is known.
+      ofchanged: ['grey__c'],
       handed: ['blue__c'],
       handedgone: [NOT_KNOWN, 'blue__c'],
       handedother: ['green__c', 'grey__c', 'red__c'],

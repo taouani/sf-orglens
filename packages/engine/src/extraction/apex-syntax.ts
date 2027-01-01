@@ -21,6 +21,11 @@ export interface Pos {
    * text is not known stands at the same place, and is not theirs to say (decision record 0263).
    */
   readonly ofCalls?: true;
+  /**
+   * Of what an object holds that the `new` at this place makes, where its constructor uses it: what the constructor says
+   * by itself stands at the same place, and is its own to say (decision record 0263).
+   */
+  readonly ofNew?: true;
 }
 
 /** Where a declaration stands: from its first annotation or modifier to just after its last character. */

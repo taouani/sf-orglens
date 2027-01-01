@@ -263,6 +263,8 @@ type Piece = (
        * `null`, and no text that holds it is one the code can run.
        */
       readonly nobody?: true;
+      /** Of such a variable of one object (`nobody`): code gives other objects of the class a text (decision record 0263). */
+      readonly ofOthers?: true;
       /** It stands for ways of a list whose items other ways of it hold as well (`FEWER`, decision record 0239). */
       readonly fewer?: true;
       /**
@@ -613,17 +615,17 @@ export function argBesideOther(text: Text, at?: Pos): Pos | undefined {
       piece.arg === undefined &&
       piece.param === undefined &&
       piece.variable === undefined &&
-      (at === undefined || piece.at?.line !== at.line || piece.at.column !== at.column),
+      (at === undefined || piece.at === undefined || !samePlace(piece.at, at)),
   );
   return other ? first.at : undefined;
 }
 
+/** Whether two places are one, of which both or none is that of what an object holds that is made there (`Pos.ofNew`). */
+export const samePlace = (a: Pos, b: Pos): boolean => a.line === b.line && a.column === b.column && a.ofNew === b.ofNew;
+
 /** Whether a text holds characters that stand somewhere other than `at`. */
 export const charsBeside = (text: Text, at: Pos): boolean =>
-  text.some(
-    (piece) =>
-      piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
-  );
+  text.some((piece) => piece.k === 'chars' && piece.at !== undefined && !samePlace(piece.at, at));
 
 /** A piece without a place yet, which stands where its text enters another (`placed`). */
 const loose = (piece: Piece): boolean =>
@@ -1408,17 +1410,21 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
 /** The text of a variable of a class that no code gives one (`nobody`). */
 export const GIVEN_BY_NONE: Text = [{ k: 'hole', at: undefined, of: 'text', nobody: true }];
 
+/** The text of a variable of an object that no code gives one, where code gives one to others of its class. */
+export const GIVEN_TO_OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text', nobody: true, ofOthers: true }];
+
 /** Whether a text is that of a variable of a class that no code gives one. */
 export const isGivenByNone = ([only, more]: Text): boolean =>
   only?.k === 'hole' && only.nobody === true && more === undefined;
 
 /**
  * Whether a name, or the object of one that stands before the name of a field (`BETWEEN`), is that of a variable of an
- * object that no code gives one: the code finds `null` there, and names nothing (decision record 0263).
+ * object that no code gives one, where code gives one to others of its class (`GIVEN_TO_OTHERS`): the code finds `null`
+ * there, and names nothing (decision record 0263). Where no code is seen to give any of them one, something else does.
  */
 export const isOfNothing = ([first, next]: Text): boolean =>
   first?.k === 'hole' &&
-  first.nobody === true &&
+  first.ofOthers === true &&
   (next === undefined || (next.k === 'chars' && next.text.startsWith(BETWEEN)));
 
 /** The sign that stands for what a member does not follow (`NOT_FOLLOWED`). No name of Apex holds it. */
@@ -1637,17 +1643,20 @@ export function textsOfMaker(
     }
     return undefined;
   };
-  // The pieces of the texts share their conditions for the most part, and do so here.
-  const told = new Map<readonly Condition[], readonly Condition[]>();
-  return withConditions(texts, (conditions) => {
-    const known = told.get(conditions) ?? conditions.map((one) => own(one) ?? one);
-    told.set(conditions, known);
-    return known;
-  });
+  return withConditions(texts, (conditions) => conditions.map((one) => own(one) ?? one));
 }
 
-/** Texts whose conditions are told anew, those of their optional parts too. */
-function withConditions(texts: Texts, told: (conditions: readonly Condition[]) => readonly Condition[]): Texts {
+/**
+ * Texts whose conditions are told anew, those of their optional parts too: once for each list, since the pieces of an
+ * optional part share theirs (`Part.only`).
+ */
+function withConditions(texts: Texts, tell: (conditions: readonly Condition[]) => readonly Condition[]): Texts {
+  const lists = new Map<readonly Condition[], readonly Condition[]>();
+  const told = (conditions: readonly Condition[]): readonly Condition[] => {
+    const known = lists.get(conditions) ?? tell(conditions);
+    lists.set(conditions, known);
+    return known;
+  };
   return texts.map((text) =>
     text.map((piece) => ({
       ...piece,
@@ -1879,7 +1888,7 @@ function heldByObject(
     had: items.length,
   }));
   if (ways.every(({ before, items, had }) => before.length === 0 && items.length === 0 && had > 0))
-    return variable === undefined ? undefined : [GIVEN_BY_NONE];
+    return variable === undefined ? undefined : [GIVEN_TO_OTHERS];
   if (variable === undefined) return ways.map(({ before, items }) => [...before, ...listOf(items)]);
   return distinct(
     ways.flatMap(({ before, items }) => [...(before.length === 0 ? [] : [before]), ...items]).map(asItems),
@@ -1899,6 +1908,16 @@ export function isCrossed([first, second]: readonly [Text, Text], given = false)
   if (given && !isChosen(b)) return a.some(isOfOneObject);
   if (!isChosen(a) || !isChosen(b) || !(a.some(isOfOneObject) || b.some(isOfOneObject))) return false;
   return !a.some((one) => !isPlace(one) && b.some((other) => isOfBoth(one, other)));
+}
+
+/**
+ * Whether the first text of a pair, the name of an object, is what a record of custom metadata holds, and the second, the
+ * name of a field, is written in code: where a call says of several records only that it can mean each, nothing says which
+ * of their objects the field is of (decision record 0263).
+ */
+export function isOfSomeRecord([first, second]: readonly [Text, Text]): boolean {
+  const isOfRecord = (piece: Piece): boolean => piece.k === 'chars' && piece.held === true;
+  return first.some(isOfRecord) && !second.some(isOfRecord);
 }
 
 /** Whether a text is one that a variable of an object holds, by a condition on what the object holds. */
@@ -2001,6 +2020,19 @@ export const givenBy = (by: string, variable = 0, made?: string): Condition => (
  * that the code makes at a known place has it.
  */
 export const BY_NO_CALL = 'nobody';
+
+/**
+ * The texts that a method gives the variable `variable` of the object it runs on, without the condition that the method
+ * gives them (`givenBy`): at a call on another object the one that calls does, and says so (decision record 0263).
+ */
+export function withoutGiver(texts: Texts, variable: number): Texts {
+  const isOwn = (one: Condition): boolean =>
+    one.putBy === true &&
+    one.param === GIVEN_BY - variable &&
+    one.values.length > 0 &&
+    !one.values.some((giver) => giver.includes(ON) || giver.startsWith(OF_CLASS));
+  return texts.some((text) => holdsOne(text, isOwn)) ? texts.map((text) => textWithout(text, isOwn)) : texts;
+}
 
 /** What stands before the class whose code gives its own object something, in place of a member (`givenByClass`). */
 const OF_CLASS = 'class ';
@@ -2268,7 +2300,7 @@ export function heldByEither(kept: Text, more: Text): Text {
     return {
       ...rest,
       ...(left.length === 0 ? {} : { under: left }),
-      ...(own.length === 0 ? {} : { only: own }),
+      ...(only === undefined ? {} : { only: own }),
       ...(others.length === 0 ? {} : { apart: others }),
     };
   });
@@ -3963,9 +3995,24 @@ export function othersAt(texts: Texts, place: Pos): Texts {
 /**
  * What a call says of the texts of an argument: `whole` where they are every text it can be, and never one that is not
  * known (decision record 0170), and `handed` where it is a parameter of the caller, as it is (decision record 0230).
- * Nothing where it can be a text they do not show, such as `null`.
+ * Nothing where it can be a text they do not show, such as `null`. Where it is put together of texts that are every one
+ * they can be and others, as `'Tint_' + name`, `like` has the parts, `undefined` for what is not known (decision record
+ * 0263): every text it can be is of that form.
  */
-export type Shown = 'whole' | 'handed' | undefined;
+export type Shown = 'whole' | 'handed' | { readonly like: readonly (string | undefined)[] } | undefined;
+
+/** Whether a text can be one of the form `like` (`Shown`), of which the letters have the case that is written unless `folds`. */
+function isLike(text: string, like: readonly (string | undefined)[], folds: boolean): boolean {
+  if (![text, ...like].every((one) => one === undefined || isPlain(one))) return true;
+  const form = like.map((one) => (one === undefined ? '[^]*' : one.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))).join('');
+  return new RegExp(`^${form}$`, folds ? 'i' : '').test(text);
+}
+
+/** Whether a condition can hold where a call gives its parameter a text of the form `like`. */
+const canHoldFor = (condition: Condition, like: readonly (string | undefined)[]): boolean =>
+  !condition.is ||
+  condition.ofText === true ||
+  condition.values.some((one) => isLike(one, like, condition.folded || condition.asked === true));
 
 /**
  * The texts that a call gives a parameter, as the method makes them of what the call gives it: an item of a list, or a text
@@ -4452,11 +4499,20 @@ function fitting(
     byParam.set(condition.param, [...(byParam.get(condition.param) ?? []), condition]);
   for (const [param, all] of byParam) {
     const given = args[param];
+    const shows = shown[param];
+    const like = typeof shows === 'object' ? shows.like : undefined;
+    if (like !== undefined && !all.every((condition) => canHoldFor(condition, like))) return null;
     if (given === undefined || typeof given === 'function') continue;
-    const sure = shown[param] === 'whole';
-    const of = shown[param] === 'handed' ? handedOn(given) : undefined;
-    // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record.
-    const lacking = all.some((condition) => condition.asked === true && !condition.is);
+    const sure = shows === 'whole';
+    const of = shows === 'handed' ? handedOn(given) : undefined;
+    // The text of a record that the snapshot does not hold (`asked`): only a value that is known names such a record, or
+    // one of a form that the name of no record has.
+    const lacking = all.some(
+      (condition) =>
+        condition.asked === true &&
+        !condition.is &&
+        (like === undefined || condition.values.some((one) => isLike(one, like, true))),
+    );
     // A call that gives `null` gives no text, and `null` is one of the values only where the method asks for it.
     if (given.length === 0) {
       if (lacking || (sure && !all.every(holdsForNull))) return null;
@@ -4518,6 +4574,9 @@ function partAt(conditions: readonly Condition[], args: readonly (Given | undefi
   for (const condition of conditions) {
     const { param } = condition;
     const given = args[param];
+    const shows = shown[param];
+    if (condition.record !== true && typeof shows === 'object' && !canHoldFor(condition, shows.like))
+      return { off: true };
     if (condition.record === true || given === undefined || typeof given === 'function') continue;
     const sure = shown[param] === 'whole';
     if (given.length === 0) {

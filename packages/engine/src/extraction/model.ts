@@ -320,13 +320,6 @@ export const isGivenToSome = (field: string): boolean =>
   FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field)) || FIELDS_OF_SHARE_OBJECTS.has(foldName(field));
 
 /**
- * Whether an object has a field of this name only in an org that uses what it is for, such as record types or several
- * currencies: a model made of another org does not say that the object lacks it (decision record 0263).
- */
-export const isOfSomeOrgs = (field: string): boolean =>
-  /^(connectionreceivedid|connectionsentid|currencyisocode|division|recordtypeid)$/.test(foldName(field));
-
-/**
  * Whether the field is the lookup of the share object of a standard object to the record it shares, which has the name
  * of that object, as `AccountShare.AccountId`: of a custom object it is `ParentId` (decision record 0263).
  */
